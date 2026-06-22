@@ -1,28 +1,22 @@
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use mysql::{params, prelude::*, OptsBuilder, Pool, PooledConn, Row};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
     path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Manager};
 
 type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
-const MEMORY_INTERVALS: [(u64, &str, u64); 12] = [
-    (1, "5 分钟", 5),
-    (2, "30 分钟", 30),
-    (3, "12 小时", 12 * 60),
-    (4, "1 天", 24 * 60),
-    (5, "2 天", 2 * 24 * 60),
-    (6, "4 天", 4 * 24 * 60),
-    (7, "7 天", 7 * 24 * 60),
-    (8, "15 天", 15 * 24 * 60),
-    (9, "30 天", 30 * 24 * 60),
-    (10, "60 天", 60 * 24 * 60),
-    (11, "90 天", 90 * 24 * 60),
-    (12, "180 天", 180 * 24 * 60),
-];
+const MEMORY_ALGORITHM_VERSION: &str = "personal-dsr-v1";
+const MEMORY_FORGETTING_FACTOR: f64 = 0.234_567_901_2;
+const MAX_COMPLEX_MATERIAL_ITEMS: usize = 100;
+const MAX_IMAGES_PER_MATERIAL: usize = 30;
+const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +55,7 @@ struct AppSettings {
     memory_auto_add_history: bool,
     memory_notify_time: String,
     memory_max_daily_reviews: u64,
+    memory_desired_retention: f64,
 }
 
 impl Default for AppSettings {
@@ -77,6 +72,7 @@ impl Default for AppSettings {
             memory_auto_add_history: true,
             memory_notify_time: "19:00".to_string(),
             memory_max_daily_reviews: 50,
+            memory_desired_retention: 0.9,
         }
     }
 }
@@ -103,9 +99,13 @@ struct MaterialGroup {
 struct MaterialItem {
     id: u64,
     group_id: u64,
+    item_type: String,
+    title: Option<String>,
     value: String,
     enabled: bool,
     weight: f64,
+    content_hash: Option<String>,
+    asset_count: u64,
     created_at: String,
     updated_at: String,
 }
@@ -144,6 +144,7 @@ struct GenerationHistory {
     allow_repeat: bool,
     output_format: String,
     include_index: bool,
+    has_media: bool,
     result_preview: String,
     result_length: u64,
     created_at: String,
@@ -174,6 +175,8 @@ struct MemorySummary {
     due_count: u64,
     overdue_count: u64,
     today_due_count: u64,
+    leech_count: u64,
+    recall_rate: u64,
     completion_rate: u64,
     should_notify: bool,
     notification_date: String,
@@ -198,6 +201,17 @@ struct MemoryReview {
     group_name: Option<String>,
     source_label: Option<String>,
     count_requested: u64,
+    output_format: String,
+    include_index: bool,
+    memory_state: String,
+    difficulty: f64,
+    stability_days: f64,
+    desired_retention: f64,
+    review_count: u64,
+    lapse_count: u64,
+    algorithm_version: String,
+    retrievability: f64,
+    rating: Option<String>,
     result_preview: String,
     result_length: u64,
     history_created_at: String,
@@ -230,6 +244,8 @@ impl Default for MemoryData {
                 due_count: 0,
                 overdue_count: 0,
                 today_due_count: 0,
+                leech_count: 0,
+                recall_rate: 0,
                 completion_rate: 0,
                 should_notify: false,
                 notification_date: String::new(),
@@ -272,13 +288,110 @@ struct ImportResult {
     content: String,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MaterialImageUpload {
+    file_name: String,
+    mime_type: String,
+    data_base64: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ComplexMaterialEntry {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    images: Vec<MaterialImageUpload>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MaterialAsset {
+    id: u64,
+    item_id: u64,
+    file_name: String,
+    mime_type: String,
+    file_size: u64,
+    sort_order: u64,
+    data_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MaterialDetail {
+    item: MaterialItem,
+    assets: Vec<MaterialAsset>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryMediaItem {
+    item_id: u64,
+    item_type: String,
+    title: Option<String>,
+    text: String,
+    asset_ids: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryMediaPayload {
+    version: u8,
+    sequence: Vec<u64>,
+    items: HashMap<String, HistoryMediaItem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryResultDetail {
+    text: String,
+    payload: Option<HistoryMediaPayload>,
+    assets: Vec<MaterialAsset>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveGenerationHistoryResult {
+    history_id: u64,
+    data: AppData,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupAsset {
+    file_name: String,
+    mime_type: String,
+    #[serde(default)]
+    file_size: u64,
+    #[serde(default)]
+    content_hash: Option<String>,
+    #[serde(default)]
+    sort_order: u64,
+    data_base64: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BackupItem {
+    #[serde(default)]
+    backup_id: Option<String>,
+    #[serde(default = "default_item_type")]
+    item_type: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
     value: String,
+    #[serde(default = "default_enabled")]
     enabled: bool,
     #[serde(default = "default_weight")]
     weight: f64,
+    #[serde(default)]
+    content_hash: Option<String>,
+    #[serde(default)]
+    assets: Vec<BackupAsset>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -299,6 +412,8 @@ struct BackupHistory {
     output_format: String,
     include_index: bool,
     result: String,
+    #[serde(default)]
+    result_item_keys: Vec<String>,
     created_at: String,
 }
 
@@ -388,6 +503,14 @@ fn default_weight() -> f64 {
     1.0
 }
 
+fn default_enabled() -> bool {
+    true
+}
+
+fn default_item_type() -> String {
+    "text".to_string()
+}
+
 fn normalized_weight(value: f64) -> f64 {
     if !value.is_finite() || value < 0.0 {
         0.0
@@ -403,6 +526,293 @@ fn optional_label(value: Option<String>) -> Option<String> {
     } else {
         Some(label)
     }
+}
+
+fn optional_title(value: Option<String>) -> Option<String> {
+    let title = value?.trim().chars().take(200).collect::<String>();
+    if title.is_empty() {
+        None
+    } else {
+        Some(title)
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn image_extension(mime_type: &str) -> AppResult<&'static str> {
+    match mime_type {
+        "image/jpeg" => Ok(".jpg"),
+        "image/png" => Ok(".png"),
+        "image/webp" => Ok(".webp"),
+        "image/gif" => Ok(".gif"),
+        _ => Err("仅支持 JPEG、PNG、WebP 和 GIF 图片".to_string()),
+    }
+}
+
+fn decode_image_upload(image: &MaterialImageUpload) -> AppResult<(Vec<u8>, String, String)> {
+    let mime_type = image.mime_type.trim().to_lowercase();
+    image_extension(&mime_type)?;
+    let encoded = image
+        .data_base64
+        .split_once(";base64,")
+        .map(|(_, value)| value)
+        .unwrap_or(image.data_base64.as_str());
+    let bytes = BASE64_STANDARD
+        .decode(encoded)
+        .map_err(|_| format!("图片内容无法解析：{}", image.file_name))?;
+    if bytes.is_empty() {
+        return Err(format!("图片内容为空：{}", image.file_name));
+    }
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err(format!("图片超过 10MB：{}", image.file_name));
+    }
+    let hash = sha256_hex(&bytes);
+    Ok((bytes, mime_type, hash))
+}
+
+fn material_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
+    let dir = app_config_dir(app)?.join("uploads").join("materials");
+    fs::create_dir_all(&dir).map_err(|err| format!("无法创建素材图片目录：{err}"))?;
+    Ok(dir)
+}
+
+struct StoredMaterialAsset {
+    file_name: String,
+    file_path: String,
+    mime_type: String,
+    file_size: u64,
+    content_hash: String,
+    sort_order: u64,
+}
+
+fn save_restored_material_asset(
+    app: &AppHandle,
+    asset: &BackupAsset,
+    sort_order: u64,
+    sequence: u64,
+) -> AppResult<StoredMaterialAsset> {
+    let image = MaterialImageUpload {
+        file_name: asset.file_name.clone(),
+        mime_type: asset.mime_type.clone(),
+        data_base64: asset.data_base64.clone(),
+    };
+    let (bytes, mime_type, content_hash) = decode_image_upload(&image)?;
+    let extension = image_extension(&mime_type)?;
+    let upload_dir = material_upload_dir(app)?;
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let stored_name = format!(
+        "{}-restore-{timestamp}-{sequence}{extension}",
+        &content_hash[..24]
+    );
+    let absolute_path = upload_dir.join(&stored_name);
+    fs::write(&absolute_path, &bytes)
+        .map_err(|err| format!("无法恢复图片 {}：{err}", asset.file_name))?;
+    Ok(StoredMaterialAsset {
+        file_name: asset.file_name.trim().chars().take(255).collect(),
+        file_path: format!("uploads/materials/{stored_name}"),
+        mime_type,
+        file_size: bytes.len() as u64,
+        content_hash,
+        sort_order,
+    })
+}
+
+fn material_item_type(text: &str, image_count: usize) -> &'static str {
+    if image_count > 0 && !text.is_empty() {
+        "mixed"
+    } else if image_count > 1 {
+        "gallery"
+    } else if image_count == 1 {
+        "image"
+    } else {
+        "text"
+    }
+}
+
+fn material_title(
+    title: Option<String>,
+    text: &str,
+    images: &[MaterialImageUpload],
+) -> Option<String> {
+    if let Some(title) = optional_title(title) {
+        return Some(title);
+    }
+    if let Some(line) = text.lines().map(str::trim).find(|line| !line.is_empty()) {
+        return Some(line.chars().take(80).collect());
+    }
+    if images.len() == 1 {
+        return Some(images[0].file_name.chars().take(200).collect());
+    }
+    if images.len() > 1 {
+        return Some(format!("图片组 {} 张", images.len()));
+    }
+    None
+}
+
+fn material_title_from_names(
+    title: Option<String>,
+    text: &str,
+    image_names: &[String],
+) -> Option<String> {
+    if let Some(title) = optional_title(title) {
+        return Some(title);
+    }
+    if let Some(line) = text.lines().map(str::trim).find(|line| !line.is_empty()) {
+        return Some(line.chars().take(80).collect());
+    }
+    if image_names.len() == 1 {
+        return Some(image_names[0].chars().take(200).collect());
+    }
+    if image_names.len() > 1 {
+        return Some(format!("图片组 {} 张", image_names.len()));
+    }
+    None
+}
+
+fn material_asset_path(app: &AppHandle, file_path: &str) -> AppResult<PathBuf> {
+    let base = app_config_dir(app)?;
+    let relative = PathBuf::from(file_path);
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return Err("素材图片路径无效".to_string());
+    }
+    Ok(base.join(relative))
+}
+
+fn material_asset_data_url(app: &AppHandle, file_path: &str, mime_type: &str) -> Option<String> {
+    let path = material_asset_path(app, file_path).ok()?;
+    let content = fs::read(path).ok()?;
+    Some(format!(
+        "data:{mime_type};base64,{}",
+        BASE64_STANDARD.encode(content)
+    ))
+}
+
+fn remove_material_files(app: &AppHandle, file_paths: &[String]) {
+    for file_path in file_paths {
+        if let Ok(path) = material_asset_path(app, file_path) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn remove_unreferenced_material_files(
+    conn: &mut PooledConn,
+    app: &AppHandle,
+    file_paths: &[String],
+) -> AppResult<()> {
+    let mut removable = Vec::new();
+    for file_path in file_paths.iter().filter(|path| !path.is_empty()).collect::<HashSet<_>>() {
+        let reference_count = conn
+            .exec_first::<u64, _, _>(
+                r#"
+                SELECT
+                    (SELECT COUNT(*) FROM material_assets WHERE file_path = :material_path) +
+                    (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = :history_path)
+                "#,
+                params! {
+                    "material_path" => file_path,
+                    "history_path" => file_path,
+                },
+            )
+            .map_err(|err| format!("无法检查图片引用：{err}"))?
+            .unwrap_or(0);
+        if reference_count == 0 {
+            removable.push((*file_path).clone());
+        }
+    }
+    remove_material_files(app, &removable);
+    Ok(())
+}
+
+fn create_history_media_snapshot(
+    conn: &mut PooledConn,
+    history_id: u64,
+    result_item_ids: Vec<u64>,
+) -> AppResult<Option<String>> {
+    let sequence = result_item_ids
+        .into_iter()
+        .filter(|id| *id > 0)
+        .collect::<Vec<_>>();
+    if sequence.is_empty() {
+        return Ok(None);
+    }
+    let unique_ids = unique_ids(sequence.clone());
+    let item_rows: Vec<(u64, String, Option<String>, String)> = conn
+        .query(format!(
+            "SELECT id, item_type, title, value FROM material_items WHERE id IN ({})",
+            id_list(&unique_ids)
+        ))
+        .map_err(|err| format!("无法读取历史素材：{err}"))?;
+    if item_rows.len() != unique_ids.len() {
+        return Err("部分素材已发生变化，请重新生成".to_string());
+    }
+    let asset_rows: Vec<(u64, String, String, String, u64, u64)> = conn
+        .query(format!(
+            "SELECT item_id, file_name, file_path, mime_type, file_size, sort_order FROM material_assets WHERE item_id IN ({}) ORDER BY item_id ASC, sort_order ASC, id ASC",
+            id_list(&unique_ids)
+        ))
+        .map_err(|err| format!("无法读取历史图片：{err}"))?;
+    let mut assets_by_item: HashMap<u64, Vec<u64>> = HashMap::new();
+    for (item_id, file_name, file_path, mime_type, file_size, sort_order) in asset_rows {
+        conn.exec_drop(
+            r#"
+            INSERT INTO generation_history_assets
+                (history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order)
+            VALUES
+                (:history_id, :source_item_id, :file_name, :file_path, :mime_type, :file_size, :sort_order)
+            "#,
+            params! {
+                "history_id" => history_id,
+                "source_item_id" => item_id,
+                "file_name" => file_name,
+                "file_path" => file_path,
+                "mime_type" => mime_type,
+                "file_size" => file_size,
+                "sort_order" => sort_order,
+            },
+        )
+        .map_err(|err| format!("无法保存历史图片：{err}"))?;
+        assets_by_item
+            .entry(item_id)
+            .or_default()
+            .push(conn.last_insert_id());
+    }
+    let items = item_rows
+        .into_iter()
+        .map(|(item_id, item_type, title, value)| {
+            let text = if matches!(item_type.as_str(), "image" | "gallery") {
+                String::new()
+            } else {
+                value
+            };
+            (
+                item_id.to_string(),
+                HistoryMediaItem {
+                    item_id,
+                    item_type,
+                    title,
+                    text,
+                    asset_ids: assets_by_item.remove(&item_id).unwrap_or_default(),
+                },
+            )
+        })
+        .collect::<HashMap<_, _>>();
+    serde_json::to_string(&HistoryMediaPayload {
+        version: 1,
+        sequence,
+        items,
+    })
+    .map(Some)
+    .map_err(|err| format!("无法保存历史媒体快照：{err}"))
 }
 
 fn mysql_opts(config: &DbConfig, include_database: bool) -> OptsBuilder {
@@ -436,6 +846,22 @@ fn mysql_server_conn(config: &DbConfig) -> AppResult<PooledConn> {
         .map_err(|err| format!("无法连接 MySQL 服务：{err}"))
 }
 
+fn add_column_if_missing(conn: &mut PooledConn, table: &str, definition: &str) -> AppResult<()> {
+    match conn.query_drop(format!("ALTER TABLE {table} ADD COLUMN {definition}")) {
+        Ok(()) => Ok(()),
+        Err(mysql::Error::MySqlError(err)) if err.code == 1060 => Ok(()),
+        Err(err) => Err(format!("无法更新 {table}：{err}")),
+    }
+}
+
+fn drop_index_if_exists(conn: &mut PooledConn, table: &str, index: &str) -> AppResult<()> {
+    match conn.query_drop(format!("ALTER TABLE {table} DROP INDEX {index}")) {
+        Ok(()) => Ok(()),
+        Err(mysql::Error::MySqlError(err)) if err.code == 1091 => Ok(()),
+        Err(err) => Err(format!("无法更新 {table} 索引：{err}")),
+    }
+}
+
 fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
@@ -456,13 +882,18 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         CREATE TABLE IF NOT EXISTS material_items (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             group_id BIGINT UNSIGNED NOT NULL,
+            item_type VARCHAR(20) NOT NULL DEFAULT 'text',
+            title VARCHAR(200) NULL,
             value TEXT NOT NULL,
             enabled TINYINT(1) NOT NULL DEFAULT 1,
             weight DOUBLE NOT NULL DEFAULT 1,
+            content_hash CHAR(64) NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             KEY idx_material_items_group_id (group_id),
+            KEY idx_material_items_type (item_type),
+            KEY idx_material_items_content_hash (content_hash),
             CONSTRAINT fk_material_items_group
                 FOREIGN KEY (group_id)
                 REFERENCES material_groups(id)
@@ -478,6 +909,70 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(mysql::Error::MySqlError(err)) if err.code == 1060 => {}
         Err(err) => return Err(format!("无法更新素材权重字段：{err}")),
     }
+    match conn.query_drop(
+        "ALTER TABLE material_items ADD COLUMN item_type VARCHAR(20) NOT NULL DEFAULT 'text'",
+    ) {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1060 => {}
+        Err(err) => return Err(format!("无法更新素材类型字段：{err}")),
+    }
+    match conn.query_drop("ALTER TABLE material_items ADD COLUMN title VARCHAR(200) NULL") {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1060 => {}
+        Err(err) => return Err(format!("无法更新素材标题字段：{err}")),
+    }
+    match conn.query_drop("ALTER TABLE material_items ADD COLUMN content_hash CHAR(64) NULL") {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1060 => {}
+        Err(err) => return Err(format!("无法更新素材哈希字段：{err}")),
+    }
+    match conn.query_drop("ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)")
+    {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
+        Err(err) => return Err(format!("无法更新素材类型索引：{err}")),
+    }
+    match conn.query_drop(
+        "ALTER TABLE material_items ADD KEY idx_material_items_content_hash (content_hash)",
+    ) {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
+        Err(err) => return Err(format!("无法更新素材哈希索引：{err}")),
+    }
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS material_assets (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            item_id BIGINT UNSIGNED NOT NULL,
+            asset_type VARCHAR(20) NOT NULL DEFAULT 'image',
+            file_name VARCHAR(255) NOT NULL,
+            file_path VARCHAR(512) NOT NULL,
+            mime_type VARCHAR(120) NOT NULL,
+            file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            content_hash CHAR(64) NULL,
+            sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_material_assets_item_id (item_id),
+            KEY idx_material_assets_content_hash (content_hash),
+            CONSTRAINT fk_material_assets_item
+                FOREIGN KEY (item_id)
+                REFERENCES material_items(id)
+                ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建素材附件表：{err}"))?;
+
+    conn.query_drop(
+        "UPDATE material_items SET item_type = 'text' WHERE item_type IS NULL OR item_type = ''",
+    )
+    .map_err(|err| format!("无法补全素材类型：{err}"))?;
+    conn.query_drop(
+        "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE content_hash IS NULL OR content_hash = ''",
+    )
+    .map_err(|err| format!("无法补全素材哈希：{err}"))?;
 
     conn.query_drop(
         r#"
@@ -490,6 +985,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             output_format VARCHAR(40) NOT NULL,
             include_index TINYINT(1) NOT NULL,
             result LONGTEXT NOT NULL,
+            result_payload LONGTEXT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             KEY idx_generation_history_created_at (created_at),
@@ -510,6 +1006,31 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(mysql::Error::MySqlError(err)) if err.code == 1060 => {}
         Err(err) => return Err(format!("无法更新历史来源字段：{err}")),
     }
+    add_column_if_missing(conn, "generation_history", "result_payload LONGTEXT NULL")?;
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS generation_history_assets (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            history_id BIGINT UNSIGNED NOT NULL,
+            source_item_id BIGINT UNSIGNED NOT NULL,
+            file_name VARCHAR(255) NOT NULL,
+            file_path VARCHAR(512) NOT NULL,
+            mime_type VARCHAR(120) NOT NULL,
+            file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_generation_history_assets_history_id (history_id),
+            KEY idx_generation_history_assets_file_path (file_path(191)),
+            CONSTRAINT fk_generation_history_assets_history
+                FOREIGN KEY (history_id)
+                REFERENCES generation_history(id)
+                ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建历史媒体表：{err}"))?;
 
     conn.query_drop(
         r#"
@@ -648,6 +1169,111 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     )
     .map_err(|err| format!("无法创建记忆复习表：{err}"))?;
 
+    add_column_if_missing(
+        conn,
+        "memory_plans",
+        "state VARCHAR(20) NOT NULL DEFAULT 'learning'",
+    )?;
+    add_column_if_missing(conn, "memory_plans", "difficulty DOUBLE NOT NULL DEFAULT 5")?;
+    add_column_if_missing(
+        conn,
+        "memory_plans",
+        "stability_days DOUBLE NOT NULL DEFAULT 1",
+    )?;
+    add_column_if_missing(
+        conn,
+        "memory_plans",
+        "desired_retention DOUBLE NOT NULL DEFAULT 0.9",
+    )?;
+    add_column_if_missing(
+        conn,
+        "memory_plans",
+        "review_count INT UNSIGNED NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(
+        conn,
+        "memory_plans",
+        "lapse_count INT UNSIGNED NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(conn, "memory_plans", "last_reviewed_at DATETIME NULL")?;
+    add_column_if_missing(conn, "memory_plans", "due_at DATETIME NULL")?;
+    add_column_if_missing(
+        conn,
+        "memory_plans",
+        &format!("algorithm_version VARCHAR(40) NOT NULL DEFAULT '{MEMORY_ALGORITHM_VERSION}'"),
+    )?;
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS memory_review_logs (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            request_id VARCHAR(64) NOT NULL,
+            plan_id BIGINT UNSIGNED NOT NULL,
+            review_id BIGINT UNSIGNED NULL,
+            next_review_id BIGINT UNSIGNED NULL,
+            history_id BIGINT UNSIGNED NOT NULL,
+            rating VARCHAR(12) NOT NULL,
+            elapsed_days DOUBLE NOT NULL,
+            previous_state VARCHAR(20) NOT NULL,
+            previous_difficulty DOUBLE NOT NULL,
+            previous_stability_days DOUBLE NOT NULL,
+            previous_review_count INT UNSIGNED NOT NULL,
+            previous_lapse_count INT UNSIGNED NOT NULL,
+            previous_due_at DATETIME NULL,
+            next_state VARCHAR(20) NOT NULL,
+            next_difficulty DOUBLE NOT NULL,
+            next_stability_days DOUBLE NOT NULL,
+            next_due_at DATETIME NOT NULL,
+            undone TINYINT(1) NOT NULL DEFAULT 0,
+            reviewed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_memory_review_request (request_id),
+            KEY idx_memory_logs_plan (plan_id, reviewed_at),
+            CONSTRAINT fk_memory_log_plan
+                FOREIGN KEY (plan_id) REFERENCES memory_plans(id) ON DELETE CASCADE,
+            CONSTRAINT fk_memory_log_history
+                FOREIGN KEY (history_id) REFERENCES generation_history(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建记忆日志表：{err}"))?;
+    drop_index_if_exists(conn, "memory_review_logs", "uniq_memory_review_log_review")?;
+
+    conn.query_drop(
+        r#"
+        UPDATE memory_plans p
+        SET p.due_at = (
+            SELECT MIN(COALESCE(r.postponed_until, r.due_at))
+            FROM memory_reviews r
+            WHERE r.plan_id = p.id AND r.status IN ('pending', 'postponed')
+        )
+        WHERE p.due_at IS NULL
+        "#,
+    )
+    .map_err(|err| format!("无法迁移记忆计划：{err}"))?;
+    conn.query_drop(
+        r#"
+        UPDATE memory_reviews r
+        INNER JOIN memory_reviews keep ON keep.plan_id = r.plan_id
+            AND keep.status IN ('pending', 'postponed')
+            AND r.status IN ('pending', 'postponed')
+            AND (
+                COALESCE(keep.postponed_until, keep.due_at) < COALESCE(r.postponed_until, r.due_at)
+                OR (
+                    COALESCE(keep.postponed_until, keep.due_at) = COALESCE(r.postponed_until, r.due_at)
+                    AND keep.stage < r.stage
+                )
+                OR (
+                    COALESCE(keep.postponed_until, keep.due_at) = COALESCE(r.postponed_until, r.due_at)
+                    AND keep.stage = r.stage
+                    AND keep.id < r.id
+                )
+            )
+        SET r.status = 'superseded', r.postponed_until = NULL
+        "#,
+    )
+    .map_err(|err| format!("无法收敛旧记忆节点：{err}"))?;
+
     conn.exec_drop(
         "INSERT IGNORE INTO material_groups (name) VALUES (:name)",
         params! { "name" => "默认素材库" },
@@ -721,6 +1347,134 @@ fn normalize_daily_review_limit(value: u64) -> u64 {
     value.clamp(10, 500)
 }
 
+fn normalize_desired_retention(value: f64) -> f64 {
+    if value.is_finite() {
+        (value.clamp(0.8, 0.95) * 100.0).round() / 100.0
+    } else {
+        0.9
+    }
+}
+
+fn normalize_memory_rating(rating: &str) -> AppResult<&str> {
+    match rating.trim() {
+        "again" | "hard" | "good" | "easy" => Ok(rating.trim()),
+        _ => Err("记忆反馈不正确".to_string()),
+    }
+}
+
+struct AdaptiveMemoryOutcome {
+    difficulty: f64,
+    stability_days: f64,
+    interval_minutes: u64,
+    interval_label: String,
+    state: &'static str,
+    review_count: u64,
+    lapse_count: u64,
+}
+
+fn memory_retrievability(elapsed_days: f64, stability_days: f64) -> f64 {
+    let elapsed = elapsed_days.max(0.0);
+    let stability = stability_days.max(0.05);
+    (1.0 + MEMORY_FORGETTING_FACTOR * (elapsed / stability)).powf(-0.5)
+}
+
+fn memory_interval_label(minutes: u64) -> String {
+    if minutes < 60 {
+        format!("{minutes} 分钟")
+    } else if minutes < 24 * 60 {
+        format!("{} 小时", (minutes as f64 / 60.0).round() as u64)
+    } else {
+        format!("{} 天", (minutes as f64 / (24.0 * 60.0)).round() as u64)
+    }
+}
+
+fn memory_rating_label(rating: &str) -> &str {
+    match rating {
+        "again" => "忘记",
+        "hard" => "困难",
+        "good" => "记得",
+        "easy" => "熟练",
+        _ => rating,
+    }
+}
+
+fn adaptive_memory_outcome(
+    difficulty: f64,
+    stability_days: f64,
+    desired_retention: f64,
+    review_count: u64,
+    lapse_count: u64,
+    elapsed_days: f64,
+    rating: &str,
+) -> AdaptiveMemoryOutcome {
+    let previous_difficulty = difficulty.clamp(1.0, 10.0);
+    let previous_stability = stability_days.max(0.05);
+    let retrievability = memory_retrievability(elapsed_days, previous_stability);
+    let desired_retention = normalize_desired_retention(desired_retention);
+
+    let (next_difficulty, next_stability, interval_minutes) = if review_count == 0 {
+        match rating {
+            "again" => (6.0, 0.15, 10),
+            "hard" => (5.5, 0.5, 30),
+            "easy" => (4.0, 3.0, 3 * 24 * 60),
+            _ => (5.0, 1.0, 24 * 60),
+        }
+    } else if rating == "again" {
+        (
+            (previous_difficulty + 0.8).min(10.0),
+            (previous_stability * 0.45).max(0.15),
+            10,
+        )
+    } else {
+        let difficulty_change = match rating {
+            "hard" => 0.3,
+            "easy" => -0.45,
+            _ => -0.15,
+        };
+        let next_difficulty = (previous_difficulty + difficulty_change).clamp(1.0, 10.0);
+        let recall_gap = (1.0 - retrievability).max(0.0);
+        let ease = ((11.0 - next_difficulty) / 10.0).max(0.1);
+        let growth = match rating {
+            "hard" => 1.15 + 0.25 * recall_gap,
+            "easy" => 2.6 + 2.0 * recall_gap * ease,
+            _ => 1.7 + 1.5 * recall_gap * ease,
+        };
+        let next_stability = (previous_stability * growth)
+            .max(previous_stability)
+            .min(365.0);
+        let target_days =
+            (next_stability / MEMORY_FORGETTING_FACTOR) * (desired_retention.powf(-2.0) - 1.0);
+        let modifier = match rating {
+            "hard" => 0.7,
+            "easy" => 1.2,
+            _ => 1.0,
+        };
+        let minimum = if rating == "hard" { 30 } else { 24 * 60 };
+        let interval = (target_days * modifier * 24.0 * 60.0).round() as u64;
+        (
+            next_difficulty,
+            next_stability,
+            interval.clamp(minimum, 365 * 24 * 60),
+        )
+    };
+
+    let difficulty = (next_difficulty * 1000.0).round() / 1000.0;
+    let stability_days = (next_stability * 1000.0).round() / 1000.0;
+    AdaptiveMemoryOutcome {
+        difficulty,
+        stability_days,
+        interval_minutes,
+        interval_label: memory_interval_label(interval_minutes),
+        state: if rating == "again" {
+            "relearning"
+        } else {
+            "review"
+        },
+        review_count: review_count + 1,
+        lapse_count: lapse_count + u64::from(rating == "again"),
+    }
+}
+
 fn normalize_memory_status(status: &str) -> AppResult<&str> {
     match status {
         "pending" | "reviewed" | "skipped" | "postponed" => Ok(status),
@@ -772,6 +1526,11 @@ fn load_settings(conn: &mut PooledConn) -> AppResult<AppSettings> {
         .and_then(|value| value.parse::<u64>().ok())
         .map(normalize_daily_review_limit)
         .unwrap_or(settings.memory_max_daily_reviews);
+    settings.memory_desired_retention = values
+        .remove("memory_desired_retention")
+        .and_then(|value| value.parse::<f64>().ok())
+        .map(normalize_desired_retention)
+        .unwrap_or(settings.memory_desired_retention);
 
     if settings.default_group_id.is_none() {
         settings.default_group_id = conn
@@ -815,6 +1574,10 @@ fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResu
         (
             "memory_max_daily_reviews",
             normalize_daily_review_limit(settings.memory_max_daily_reviews).to_string(),
+        ),
+        (
+            "memory_desired_retention",
+            normalize_desired_retention(settings.memory_desired_retention).to_string(),
         ),
     ];
 
@@ -911,9 +1674,13 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
         SELECT
             id,
             group_id,
+            item_type,
+            title,
             value,
             enabled,
             weight,
+            content_hash,
+            (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
         FROM material_items
@@ -921,20 +1688,40 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
         ORDER BY id DESC
         "#,
         params! { "group_id" => group_id },
-        |(id, group_id, value, enabled, weight, created_at, updated_at): (
+        |(
+            id,
+            group_id,
+            item_type,
+            title,
+            value,
+            enabled,
+            weight,
+            content_hash,
+            asset_count,
+            created_at,
+            updated_at,
+        ): (
             u64,
             u64,
             String,
+            Option<String>,
+            String,
             u8,
             f64,
+            Option<String>,
+            u64,
             String,
             String,
         )| MaterialItem {
             id,
             group_id,
+            item_type,
+            title,
             value,
             enabled: enabled != 0,
             weight,
+            content_hash,
+            asset_count,
             created_at,
             updated_at,
         },
@@ -962,9 +1749,13 @@ fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<M
         SELECT
             id,
             group_id,
+            item_type,
+            title,
             value,
             enabled,
             weight,
+            content_hash,
+            (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
         FROM material_items
@@ -975,20 +1766,40 @@ fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<M
 
     conn.query_map(
         sql,
-        |(id, group_id, value, enabled, weight, created_at, updated_at): (
+        |(
+            id,
+            group_id,
+            item_type,
+            title,
+            value,
+            enabled,
+            weight,
+            content_hash,
+            asset_count,
+            created_at,
+            updated_at,
+        ): (
             u64,
             u64,
             String,
+            Option<String>,
+            String,
             u8,
             f64,
+            Option<String>,
+            u64,
             String,
             String,
         )| MaterialItem {
             id,
             group_id,
+            item_type,
+            title,
             value,
             enabled: enabled != 0,
             weight,
+            content_hash,
+            asset_count,
             created_at,
             updated_at,
         },
@@ -1008,6 +1819,7 @@ fn load_history(conn: &mut PooledConn) -> AppResult<Vec<GenerationHistory>> {
             h.allow_repeat,
             h.output_format,
             h.include_index,
+            h.result_payload IS NOT NULL AS has_media,
             CASE
                 WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
                 ELSE h.result
@@ -1028,6 +1840,7 @@ fn load_history(conn: &mut PooledConn) -> AppResult<Vec<GenerationHistory>> {
             allow_repeat,
             output_format,
             include_index,
+            has_media,
             result_preview,
             result_length,
             created_at,
@@ -1039,6 +1852,7 @@ fn load_history(conn: &mut PooledConn) -> AppResult<Vec<GenerationHistory>> {
             u64,
             u8,
             String,
+            u8,
             u8,
             String,
             u64,
@@ -1052,6 +1866,7 @@ fn load_history(conn: &mut PooledConn) -> AppResult<Vec<GenerationHistory>> {
             allow_repeat: allow_repeat != 0,
             output_format,
             include_index: include_index != 0,
+            has_media: has_media != 0,
             result_preview,
             result_length,
             created_at,
@@ -1203,6 +2018,25 @@ fn memory_review_select_sql(where_sql: &str, order_sql: &str, limit_sql: &str) -
             g.name AS group_name,
             h.source_label,
             h.count_requested,
+            h.output_format,
+            h.include_index,
+            p.state AS memory_state,
+            p.difficulty,
+            p.stability_days,
+            p.desired_retention,
+            p.review_count,
+            p.lapse_count,
+            p.algorithm_version,
+            ROUND(
+                100 * POW(
+                    1 + {MEMORY_FORGETTING_FACTOR} * (
+                        GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400
+                    ) / GREATEST(0.05, p.stability_days),
+                    -0.5
+                ),
+                1
+            ) AS retrievability,
+            l.rating,
             CASE
                 WHEN CHAR_LENGTH(h.result) > 240 THEN CONCAT(SUBSTRING(h.result, 1, 240), '...')
                 ELSE h.result
@@ -1213,6 +2047,7 @@ fn memory_review_select_sql(where_sql: &str, order_sql: &str, limit_sql: &str) -
         INNER JOIN memory_plans p ON p.id = r.plan_id
         INNER JOIN generation_history h ON h.id = r.history_id
         LEFT JOIN material_groups g ON g.id = h.group_id
+        LEFT JOIN memory_review_logs l ON l.review_id = r.id AND l.undone = 0
         WHERE p.enabled = 1 {where_sql}
         {order_sql}
         {limit_sql}
@@ -1241,6 +2076,17 @@ fn memory_review_from_row(mut row: Row) -> MemoryReview {
             .take::<Option<String>, _>("source_label")
             .unwrap_or(None),
         count_requested: row.take("count_requested").unwrap_or_default(),
+        output_format: row.take("output_format").unwrap_or_default(),
+        include_index: row.take::<u8, _>("include_index").unwrap_or_default() != 0,
+        memory_state: row.take("memory_state").unwrap_or_default(),
+        difficulty: row.take("difficulty").unwrap_or_default(),
+        stability_days: row.take("stability_days").unwrap_or_default(),
+        desired_retention: row.take("desired_retention").unwrap_or_default(),
+        review_count: row.take("review_count").unwrap_or_default(),
+        lapse_count: row.take("lapse_count").unwrap_or_default(),
+        algorithm_version: row.take("algorithm_version").unwrap_or_default(),
+        retrievability: row.take("retrievability").unwrap_or_default(),
+        rating: row.take::<Option<String>, _>("rating").unwrap_or(None),
         result_preview: row.take("result_preview").unwrap_or_default(),
         result_length: row.take("result_length").unwrap_or_default(),
         history_created_at: row.take("history_created_at").unwrap_or_default(),
@@ -1264,12 +2110,26 @@ fn load_memory_reviews_with_history(
         .map_err(|err| format!("无法读取记忆时间轴：{err}"))
 }
 
-fn create_memory_plan_for_history(conn: &mut PooledConn, history_id: u64) -> AppResult<()> {
+fn create_memory_plan_for_history(
+    conn: &mut PooledConn,
+    history_id: u64,
+    desired_retention: f64,
+) -> AppResult<()> {
     conn.exec_drop(
-        "INSERT IGNORE INTO memory_plans (history_id) VALUES (:history_id)",
-        params! { "history_id" => history_id },
+        r#"
+        INSERT IGNORE INTO memory_plans
+            (history_id, desired_retention, due_at, algorithm_version)
+        SELECT :history_id, :desired_retention, DATE_ADD(created_at, INTERVAL 10 MINUTE), :algorithm_version
+        FROM generation_history WHERE id = :history_id
+        "#,
+        params! {
+            "history_id" => history_id,
+            "desired_retention" => normalize_desired_retention(desired_retention),
+            "algorithm_version" => MEMORY_ALGORITHM_VERSION,
+        },
     )
     .map_err(|err| format!("无法创建记忆计划：{err}"))?;
+    let created = conn.affected_rows() > 0;
 
     let plan_id = conn
         .exec_first::<u64, _, _>(
@@ -1279,25 +2139,19 @@ fn create_memory_plan_for_history(conn: &mut PooledConn, history_id: u64) -> App
         .map_err(|err| format!("无法读取记忆计划：{err}"))?
         .ok_or_else(|| "无法创建记忆计划".to_string())?;
 
-    for (stage, label, minutes) in MEMORY_INTERVALS {
-        let sql = format!(
+    if created {
+        conn.exec_drop(
             r#"
-            INSERT IGNORE INTO memory_reviews
+            INSERT INTO memory_reviews
                 (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
-            SELECT :plan_id, :history_id, :stage, :interval_minutes, :interval_label,
-                DATE_ADD(created_at, INTERVAL {minutes} MINUTE)
+            SELECT :plan_id, :history_id, 1, 10, '10 分钟',
+                DATE_ADD(created_at, INTERVAL 10 MINUTE)
             FROM generation_history
             WHERE id = :history_id
-            "#
-        );
-        conn.exec_drop(
-            sql,
+            "#,
             params! {
                 "plan_id" => plan_id,
                 "history_id" => history_id,
-                "stage" => stage,
-                "interval_minutes" => minutes,
-                "interval_label" => label,
             },
         )
         .map_err(|err| format!("无法创建记忆复习节点：{err}"))?;
@@ -1319,8 +2173,9 @@ fn backfill_memory_plan_records(conn: &mut PooledConn) -> AppResult<u64> {
         )
         .map_err(|err| format!("无法读取旧历史：{err}"))?;
 
+    let settings = load_settings(conn)?;
     for history_id in &ids {
-        create_memory_plan_for_history(conn, *history_id)?;
+        create_memory_plan_for_history(conn, *history_id, settings.memory_desired_retention)?;
     }
 
     Ok(ids.len() as u64)
@@ -1335,15 +2190,27 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
     let due_reviews = load_memory_reviews(
         conn,
         memory_review_select_sql(
-            "AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()",
-            "ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC",
+            r#"AND r.status IN ('pending', 'postponed')
+                AND COALESCE(r.postponed_until, r.due_at) <= NOW()
+                AND r.id = (
+                    SELECT r2.id FROM memory_reviews r2
+                    WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
+                    ORDER BY COALESCE(r2.postponed_until, r2.due_at) ASC, r2.id ASC LIMIT 1
+                )"#,
+            "ORDER BY p.lapse_count DESC, COALESCE(r.postponed_until, r.due_at) ASC",
             &format!("LIMIT {limit}"),
         ),
     )?;
     let upcoming_reviews = load_memory_reviews(
         conn,
         memory_review_select_sql(
-            "AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) > NOW()",
+            r#"AND r.status IN ('pending', 'postponed')
+                AND COALESCE(r.postponed_until, r.due_at) > NOW()
+                AND r.id = (
+                    SELECT r2.id FROM memory_reviews r2
+                    WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
+                    ORDER BY COALESCE(r2.postponed_until, r2.due_at) ASC, r2.id ASC LIMIT 1
+                )"#,
             "ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC",
             "LIMIT 20",
         ),
@@ -1351,23 +2218,25 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
 
     let notify_time = normalize_notify_time(&settings.memory_notify_time);
     let totals = conn
-        .exec_first::<(u64, u64, u64, u64, u64, u64, u64, String, u8), _, _>(
+        .exec_first::<(u64, u64, u64, u64, u64, u64, u64, u64, u64, String, u8), _, _>(
             r#"
             SELECT
                 (SELECT COUNT(*) FROM memory_plans WHERE enabled = 1) AS total_plans,
-                (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1) AS total_reviews,
-                (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status = 'reviewed') AS reviewed_count,
-                (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed')) AS pending_count,
-                (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()) AS due_count,
-                (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE()) AS overdue_count,
-                (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE()) AS today_due_count,
+                (SELECT COUNT(*) FROM memory_review_logs WHERE undone = 0) AS total_reviews,
+                (SELECT COUNT(*) FROM memory_review_logs WHERE undone = 0) AS reviewed_count,
+                (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed')) AS pending_count,
+                (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()) AS due_count,
+                (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE()) AS overdue_count,
+                (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE()) AS today_due_count,
+                (SELECT COUNT(*) FROM memory_plans WHERE enabled = 1 AND lapse_count >= 5) AS leech_count,
+                (SELECT COALESCE(ROUND(100 * AVG(rating <> 'again')), 0) FROM memory_review_logs WHERE undone = 0) AS recall_rate,
                 DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS notification_date,
                 NOW() >= STR_TO_DATE(CONCAT(CURDATE(), ' ', :notify_time), '%Y-%m-%d %H:%i') AS after_notify_time
             "#,
             params! { "notify_time" => notify_time },
         )
         .map_err(|err| format!("无法读取记忆统计：{err}"))?
-        .unwrap_or((0, 0, 0, 0, 0, 0, 0, String::new(), 0));
+        .unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, String::new(), 0));
 
     let (
         total_plans,
@@ -1377,6 +2246,8 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
         due_count,
         overdue_count,
         today_due_count,
+        leech_count,
+        recall_rate,
         notification_date,
         after_notify_time,
     ) = totals;
@@ -1386,9 +2257,9 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             r#"
             SELECT
                 DATE_FORMAT(day_date, '%Y-%m-%d') AS date,
-                COUNT(*) AS count
+                COUNT(DISTINCT plan_id) AS count
             FROM (
-                SELECT DATE(COALESCE(r.postponed_until, r.due_at)) AS day_date
+                SELECT r.plan_id, DATE(COALESCE(r.postponed_until, r.due_at)) AS day_date
                 FROM memory_reviews r
                 INNER JOIN memory_plans p ON p.id = r.plan_id
                 WHERE p.enabled = 1
@@ -1412,6 +2283,8 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             due_count,
             overdue_count,
             today_due_count,
+            leech_count,
+            recall_rate,
             completion_rate: if total_reviews == 0 {
                 0
             } else {
@@ -1520,7 +2393,7 @@ fn unique_group_name(name: &str, used_names: &mut HashSet<String>) -> AppResult<
     }
 }
 
-fn create_backup_data(conn: &mut PooledConn) -> AppResult<BackupData> {
+fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<BackupData> {
     let settings = load_settings(conn)?;
     let exported_at = conn
         .query_first::<String, _>("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')")
@@ -1530,21 +2403,66 @@ fn create_backup_data(conn: &mut PooledConn) -> AppResult<BackupData> {
     let groups: Vec<(u64, String)> = conn
         .query("SELECT id, name FROM material_groups ORDER BY id ASC")
         .map_err(|err| format!("无法读取素材库：{err}"))?;
-    let items: Vec<(u64, String, u8, f64)> = conn
+    let items: Vec<(
+        u64,
+        u64,
+        String,
+        Option<String>,
+        String,
+        u8,
+        f64,
+        Option<String>,
+    )> = conn
         .query(
-            "SELECT group_id, value, enabled, weight FROM material_items ORDER BY group_id ASC, id ASC",
+            "SELECT id, group_id, item_type, title, value, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC",
         )
         .map_err(|err| format!("无法读取素材：{err}"))?;
+    let assets: Vec<(u64, String, String, String, u64, Option<String>, u64)> = conn
+        .query(
+            "SELECT item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order FROM material_assets ORDER BY item_id ASC, sort_order ASC, id ASC",
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
+
+    let mut assets_by_item: HashMap<u64, Vec<BackupAsset>> = HashMap::new();
+    for (item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order) in assets {
+        let path = match material_asset_path(app, &file_path) {
+            Ok(path) => path,
+            Err(_) => continue,
+        };
+        let content = match fs::read(path) {
+            Ok(content) => content,
+            Err(_) => continue,
+        };
+        assets_by_item
+            .entry(item_id)
+            .or_default()
+            .push(BackupAsset {
+                file_name,
+                mime_type,
+                file_size,
+                content_hash,
+                sort_order,
+                data_base64: BASE64_STANDARD.encode(content),
+            });
+    }
 
     let mut items_by_group: HashMap<u64, Vec<BackupItem>> = HashMap::new();
-    for (group_id, value, enabled, weight) in items {
+    let mut item_id_to_backup_id: HashMap<u64, String> = HashMap::new();
+    for (id, group_id, item_type, title, value, enabled, weight, content_hash) in items {
+        let backup_id = format!("item-{id}");
+        item_id_to_backup_id.insert(id, backup_id.clone());
         items_by_group
             .entry(group_id)
             .or_default()
             .push(BackupItem {
+                backup_id: Some(backup_id),
+                item_type,
+                title,
                 value,
                 enabled: enabled != 0,
                 weight: normalized_weight(weight),
+                content_hash,
+                assets: assets_by_item.remove(&id).unwrap_or_default(),
             });
     }
 
@@ -1572,6 +2490,7 @@ fn create_backup_data(conn: &mut PooledConn) -> AppResult<BackupData> {
                 h.output_format,
                 h.include_index,
                 h.result,
+                h.result_payload,
                 DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
             FROM generation_history h
             LEFT JOIN material_groups g ON g.id = h.group_id
@@ -1585,6 +2504,7 @@ fn create_backup_data(conn: &mut PooledConn) -> AppResult<BackupData> {
                 output_format,
                 include_index,
                 result,
+                result_payload,
                 created_at,
             ): (
                 Option<String>,
@@ -1594,8 +2514,20 @@ fn create_backup_data(conn: &mut PooledConn) -> AppResult<BackupData> {
                 String,
                 u8,
                 String,
+                Option<String>,
                 String,
-            )| BackupHistory {
+            )| {
+                let result_item_keys = result_payload
+                    .and_then(|raw| serde_json::from_str::<HistoryMediaPayload>(&raw).ok())
+                    .map(|payload| {
+                        payload
+                            .sequence
+                            .into_iter()
+                            .filter_map(|item_id| item_id_to_backup_id.get(&item_id).cloned())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                BackupHistory {
                 group_name,
                 source_label,
                 count_requested,
@@ -1603,14 +2535,16 @@ fn create_backup_data(conn: &mut PooledConn) -> AppResult<BackupData> {
                 output_format,
                 include_index: include_index != 0,
                 result,
+                result_item_keys,
                 created_at,
+                }
             },
         )
         .map_err(|err| format!("无法读取历史记录：{err}"))?;
     let presets = load_presets(conn)?;
 
     Ok(BackupData {
-        version: 1,
+        version: 2,
         exported_at,
         default_group_name,
         settings,
@@ -1620,7 +2554,23 @@ fn create_backup_data(conn: &mut PooledConn) -> AppResult<BackupData> {
     })
 }
 
-fn restore_backup_data(conn: &mut PooledConn, backup: BackupData) -> AppResult<Option<u64>> {
+fn restore_backup_data(
+    app: &AppHandle,
+    conn: &mut PooledConn,
+    backup: BackupData,
+) -> AppResult<Option<u64>> {
+    let old_file_paths: Vec<String> = conn
+        .query_map(
+            r#"
+            SELECT file_path FROM material_assets
+            UNION
+            SELECT file_path FROM generation_history_assets
+            "#,
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取旧图片：{err}"))?;
+    let mut written_file_paths: Vec<String> = Vec::new();
+
     conn.query_drop("START TRANSACTION")
         .map_err(|err| format!("无法开始恢复事务：{err}"))?;
 
@@ -1636,6 +2586,7 @@ fn restore_backup_data(conn: &mut PooledConn, backup: BackupData) -> AppResult<O
 
         let mut used_names = HashSet::new();
         let mut group_name_to_id: HashMap<String, u64> = HashMap::new();
+        let mut item_key_to_id: HashMap<String, u64> = HashMap::new();
         let mut first_group_id = None;
         let groups = if backup.groups.is_empty() {
             vec![BackupGroup {
@@ -1658,26 +2609,86 @@ fn restore_backup_data(conn: &mut PooledConn, backup: BackupData) -> AppResult<O
             if first_group_id.is_none() {
                 first_group_id = Some(group_id);
             }
-            group_name_to_id.insert(original_name, group_id);
+            group_name_to_id.insert(original_name.clone(), group_id);
             group_name_to_id.insert(group_name, group_id);
 
-            for item in group.items {
+            for (item_index, item) in group.items.into_iter().enumerate() {
+                let fallback_value = item
+                    .assets
+                    .iter()
+                    .map(|asset| asset.file_name.trim())
+                    .filter(|value| !value.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 let value = item.value.trim();
-                if value.is_empty() {
+                let restored_value = if value.is_empty() {
+                    fallback_value
+                } else {
+                    value.to_string()
+                };
+                if restored_value.is_empty() && item.assets.is_empty() {
                     continue;
                 }
                 conn.exec_drop(
-                    "INSERT INTO material_items (group_id, value, enabled, weight) VALUES (:group_id, :value, :enabled, :weight)",
+                    "INSERT INTO material_items (group_id, item_type, title, value, enabled, weight, content_hash) VALUES (:group_id, :item_type, :title, :value, :enabled, :weight, :content_hash)",
                     params! {
                         "group_id" => group_id,
-                        "value" => value,
+                        "item_type" => if item.item_type.trim().is_empty() { "text" } else { item.item_type.trim() },
+                        "title" => item.title.as_deref().map(str::trim).filter(|value| !value.is_empty()),
+                        "value" => &restored_value,
                         "enabled" => if item.enabled { 1 } else { 0 },
                         "weight" => normalized_weight(item.weight),
+                        "content_hash" => item.content_hash.as_deref().map(str::trim).filter(|value| !value.is_empty()),
                     },
                 )
                 .map_err(|err| format!("无法恢复素材：{err}"))?;
+                let item_id = conn.last_insert_id();
+                let backup_id = item
+                    .backup_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("legacy-{original_name}-{item_index}"));
+                item_key_to_id.insert(backup_id, item_id);
+
+                for (asset_index, asset) in item.assets.iter().enumerate() {
+                    if asset.data_base64.trim().is_empty() {
+                        continue;
+                    }
+                    let sort_order = if asset.sort_order > 0 {
+                        asset.sort_order
+                    } else {
+                        asset_index as u64
+                    };
+                    let stored = save_restored_material_asset(
+                        app,
+                        asset,
+                        sort_order,
+                        (item_id * 1000) + asset_index as u64,
+                    )?;
+                    written_file_paths.push(stored.file_path.clone());
+                    conn.exec_drop(
+                        "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                        params! {
+                            "item_id" => item_id,
+                            "file_name" => stored.file_name,
+                            "file_path" => stored.file_path,
+                            "mime_type" => stored.mime_type,
+                            "file_size" => stored.file_size,
+                            "content_hash" => stored.content_hash,
+                            "sort_order" => stored.sort_order,
+                        },
+                    )
+                    .map_err(|err| format!("无法恢复素材图片：{err}"))?;
+                }
             }
         }
+
+        conn.query_drop(
+            "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
+        )
+        .map_err(|err| format!("无法补全恢复素材哈希：{err}"))?;
 
         let default_group_id = backup
             .default_group_name
@@ -1746,6 +2757,24 @@ fn restore_backup_data(conn: &mut PooledConn, backup: BackupData) -> AppResult<O
                 },
             )
             .map_err(|err| format!("无法恢复历史记录：{err}"))?;
+            let history_id = conn.last_insert_id();
+            let result_item_ids = entry
+                .result_item_keys
+                .iter()
+                .filter_map(|key| item_key_to_id.get(key.trim()).copied())
+                .collect::<Vec<_>>();
+            if !result_item_ids.is_empty() && result_item_ids.len() == entry.result_item_keys.len()
+            {
+                if let Some(payload) =
+                    create_history_media_snapshot(conn, history_id, result_item_ids)?
+                {
+                    conn.exec_drop(
+                        "UPDATE generation_history SET result_payload = :payload WHERE id = :id",
+                        params! { "payload" => payload, "id" => history_id },
+                    )
+                    .map_err(|err| format!("无法恢复历史图片：{err}"))?;
+                }
+            }
         }
 
         Ok(default_group_id)
@@ -1755,10 +2784,12 @@ fn restore_backup_data(conn: &mut PooledConn, backup: BackupData) -> AppResult<O
         Ok(default_group_id) => {
             conn.query_drop("COMMIT")
                 .map_err(|err| format!("无法提交恢复事务：{err}"))?;
+            remove_material_files(app, &old_file_paths);
             Ok(default_group_id)
         }
         Err(err) => {
             let _ = conn.query_drop("ROLLBACK");
+            remove_material_files(app, &written_file_paths);
             Err(err)
         }
     }
@@ -1794,6 +2825,11 @@ fn save_app_settings(app: AppHandle, settings: AppSettings) -> AppResult<AppData
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     save_settings_to_db(&mut conn, &settings)?;
+    conn.exec_drop(
+        "UPDATE memory_plans SET desired_retention = :retention WHERE enabled = 1",
+        params! { "retention" => normalize_desired_retention(settings.memory_desired_retention) },
+    )
+    .map_err(|err| format!("无法更新目标记忆率：{err}"))?;
     Ok(app_data(&app, settings.default_group_id))
 }
 
@@ -1849,6 +2885,18 @@ fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
             params! { "id" => id },
         )
         .map_err(|err| format!("无法读取备用素材库：{err}"))?;
+    let file_paths: Vec<String> = conn
+        .exec_map(
+            r#"
+            SELECT a.file_path
+            FROM material_assets a
+            INNER JOIN material_items i ON i.id = a.item_id
+            WHERE i.group_id = :group_id
+            "#,
+            params! { "group_id" => id },
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
     conn.exec_drop(
         "DELETE FROM material_groups WHERE id = :id",
         params! { "id" => id },
@@ -1857,6 +2905,7 @@ fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     if conn.affected_rows() == 0 {
         return Err("素材库不存在".to_string());
     }
+    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     let mut settings = load_settings(&mut conn).unwrap_or_default();
     if settings.default_group_id == Some(id) {
         settings.default_group_id = fallback_group_id;
@@ -2080,7 +3129,7 @@ fn add_items(
     if auto_deduplicate {
         let existing: Vec<String> = conn
             .exec_map(
-                "SELECT value FROM material_items WHERE group_id = :group_id",
+                "SELECT value FROM material_items WHERE group_id = :group_id AND item_type = 'text'",
                 params! { "group_id" => group_id },
                 |value| value,
             )
@@ -2110,7 +3159,7 @@ fn add_items(
     });
 
     conn.exec_batch(
-        "INSERT INTO material_items (group_id, value) VALUES (:group_id, :value)",
+        "INSERT INTO material_items (group_id, item_type, title, value, content_hash) VALUES (:group_id, 'text', NULL, :value, SHA2(CONCAT('text:', :value), 256))",
         params,
     )
     .map_err(|err| format!("无法保存素材：{err}"))?;
@@ -2119,6 +3168,428 @@ fn add_items(
         message: format!("已新增 {} 条素材", values.len()),
         data: app_data(&app, Some(group_id)),
     })
+}
+
+#[tauri::command]
+fn add_complex_items(
+    app: AppHandle,
+    group_id: u64,
+    entries: Vec<ComplexMaterialEntry>,
+    auto_deduplicate: bool,
+) -> AppResult<MutationResult> {
+    if entries.is_empty() {
+        return Err("没有可保存的复杂素材".to_string());
+    }
+    if entries.len() > MAX_COMPLEX_MATERIAL_ITEMS {
+        return Err(format!(
+            "一次最多保存 {MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材"
+        ));
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, group_id)? {
+        return Err("素材库不存在".to_string());
+    }
+    let existing: Vec<String> = conn
+        .exec_map(
+            "SELECT content_hash FROM material_items WHERE group_id = :group_id AND content_hash IS NOT NULL",
+            params! { "group_id" => group_id },
+            |value| value,
+        )
+        .map_err(|err| format!("无法读取已有素材哈希：{err}"))?;
+    let mut seen: HashSet<String> = existing.into_iter().collect();
+    let upload_dir = material_upload_dir(&app)?;
+    let mut normalized = Vec::new();
+    let mut duplicate_count = 0usize;
+
+    for entry in entries {
+        let text = entry.text.trim().to_string();
+        if text.is_empty() && entry.images.is_empty() {
+            continue;
+        }
+        if entry.images.len() > MAX_IMAGES_PER_MATERIAL {
+            return Err(format!("单条素材最多保存 {MAX_IMAGES_PER_MATERIAL} 张图片"));
+        }
+
+        let mut images = Vec::new();
+        for image in &entry.images {
+            let (bytes, mime_type, hash) = decode_image_upload(image)?;
+            images.push((image.clone(), bytes, mime_type, hash));
+        }
+        let mut image_hashes = images
+            .iter()
+            .map(|(_, _, _, hash)| hash.clone())
+            .collect::<Vec<_>>();
+        image_hashes.sort();
+        let hash_source = serde_json::json!({
+            "text": text,
+            "imageHashes": image_hashes,
+        })
+        .to_string();
+        let content_hash = sha256_hex(hash_source.as_bytes());
+        if auto_deduplicate && !seen.insert(content_hash.clone()) {
+            duplicate_count += 1;
+            continue;
+        }
+
+        let title = material_title(entry.title, &text, &entry.images);
+        let value = if text.is_empty() {
+            entry
+                .images
+                .iter()
+                .map(|image| image.file_name.trim())
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else {
+            text.clone()
+        };
+        normalized.push((
+            material_item_type(&text, entry.images.len()).to_string(),
+            title,
+            value,
+            content_hash,
+            images,
+        ));
+    }
+
+    if normalized.is_empty() {
+        let message = if duplicate_count > 0 {
+            format!("没有新增素材，跳过重复 {duplicate_count} 条")
+        } else {
+            "没有可保存的素材".to_string()
+        };
+        return Ok(MutationResult {
+            message,
+            data: app_data(&app, Some(group_id)),
+        });
+    }
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let mut written_paths = Vec::new();
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始保存素材：{err}"))?;
+
+    let save_result: AppResult<usize> = (|| {
+        for (entry_index, (item_type, title, value, content_hash, images)) in
+            normalized.iter().enumerate()
+        {
+            conn.exec_drop(
+                "INSERT INTO material_items (group_id, item_type, title, value, enabled, weight, content_hash) VALUES (:group_id, :item_type, :title, :value, 1, 1, :content_hash)",
+                params! {
+                    "group_id" => group_id,
+                    "item_type" => item_type,
+                    "title" => title,
+                    "value" => value,
+                    "content_hash" => content_hash,
+                },
+            )
+            .map_err(|err| format!("无法保存复杂素材：{err}"))?;
+            let item_id = conn.last_insert_id();
+
+            for (image_index, (image, bytes, mime_type, image_hash)) in images.iter().enumerate() {
+                let extension = image_extension(mime_type)?;
+                let stored_name = format!(
+                    "{}-{timestamp}-{entry_index}-{image_index}{extension}",
+                    &image_hash[..24]
+                );
+                let absolute_path = upload_dir.join(&stored_name);
+                fs::write(&absolute_path, bytes)
+                    .map_err(|err| format!("无法保存图片 {}：{err}", image.file_name))?;
+                written_paths.push(absolute_path);
+                let relative_path = format!("uploads/materials/{stored_name}");
+                conn.exec_drop(
+                    "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                    params! {
+                        "item_id" => item_id,
+                        "file_name" => image.file_name.trim(),
+                        "file_path" => relative_path,
+                        "mime_type" => mime_type,
+                        "file_size" => bytes.len() as u64,
+                        "content_hash" => image_hash,
+                        "sort_order" => image_index as u64,
+                    },
+                )
+                .map_err(|err| format!("无法保存图片记录：{err}"))?;
+            }
+        }
+        Ok(normalized.len())
+    })();
+
+    match save_result {
+        Ok(inserted_count) => {
+            conn.query_drop("COMMIT")
+                .map_err(|err| format!("无法提交复杂素材：{err}"))?;
+            Ok(MutationResult {
+                message: if duplicate_count > 0 {
+                    format!("已新增 {inserted_count} 条复杂素材，跳过重复 {duplicate_count} 条")
+                } else {
+                    format!("已新增 {inserted_count} 条复杂素材")
+                },
+                data: app_data(&app, Some(group_id)),
+            })
+        }
+        Err(error) => {
+            let _ = conn.query_drop("ROLLBACK");
+            for path in written_paths {
+                let _ = fs::remove_file(path);
+            }
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_id = item_group_id(&mut conn, id)?;
+    let item = load_items(&mut conn, Some(group_id))?
+        .into_iter()
+        .find(|item| item.id == id)
+        .ok_or_else(|| "素材不存在".to_string())?;
+    let rows: Vec<(u64, u64, String, String, String, u64, u64)> = conn
+        .exec(
+            r#"
+            SELECT id, item_id, file_name, file_path, mime_type, file_size, sort_order
+            FROM material_assets
+            WHERE item_id = :item_id
+            ORDER BY sort_order ASC, id ASC
+            "#,
+            params! { "item_id" => id },
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
+    let assets = rows
+        .into_iter()
+        .map(
+            |(asset_id, item_id, file_name, file_path, mime_type, file_size, sort_order)| {
+                let data_url = material_asset_data_url(&app, &file_path, &mime_type);
+                MaterialAsset {
+                    id: asset_id,
+                    item_id,
+                    file_name,
+                    mime_type,
+                    file_size,
+                    sort_order,
+                    data_url,
+                }
+            },
+        )
+        .collect();
+    Ok(MaterialDetail { item, assets })
+}
+
+#[tauri::command]
+fn update_complex_item(
+    app: AppHandle,
+    id: u64,
+    title: Option<String>,
+    text: String,
+    enabled: bool,
+    weight: f64,
+    keep_asset_ids: Vec<u64>,
+    new_images: Vec<MaterialImageUpload>,
+    auto_deduplicate: bool,
+) -> AppResult<MutationResult> {
+    let text = text.trim().to_string();
+    let weight = normalized_weight(weight);
+    let keep_asset_ids = keep_asset_ids
+        .into_iter()
+        .filter(|asset_id| *asset_id > 0)
+        .collect::<Vec<_>>();
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_id = item_group_id(&mut conn, id)?;
+    let existing_assets: Vec<(u64, String, String, String, u64, Option<String>, u64)> = conn
+        .exec(
+            r#"
+            SELECT id, file_name, file_path, mime_type, file_size, content_hash, sort_order
+            FROM material_assets
+            WHERE item_id = :item_id
+            ORDER BY sort_order ASC, id ASC
+            "#,
+            params! { "item_id" => id },
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
+    let existing_by_id = existing_assets
+        .iter()
+        .map(|asset| (asset.0, asset.clone()))
+        .collect::<HashMap<_, _>>();
+    if keep_asset_ids
+        .iter()
+        .any(|asset_id| !existing_by_id.contains_key(asset_id))
+    {
+        return Err("素材图片已发生变化，请重新打开后再保存".to_string());
+    }
+    let kept_assets = keep_asset_ids
+        .iter()
+        .filter_map(|asset_id| existing_by_id.get(asset_id).cloned())
+        .collect::<Vec<_>>();
+
+    let mut decoded_images = Vec::new();
+    for image in new_images {
+        let (bytes, mime_type, hash) = decode_image_upload(&image)?;
+        decoded_images.push((image, bytes, mime_type, hash));
+    }
+    if kept_assets.len() + decoded_images.len() > MAX_IMAGES_PER_MATERIAL {
+        return Err(format!("单条素材最多保存 {MAX_IMAGES_PER_MATERIAL} 张图片"));
+    }
+    if text.is_empty() && kept_assets.is_empty() && decoded_images.is_empty() {
+        return Err("素材必须包含文本或图片".to_string());
+    }
+
+    let image_names = kept_assets
+        .iter()
+        .map(|asset| asset.1.clone())
+        .chain(
+            decoded_images
+                .iter()
+                .map(|(image, _, _, _)| image.file_name.clone()),
+        )
+        .collect::<Vec<_>>();
+    let mut image_hashes = kept_assets
+        .iter()
+        .filter_map(|asset| asset.5.clone())
+        .chain(decoded_images.iter().map(|(_, _, _, hash)| hash.clone()))
+        .collect::<Vec<_>>();
+    image_hashes.sort();
+    let content_hash = sha256_hex(
+        serde_json::json!({ "text": text, "imageHashes": image_hashes })
+            .to_string()
+            .as_bytes(),
+    );
+    if auto_deduplicate {
+        let duplicate = conn
+            .exec_first::<u64, _, _>(
+                "SELECT id FROM material_items WHERE group_id = :group_id AND content_hash = :content_hash AND id <> :id LIMIT 1",
+                params! {
+                    "group_id" => group_id,
+                    "content_hash" => &content_hash,
+                    "id" => id,
+                },
+            )
+            .map_err(|err| format!("无法检查重复素材：{err}"))?;
+        if duplicate.is_some() {
+            return Err("当前素材库已存在相同内容".to_string());
+        }
+    }
+
+    let item_type = material_item_type(&text, image_names.len());
+    let title = material_title_from_names(title, &text, &image_names);
+    let value = if text.is_empty() {
+        image_names.join("\n")
+    } else {
+        text.clone()
+    };
+    let removed_assets = existing_assets
+        .iter()
+        .filter(|asset| !keep_asset_ids.contains(&asset.0))
+        .cloned()
+        .collect::<Vec<_>>();
+    let upload_dir = material_upload_dir(&app)?;
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let mut written_paths = Vec::new();
+
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始更新素材：{err}"))?;
+    let save_result: AppResult<()> = (|| {
+        let mut sort_order = 0u64;
+        for asset in &kept_assets {
+            conn.exec_drop(
+                "UPDATE material_assets SET sort_order = :sort_order WHERE id = :id AND item_id = :item_id",
+                params! { "sort_order" => sort_order, "id" => asset.0, "item_id" => id },
+            )
+            .map_err(|err| format!("无法更新图片顺序：{err}"))?;
+            sort_order += 1;
+        }
+
+        for (image_index, (image, bytes, mime_type, image_hash)) in
+            decoded_images.iter().enumerate()
+        {
+            let extension = image_extension(mime_type)?;
+            let stored_name = format!(
+                "{}-{timestamp}-edit-{image_index}{extension}",
+                &image_hash[..24]
+            );
+            let absolute_path = upload_dir.join(&stored_name);
+            fs::write(&absolute_path, bytes)
+                .map_err(|err| format!("无法保存图片 {}：{err}", image.file_name))?;
+            written_paths.push(absolute_path);
+            conn.exec_drop(
+                "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                params! {
+                    "item_id" => id,
+                    "file_name" => image.file_name.trim(),
+                    "file_path" => format!("uploads/materials/{stored_name}"),
+                    "mime_type" => mime_type,
+                    "file_size" => bytes.len() as u64,
+                    "content_hash" => image_hash,
+                    "sort_order" => sort_order,
+                },
+            )
+            .map_err(|err| format!("无法保存图片记录：{err}"))?;
+            sort_order += 1;
+        }
+
+        if !removed_assets.is_empty() {
+            conn.query_drop(format!(
+                "DELETE FROM material_assets WHERE item_id = {id} AND id IN ({})",
+                id_list(
+                    &removed_assets
+                        .iter()
+                        .map(|asset| asset.0)
+                        .collect::<Vec<_>>()
+                )
+            ))
+            .map_err(|err| format!("无法删除旧图片记录：{err}"))?;
+        }
+        conn.exec_drop(
+            "UPDATE material_items SET item_type = :item_type, title = :title, value = :value, enabled = :enabled, weight = :weight, content_hash = :content_hash WHERE id = :id",
+            params! {
+                "item_type" => item_type,
+                "title" => title,
+                "value" => value,
+                "enabled" => if enabled { 1 } else { 0 },
+                "weight" => weight,
+                "content_hash" => content_hash,
+                "id" => id,
+            },
+        )
+        .map_err(|err| format!("无法更新复杂素材：{err}"))?;
+        Ok(())
+    })();
+
+    match save_result {
+        Ok(()) => {
+            conn.query_drop("COMMIT")
+                .map_err(|err| format!("无法提交复杂素材更新：{err}"))?;
+            remove_unreferenced_material_files(
+                &mut conn,
+                &app,
+                &removed_assets
+                    .iter()
+                    .map(|asset| asset.2.clone())
+                    .collect::<Vec<_>>(),
+            )?;
+            Ok(MutationResult {
+                message: "复杂素材已更新".to_string(),
+                data: app_data(&app, Some(group_id)),
+            })
+        }
+        Err(error) => {
+            let _ = conn.query_drop("ROLLBACK");
+            for path in written_paths {
+                let _ = fs::remove_file(path);
+            }
+            Err(error)
+        }
+    }
 }
 
 #[tauri::command]
@@ -2135,7 +3606,7 @@ fn update_item(
     let mut conn = mysql_conn(&config)?;
     let group_id = item_group_id(&mut conn, id)?;
     conn.exec_drop(
-        "UPDATE material_items SET value = :value, enabled = :enabled, weight = :weight WHERE id = :id",
+        "UPDATE material_items SET value = :value, enabled = :enabled, weight = :weight, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', :value), 256) ELSE content_hash END WHERE id = :id",
         params! {
             "value" => &value,
             "enabled" => if enabled { 1 } else { 0 },
@@ -2155,11 +3626,19 @@ fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let group_id = item_group_id(&mut conn, id)?;
+    let file_paths: Vec<String> = conn
+        .exec_map(
+            "SELECT file_path FROM material_assets WHERE item_id = :item_id",
+            params! { "item_id" => id },
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
     conn.exec_drop(
         "DELETE FROM material_items WHERE id = :id",
         params! { "id" => id },
     )
     .map_err(|err| format!("无法删除素材：{err}"))?;
+    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     Ok(MutationResult {
         message: "素材已删除".to_string(),
         data: app_data(&app, Some(group_id)),
@@ -2258,6 +3737,25 @@ fn batch_delete_items(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let active_group_id = group_id.or(first_selected_group_id(&mut conn, &ids)?);
+    let file_paths: Vec<String> = if let Some(group_id) = group_id {
+        conn.exec_map(
+            format!(
+                "SELECT a.file_path FROM material_assets a INNER JOIN material_items i ON i.id = a.item_id WHERE i.id IN ({}) AND i.group_id = :group_id",
+                id_list(&ids)
+            ),
+            params! { "group_id" => group_id },
+            |file_path| file_path,
+        )
+    } else {
+        conn.query_map(
+            format!(
+                "SELECT a.file_path FROM material_assets a INNER JOIN material_items i ON i.id = a.item_id WHERE i.id IN ({})",
+                id_list(&ids)
+            ),
+            |file_path| file_path,
+        )
+    }
+    .map_err(|err| format!("无法读取素材图片：{err}"))?;
     if let Some(group_id) = group_id {
         conn.exec_drop(
             format!(
@@ -2275,6 +3773,7 @@ fn batch_delete_items(
         .map_err(|err| format!("无法批量删除素材：{err}"))?;
     }
     let affected_rows = conn.affected_rows();
+    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
 
     Ok(MutationResult {
         message: format!("已删除 {} 条素材", affected_rows),
@@ -2339,11 +3838,24 @@ fn clear_group_items(app: AppHandle, group_id: u64) -> AppResult<MutationResult>
     if !group_exists(&mut conn, group_id)? {
         return Err("素材库不存在".to_string());
     }
+    let file_paths: Vec<String> = conn
+        .exec_map(
+            r#"
+            SELECT a.file_path
+            FROM material_assets a
+            INNER JOIN material_items i ON i.id = a.item_id
+            WHERE i.group_id = :group_id
+            "#,
+            params! { "group_id" => group_id },
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
     conn.exec_drop(
         "DELETE FROM material_items WHERE group_id = :group_id",
         params! { "group_id" => group_id },
     )
     .map_err(|err| format!("无法清空素材：{err}"))?;
+    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     Ok(MutationResult {
         message: "素材已清空".to_string(),
         data: app_data(&app, Some(group_id)),
@@ -2360,7 +3872,8 @@ fn save_generation_history(
     output_format: String,
     include_index: bool,
     result: String,
-) -> AppResult<AppData> {
+    result_item_ids: Vec<u64>,
+) -> AppResult<SaveGenerationHistoryResult> {
     if result.trim().is_empty() {
         return Err("生成结果为空，无法保存历史".to_string());
     }
@@ -2370,33 +3883,61 @@ fn save_generation_history(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let source_label = optional_label(source_label);
-    conn.exec_drop(
-        r#"
-        INSERT INTO generation_history
-            (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result)
-        VALUES
-            (:group_id, :source_label, :count_requested, :allow_repeat, :output_format, :include_index, :result)
-        "#,
-        params! {
-            "group_id" => group_id,
-            "source_label" => source_label,
-            "count_requested" => count_requested,
-            "allow_repeat" => if allow_repeat { 1 } else { 0 },
-            "output_format" => output_format,
-            "include_index" => if include_index { 1 } else { 0 },
-            "result" => result,
-        },
-    )
-    .map_err(|err| format!("无法保存历史记录：{err}"))?;
-    let history_id = conn
-        .query_first::<u64, _>("SELECT LAST_INSERT_ID()")
-        .map_err(|err| format!("无法读取历史记录编号：{err}"))?
-        .unwrap_or(0);
-    let settings = load_settings(&mut conn)?;
-    if history_id > 0 && settings.memory_enabled && settings.memory_auto_add_history {
-        create_memory_plan_for_history(&mut conn, history_id)?;
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始保存历史记录：{err}"))?;
+    let save_result: AppResult<u64> = (|| {
+        conn.exec_drop(
+            r#"
+            INSERT INTO generation_history
+                (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result)
+            VALUES
+                (:group_id, :source_label, :count_requested, :allow_repeat, :output_format, :include_index, :result)
+            "#,
+            params! {
+                "group_id" => group_id,
+                "source_label" => source_label,
+                "count_requested" => count_requested,
+                "allow_repeat" => if allow_repeat { 1 } else { 0 },
+                "output_format" => output_format,
+                "include_index" => if include_index { 1 } else { 0 },
+                "result" => result,
+            },
+        )
+        .map_err(|err| format!("无法保存历史记录：{err}"))?;
+        let history_id = conn.last_insert_id();
+        if let Some(payload) =
+            create_history_media_snapshot(&mut conn, history_id, result_item_ids)?
+        {
+            conn.exec_drop(
+                "UPDATE generation_history SET result_payload = :payload WHERE id = :id",
+                params! { "payload" => payload, "id" => history_id },
+            )
+            .map_err(|err| format!("无法保存历史媒体：{err}"))?;
+        }
+        let settings = load_settings(&mut conn)?;
+        if settings.memory_enabled && settings.memory_auto_add_history {
+            create_memory_plan_for_history(
+                &mut conn,
+                history_id,
+                settings.memory_desired_retention,
+            )?;
+        }
+        Ok(history_id)
+    })();
+    match save_result {
+        Ok(history_id) => {
+            conn.query_drop("COMMIT")
+                .map_err(|err| format!("无法提交历史记录：{err}"))?;
+            Ok(SaveGenerationHistoryResult {
+                history_id,
+                data: app_data(&app, group_id),
+            })
+        }
+        Err(error) => {
+            let _ = conn.query_drop("ROLLBACK");
+            Err(error)
+        }
     }
-    Ok(app_data(&app, group_id))
 }
 
 #[tauri::command]
@@ -2474,6 +4015,53 @@ fn load_history_result(app: AppHandle, id: u64) -> AppResult<String> {
 }
 
 #[tauri::command]
+fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let (text, raw_payload) = conn
+        .exec_first::<(String, Option<String>), _, _>(
+            "SELECT result, result_payload FROM generation_history WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取历史详情：{err}"))?
+        .ok_or_else(|| "历史记录不存在".to_string())?;
+    let payload = raw_payload.and_then(|value| serde_json::from_str(&value).ok());
+    let rows: Vec<(u64, u64, String, String, String, u64, u64)> = conn
+        .exec(
+            r#"
+            SELECT id, source_item_id, file_name, file_path, mime_type, file_size, sort_order
+            FROM generation_history_assets
+            WHERE history_id = :history_id
+            ORDER BY source_item_id ASC, sort_order ASC, id ASC
+            "#,
+            params! { "history_id" => id },
+        )
+        .map_err(|err| format!("无法读取历史图片：{err}"))?;
+    let assets = rows
+        .into_iter()
+        .map(
+            |(asset_id, item_id, file_name, file_path, mime_type, file_size, sort_order)| {
+                let data_url = material_asset_data_url(&app, &file_path, &mime_type);
+                MaterialAsset {
+                    id: asset_id,
+                    item_id,
+                    file_name,
+                    mime_type,
+                    file_size,
+                    sort_order,
+                    data_url,
+                }
+            },
+        )
+        .collect();
+    Ok(HistoryResultDetail {
+        text,
+        payload,
+        assets,
+    })
+}
+
+#[tauri::command]
 fn backfill_memory_plans(app: AppHandle, group_id: Option<u64>) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -2532,6 +4120,300 @@ fn update_memory_review_status(
 }
 
 #[tauri::command]
+fn rate_memory_review(
+    app: AppHandle,
+    id: u64,
+    rating: String,
+    request_id: String,
+    group_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    let rating = normalize_memory_rating(&rating)?.to_string();
+    let request_id = request_id.trim().to_string();
+    if request_id.is_empty() || request_id.len() > 64 {
+        return Err("复习请求编号不正确".to_string());
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始记忆事务：{err}"))?;
+
+    let result = (|| -> AppResult<String> {
+        let exists = conn
+            .exec_first::<u64, _, _>(
+                "SELECT id FROM memory_review_logs WHERE request_id = :request_id",
+                params! { "request_id" => &request_id },
+            )
+            .map_err(|err| format!("无法检查复习请求：{err}"))?;
+        if exists.is_some() {
+            return Ok("本次复习已经记录".to_string());
+        }
+
+        let mut row = conn
+            .exec_first::<Row, _, _>(
+                r#"
+                SELECT
+                    r.plan_id, r.history_id, r.stage, r.status,
+                    p.state, p.difficulty, p.stability_days, p.desired_retention,
+                    p.review_count, p.lapse_count,
+                    DATE_FORMAT(p.due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at,
+                    GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400 AS elapsed_days
+                FROM memory_reviews r
+                INNER JOIN memory_plans p ON p.id = r.plan_id
+                WHERE r.id = :id AND p.enabled = 1
+                FOR UPDATE
+                "#,
+                params! { "id" => id },
+            )
+            .map_err(|err| format!("无法读取复习任务：{err}"))?
+            .ok_or_else(|| "复习任务不存在".to_string())?;
+
+        let plan_id: u64 = row.take("plan_id").unwrap_or_default();
+        let history_id: u64 = row.take("history_id").unwrap_or_default();
+        let stage: u64 = row.take("stage").unwrap_or_default();
+        let status: String = row.take("status").unwrap_or_default();
+        if !matches!(status.as_str(), "pending" | "postponed") {
+            return Err("该复习任务已经处理".to_string());
+        }
+        let previous_state: String = row.take("state").unwrap_or_else(|| "learning".to_string());
+        let previous_difficulty: f64 = row.take("difficulty").unwrap_or(5.0);
+        let previous_stability: f64 = row.take("stability_days").unwrap_or(1.0);
+        let desired_retention: f64 = row.take("desired_retention").unwrap_or(0.9);
+        let previous_review_count: u64 = row.take("review_count").unwrap_or_default();
+        let previous_lapse_count: u64 = row.take("lapse_count").unwrap_or_default();
+        let previous_due_at: Option<String> = row
+            .take::<Option<String>, _>("previous_due_at")
+            .unwrap_or(None);
+        let elapsed_days: f64 = row.take("elapsed_days").unwrap_or_default();
+        let outcome = adaptive_memory_outcome(
+            previous_difficulty,
+            previous_stability,
+            desired_retention,
+            previous_review_count,
+            previous_lapse_count,
+            elapsed_days,
+            &rating,
+        );
+        let max_stage = conn
+            .exec_first::<u64, _, _>(
+                "SELECT COALESCE(MAX(stage), 0) FROM memory_reviews WHERE plan_id = :plan_id",
+                params! { "plan_id" => plan_id },
+            )
+            .map_err(|err| format!("无法读取复习阶段：{err}"))?
+            .unwrap_or_default();
+        let next_stage = (max_stage + 1).max((stage + 1).max(outcome.review_count + 1));
+
+        conn.exec_drop(
+            "UPDATE memory_reviews SET status = 'superseded', postponed_until = NULL WHERE plan_id = :plan_id AND id <> :id AND status IN ('pending', 'postponed')",
+            params! { "plan_id" => plan_id, "id" => id },
+        )
+        .map_err(|err| format!("无法收敛旧复习节点：{err}"))?;
+        conn.exec_drop(
+            "UPDATE memory_reviews SET status = 'reviewed', reviewed_at = NOW(), postponed_until = NULL WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法完成复习节点：{err}"))?;
+        conn.exec_drop(
+            r#"
+            INSERT INTO memory_reviews
+                (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
+            VALUES
+                (:plan_id, :history_id, :stage, :interval_minutes, :interval_label,
+                 DATE_ADD(NOW(), INTERVAL :interval_for_due MINUTE))
+            "#,
+            params! {
+                "plan_id" => plan_id,
+                "history_id" => history_id,
+                "stage" => next_stage,
+                "interval_minutes" => outcome.interval_minutes,
+                "interval_label" => &outcome.interval_label,
+                "interval_for_due" => outcome.interval_minutes,
+            },
+        )
+        .map_err(|err| format!("无法创建下次复习：{err}"))?;
+        let next_review_id = conn.last_insert_id();
+
+        conn.exec_drop(
+            r#"
+            UPDATE memory_plans SET
+                state = :state,
+                difficulty = :difficulty,
+                stability_days = :stability_days,
+                review_count = :review_count,
+                lapse_count = :lapse_count,
+                last_reviewed_at = NOW(),
+                due_at = DATE_ADD(NOW(), INTERVAL :interval_minutes MINUTE),
+                algorithm_version = :algorithm_version
+            WHERE id = :plan_id
+            "#,
+            params! {
+                "state" => outcome.state,
+                "difficulty" => outcome.difficulty,
+                "stability_days" => outcome.stability_days,
+                "review_count" => outcome.review_count,
+                "lapse_count" => outcome.lapse_count,
+                "interval_minutes" => outcome.interval_minutes,
+                "algorithm_version" => MEMORY_ALGORITHM_VERSION,
+                "plan_id" => plan_id,
+            },
+        )
+        .map_err(|err| format!("无法更新记忆状态：{err}"))?;
+
+        conn.exec_drop(
+            r#"
+            INSERT INTO memory_review_logs
+                (request_id, plan_id, review_id, next_review_id, history_id, rating, elapsed_days,
+                 previous_state, previous_difficulty, previous_stability_days,
+                 previous_review_count, previous_lapse_count, previous_due_at,
+                 next_state, next_difficulty, next_stability_days, next_due_at)
+            VALUES
+                (:request_id, :plan_id, :review_id, :next_review_id, :history_id, :rating, :elapsed_days,
+                 :previous_state, :previous_difficulty, :previous_stability_days,
+                 :previous_review_count, :previous_lapse_count, :previous_due_at,
+                 :next_state, :next_difficulty, :next_stability_days,
+                 DATE_ADD(NOW(), INTERVAL :interval_minutes MINUTE))
+            "#,
+            params! {
+                "request_id" => &request_id,
+                "plan_id" => plan_id,
+                "review_id" => id,
+                "next_review_id" => next_review_id,
+                "history_id" => history_id,
+                "rating" => &rating,
+                "elapsed_days" => elapsed_days,
+                "previous_state" => &previous_state,
+                "previous_difficulty" => previous_difficulty,
+                "previous_stability_days" => previous_stability,
+                "previous_review_count" => previous_review_count,
+                "previous_lapse_count" => previous_lapse_count,
+                "previous_due_at" => &previous_due_at,
+                "next_state" => outcome.state,
+                "next_difficulty" => outcome.difficulty,
+                "next_stability_days" => outcome.stability_days,
+                "interval_minutes" => outcome.interval_minutes,
+            },
+        )
+        .map_err(|err| format!("无法记录记忆反馈：{err}"))?;
+
+        Ok(format!(
+            "已记录“{}”，下次复习：{}后",
+            memory_rating_label(&rating),
+            outcome.interval_label
+        ))
+    })();
+
+    match result {
+        Ok(message) => {
+            conn.query_drop("COMMIT")
+                .map_err(|err| format!("无法提交记忆事务：{err}"))?;
+            Ok(MutationResult {
+                message,
+                data: app_data(&app, group_id),
+            })
+        }
+        Err(error) => {
+            let _ = conn.query_drop("ROLLBACK");
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+fn undo_last_memory_review(app: AppHandle, group_id: Option<u64>) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始撤销事务：{err}"))?;
+
+    let result = (|| -> AppResult<String> {
+        let mut log = conn
+            .query_first::<Row, _>(
+                "SELECT * FROM memory_review_logs WHERE undone = 0 ORDER BY reviewed_at DESC, id DESC LIMIT 1 FOR UPDATE",
+            )
+            .map_err(|err| format!("无法读取最近记忆反馈：{err}"))?
+            .ok_or_else(|| "没有可以撤销的记忆反馈".to_string())?;
+        let log_id: u64 = log.take("id").unwrap_or_default();
+        let plan_id: u64 = log.take("plan_id").unwrap_or_default();
+        let review_id: Option<u64> = log.take::<Option<u64>, _>("review_id").unwrap_or(None);
+        let next_review_id: Option<u64> =
+            log.take::<Option<u64>, _>("next_review_id").unwrap_or(None);
+        let rating: String = log.take("rating").unwrap_or_default();
+        let previous_state: String = log.take("previous_state").unwrap_or_default();
+        let previous_difficulty: f64 = log.take("previous_difficulty").unwrap_or(5.0);
+        let previous_stability: f64 = log.take("previous_stability_days").unwrap_or(1.0);
+        let previous_review_count: u64 = log.take("previous_review_count").unwrap_or_default();
+        let previous_lapse_count: u64 = log.take("previous_lapse_count").unwrap_or_default();
+        let previous_due_at: Option<String> = log
+            .take::<Option<String>, _>("previous_due_at")
+            .unwrap_or(None);
+
+        if let Some(next_review_id) = next_review_id {
+            conn.exec_drop(
+                "DELETE FROM memory_reviews WHERE id = :id AND status IN ('pending', 'postponed')",
+                params! { "id" => next_review_id },
+            )
+            .map_err(|err| format!("无法移除下次复习：{err}"))?;
+        }
+        conn.exec_drop(
+            r#"
+            UPDATE memory_plans SET
+                state = :state,
+                difficulty = :difficulty,
+                stability_days = :stability_days,
+                review_count = :review_count,
+                lapse_count = :lapse_count,
+                last_reviewed_at = (
+                    SELECT MAX(reviewed_at) FROM memory_review_logs
+                    WHERE plan_id = :log_plan_id AND undone = 0 AND id <> :log_id
+                ),
+                due_at = :due_at
+            WHERE id = :plan_id
+            "#,
+            params! {
+                "state" => previous_state,
+                "difficulty" => previous_difficulty,
+                "stability_days" => previous_stability,
+                "review_count" => previous_review_count,
+                "lapse_count" => previous_lapse_count,
+                "log_plan_id" => plan_id,
+                "log_id" => log_id,
+                "due_at" => &previous_due_at,
+                "plan_id" => plan_id,
+            },
+        )
+        .map_err(|err| format!("无法恢复记忆状态：{err}"))?;
+        if let Some(review_id) = review_id {
+            conn.exec_drop(
+                "UPDATE memory_reviews SET status = 'pending', reviewed_at = NULL, postponed_until = NULL WHERE id = :id",
+                params! { "id" => review_id },
+            )
+            .map_err(|err| format!("无法恢复复习任务：{err}"))?;
+        }
+        conn.exec_drop(
+            "UPDATE memory_review_logs SET undone = 1 WHERE id = :id",
+            params! { "id" => log_id },
+        )
+        .map_err(|err| format!("无法标记撤销记录：{err}"))?;
+        Ok(format!("已撤销“{}”反馈", memory_rating_label(&rating)))
+    })();
+
+    match result {
+        Ok(message) => {
+            conn.query_drop("COMMIT")
+                .map_err(|err| format!("无法提交撤销事务：{err}"))?;
+            Ok(MutationResult {
+                message,
+                data: app_data(&app, group_id),
+            })
+        }
+        Err(error) => {
+            let _ = conn.query_drop("ROLLBACK");
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
 fn load_memory_timeline(app: AppHandle, history_id: u64) -> AppResult<Vec<MemoryReview>> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -2542,6 +4424,13 @@ fn load_memory_timeline(app: AppHandle, history_id: u64) -> AppResult<Vec<Memory
 fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<AppData> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
+    let file_paths: Vec<String> = conn
+        .exec_map(
+            "SELECT file_path FROM generation_history_assets WHERE history_id = :history_id",
+            params! { "history_id" => id },
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取历史图片：{err}"))?;
     conn.exec_drop(
         "DELETE FROM generation_history WHERE id = :id",
         params! { "id" => id },
@@ -2550,6 +4439,7 @@ fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<A
     if conn.affected_rows() == 0 {
         return Err("历史记录不存在".to_string());
     }
+    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     Ok(app_data(&app, group_id))
 }
 
@@ -2557,8 +4447,15 @@ fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<A
 fn clear_history(app: AppHandle, group_id: Option<u64>) -> AppResult<AppData> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
+    let file_paths: Vec<String> = conn
+        .query_map(
+            "SELECT file_path FROM generation_history_assets",
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取历史图片：{err}"))?;
     conn.query_drop("DELETE FROM generation_history")
         .map_err(|err| format!("无法清空历史记录：{err}"))?;
+    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     Ok(app_data(&app, group_id))
 }
 
@@ -2566,14 +4463,14 @@ fn clear_history(app: AppHandle, group_id: Option<u64>) -> AppResult<AppData> {
 fn create_backup(app: AppHandle) -> AppResult<BackupData> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    create_backup_data(&mut conn)
+    create_backup_data(&app, &mut conn)
 }
 
 #[tauri::command]
 fn restore_backup(app: AppHandle, backup: BackupData) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    let default_group_id = restore_backup_data(&mut conn, backup)?;
+    let default_group_id = restore_backup_data(&app, &mut conn, backup)?;
     Ok(MutationResult {
         message: "备份已恢复".to_string(),
         data: app_data(&app, default_group_id),
@@ -2642,6 +4539,9 @@ pub fn run() {
             delete_quote,
             load_items_for_groups,
             add_items,
+            add_complex_items,
+            get_material_detail,
+            update_complex_item,
             update_item,
             delete_item,
             batch_update_items,
@@ -2652,8 +4552,11 @@ pub fn run() {
             save_preset,
             delete_preset,
             load_history_result,
+            load_history_detail,
             backfill_memory_plans,
             update_memory_review_status,
+            rate_memory_review,
+            undo_last_memory_review,
             load_memory_timeline,
             delete_history,
             clear_history,

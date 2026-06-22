@@ -2755,11 +2755,13 @@ dependencies = [
 name = "random-token-studio"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "log",
  "mysql",
  "rfd",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-log",

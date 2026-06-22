@@ -1,7 +1,5 @@
-const CACHE_NAME = 'random-token-studio-v2'
+const CACHE_NAME = 'random-token-studio-v3'
 const CORE_ASSETS = [
-  '/',
-  '/index.html',
   '/favicon.svg',
   '/manifest.webmanifest',
   '/pwa-256.png',
@@ -34,10 +32,12 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
-          const clone = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone))
+          if (response.ok) {
+            const clone = response.clone()
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone))
+          }
           return response
         })
         .catch(() => caches.match('/index.html')),
@@ -46,9 +46,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached
-      return fetch(request)
+    fetch(request)
         .then((response) => {
           if (!response || response.status !== 200 || response.type === 'opaque') {
             return response
@@ -57,7 +55,6 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
           return response
         })
-        .catch(() => caches.match('/index.html'))
-    }),
+        .catch(() => caches.match(request)),
   )
 })

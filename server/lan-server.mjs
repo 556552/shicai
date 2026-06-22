@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
@@ -8,20 +8,6 @@ import { fileURLToPath } from 'node:url'
 import mysql from 'mysql2/promise'
 
 const MAX_GENERATION_COUNT = 10000
-const MEMORY_INTERVALS = [
-  { stage: 1, label: '5 分钟', minutes: 5 },
-  { stage: 2, label: '30 分钟', minutes: 30 },
-  { stage: 3, label: '12 小时', minutes: 12 * 60 },
-  { stage: 4, label: '1 天', minutes: 24 * 60 },
-  { stage: 5, label: '2 天', minutes: 2 * 24 * 60 },
-  { stage: 6, label: '4 天', minutes: 4 * 24 * 60 },
-  { stage: 7, label: '7 天', minutes: 7 * 24 * 60 },
-  { stage: 8, label: '15 天', minutes: 15 * 24 * 60 },
-  { stage: 9, label: '30 天', minutes: 30 * 24 * 60 },
-  { stage: 10, label: '60 天', minutes: 60 * 24 * 60 },
-  { stage: 11, label: '90 天', minutes: 90 * 24 * 60 },
-  { stage: 12, label: '180 天', minutes: 180 * 24 * 60 },
-]
 const PORT = Number(process.env.MOBILE_PORT ?? 4174)
 const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -29,6 +15,7 @@ const distDir = path.join(projectRoot, 'dist')
 const dataDir = path.join(projectRoot, 'server-data')
 const configPath = path.join(dataDir, 'mysql-config.json')
 const accessPath = path.join(dataDir, 'access.json')
+const materialUploadDir = path.join(dataDir, 'uploads', 'materials')
 const sessionTokens = new Map()
 let accessConfig = null
 
@@ -52,7 +39,19 @@ const DEFAULT_SETTINGS = {
   memoryAutoAddHistory: true,
   memoryNotifyTime: '19:00',
   memoryMaxDailyReviews: 50,
+  memoryDesiredRetention: 0.9,
 }
+const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
+const MEMORY_FORGETTING_FACTOR = 0.2345679012
+const MAX_COMPLEX_MATERIAL_ITEMS = 100
+const MAX_IMAGES_PER_MATERIAL = 30
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+])
 
 const EMPTY_MEMORY_DATA = {
   summary: {
@@ -235,13 +234,18 @@ async function createSchema(conn) {
     CREATE TABLE IF NOT EXISTS material_items (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       group_id BIGINT UNSIGNED NOT NULL,
+      item_type VARCHAR(20) NOT NULL DEFAULT 'text',
+      title VARCHAR(200) NULL,
       value TEXT NOT NULL,
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
+      content_hash CHAR(64) NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_material_items_group_id (group_id),
+      KEY idx_material_items_type (item_type),
+      KEY idx_material_items_content_hash (content_hash),
       CONSTRAINT fk_material_items_group
         FOREIGN KEY (group_id)
         REFERENCES material_groups(id)
@@ -254,6 +258,58 @@ async function createSchema(conn) {
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
+  await conn
+    .query("ALTER TABLE material_items ADD COLUMN item_type VARCHAR(20) NOT NULL DEFAULT 'text'")
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD COLUMN title VARCHAR(200) NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD COLUMN content_hash CHAR(64) NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD KEY idx_material_items_content_hash (content_hash)')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_assets (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      item_id BIGINT UNSIGNED NOT NULL,
+      asset_type VARCHAR(20) NOT NULL DEFAULT 'image',
+      file_name VARCHAR(255) NOT NULL,
+      file_path VARCHAR(512) NOT NULL,
+      mime_type VARCHAR(120) NOT NULL,
+      file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      content_hash CHAR(64) NULL,
+      sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_material_assets_item_id (item_id),
+      KEY idx_material_assets_content_hash (content_hash),
+      CONSTRAINT fk_material_assets_item
+        FOREIGN KEY (item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query("UPDATE material_items SET item_type = 'text' WHERE item_type IS NULL OR item_type = ''")
+  await conn.query(
+    "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE content_hash IS NULL OR content_hash = ''",
+  )
 
   await conn.query(`
     CREATE TABLE IF NOT EXISTS generation_history (
@@ -265,6 +321,7 @@ async function createSchema(conn) {
       output_format VARCHAR(40) NOT NULL,
       include_index TINYINT(1) NOT NULL,
       result LONGTEXT NOT NULL,
+      result_payload LONGTEXT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_generation_history_created_at (created_at),
@@ -281,6 +338,33 @@ async function createSchema(conn) {
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
+
+  await conn
+    .query('ALTER TABLE generation_history ADD COLUMN result_payload LONGTEXT NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS generation_history_assets (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      history_id BIGINT UNSIGNED NOT NULL,
+      source_item_id BIGINT UNSIGNED NOT NULL,
+      file_name VARCHAR(255) NOT NULL,
+      file_path VARCHAR(512) NOT NULL,
+      mime_type VARCHAR(120) NOT NULL,
+      file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_generation_history_assets_history_id (history_id),
+      KEY idx_generation_history_assets_file_path (file_path(191)),
+      CONSTRAINT fk_generation_history_assets_history
+        FOREIGN KEY (history_id)
+        REFERENCES generation_history(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
 
   await conn.query(`
     CREATE TABLE IF NOT EXISTS app_settings (
@@ -400,6 +484,91 @@ async function createSchema(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
+  const addColumn = async (table, definition) => {
+    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+
+  await addColumn('memory_plans', "state VARCHAR(20) NOT NULL DEFAULT 'learning'")
+  await addColumn('memory_plans', 'difficulty DOUBLE NOT NULL DEFAULT 5')
+  await addColumn('memory_plans', 'stability_days DOUBLE NOT NULL DEFAULT 1')
+  await addColumn('memory_plans', 'desired_retention DOUBLE NOT NULL DEFAULT 0.9')
+  await addColumn('memory_plans', 'review_count INT UNSIGNED NOT NULL DEFAULT 0')
+  await addColumn('memory_plans', 'lapse_count INT UNSIGNED NOT NULL DEFAULT 0')
+  await addColumn('memory_plans', 'last_reviewed_at DATETIME NULL')
+  await addColumn('memory_plans', 'due_at DATETIME NULL')
+  await addColumn(
+    'memory_plans',
+    `algorithm_version VARCHAR(40) NOT NULL DEFAULT '${MEMORY_ALGORITHM_VERSION}'`,
+  )
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS memory_review_logs (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      request_id VARCHAR(64) NOT NULL,
+      plan_id BIGINT UNSIGNED NOT NULL,
+      review_id BIGINT UNSIGNED NULL,
+      next_review_id BIGINT UNSIGNED NULL,
+      history_id BIGINT UNSIGNED NOT NULL,
+      rating VARCHAR(12) NOT NULL,
+      elapsed_days DOUBLE NOT NULL,
+      previous_state VARCHAR(20) NOT NULL,
+      previous_difficulty DOUBLE NOT NULL,
+      previous_stability_days DOUBLE NOT NULL,
+      previous_review_count INT UNSIGNED NOT NULL,
+      previous_lapse_count INT UNSIGNED NOT NULL,
+      previous_due_at DATETIME NULL,
+      next_state VARCHAR(20) NOT NULL,
+      next_difficulty DOUBLE NOT NULL,
+      next_stability_days DOUBLE NOT NULL,
+      next_due_at DATETIME NOT NULL,
+      undone TINYINT(1) NOT NULL DEFAULT 0,
+      reviewed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_memory_review_request (request_id),
+      KEY idx_memory_logs_plan (plan_id, reviewed_at),
+      CONSTRAINT fk_memory_log_plan
+        FOREIGN KEY (plan_id) REFERENCES memory_plans(id) ON DELETE CASCADE,
+      CONSTRAINT fk_memory_log_history
+        FOREIGN KEY (history_id) REFERENCES generation_history(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query('ALTER TABLE memory_review_logs DROP INDEX uniq_memory_review_log_review').catch((error) => {
+    if (error?.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw error
+  })
+
+  await conn.query(`
+    UPDATE memory_plans p
+    SET p.due_at = (
+      SELECT MIN(COALESCE(r.postponed_until, r.due_at))
+      FROM memory_reviews r
+      WHERE r.plan_id = p.id AND r.status IN ('pending', 'postponed')
+    )
+    WHERE p.due_at IS NULL
+  `)
+
+  await conn.query(`
+    UPDATE memory_reviews r
+    INNER JOIN memory_reviews keep ON keep.plan_id = r.plan_id
+      AND keep.status IN ('pending', 'postponed')
+      AND r.status IN ('pending', 'postponed')
+      AND (
+        COALESCE(keep.postponed_until, keep.due_at) < COALESCE(r.postponed_until, r.due_at)
+        OR (
+          COALESCE(keep.postponed_until, keep.due_at) = COALESCE(r.postponed_until, r.due_at)
+          AND keep.stage < r.stage
+        )
+        OR (
+          COALESCE(keep.postponed_until, keep.due_at) = COALESCE(r.postponed_until, r.due_at)
+          AND keep.stage = r.stage
+          AND keep.id < r.id
+        )
+      )
+    SET r.status = 'superseded', r.postponed_until = NULL
+  `)
+
   await conn.execute('INSERT IGNORE INTO material_groups (name) VALUES (?)', ['默认素材库'])
   await conn.execute('INSERT IGNORE INTO quote_groups (name) VALUES (?)', ['默认语录库'])
 }
@@ -475,6 +644,9 @@ async function loadSettings(conn) {
   settings.memoryMaxDailyReviews = normalizeDailyReviewLimit(
     values.get('memory_max_daily_reviews') ?? settings.memoryMaxDailyReviews,
   )
+  settings.memoryDesiredRetention = normalizeDesiredRetention(
+    values.get('memory_desired_retention') ?? settings.memoryDesiredRetention,
+  )
 
   if (settings.defaultGroupId === null) {
     const [groupRows] = await conn.query('SELECT id FROM material_groups ORDER BY id LIMIT 1')
@@ -500,6 +672,7 @@ async function saveSettingsToDb(conn, settings) {
       'memory_max_daily_reviews',
       normalizeDailyReviewLimit(settings.memoryMaxDailyReviews).toString(),
     ],
+    ['memory_desired_retention', normalizeDesiredRetention(settings.memoryDesiredRetention).toString()],
   ]
 
   for (const [key, value] of pairs) {
@@ -567,9 +740,13 @@ async function loadItems(conn, groupId) {
     SELECT
       id,
       group_id,
+      item_type,
+      title,
       value,
       enabled,
       weight,
+      content_hash,
+      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items
@@ -582,9 +759,13 @@ async function loadItems(conn, groupId) {
   return rows.map((row) => ({
     id: Number(row.id),
     groupId: Number(row.group_id),
+    itemType: row.item_type || 'text',
+    title: row.title,
     value: row.value,
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
+    contentHash: row.content_hash,
+    assetCount: Number(row.asset_count ?? 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }))
@@ -599,9 +780,13 @@ async function loadItemsForGroups(conn, groupIds) {
     SELECT
       id,
       group_id,
+      item_type,
+      title,
       value,
       enabled,
       weight,
+      content_hash,
+      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items
@@ -614,9 +799,13 @@ async function loadItemsForGroups(conn, groupIds) {
   return rows.map((row) => ({
     id: Number(row.id),
     groupId: Number(row.group_id),
+    itemType: row.item_type || 'text',
+    title: row.title,
     value: row.value,
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
+    contentHash: row.content_hash,
+    assetCount: Number(row.asset_count ?? 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }))
@@ -633,6 +822,7 @@ async function loadHistory(conn) {
       h.allow_repeat,
       h.output_format,
       h.include_index,
+      h.result_payload IS NOT NULL AS has_media,
       CASE
         WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
         ELSE h.result
@@ -654,6 +844,7 @@ async function loadHistory(conn) {
     allowRepeat: Number(row.allow_repeat) !== 0,
     outputFormat: row.output_format,
     includeIndex: Number(row.include_index) !== 0,
+    hasMedia: Number(row.has_media) !== 0,
     resultPreview: row.result_preview,
     resultLength: Number(row.result_length),
     createdAt: row.created_at,
@@ -830,6 +1021,202 @@ function optionalLabel(value) {
   return label || null
 }
 
+function optionalTitle(value) {
+  const title = `${value ?? ''}`.trim().slice(0, 200)
+  return title || null
+}
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+function imageExtension(mimeType) {
+  if (mimeType === 'image/jpeg') return '.jpg'
+  if (mimeType === 'image/png') return '.png'
+  if (mimeType === 'image/webp') return '.webp'
+  if (mimeType === 'image/gif') return '.gif'
+  return '.img'
+}
+
+function decodeImageUpload(image) {
+  const fileName = `${image?.fileName ?? 'image'}`.trim().slice(0, 255) || 'image'
+  const mimeType = `${image?.mimeType ?? ''}`.trim().toLowerCase()
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+    throw new Error(`不支持的图片格式：${fileName}`)
+  }
+
+  const rawBase64 = `${image?.dataBase64 ?? ''}`.replace(/^data:[^;]+;base64,/, '')
+  const buffer = Buffer.from(rawBase64, 'base64')
+  if (!buffer.length) throw new Error(`图片内容为空：${fileName}`)
+  if (buffer.length > MAX_IMAGE_BYTES) throw new Error(`图片超过 10MB：${fileName}`)
+
+  return {
+    fileName,
+    mimeType,
+    buffer,
+    hash: sha256(buffer),
+  }
+}
+
+function materialItemType(text, imageCount) {
+  if (imageCount && text) return 'mixed'
+  if (imageCount > 1) return 'gallery'
+  if (imageCount === 1) return 'image'
+  return 'text'
+}
+
+function materialValue(text, images) {
+  if (text) return text
+  return images.map((image) => image.fileName).join('\n')
+}
+
+function materialTitle(title, text, images) {
+  const explicitTitle = optionalTitle(title)
+  if (explicitTitle) return explicitTitle
+  const firstLine = text
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .find(Boolean)
+  if (firstLine) return firstLine.slice(0, 80)
+  if (images.length === 1) return images[0].fileName
+  if (images.length > 1) return `图片组 ${images.length} 张`
+  return null
+}
+
+async function saveMaterialAsset(itemId, image, sortOrder) {
+  const date = new Date()
+  const pad = (value) => value.toString().padStart(2, '0')
+  const dateFolder = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
+  const fileName = `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${imageExtension(
+    image.mimeType,
+  )}`
+  const relativePath = path.posix.join('uploads', 'materials', dateFolder, fileName)
+  const absoluteDir = path.join(materialUploadDir, dateFolder)
+  const absolutePath = path.join(absoluteDir, fileName)
+  await mkdir(absoluteDir, { recursive: true })
+  await writeFile(absolutePath, image.buffer)
+  return {
+    itemId,
+    assetType: 'image',
+    fileName: image.fileName,
+    filePath: relativePath,
+    mimeType: image.mimeType,
+    fileSize: image.buffer.length,
+    contentHash: image.hash,
+    sortOrder,
+  }
+}
+
+function materialTitleFromNames(title, text, imageNames) {
+  const explicitTitle = optionalTitle(title)
+  if (explicitTitle) return explicitTitle
+  const firstLine = text
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .find(Boolean)
+  if (firstLine) return firstLine.slice(0, 80)
+  if (imageNames.length === 1) return imageNames[0].slice(0, 200)
+  if (imageNames.length > 1) return `图片组 ${imageNames.length} 张`
+  return null
+}
+
+function resolveMaterialAssetPath(filePath) {
+  const base = path.resolve(dataDir)
+  const resolved = path.resolve(base, filePath)
+  if (resolved !== base && !resolved.startsWith(`${base}${path.sep}`)) {
+    throw new Error('素材图片路径无效')
+  }
+  return resolved
+}
+
+async function materialAssetDataUrl(filePath, mimeType) {
+  try {
+    const content = await readFile(resolveMaterialAssetPath(filePath))
+    return `data:${mimeType};base64,${content.toString('base64')}`
+  } catch {
+    return null
+  }
+}
+
+async function removeMaterialFiles(filePaths) {
+  await Promise.allSettled(
+    filePaths.map((filePath) => unlink(resolveMaterialAssetPath(filePath))),
+  )
+}
+
+async function removeUnreferencedMaterialFiles(conn, filePaths) {
+  const uniquePaths = [...new Set(filePaths.filter(Boolean))]
+  const removable = []
+  for (const filePath of uniquePaths) {
+    const [rows] = await conn.execute(
+      `SELECT
+         (SELECT COUNT(*) FROM material_assets WHERE file_path = ?) +
+         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ?) AS reference_count`,
+      [filePath, filePath],
+    )
+    if (Number(rows[0]?.reference_count ?? 0) === 0) removable.push(filePath)
+  }
+  await removeMaterialFiles(removable)
+}
+
+async function createHistoryMediaSnapshot(conn, historyId, resultItemIds) {
+  const sequence = resultItemIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+  if (!sequence.length) return null
+  const uniqueIds = [...new Set(sequence)]
+  const placeholders = uniqueIds.map(() => '?').join(',')
+  const [itemRows] = await conn.query(
+    `SELECT id, item_type, title, value
+     FROM material_items
+     WHERE id IN (${placeholders})`,
+    uniqueIds,
+  )
+  if (itemRows.length !== uniqueIds.length) {
+    throw new Error('部分素材已发生变化，请重新生成')
+  }
+  const [assetRows] = await conn.query(
+    `SELECT item_id, file_name, file_path, mime_type, file_size, sort_order
+     FROM material_assets
+     WHERE item_id IN (${placeholders})
+     ORDER BY item_id ASC, sort_order ASC, id ASC`,
+    uniqueIds,
+  )
+  const assetsByItem = new Map()
+  for (const row of assetRows) {
+    const itemId = Number(row.item_id)
+    const [insert] = await conn.execute(
+      `INSERT INTO generation_history_assets
+        (history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        historyId,
+        itemId,
+        row.file_name,
+        row.file_path,
+        row.mime_type,
+        Number(row.file_size),
+        Number(row.sort_order),
+      ],
+    )
+    const current = assetsByItem.get(itemId) ?? []
+    current.push(Number(insert.insertId))
+    assetsByItem.set(itemId, current)
+  }
+
+  const items = {}
+  for (const row of itemRows) {
+    const itemId = Number(row.id)
+    const itemType = row.item_type || 'text'
+    items[itemId] = {
+      itemId,
+      itemType,
+      title: row.title,
+      text: itemType === 'image' || itemType === 'gallery' ? '' : row.value,
+      assetIds: assetsByItem.get(itemId) ?? [],
+    }
+  }
+  return JSON.stringify({ version: 1, sequence, items })
+}
+
 function normalizeNotifyTime(value) {
   const text = `${value ?? ''}`.trim()
   return /^\d{2}:\d{2}$/.test(text) ? text : '19:00'
@@ -839,6 +1226,96 @@ function normalizeDailyReviewLimit(value) {
   const limit = Math.floor(Number(value))
   if (!Number.isFinite(limit)) return 50
   return Math.min(500, Math.max(10, limit))
+}
+
+function normalizeDesiredRetention(value) {
+  const retention = Number(value)
+  if (!Number.isFinite(retention)) return 0.9
+  return Math.min(0.95, Math.max(0.8, Math.round(retention * 100) / 100))
+}
+
+function normalizeMemoryRating(value) {
+  const rating = `${value ?? ''}`.trim()
+  if (['again', 'hard', 'good', 'easy'].includes(rating)) return rating
+  throw new Error('记忆反馈不正确')
+}
+
+function memoryRetrievability(elapsedDays, stabilityDays) {
+  const elapsed = Math.max(0, Number(elapsedDays) || 0)
+  const stability = Math.max(0.05, Number(stabilityDays) || 1)
+  return Math.pow(1 + MEMORY_FORGETTING_FACTOR * (elapsed / stability), -0.5)
+}
+
+function adaptiveMemoryOutcome(plan, rating) {
+  const previousDifficulty = Math.min(10, Math.max(1, Number(plan.difficulty) || 5))
+  const previousStability = Math.max(0.05, Number(plan.stability_days) || 1)
+  const reviewCount = Number(plan.review_count) || 0
+  const lapseCount = Number(plan.lapse_count) || 0
+  const retrievability = memoryRetrievability(plan.elapsed_days, previousStability)
+  const desiredRetention = normalizeDesiredRetention(plan.desired_retention)
+
+  let difficulty = previousDifficulty
+  let stability = previousStability
+  let intervalMinutes
+
+  if (reviewCount === 0) {
+    const initial = {
+      again: { difficulty: 6, stability: 0.15, minutes: 10 },
+      hard: { difficulty: 5.5, stability: 0.5, minutes: 30 },
+      good: { difficulty: 5, stability: 1, minutes: 24 * 60 },
+      easy: { difficulty: 4, stability: 3, minutes: 3 * 24 * 60 },
+    }[rating]
+    difficulty = initial.difficulty
+    stability = initial.stability
+    intervalMinutes = initial.minutes
+  } else if (rating === 'again') {
+    difficulty = Math.min(10, previousDifficulty + 0.8)
+    stability = Math.max(0.15, previousStability * 0.45)
+    intervalMinutes = 10
+  } else {
+    const difficultyChange = rating === 'hard' ? 0.3 : rating === 'good' ? -0.15 : -0.45
+    difficulty = Math.min(10, Math.max(1, previousDifficulty + difficultyChange))
+    const recallGap = Math.max(0, 1 - retrievability)
+    const ease = Math.max(0.1, (11 - difficulty) / 10)
+    const growth =
+      rating === 'hard'
+        ? 1.15 + 0.25 * recallGap
+        : rating === 'good'
+          ? 1.7 + 1.5 * recallGap * ease
+          : 2.6 + 2 * recallGap * ease
+    stability = Math.min(365, Math.max(previousStability, previousStability * growth))
+    const targetDays =
+      (stability / MEMORY_FORGETTING_FACTOR) * (Math.pow(desiredRetention, -2) - 1)
+    const modifier = rating === 'hard' ? 0.7 : rating === 'easy' ? 1.2 : 1
+    intervalMinutes = Math.round(targetDays * modifier * 24 * 60)
+    intervalMinutes = Math.min(365 * 24 * 60, Math.max(rating === 'hard' ? 30 : 24 * 60, intervalMinutes))
+  }
+
+  return {
+    difficulty: Math.round(difficulty * 1000) / 1000,
+    stabilityDays: Math.round(stability * 1000) / 1000,
+    intervalMinutes,
+    intervalLabel: memoryIntervalLabel(intervalMinutes),
+    state: rating === 'again' ? 'relearning' : 'review',
+    reviewCount: reviewCount + 1,
+    lapseCount: lapseCount + (rating === 'again' ? 1 : 0),
+    retrievability,
+  }
+}
+
+function memoryIntervalLabel(minutes) {
+  if (minutes < 60) return `${minutes} 分钟`
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} 小时`
+  return `${Math.round(minutes / (24 * 60))} 天`
+}
+
+function memoryRatingLabel(rating) {
+  return {
+    again: '忘记',
+    hard: '困难',
+    good: '记得',
+    easy: '熟练',
+  }[rating] ?? rating
 }
 
 function normalizeMemoryStatus(status) {
@@ -865,6 +1342,25 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
       g.name AS group_name,
       h.source_label,
       h.count_requested,
+      h.output_format,
+      h.include_index,
+      p.state AS memory_state,
+      p.difficulty,
+      p.stability_days,
+      p.desired_retention,
+      p.review_count,
+      p.lapse_count,
+      p.algorithm_version,
+      ROUND(
+        100 * POW(
+          1 + ${MEMORY_FORGETTING_FACTOR} * (
+            GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400
+          ) / GREATEST(0.05, p.stability_days),
+          -0.5
+        ),
+        1
+      ) AS retrievability,
+      l.rating,
       CASE
         WHEN CHAR_LENGTH(h.result) > 240 THEN CONCAT(SUBSTRING(h.result, 1, 240), '...')
         ELSE h.result
@@ -875,6 +1371,7 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
     INNER JOIN memory_plans p ON p.id = r.plan_id
     INNER JOIN generation_history h ON h.id = r.history_id
     LEFT JOIN material_groups g ON g.id = h.group_id
+    LEFT JOIN memory_review_logs l ON l.review_id = r.id AND l.undone = 0
     WHERE p.enabled = 1 ${whereSql}
     ${orderSql}
     ${limitSql}
@@ -898,30 +1395,44 @@ function mapMemoryReview(row) {
     groupName: row.group_name,
     sourceLabel: row.source_label,
     countRequested: Number(row.count_requested),
+    outputFormat: row.output_format,
+    includeIndex: Number(row.include_index) !== 0,
+    memoryState: row.memory_state,
+    difficulty: Number(row.difficulty),
+    stabilityDays: Number(row.stability_days),
+    desiredRetention: Number(row.desired_retention),
+    reviewCount: Number(row.review_count),
+    lapseCount: Number(row.lapse_count),
+    algorithmVersion: row.algorithm_version,
+    retrievability: Number(row.retrievability),
+    rating: row.rating,
     resultPreview: row.result_preview,
     resultLength: Number(row.result_length),
     historyCreatedAt: row.history_created_at,
   }
 }
 
-async function createMemoryPlanForHistory(conn, historyId) {
-  await conn.execute('INSERT IGNORE INTO memory_plans (history_id) VALUES (?)', [historyId])
+async function createMemoryPlanForHistory(conn, historyId, desiredRetention = 0.9) {
+  const [insertResult] = await conn.execute(
+    `INSERT IGNORE INTO memory_plans
+      (history_id, desired_retention, due_at, algorithm_version)
+     SELECT ?, ?, DATE_ADD(created_at, INTERVAL 10 MINUTE), ?
+     FROM generation_history WHERE id = ?`,
+    [historyId, normalizeDesiredRetention(desiredRetention), MEMORY_ALGORITHM_VERSION, historyId],
+  )
   const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE history_id = ?', [
     historyId,
   ])
   const planId = Number(planRows[0]?.id)
   if (!planId) throw new Error('无法创建记忆计划')
 
-  for (const interval of MEMORY_INTERVALS) {
+  if (insertResult.affectedRows) {
     await conn.execute(
-      `
-      INSERT IGNORE INTO memory_reviews
+      `INSERT INTO memory_reviews
         (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
-      SELECT ?, ?, ?, ?, ?, DATE_ADD(created_at, INTERVAL ${interval.minutes} MINUTE)
-      FROM generation_history
-      WHERE id = ?
-      `,
-      [planId, historyId, interval.stage, interval.minutes, interval.label, historyId],
+       SELECT ?, ?, 1, 10, '10 分钟', DATE_ADD(created_at, INTERVAL 10 MINUTE)
+       FROM generation_history WHERE id = ?`,
+      [planId, historyId, historyId],
     )
   }
 }
@@ -935,8 +1446,9 @@ async function backfillMemoryPlans(conn) {
     ORDER BY h.created_at ASC, h.id ASC
   `)
 
+  const settings = await loadSettings(conn)
   for (const row of rows) {
-    await createMemoryPlanForHistory(conn, Number(row.id))
+    await createMemoryPlanForHistory(conn, Number(row.id), settings.memoryDesiredRetention)
   }
 
   return rows.length
@@ -949,14 +1461,26 @@ async function loadMemoryData(conn, settings) {
 
   const [dueRows] = await conn.query(
     memoryReviewSelectSql(
-      "AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()",
-      'ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC',
+      `AND r.status IN ('pending', 'postponed')
+       AND COALESCE(r.postponed_until, r.due_at) <= NOW()
+       AND r.id = (
+         SELECT r2.id FROM memory_reviews r2
+         WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
+         ORDER BY COALESCE(r2.postponed_until, r2.due_at) ASC, r2.id ASC LIMIT 1
+       )`,
+      'ORDER BY p.lapse_count DESC, COALESCE(r.postponed_until, r.due_at) ASC',
       `LIMIT ${limit}`,
     ),
   )
   const [upcomingRows] = await conn.query(
     memoryReviewSelectSql(
-      "AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) > NOW()",
+      `AND r.status IN ('pending', 'postponed')
+       AND COALESCE(r.postponed_until, r.due_at) > NOW()
+       AND r.id = (
+         SELECT r2.id FROM memory_reviews r2
+         WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
+         ORDER BY COALESCE(r2.postponed_until, r2.due_at) ASC, r2.id ASC LIMIT 1
+       )`,
       'ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC',
       'LIMIT 20',
     ),
@@ -965,12 +1489,14 @@ async function loadMemoryData(conn, settings) {
   const [[totals]] = await conn.query(`
     SELECT
       (SELECT COUNT(*) FROM memory_plans WHERE enabled = 1) AS total_plans,
-      (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1) AS total_reviews,
-      (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status = 'reviewed') AS reviewed_count,
-      (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed')) AS pending_count,
-      (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()) AS due_count,
-      (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE()) AS overdue_count,
-      (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE()) AS today_due_count,
+      (SELECT COUNT(*) FROM memory_review_logs WHERE undone = 0) AS total_reviews,
+      (SELECT COUNT(*) FROM memory_review_logs WHERE undone = 0) AS reviewed_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed')) AS pending_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()) AS due_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE()) AS overdue_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE()) AS today_due_count,
+      (SELECT COUNT(*) FROM memory_plans WHERE enabled = 1 AND lapse_count >= 5) AS leech_count,
+      (SELECT COALESCE(ROUND(100 * AVG(rating <> 'again')), 0) FROM memory_review_logs WHERE undone = 0) AS recall_rate,
       DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS notification_date,
       NOW() >= STR_TO_DATE(CONCAT(CURDATE(), ' ', ?), '%Y-%m-%d %H:%i') AS after_notify_time
   `, [notifyTime])
@@ -978,9 +1504,9 @@ async function loadMemoryData(conn, settings) {
   const [dayRows] = await conn.query(`
     SELECT
       DATE_FORMAT(day_date, '%Y-%m-%d') AS date,
-      COUNT(*) AS count
+      COUNT(DISTINCT plan_id) AS count
     FROM (
-      SELECT DATE(COALESCE(r.postponed_until, r.due_at)) AS day_date
+      SELECT r.plan_id, DATE(COALESCE(r.postponed_until, r.due_at)) AS day_date
       FROM memory_reviews r
       INNER JOIN memory_plans p ON p.id = r.plan_id
       WHERE p.enabled = 1
@@ -1009,6 +1535,8 @@ async function loadMemoryData(conn, settings) {
       dueCount,
       overdueCount,
       todayDueCount: Number(totals.today_due_count ?? 0),
+      leechCount: Number(totals.leech_count ?? 0),
+      recallRate: Number(totals.recall_rate ?? 0),
       completionRate: totalReviews ? Math.round((reviewedCount / totalReviews) * 100) : 0,
       shouldNotify,
       notificationDate: totals.notification_date ?? '',
@@ -1055,10 +1583,16 @@ async function createBackupData(conn) {
   const settings = await loadSettings(conn)
   const [groupRows] = await conn.query('SELECT id, name FROM material_groups ORDER BY id ASC')
   const [itemRows] = await conn.query(
-    'SELECT group_id, value, enabled, weight FROM material_items ORDER BY group_id ASC, id ASC',
+    'SELECT id, group_id, item_type, title, value, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC',
+  )
+  const [assetRows] = await conn.query(
+    `SELECT item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order
+     FROM material_assets
+     ORDER BY item_id ASC, sort_order ASC, id ASC`,
   )
   const [historyRows] = await conn.query(`
     SELECT
+      h.id,
       g.name AS group_name,
       h.source_label,
       h.count_requested,
@@ -1066,6 +1600,7 @@ async function createBackupData(conn) {
       h.output_format,
       h.include_index,
       h.result,
+      h.result_payload,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history h
     LEFT JOIN material_groups g ON g.id = h.group_id
@@ -1082,12 +1617,42 @@ async function createBackupData(conn) {
       },
     ]),
   )
+  const assetsByItemId = new Map()
+  const itemIdToBackupId = new Map()
+
+  for (const asset of assetRows) {
+    const itemId = Number(asset.item_id)
+    let dataBase64 = ''
+    try {
+      dataBase64 = (await readFile(resolveMaterialAssetPath(asset.file_path))).toString('base64')
+    } catch {
+      continue
+    }
+    const current = assetsByItemId.get(itemId) ?? []
+    current.push({
+      fileName: asset.file_name,
+      mimeType: asset.mime_type,
+      fileSize: Number(asset.file_size),
+      contentHash: asset.content_hash,
+      sortOrder: Number(asset.sort_order),
+      dataBase64,
+    })
+    assetsByItemId.set(itemId, current)
+  }
 
   for (const item of itemRows) {
+    const itemId = Number(item.id)
+    const backupId = `item-${itemId}`
+    itemIdToBackupId.set(itemId, backupId)
     groupsById.get(Number(item.group_id))?.items.push({
+      backupId,
+      itemType: item.item_type || 'text',
+      title: item.title,
       value: item.value,
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),
+      contentHash: item.content_hash,
+      assets: assetsByItemId.get(itemId) ?? [],
     })
   }
 
@@ -1095,22 +1660,38 @@ async function createBackupData(conn) {
     groupRows.find((group) => Number(group.id) === Number(settings.defaultGroupId))?.name ?? null
 
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     defaultGroupName,
     settings,
     groups: [...groupsById.values()],
     presets,
-    history: historyRows.map((row) => ({
-      groupName: row.group_name,
-      sourceLabel: row.source_label,
-      countRequested: Number(row.count_requested),
-      allowRepeat: Number(row.allow_repeat) !== 0,
-      outputFormat: row.output_format,
-      includeIndex: Number(row.include_index) !== 0,
-      result: row.result,
-      createdAt: row.created_at,
-    })),
+    history: historyRows.map((row) => {
+      let resultItemKeys = []
+      if (row.result_payload) {
+        try {
+          const payload = JSON.parse(row.result_payload)
+          resultItemKeys = Array.isArray(payload?.sequence)
+            ? payload.sequence
+                .map((itemId) => itemIdToBackupId.get(Number(itemId)))
+                .filter(Boolean)
+            : []
+        } catch {
+          resultItemKeys = []
+        }
+      }
+      return {
+        groupName: row.group_name,
+        sourceLabel: row.source_label,
+        countRequested: Number(row.count_requested),
+        allowRepeat: Number(row.allow_repeat) !== 0,
+        outputFormat: row.output_format,
+        includeIndex: Number(row.include_index) !== 0,
+        result: row.result,
+        resultItemKeys,
+        createdAt: row.created_at,
+      }
+    }),
   }
 }
 
@@ -1118,6 +1699,14 @@ async function restoreBackupData(conn, backup) {
   if (!backup || !Array.isArray(backup.groups)) {
     throw new Error('备份文件格式不正确')
   }
+
+  const [oldAssetRows] = await conn.query(`
+    SELECT file_path FROM material_assets
+    UNION
+    SELECT file_path FROM generation_history_assets
+  `)
+  const oldFilePaths = oldAssetRows.map((row) => row.file_path)
+  const writtenPaths = []
 
   await conn.beginTransaction()
   try {
@@ -1128,6 +1717,7 @@ async function restoreBackupData(conn, backup) {
 
     const usedNames = new Set()
     const groupNameToId = new Map()
+    const itemKeyToId = new Map()
     const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
 
     for (const group of groups) {
@@ -1140,22 +1730,70 @@ async function restoreBackupData(conn, backup) {
       groupNameToId.set(groupName, groupId)
 
       const items = Array.isArray(group.items) ? group.items : []
-      if (items.length) {
-        const itemValues = items
-          .map((item) => ({
-            value: `${item.value ?? ''}`.trim(),
-            enabled: item.enabled === false ? 0 : 1,
-            weight: normalizedWeight(item.weight ?? 1),
-          }))
-          .filter((item) => item.value)
+      for (const [itemIndex, item] of items.entries()) {
+        const backupAssets = Array.isArray(item.assets) ? item.assets : []
+        const value =
+          `${item.value ?? ''}`.trim() ||
+          backupAssets
+            .map((asset) => `${asset?.fileName ?? ''}`.trim())
+            .filter(Boolean)
+            .join('\n')
+        if (!value && !backupAssets.length) continue
 
-        if (itemValues.length) {
-          await conn.query('INSERT INTO material_items (group_id, value, enabled, weight) VALUES ?', [
-            itemValues.map((item) => [groupId, item.value, item.enabled, item.weight]),
-          ])
+        const itemType = `${item.itemType ?? 'text'}`.trim() || 'text'
+        const [itemResult] = await conn.execute(
+          `INSERT INTO material_items
+            (group_id, item_type, title, value, enabled, weight, content_hash)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            groupId,
+            itemType,
+            optionalTitle(item.title),
+            value,
+            item.enabled === false ? 0 : 1,
+            normalizedWeight(item.weight ?? 1),
+            `${item.contentHash ?? ''}`.trim() || null,
+          ],
+        )
+        const itemId = Number(itemResult.insertId)
+        const backupId = `${item.backupId ?? `legacy-${group.name}-${itemIndex}`}`.trim()
+        itemKeyToId.set(backupId, itemId)
+
+        for (const [assetIndex, asset] of backupAssets.entries()) {
+          if (!asset?.dataBase64) continue
+          const image = decodeImageUpload({
+            fileName: asset.fileName,
+            mimeType: asset.mimeType,
+            dataBase64: asset.dataBase64,
+          })
+          const savedAsset = await saveMaterialAsset(
+            itemId,
+            image,
+            Number.isFinite(Number(asset.sortOrder)) ? Number(asset.sortOrder) : assetIndex,
+          )
+          writtenPaths.push(savedAsset.filePath)
+          await conn.execute(
+            `INSERT INTO material_assets
+              (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              savedAsset.itemId,
+              savedAsset.assetType,
+              savedAsset.fileName,
+              savedAsset.filePath,
+              savedAsset.mimeType,
+              savedAsset.fileSize,
+              savedAsset.contentHash,
+              savedAsset.sortOrder,
+            ],
+          )
         }
       }
     }
+
+    await conn.query(
+      "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
+    )
 
     const firstGroupId = [...groupNameToId.values()][0] ?? null
     const restoredSettings = {
@@ -1200,7 +1838,7 @@ async function restoreBackupData(conn, backup) {
     const history = Array.isArray(backup.history) ? backup.history : []
     for (const entry of history) {
       if (!`${entry.result ?? ''}`.trim()) continue
-      await conn.execute(
+      const [historyResult] = await conn.execute(
         `
         INSERT INTO generation_history
           (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, created_at)
@@ -1218,12 +1856,28 @@ async function restoreBackupData(conn, backup) {
           entry.createdAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
         ],
       )
+      const historyId = Number(historyResult.insertId)
+      const resultItemKeys = Array.isArray(entry.resultItemKeys) ? entry.resultItemKeys : []
+      const resultItemIds = resultItemKeys
+        .map((key) => itemKeyToId.get(`${key ?? ''}`.trim()))
+        .filter(Boolean)
+      if (resultItemIds.length && resultItemIds.length === resultItemKeys.length) {
+        const resultPayload = await createHistoryMediaSnapshot(conn, historyId, resultItemIds)
+        if (resultPayload) {
+          await conn.execute(
+            'UPDATE generation_history SET result_payload = ? WHERE id = ?',
+            [resultPayload, historyId],
+          )
+        }
+      }
     }
 
     await conn.commit()
+    await removeMaterialFiles(oldFilePaths)
     return restoredSettings.defaultGroupId
   } catch (error) {
     await conn.rollback()
+    await removeMaterialFiles(writtenPaths)
     throw error
   }
 }
@@ -1274,6 +1928,9 @@ const commands = {
     const settings = { ...DEFAULT_SETTINGS, ...payload.settings }
     return withConfiguredConn(async (conn) => {
       await saveSettingsToDb(conn, settings)
+      await conn.execute('UPDATE memory_plans SET desired_retention = ? WHERE enabled = 1', [
+        normalizeDesiredRetention(settings.memoryDesiredRetention),
+      ])
       return appData(settings.defaultGroupId)
     })
   },
@@ -1312,8 +1969,16 @@ const commands = {
         [id],
       )
       const fallbackGroupId = fallbackRows[0]?.id ? Number(fallbackRows[0].id) : null
+      const [assets] = await conn.execute(
+        `SELECT a.file_path
+         FROM material_assets a
+         INNER JOIN material_items i ON i.id = a.item_id
+         WHERE i.group_id = ?`,
+        [id],
+      )
       const [result] = await conn.execute('DELETE FROM material_groups WHERE id = ?', [id])
       if (result.affectedRows === 0) throw new Error('素材库不存在')
+      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
       if (Number(settings.defaultGroupId) === id) {
         await saveSettingsToDb(conn, {
@@ -1450,7 +2115,7 @@ const commands = {
       let values = lines
       if (payload.autoDeduplicate) {
         const [existingRows] = await conn.execute(
-          'SELECT value FROM material_items WHERE group_id = ?',
+          "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text'",
           [groupId],
         )
         const seen = new Set(existingRows.map((row) => row.value))
@@ -1470,12 +2135,263 @@ const commands = {
         }
       }
 
-      await conn.query('INSERT INTO material_items (group_id, value) VALUES ?', [
-        values.map((value) => [groupId, value]),
-      ])
+      await conn.query(
+        "INSERT INTO material_items (group_id, item_type, title, value, content_hash) VALUES ?",
+        [values.map((value) => [groupId, 'text', null, value, null])],
+      )
+      await conn.query(
+        "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
+        [groupId],
+      )
 
       return {
         message: `已新增 ${values.length} 条素材`,
+        data: await appData(groupId),
+      }
+    })
+  },
+
+  async add_complex_items(payload) {
+    const groupId = Number(payload.groupId)
+    const entries = Array.isArray(payload.entries) ? payload.entries : []
+    if (!entries.length) throw new Error('没有可保存的复杂素材')
+    if (entries.length > MAX_COMPLEX_MATERIAL_ITEMS) {
+      throw new Error(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
+    }
+
+    return withConfiguredConn(async (conn) => {
+      if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
+      const [existingRows] = await conn.execute(
+        'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL',
+        [groupId],
+      )
+      const seen = new Set(existingRows.map((row) => row.content_hash))
+      const normalizedEntries = []
+      const duplicateTitles = []
+
+      for (const entry of entries) {
+        const text = `${entry?.text ?? ''}`.trim()
+        const images = Array.isArray(entry?.images) ? entry.images.map(decodeImageUpload) : []
+        if (!text && !images.length) continue
+        if (images.length > MAX_IMAGES_PER_MATERIAL) {
+          throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
+        }
+
+        const sortedImageHashes = images.map((image) => image.hash).sort()
+        const itemType = materialItemType(text, images.length)
+        const title = materialTitle(entry?.title, text, images)
+        const value = materialValue(text, images)
+        const contentHash = sha256(
+          JSON.stringify({
+            text,
+            imageHashes: sortedImageHashes,
+          }),
+        )
+        if (payload.autoDeduplicate && seen.has(contentHash)) {
+          duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
+          continue
+        }
+        seen.add(contentHash)
+        normalizedEntries.push({ itemType, title, value, contentHash, images })
+      }
+
+      if (!normalizedEntries.length) {
+        return {
+          message: duplicateTitles.length ? `没有新增素材，跳过重复 ${duplicateTitles.length} 条` : '没有可保存的素材',
+          data: await appData(groupId),
+        }
+      }
+
+      await conn.beginTransaction()
+      try {
+        const insertedIds = []
+        for (const entry of normalizedEntries) {
+          const [result] = await conn.execute(
+            `INSERT INTO material_items
+              (group_id, item_type, title, value, enabled, weight, content_hash)
+             VALUES (?, ?, ?, ?, 1, 1, ?)`,
+            [groupId, entry.itemType, entry.title, entry.value, entry.contentHash],
+          )
+          const itemId = Number(result.insertId)
+          insertedIds.push(itemId)
+
+          const assets = []
+          for (const [index, image] of entry.images.entries()) {
+            assets.push(await saveMaterialAsset(itemId, image, index))
+          }
+          if (assets.length) {
+            await conn.query(
+              `INSERT INTO material_assets
+                (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
+               VALUES ?`,
+              [
+                assets.map((asset) => [
+                  asset.itemId,
+                  asset.assetType,
+                  asset.fileName,
+                  asset.filePath,
+                  asset.mimeType,
+                  asset.fileSize,
+                  asset.contentHash,
+                  asset.sortOrder,
+                ]),
+              ],
+            )
+          }
+        }
+        await conn.commit()
+        return {
+          message: duplicateTitles.length
+            ? `已新增 ${insertedIds.length} 条复杂素材，跳过重复 ${duplicateTitles.length} 条`
+            : `已新增 ${insertedIds.length} 条复杂素材`,
+          data: await appData(groupId),
+        }
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
+    })
+  },
+
+  async get_material_detail(payload) {
+    const id = Number(payload.id)
+    return withConfiguredConn(async (conn) => {
+      const groupId = await itemGroupId(conn, id)
+      const item = (await loadItems(conn, groupId)).find((entry) => entry.id === id)
+      if (!item) throw new Error('素材不存在')
+      const [rows] = await conn.execute(
+        `SELECT id, item_id, file_name, file_path, mime_type, file_size, sort_order
+         FROM material_assets
+         WHERE item_id = ?
+         ORDER BY sort_order ASC, id ASC`,
+        [id],
+      )
+      const assets = await Promise.all(
+        rows.map(async (row) => ({
+          id: Number(row.id),
+          itemId: Number(row.item_id),
+          fileName: row.file_name,
+          mimeType: row.mime_type,
+          fileSize: Number(row.file_size),
+          sortOrder: Number(row.sort_order),
+          dataUrl: await materialAssetDataUrl(row.file_path, row.mime_type),
+        })),
+      )
+      return { item, assets }
+    })
+  },
+
+  async update_complex_item(payload) {
+    const id = Number(payload.id)
+    const text = `${payload.text ?? ''}`.trim()
+    const enabled = payload.enabled ? 1 : 0
+    const weight = normalizedWeight(payload.weight ?? 1)
+    const keepAssetIds = [...new Set((payload.keepAssetIds ?? []).map(Number).filter((value) => value > 0))]
+    const newImages = Array.isArray(payload.newImages)
+      ? payload.newImages.map(decodeImageUpload)
+      : []
+
+    return withConfiguredConn(async (conn) => {
+      const groupId = await itemGroupId(conn, id)
+      const [existingAssets] = await conn.execute(
+        `SELECT id, file_name, file_path, mime_type, file_size, content_hash, sort_order
+         FROM material_assets
+         WHERE item_id = ?
+         ORDER BY sort_order ASC, id ASC`,
+        [id],
+      )
+      const existingById = new Map(existingAssets.map((asset) => [Number(asset.id), asset]))
+      if (keepAssetIds.some((assetId) => !existingById.has(assetId))) {
+        throw new Error('素材图片已发生变化，请重新打开后再保存')
+      }
+      const keptAssets = keepAssetIds.map((assetId) => existingById.get(assetId))
+      if (keptAssets.length + newImages.length > MAX_IMAGES_PER_MATERIAL) {
+        throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
+      }
+      if (!text && !keptAssets.length && !newImages.length) {
+        throw new Error('素材必须包含文本或图片')
+      }
+
+      const imageNames = [
+        ...keptAssets.map((asset) => asset.file_name),
+        ...newImages.map((image) => image.fileName),
+      ]
+      const imageHashes = [
+        ...keptAssets.map((asset) => asset.content_hash).filter(Boolean),
+        ...newImages.map((image) => image.hash),
+      ].sort()
+      const contentHash = sha256(JSON.stringify({ text, imageHashes }))
+      if (payload.autoDeduplicate !== false) {
+        const [duplicates] = await conn.execute(
+          'SELECT id FROM material_items WHERE group_id = ? AND content_hash = ? AND id <> ? LIMIT 1',
+          [groupId, contentHash, id],
+        )
+        if (duplicates.length) throw new Error('当前素材库已存在相同内容')
+      }
+
+      const itemType = materialItemType(text, imageNames.length)
+      const title = materialTitleFromNames(payload.title, text, imageNames)
+      const value = text || imageNames.join('\n')
+      const removedAssets = existingAssets.filter(
+        (asset) => !keepAssetIds.includes(Number(asset.id)),
+      )
+      const writtenPaths = []
+
+      await conn.beginTransaction()
+      try {
+        let sortOrder = 0
+        for (const asset of keptAssets) {
+          await conn.execute(
+            'UPDATE material_assets SET sort_order = ? WHERE id = ? AND item_id = ?',
+            [sortOrder, asset.id, id],
+          )
+          sortOrder += 1
+        }
+
+        for (const image of newImages) {
+          const asset = await saveMaterialAsset(id, image, sortOrder)
+          writtenPaths.push(asset.filePath)
+          await conn.execute(
+            `INSERT INTO material_assets
+              (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              asset.itemId,
+              asset.assetType,
+              asset.fileName,
+              asset.filePath,
+              asset.mimeType,
+              asset.fileSize,
+              asset.contentHash,
+              asset.sortOrder,
+            ],
+          )
+          sortOrder += 1
+        }
+
+        if (removedAssets.length) {
+          const placeholders = removedAssets.map(() => '?').join(',')
+          await conn.query(
+            `DELETE FROM material_assets WHERE item_id = ? AND id IN (${placeholders})`,
+            [id, ...removedAssets.map((asset) => Number(asset.id))],
+          )
+        }
+        await conn.execute(
+          `UPDATE material_items
+           SET item_type = ?, title = ?, value = ?, enabled = ?, weight = ?, content_hash = ?
+           WHERE id = ?`,
+          [itemType, title, value, enabled, weight, contentHash, id],
+        )
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        await removeMaterialFiles(writtenPaths)
+        throw error
+      }
+
+      await removeUnreferencedMaterialFiles(conn, removedAssets.map((asset) => asset.file_path))
+      return {
+        message: '复杂素材已更新',
         data: await appData(groupId),
       }
     })
@@ -1492,12 +2408,10 @@ const commands = {
     const weight = normalizedWeight(payload.weight ?? 1)
     return withConfiguredConn(async (conn) => {
       const groupId = await itemGroupId(conn, id)
-      await conn.execute('UPDATE material_items SET value = ?, enabled = ?, weight = ? WHERE id = ?', [
-        value,
-        enabled,
-        weight,
-        id,
-      ])
+      await conn.execute(
+        "UPDATE material_items SET value = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ?",
+        [value, enabled, weight, value, id],
+      )
       return {
         message: '素材已更新',
         data: await appData(groupId),
@@ -1509,7 +2423,12 @@ const commands = {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
       const groupId = await itemGroupId(conn, id)
+      const [assets] = await conn.execute(
+        'SELECT file_path FROM material_assets WHERE item_id = ?',
+        [id],
+      )
       await conn.execute('DELETE FROM material_items WHERE id = ?', [id])
+      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return {
         message: '素材已删除',
         data: await appData(groupId),
@@ -1544,10 +2463,18 @@ const commands = {
       const placeholders = ids.map(() => '?').join(',')
       const groupId = Number(payload.groupId)
       const hasGroupId = Number.isFinite(groupId) && groupId > 0
+      const [assets] = await conn.query(
+        `SELECT a.file_path
+         FROM material_assets a
+         INNER JOIN material_items i ON i.id = a.item_id
+         WHERE i.id IN (${placeholders})${hasGroupId ? ' AND i.group_id = ?' : ''}`,
+        hasGroupId ? [...ids, groupId] : ids,
+      )
       const [result] = await conn.query(
         `DELETE FROM material_items WHERE id IN (${placeholders})${hasGroupId ? ' AND group_id = ?' : ''}`,
         hasGroupId ? [...ids, groupId] : ids,
       )
+      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return {
         message: `已删除 ${Number(result.affectedRows ?? 0)} 条素材`,
         data: await appData(payload.groupId ?? null),
@@ -1579,7 +2506,15 @@ const commands = {
     const groupId = Number(payload.groupId)
     return withConfiguredConn(async (conn) => {
       if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
+      const [assets] = await conn.execute(
+        `SELECT a.file_path
+         FROM material_assets a
+         INNER JOIN material_items i ON i.id = a.item_id
+         WHERE i.group_id = ?`,
+        [groupId],
+      )
       await conn.execute('DELETE FROM material_items WHERE group_id = ?', [groupId])
+      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return {
         message: '素材已清空',
         data: await appData(groupId),
@@ -1595,28 +2530,54 @@ const commands = {
     }
 
     return withConfiguredConn(async (conn) => {
-      const [insertResult] = await conn.execute(
-        `
-        INSERT INTO generation_history
-          (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result)
-        VALUES
-          (?, ?, ?, ?, ?, ?, ?)
-        `,
-        [
-          payload.groupId ?? null,
-          optionalLabel(payload.sourceLabel),
-          countRequested,
-          payload.allowRepeat ? 1 : 0,
-          payload.outputFormat,
-          payload.includeIndex ? 1 : 0,
-          payload.result,
-        ],
-      )
-      const settings = await loadSettings(conn)
-      if (settings.memoryEnabled && settings.memoryAutoAddHistory) {
-        await createMemoryPlanForHistory(conn, Number(insertResult.insertId))
+      await conn.beginTransaction()
+      try {
+        const [insertResult] = await conn.execute(
+          `
+          INSERT INTO generation_history
+            (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result)
+          VALUES
+            (?, ?, ?, ?, ?, ?, ?)
+          `,
+          [
+            payload.groupId ?? null,
+            optionalLabel(payload.sourceLabel),
+            countRequested,
+            payload.allowRepeat ? 1 : 0,
+            payload.outputFormat,
+            payload.includeIndex ? 1 : 0,
+            payload.result,
+          ],
+        )
+        const historyId = Number(insertResult.insertId)
+        const resultPayload = await createHistoryMediaSnapshot(
+          conn,
+          historyId,
+          payload.resultItemIds ?? [],
+        )
+        if (resultPayload) {
+          await conn.execute(
+            'UPDATE generation_history SET result_payload = ? WHERE id = ?',
+            [resultPayload, historyId],
+          )
+        }
+        const settings = await loadSettings(conn)
+        if (settings.memoryEnabled && settings.memoryAutoAddHistory) {
+          await createMemoryPlanForHistory(
+            conn,
+            historyId,
+            settings.memoryDesiredRetention,
+          )
+        }
+        await conn.commit()
+        return {
+          historyId,
+          data: await appData(payload.groupId ?? null),
+        }
+      } catch (error) {
+        await conn.rollback()
+        throw error
       }
-      return appData(payload.groupId ?? null)
     })
   },
 
@@ -1677,6 +2638,48 @@ const commands = {
     })
   },
 
+  async load_history_detail(payload) {
+    const id = Number(payload.id)
+    return withConfiguredConn(async (conn) => {
+      const [rows] = await conn.execute(
+        'SELECT result, result_payload FROM generation_history WHERE id = ?',
+        [id],
+      )
+      if (!rows.length) throw new Error('历史记录不存在')
+      let resultPayload = null
+      if (rows[0].result_payload) {
+        try {
+          resultPayload = JSON.parse(rows[0].result_payload)
+        } catch {
+          resultPayload = null
+        }
+      }
+      const [assetRows] = await conn.execute(
+        `SELECT id, source_item_id, file_name, file_path, mime_type, file_size, sort_order
+         FROM generation_history_assets
+         WHERE history_id = ?
+         ORDER BY source_item_id ASC, sort_order ASC, id ASC`,
+        [id],
+      )
+      const assets = await Promise.all(
+        assetRows.map(async (row) => ({
+          id: Number(row.id),
+          itemId: Number(row.source_item_id),
+          fileName: row.file_name,
+          mimeType: row.mime_type,
+          fileSize: Number(row.file_size),
+          sortOrder: Number(row.sort_order),
+          dataUrl: await materialAssetDataUrl(row.file_path, row.mime_type),
+        })),
+      )
+      return {
+        text: rows[0].result,
+        payload: resultPayload,
+        assets,
+      }
+    })
+  },
+
   async backfill_memory_plans(payload) {
     return withConfiguredConn(async (conn) => {
       const count = await backfillMemoryPlans(conn)
@@ -1728,6 +2731,189 @@ const commands = {
     })
   },
 
+  async rate_memory_review(payload) {
+    const id = Number(payload.id)
+    const rating = normalizeMemoryRating(payload.rating)
+    const requestId = `${payload.requestId ?? ''}`.trim()
+    if (!requestId || requestId.length > 64) throw new Error('复习请求编号不正确')
+
+    return withConfiguredConn(async (conn) => {
+      await conn.beginTransaction()
+      try {
+        const [existingLogs] = await conn.execute(
+          'SELECT id FROM memory_review_logs WHERE request_id = ?',
+          [requestId],
+        )
+        if (existingLogs.length) {
+          await conn.commit()
+          return {
+            message: '本次复习已经记录',
+            data: await appData(payload.groupId ?? null),
+          }
+        }
+
+        const [rows] = await conn.execute(
+          `SELECT
+             r.id, r.plan_id, r.history_id, r.stage, r.status,
+             p.state, p.difficulty, p.stability_days, p.desired_retention,
+             p.review_count, p.lapse_count,
+             DATE_FORMAT(p.due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at,
+             GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400 AS elapsed_days
+           FROM memory_reviews r
+           INNER JOIN memory_plans p ON p.id = r.plan_id
+           WHERE r.id = ? AND p.enabled = 1
+           FOR UPDATE`,
+          [id],
+        )
+        const row = rows[0]
+        if (!row) throw new Error('复习任务不存在')
+        if (!['pending', 'postponed'].includes(row.status)) throw new Error('该复习任务已经处理')
+
+        const outcome = adaptiveMemoryOutcome(row, rating)
+        const [[stageRow]] = await conn.execute(
+          'SELECT COALESCE(MAX(stage), 0) AS max_stage FROM memory_reviews WHERE plan_id = ?',
+          [row.plan_id],
+        )
+        const nextStage = Math.max(
+          Number(stageRow?.max_stage ?? 0) + 1,
+          Number(row.stage) + 1,
+          outcome.reviewCount + 1,
+        )
+
+        await conn.execute(
+          "UPDATE memory_reviews SET status = 'superseded', postponed_until = NULL WHERE plan_id = ? AND id <> ? AND status IN ('pending', 'postponed')",
+          [row.plan_id, id],
+        )
+        await conn.execute(
+          "UPDATE memory_reviews SET status = 'reviewed', reviewed_at = NOW(), postponed_until = NULL WHERE id = ?",
+          [id],
+        )
+        const [nextResult] = await conn.execute(
+          `INSERT INTO memory_reviews
+             (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
+           VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
+          [
+            row.plan_id,
+            row.history_id,
+            nextStage,
+            outcome.intervalMinutes,
+            outcome.intervalLabel,
+            outcome.intervalMinutes,
+          ],
+        )
+        await conn.execute(
+          `UPDATE memory_plans SET
+             state = ?, difficulty = ?, stability_days = ?, review_count = ?, lapse_count = ?,
+             last_reviewed_at = NOW(), due_at = DATE_ADD(NOW(), INTERVAL ? MINUTE),
+             algorithm_version = ?
+           WHERE id = ?`,
+          [
+            outcome.state,
+            outcome.difficulty,
+            outcome.stabilityDays,
+            outcome.reviewCount,
+            outcome.lapseCount,
+            outcome.intervalMinutes,
+            MEMORY_ALGORITHM_VERSION,
+            row.plan_id,
+          ],
+        )
+        await conn.execute(
+          `INSERT INTO memory_review_logs
+             (request_id, plan_id, review_id, next_review_id, history_id, rating, elapsed_days,
+              previous_state, previous_difficulty, previous_stability_days,
+              previous_review_count, previous_lapse_count, previous_due_at,
+              next_state, next_difficulty, next_stability_days, next_due_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
+          [
+            requestId,
+            row.plan_id,
+            id,
+            nextResult.insertId,
+            row.history_id,
+            rating,
+            Number(row.elapsed_days),
+            row.state,
+            Number(row.difficulty),
+            Number(row.stability_days),
+            Number(row.review_count),
+            Number(row.lapse_count),
+            row.previous_due_at,
+            outcome.state,
+            outcome.difficulty,
+            outcome.stabilityDays,
+            outcome.intervalMinutes,
+          ],
+        )
+        await conn.commit()
+        return {
+          message: `已记录“${memoryRatingLabel(rating)}”，下次复习：${outcome.intervalLabel}后`,
+          data: await appData(payload.groupId ?? null),
+        }
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
+    })
+  },
+
+  async undo_last_memory_review(payload) {
+    return withConfiguredConn(async (conn) => {
+      await conn.beginTransaction()
+      try {
+        const [rows] = await conn.query(`
+          SELECT * FROM memory_review_logs
+          WHERE undone = 0
+          ORDER BY reviewed_at DESC, id DESC
+          LIMIT 1 FOR UPDATE
+        `)
+        const log = rows[0]
+        if (!log) throw new Error('没有可以撤销的记忆反馈')
+
+        if (log.next_review_id) {
+          await conn.execute(
+            "DELETE FROM memory_reviews WHERE id = ? AND status IN ('pending', 'postponed')",
+            [log.next_review_id],
+          )
+        }
+        await conn.execute(
+          `UPDATE memory_plans SET
+             state = ?, difficulty = ?, stability_days = ?, review_count = ?, lapse_count = ?,
+             last_reviewed_at = (
+               SELECT MAX(reviewed_at) FROM memory_review_logs
+               WHERE plan_id = ? AND undone = 0 AND id <> ?
+             ),
+             due_at = ?
+           WHERE id = ?`,
+          [
+            log.previous_state,
+            log.previous_difficulty,
+            log.previous_stability_days,
+            log.previous_review_count,
+            log.previous_lapse_count,
+            log.plan_id,
+            log.id,
+            log.previous_due_at,
+            log.plan_id,
+          ],
+        )
+        await conn.execute(
+          "UPDATE memory_reviews SET status = 'pending', reviewed_at = NULL, postponed_until = NULL WHERE id = ?",
+          [log.review_id],
+        )
+        await conn.execute('UPDATE memory_review_logs SET undone = 1 WHERE id = ?', [log.id])
+        await conn.commit()
+        return {
+          message: `已撤销“${memoryRatingLabel(log.rating)}”反馈`,
+          data: await appData(payload.groupId ?? null),
+        }
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
+    })
+  },
+
   async load_memory_timeline(payload) {
     const historyId = Number(payload.historyId)
     return withConfiguredConn(async (conn) => {
@@ -1745,15 +2931,22 @@ const commands = {
   async delete_history(payload) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
+      const [assets] = await conn.execute(
+        'SELECT file_path FROM generation_history_assets WHERE history_id = ?',
+        [id],
+      )
       const [result] = await conn.execute('DELETE FROM generation_history WHERE id = ?', [id])
       if (result.affectedRows === 0) throw new Error('历史记录不存在')
+      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return appData(payload.groupId ?? null)
     })
   },
 
   async clear_history(payload) {
     return withConfiguredConn(async (conn) => {
+      const [assets] = await conn.query('SELECT file_path FROM generation_history_assets')
       await conn.query('DELETE FROM generation_history')
+      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return appData(payload.groupId ?? null)
     })
   },
@@ -1788,7 +2981,7 @@ async function readJsonBody(req) {
   let size = 0
   for await (const chunk of req) {
     size += chunk.length
-    if (size > 25 * 1024 * 1024) throw new Error('请求内容过大')
+    if (size > 80 * 1024 * 1024) throw new Error('请求内容过大')
     chunks.push(chunk)
   }
   if (!chunks.length) return {}
@@ -1811,14 +3004,25 @@ async function serveStatic(req, res) {
     const fileStat = await stat(filePath)
     if (!fileStat.isFile()) throw new Error('not a file')
 
+    const cacheControl =
+      normalized === 'index.html' || normalized === 'sw.js'
+        ? 'no-store'
+        : normalized.startsWith('assets/')
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=3600'
+
     res.writeHead(200, {
       'content-type': mimeTypes.get(path.extname(filePath)) ?? 'application/octet-stream',
+      'cache-control': cacheControl,
     })
     createReadStream(filePath).pipe(res)
   } catch {
     const indexPath = path.join(distDir, 'index.html')
     try {
-      res.writeHead(200, { 'content-type': 'text/html;charset=utf-8' })
+      res.writeHead(200, {
+        'content-type': 'text/html;charset=utf-8',
+        'cache-control': 'no-store',
+      })
       createReadStream(indexPath).pipe(res)
     } catch {
       res.writeHead(404)

@@ -11,7 +11,9 @@ import {
   Download,
   FileText,
   History,
+  ImagePlus,
   Layers,
+  ListPlus,
   Maximize2,
   Pencil,
   Pin,
@@ -64,6 +66,7 @@ type AppSettings = {
   memoryAutoAddHistory: boolean
   memoryNotifyTime: string
   memoryMaxDailyReviews: number
+  memoryDesiredRetention: number
 }
 
 type MaterialGroup = {
@@ -77,11 +80,30 @@ type MaterialGroup = {
 type MaterialItem = {
   id: number
   groupId: number
+  itemType: 'text' | 'image' | 'gallery' | 'mixed'
+  title: string | null
   value: string
   enabled: boolean
   weight: number
+  contentHash: string | null
+  assetCount: number
   createdAt: string
   updatedAt: string
+}
+
+type MaterialAsset = {
+  id: number
+  itemId: number
+  fileName: string
+  mimeType: string
+  fileSize: number
+  sortOrder: number
+  dataUrl: string | null
+}
+
+type MaterialDetail = {
+  item: MaterialItem
+  assets: MaterialAsset[]
 }
 
 type QuoteGroup = {
@@ -112,9 +134,35 @@ type GenerationHistory = {
   allowRepeat: boolean
   outputFormat: ExtendedOutputFormat
   includeIndex: boolean
+  hasMedia: boolean
   resultPreview: string
   resultLength: number
   createdAt: string
+}
+
+type MediaHistoryItem = {
+  itemId: number
+  itemType: MaterialItem['itemType']
+  title: string | null
+  text: string
+  assetIds: number[]
+}
+
+type MediaHistoryPayload = {
+  version: number
+  sequence: number[]
+  items: Record<string, MediaHistoryItem>
+}
+
+type HistoryResultDetail = {
+  text: string
+  payload: MediaHistoryPayload | null
+  assets: MaterialAsset[]
+}
+
+type SaveGenerationHistoryResult = {
+  historyId: number
+  data: AppData
 }
 
 type GenerationPreset = {
@@ -137,6 +185,8 @@ type MemorySummary = {
   dueCount: number
   overdueCount: number
   todayDueCount: number
+  leechCount: number
+  recallRate: number
   completionRate: number
   shouldNotify: boolean
   notificationDate: string
@@ -159,6 +209,17 @@ type MemoryReview = {
   groupName: string | null
   sourceLabel: string | null
   countRequested: number
+  outputFormat: ExtendedOutputFormat
+  includeIndex: boolean
+  memoryState: 'learning' | 'review' | 'relearning'
+  difficulty: number
+  stabilityDays: number
+  desiredRetention: number
+  reviewCount: number
+  lapseCount: number
+  algorithmVersion: string
+  retrievability: number
+  rating: MemoryRating | null
   resultPreview: string
   resultLength: number
   historyCreatedAt: string
@@ -201,6 +262,25 @@ type LastSave = {
   values: string[]
 }
 
+type MaterialInputMode = 'lines' | 'complex'
+
+type ComplexMaterialDraft = {
+  id: string
+  title: string
+  text: string
+  images: File[]
+}
+
+type ComplexMaterialPayload = {
+  title: string
+  text: string
+  images: Array<{
+    fileName: string
+    mimeType: string
+    dataBase64: string
+  }>
+}
+
 type ResultSource = {
   historyId: number | null
   label: string
@@ -216,6 +296,7 @@ type ExtendedOutputFormat = OutputFormat | 'template'
 type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
 type MobileView = 'groups' | 'materials' | RightTab
 type AccessState = 'checking' | 'locked' | 'unlocked'
+type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
 
 type AccessStatus = {
   required: boolean
@@ -235,9 +316,21 @@ type BackupData = {
   groups: Array<{
     name: string
     items: Array<{
-      value: string
-      enabled: boolean
+      backupId?: string
+      itemType?: string
+      title?: string | null
+      value?: string
+      enabled?: boolean
       weight?: number
+      contentHash?: string | null
+      assets?: Array<{
+        fileName: string
+        mimeType: string
+        fileSize?: number
+        contentHash?: string | null
+        sortOrder?: number
+        dataBase64: string
+      }>
     }>
   }>
   history: Array<{
@@ -249,6 +342,7 @@ type BackupData = {
     outputTemplate?: string
     includeIndex: boolean
     result: string
+    resultItemKeys?: string[]
     createdAt: string
   }>
   presets?: GenerationPreset[]
@@ -287,7 +381,9 @@ const SAMPLE_TEXT = [
 ].join('\n')
 
 const MAX_GENERATION_COUNT = 10000
+const MEDIA_RESULT_PAGE_SIZE = 100
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
+const MEMORY_REVIEW_PAGE_SIZE = 300
 const MEMORY_NOTICE_KEY = 'random-token-studio-memory-notice-date'
 
 function App() {
@@ -311,7 +407,23 @@ function App() {
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null)
   const [editingQuoteValue, setEditingQuoteValue] = useState('')
   const [editingQuoteWeight, setEditingQuoteWeight] = useState(1)
+  const [materialInputMode, setMaterialInputMode] = useState<MaterialInputMode>('lines')
   const [bulkInput, setBulkInput] = useState(SAMPLE_TEXT)
+  const [complexTitle, setComplexTitle] = useState('')
+  const [complexText, setComplexText] = useState('')
+  const [complexSeparator, setComplexSeparator] = useState('---')
+  const [complexImages, setComplexImages] = useState<File[]>([])
+  const [complexDrafts, setComplexDrafts] = useState<ComplexMaterialDraft[]>([])
+  const [isDraggingImages, setIsDraggingImages] = useState(false)
+  const [complexEditorItem, setComplexEditorItem] = useState<MaterialItem | null>(null)
+  const [complexEditorAssets, setComplexEditorAssets] = useState<MaterialAsset[]>([])
+  const [complexEditorNewImages, setComplexEditorNewImages] = useState<File[]>([])
+  const [complexEditorTitle, setComplexEditorTitle] = useState('')
+  const [complexEditorText, setComplexEditorText] = useState('')
+  const [complexEditorEnabled, setComplexEditorEnabled] = useState(true)
+  const [complexEditorWeight, setComplexEditorWeight] = useState(1)
+  const [complexEditorLoading, setComplexEditorLoading] = useState(false)
+  const [isDraggingEditorImages, setIsDraggingEditorImages] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [editingItemId, setEditingItemId] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
@@ -330,6 +442,10 @@ function App() {
   const [resultText, setResultText] = useState('')
   const [resultCount, setResultCount] = useState(0)
   const [resultDisplayFormat, setResultDisplayFormat] = useState<ExtendedOutputFormat>('lines')
+  const [resultDisplayIncludeIndex, setResultDisplayIncludeIndex] = useState(false)
+  const [resultMediaPayload, setResultMediaPayload] = useState<MediaHistoryPayload | null>(null)
+  const [resultMediaAssets, setResultMediaAssets] = useState<MaterialAsset[]>([])
+  const [resultMediaVisibleLimit, setResultMediaVisibleLimit] = useState(MEDIA_RESULT_PAGE_SIZE)
   const [resultSource, setResultSource] = useState<ResultSource | null>(null)
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
@@ -342,9 +458,18 @@ function App() {
   const [presetName, setPresetName] = useState('')
   const [memoryTimeline, setMemoryTimeline] = useState<MemoryReview[]>([])
   const [memoryTimelineTitle, setMemoryTimelineTitle] = useState('')
+  const [memoryActionNotice, setMemoryActionNotice] = useState('')
+  const [activeMemoryReview, setActiveMemoryReview] = useState<MemoryReview | null>(null)
+  const [memoryReviewText, setMemoryReviewText] = useState('')
+  const [memoryAnswerVisible, setMemoryAnswerVisible] = useState(false)
+  const [memoryStudyError, setMemoryStudyError] = useState('')
+  const [memoryReviewVisibleLimit, setMemoryReviewVisibleLimit] = useState(MEMORY_REVIEW_PAGE_SIZE)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const resultRef = useRef<HTMLTextAreaElement | null>(null)
+  const complexImageInputRef = useRef<HTMLInputElement | null>(null)
+  const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
+  const complexDraftGroupRef = useRef<number | null>(null)
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
   const autoLoadedHistoryIdRef = useRef<number | null>(null)
@@ -427,12 +552,29 @@ function App() {
   }, [accessState, loadDataForGroup])
 
   useEffect(() => {
-    if (!isResultFullscreen) return
+    if (complexDraftGroupRef.current === selectedGroupId) return
+    complexDraftGroupRef.current = selectedGroupId
+    setComplexTitle('')
+    setComplexText('')
+    setComplexImages([])
+    setComplexDrafts([])
+    setIsDraggingImages(false)
+    setComplexEditorItem(null)
+  }, [selectedGroupId])
+
+  useEffect(() => {
+    if (!isResultFullscreen && !activeMemoryReview && !complexEditorItem) return
 
     const previousOverflow = document.body.style.overflow
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsResultFullscreen(false)
+        setActiveMemoryReview(null)
+        setMemoryReviewText('')
+        setMemoryAnswerVisible(false)
+        setMemoryStudyError('')
+        setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
+        setComplexEditorItem(null)
       }
     }
 
@@ -443,7 +585,7 @@ function App() {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isResultFullscreen])
+  }, [activeMemoryReview, complexEditorItem, isResultFullscreen])
 
   useEffect(() => {
     if (!data?.status.ok || resultText.trim()) return
@@ -452,12 +594,10 @@ function App() {
 
     let cancelled = false
     autoLoadedHistoryIdRef.current = latestHistory.id
-    callBackend<string>('load_history_result', { id: latestHistory.id })
-      .then((text) => {
+    callBackend<HistoryResultDetail>('load_history_detail', { id: latestHistory.id })
+      .then((detail) => {
         if (cancelled || resultText.trim()) return
-        setResultText(text)
-        setResultCount(countResultRows(text, latestHistory.outputFormat))
-        setResultDisplayFormat(latestHistory.outputFormat)
+        applyHistoryDetail(latestHistory, detail)
         setResultSource({
           historyId: latestHistory.id,
           label: `上次历史：${historySourceName(latestHistory)} · ${latestHistory.createdAt}`,
@@ -514,7 +654,12 @@ function App() {
   const filteredItems = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase()
     if (!keyword) return currentItems
-    return currentItems.filter((item) => item.value.toLowerCase().includes(keyword))
+    return currentItems.filter(
+      (item) =>
+        item.value.toLowerCase().includes(keyword) ||
+        item.title?.toLowerCase().includes(keyword) ||
+        materialTypeLabel(item).toLowerCase().includes(keyword),
+    )
   }, [currentItems, searchTerm])
 
   const enabledItems = useMemo(
@@ -566,14 +711,30 @@ function App() {
   )
 
   const fullscreenItems = useMemo(
-    () => parseResultForFullscreen(resultText, resultDisplayFormat),
-    [resultText, resultDisplayFormat],
+    () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
+    [resultText, resultDisplayFormat, resultDisplayIncludeIndex],
   )
 
   const memorySummary = data?.memory.summary
   const maxMemoryDayCount = useMemo(
     () => Math.max(1, ...(data?.memory.dayCounts.map((day) => day.count) ?? [0])),
     [data?.memory.dayCounts],
+  )
+  const memoryReviewItems = useMemo(() => {
+    if (!activeMemoryReview || !memoryAnswerVisible) return []
+    return parseResultForFullscreen(
+      memoryReviewText,
+      activeMemoryReview.outputFormat,
+      activeMemoryReview.includeIndex,
+    )
+  }, [activeMemoryReview, memoryAnswerVisible, memoryReviewText])
+  const visibleMemoryReviewItems = useMemo(
+    () => memoryReviewItems.slice(0, memoryReviewVisibleLimit),
+    [memoryReviewItems, memoryReviewVisibleLimit],
+  )
+  const hiddenMemoryReviewCount = Math.max(
+    0,
+    memoryReviewItems.length - visibleMemoryReviewItems.length,
   )
 
   useEffect(() => {
@@ -589,13 +750,40 @@ function App() {
   }, [currentQuoteId, enabledQuoteItems])
 
   const statusOk = data?.status.ok ?? false
+  const hasMediaResult = Boolean(resultMediaPayload && resultMediaAssets.length)
+  const resultMediaTotal = resultMediaPayload?.sequence.length ?? 0
+  const visibleResultMediaCount = Math.min(resultMediaVisibleLimit, resultMediaTotal)
+
+  function clearResultMedia() {
+    setResultMediaPayload(null)
+    setResultMediaAssets([])
+    setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+  }
+
+  function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
+    const hasMedia = Boolean(detail.payload && detail.assets.length)
+    setResultText(detail.text)
+    setResultCount(countResultRows(detail.text, entry.outputFormat, entry.includeIndex))
+    setResultDisplayFormat(entry.outputFormat)
+    setResultDisplayIncludeIndex(entry.includeIndex)
+    setResultMediaPayload(hasMedia ? detail.payload : null)
+    setResultMediaAssets(hasMedia ? detail.assets : [])
+    setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+    setResultSource({
+      historyId: entry.id,
+      label: `历史记录：${historySourceName(entry)} · ${entry.createdAt}`,
+    })
+    if (fullscreen) setIsResultFullscreen(true)
+  }
+
   async function refreshData() {
     await loadDataForGroup(selectedGroupId)
   }
 
   function updateResultText(text: string) {
+    clearResultMedia()
     setResultText(text)
-    setResultCount(countResultRows(text, outputFormat))
+    setResultCount(countResultRows(text, resultDisplayFormat, resultDisplayIncludeIndex))
     setResultSource(null)
   }
 
@@ -724,6 +912,213 @@ function App() {
       bulkInputSnapshotRef.current = bulkInput
       applyData(result.data)
       setNotice(formatSaveNotice(insertedItems.length || valuesToSave.length, duplicateValues))
+    })
+  }
+
+  function addComplexImages(files: File[]) {
+    const { accepted, warning } = validateMaterialImages(files)
+    if (warning) setNotice(warning)
+
+    setComplexImages((current) => {
+      const next = [...current]
+      const existing = new Set(
+        current.map((file) => `${file.name}:${file.size}:${file.lastModified}`),
+      )
+      for (const file of accepted) {
+        const key = `${file.name}:${file.size}:${file.lastModified}`
+        if (!existing.has(key) && next.length < 30) {
+          existing.add(key)
+          next.push(file)
+        }
+      }
+      if (accepted.length && next.length >= 30) {
+        setNotice('单条素材最多选择 30 张图片')
+      }
+      return next
+    })
+  }
+
+  function closeComplexMaterialEditor() {
+    setComplexEditorItem(null)
+    setComplexEditorAssets([])
+    setComplexEditorNewImages([])
+    setComplexEditorTitle('')
+    setComplexEditorText('')
+    setComplexEditorEnabled(true)
+    setComplexEditorWeight(1)
+    setComplexEditorLoading(false)
+    setIsDraggingEditorImages(false)
+  }
+
+  async function openComplexMaterialEditor(item: MaterialItem) {
+    setComplexEditorItem(item)
+    setComplexEditorAssets([])
+    setComplexEditorNewImages([])
+    setComplexEditorTitle(item.title ?? '')
+    setComplexEditorText(item.itemType === 'text' ? item.value : '')
+    setComplexEditorEnabled(item.enabled)
+    setComplexEditorWeight(normalizedWeight(item.weight))
+    setComplexEditorLoading(true)
+    try {
+      const detail = await callBackend<MaterialDetail>('get_material_detail', { id: item.id })
+      setComplexEditorItem(detail.item)
+      setComplexEditorAssets(detail.assets)
+      setComplexEditorTitle(detail.item.title ?? '')
+      setComplexEditorText(detail.item.itemType === 'image' || detail.item.itemType === 'gallery' ? '' : detail.item.value)
+      setComplexEditorEnabled(detail.item.enabled)
+      setComplexEditorWeight(normalizedWeight(detail.item.weight))
+    } catch (error) {
+      closeComplexMaterialEditor()
+      setNotice(errorMessage(error))
+    } finally {
+      setComplexEditorLoading(false)
+    }
+  }
+
+  function addComplexEditorImages(files: File[]) {
+    const { accepted, warning } = validateMaterialImages(files)
+    if (warning) setNotice(warning)
+    setComplexEditorNewImages((current) => {
+      const available = Math.max(0, 30 - complexEditorAssets.length)
+      const next = [...current]
+      const existing = new Set(
+        current.map((file) => `${file.name}:${file.size}:${file.lastModified}`),
+      )
+      for (const file of accepted) {
+        const key = `${file.name}:${file.size}:${file.lastModified}`
+        if (!existing.has(key) && next.length < available) {
+          existing.add(key)
+          next.push(file)
+        }
+      }
+      if (accepted.length && next.length >= available) {
+        setNotice('单条素材最多保留 30 张图片')
+      }
+      return next
+    })
+  }
+
+  async function saveComplexMaterialEditor() {
+    if (!complexEditorItem) return
+    if (!complexEditorText.trim() && !complexEditorAssets.length && !complexEditorNewImages.length) {
+      setNotice('素材必须包含文本或图片')
+      return
+    }
+
+    const itemId = complexEditorItem.id
+    await runAction(async () => {
+      const newImages = await materialImagePayloads(complexEditorNewImages)
+      const result = await callBackend<MutationResult>('update_complex_item', {
+        id: itemId,
+        title: complexEditorTitle,
+        text: complexEditorText,
+        enabled: complexEditorEnabled,
+        weight: normalizedWeight(complexEditorWeight),
+        keepAssetIds: complexEditorAssets.map((asset) => asset.id),
+        newImages,
+        autoDeduplicate,
+      })
+      closeComplexMaterialEditor()
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  function addCurrentComplexDraft() {
+    const text = complexText.trim()
+    if (!text && !complexImages.length) {
+      setNotice('请输入文本或选择图片')
+      return
+    }
+    if (complexDrafts.length >= 100) {
+      setNotice('一次最多保存 100 条复杂素材')
+      return
+    }
+
+    setComplexDrafts((current) => [
+      ...current,
+      {
+        id: randomId(),
+        title: complexTitle.trim(),
+        text,
+        images: complexImages,
+      },
+    ])
+    setComplexTitle('')
+    setComplexText('')
+    setComplexImages([])
+    setNotice('已加入待保存列表')
+  }
+
+  function splitComplexTextIntoDrafts() {
+    const separator = complexSeparator
+    if (!separator) {
+      setNotice('请输入分隔符')
+      return
+    }
+    if (complexImages.length) {
+      setNotice('批量拆分文本时请先将当前图片组加入待保存列表')
+      return
+    }
+
+    const blocks = complexText
+      .split(separator)
+      .map((block) => block.trim())
+      .filter(Boolean)
+    if (!blocks.length) {
+      setNotice('没有可以拆分的文本块')
+      return
+    }
+    if (complexDrafts.length + blocks.length > 100) {
+      setNotice('一次最多保存 100 条复杂素材')
+      return
+    }
+
+    setComplexDrafts((current) => [
+      ...current,
+      ...blocks.map((text) => ({
+        id: randomId(),
+        title: blocks.length === 1 ? complexTitle.trim() : '',
+        text,
+        images: [],
+      })),
+    ])
+    setComplexTitle('')
+    setComplexText('')
+    setNotice(`已加入 ${blocks.length} 条文本块`)
+  }
+
+  async function saveComplexMaterials() {
+    if (selectedGroupId === null) {
+      setNotice('请先选择素材库')
+      return
+    }
+    if (!complexDrafts.length) {
+      setNotice('请先把素材加入待保存列表')
+      return
+    }
+
+    const activeGroupId = selectedGroupId
+    await runAction(async () => {
+      const entries: ComplexMaterialPayload[] = await Promise.all(
+        complexDrafts.map(async (draft) => ({
+          title: draft.title,
+          text: draft.text,
+          images: await materialImagePayloads(draft.images),
+        })),
+      )
+      const result = await callBackend<MutationResult>('add_complex_items', {
+        groupId: activeGroupId,
+        entries,
+        autoDeduplicate,
+      })
+      setLastSave(null)
+      setComplexDrafts([])
+      setComplexTitle('')
+      setComplexText('')
+      setComplexImages([])
+      applyData(result.data)
+      setNotice(result.message)
     })
   }
 
@@ -908,20 +1303,24 @@ function App() {
         return
       }
 
-      const uniqueWeightedValues = aggregateWeightedValues(weightedPool)
-      if (!allowRepeat && count > uniqueWeightedValues.length) {
-        setNotice(`不重复模式最多生成 ${uniqueWeightedValues.length} 条`)
+      const uniqueWeightedItems = aggregateWeightedMaterials(weightedPool)
+      if (!allowRepeat && count > uniqueWeightedItems.length) {
+        setNotice(`不重复模式最多生成 ${uniqueWeightedItems.length} 条`)
         return
       }
 
-      const values = allowRepeat
-        ? Array.from({ length: count }, () => weightedPick(weightedPool).value)
-        : weightedSampleWithoutRepeat(uniqueWeightedValues, count).map((item) => item.value)
+      const selections = allowRepeat
+        ? Array.from({ length: count }, () => weightedPick(weightedPool))
+        : weightedSampleWithoutRepeat(uniqueWeightedItems, count)
+      const values = selections.map((selection) => selection.value)
+      const resultItemIds = selections.map((selection) => selection.item.id)
 
       const text = formatResult(values, outputFormat, includeIndex, outputTemplate)
+      clearResultMedia()
       setResultText(text)
       setResultCount(values.length)
       setResultDisplayFormat(outputFormat)
+      setResultDisplayIncludeIndex(includeIndex)
       setResultSource({
         historyId: null,
         label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
@@ -930,7 +1329,7 @@ function App() {
 
       if (statusOk) {
         try {
-          const next = await callBackend<AppData>('save_generation_history', {
+          const saved = await callBackend<SaveGenerationHistoryResult>('save_generation_history', {
             groupId: sourceGroupId,
             sourceLabel: useMixedGroups ? '混合素材库' : null,
             countRequested: count,
@@ -938,8 +1337,21 @@ function App() {
             outputFormat,
             includeIndex,
             result: text,
+            resultItemIds,
           })
-          applyData(next)
+          applyData(saved.data)
+          setResultSource({
+            historyId: saved.historyId,
+            label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
+          })
+          if (selections.some((selection) => selection.item.assetCount > 0)) {
+            const detail = await callBackend<HistoryResultDetail>('load_history_detail', {
+              id: saved.historyId,
+            })
+            setResultMediaPayload(detail.payload)
+            setResultMediaAssets(detail.assets)
+            setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+          }
         } catch (error) {
           setNotice(`已生成，历史保存失败：${errorMessage(error)}`)
         }
@@ -982,6 +1394,10 @@ function App() {
     await runAction(async () => {
       const next = await callBackend<AppData>('delete_history', { id, groupId: selectedGroupId })
       applyData(next)
+      if (resultSource?.historyId === id) {
+        clearResultMedia()
+        setResultSource(null)
+      }
       setNotice('历史记录已删除')
     })
   }
@@ -991,6 +1407,8 @@ function App() {
     await runAction(async () => {
       const next = await callBackend<AppData>('clear_history', { groupId: selectedGroupId })
       applyData(next)
+      clearResultMedia()
+      setResultSource(null)
       setNotice('历史记录已清空')
     })
   }
@@ -1072,6 +1490,10 @@ function App() {
     return callBackend<string>('load_history_result', { id: entry.id })
   }
 
+  async function loadHistoryDetail(entry: GenerationHistory) {
+    return callBackend<HistoryResultDetail>('load_history_detail', { id: entry.id })
+  }
+
   async function copyHistory(entry: GenerationHistory) {
     await runAction(async () => {
       const text = await loadHistoryResult(entry)
@@ -1088,31 +1510,64 @@ function App() {
 
   async function openHistory(entry: GenerationHistory) {
     await runAction(async () => {
-      const text = await loadHistoryResult(entry)
-      setResultText(text)
-      setResultCount(countResultRows(text, entry.outputFormat))
-      setResultDisplayFormat(entry.outputFormat)
-      setResultSource({
-        historyId: entry.id,
-        label: `历史记录：${historySourceName(entry)} · ${entry.createdAt}`,
-      })
-      setIsResultFullscreen(true)
+      const detail = await loadHistoryDetail(entry)
+      applyHistoryDetail(entry, detail, true)
       setNotice('已加载历史详情')
     })
   }
 
-  async function openMemoryReview(review: MemoryReview) {
+  async function beginMemoryReview(review: MemoryReview) {
     await runAction(async () => {
       const text = await callBackend<string>('load_history_result', { id: review.historyId })
-      setResultText(text)
-      setResultCount(countResultRows(text, 'lines'))
-      setResultDisplayFormat('lines')
-      setResultSource({
-        historyId: review.historyId,
-        label: `记忆复习：${memorySourceName(review)} · 第 ${review.stage} 次`,
+      setActiveMemoryReview(review)
+      setMemoryReviewText(text)
+      setMemoryAnswerVisible(false)
+      setMemoryStudyError('')
+      setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
+      setNotice('请先主动回忆，再显示内容')
+    })
+  }
+
+  function closeMemoryReview() {
+    setActiveMemoryReview(null)
+    setMemoryReviewText('')
+    setMemoryAnswerVisible(false)
+    setMemoryStudyError('')
+    setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
+  }
+
+  async function rateMemoryReview(rating: MemoryRating) {
+    if (!activeMemoryReview || !memoryAnswerVisible || busy) return
+    setBusy(true)
+    setMemoryStudyError('')
+    try {
+      const result = await callBackend<MutationResult>('rate_memory_review', {
+        id: activeMemoryReview.id,
+        rating,
+        requestId: randomId(),
+        groupId: selectedGroupId,
       })
-      setIsResultFullscreen(true)
-      setNotice('已加载复习内容')
+      applyData(result.data)
+      closeMemoryReview()
+      setMemoryActionNotice(result.message)
+      setNotice(result.message)
+    } catch (error) {
+      const message = errorMessage(error)
+      setMemoryStudyError(message)
+      setNotice(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function undoLastMemoryReview() {
+    await runAction(async () => {
+      const result = await callBackend<MutationResult>('undo_last_memory_review', {
+        groupId: selectedGroupId,
+      })
+      applyData(result.data)
+      setMemoryActionNotice(result.message)
+      setNotice(result.message)
     })
   }
 
@@ -1127,7 +1582,12 @@ function App() {
         groupId: selectedGroupId,
       })
       applyData(result.data)
-      setNotice(result.message)
+      const message =
+        status === 'postponed' && postponedUntil
+          ? `已推迟到 ${postponedUntil.slice(0, 16)} 复习`
+          : result.message
+      setMemoryActionNotice(message)
+      setNotice(message)
     })
   }
 
@@ -1662,50 +2122,231 @@ function App() {
           </div>
 
           <div className="bulk-area">
-            <textarea
-              value={bulkInput}
-              onChange={(event) => setBulkInput(event.target.value)}
-              spellCheck={false}
-              disabled={!statusOk || busy}
-            />
-            <div className="toolbar split">
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={autoDeduplicate}
-                  onChange={(event) => {
-                    setAutoDeduplicate(event.target.checked)
-                    persistSettings({ autoDeduplicate: event.target.checked })
-                  }}
+            <div className="material-input-tabs" role="tablist" aria-label="素材添加方式">
+              <button
+                className={materialInputMode === 'lines' ? 'active' : ''}
+                onClick={() => setMaterialInputMode('lines')}
+                type="button"
+              >
+                <ListPlus size={16} />
+                <span>按行添加</span>
+              </button>
+              <button
+                className={materialInputMode === 'complex' ? 'active' : ''}
+                onClick={() => setMaterialInputMode('complex')}
+                type="button"
+              >
+                <ImagePlus size={16} />
+                <span>复杂素材</span>
+              </button>
+            </div>
+
+            {materialInputMode === 'lines' ? (
+              <>
+                <textarea
+                  value={bulkInput}
+                  onChange={(event) => setBulkInput(event.target.value)}
+                  spellCheck={false}
+                  disabled={!statusOk || busy}
                 />
-                <span>自动去重</span>
-              </label>
-              <div className="button-row">
-                <button className="text-button" onClick={importText} disabled={!statusOk || busy}>
-                  <Upload size={17} />
-                  <span>导入</span>
-                </button>
-                {lastSave?.groupId === selectedGroupId && lastSave.itemIds.length ? (
+                <div className="toolbar split">
+                  <label className="toggle">
+                    <input
+                      type="checkbox"
+                      checked={autoDeduplicate}
+                      onChange={(event) => {
+                        setAutoDeduplicate(event.target.checked)
+                        persistSettings({ autoDeduplicate: event.target.checked })
+                      }}
+                    />
+                    <span>自动去重</span>
+                  </label>
+                  <div className="button-row">
+                    <button className="text-button" onClick={importText} disabled={!statusOk || busy}>
+                      <Upload size={17} />
+                      <span>导入</span>
+                    </button>
+                    {lastSave?.groupId === selectedGroupId && lastSave.itemIds.length ? (
+                      <button
+                        className="text-button"
+                        onClick={undoLastSave}
+                        disabled={!statusOk || busy}
+                        title={`撤回上次新增的 ${lastSave.itemIds.length} 条素材`}
+                      >
+                        <Undo2 size={17} />
+                        <span>撤回保存</span>
+                      </button>
+                    ) : null}
+                    <button
+                      className="text-button primary"
+                      onClick={addMaterials}
+                      disabled={!statusOk || busy}
+                    >
+                      <Save size={17} />
+                      <span>保存</span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="complex-material-editor">
+                <input
+                  value={complexTitle}
+                  onChange={(event) => setComplexTitle(event.target.value)}
+                  placeholder="素材标题，可不填"
+                  maxLength={200}
+                  disabled={!statusOk || busy}
+                />
+                <textarea
+                  value={complexText}
+                  onChange={(event) => setComplexText(event.target.value)}
+                  placeholder="输入任意格式、多行文本；这里的内容可以作为一条完整素材"
+                  spellCheck={false}
+                  disabled={!statusOk || busy}
+                />
+
+                <div className="complex-split-row">
+                  <input
+                    value={complexSeparator}
+                    onChange={(event) => setComplexSeparator(event.target.value)}
+                    placeholder="分隔符"
+                    disabled={!statusOk || busy}
+                  />
                   <button
                     className="text-button"
-                    onClick={undoLastSave}
-                    disabled={!statusOk || busy}
-                    title={`撤回上次新增的 ${lastSave.itemIds.length} 条素材`}
+                    onClick={splitComplexTextIntoDrafts}
+                    disabled={!statusOk || busy || !complexText.trim()}
                   >
-                    <Undo2 size={17} />
-                    <span>撤回保存</span>
+                    <ListPlus size={17} />
+                    <span>按分隔符拆分加入</span>
                   </button>
-                ) : null}
-                <button
-                  className="text-button primary"
-                  onClick={addMaterials}
-                  disabled={!statusOk || busy}
+                </div>
+
+                <div
+                  className={isDraggingImages ? 'image-drop-zone dragging' : 'image-drop-zone'}
+                  onDragEnter={(event) => {
+                    event.preventDefault()
+                    setIsDraggingImages(true)
+                  }}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDragLeave={(event) => {
+                    event.preventDefault()
+                    if (event.currentTarget === event.target) setIsDraggingImages(false)
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    setIsDraggingImages(false)
+                    addComplexImages(Array.from(event.dataTransfer.files))
+                  }}
                 >
-                  <Save size={17} />
-                  <span>保存</span>
+                  <ImagePlus size={22} />
+                  <span>拖拽图片到这里，或从电脑/手机相册选择多张图片</span>
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => complexImageInputRef.current?.click()}
+                    disabled={!statusOk || busy}
+                  >
+                    <ImagePlus size={17} />
+                    <span>选择图片</span>
+                  </button>
+                  <input
+                    ref={complexImageInputRef}
+                    className="visually-hidden"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    multiple
+                    onChange={(event) => {
+                      addComplexImages(Array.from(event.target.files ?? []))
+                      event.target.value = ''
+                    }}
+                  />
+                </div>
+
+                {complexImages.length ? (
+                  <div className="selected-image-list">
+                    {complexImages.map((file, index) => (
+                      <div key={`${file.name}-${file.size}-${file.lastModified}`}>
+                        <span>{file.name}</span>
+                        <small>{formatFileSize(file.size)}</small>
+                        <button
+                          className="icon-button compact danger"
+                          title="移除图片"
+                          onClick={() =>
+                            setComplexImages((current) =>
+                              current.filter((_, imageIndex) => imageIndex !== index),
+                            )
+                          }
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <button
+                  className="text-button"
+                  onClick={addCurrentComplexDraft}
+                  disabled={!statusOk || busy || (!complexText.trim() && !complexImages.length)}
+                >
+                  <Plus size={17} />
+                  <span>作为一条素材加入待保存列表</span>
                 </button>
+
+                {complexDrafts.length ? (
+                  <div className="complex-draft-list">
+                    <strong>待保存 {complexDrafts.length} 条</strong>
+                    {complexDrafts.map((draft, index) => (
+                      <div className="complex-draft-row" key={draft.id}>
+                        <span>{index + 1}</span>
+                        <div>
+                          <strong>{draft.title || complexDraftTitle(draft)}</strong>
+                          <small>
+                            {draft.text ? `${draft.text.split(/\r\n|\r|\n/).length} 行文本` : ''}
+                            {draft.text && draft.images.length ? ' · ' : ''}
+                            {draft.images.length ? `${draft.images.length} 张图片` : ''}
+                          </small>
+                        </div>
+                        <button
+                          className="icon-button compact danger"
+                          title="移除待保存素材"
+                          onClick={() =>
+                            setComplexDrafts((current) =>
+                              current.filter((entry) => entry.id !== draft.id),
+                            )
+                          }
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="toolbar split">
+                  <label className="toggle">
+                    <input
+                      type="checkbox"
+                      checked={autoDeduplicate}
+                      onChange={(event) => {
+                        setAutoDeduplicate(event.target.checked)
+                        persistSettings({ autoDeduplicate: event.target.checked })
+                      }}
+                    />
+                    <span>自动去重</span>
+                  </label>
+                  <button
+                    className="text-button primary"
+                    onClick={saveComplexMaterials}
+                    disabled={!statusOk || busy || !complexDrafts.length}
+                  >
+                    <Save size={17} />
+                    <span>保存 {complexDrafts.length} 条</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="list-tools">
@@ -1818,8 +2459,14 @@ function App() {
                     />
                   ) : (
                     <div className="material-display">
-                      <span className="material-value">{item.value}</span>
-                      <small>权重 {normalizedWeight(item.weight)}</small>
+                      <span className="material-value">
+                        {item.title || materialValuePreview(item.value)}
+                      </span>
+                      <small>
+                        {materialTypeLabel(item)}
+                        {item.assetCount ? ` · ${item.assetCount} 张图片` : ''} · 权重{' '}
+                        {normalizedWeight(item.weight)}
+                      </small>
                     </div>
                   )}
 
@@ -1857,8 +2504,12 @@ function App() {
                       <>
                         <button
                           className="icon-button compact"
-                          title="编辑"
+                          title={isComplexMaterial(item) ? '编辑并预览复杂素材' : '编辑'}
                           onClick={() => {
+                            if (isComplexMaterial(item)) {
+                              openComplexMaterialEditor(item)
+                              return
+                            }
                             setEditingItemId(item.id)
                             setEditingValue(item.value)
                             setEditingWeight(normalizedWeight(item.weight))
@@ -2114,14 +2765,34 @@ function App() {
                 </div>
               </div>
 
-              <textarea
-                className="result-box"
-                ref={resultRef}
-                value={resultText}
-                onChange={(event) => updateResultText(event.target.value)}
-                placeholder="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
-                spellCheck={false}
-              />
+              {hasMediaResult && resultMediaPayload ? (
+                <div className="media-result-box">
+                  <MediaResultGrid
+                    payload={resultMediaPayload}
+                    assets={resultMediaAssets}
+                    visibleLimit={resultMediaVisibleLimit}
+                  />
+                  {visibleResultMediaCount < resultMediaTotal ? (
+                    <button
+                      className="load-more-button"
+                      onClick={() =>
+                        setResultMediaVisibleLimit((current) => current + MEDIA_RESULT_PAGE_SIZE)
+                      }
+                    >
+                      继续加载 {Math.min(MEDIA_RESULT_PAGE_SIZE, resultMediaTotal - visibleResultMediaCount)} 条
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <textarea
+                  className="result-box"
+                  ref={resultRef}
+                  value={resultText}
+                  onChange={(event) => updateResultText(event.target.value)}
+                  placeholder="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
+                  spellCheck={false}
+                />
+              )}
             </div>
           ) : null}
 
@@ -2196,8 +2867,9 @@ function App() {
               <div className="schema-box">
                 <FileText size={18} />
                 <span>
-                  material_groups / material_items / generation_history / generation_presets /
-                  memory_plans / memory_reviews / quote_groups / quote_items / app_settings
+                  material_groups / material_items / material_assets / generation_history /
+                  generation_history_assets / generation_presets / memory_plans / memory_reviews /
+                  quote_groups / quote_items / app_settings
                 </span>
               </div>
 
@@ -2219,7 +2891,7 @@ function App() {
               <div className="backup-panel">
                 <div>
                   <strong>备份 / 恢复</strong>
-                  <span>导出或恢复全部素材库、素材、历史和设置。</span>
+                  <span>导出或恢复全部素材库、图片素材、历史、规则和设置。</span>
                 </div>
                 <div className="button-row stretch">
                   <button className="text-button" onClick={exportBackup} disabled={!statusOk || busy}>
@@ -2256,7 +2928,8 @@ function App() {
                         <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
                         <span>
                           {entry.createdAt} · {entry.countRequested} 条 ·{' '}
-                          {entry.allowRepeat ? '可重复' : '不重复'} · 预览{' '}
+                          {entry.allowRepeat ? '可重复' : '不重复'}
+                          {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
                           {Math.min(entry.resultLength, entry.resultPreview.length)} /{' '}
                           {entry.resultLength} 字符
                         </span>
@@ -2305,8 +2978,8 @@ function App() {
             <div className="tab-page memory-page">
               <section className="memory-settings">
                 <div>
-                  <span className="eyebrow">艾宾浩斯记忆</span>
-                  <strong>严格节点，19 点汇总</strong>
+                  <span className="eyebrow">个人记忆</span>
+                  <strong>主动回忆，自适应间隔，19 点汇总</strong>
                 </div>
                 <div className="memory-setting-grid">
                   <label className="toggle">
@@ -2347,11 +3020,31 @@ function App() {
                       }
                     />
                   </label>
+                  <label>
+                    <span>目标记忆率</span>
+                    <select
+                      value={data?.settings.memoryDesiredRetention ?? 0.9}
+                      onChange={(event) =>
+                        persistSettings({ memoryDesiredRetention: Number(event.target.value) })
+                      }
+                    >
+                      <option value={0.85}>轻松 85%</option>
+                      <option value={0.9}>均衡 90%</option>
+                      <option value={0.93}>强化 93%</option>
+                      <option value={0.95}>高强度 95%</option>
+                    </select>
+                  </label>
                 </div>
-                <button className="text-button" onClick={backfillMemory} disabled={!statusOk || busy}>
-                  <Clock3 size={17} />
-                  <span>旧历史加入记忆</span>
-                </button>
+                <div className="button-row">
+                  <button className="text-button" onClick={backfillMemory} disabled={!statusOk || busy}>
+                    <Clock3 size={17} />
+                    <span>旧历史加入记忆</span>
+                  </button>
+                  <button className="text-button" onClick={undoLastMemoryReview} disabled={!statusOk || busy}>
+                    <Undo2 size={17} />
+                    <span>撤销最近反馈</span>
+                  </button>
+                </div>
               </section>
 
               <section className="memory-summary-grid">
@@ -2368,16 +3061,24 @@ function App() {
                   <strong>{memorySummary?.totalPlans ?? 0}</strong>
                 </div>
                 <div className="memory-stat">
-                  <span>完成率</span>
-                  <strong>{memorySummary?.completionRate ?? 0}%</strong>
+                  <span>实际记得</span>
+                  <strong>{memorySummary?.recallRate ?? 0}%</strong>
+                </div>
+                <div className="memory-stat">
+                  <span>难记项</span>
+                  <strong>{memorySummary?.leechCount ?? 0}</strong>
+                </div>
+                <div className="memory-stat">
+                  <span>已反馈</span>
+                  <strong>{memorySummary?.reviewedCount ?? 0}</strong>
                 </div>
               </section>
 
               <section className="memory-curve-card">
                 <div className="memory-section-head">
                   <div>
-                    <span className="eyebrow">遗忘曲线</span>
-                    <strong>复习节点会把记忆强度拉回高位</strong>
+                    <span className="eyebrow">自适应记忆曲线</span>
+                    <strong>反馈越准确，下一次间隔越适合个人</strong>
                   </div>
                   <Bell size={18} />
                 </div>
@@ -2388,7 +3089,7 @@ function App() {
                   ))}
                 </svg>
                 <div className="memory-intervals">
-                  {['5分', '30分', '12时', '1天', '2天', '4天', '7天', '15天', '30天', '60天', '90天', '180天'].map(
+                  {['新学习', '10分钟', '困难 30分', '记得 1天', '熟练 3天', '动态增长'].map(
                     (label) => (
                       <span key={label}>{label}</span>
                     ),
@@ -2408,52 +3109,66 @@ function App() {
                 </div>
 
                 <div className="memory-review-list">
+                  {memoryActionNotice ? (
+                    <div className="memory-action-notice" role="status">
+                      <Clock3 size={16} />
+                      <span>{memoryActionNotice}</span>
+                      <button
+                        className="icon-button quiet"
+                        title="关闭提示"
+                        aria-label="关闭提示"
+                        onClick={() => setMemoryActionNotice('')}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : null}
                   {data?.memory.dueReviews.length ? (
                     data.memory.dueReviews.map((review) => (
                       <article className="memory-review-row" key={review.id}>
                         <div className="memory-review-main">
                           <strong>{memorySourceName(review)}</strong>
                           <span>
-                            第 {review.stage} 次 · {review.intervalLabel} · 到期{' '}
+                            第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期{' '}
                             {review.effectiveDueAt}
                           </span>
-                          <pre>{review.resultPreview}</pre>
+                          <div className="memory-review-metrics">
+                            <span>记忆概率 {Math.round(review.retrievability)}%</span>
+                            <span>难度 {review.difficulty.toFixed(1)}</span>
+                            <span>稳定性 {review.stabilityDays.toFixed(1)} 天</span>
+                            {review.lapseCount >= 5 ? <strong>难记项</strong> : null}
+                          </div>
+                          <p className="memory-hidden-answer">内容已隐藏，请先尝试主动回忆。</p>
                         </div>
                         <div className="button-row">
                           <button
-                            className="icon-button"
-                            title="查看内容"
-                            onClick={() => openMemoryReview(review)}
+                            className="text-button primary"
+                            title="开始主动回忆"
+                            aria-label="开始主动回忆"
+                            onClick={() => beginMemoryReview(review)}
+                            disabled={busy}
                           >
-                            <Maximize2 size={17} />
+                            <Play size={17} />
+                            <span>开始复习</span>
                           </button>
                           <button
                             className="icon-button"
-                            title="时间轴"
+                            title="查看完整复习时间轴"
+                            aria-label="查看完整复习时间轴"
                             onClick={() => loadMemoryTimeline(review)}
+                            disabled={busy}
                           >
                             <CalendarDays size={17} />
                           </button>
                           <button
-                            className="icon-button primary"
-                            title="已复习"
-                            onClick={() => updateMemoryReview(review, 'reviewed')}
-                          >
-                            <Check size={17} />
-                          </button>
-                          <button
-                            className="icon-button"
-                            title="明天汇总时再复习"
+                            className="text-button memory-postpone-button"
+                            title={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
+                            aria-label={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
                             onClick={() => updateMemoryReview(review, 'postponed')}
+                            disabled={busy}
                           >
                             <Clock3 size={17} />
-                          </button>
-                          <button
-                            className="icon-button danger"
-                            title="跳过"
-                            onClick={() => updateMemoryReview(review, 'skipped')}
-                          >
-                            <X size={17} />
+                            <span>明日 {data?.settings.memoryNotifyTime ?? '19:00'}</span>
                           </button>
                         </div>
                       </article>
@@ -2507,7 +3222,7 @@ function App() {
                       >
                         <span>{review.effectiveDueAt}</span>
                         <strong>{memorySourceName(review)}</strong>
-                        <em>第 {review.stage} 次</em>
+                        <em>预计记忆 {Math.round(review.retrievability)}%</em>
                       </button>
                     ))
                   ) : (
@@ -2516,37 +3231,6 @@ function App() {
                 </div>
               </section>
 
-              {memoryTimeline.length ? (
-                <section className="memory-section">
-                  <div className="memory-section-head">
-                    <div>
-                      <span className="eyebrow">完整时间轴</span>
-                      <strong>{memoryTimelineTitle}</strong>
-                    </div>
-                    <button
-                      className="icon-button"
-                      title="关闭时间轴"
-                      onClick={() => {
-                        setMemoryTimeline([])
-                        setMemoryTimelineTitle('')
-                      }}
-                    >
-                      <X size={17} />
-                    </button>
-                  </div>
-                  <div className="memory-timeline">
-                    {memoryTimeline.map((review) => (
-                      <div className={`memory-timeline-node ${review.status}`} key={review.id}>
-                        <span>{review.stage}</span>
-                        <div>
-                          <strong>{review.intervalLabel}</strong>
-                          <em>{review.effectiveDueAt}</em>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
             </div>
           ) : null}
         </section>
@@ -2587,14 +3271,220 @@ function App() {
               </div>
             </header>
 
-            <div className="result-fullscreen-grid">
-              {fullscreenItems.map((item, index) => (
-                <div className="result-fullscreen-item" key={`${index}-${item}`}>
-                  <span>{index + 1}</span>
-                  <strong>{item}</strong>
+            {hasMediaResult && resultMediaPayload ? (
+              <div className="result-fullscreen-media">
+                <MediaResultGrid
+                  payload={resultMediaPayload}
+                  assets={resultMediaAssets}
+                  visibleLimit={resultMediaVisibleLimit}
+                  fullscreen
+                />
+                {visibleResultMediaCount < resultMediaTotal ? (
+                  <button
+                    className="load-more-button"
+                    onClick={() =>
+                      setResultMediaVisibleLimit((current) => current + MEDIA_RESULT_PAGE_SIZE)
+                    }
+                  >
+                    继续加载 {Math.min(MEDIA_RESULT_PAGE_SIZE, resultMediaTotal - visibleResultMediaCount)} 条
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <div className="result-fullscreen-grid">
+                {fullscreenItems.map((item, index) => (
+                  <div className="result-fullscreen-item" key={index}>
+                    <span>{index + 1}</span>
+                    <strong>{item}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {complexEditorItem ? (
+        <section className="material-editor-overlay" role="dialog" aria-modal="true" aria-label="编辑复杂素材">
+          <div className="material-editor-dialog">
+            <header className="material-editor-header">
+              <div>
+                <span className="eyebrow">{materialTypeLabel(complexEditorItem)}</span>
+                <strong>编辑复杂素材</strong>
+              </div>
+              <button className="icon-button" title="关闭" onClick={closeComplexMaterialEditor}>
+                <X size={20} />
+              </button>
+            </header>
+
+            <div className="material-editor-body">
+              <div className="material-editor-fields">
+                <label>
+                  <span>素材标题</span>
+                  <input
+                    value={complexEditorTitle}
+                    onChange={(event) => setComplexEditorTitle(event.target.value)}
+                    placeholder="素材标题，可不填"
+                    maxLength={200}
+                    disabled={complexEditorLoading}
+                  />
+                </label>
+                <label className="material-editor-text-field">
+                  <span>文本内容</span>
+                  <textarea
+                    value={complexEditorText}
+                    onChange={(event) => setComplexEditorText(event.target.value)}
+                    placeholder="整段文本会继续作为一条素材"
+                    disabled={complexEditorLoading}
+                  />
+                </label>
+                <div className="material-editor-options">
+                  <label className="check-option">
+                    <input
+                      type="checkbox"
+                      checked={complexEditorEnabled}
+                      onChange={(event) => setComplexEditorEnabled(event.target.checked)}
+                    />
+                    <span>参与随机</span>
+                  </label>
+                  <label>
+                    <span>权重</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.1}
+                      value={complexEditorWeight}
+                      onChange={(event) => setComplexEditorWeight(Number(event.target.value))}
+                    />
+                  </label>
                 </div>
-              ))}
+              </div>
+
+              <div className="material-editor-gallery">
+                <div className="material-editor-gallery-head">
+                  <div>
+                    <span className="eyebrow">图片内容</span>
+                    <strong>{complexEditorAssets.length + complexEditorNewImages.length} 张</strong>
+                  </div>
+                  <button
+                    className="text-button"
+                    onClick={() => complexEditorImageInputRef.current?.click()}
+                    disabled={complexEditorLoading || complexEditorAssets.length + complexEditorNewImages.length >= 30}
+                  >
+                    <ImagePlus size={17} />
+                    <span>添加图片</span>
+                  </button>
+                </div>
+
+                {complexEditorLoading ? (
+                  <div className="empty-state">正在读取素材详情...</div>
+                ) : complexEditorAssets.length || complexEditorNewImages.length ? (
+                  <div className="material-image-grid">
+                    {complexEditorAssets.map((asset) => (
+                      <figure className="material-image-tile" key={asset.id}>
+                        {asset.dataUrl ? (
+                          <img src={asset.dataUrl} alt={asset.fileName} />
+                        ) : (
+                          <div className="material-image-missing">图片文件缺失</div>
+                        )}
+                        <figcaption>
+                          <span title={asset.fileName}>{asset.fileName}</span>
+                          <small>{formatFileSize(asset.fileSize)}</small>
+                        </figcaption>
+                        <button
+                          className="icon-button compact danger"
+                          title="移除图片"
+                          onClick={() =>
+                            setComplexEditorAssets((current) =>
+                              current.filter((entry) => entry.id !== asset.id),
+                            )
+                          }
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </figure>
+                    ))}
+                    {complexEditorNewImages.map((file, index) => (
+                      <figure
+                        className="material-image-tile material-image-new"
+                        key={`${file.name}:${file.size}:${file.lastModified}`}
+                      >
+                        <LocalImagePreview file={file} />
+                        <figcaption>
+                          <span title={file.name}>{file.name}</span>
+                          <small>新图片 · {formatFileSize(file.size)}</small>
+                        </figcaption>
+                        <button
+                          className="icon-button compact danger"
+                          title="移除图片"
+                          onClick={() =>
+                            setComplexEditorNewImages((current) =>
+                              current.filter((_, currentIndex) => currentIndex !== index),
+                            )
+                          }
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </figure>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="empty-state material-image-empty">当前没有图片</div>
+                )}
+
+                <div
+                  className={isDraggingEditorImages ? 'image-drop-zone dragging' : 'image-drop-zone'}
+                  onDragEnter={(event) => {
+                    event.preventDefault()
+                    setIsDraggingEditorImages(true)
+                  }}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDragLeave={(event) => {
+                    event.preventDefault()
+                    if (event.currentTarget === event.target) setIsDraggingEditorImages(false)
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    setIsDraggingEditorImages(false)
+                    addComplexEditorImages(Array.from(event.dataTransfer.files))
+                  }}
+                >
+                  <Upload size={22} />
+                  <span>拖拽图片到这里，或从电脑、手机相册选择</span>
+                  <button className="text-button" onClick={() => complexEditorImageInputRef.current?.click()}>
+                    选择图片
+                  </button>
+                </div>
+                <input
+                  ref={complexEditorImageInputRef}
+                  className="visually-hidden"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  multiple
+                  onChange={(event) => {
+                    addComplexEditorImages(Array.from(event.target.files ?? []))
+                    event.currentTarget.value = ''
+                  }}
+                />
+              </div>
             </div>
+
+            <footer className="material-editor-footer">
+              <span>删除图片、追加图片等修改仅在保存后生效</span>
+              <div className="button-row">
+                <button className="text-button" onClick={closeComplexMaterialEditor}>
+                  取消
+                </button>
+                <button
+                  className="text-button primary"
+                  onClick={saveComplexMaterialEditor}
+                  disabled={busy || complexEditorLoading}
+                >
+                  <Save size={17} />
+                  <span>保存修改</span>
+                </button>
+              </div>
+            </footer>
           </div>
         </section>
       ) : null}
@@ -2982,19 +3872,260 @@ function App() {
           </div>
         </section>
       ) : null}
+
+      {activeMemoryReview ? (
+        <section
+          className="memory-study-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="主动回忆"
+        >
+          <div className="memory-study-panel">
+            <header className="memory-study-header">
+              <div>
+                <span className="eyebrow">主动回忆</span>
+                <strong>{memorySourceName(activeMemoryReview)}</strong>
+                <p>
+                  记忆概率 {Math.round(activeMemoryReview.retrievability)}% · 难度{' '}
+                  {activeMemoryReview.difficulty.toFixed(1)} · 已复习{' '}
+                  {activeMemoryReview.reviewCount} 次
+                </p>
+              </div>
+              <button
+                className="icon-button"
+                title="关闭复习"
+                aria-label="关闭复习"
+                onClick={closeMemoryReview}
+                disabled={busy}
+              >
+                <X size={20} />
+              </button>
+            </header>
+
+            {!memoryAnswerVisible ? (
+              <div className="memory-recall-prompt">
+                <Brain size={40} />
+                <strong>先不要看内容</strong>
+                <p>请回忆这次历史中包含的知识点。完成回忆后再显示答案。</p>
+                <button
+                  className="text-button primary"
+                  onClick={() => {
+                    setMemoryAnswerVisible(true)
+                    setMemoryStudyError('')
+                    setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
+                  }}
+                >
+                  <BookOpen size={18} />
+                  <span>显示内容</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="memory-answer-grid">
+                  {visibleMemoryReviewItems.map((item, index) => (
+                    <div className="result-fullscreen-item" key={index}>
+                      <span>{index + 1}</span>
+                      <strong>{item}</strong>
+                    </div>
+                  ))}
+                  {hiddenMemoryReviewCount ? (
+                    <button
+                      className="memory-show-more"
+                      onClick={() =>
+                        setMemoryReviewVisibleLimit((limit) => limit + MEMORY_REVIEW_PAGE_SIZE)
+                      }
+                    >
+                      继续显示 {Math.min(MEMORY_REVIEW_PAGE_SIZE, hiddenMemoryReviewCount)} 条，
+                      剩余 {hiddenMemoryReviewCount} 条
+                    </button>
+                  ) : null}
+                </div>
+                <footer className="memory-rating-bar">
+                  <div>
+                    <span>根据刚才的真实回忆情况选择</span>
+                    <strong>反馈将决定下一次复习时间</strong>
+                    {memoryReviewItems.length > visibleMemoryReviewItems.length ? (
+                      <small>已先显示 {visibleMemoryReviewItems.length} / {memoryReviewItems.length} 条</small>
+                    ) : null}
+                    {memoryStudyError ? <em>{memoryStudyError}</em> : null}
+                  </div>
+                  <div className="memory-rating-buttons">
+                    <button className="memory-rating again" onClick={() => rateMemoryReview('again')} disabled={busy}>
+                      <X size={17} />
+                      <span>忘记</span>
+                      <em>10 分钟</em>
+                    </button>
+                    <button className="memory-rating hard" onClick={() => rateMemoryReview('hard')} disabled={busy}>
+                      <Clock3 size={17} />
+                      <span>困难</span>
+                      <em>较快再练</em>
+                    </button>
+                    <button className="memory-rating good" onClick={() => rateMemoryReview('good')} disabled={busy}>
+                      <Check size={17} />
+                      <span>记得</span>
+                      <em>正常间隔</em>
+                    </button>
+                    <button className="memory-rating easy" onClick={() => rateMemoryReview('easy')} disabled={busy}>
+                      <Brain size={17} />
+                      <span>熟练</span>
+                      <em>延长间隔</em>
+                    </button>
+                  </div>
+                </footer>
+              </>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {memoryTimeline.length ? (
+        <section className="confirm-overlay" role="dialog" aria-modal="true" aria-label="完整复习时间轴">
+          <div className="confirm-dialog memory-timeline-dialog">
+            <div className="memory-section-head">
+              <div>
+                <span className="eyebrow">完整时间轴</span>
+                <strong>{memoryTimelineTitle}</strong>
+              </div>
+              <button
+                className="icon-button"
+                title="关闭时间轴"
+                aria-label="关闭时间轴"
+                onClick={() => {
+                  setMemoryTimeline([])
+                  setMemoryTimelineTitle('')
+                }}
+              >
+                <X size={17} />
+              </button>
+            </div>
+            <div className="memory-timeline">
+              {memoryTimeline.map((review) => (
+                <div className={`memory-timeline-node ${review.status}`} key={review.id}>
+                  <span>{review.stage}</span>
+                  <div>
+                    <strong>
+                      {review.rating ? `${memoryRatingLabel(review.rating)} · ` : ''}
+                      {review.intervalLabel}
+                    </strong>
+                    <em>{review.effectiveDueAt}</em>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
     </main>
   )
 }
 
+function MediaResultGrid({
+  payload,
+  assets,
+  visibleLimit,
+  fullscreen = false,
+}: {
+  payload: MediaHistoryPayload
+  assets: MaterialAsset[]
+  visibleLimit: number
+  fullscreen?: boolean
+}) {
+  const assetMap = new Map(assets.map((asset) => [asset.id, asset]))
+  const entries = payload.sequence.slice(0, visibleLimit)
+
+  return (
+    <div className={`media-result-grid ${fullscreen ? 'fullscreen' : ''}`}>
+      {entries.map((itemId, index) => {
+        const item = payload.items[String(itemId)]
+        if (!item) {
+          return (
+            <article className="media-result-card missing" key={`${index}-${itemId}`}>
+              <span className="media-result-index">{index + 1}</span>
+              <strong>素材已缺失</strong>
+            </article>
+          )
+        }
+        const itemAssets = item.assetIds
+          .map((assetId) => assetMap.get(assetId))
+          .filter((asset): asset is MaterialAsset => Boolean(asset))
+        const title = item.title || materialValuePreview(item.text || itemAssets[0]?.fileName || '')
+
+        return (
+          <article className="media-result-card" key={`${index}-${itemId}-${item.assetIds.join('-')}`}>
+            <span className="media-result-index">{index + 1}</span>
+            <div className="media-result-content">
+              {title ? <strong>{title}</strong> : null}
+              {item.text ? <pre>{item.text}</pre> : null}
+              {itemAssets.length ? (
+                <div className={`media-result-images count-${Math.min(itemAssets.length, 4)}`}>
+                  {itemAssets.map((asset) =>
+                    asset.dataUrl ? (
+                      <img key={asset.id} src={asset.dataUrl} alt={asset.fileName} loading="lazy" />
+                    ) : (
+                      <div className="material-image-missing" key={asset.id}>
+                        图片缺失
+                      </div>
+                    ),
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </article>
+        )
+      })}
+    </div>
+  )
+}
+
 function randomFloat() {
+  if (!globalThis.crypto?.getRandomValues) {
+    return Math.random()
+  }
   const array = new Uint32Array(1)
-  crypto.getRandomValues(array)
+  globalThis.crypto.getRandomValues(array)
   return array[0] / 0xffffffff
+}
+
+function randomId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+
+  if (globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(16)
+    globalThis.crypto.getRandomValues(bytes)
+    bytes[6] = (bytes[6] & 0x0f) | 0x40
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(
+      16,
+      20,
+    )}-${hex.slice(20)}`
+  }
+
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
+function LocalImagePreview({ file }: { file: File }) {
+  const [source, setSource] = useState('')
+
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file)
+    setSource(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [file])
+
+  return source ? <img src={source} alt={file.name} /> : <div className="material-image-missing">正在读取...</div>
 }
 
 type WeightedValue = {
   value: string
   weight: number
+}
+
+type WeightedMaterial = WeightedValue & {
+  item: MaterialItem
+  uniqueKey: string
 }
 
 function normalizedWeight(value: unknown) {
@@ -3009,6 +4140,8 @@ function buildWeightedPool(items: MaterialItem[], groupRatios?: Record<number, n
     .map((item) => ({
       value: item.value,
       weight: normalizedWeight(item.weight) * normalizedWeight(groupRatios?.[item.groupId] ?? 1),
+      item,
+      uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
     }))
     .filter((item) => item.value.trim() && item.weight > 0)
 }
@@ -3016,11 +4149,81 @@ function buildWeightedPool(items: MaterialItem[], groupRatios?: Record<number, n
 function materialsTextForGroup(items: MaterialItem[], groupId: number | null) {
   if (groupId === null) return ''
   return items
-    .filter((item) => item.groupId === groupId)
+    .filter((item) => item.groupId === groupId && item.itemType === 'text')
     .slice()
     .reverse()
     .map((item) => item.value)
     .join('\n')
+}
+
+function materialTypeLabel(item: Pick<MaterialItem, 'itemType' | 'value'>) {
+  if (item.itemType === 'image') return '单图素材'
+  if (item.itemType === 'gallery') return '多图素材'
+  if (item.itemType === 'mixed') return '图文素材'
+  return item.value.includes('\n') ? '多行文本' : '文本'
+}
+
+function isComplexMaterial(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
+  return item.itemType !== 'text' || Boolean(item.title) || /\r|\n/.test(item.value)
+}
+
+function materialValuePreview(value: string) {
+  return (
+    value
+      .split(/\r\n|\r|\n/)
+      .map((line) => line.trim())
+      .find(Boolean) ?? '未命名素材'
+  )
+}
+
+function complexDraftTitle(draft: ComplexMaterialDraft) {
+  if (draft.text) return materialValuePreview(draft.text).slice(0, 80)
+  if (draft.images.length === 1) return draft.images[0].name
+  if (draft.images.length > 1) return `图片组 ${draft.images.length} 张`
+  return '未命名素材'
+}
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function fileToDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(`${reader.result ?? ''}`)
+    reader.onerror = () => reject(new Error(`无法读取图片：${file.name}`))
+    reader.readAsDataURL(file)
+  })
+}
+
+function validateMaterialImages(files: File[]) {
+  const accepted: File[] = []
+  const rejected: string[] = []
+  for (const file of files) {
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      rejected.push(`${file.name}（格式不支持）`)
+    } else if (file.size > 10 * 1024 * 1024) {
+      rejected.push(`${file.name}（超过 10MB）`)
+    } else {
+      accepted.push(file)
+    }
+  }
+  return {
+    accepted,
+    warning: rejected.length ? `已跳过：${formatValuePreview(rejected, 4)}` : '',
+  }
+}
+
+async function materialImagePayloads(files: File[]): Promise<ComplexMaterialPayload['images']> {
+  return Promise.all(
+    files.map(async (file) => ({
+      fileName: file.name,
+      mimeType: file.type,
+      dataBase64: await fileToDataUrl(file),
+    })),
+  )
 }
 
 function parseMaterialLines(rawText: string) {
@@ -3066,6 +4269,15 @@ function memorySourceName(review: MemoryReview) {
   return review.sourceLabel ?? review.groupName ?? '未知来源'
 }
 
+function memoryRatingLabel(rating: MemoryRating) {
+  return {
+    again: '忘记',
+    hard: '困难',
+    good: '记得',
+    easy: '熟练',
+  }[rating]
+}
+
 function nextMemoryNotifyDateTime(notifyTime = '19:00') {
   const [hour, minute] = /^\d{2}:\d{2}$/.test(notifyTime)
     ? notifyTime.split(':').map(Number)
@@ -3077,12 +4289,17 @@ function nextMemoryNotifyDateTime(notifyTime = '19:00') {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:00`
 }
 
-function aggregateWeightedValues(items: WeightedValue[]) {
-  const values = new Map<string, number>()
+function aggregateWeightedMaterials(items: WeightedMaterial[]) {
+  const values = new Map<string, WeightedMaterial>()
   items.forEach((item) => {
-    values.set(item.value, (values.get(item.value) ?? 0) + item.weight)
+    const current = values.get(item.uniqueKey)
+    if (current) {
+      current.weight += item.weight
+    } else {
+      values.set(item.uniqueKey, { ...item })
+    }
   })
-  return [...values.entries()].map(([value, weight]) => ({ value, weight }))
+  return [...values.values()]
 }
 
 function weightedPick<T extends WeightedValue>(items: T[]) {
@@ -3095,9 +4312,9 @@ function weightedPick<T extends WeightedValue>(items: T[]) {
   return items[items.length - 1]
 }
 
-function weightedSampleWithoutRepeat(items: WeightedValue[], count: number) {
+function weightedSampleWithoutRepeat<T extends WeightedValue>(items: T[], count: number) {
   const pool = [...items]
-  const selected: WeightedValue[] = []
+  const selected: T[] = []
   while (selected.length < count && pool.length) {
     const item = weightedPick(pool)
     selected.push(item)
@@ -3139,50 +4356,83 @@ function formatResult(
   return rows.join('\n')
 }
 
-function parseResultForFullscreen(text: string, format: ExtendedOutputFormat) {
+function parseResultForFullscreen(
+  text: string,
+  format: ExtendedOutputFormat,
+  includeIndex = false,
+) {
   const trimmed = text.trim()
   if (!trimmed) return []
 
+  if (includeIndex && format !== 'template' && format !== 'table') {
+    const indexedItems = parseIndexedResult(trimmed, format)
+    if (indexedItems) return indexedItems
+  }
+
   if (format === 'comma') {
-    return trimmed.split(',').map((part) => part.trim()).filter(Boolean)
+    return trimmed
+      .split(',')
+      .map((part) => stripResultIndex(part.trim(), includeIndex))
+      .filter(Boolean)
   }
   if (format === 'space') {
-    return trimmed.split(/\s+/).filter(Boolean)
+    return trimmed
+      .split(/\s+/)
+      .map((part) => stripResultIndex(part, includeIndex))
+      .filter(Boolean)
   }
   if (format === 'tab') {
-    return trimmed.split('\t').map((part) => part.trim()).filter(Boolean)
+    return trimmed
+      .split('\t')
+      .map((part) => stripResultIndex(part.trim(), includeIndex))
+      .filter(Boolean)
   }
 
   const lines = trimmed.split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean)
   if (format === 'table' && lines[0]?.startsWith('序号\t')) {
-    return lines.slice(1).map((line) => line.replace(/\t/g, '  '))
+    return lines.slice(1).map((line) => line.replace(/^\d+\t/, '').replace(/\t/g, '  '))
   }
-  return lines.map((line) => line.replace(/\t/g, '  '))
+  return lines.map((line) => stripResultIndex(line.replace(/\t/g, '  '), includeIndex))
 }
 
-function countResultRows(text: string, format: ExtendedOutputFormat) {
-  const trimmed = text.trim()
-  if (!trimmed) return 0
+function parseIndexedResult(text: string, format: ExtendedOutputFormat) {
+  const normalized = text.replace(/\r\n|\r/g, '\n')
+  if (!normalized.startsWith('1. ')) return null
 
-  if (format === 'template') {
-    return trimmed.split(/\r\n|\r|\n/).filter((line) => line.trim()).length
+  const delimiter =
+    format === 'comma' ? ', ' : format === 'tab' ? '\t' : format === 'lines' ? '\n' : ' '
+  const items: string[] = []
+  let valueStart = 3
+  let index = 2
+
+  while (valueStart <= normalized.length) {
+    const marker = `${delimiter}${index}. `
+    const markerStart = normalized.indexOf(marker, valueStart)
+    if (markerStart < 0) {
+      const lastValue = normalized.slice(valueStart).trim()
+      if (lastValue) items.push(lastValue)
+      break
+    }
+
+    const value = normalized.slice(valueStart, markerStart).trim()
+    if (value) items.push(value)
+    valueStart = markerStart + marker.length
+    index += 1
   }
 
-  if (format === 'comma') {
-    return trimmed.split(',').filter((part) => part.trim()).length
-  }
-  if (format === 'space') {
-    return trimmed.split(/\s+/).filter(Boolean).length
-  }
-  if (format === 'tab') {
-    return trimmed.split('\t').filter((part) => part.trim()).length
-  }
+  return items.length ? items : null
+}
 
-  const lines = trimmed.split(/\r\n|\r|\n/).filter((line) => line.trim())
-  if (format === 'table' && lines[0]?.startsWith('序号\t')) {
-    return Math.max(0, lines.length - 1)
-  }
-  return lines.length
+function stripResultIndex(value: string, includeIndex: boolean) {
+  return includeIndex ? value.replace(/^\d+\.\s*/, '').trim() : value
+}
+
+function countResultRows(
+  text: string,
+  format: ExtendedOutputFormat,
+  includeIndex = false,
+) {
+  return parseResultForFullscreen(text, format, includeIndex).length
 }
 
 function copyTextWithTemporaryTextarea(text: string) {
