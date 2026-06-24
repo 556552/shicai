@@ -136,7 +136,7 @@ export function MediaResultGrid({
   showDiagnostics?: boolean
   onFeedback?: (display: DisplayItem) => void
   onCopyDisplay?: (display: DisplayItem) => void
-  onToggleExpanded?: (key: string) => void
+  onToggleExpanded?: (key: string, display?: DisplayItem) => void
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
   const [displayCache] = useState(() => new Map<string, DisplayItem>())
@@ -251,7 +251,7 @@ export function MediaResultGrid({
             assetSlots={model.assetSlots}
             imageIndexes={model.imageIndexes}
             resultImages={resultImages}
-            onToggleExpanded={() => onToggleExpanded?.(cardKey)}
+            onToggleExpanded={() => onToggleExpanded?.(cardKey, model.display)}
             onOpenImage={onOpenImage}
           />
         )
@@ -286,7 +286,7 @@ export function TextResultPreview({
   showDiagnostics?: boolean
   onFeedback?: (display: DisplayItem) => void
   onCopyDisplay?: (display: DisplayItem) => void
-  onToggleExpanded?: (key: string) => void
+  onToggleExpanded?: (key: string, display?: DisplayItem) => void
 }) {
   const [displayCache] = useState(() => new Map<string, DisplayItem>())
   const visibleRawItems = items.slice(0, visibleLimit ?? items.length)
@@ -329,7 +329,7 @@ export function TextResultPreview({
                 onFeedback={() => onFeedback?.(display)}
                 onCopyDisplay={() => onCopyDisplay?.(display)}
                 key={`${display.index}-${display.rawText}`}
-                onToggleExpanded={() => onToggleExpanded?.(cardKey)}
+                onToggleExpanded={() => onToggleExpanded?.(cardKey, display)}
               />
             )
           })}

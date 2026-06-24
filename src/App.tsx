@@ -1375,7 +1375,9 @@ function App() {
     setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
   }
 
-  function toggleResultExpanded(key: string) {
+  function toggleResultExpanded(key: string, display?: DisplayItem) {
+    const expanding = !expandedResultKeys.has(key)
+    if (expanding && display) void recordDisplayObservation('expand', display)
     setExpandedResultKeys((current) => {
       const next = new Set(current)
       if (next.has(key)) {
