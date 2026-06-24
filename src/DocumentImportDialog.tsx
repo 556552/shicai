@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Download,
   FileText,
   ImagePlus,
   ListPlus,
@@ -29,6 +30,7 @@ import {
   shuffleDocumentItems,
   splitDocumentText,
   type DocumentImportDraft,
+  type DocumentSaveResult,
   type DocumentSplitMode,
   type DocumentSplitOptions,
   type DocumentTextBlock,
@@ -40,7 +42,7 @@ type DocumentImportDialogProps = {
   onAddDrafts: (drafts: DocumentImportDraft[]) => boolean
   onClose: () => void
   onNotice: (message: string) => void
-  onSaveDrafts: (drafts: DocumentImportDraft[]) => Promise<boolean>
+  onSaveDrafts: (drafts: DocumentImportDraft[]) => Promise<DocumentSaveResult>
 }
 
 type PreviewItemKind = 'text' | 'image' | 'gallery'
@@ -102,10 +104,50 @@ type PdfState = {
   textContent: string
 }
 
+type ImportReport = {
+  id: string
+  fileName: string
+  fileSize: number
+  targetGroup: string
+  totalCount: number
+  savedCount: number
+  failedCount: number
+  cancelled: boolean
+  failedMessage?: string
+  createdAt: string
+}
+
+type PreviewFilter = 'all' | 'selected' | 'unselected' | 'text' | 'image' | 'duplicate' | 'warning'
+type ImageOutputFormat = 'image/webp' | 'image/jpeg' | 'image/png'
+
+type DocumentImportPreset = {
+  id: string
+  name: string
+  splitOptions: DocumentSplitOptions
+  renderScale: number
+  imageOutputFormat: ImageOutputFormat
+  imageQuality: number
+  autoSliceHeight: number
+  skipBlankSlices: boolean
+  trimBlankMargins: boolean
+  titleTemplate: string
+  version: number
+}
+
 const PDF_RENDER_SCALE = 1.55
 const PDF_INITIAL_RENDER_LIMIT = 6
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const MIN_CROP_SIZE = 24
+const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
+const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
+const MAX_DOCUMENT_IMPORT_ITEMS = 2500
+const MAX_RENDER_PAGES_DESKTOP = 12
+const MAX_RENDER_PAGES_MOBILE = 4
+const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
+const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
+const VIRTUAL_PREVIEW_THRESHOLD = 350
+const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
+const VIRTUAL_PREVIEW_OVERSCAN = 8
 
 export function DocumentImportDialog({
   disabled,
@@ -131,6 +173,18 @@ export function DocumentImportDialog({
   const [cropRect, setCropRect] = useState<CropRect | null>(null)
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null)
   const [autoSliceHeight, setAutoSliceHeight] = useState(DEFAULT_AUTO_SLICE_HEIGHT)
+  const [previewSearch, setPreviewSearch] = useState('')
+  const [previewFilter, setPreviewFilter] = useState<PreviewFilter>('all')
+  const [renderScale, setRenderScale] = useState(PDF_RENDER_SCALE)
+  const [imageOutputFormat, setImageOutputFormat] = useState<ImageOutputFormat>('image/webp')
+  const [imageQuality, setImageQuality] = useState(0.9)
+  const [skipBlankSlices, setSkipBlankSlices] = useState(true)
+  const [trimBlankMargins, setTrimBlankMargins] = useState(true)
+  const [titleTemplate, setTitleTemplate] = useState('{文件名}-第{页码}页-{类型}{序号}')
+  const [presetName, setPresetName] = useState('')
+  const [selectedPreset, setSelectedPreset] = useState('')
+  const [importPresets, setImportPresets] = useState<DocumentImportPreset[]>(() => readImportPresets())
+  const [lastReport, setLastReport] = useState<ImportReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [statusText, setStatusText] = useState('请选择 Markdown、文本或 PDF 文件')
   const cropImageRef = useRef<HTMLImageElement | null>(null)
@@ -144,6 +198,16 @@ export function DocumentImportDialog({
     [items],
   )
   const selectedImageItems = selectedItems.filter((item) => item.images.length > 0)
+  const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
+  const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
+  const filteredItems = useMemo(
+    () => items
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => matchesPreviewFilter(item, previewFilter, previewSearch, duplicateKeys)),
+    [duplicateKeys, items, previewFilter, previewSearch],
+  )
+  const virtualPreview = useVirtualPreviewWindow(filteredItems.length)
+  const visibleFilteredItems = filteredItems.slice(virtualPreview.start, virtualPreview.end)
   const activePage = useMemo(
     () => pdfPages.find((page) => page.id === activePageId) ?? pdfPages[0] ?? null,
     [activePageId, pdfPages],
@@ -156,6 +220,12 @@ export function DocumentImportDialog({
         height: `${(cropRect.height / activePage.height) * 100}%`,
       }
     : null
+  const pdfRenderLimit = isSmallScreen() ? MAX_RENDER_PAGES_MOBILE : MAX_RENDER_PAGES_DESKTOP
+  const estimatedRenderedSlices = pdfPages.reduce(
+    (sum, page) => sum + Math.ceil(page.height / Math.max(MIN_CROP_SIZE, autoSliceHeight || DEFAULT_AUTO_SLICE_HEIGHT)),
+    0,
+  )
+  const storedPresetCount = importPresets.length
 
   useEffect(
     () => () => {
@@ -214,16 +284,17 @@ export function DocumentImportDialog({
     setSplitOptions(textOptions)
     setTextContent(joinedText)
     setPageStart(1)
-    setPageEnd(Math.min(PDF_INITIAL_RENDER_LIMIT, pageCount))
+    const initialLimit = Math.min(PDF_INITIAL_RENDER_LIMIT, pdfRenderLimit, pageCount)
+    setPageEnd(initialLimit)
 
     const textBlocks = splitDocumentText(joinedText, name, textOptions)
     replaceItems(textBlocksToItems(textBlocks))
-    const pages = await renderPdfPages(pdf, name, 1, Math.min(PDF_INITIAL_RENDER_LIMIT, pageCount))
+    const pages = await renderPdfPages(pdf, name, 1, initialLimit)
     replacePdfPages(pages)
     setStatusText(
       textBlocks.length
-        ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片`
-        : `PDF 未读取到可用文本，已渲染前 ${pages.length} 页图片，可直接切片`,
+        ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`
+        : `PDF 未读取到可用文本，已渲染前 ${pages.length} 页图片，可直接切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`,
     )
   }
 
@@ -244,7 +315,11 @@ export function DocumentImportDialog({
     const start = clampPage(pageStart, state.pageCount)
     const end = clampPage(pageEnd, state.pageCount)
     const from = Math.min(start, end)
-    const to = Math.max(start, end)
+    const requestedTo = Math.max(start, end)
+    const to = Math.min(requestedTo, from + pdfRenderLimit - 1)
+    if (requestedTo > to) {
+      setStatusText(`一次最多渲染 ${pdfRenderLimit} 页，已自动截取第 ${from}-${to} 页；请分批处理后续页面`)
+    }
     setLoading(true)
     try {
       resetPageUrls()
@@ -266,8 +341,7 @@ export function DocumentImportDialog({
       return
     }
     const next = pdfPages.map((page) => pageToPreviewItem(page))
-    setItems((current) => [...current, ...next])
-    setStatusText(`已加入 ${next.length} 个整页图片素材`)
+    appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
   }
 
   async function addCurrentCrop() {
@@ -282,9 +356,33 @@ export function DocumentImportDialog({
     setLoading(true)
     try {
       const item = await cropPageToPreviewItem(activePage, cropRect, `裁剪 ${items.length + 1}`)
-      setItems((current) => [...current, item])
+      appendPreviewItems([item], `已加入第 ${activePage.pageNumber} 页裁剪块`)
       setCropRect(null)
-      setStatusText(`已加入第 ${activePage.pageNumber} 页裁剪块`)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function applyCurrentCropToRenderedPages() {
+    if (!activePage || !cropRect) {
+      setStatusText('请先框选一个裁剪区域')
+      return
+    }
+    if (!pdfPages.length) {
+      setStatusText('请先渲染 PDF 页面')
+      return
+    }
+    setLoading(true)
+    try {
+      const next: DocumentPreviewItem[] = []
+      for (const page of pdfPages) {
+        const rect = scaleCropRect(cropRect, activePage, page)
+        next.push(await cropPageToPreviewItem(page, rect, `裁剪 ${next.length + 1}`))
+      }
+      appendPreviewItems(next, `已按当前裁剪区域应用到 ${next.length} 页`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -305,8 +403,7 @@ export function DocumentImportDialog({
       for (const page of targets) {
         next.push(...await slicePageByHeight(page, autoSliceHeight))
       }
-      setItems((current) => [...current, ...next])
-      setStatusText(`已按固定高度切出 ${next.length} 块`)
+      appendPreviewItems(next, `已按固定高度切出 ${next.length} 块`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -326,8 +423,7 @@ export function DocumentImportDialog({
       for (const page of pdfPages) {
         next.push(...await slicePageByHeight(page, autoSliceHeight))
       }
-      setItems((current) => [...current, ...next])
-      setStatusText(`已批量切出 ${next.length} 块`)
+      appendPreviewItems(next, `已批量切出 ${next.length} 块`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -388,13 +484,23 @@ export function DocumentImportDialog({
     setItems((current) => current.map((item) => ({ ...item, selected: checked })))
   }
 
+  function toggleFiltered(checked: boolean) {
+    const visibleIds = new Set(filteredItems.map(({ item }) => item.id))
+    setItems((current) => current.map((item) => (
+      visibleIds.has(item.id) ? { ...item, selected: checked } : item
+    )))
+  }
+
   function removeSelectedItems() {
     const selectedIds = new Set(selectedItems.map((item) => item.id))
+    revokePreviewItems(selectedItems)
     setItems((current) => current.filter((item) => !selectedIds.has(item.id)))
     setStatusText(`已删除 ${selectedIds.size} 个预览块`)
   }
 
   function removeItem(itemId: string) {
+    const removed = items.find((item) => item.id === itemId)
+    if (removed) revokePreviewItems([removed])
     setItems((current) => current.filter((item) => item.id !== itemId))
   }
 
@@ -421,9 +527,12 @@ export function DocumentImportDialog({
 
   function selectedDrafts() {
     return selectedItems.map((item) => ({
-      title: item.title,
+      title: withSourceTags(item.title, sourceTags(item)),
       text: item.text,
       images: item.images,
+      sourceLabel: item.sourceLabel,
+      pageNumber: item.pageNumber,
+      tags: sourceTags(item),
     }))
   }
 
@@ -442,8 +551,88 @@ export function DocumentImportDialog({
       setStatusText('请先选择要保存的块')
       return
     }
-    const saved = await onSaveDrafts(drafts)
-    if (saved) closeDialog()
+    if (importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES) {
+      setStatusText(`直接保存图片超过 ${formatFileSize(MAX_DIRECT_SAVE_IMAGE_BYTES)}，请分批保存`)
+      return
+    }
+    const result = await onSaveDrafts(drafts)
+    if (!result) {
+      setStatusText('保存未完成，请先确认目标素材库可用')
+      return
+    }
+    const report = {
+      id: randomId(),
+      fileName: fileName || pdfState?.fileName || '导入文档',
+      fileSize: fileSize || pdfState?.fileSize || 0,
+      targetGroup: groupName ?? '',
+      totalCount: drafts.length,
+      savedCount: result.savedCount,
+      failedCount: Math.max(0, drafts.length - result.savedCount),
+      cancelled: Boolean(result.cancelled),
+      failedMessage: result.failedMessage,
+      createdAt: new Date().toISOString(),
+    }
+    writeImportReport(report)
+    setLastReport(report)
+    if (result.savedCount > 0) {
+      const savedItems = selectedItems.slice(0, result.savedCount)
+      const savedIds = new Set(savedItems.map((item) => item.id))
+      revokePreviewItems(savedItems)
+      setItems((current) => current.filter((item) => !savedIds.has(item.id)))
+    }
+    if (result.ok) {
+      setStatusText(`已保存 ${result.savedCount} 条，并记录导入报告`)
+      return
+    }
+    setStatusText(result.cancelled
+      ? `已取消，已保存 ${result.savedCount} 条，剩余内容保留在预览中`
+      : `保存中断，已保存 ${result.savedCount} 条，剩余内容保留在预览中`)
+  }
+
+  function saveCurrentPreset() {
+    const name = presetName.trim() || selectedPresetName(importPresets, selectedPreset) || '文档拆分预设'
+    const preset: DocumentImportPreset = {
+      id: selectedPreset || randomId(),
+      name: name.slice(0, 40),
+      splitOptions,
+      renderScale,
+      imageOutputFormat,
+      imageQuality,
+      autoSliceHeight,
+      skipBlankSlices,
+      trimBlankMargins,
+      titleTemplate,
+      version: 1,
+    }
+    const next = [preset, ...importPresets.filter((entry) => entry.id !== preset.id)].slice(0, 20)
+    setImportPresets(next)
+    writeImportPresets(next)
+    setSelectedPreset(preset.id)
+    setPresetName(preset.name)
+    setStatusText(`已保存预设：${preset.name}`)
+  }
+
+  function applyImportPreset(presetId: string) {
+    const preset = importPresets.find((entry) => entry.id === presetId)
+    if (!preset) return
+    setSplitOptions(preset.splitOptions)
+    setRenderScale(preset.renderScale)
+    setImageOutputFormat(preset.imageOutputFormat)
+    setImageQuality(preset.imageQuality)
+    setAutoSliceHeight(preset.autoSliceHeight)
+    setSkipBlankSlices(preset.skipBlankSlices)
+    setTrimBlankMargins(preset.trimBlankMargins)
+    setTitleTemplate(preset.titleTemplate)
+    setPresetName(preset.name)
+    setStatusText(`已套用预设：${preset.name}`)
+  }
+
+  function exportLastReport() {
+    if (!lastReport) return
+    downloadJson(
+      lastReport,
+      `${safeBaseName(lastReport.fileName)}-import-report-${lastReport.createdAt.slice(0, 10)}.json`,
+    )
   }
 
   function handleCropPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -492,8 +681,30 @@ export function DocumentImportDialog({
   }
 
   function replaceItems(nextItems: DocumentPreviewItem[]) {
+    resetItemUrls()
     setItems(nextItems)
     setExpandedIds(new Set())
+  }
+
+  function appendPreviewItems(nextItems: DocumentPreviewItem[], message: string) {
+    if (!nextItems.length) {
+      setStatusText('没有可加入的切片')
+      return
+    }
+    const nextBytes = nextItems.reduce((sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0), 0)
+    const currentBytes = estimateImportItems(items).imageBytes
+    if (items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS) {
+      revokePreviewItems(nextItems)
+      setStatusText(`预览最多保留 ${MAX_DOCUMENT_IMPORT_ITEMS} 块，请先保存或删除部分内容后继续`)
+      return
+    }
+    if (currentBytes + nextBytes > MAX_PREVIEW_IMAGE_BYTES) {
+      revokePreviewItems(nextItems)
+      setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
+      return
+    }
+    setItems((current) => [...current, ...nextItems])
+    setStatusText(message)
   }
 
   function replacePdfPages(nextPages: PdfPageImage[]) {
@@ -522,7 +733,7 @@ export function DocumentImportDialog({
       id: randomId(),
       order: nextOrder(),
       kind: 'image',
-      title: `${pdfState?.fileName ?? fileName} 第 ${page.pageNumber} 页`,
+      title: renderImportTitle(titleTemplate, pdfState?.fileName ?? fileName, page.pageNumber, '整页', page.pageNumber),
       text: '',
       images: [page.file],
       selected: true,
@@ -537,12 +748,14 @@ export function DocumentImportDialog({
       page.previewUrl,
       rect,
       `${safeBaseName(pdfState?.fileName ?? fileName)}-p${padNumber(page.pageNumber)}-${safeFileName(suffix)}.webp`,
+      imageOutputFormat,
+      imageQuality,
     )
     return {
       id: randomId(),
       order: nextOrder(),
       kind: 'image' as const,
-      title: `${pdfState?.fileName ?? fileName} 第 ${page.pageNumber} 页 ${suffix}`,
+      title: renderImportTitle(titleTemplate, pdfState?.fileName ?? fileName, page.pageNumber, suffix, nextOrderPreviewNumber(items.length)),
       text: '',
       images: [file],
       selected: true,
@@ -559,9 +772,13 @@ export function DocumentImportDialog({
     for (let y = 0; y < page.height; y += sliceHeight) {
       const height = Math.min(sliceHeight, page.height - y)
       if (height < MIN_CROP_SIZE) continue
+      const rect = trimBlankMargins
+        ? await trimImageRect(page.previewUrl, { x: 0, y, width: page.width, height })
+        : { x: 0, y, width: page.width, height }
+      if (skipBlankSlices && await isBlankImageRect(page.previewUrl, rect)) continue
       next.push(await cropPageToPreviewItem(
         page,
-        { x: 0, y, width: page.width, height },
+        rect,
         `切片 ${sliceIndex}`,
       ))
       sliceIndex += 1
@@ -593,6 +810,12 @@ export function DocumentImportDialog({
   function resetItemUrls() {
     itemUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
     itemUrlsRef.current = []
+  }
+
+  function revokePreviewItems(targetItems: DocumentPreviewItem[]) {
+    const urls = new Set(targetItems.map((item) => item.previewUrl).filter(Boolean) as string[])
+    urls.forEach((url) => URL.revokeObjectURL(url))
+    itemUrlsRef.current = itemUrlsRef.current.filter((url) => !urls.has(url))
   }
 
   function nextOrder() {
@@ -686,12 +909,12 @@ export function DocumentImportDialog({
         <div className="document-import-body">
           <aside className="document-import-preview">
             <div className="document-import-section-head">
-              <div>
-                <strong>拆分预览</strong>
-                <small>
-                  {items.length} 块 · 已选 {selectedItems.length} 块
-                </small>
-              </div>
+	              <div>
+	                <strong>拆分预览</strong>
+	                <small>
+	                  {items.length} 块 · 已选 {selectedItems.length} 块 · 预计 {formatFileSize(importEstimate.imageBytes)} · 预设 {storedPresetCount} 个
+	                </small>
+	              </div>
               <label className="toggle">
                 <input
                   type="checkbox"
@@ -702,28 +925,68 @@ export function DocumentImportDialog({
               </label>
             </div>
 
-            <div className="document-random-row">
-              <input
-                value={shuffleSeed}
-                onChange={(event) => setShuffleSeed(event.target.value)}
-                placeholder="固定随机种子，可留空"
+	            <div className="document-random-row">
+	              <input
+	                value={previewSearch}
+	                onChange={(event) => setPreviewSearch(event.target.value)}
+	                placeholder="搜索标题、正文或来源"
+	                disabled={loading}
+	              />
+	              <select
+	                value={previewFilter}
+	                onChange={(event) => setPreviewFilter(event.target.value as PreviewFilter)}
+	                disabled={loading}
+	              >
+	                <option value="all">全部</option>
+	                <option value="selected">已选</option>
+	                <option value="unselected">未选</option>
+	                <option value="text">文本</option>
+	                <option value="image">图片</option>
+	                <option value="duplicate">重复</option>
+	                <option value="warning">需检查</option>
+	              </select>
+	              <input
+	                value={shuffleSeed}
+	                onChange={(event) => setShuffleSeed(event.target.value)}
+	                placeholder="固定随机种子，可留空"
                 disabled={loading}
               />
               <button className="icon-button" title="一键打乱" onClick={() => shuffleItems(false)} disabled={loading || items.length < 2}>
                 <Shuffle size={17} />
               </button>
-              <button className="icon-button" title="刷新重排" onClick={() => shuffleItems(true)} disabled={loading || items.length < 2}>
-                <RefreshCw size={17} />
+	              <button className="icon-button" title="刷新重排" onClick={() => shuffleItems(true)} disabled={loading || items.length < 2}>
+	                <RefreshCw size={17} />
+	              </button>
+              <button
+                className="text-button"
+                onClick={() => toggleFiltered(!filteredItems.every(({ item }) => item.selected))}
+                disabled={loading || !filteredItems.length}
+              >
+                <span>筛选全选</span>
               </button>
-              <button className="text-button" onClick={restoreOriginalOrder} disabled={loading || items.length < 2}>
-                <span>原顺序</span>
-              </button>
+	              <button className="text-button" onClick={restoreOriginalOrder} disabled={loading || items.length < 2}>
+	                <span>原顺序</span>
+	              </button>
             </div>
 
-            <div className="document-preview-list">
-              {items.length ? items.map((item, index) => {
-                const expanded = expandedIds.has(item.id)
-                return (
+            <div className="document-import-estimate">
+              <span>待保存 {selectedItems.length} 条</span>
+              <span>文本 {importEstimate.textCount} 条</span>
+              <span>图片 {importEstimate.imageCount} 张 / {formatFileSize(importEstimate.imageBytes)}</span>
+              <span>预计请求 {formatFileSize(importEstimate.estimatedRequestBytes)} / {importEstimate.estimatedBatches} 批</span>
+              {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
+            </div>
+
+	            <div
+                className={virtualPreview.enabled ? 'document-preview-list virtualized' : 'document-preview-list'}
+                ref={virtualPreview.containerRef}
+              >
+	              {virtualPreview.before ? <div className="document-virtual-spacer" style={{ height: virtualPreview.before }} /> : null}
+	              {filteredItems.length ? visibleFilteredItems.map(({ item, index }) => {
+	                const expanded = expandedIds.has(item.id)
+                  const duplicate = duplicateKeys.has(previewDuplicateKey(item))
+                  const warning = item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
+	                return (
                   <article className={item.selected ? 'document-preview-item selected' : 'document-preview-item'} key={item.id}>
                     <label className="document-preview-check">
                       <input
@@ -733,8 +996,8 @@ export function DocumentImportDialog({
                       />
                       <span>{index + 1}</span>
                     </label>
-                    {item.previewUrl ? (
-                      <img src={item.previewUrl} alt={item.title} />
+	                    {item.previewUrl ? (
+	                      <img src={item.previewUrl} alt={item.title} loading="lazy" />
                     ) : (
                       <FileText size={18} />
                     )}
@@ -743,12 +1006,14 @@ export function DocumentImportDialog({
                         {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                         <strong>{item.title}</strong>
                       </button>
-                      <small>
-                        {item.kind === 'text' ? formatTextStats(item.text) : `${item.images.length} 张图片`}
-                        {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
-                      </small>
-                    </div>
-                    <div className="document-preview-actions">
+	                      <small>
+	                        {item.kind === 'text' ? formatTextStats(item.text) : `${item.images.length} 张图片`}
+	                        {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
+                        {duplicate ? ' · 疑似重复' : ''}
+                        {warning ? ' · 需检查' : ''}
+	                      </small>
+	                    </div>
+	                    <div className="document-preview-actions">
                       <button className="icon-button compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
                         <ArrowUp size={14} />
                       </button>
@@ -765,20 +1030,21 @@ export function DocumentImportDialog({
                         {item.images.length ? <span>{item.sourceLabel}</span> : null}
                       </div>
                     ) : null}
-                  </article>
-                )
-              }) : (
-                <div className="empty-state">导入文档后会在这里预览拆分结果</div>
-              )}
-            </div>
+	                  </article>
+	                )
+	              }) : (
+	                <div className="empty-state">导入文档后会在这里预览拆分结果</div>
+	              )}
+	              {virtualPreview.after ? <div className="document-virtual-spacer" style={{ height: virtualPreview.after }} /> : null}
+	            </div>
           </aside>
 
           <section className="document-pdf-workbench">
             <div className="document-import-section-head">
               <div>
                 <strong>PDF 图片切片</strong>
-                <small>{pdfState ? `${pdfState.pageCount} 页` : '导入 PDF 后可用'}</small>
-              </div>
+	                <small>{pdfState ? `${pdfState.pageCount} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
+	              </div>
               <button className="text-button" onClick={addRenderedPagesToPreview} disabled={loading || !pdfPages.length}>
                 <ImagePlus size={17} />
                 <span>整页加入</span>
@@ -814,6 +1080,100 @@ export function DocumentImportDialog({
               </button>
             </div>
 
+            <div className="pdf-slice-actions">
+              <label>
+                <span>渲染倍率</span>
+                <input
+                  type="number"
+                  min={0.8}
+                  max={3}
+                  step={0.05}
+                  value={renderScale}
+                  onChange={(event) => setRenderScale(Number(event.target.value))}
+                  disabled={loading}
+                />
+              </label>
+              <label>
+                <span>图片格式</span>
+                <select
+                  value={imageOutputFormat}
+                  onChange={(event) => setImageOutputFormat(event.target.value as ImageOutputFormat)}
+                  disabled={loading}
+                >
+                  <option value="image/webp">WebP</option>
+                  <option value="image/jpeg">JPEG</option>
+                  <option value="image/png">PNG</option>
+                </select>
+              </label>
+              <label>
+                <span>图片质量</span>
+                <input
+                  type="number"
+                  min={0.5}
+                  max={1}
+                  step={0.05}
+                  value={imageQuality}
+                  onChange={(event) => setImageQuality(Number(event.target.value))}
+                  disabled={loading}
+                />
+              </label>
+              <label>
+                <span>标题模板</span>
+                <input
+                  value={titleTemplate}
+                  onChange={(event) => setTitleTemplate(event.target.value)}
+                  disabled={loading}
+                />
+              </label>
+              <label>
+                <span>预设名</span>
+                <input
+                  value={presetName}
+                  onChange={(event) => setPresetName(event.target.value)}
+                  placeholder="保存导入参数"
+                  disabled={loading}
+                />
+              </label>
+              <label>
+                <span>当前预设</span>
+	                <select
+	                  value={selectedPreset}
+	                  onChange={(event) => {
+                      setSelectedPreset(event.target.value)
+                      applyImportPreset(event.target.value)
+                    }}
+	                  disabled={loading}
+	                >
+	                  <option value="">未选择</option>
+                    {importPresets.map((preset) => (
+                      <option key={preset.id} value={preset.id}>{preset.name}</option>
+                    ))}
+	                </select>
+	              </label>
+              <button className="text-button" onClick={saveCurrentPreset} disabled={loading}>
+                <Save size={17} />
+                <span>保存预设</span>
+              </button>
+	              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={skipBlankSlices}
+                  onChange={(event) => setSkipBlankSlices(event.target.checked)}
+                  disabled={loading}
+                />
+                <span>跳过空白</span>
+              </label>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={trimBlankMargins}
+                  onChange={(event) => setTrimBlankMargins(event.target.checked)}
+                  disabled={loading}
+                />
+                <span>裁掉空边</span>
+              </label>
+            </div>
+
             {pdfPages.length ? (
               <>
                 <div className="pdf-page-strip">
@@ -827,7 +1187,7 @@ export function DocumentImportDialog({
                       }}
                       type="button"
                     >
-                      <img src={page.previewUrl} alt={`第 ${page.pageNumber} 页`} />
+	                      <img src={page.previewUrl} alt={`第 ${page.pageNumber} 页`} loading="lazy" />
                       <span>{page.pageNumber}</span>
                     </button>
                   ))}
@@ -849,11 +1209,15 @@ export function DocumentImportDialog({
                 </div>
 
                 <div className="pdf-slice-actions">
-                  <button className="text-button" onClick={addCurrentCrop} disabled={loading || !cropRect}>
-                    <Check size={17} />
-                    <span>加入裁剪</span>
+	                  <button className="text-button" onClick={addCurrentCrop} disabled={loading || !cropRect}>
+	                    <Check size={17} />
+	                    <span>加入裁剪</span>
+	                  </button>
+                  <button className="text-button" onClick={applyCurrentCropToRenderedPages} disabled={loading || !cropRect || !pdfPages.length}>
+                    <ImagePlus size={17} />
+                    <span>套用裁剪</span>
                   </button>
-                  <label>
+	                  <label>
                     <span>切片高度</span>
                     <input
                       type="number"
@@ -887,13 +1251,22 @@ export function DocumentImportDialog({
         </div>
 
         <footer className="document-import-footer">
-          <span>{loading ? '正在处理文档...' : statusText}</span>
+          <span>
+            {loading ? '正在处理文档...' : statusText}
+            {lastReport ? ` · 最近保存 ${lastReport.savedCount}/${lastReport.totalCount}` : ''}
+          </span>
           <div className="button-row">
-            <button className="text-button danger-text" onClick={removeSelectedItems} disabled={loading || !selectedItems.length}>
-              <Trash2 size={17} />
-              <span>删除选中</span>
-            </button>
-            <button className="text-button" onClick={addSelectedToDrafts} disabled={disabled || loading || !selectedItems.length}>
+	            <button className="text-button danger-text" onClick={removeSelectedItems} disabled={loading || !selectedItems.length}>
+	              <Trash2 size={17} />
+	              <span>删除选中</span>
+	            </button>
+            {lastReport ? (
+              <button className="text-button" onClick={exportLastReport} disabled={loading}>
+                <Download size={17} />
+                <span>导出报告</span>
+              </button>
+            ) : null}
+	            <button className="text-button" onClick={addSelectedToDrafts} disabled={disabled || loading || !selectedItems.length}>
               <ListPlus size={17} />
               <span>加入待保存</span>
             </button>
@@ -923,14 +1296,14 @@ export function DocumentImportDialog({
 
   async function renderPdfPageImage(pdf: PdfDocumentLike, name: string, pageNumber: number) {
     const page = await pdf.getPage(pageNumber)
-    const viewport = page.getViewport({ scale: PDF_RENDER_SCALE })
+    const viewport = page.getViewport({ scale: renderScale })
     const canvas = document.createElement('canvas')
     canvas.width = Math.ceil(viewport.width)
     canvas.height = Math.ceil(viewport.height)
     const context = canvas.getContext('2d')
     if (!context) throw new Error('无法创建 PDF 渲染画布')
     await page.render({ canvas, canvasContext: context, viewport }).promise
-    const blob = await canvasToImageBlob(canvas)
+    const blob = await canvasToImageBlob(canvas, imageOutputFormat, imageQuality)
     const file = new File([blob], withImageExtension(`${safeBaseName(name)}-p${padNumber(pageNumber)}`, blob.type), {
       type: blob.type,
     })
@@ -1008,7 +1381,24 @@ function normalizeCropRect(
   }
 }
 
-async function cropImageFile(sourceUrl: string, rect: CropRect, fileName: string) {
+function scaleCropRect(rect: CropRect, sourcePage: PdfPageImage, targetPage: PdfPageImage): CropRect {
+  const scaleX = targetPage.width / Math.max(1, sourcePage.width)
+  const scaleY = targetPage.height / Math.max(1, sourcePage.height)
+  return {
+    x: clampNumber(Math.round(rect.x * scaleX), 0, targetPage.width),
+    y: clampNumber(Math.round(rect.y * scaleY), 0, targetPage.height),
+    width: clampNumber(Math.round(rect.width * scaleX), MIN_CROP_SIZE, targetPage.width),
+    height: clampNumber(Math.round(rect.height * scaleY), MIN_CROP_SIZE, targetPage.height),
+  }
+}
+
+async function cropImageFile(
+  sourceUrl: string,
+  rect: CropRect,
+  fileName: string,
+  mimeType: ImageOutputFormat,
+  quality: number,
+) {
   const image = await loadImage(sourceUrl)
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(rect.width))
@@ -1026,7 +1416,7 @@ async function cropImageFile(sourceUrl: string, rect: CropRect, fileName: string
     canvas.width,
     canvas.height,
   )
-  const blob = await canvasToImageBlob(canvas)
+  const blob = await canvasToImageBlob(canvas, mimeType, quality)
   return new File([blob], withImageExtension(fileName, blob.type), { type: blob.type })
 }
 
@@ -1039,7 +1429,70 @@ function loadImage(sourceUrl: string) {
   })
 }
 
-function canvasToImageBlob(canvas: HTMLCanvasElement) {
+async function isBlankImageRect(sourceUrl: string, rect: CropRect) {
+  const stats = await imageRectStats(sourceUrl, rect)
+  return stats.darkRatio < 0.006
+}
+
+async function trimImageRect(sourceUrl: string, rect: CropRect) {
+  const image = await loadImage(sourceUrl)
+  const sampleWidth = Math.min(260, Math.max(1, Math.round(rect.width)))
+  const sampleHeight = Math.min(260, Math.max(1, Math.round(rect.height)))
+  const canvas = document.createElement('canvas')
+  canvas.width = sampleWidth
+  canvas.height = sampleHeight
+  const context = canvas.getContext('2d')
+  if (!context) return rect
+  context.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, sampleWidth, sampleHeight)
+  const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
+  let minX = sampleWidth
+  let minY = sampleHeight
+  let maxX = 0
+  let maxY = 0
+  for (let y = 0; y < sampleHeight; y += 1) {
+    for (let x = 0; x < sampleWidth; x += 1) {
+      const offset = (y * sampleWidth + x) * 4
+      const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
+      if (gray < 245) {
+        minX = Math.min(minX, x)
+        minY = Math.min(minY, y)
+        maxX = Math.max(maxX, x)
+        maxY = Math.max(maxY, y)
+      }
+    }
+  }
+  if (minX > maxX || minY > maxY) return rect
+  const pad = 8
+  const scaleX = rect.width / sampleWidth
+  const scaleY = rect.height / sampleHeight
+  return {
+    x: Math.max(0, Math.round(rect.x + (minX - pad) * scaleX)),
+    y: Math.max(0, Math.round(rect.y + (minY - pad) * scaleY)),
+    width: Math.min(rect.width, Math.round((maxX - minX + 1 + pad * 2) * scaleX)),
+    height: Math.min(rect.height, Math.round((maxY - minY + 1 + pad * 2) * scaleY)),
+  }
+}
+
+async function imageRectStats(sourceUrl: string, rect: CropRect) {
+  const image = await loadImage(sourceUrl)
+  const sampleWidth = Math.min(120, Math.max(1, Math.round(rect.width)))
+  const sampleHeight = Math.min(120, Math.max(1, Math.round(rect.height)))
+  const canvas = document.createElement('canvas')
+  canvas.width = sampleWidth
+  canvas.height = sampleHeight
+  const context = canvas.getContext('2d')
+  if (!context) return { darkRatio: 1 }
+  context.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, sampleWidth, sampleHeight)
+  const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
+  let dark = 0
+  for (let offset = 0; offset < pixels.length; offset += 4) {
+    const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
+    if (gray < 245) dark += 1
+  }
+  return { darkRatio: dark / Math.max(1, pixels.length / 4) }
+}
+
+function canvasToImageBlob(canvas: HTMLCanvasElement, mimeType: ImageOutputFormat = 'image/webp', quality = 0.9) {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
@@ -1055,8 +1508,8 @@ function canvasToImageBlob(canvas: HTMLCanvasElement) {
           'image/png',
         )
       },
-      'image/webp',
-      0.9,
+      mimeType,
+      quality,
     )
   })
 }
@@ -1081,6 +1534,107 @@ function formatFileSize(size: number) {
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
+function estimateImportItems(items: DocumentPreviewItem[]) {
+  const imageBytes = items.reduce(
+    (sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0),
+    0,
+  )
+  const imageCount = items.reduce((sum, item) => sum + item.images.length, 0)
+  const imageItemCount = items.filter((item) => item.images.length).length
+  const textCount = items.length - imageItemCount
+  const estimatedRequestBytes = Math.round(imageBytes * 1.35)
+  const estimatedBatches = Math.max(1, Math.ceil(estimatedRequestBytes / (48 * 1024 * 1024)))
+  return { imageBytes, imageCount, imageItemCount, textCount, estimatedRequestBytes, estimatedBatches }
+}
+
+function duplicatePreviewKeys(items: DocumentPreviewItem[]) {
+  const counts = new Map<string, number>()
+  for (const item of items) {
+    const key = previewDuplicateKey(item)
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([key]) => key))
+}
+
+function previewDuplicateKey(item: DocumentPreviewItem) {
+  if (item.text.trim()) return `text:${item.text.replace(/\s+/g, ' ').trim().toLowerCase()}`
+  if (item.images.length) return `image:${item.images.map((file) => `${file.type}:${file.size}`).join('|')}`
+  return ''
+}
+
+function matchesPreviewFilter(
+  item: DocumentPreviewItem,
+  filter: PreviewFilter,
+  keyword: string,
+  duplicateKeys: Set<string>,
+) {
+  const normalizedKeyword = keyword.trim().toLowerCase()
+  if (normalizedKeyword) {
+    const haystack = `${item.title}\n${item.text}\n${item.sourceLabel}`.toLowerCase()
+    if (!haystack.includes(normalizedKeyword)) return false
+  }
+  if (filter === 'selected') return item.selected
+  if (filter === 'unselected') return !item.selected
+  if (filter === 'text') return item.kind === 'text'
+  if (filter === 'image') return item.images.length > 0
+  if (filter === 'duplicate') return duplicateKeys.has(previewDuplicateKey(item))
+  if (filter === 'warning') return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
+  return true
+}
+
+function useVirtualPreviewWindow(total: number) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
+  const enabled = total > VIRTUAL_PREVIEW_THRESHOLD
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !enabled) {
+      setRange({ start: 0, end: total, before: 0, after: 0 })
+      return
+    }
+    const update = () => {
+      const start = Math.max(0, Math.floor(container.scrollTop / VIRTUAL_PREVIEW_ROW_HEIGHT) - VIRTUAL_PREVIEW_OVERSCAN)
+      const visible = Math.ceil(container.clientHeight / VIRTUAL_PREVIEW_ROW_HEIGHT) + VIRTUAL_PREVIEW_OVERSCAN * 2
+      const end = Math.min(total, start + visible)
+      setRange({
+        start,
+        end,
+        before: start * VIRTUAL_PREVIEW_ROW_HEIGHT,
+        after: Math.max(0, (total - end) * VIRTUAL_PREVIEW_ROW_HEIGHT),
+      })
+    }
+    update()
+    container.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      container.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [enabled, total])
+
+  return { enabled, containerRef, ...range }
+}
+
+function renderImportTitle(template: string, sourceFileName: string, pageNumber: number, type: string, index: number) {
+  const baseName = sourceFileName.replace(/\.[^.]+$/, '') || '导入文档'
+  const value = (template.trim() || '{文件名}-第{页码}页-{类型}{序号}')
+    .replaceAll('{文件名}', baseName)
+    .replaceAll('{页码}', String(pageNumber))
+    .replaceAll('{类型}', type)
+    .replaceAll('{序号}', String(index))
+    .replaceAll('{index}', String(index))
+  return value.slice(0, 180)
+}
+
+function nextOrderPreviewNumber(currentLength: number) {
+  return currentLength + 1
+}
+
+function isSmallScreen() {
+  return typeof window !== 'undefined' && window.matchMedia('(max-width: 780px)').matches
+}
+
 function safeBaseName(fileName: string) {
   return safeFileName((fileName || 'document').replace(/\.[^.]+$/, ''))
 }
@@ -1097,6 +1651,80 @@ function safeFileName(value: string) {
 function withImageExtension(fileName: string, mimeType: string) {
   const extension = mimeType === 'image/png' ? '.png' : mimeType === 'image/jpeg' ? '.jpg' : '.webp'
   return `${fileName.replace(/\.[^.]+$/, '')}${extension}`
+}
+
+function sourceTags(item: DocumentPreviewItem) {
+  const tags = item.kind === 'text' ? ['来源_文档'] : ['来源_pdf']
+  if (item.pageNumber) tags.push(`第${item.pageNumber}页`)
+  return tags
+}
+
+function withSourceTags(title: string, tags: string[]) {
+  const suffix = tags.map((tag) => `#${tag}`).join(' ')
+  return suffix ? `${title} ${suffix}`.trim() : title
+}
+
+function selectedPresetName(presets: DocumentImportPreset[], presetId: string) {
+  return presets.find((preset) => preset.id === presetId)?.name ?? ''
+}
+
+function readImportPresets(): DocumentImportPreset[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(IMPORT_PRESETS_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.map(normalizeImportPreset).filter((preset): preset is DocumentImportPreset => Boolean(preset))
+  } catch {
+    return []
+  }
+}
+
+function normalizeImportPreset(value: unknown): DocumentImportPreset | null {
+  if (!value || typeof value !== 'object') return null
+  const source = value as Partial<DocumentImportPreset>
+  const splitOptions = source.splitOptions && typeof source.splitOptions === 'object'
+    ? { ...DEFAULT_DOCUMENT_SPLIT_OPTIONS, ...source.splitOptions }
+    : DEFAULT_DOCUMENT_SPLIT_OPTIONS
+  return {
+    id: `${source.id ?? randomId()}`,
+    name: `${source.name ?? '文档拆分预设'}`.slice(0, 40),
+    splitOptions,
+    renderScale: clampNumber(Number(source.renderScale ?? PDF_RENDER_SCALE), 0.8, 3),
+    imageOutputFormat: isImageOutputFormat(source.imageOutputFormat) ? source.imageOutputFormat : 'image/webp',
+    imageQuality: clampNumber(Number(source.imageQuality ?? 0.9), 0.5, 1),
+    autoSliceHeight: Math.max(MIN_CROP_SIZE, Math.round(Number(source.autoSliceHeight ?? DEFAULT_AUTO_SLICE_HEIGHT))),
+    skipBlankSlices: source.skipBlankSlices !== false,
+    trimBlankMargins: source.trimBlankMargins !== false,
+    titleTemplate: `${source.titleTemplate ?? '{文件名}-第{页码}页-{类型}{序号}'}`,
+    version: Number(source.version ?? 1),
+  }
+}
+
+function isImageOutputFormat(value: unknown): value is ImageOutputFormat {
+  return value === 'image/webp' || value === 'image/jpeg' || value === 'image/png'
+}
+
+function writeImportPresets(presets: DocumentImportPreset[]) {
+  window.localStorage.setItem(IMPORT_PRESETS_KEY, JSON.stringify(presets))
+}
+
+function writeImportReport(report: ImportReport) {
+  try {
+    const current = JSON.parse(window.localStorage.getItem(IMPORT_REPORTS_KEY) ?? '[]')
+    const reports = Array.isArray(current) ? current : []
+    window.localStorage.setItem(IMPORT_REPORTS_KEY, JSON.stringify([report, ...reports].slice(0, 80)))
+  } catch {
+    window.localStorage.setItem(IMPORT_REPORTS_KEY, JSON.stringify([report]))
+  }
+}
+
+function downloadJson(value: unknown, fileName: string) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = withImageExtension(fileName, 'application/json').replace(/\.webp$/, '.json')
+  anchor.click()
+  URL.revokeObjectURL(url)
 }
 
 function padNumber(value: number) {

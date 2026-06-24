@@ -511,6 +511,11 @@ select:focus {
   background: #2563eb;
 }
 
+.text-button.active {
+  color: #0f6b84;
+  background: #eaf7fb;
+}
+
 .icon-button.danger {
   color: #b42318;
   background: #fff0ee;
@@ -1342,6 +1347,27 @@ select:focus {
   font-weight: 650;
 }
 
+.display-config-issues {
+  display: grid;
+  gap: 6px;
+}
+
+.display-config-issues span {
+  padding: 7px 9px;
+  border: 1px solid #f0d08a;
+  border-radius: 7px;
+  color: #6f4a0a;
+  background: #fff8e7;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.display-config-issues span.error {
+  border-color: #f2b7b7;
+  color: #8a1f1f;
+  background: #fff4f4;
+}
+
 .mix-list {
   display: flex;
   flex-direction: column;
@@ -1634,6 +1660,16 @@ select:focus {
   gap: 10px;
 }
 
+.media-result-grid.virtualized,
+.text-result-preview.virtualized .text-result-list {
+  grid-template-columns: 1fr;
+}
+
+.result-virtual-spacer {
+  min-height: 1px;
+  grid-column: 1 / -1;
+}
+
 .media-result-grid.fullscreen {
   grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
   gap: 14px;
@@ -1700,6 +1736,11 @@ select:focus {
 
 .media-result-card.low-quality {
   border-left-style: dashed;
+}
+
+.media-result-card.display-card-error {
+  border-left-color: #dc2626;
+  background: #fff7f7;
 }
 
 .media-result-card.mode-list {
@@ -1783,6 +1824,28 @@ select:focus {
   font-size: 11px;
 }
 
+.display-card-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.display-card-tools button {
+  min-height: 26px;
+  padding: 0 7px;
+  border: 1px solid #d7e1e9;
+  border-radius: 7px;
+  color: #40515f;
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.display-card-tools button:hover {
+  background: #eef3f7;
+}
+
 .display-quality-note {
   display: inline-block;
   margin-top: 5px;
@@ -1807,6 +1870,30 @@ select:focus {
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.media-result-card.reader-font-small {
+  --result-body-size: 12px;
+}
+
+.media-result-card.reader-font-large {
+  --result-body-size: 15px;
+  --result-title-size: 16px;
+}
+
+.media-result-card.reader-line-compact .media-result-content > pre {
+  line-height: 1.42;
+}
+
+.media-result-card.reader-line-relaxed .media-result-content > pre {
+  line-height: 1.85;
+}
+
+.media-result-content mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  color: inherit;
+  background: #fef08a;
 }
 
 .display-summary {
@@ -1890,6 +1977,57 @@ select:focus {
 
 .media-result-card.expanded .media-result-content > pre {
   max-height: none;
+}
+
+.display-diagnostics {
+  padding: 8px;
+  border: 1px dashed #bdd1df;
+  border-radius: 8px;
+  background: #f8fbfd;
+  color: #40515f;
+  font-size: 12px;
+}
+
+.display-diagnostics summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.display-diagnostics dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.display-diagnostics dl div {
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: #edf4f8;
+}
+
+.display-diagnostics dt {
+  color: #718190;
+  font-weight: 700;
+}
+
+.display-diagnostics dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.display-diagnostics ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.display-diagnostics li span {
+  display: block;
+  color: #657481;
+  line-height: 1.45;
 }
 
 .media-result-grid.fullscreen .media-result-card.expanded.kind-longText,
@@ -2229,7 +2367,7 @@ select:focus {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   gap: 10px;
   padding: 12px;
   overflow: hidden;
@@ -2255,7 +2393,33 @@ select:focus {
 
 .document-random-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(160px, 1fr) 110px minmax(150px, 0.8fr) auto auto auto auto;
+}
+
+.document-import-estimate {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #e1e8ef;
+  border-radius: 8px;
+  background: #fbfdff;
+  color: #657481;
+  font-size: 12px;
+}
+
+.document-import-estimate span,
+.document-import-estimate b {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #eef5f8;
+  font-weight: 500;
+}
+
+.document-import-estimate b {
+  color: #9a3412;
+  background: #fff7ed;
 }
 
 .document-preview-list {
@@ -2265,6 +2429,14 @@ select:focus {
   align-content: start;
   gap: 8px;
   padding-right: 2px;
+}
+
+.document-preview-list.virtualized {
+  contain: content;
+}
+
+.document-virtual-spacer {
+  grid-column: 1 / -1;
 }
 
 .document-preview-item {

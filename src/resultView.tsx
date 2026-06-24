@@ -6,7 +6,9 @@ import {
   X,
 } from 'lucide-react'
 import {
+  Component,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type WheelEvent as ReactWheelEvent,
   useEffect,
   useMemo,
@@ -21,6 +23,7 @@ import {
   type DisplayInput,
   type DisplayItem,
   type MaterialGroupDisplayConfig,
+  type DisplayReaderConfig,
   type ResultItemDisplayMode,
   type ResultDisplayMode,
 } from './displayEngine'
@@ -33,6 +36,8 @@ import type {
 } from './resultTypes'
 
 const DISPLAY_CACHE_LIMIT = 1600
+const VIRTUAL_RESULT_THRESHOLD = 500
+const VIRTUAL_OVERSCAN = 8
 
 export function ResultDensityToggle({
   density,
@@ -113,6 +118,9 @@ export function MediaResultGrid({
   displayConfigs = new Map<number, MaterialGroupDisplayConfig>(),
   expandedKeys = new Set<string>(),
   fullscreen = false,
+  showDiagnostics = false,
+  onFeedback,
+  onCopyDisplay,
   onToggleExpanded,
   onOpenImage,
 }: {
@@ -125,6 +133,9 @@ export function MediaResultGrid({
   displayConfigs?: Map<number, MaterialGroupDisplayConfig>
   expandedKeys?: Set<string>
   fullscreen?: boolean
+  showDiagnostics?: boolean
+  onFeedback?: (display: DisplayItem) => void
+  onCopyDisplay?: (display: DisplayItem) => void
   onToggleExpanded?: (key: string) => void
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
@@ -209,10 +220,20 @@ export function MediaResultGrid({
     entryModels.map((model) => model.display),
     payload.sequence.length,
   )
+  const virtualization = useVirtualResultWindow(
+    entryModels.length,
+    virtualRowHeight(resolvedMode, density),
+    !fullscreen && entryModels.length > VIRTUAL_RESULT_THRESHOLD && (resolvedMode === 'list' || resolvedMode === 'raw'),
+  )
+  const visibleModels = entryModels.slice(virtualization.start, virtualization.end)
 
   return (
-    <div className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode}`}>
-      {entryModels.map((model) => {
+    <div
+      className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualization.enabled ? 'virtualized' : ''}`}
+      ref={virtualization.containerRef}
+    >
+      {virtualization.before ? <div className="result-virtual-spacer" style={{ height: virtualization.before }} /> : null}
+      {visibleModels.map((model) => {
         const cardKey = `media-${model.index}`
         const isExpanded = expandedKeys.has(cardKey)
         const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, model.display)
@@ -223,6 +244,10 @@ export function MediaResultGrid({
             display={model.display}
             mode={itemMode}
             isExpanded={isExpanded}
+            readerConfig={displayConfig?.reader}
+            showDiagnostics={showDiagnostics}
+            onFeedback={() => onFeedback?.(model.display)}
+            onCopyDisplay={() => onCopyDisplay?.(model.display)}
             assetSlots={model.assetSlots}
             imageIndexes={model.imageIndexes}
             resultImages={resultImages}
@@ -231,6 +256,7 @@ export function MediaResultGrid({
           />
         )
       })}
+      {virtualization.after ? <div className="result-virtual-spacer" style={{ height: virtualization.after }} /> : null}
     </div>
   )
 }
@@ -244,6 +270,9 @@ export function TextResultPreview({
   expandedKeys = new Set<string>(),
   emptyText = '暂无结果',
   fullscreen = false,
+  showDiagnostics = false,
+  onFeedback,
+  onCopyDisplay,
   onToggleExpanded,
 }: {
   items: string[]
@@ -254,6 +283,9 @@ export function TextResultPreview({
   expandedKeys?: Set<string>
   emptyText?: string
   fullscreen?: boolean
+  showDiagnostics?: boolean
+  onFeedback?: (display: DisplayItem) => void
+  onCopyDisplay?: (display: DisplayItem) => void
   onToggleExpanded?: (key: string) => void
 }) {
   const [displayCache] = useState(() => new Map<string, DisplayItem>())
@@ -268,12 +300,22 @@ export function TextResultPreview({
     }),
   )
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
+  const virtualization = useVirtualResultWindow(
+    displayItems.length,
+    virtualRowHeight(resolvedMode, density),
+    !fullscreen && displayItems.length > VIRTUAL_RESULT_THRESHOLD && (resolvedMode === 'list' || resolvedMode === 'raw'),
+  )
+  const visibleDisplayItems = displayItems.slice(virtualization.start, virtualization.end)
 
   return (
-    <div className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode}`}>
+    <div
+      className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualization.enabled ? 'virtualized' : ''}`}
+      ref={virtualization.containerRef}
+    >
       {displayItems.length ? (
         <div className="text-result-list">
-          {displayItems.map((display) => {
+          {virtualization.before ? <div className="result-virtual-spacer" style={{ height: virtualization.before }} /> : null}
+          {visibleDisplayItems.map((display) => {
             const cardKey = `text-${display.index}`
             const isExpanded = expandedKeys.has(cardKey)
             const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, display)
@@ -282,17 +324,86 @@ export function TextResultPreview({
                 display={display}
                 mode={itemMode}
                 isExpanded={isExpanded}
+                readerConfig={displayConfig?.reader}
+                showDiagnostics={showDiagnostics}
+                onFeedback={() => onFeedback?.(display)}
+                onCopyDisplay={() => onCopyDisplay?.(display)}
                 key={`${display.index}-${display.rawText}`}
                 onToggleExpanded={() => onToggleExpanded?.(cardKey)}
               />
             )
           })}
+          {virtualization.after ? <div className="result-virtual-spacer" style={{ height: virtualization.after }} /> : null}
         </div>
       ) : (
         <div className="text-result-empty">{emptyText}</div>
       )}
     </div>
   )
+}
+
+function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabled: boolean) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [range, setRange] = useState({
+    start: 0,
+    end: total,
+    before: 0,
+    after: 0,
+  })
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !enabled) {
+      setRange({ start: 0, end: total, before: 0, after: 0 })
+      return
+    }
+
+    const scroller = nearestScrollableParent(container)
+    const update = () => {
+      const containerTop = container.getBoundingClientRect().top
+      const scrollerRect = scroller.getBoundingClientRect()
+      const scrollTop = Math.max(0, scrollerRect.top - containerTop)
+      const viewportHeight = scroller.clientHeight || window.innerHeight
+      const start = Math.max(0, Math.floor(scrollTop / estimatedRowHeight) - VIRTUAL_OVERSCAN)
+      const end = Math.min(total, Math.ceil((scrollTop + viewportHeight) / estimatedRowHeight) + VIRTUAL_OVERSCAN)
+      setRange({
+        start,
+        end,
+        before: start * estimatedRowHeight,
+        after: Math.max(0, (total - end) * estimatedRowHeight),
+      })
+    }
+
+    update()
+    scroller.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      scroller.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [enabled, estimatedRowHeight, total])
+
+  return {
+    enabled,
+    containerRef,
+    ...range,
+  }
+}
+
+function nearestScrollableParent(element: HTMLElement) {
+  let current: HTMLElement | null = element.parentElement
+  while (current) {
+    const style = window.getComputedStyle(current)
+    if (/(auto|scroll)/.test(`${style.overflow}${style.overflowY}${style.overflowX}`)) return current
+    current = current.parentElement
+  }
+  return document.documentElement
+}
+
+function virtualRowHeight(mode: Exclude<ResultDisplayMode, 'auto'>, density: ResultDensity) {
+  const densityOffset = density === 'compact' ? -18 : density === 'presentation' ? 48 : density === 'comfortable' ? 18 : 0
+  const base = mode === 'raw' ? 190 : mode === 'table' ? 150 : 104
+  return Math.max(72, base + densityOffset)
 }
 
 function cachedDisplayItem(cache: Map<string, DisplayItem>, input: DisplayInput) {
@@ -336,18 +447,26 @@ function ResultDisplayCard({
   display,
   mode,
   isExpanded,
+  readerConfig,
+  showDiagnostics,
   assetSlots = [],
   imageIndexes = [],
   resultImages = [],
+  onFeedback,
+  onCopyDisplay,
   onToggleExpanded,
   onOpenImage,
 }: {
   display: DisplayItem
   mode: ResultItemDisplayMode
   isExpanded: boolean
+  readerConfig?: DisplayReaderConfig
+  showDiagnostics?: boolean
   assetSlots?: Array<MaterialAsset | null>
   imageIndexes?: number[]
   resultImages?: PreviewImage[]
+  onFeedback?: () => void
+  onCopyDisplay?: () => void
   onToggleExpanded?: () => void
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
@@ -373,74 +492,163 @@ function ResultDisplayCard({
     hasMedia ? 'has-media' : 'text-only',
     isExpanded ? 'expanded' : '',
     display.quality.score < 75 ? 'low-quality' : '',
+    readerConfig?.fontScale ? `reader-font-${readerConfig.fontScale}` : '',
+    readerConfig?.lineHeight ? `reader-line-${readerConfig.lineHeight}` : '',
   ].filter(Boolean).join(' ')
 
   return (
-    <article className={cardClass}>
-      <span className="media-result-index">{display.index + 1}</span>
-      <div className="media-result-content">
-        <div className="media-result-card-head">
-          <div>
-            <strong>{display.title}</strong>
-            <em>{display.subtitle}</em>
-            {display.quality.score < 75 ? (
-              <small className="display-quality-note" title={display.riskFlags.join(', ')}>
-                展示评分 {display.quality.score}，建议查看原文
-              </small>
-            ) : null}
+    <DisplayCardBoundary display={display}>
+      <article className={cardClass}>
+        <span className="media-result-index">{display.index + 1}</span>
+        <div className="media-result-content">
+          <div className="media-result-card-head">
+            <div>
+              <strong>{display.title}</strong>
+              <em>{display.subtitle}</em>
+              {display.quality.score < 75 ? (
+                <small className="display-quality-note" title={display.riskFlags.join(', ')}>
+                  展示评分 {display.quality.score}，建议查看原文
+                </small>
+              ) : null}
+            </div>
+            <div className="display-card-tools">
+              {onCopyDisplay ? (
+                <button type="button" onClick={onCopyDisplay}>
+                  复制
+                </button>
+              ) : null}
+              {onFeedback ? (
+                <button type="button" onClick={onFeedback}>
+                  展示不好
+                </button>
+              ) : null}
+            </div>
           </div>
+
+          {mode === 'list' && !showRaw ? (
+            <p className="display-summary">{display.summary || display.title}</p>
+          ) : null}
+
+          {showFieldTable ? (
+            <div className="display-field-table">
+              {display.fields.map((field, index) => (
+                <div key={`${field.label}-${index}`}>
+                  <span>{field.label}</span>
+                  <strong>{field.value}</strong>
+                </div>
+              ))}
+            </div>
+          ) : showFields ? (
+            <div className="display-field-list">
+              {display.fields.map((field, index) => (
+                <span key={`${field.label}-${index}`}>
+                  <em>{field.label}</em>
+                  {field.value}
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {bodyText ? (
+            <pre className={showRaw ? 'display-raw-text' : ''}>{highlightReaderText(bodyText, readerConfig)}</pre>
+          ) : null}
+
+          {canExpand ? (
+            <button
+              className="result-expand-button"
+              type="button"
+              aria-expanded={isExpanded}
+              onClick={onToggleExpanded}
+            >
+              {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              <span>{isExpanded ? '收起原文' : '查看原文'}</span>
+            </button>
+          ) : null}
+
+          {showDiagnostics ? <DisplayDiagnosticsPanel display={display} /> : null}
+
+          {hasMedia ? (
+            <ResultImages
+              assetSlots={assetSlots}
+              imageIndexes={imageIndexes}
+              resultImages={resultImages}
+              onOpenImage={onOpenImage}
+            />
+          ) : null}
         </div>
-
-        {mode === 'list' && !showRaw ? (
-          <p className="display-summary">{display.summary || display.title}</p>
-        ) : null}
-
-        {showFieldTable ? (
-          <div className="display-field-table">
-            {display.fields.map((field, index) => (
-              <div key={`${field.label}-${index}`}>
-                <span>{field.label}</span>
-                <strong>{field.value}</strong>
-              </div>
-            ))}
-          </div>
-        ) : showFields ? (
-          <div className="display-field-list">
-            {display.fields.map((field, index) => (
-              <span key={`${field.label}-${index}`}>
-                <em>{field.label}</em>
-                {field.value}
-              </span>
-            ))}
-          </div>
-        ) : null}
-
-        {bodyText ? (
-          <pre className={showRaw ? 'display-raw-text' : ''}>{bodyText}</pre>
-        ) : null}
-
-        {canExpand ? (
-          <button
-            className="result-expand-button"
-            type="button"
-            onClick={onToggleExpanded}
-          >
-            {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            <span>{isExpanded ? '收起原文' : '查看原文'}</span>
-          </button>
-        ) : null}
-
-        {hasMedia ? (
-          <ResultImages
-            assetSlots={assetSlots}
-            imageIndexes={imageIndexes}
-            resultImages={resultImages}
-            onOpenImage={onOpenImage}
-          />
-        ) : null}
-      </div>
-    </article>
+      </article>
+    </DisplayCardBoundary>
   )
+}
+
+function highlightReaderText(text: string, readerConfig?: DisplayReaderConfig) {
+  const keywords = readerConfig?.highlightKeywords?.filter(Boolean).slice(0, 8) ?? []
+  if (!keywords.length) return text
+  const pattern = new RegExp(`(${keywords.map(escapeRegExp).join('|')})`, 'gi')
+  return text.split(pattern).map((part, index) =>
+    keywords.some((keyword) => part.toLowerCase() === keyword.toLowerCase())
+      ? <mark key={`${part}-${index}`}>{part}</mark>
+      : part,
+  )
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function DisplayDiagnosticsPanel({ display }: { display: DisplayItem }) {
+  return (
+    <details className="display-diagnostics">
+      <summary>展示诊断</summary>
+      <dl>
+        <div><dt>kind</dt><dd>{display.kind}</dd></div>
+        <div><dt>mode</dt><dd>{display.preferredMode}</dd></div>
+        <div><dt>score</dt><dd>{display.quality.score}</dd></div>
+        <div><dt>risk</dt><dd>{display.riskFlags.join(', ') || 'none'}</dd></div>
+        <div><dt>algo</dt><dd>{display.diagnostics.algorithmVersion}</dd></div>
+      </dl>
+      <ul>
+        {display.rules.map((rule) => (
+          <li key={rule.id}>
+            <strong>{rule.label}</strong>
+            <span>{rule.reason}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+class DisplayCardBoundary extends Component<
+  { display: DisplayItem; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (this.state.failed) {
+      const rawText = visibleRawText(this.props.display)
+      return (
+        <article className="media-result-card mode-raw layout-raw display-card-error">
+          <span className="media-result-index">{this.props.display.index + 1}</span>
+          <div className="media-result-content">
+            <div className="media-result-card-head">
+              <div>
+                <strong>展示失败，已切换原文</strong>
+                <em>{this.props.display.subtitle}</em>
+              </div>
+            </div>
+            <pre className="display-raw-text">{rawText}</pre>
+          </div>
+        </article>
+      )
+    }
+    return this.props.children
+  }
 }
 
 function ResultImages({

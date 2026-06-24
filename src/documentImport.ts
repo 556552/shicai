@@ -23,6 +23,16 @@ export type DocumentImportDraft = {
   title: string
   text: string
   images: File[]
+  sourceLabel?: string
+  pageNumber?: number
+  tags?: string[]
+}
+
+export type DocumentSaveResult = {
+  ok: boolean
+  savedCount: number
+  cancelled?: boolean
+  failedMessage?: string
 }
 
 type RawDocumentBlock = Omit<DocumentTextBlock, 'id' | 'order'>

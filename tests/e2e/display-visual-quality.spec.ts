@@ -1,0 +1,176 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const fixtureValues = [
+  '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
+  '编号\t模块\t动作\t结果\n33\t知识库\t查询\t形成知识资料库',
+  '问题：如何处理登录失败？\n答案：先检查账号状态，再查看错误日志和请求 ID，最后确认网络和数据库连接。',
+  '[2026-06-25 08:00:00] INFO request completed id=abc status=200 duration=18ms',
+  '这是一段用于验证长文本展示的内容。它包含多个段落、中文标点、英文 token 和数字 12345，用来检查 reader 模式换行和按钮位置。'.repeat(8),
+]
+
+function appData() {
+  const items = Array.from({ length: 1200 }, (_, index) => ({
+    id: index + 1,
+    groupId: 1,
+    itemType: 'text',
+    title: null,
+    value: fixtureValues[index % fixtureValues.length],
+    tags: [],
+    enabled: true,
+    weight: 1,
+    contentHash: `visual-${index + 1}`,
+    assetCount: 0,
+    createdAt: '2026-06-25 00:00:00',
+    updatedAt: '2026-06-25 00:00:00',
+  }))
+
+  return {
+    dbConfig: { host: '127.0.0.1', port: 3306, user: 'root', password: '', database: 'test' },
+    status: { ok: true, message: 'fixture' },
+    settings: {
+      defaultGroupId: 1,
+      defaultAllowRepeat: true,
+      defaultOutputFormat: 'lines',
+      autoDeduplicate: true,
+      includeIndex: true,
+      resultDisplayMode: 'auto',
+      resultDensity: 'standard',
+      theme: 'system',
+      language: 'zh-CN',
+      memoryEnabled: true,
+      memoryAutoAddHistory: false,
+      memoryNotifyTime: '19:00',
+      memoryMaxDailyReviews: 50,
+      memoryDesiredRetention: 0.9,
+    },
+    groups: [{
+      id: 1,
+      name: '视觉回归样例库',
+      displayConfig: {
+        version: 2,
+        presetId: 'workflow',
+        defaultMode: 'auto',
+        preferReaderForLongText: true,
+        forceRawWhenLowConfidence: false,
+        actionWords: [],
+        resultWords: [],
+        fieldLabels: ['编号', '模块', '动作', '结果'],
+        fieldMappings: [{ index: 0, label: '编号' }, { index: 1, label: '模块' }],
+        templates: {},
+        reader: { fontScale: 'standard', lineHeight: 'standard', highlightKeywords: ['风险', '答案'] },
+        featureFlags: { diagnostics: false, visualScoring: true, worker: false, safeRenderer: true },
+      },
+      createdAt: '2026-06-25 00:00:00',
+      updatedAt: '2026-06-25 00:00:00',
+      itemCount: items.length,
+    }],
+    activeGroupId: 1,
+    items,
+    history: [],
+    presets: [],
+    quoteGroups: [{ id: 1, name: '默认语录库', createdAt: '2026-06-25 00:00:00', updatedAt: '2026-06-25 00:00:00', itemCount: 0 }],
+    quoteItems: [],
+    tagStats: [],
+    memory: {
+      summary: {
+        totalPlans: 0,
+        totalReviews: 0,
+        reviewedCount: 0,
+        pendingCount: 0,
+        dueCount: 0,
+        overdueCount: 0,
+        todayDueCount: 0,
+        leechCount: 0,
+        recallRate: 0,
+        completionRate: 0,
+        shouldNotify: false,
+        notificationDate: '',
+        notificationText: '',
+      },
+      dueReviews: [],
+      upcomingReviews: [],
+      dayCounts: [],
+    },
+  }
+}
+
+async function mockApp(page: Page) {
+  const data = appData()
+  await page.route('**/api/access_status', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
+  )
+  await page.route('**/api/load_app_data', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/save_app_settings', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/save_generation_history', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
+  )
+  await page.route('**/api/load_history_detail', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
+  )
+  await page.route('**/api/record_display_observation', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
+  )
+}
+
+async function generateLargeResult(page: Page) {
+  await mockApp(page)
+  await page.goto('/')
+  await page.getByPlaceholder('留空则每次随机').fill('visual-regression')
+  await page.getByLabel('生成数量').fill('1000')
+  await page.getByRole('button', { name: /生成/ }).click()
+  await expect(page.locator('.media-result-box')).toBeVisible()
+  for (let index = 0; index < 6; index += 1) {
+    const loadMore = page.getByRole('button', { name: /继续加载/ })
+    if (!(await loadMore.isVisible())) break
+    await loadMore.click()
+  }
+}
+
+test.describe('display visual quality gate', () => {
+  for (const viewport of [
+    { name: 'desktop', width: 1440, height: 900 },
+    { name: 'mobile', width: 390, height: 844 },
+  ]) {
+    test(`${viewport.name} layout has no obvious visual regressions`, async ({ page }, testInfo) => {
+      await page.setViewportSize(viewport)
+      await generateLargeResult(page)
+
+      const resultBox = page.locator('.media-result-box')
+      await testInfo.attach(`display-${viewport.name}.png`, {
+        body: await resultBox.screenshot({ animations: 'disabled' }),
+        contentType: 'image/png',
+      })
+
+      const report = await page.locator('.media-result-box').evaluate((root) => {
+        const issues: string[] = []
+        const cards = [...root.querySelectorAll<HTMLElement>('.media-result-card')]
+        const rootRect = root.getBoundingClientRect()
+        const domNodeCount = root.querySelectorAll('*').length
+        if (!cards.length) issues.push('no result cards rendered')
+        if (domNodeCount > 2600) issues.push(`too many DOM nodes: ${domNodeCount}`)
+        cards.forEach((card, index) => {
+          const rect = card.getBoundingClientRect()
+          if (rect.right > rootRect.right + 2) issues.push(`card ${index} overflows horizontally`)
+          if (rect.height > 900) issues.push(`card ${index} height too large: ${Math.round(rect.height)}`)
+          if (card.scrollWidth > card.clientWidth + 2) issues.push(`card ${index} has horizontal scroll overflow`)
+          const hasVisibleContent = Boolean(card.querySelector('strong, pre, .display-summary, .display-field-table, .display-field-list'))
+          if (!hasVisibleContent) issues.push(`card ${index} has no visible content`)
+        })
+        const hiddenImportantButtons = [...root.querySelectorAll<HTMLElement>('.result-expand-button, .display-card-tools button')]
+          .filter((button) => {
+            const rect = button.getBoundingClientRect()
+            return rect.width < 4 || rect.height < 4 || rect.right < rootRect.left || rect.left > rootRect.right
+          })
+        if (hiddenImportantButtons.length) issues.push(`hidden important buttons: ${hiddenImportantButtons.length}`)
+        return { issues, cardCount: cards.length, domNodeCount }
+      })
+
+      expect(report.issues).toEqual([])
+      expect(report.cardCount).toBeGreaterThan(0)
+    })
+  }
+})

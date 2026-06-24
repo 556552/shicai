@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildDisplayItem,
+  displayCopyText,
+  normalizeDisplayConfig,
   resolveResultDisplayMode,
   visibleRawText,
   type DisplayInput,
@@ -93,6 +95,29 @@ describe('display engine', () => {
 
     expect(display.preferredMode).toBe('raw')
     expect(display.fields.map((field) => field.label)).toContain('产物')
+  })
+
+  it('normalizes versioned presets, field mappings, and template copy text', () => {
+    const config = normalizeDisplayConfig({
+      presetId: 'workflow',
+      fieldMappings: [
+        { index: 0, label: '编号' },
+        { index: 1, label: '模块' },
+        { index: 2, label: '动作' },
+        { index: 3, label: '结果' },
+      ],
+      templates: {
+        title: '{{编号}} {{模块}}',
+        copy: '{{编号}} {{模块}} - {{动作}} -> {{结果}}',
+      },
+    })
+    const display = item('9 风险管理 登记风险 形成风险台账', { config })
+
+    expect(config.version).toBe(2)
+    expect(config.presetId).toBe('workflow')
+    expect(display.title).toBe('9 风险管理')
+    expect(displayCopyText(display, config)).toBe('9 风险管理 - 登记风险 -> 形成风险台账')
+    expect(display.rules.some((rule) => rule.id === 'field-mappings')).toBe(true)
   })
 
   it('falls back to list for many plain items and raw for low quality items', () => {

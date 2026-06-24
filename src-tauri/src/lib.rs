@@ -18,6 +18,7 @@ const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
 const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
+const DISPLAY_CONFIG_VERSION: u64 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,23 +94,119 @@ struct ConnectionStatus {
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 struct MaterialGroupDisplayConfig {
+    version: u64,
+    preset_id: String,
     default_mode: String,
     prefer_reader_for_long_text: bool,
     force_raw_when_low_confidence: bool,
     action_words: Vec<String>,
     result_words: Vec<String>,
     field_labels: Vec<String>,
+    field_mappings: Vec<DisplayFieldMapping>,
+    templates: DisplayTemplateConfig,
+    reader: DisplayReaderConfig,
+    feature_flags: DisplayFeatureFlags,
+    algorithm_variant: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DisplayFieldMapping {
+    index: u64,
+    label: String,
+    #[serde(default)]
+    role: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+struct DisplayTemplateConfig {
+    title: String,
+    summary: String,
+    copy: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+struct DisplayReaderConfig {
+    font_scale: String,
+    line_height: String,
+    highlight_keywords: Vec<String>,
+    show_outline: bool,
+}
+
+impl Default for DisplayReaderConfig {
+    fn default() -> Self {
+        Self {
+            font_scale: "standard".to_string(),
+            line_height: "standard".to_string(),
+            highlight_keywords: Vec::new(),
+            show_outline: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+struct DisplayFeatureFlags {
+    diagnostics: bool,
+    visual_scoring: bool,
+    worker: bool,
+    safe_renderer: bool,
+}
+
+impl Default for DisplayFeatureFlags {
+    fn default() -> Self {
+        Self {
+            diagnostics: false,
+            visual_scoring: true,
+            worker: false,
+            safe_renderer: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DisplayObservationPayload {
+    event_type: String,
+    #[serde(default)]
+    item_key: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    preferred_mode: Option<String>,
+    #[serde(default)]
+    layout_hint: Option<String>,
+    #[serde(default)]
+    quality_score: Option<i64>,
+    #[serde(default)]
+    risk_flags: serde_json::Value,
+    #[serde(default)]
+    rules: serde_json::Value,
+    #[serde(default)]
+    diagnostics: serde_json::Value,
 }
 
 impl Default for MaterialGroupDisplayConfig {
     fn default() -> Self {
         Self {
+            version: DISPLAY_CONFIG_VERSION,
+            preset_id: "default".to_string(),
             default_mode: "auto".to_string(),
             prefer_reader_for_long_text: true,
             force_raw_when_low_confidence: false,
             action_words: Vec::new(),
             result_words: Vec::new(),
             field_labels: Vec::new(),
+            field_mappings: Vec::new(),
+            templates: DisplayTemplateConfig::default(),
+            reader: DisplayReaderConfig::default(),
+            feature_flags: DisplayFeatureFlags::default(),
+            algorithm_variant: "stable".to_string(),
         }
     }
 }
@@ -338,6 +435,8 @@ struct ComplexMaterialEntry {
     title: Option<String>,
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    tags: Vec<String>,
     #[serde(default)]
     images: Vec<MaterialImageUpload>,
 }
@@ -728,12 +827,23 @@ fn parse_json_string_array(value: Option<String>) -> Vec<String> {
 
 fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> MaterialGroupDisplayConfig {
     MaterialGroupDisplayConfig {
+        version: DISPLAY_CONFIG_VERSION,
+        preset_id: normalize_display_preset_id(&config.preset_id),
         default_mode: normalize_result_display_mode(&config.default_mode),
         prefer_reader_for_long_text: config.prefer_reader_for_long_text,
         force_raw_when_low_confidence: config.force_raw_when_low_confidence,
         action_words: normalize_string_list(config.action_words, 80),
         result_words: normalize_string_list(config.result_words, 80),
         field_labels: normalize_string_list(config.field_labels, 12),
+        field_mappings: normalize_field_mappings(config.field_mappings),
+        templates: normalize_display_templates(config.templates),
+        reader: normalize_reader_config(config.reader),
+        feature_flags: config.feature_flags,
+        algorithm_variant: if config.algorithm_variant == "next" {
+            "next".to_string()
+        } else {
+            "stable".to_string()
+        },
     }
 }
 
@@ -751,6 +861,73 @@ fn normalize_string_list(values: Vec<String>, limit: usize) -> Vec<String> {
         .filter(|value| !value.is_empty())
         .take(limit)
         .collect()
+}
+
+fn normalize_display_preset_id(value: &str) -> String {
+    match value {
+        "exam" | "workflow" | "knowledge" | "quote" | "longform" | "media" | "table" | "code" => {
+            value.to_string()
+        }
+        _ => "default".to_string(),
+    }
+}
+
+fn normalize_field_mappings(values: Vec<DisplayFieldMapping>) -> Vec<DisplayFieldMapping> {
+    values
+        .into_iter()
+        .filter_map(|mapping| {
+            let label = mapping.label.trim().to_string();
+            if label.is_empty() || mapping.index > 63 {
+                return None;
+            }
+            Some(DisplayFieldMapping {
+                index: mapping.index,
+                label,
+                role: normalize_field_role(mapping.role),
+            })
+        })
+        .take(24)
+        .collect()
+}
+
+fn normalize_field_role(value: Option<String>) -> Option<String> {
+    let role = value.unwrap_or_default();
+    match role.as_str() {
+        "id" | "title" | "module" | "action" | "object" | "result" | "note" => Some(role),
+        _ => None,
+    }
+}
+
+fn normalize_display_templates(templates: DisplayTemplateConfig) -> DisplayTemplateConfig {
+    DisplayTemplateConfig {
+        title: normalize_template_value(&templates.title),
+        summary: normalize_template_value(&templates.summary),
+        copy: normalize_template_value(&templates.copy),
+    }
+}
+
+fn normalize_template_value(value: &str) -> String {
+    let text = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    text.chars().take(240).collect()
+}
+
+fn trim_to_limit(value: &str, limit: usize) -> String {
+    value.trim().chars().take(limit).collect()
+}
+
+fn normalize_reader_config(reader: DisplayReaderConfig) -> DisplayReaderConfig {
+    DisplayReaderConfig {
+        font_scale: match reader.font_scale.as_str() {
+            "small" | "large" => reader.font_scale,
+            _ => "standard".to_string(),
+        },
+        line_height: match reader.line_height.as_str() {
+            "compact" | "relaxed" => reader.line_height,
+            _ => "standard".to_string(),
+        },
+        highlight_keywords: normalize_string_list(reader.highlight_keywords, 24),
+        show_outline: reader.show_outline,
+    }
 }
 
 fn extract_tags(parts: &[&str]) -> Vec<String> {
@@ -811,6 +988,17 @@ fn normalize_backup_tags(tags: &[String], fallback_parts: &[&str]) -> Vec<String
 fn backup_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
     serde_json::to_string(&normalize_backup_tags(tags, fallback_parts))
         .unwrap_or_else(|_| "[]".to_string())
+}
+
+fn merged_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
+    let mut values = normalize_backup_tags(tags, &[]);
+    for tag in extract_tags(fallback_parts) {
+        if !values.contains(&tag) {
+            values.push(tag);
+        }
+    }
+    values.sort();
+    serde_json::to_string(&values).unwrap_or_else(|_| "[]".to_string())
 }
 
 fn create_formal_tag_schema(conn: &mut PooledConn) -> AppResult<()> {
@@ -1371,6 +1559,28 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         "#,
     )
     .map_err(|err| format!("无法创建素材表：{err}"))?;
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS display_observations (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            event_type VARCHAR(40) NOT NULL,
+            item_key VARCHAR(160) NULL,
+            kind VARCHAR(40) NULL,
+            preferred_mode VARCHAR(40) NULL,
+            layout_hint VARCHAR(40) NULL,
+            quality_score INT NULL,
+            risk_flags_json LONGTEXT NULL,
+            rules_json LONGTEXT NULL,
+            diagnostics_json LONGTEXT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_display_observations_event_type (event_type),
+            KEY idx_display_observations_created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建展示观测表：{err}"))?;
 
     match conn.query_drop("ALTER TABLE material_items ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1")
     {
@@ -3875,6 +4085,39 @@ fn save_group_display_config(
 }
 
 #[tauri::command]
+fn record_display_observation(app: AppHandle, payload: DisplayObservationPayload) -> AppResult<bool> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let risk_flags_json = serde_json::to_string(&payload.risk_flags)
+        .map_err(|err| format!("无法保存展示风险数据：{err}"))?;
+    let rules_json = serde_json::to_string(&payload.rules)
+        .map_err(|err| format!("无法保存展示规则数据：{err}"))?;
+    let diagnostics_json = serde_json::to_string(&payload.diagnostics)
+        .map_err(|err| format!("无法保存展示诊断数据：{err}"))?;
+    conn.exec_drop(
+        r#"
+        INSERT INTO display_observations
+            (event_type, item_key, kind, preferred_mode, layout_hint, quality_score, risk_flags_json, rules_json, diagnostics_json)
+        VALUES
+            (:event_type, :item_key, :kind, :preferred_mode, :layout_hint, :quality_score, :risk_flags_json, :rules_json, :diagnostics_json)
+        "#,
+        params! {
+            "event_type" => trim_to_limit(&payload.event_type, 40),
+            "item_key" => payload.item_key.as_deref().map(|value| trim_to_limit(value, 160)),
+            "kind" => payload.kind.as_deref().map(|value| trim_to_limit(value, 40)),
+            "preferred_mode" => payload.preferred_mode.as_deref().map(|value| trim_to_limit(value, 40)),
+            "layout_hint" => payload.layout_hint.as_deref().map(|value| trim_to_limit(value, 40)),
+            "quality_score" => payload.quality_score,
+            "risk_flags_json" => risk_flags_json,
+            "rules_json" => rules_json,
+            "diagnostics_json" => diagnostics_json,
+        },
+    )
+    .map_err(|err| format!("无法保存展示观测数据：{err}"))?;
+    Ok(true)
+}
+
+#[tauri::command]
 fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -4266,7 +4509,7 @@ fn add_complex_items(
             material_item_type(&text, entry.images.len()).to_string(),
             title,
             value,
-            tags_json(&[raw_title.as_deref().unwrap_or(""), &text]),
+            merged_tags_json(&entry.tags, &[raw_title.as_deref().unwrap_or(""), &text]),
             content_hash,
             images,
         ));
@@ -5605,6 +5848,7 @@ pub fn run() {
             create_group,
             rename_group,
             save_group_display_config,
+            record_display_observation,
             delete_group,
             create_quote_group,
             rename_quote_group,

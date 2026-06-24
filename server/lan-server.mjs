@@ -84,13 +84,32 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 ])
 const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
 const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
+const DISPLAY_CONFIG_VERSION = 2
+const DISPLAY_PRESET_IDS = new Set(['default', 'exam', 'workflow', 'knowledge', 'quote', 'longform', 'media', 'table', 'code'])
 const DEFAULT_GROUP_DISPLAY_CONFIG = {
+  version: DISPLAY_CONFIG_VERSION,
+  presetId: 'default',
   defaultMode: 'auto',
   preferReaderForLongText: true,
   forceRawWhenLowConfidence: false,
   actionWords: [],
   resultWords: [],
   fieldLabels: [],
+  fieldMappings: [],
+  templates: {},
+  reader: {
+    fontScale: 'standard',
+    lineHeight: 'standard',
+    highlightKeywords: [],
+    showOutline: false,
+  },
+  featureFlags: {
+    diagnostics: false,
+    visualScoring: true,
+    worker: false,
+    safeRenderer: true,
+  },
+  algorithmVariant: 'stable',
 }
 
 const EMPTY_MEMORY_DATA = {
@@ -433,6 +452,25 @@ async function createSchema(conn) {
         FOREIGN KEY (group_id)
         REFERENCES material_groups(id)
         ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS display_observations (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      event_type VARCHAR(40) NOT NULL,
+      item_key VARCHAR(160) NULL,
+      kind VARCHAR(40) NULL,
+      preferred_mode VARCHAR(40) NULL,
+      layout_hint VARCHAR(40) NULL,
+      quality_score INT NULL,
+      risk_flags_json LONGTEXT NULL,
+      rules_json LONGTEXT NULL,
+      diagnostics_json LONGTEXT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_display_observations_event_type (event_type),
+      KEY idx_display_observations_created_at (created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
@@ -1342,12 +1380,19 @@ function parseJsonStringArray(value) {
 function normalizeGroupDisplayConfig(config = null) {
   const source = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
   return {
+    version: DISPLAY_CONFIG_VERSION,
+    presetId: DISPLAY_PRESET_IDS.has(`${source.presetId ?? ''}`) ? `${source.presetId}` : 'default',
     defaultMode: normalizeResultDisplayMode(source.defaultMode ?? DEFAULT_GROUP_DISPLAY_CONFIG.defaultMode),
     preferReaderForLongText: source.preferReaderForLongText !== false,
-    forceRawWhenLowConfidence: Boolean(source.forceRawWhenLowConfidence),
+    forceRawWhenLowConfidence: Boolean(source.forceRawWhenLowConfidence ?? DEFAULT_GROUP_DISPLAY_CONFIG.forceRawWhenLowConfidence),
     actionWords: normalizeStringList(source.actionWords, 80),
     resultWords: normalizeStringList(source.resultWords, 80),
     fieldLabels: normalizeStringList(source.fieldLabels, 12),
+    fieldMappings: normalizeFieldMappings(source.fieldMappings),
+    templates: normalizeDisplayTemplates(source.templates),
+    reader: normalizeReaderConfig(source.reader),
+    featureFlags: normalizeDisplayFeatureFlags(source.featureFlags),
+    algorithmVariant: source.algorithmVariant === 'next' ? 'next' : 'stable',
   }
 }
 
@@ -1357,6 +1402,62 @@ function normalizeStringList(value, limit) {
     .map((item) => `${item ?? ''}`.trim())
     .filter(Boolean)
     .slice(0, limit)
+}
+
+function normalizeFieldMappings(value) {
+  if (!Array.isArray(value)) return []
+  const mappings = []
+  for (const item of value) {
+    const source = item && typeof item === 'object' && !Array.isArray(item) ? item : {}
+    const index = Number(source.index)
+    const label = `${source.label ?? ''}`.trim()
+    if (!Number.isInteger(index) || index < 0 || index > 63 || !label) continue
+    mappings.push({
+      index,
+      label,
+      role: normalizeFieldRole(source.role),
+    })
+    if (mappings.length >= 24) break
+  }
+  return mappings
+}
+
+function normalizeFieldRole(value) {
+  return ['id', 'title', 'module', 'action', 'object', 'result', 'note'].includes(value) ? value : undefined
+}
+
+function normalizeDisplayTemplates(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  return {
+    title: normalizeTemplateValue(source.title),
+    summary: normalizeTemplateValue(source.summary),
+    copy: normalizeTemplateValue(source.copy),
+  }
+}
+
+function normalizeTemplateValue(value) {
+  const text = `${value ?? ''}`.replace(/\s+/g, ' ').trim()
+  return text.length > 240 ? text.slice(0, 240) : text
+}
+
+function normalizeReaderConfig(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  return {
+    fontScale: ['small', 'standard', 'large'].includes(source.fontScale) ? source.fontScale : 'standard',
+    lineHeight: ['compact', 'standard', 'relaxed'].includes(source.lineHeight) ? source.lineHeight : 'standard',
+    highlightKeywords: normalizeStringList(source.highlightKeywords, 24),
+    showOutline: Boolean(source.showOutline),
+  }
+}
+
+function normalizeDisplayFeatureFlags(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  return {
+    diagnostics: Boolean(source.diagnostics),
+    visualScoring: source.visualScoring !== false,
+    worker: Boolean(source.worker),
+    safeRenderer: source.safeRenderer !== false,
+  }
 }
 
 function extractTags(...parts) {
@@ -1383,6 +1484,10 @@ function normalizeTags(tags, ...fallbackParts) {
 
 function tagsJsonFromBackup(tags, ...fallbackParts) {
   return JSON.stringify(normalizeTags(tags, ...fallbackParts))
+}
+
+function mergedTagsJson(tags, ...fallbackParts) {
+  return JSON.stringify(normalizeTags([...normalizeTags(tags), ...extractTags(...fallbackParts)]))
 }
 
 async function createFormalTagSchema(conn) {
@@ -3352,6 +3457,34 @@ const commands = {
     })
   },
 
+  async record_display_observation(payload) {
+    const eventType = `${payload.eventType ?? ''}`.trim().slice(0, 40) || 'unknown'
+    const itemKey = `${payload.itemKey ?? ''}`.trim().slice(0, 160) || null
+    const kind = `${payload.kind ?? ''}`.trim().slice(0, 40) || null
+    const preferredMode = `${payload.preferredMode ?? ''}`.trim().slice(0, 40) || null
+    const layoutHint = `${payload.layoutHint ?? ''}`.trim().slice(0, 40) || null
+    const qualityScore = Number.isFinite(Number(payload.qualityScore)) ? Math.round(Number(payload.qualityScore)) : null
+    return withConfiguredConn(async (conn) => {
+      await conn.execute(
+        `INSERT INTO display_observations
+          (event_type, item_key, kind, preferred_mode, layout_hint, quality_score, risk_flags_json, rules_json, diagnostics_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          eventType,
+          itemKey,
+          kind,
+          preferredMode,
+          layoutHint,
+          qualityScore,
+          JSON.stringify(Array.isArray(payload.riskFlags) ? payload.riskFlags.slice(0, 40) : []),
+          JSON.stringify(Array.isArray(payload.rules) ? payload.rules.slice(0, 40) : []),
+          JSON.stringify(payload.diagnostics && typeof payload.diagnostics === 'object' ? payload.diagnostics : {}),
+        ],
+      )
+      return { ok: true }
+    })
+  },
+
   async delete_group(payload) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
@@ -3603,7 +3736,7 @@ const commands = {
           itemType,
           title,
           value,
-          tagsJson: JSON.stringify(extractTags(title, value)),
+          tagsJson: mergedTagsJson(entry?.tags, title, value),
           contentHash,
           images,
         })

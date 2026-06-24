@@ -57,7 +57,7 @@ import {
   restoreBackupZipFromBrowser,
   saveAccessToken,
 } from './backend'
-import type { DocumentImportDraft } from './documentImport'
+import type { DocumentImportDraft, DocumentSaveResult } from './documentImport'
 import {
   buildImportPreviewRows,
   importAcceptedCount,
@@ -89,8 +89,12 @@ import {
   TextResultPreview,
 } from './resultView'
 import {
+  DISPLAY_PRESETS,
+  displayCopyText,
   displayModeLabel,
   normalizeDisplayConfig,
+  type DisplayFieldMapping,
+  type DisplayItem,
   type MaterialGroupDisplayConfig,
   type ResultDisplayMode,
 } from './displayEngine'
@@ -395,11 +399,13 @@ type ComplexMaterialDraft = {
   title: string
   text: string
   images: File[]
+  tags?: string[]
 }
 
 type ComplexMaterialPayload = {
   title: string
   text: string
+  tags?: string[]
   images: Array<{
     fileName: string
     mimeType: string
@@ -427,6 +433,8 @@ type UploadProgress = {
   done: number
   total: number
   label: string
+  phase?: string
+  cancelable?: boolean
 }
 type ImportResult = {
   fileName: string
@@ -569,12 +577,18 @@ const SAMPLE_TEXT = [
 
 const MAX_GENERATION_COUNT = 10000
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
+const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
+const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
+const COMPLEX_SAVE_RETRIES = 2
+const COMPLEX_SAVE_TIMEOUT_MS = 120_000
 const MEDIA_RESULT_PAGE_SIZE = 100
 const COMPACT_RESULT_PAGE_SIZE = 200
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
 const MEMORY_REVIEW_PAGE_SIZE = 300
 const MEMORY_NOTICE_KEY = 'random-token-studio-memory-notice-date'
 const HISTORY_FAVORITES_KEY = 'random-token-studio-history-favorites'
+const DISPLAY_DIAGNOSTICS_KEY = 'random-token-studio-display-diagnostics'
+const DISPLAY_FEEDBACK_KEY = 'random-token-studio-display-feedback'
 const IMPORT_FILE_ACCEPT =
   '.txt,.csv,.tsv,.json,.xlsx,text/plain,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const IMAGE_OPTIMIZE_MIN_BYTES = 10 * 1024
@@ -666,6 +680,9 @@ function App() {
   const [resultSource, setResultSource] = useState<ResultSource | null>(null)
   const [resultDensity, setResultDensity] = useState<ResultDensity>('standard')
   const [resultDisplayMode, setResultDisplayMode] = useState<ResultDisplayMode>('auto')
+  const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(() =>
+    readStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, false),
+  )
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
@@ -705,6 +722,7 @@ function App() {
   const complexTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
+  const saveCancelRequestedRef = useRef(false)
   const confirmDialogKeyboardRef = useRef({
     confirm: () => {},
     cancel: () => {},
@@ -1034,6 +1052,11 @@ function App() {
     }
   }
 
+  function cancelCurrentSave() {
+    saveCancelRequestedRef.current = true
+    setNotice('正在取消保存，当前文件或批次处理完成后会停止')
+  }
+
   function requestConfirm(action: ConfirmAction) {
     setConfirmAction(action)
   }
@@ -1069,6 +1092,12 @@ function App() {
     [groupDisplayConfigDraft, selectedGroup],
   )
   const activeResultDisplayConfig = activeGroupDisplayConfig ?? selectedGroup?.displayConfig ?? null
+  const effectiveDisplayDiagnosticsVisible =
+    displayDiagnosticsVisible || Boolean(activeResultDisplayConfig?.featureFlags?.diagnostics)
+  const activeDisplayConfigIssues = useMemo(
+    () => activeGroupDisplayConfig ? validateDisplayConfigDraft(activeGroupDisplayConfig) : [],
+    [activeGroupDisplayConfig],
+  )
 
   function updateGroupDisplayConfigDraft(
     updater: (config: MaterialGroupDisplayConfig) => MaterialGroupDisplayConfig,
@@ -1077,6 +1106,19 @@ function App() {
     setGroupDisplayConfigDraft({
       groupId: selectedGroup.id,
       config: editableDisplayConfig(updater(activeGroupDisplayConfig)),
+    })
+  }
+
+  function applySelectedDisplayPreset() {
+    if (!selectedGroup || !activeGroupDisplayConfig) return
+    const presetId = activeGroupDisplayConfig.presetId ?? 'default'
+    const preset = DISPLAY_PRESETS.find((item) => item.id === presetId) ?? DISPLAY_PRESETS[0]
+    setGroupDisplayConfigDraft({
+      groupId: selectedGroup.id,
+      config: editableDisplayConfig({
+        ...preset.config,
+        presetId,
+      }),
     })
   }
 
@@ -1420,6 +1462,41 @@ function App() {
   function updateResultDensity(density: ResultDensity) {
     setResultDensity(density)
     void persistSettings({ resultDensity: density })
+  }
+
+  function updateDisplayDiagnosticsVisible(visible: boolean) {
+    setDisplayDiagnosticsVisible(visible)
+    writeStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, visible)
+  }
+
+  async function copyDisplayItem(display: DisplayItem) {
+    await copyResult(displayCopyText(display, activeResultDisplayConfig))
+    void recordDisplayObservation('copy', display)
+  }
+
+  async function reportDisplayProblem(display: DisplayItem) {
+    await recordDisplayObservation('feedback', display)
+    setNotice('已记录这条展示问题，后续会用于优化算法')
+  }
+
+  async function recordDisplayObservation(eventType: 'copy' | 'feedback' | 'expand' | 'low_quality', display: DisplayItem) {
+    const payload = {
+      eventType,
+      itemKey: display.id,
+      kind: display.kind,
+      preferredMode: display.preferredMode,
+      layoutHint: display.layoutHint,
+      qualityScore: display.quality.score,
+      riskFlags: display.riskFlags,
+      rules: display.rules,
+      diagnostics: display.diagnostics,
+      createdAt: new Date().toISOString(),
+    }
+    try {
+      await callBackend('record_display_observation', payload)
+    } catch {
+      appendStoredDisplayFeedback(payload)
+    }
   }
 
   async function selectGroup(groupId: number) {
@@ -1800,48 +1877,151 @@ function App() {
     setComplexDrafts((current) => current.filter((draft) => draft.id !== draftId))
   }
 
+  async function callBackendWithRetry<T>(
+    command: string,
+    payload: Record<string, unknown>,
+    retries: number,
+    timeoutMs: number,
+  ) {
+    let lastError: unknown
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        return await withTimeout(callBackend<T>(command, payload), timeoutMs)
+      } catch (error) {
+        lastError = error
+        if (attempt >= retries) break
+        await sleepMs(450 * (attempt + 1))
+      }
+    }
+    throw lastError
+  }
+
+  function withTimeout<T>(promise: Promise<T>, timeoutMs: number) {
+    return new Promise<T>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('保存超时，请分批重试')), timeoutMs)
+      promise
+        .then(resolve)
+        .catch(reject)
+        .finally(() => window.clearTimeout(timer))
+    })
+  }
+
+  function sleepMs(ms: number) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms))
+  }
+
   async function saveComplexDraftEntries(
-    drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images'>>,
+    drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags'>>,
     activeGroupId: number,
     successMessage?: string,
-  ) {
-    if (!drafts.length) return false
+  ): Promise<DocumentSaveResult> {
+    if (!drafts.length) return { ok: false, savedCount: 0 }
     if (drafts.length > MAX_COMPLEX_MATERIAL_ITEMS) {
       setNotice(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
-      return false
+      return { ok: false, savedCount: 0, failedMessage: `一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材` }
     }
-    let saved = false
+    let savedCount = 0
+    let failedMessage = ''
+    let cancelled = false
+    const insertedItemIds: number[] = []
+    const knownItemIds = new Set(data?.items.map((item) => item.id) ?? [])
+    saveCancelRequestedRef.current = false
     await runAction(async () => {
       let uploadedImages = 0
+      let processedItems = 0
       const totalImages = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
+      const totalSteps = drafts.length + totalImages
       let result: MutationResult | null = null
-      const batchSize = MAX_COMPLEX_MATERIAL_ITEMS
-      for (let start = 0; start < drafts.length; start += batchSize) {
+      const batches = complexDraftBatches(drafts)
+      for (const [batchIndex, batch] of batches.entries()) {
+        if (saveCancelRequestedRef.current) {
+          cancelled = true
+          break
+        }
         const entries: ComplexMaterialPayload[] = []
-        for (const draft of drafts.slice(start, start + batchSize)) {
+        for (const draft of batch) {
+          if (saveCancelRequestedRef.current) {
+            cancelled = true
+            break
+          }
           const images = await materialImagePayloads(draft.images, (_done, _total, label) => {
             uploadedImages += 1
-            setUploadProgress({ done: uploadedImages, total: totalImages, label })
+            setUploadProgress({
+              done: Math.min(totalSteps, processedItems + uploadedImages),
+              total: totalSteps,
+              label,
+              phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`,
+              cancelable: true,
+            })
+          }, () => saveCancelRequestedRef.current)
+          if (saveCancelRequestedRef.current) {
+            cancelled = true
+            break
+          }
+          processedItems += 1
+          setUploadProgress({
+            done: Math.min(totalSteps, processedItems + uploadedImages),
+            total: totalSteps,
+            label: draft.title || draft.text.split(/\r\n|\r|\n/)[0] || '未命名素材',
+            phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`,
+            cancelable: true,
           })
           entries.push({
             title: draft.title,
             text: draft.text,
+            tags: draft.tags,
             images,
           })
         }
-        result = await callBackend<MutationResult>('add_complex_items', {
+        if (cancelled || !entries.length) break
+        setUploadProgress({
+          done: Math.min(totalSteps, processedItems + uploadedImages),
+          total: totalSteps,
+          label: `第 ${batchIndex + 1}/${batches.length} 批，${entries.length} 条`,
+          phase: '正在保存',
+          cancelable: true,
+        })
+        try {
+          const batchResult = await callBackendWithRetry<MutationResult>('add_complex_items', {
+            groupId: activeGroupId,
+            entries,
+            autoDeduplicate,
+          }, COMPLEX_SAVE_RETRIES, COMPLEX_SAVE_TIMEOUT_MS)
+          result = batchResult
+          savedCount += entries.length
+          for (const item of batchResult.data.items) {
+            if (item.groupId === activeGroupId && !knownItemIds.has(item.id)) {
+              knownItemIds.add(item.id)
+              insertedItemIds.push(item.id)
+            }
+          }
+        } catch (error) {
+          failedMessage = errorMessage(error)
+          setNotice(`保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
+          break
+        }
+      }
+      if (!result) {
+        if (cancelled) setNotice(`已取消保存，已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
+        return
+      }
+      applyData(result.data)
+      if (insertedItemIds.length) {
+        setLastSave({
           groupId: activeGroupId,
-          entries,
-          autoDeduplicate,
+          itemIds: insertedItemIds,
+          values: [],
         })
       }
-      if (!result) return
-      applyData(result.data)
-      setNotice(successMessage ?? result.message)
+      setNotice(failedMessage
+        ? `保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`
+        : cancelled
+          ? `已取消保存，已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`
+          : successMessage ?? result.message)
       setUploadProgress(null)
-      saved = true
     })
-    return saved
+    if (failedMessage) return { ok: false, savedCount, failedMessage }
+    return { ok: !cancelled && savedCount === drafts.length, savedCount, cancelled }
   }
 
   async function saveComplexMaterials() {
@@ -1857,14 +2037,15 @@ function App() {
     }
 
     const activeGroupId = selectedGroupId
-    const saved = await saveComplexDraftEntries(complexDrafts, activeGroupId)
-    if (!saved) return
-    setLastSave(null)
-    setComplexDrafts([])
+    const saveResult = await saveComplexDraftEntries(complexDrafts, activeGroupId)
+    if (!saveResult.savedCount) return
+    setComplexDrafts((current) => current.slice(saveResult.savedCount))
     setExpandedComplexDraftIds(new Set())
-    setComplexTitle('')
-    setComplexText('')
-    setComplexImages([])
+    if (saveResult.ok) {
+      setComplexTitle('')
+      setComplexText('')
+      setComplexImages([])
+    }
     focusAfterStateUpdate(complexTextAreaRef.current)
   }
 
@@ -1885,6 +2066,7 @@ function App() {
         title: draft.title,
         text: draft.text,
         images: draft.images,
+        tags: draft.tags,
       })),
     ])
     setMaterialInputMode('complex')
@@ -1896,7 +2078,7 @@ function App() {
   async function saveDocumentDrafts(drafts: DocumentImportDraft[]) {
     if (selectedGroupId === null) {
       setNotice('请先选择素材库')
-      return false
+      return { ok: false, savedCount: 0, failedMessage: '请先选择素材库' }
     }
     return saveComplexDraftEntries(
       drafts,
@@ -3287,10 +3469,16 @@ function App() {
       {uploadProgress ? (
         <div className="upload-progress" role="status">
           <span>
-            正在处理图片 {uploadProgress.done} / {uploadProgress.total}
+            {uploadProgress.phase ?? '正在处理图片'} {uploadProgress.done} / {uploadProgress.total}
             {uploadProgress.label ? `：${uploadProgress.label}` : ''}
           </span>
           <progress value={uploadProgress.done} max={Math.max(1, uploadProgress.total)} />
+          {uploadProgress.cancelable ? (
+            <button className="text-button danger-text" onClick={cancelCurrentSave}>
+              <X size={15} />
+              <span>取消</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -4166,6 +4354,15 @@ function App() {
                     <button
                       className="text-button"
                       type="button"
+                      onClick={applySelectedDisplayPreset}
+                      disabled={!statusOk || busy}
+                    >
+                      <Undo2 size={16} />
+                      <span>应用预设</span>
+                    </button>
+                    <button
+                      className="text-button"
+                      type="button"
                       onClick={saveGroupDisplayConfig}
                       disabled={!statusOk || busy}
                     >
@@ -4174,6 +4371,24 @@ function App() {
                     </button>
                   </div>
                   <div className="display-config-grid">
+                    <label>
+                      <span>展示预设</span>
+                      <select
+                        value={activeGroupDisplayConfig.presetId ?? 'default'}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            presetId: event.target.value as MaterialGroupDisplayConfig['presetId'],
+                          }))
+                        }
+                      >
+                        {DISPLAY_PRESETS.map((preset) => (
+                          <option value={preset.id} key={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <label>
                       <span>默认模式</span>
                       <select
@@ -4232,6 +4447,19 @@ function App() {
                       />
                     </label>
                     <label>
+                      <span>字段映射</span>
+                      <input
+                        value={formatFieldMappings(activeGroupDisplayConfig.fieldMappings)}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            fieldMappings: parseFieldMappings(event.target.value),
+                          }))
+                        }
+                        placeholder="0:编号，1:模块，2:动作"
+                      />
+                    </label>
+                    <label>
                       <span>动作词</span>
                       <input
                         value={(activeGroupDisplayConfig.actionWords ?? []).join('，')}
@@ -4257,7 +4485,181 @@ function App() {
                         placeholder="形成，支撑，提升，沉淀"
                       />
                     </label>
+                    <label>
+                      <span>标题模板</span>
+                      <input
+                        value={activeGroupDisplayConfig.templates?.title ?? ''}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            templates: {
+                              ...editableDisplayConfig(current).templates,
+                              title: event.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="{{编号}} {{模块}}"
+                      />
+                    </label>
+                    <label>
+                      <span>摘要模板</span>
+                      <input
+                        value={activeGroupDisplayConfig.templates?.summary ?? ''}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            templates: {
+                              ...editableDisplayConfig(current).templates,
+                              summary: event.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="{{动作}} -> {{结果}}"
+                      />
+                    </label>
+                    <label>
+                      <span>复制模板</span>
+                      <input
+                        value={activeGroupDisplayConfig.templates?.copy ?? ''}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            templates: {
+                              ...editableDisplayConfig(current).templates,
+                              copy: event.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="{{编号}} {{模块}} - {{动作}} -> {{结果}}"
+                      />
+                    </label>
+                    <label>
+                      <span>阅读行距</span>
+                      <select
+                        value={activeGroupDisplayConfig.reader?.lineHeight ?? 'standard'}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            reader: {
+                              ...editableDisplayConfig(current).reader,
+                              lineHeight: event.target.value as NonNullable<MaterialGroupDisplayConfig['reader']>['lineHeight'],
+                            },
+                          }))
+                        }
+                      >
+                        <option value="compact">紧凑</option>
+                        <option value="standard">标准</option>
+                        <option value="relaxed">舒展</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>阅读字号</span>
+                      <select
+                        value={activeGroupDisplayConfig.reader?.fontScale ?? 'standard'}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            reader: {
+                              ...editableDisplayConfig(current).reader,
+                              fontScale: event.target.value as NonNullable<MaterialGroupDisplayConfig['reader']>['fontScale'],
+                            },
+                          }))
+                        }
+                      >
+                        <option value="small">小</option>
+                        <option value="standard">标准</option>
+                        <option value="large">大</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>高亮词</span>
+                      <input
+                        value={(activeGroupDisplayConfig.reader?.highlightKeywords ?? []).join('，')}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            reader: {
+                              ...editableDisplayConfig(current).reader,
+                              highlightKeywords: splitDisplayConfigList(event.target.value),
+                            },
+                          }))
+                        }
+                        placeholder="风险，重点，答案"
+                      />
+                    </label>
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeGroupDisplayConfig.featureFlags?.diagnostics)}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            featureFlags: {
+                              ...editableDisplayConfig(current).featureFlags,
+                              diagnostics: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>素材库默认诊断</span>
+                    </label>
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.featureFlags?.visualScoring !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            featureFlags: {
+                              ...editableDisplayConfig(current).featureFlags,
+                              visualScoring: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>启用视觉质量评分</span>
+                    </label>
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.featureFlags?.safeRenderer !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            featureFlags: {
+                              ...editableDisplayConfig(current).featureFlags,
+                              safeRenderer: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>安全渲染兜底</span>
+                    </label>
+                    <label>
+                      <span>算法版本</span>
+                      <select
+                        value={activeGroupDisplayConfig.algorithmVariant ?? 'stable'}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            algorithmVariant: event.target.value as MaterialGroupDisplayConfig['algorithmVariant'],
+                          }))
+                        }
+                      >
+                        <option value="stable">稳定版</option>
+                        <option value="next">下一版灰度</option>
+                      </select>
+                    </label>
                   </div>
+                  {activeDisplayConfigIssues.length ? (
+                    <div className="display-config-issues">
+                      {activeDisplayConfigIssues.map((issue) => (
+                        <span className={issue.level} key={issue.message}>
+                          {issue.message}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -4361,6 +4763,14 @@ function App() {
                   <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
                   <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
                   <button
+                    className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
+                    type="button"
+                    onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                  >
+                    <Settings size={17} />
+                    <span>诊断</span>
+                  </button>
+                  <button
                     className="icon-button"
                     title="全屏预览"
                     onClick={() => setIsResultFullscreen(true)}
@@ -4398,6 +4808,9 @@ function App() {
                     displayConfig={activeResultDisplayConfig}
                     displayConfigs={groupDisplayConfigs}
                     expandedKeys={expandedResultKeys}
+                    showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                    onFeedback={reportDisplayProblem}
+                    onCopyDisplay={copyDisplayItem}
                     onToggleExpanded={toggleResultExpanded}
                     onOpenImage={openImageViewer}
                   />
@@ -4416,6 +4829,9 @@ function App() {
                     displayMode={resultDisplayMode}
                     displayConfig={activeResultDisplayConfig}
                     expandedKeys={expandedResultKeys}
+                    showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                    onFeedback={reportDisplayProblem}
+                    onCopyDisplay={copyDisplayItem}
                     onToggleExpanded={toggleResultExpanded}
                     emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
                   />
@@ -5090,6 +5506,14 @@ function App() {
                 <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
                 <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
                 <button
+                  className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
+                  type="button"
+                  onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                >
+                  <Settings size={17} />
+                  <span>诊断</span>
+                </button>
+                <button
                   className="text-button"
                   onClick={() => copyResult()}
                   disabled={!resultText}
@@ -5126,6 +5550,9 @@ function App() {
                   displayConfig={activeResultDisplayConfig}
                   displayConfigs={groupDisplayConfigs}
                   expandedKeys={expandedResultKeys}
+                  showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                  onFeedback={reportDisplayProblem}
+                  onCopyDisplay={copyDisplayItem}
                   onToggleExpanded={toggleResultExpanded}
                   fullscreen
                   onOpenImage={openImageViewer}
@@ -5145,6 +5572,9 @@ function App() {
                   displayMode={resultDisplayMode}
                   displayConfig={activeResultDisplayConfig}
                   expandedKeys={expandedResultKeys}
+                  showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                  onFeedback={reportDisplayProblem}
+                  onCopyDisplay={copyDisplayItem}
                   onToggleExpanded={toggleResultExpanded}
                   fullscreen
                 />
@@ -5906,6 +6336,9 @@ function App() {
                       displayConfig={activeResultDisplayConfig}
                       displayConfigs={groupDisplayConfigs}
                       expandedKeys={expandedResultKeys}
+                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      onFeedback={reportDisplayProblem}
+                      onCopyDisplay={copyDisplayItem}
                       onToggleExpanded={toggleResultExpanded}
                       fullscreen
                       onOpenImage={openImageViewer}
@@ -5932,6 +6365,9 @@ function App() {
                       displayMode={resultDisplayMode}
                       displayConfig={activeResultDisplayConfig}
                       expandedKeys={expandedResultKeys}
+                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      onFeedback={reportDisplayProblem}
+                      onCopyDisplay={copyDisplayItem}
                       onToggleExpanded={toggleResultExpanded}
                       fullscreen
                     />
@@ -6167,6 +6603,28 @@ function writeStoredNumberSet(key: string, values: Set<number>) {
   window.localStorage.setItem(key, JSON.stringify([...values]))
 }
 
+function readStoredBoolean(key: string, fallback: boolean) {
+  if (typeof window === 'undefined') return fallback
+  return window.localStorage.getItem(key) === 'true' ? true : fallback
+}
+
+function writeStoredBoolean(key: string, value: boolean) {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(key, value ? 'true' : 'false')
+}
+
+function appendStoredDisplayFeedback(payload: Record<string, unknown>) {
+  if (typeof window === 'undefined') return
+  try {
+    const current = JSON.parse(window.localStorage.getItem(DISPLAY_FEEDBACK_KEY) ?? '[]')
+    const values = Array.isArray(current) ? current : []
+    values.unshift(payload)
+    window.localStorage.setItem(DISPLAY_FEEDBACK_KEY, JSON.stringify(values.slice(0, 200)))
+  } catch {
+    window.localStorage.setItem(DISPLAY_FEEDBACK_KEY, JSON.stringify([payload]))
+  }
+}
+
 function historyFavorite(entry: GenerationHistory, localFavorites: Set<number>) {
   return Boolean(entry.favorite) || localFavorites.has(entry.id)
 }
@@ -6214,22 +6672,130 @@ function splitDisplayConfigList(value: string) {
     .filter(Boolean)
 }
 
-function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undefined) {
+type DisplayConfigIssue = {
+  level: 'warning' | 'error'
+  message: string
+}
+
+function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): DisplayConfigIssue[] {
+  const issues: DisplayConfigIssue[] = []
+  const mappings = config.fieldMappings ?? []
+  const labels = [...(config.fieldLabels ?? []), ...mappings.map((mapping) => mapping.label)].filter(Boolean)
+  const duplicateIndexes = repeatedValues(mappings.map((mapping) => String(mapping.index)))
+  const duplicateLabels = repeatedValues(labels)
+  const templates = [config.templates?.title, config.templates?.summary, config.templates?.copy].filter(Boolean) as string[]
+  const placeholders = templates.flatMap(templatePlaceholders)
+  const knownPlaceholders = new Set(['index', 'title', 'rawText', 'kind', '序号', '标题', '原文', '类型', ...labels])
+
+  if (config.defaultMode === 'raw' && (mappings.length || templates.length || (config.fieldLabels ?? []).length)) {
+    issues.push({ level: 'warning', message: '默认原文模式会弱化字段映射和模板效果，只有复制模板仍会生效。' })
+  }
+  if (config.defaultMode === 'table' && !mappings.length && !(config.fieldLabels ?? []).length) {
+    issues.push({ level: 'warning', message: '表格模式建议配置字段标签或字段映射，否则只能按自动分列兜底。' })
+  }
+  if (duplicateIndexes.length) {
+    issues.push({ level: 'warning', message: `字段映射存在重复列：${duplicateIndexes.join('、')}。` })
+  }
+  if (duplicateLabels.length) {
+    issues.push({ level: 'warning', message: `字段标签重复：${duplicateLabels.join('、')}。` })
+  }
+  const unknownPlaceholders = uniqueValues(placeholders.filter((name) => !knownPlaceholders.has(name)))
+  if (unknownPlaceholders.length) {
+    issues.push({ level: 'warning', message: `模板占位符未匹配字段：${unknownPlaceholders.join('、')}。` })
+  }
+  if (config.algorithmVariant === 'next' && config.featureFlags?.safeRenderer === false) {
+    issues.push({ level: 'warning', message: '灰度算法建议保持安全渲染兜底开启，便于单条异常时回退原文。' })
+  }
+  if (config.forceRawWhenLowConfidence === false && config.defaultMode !== 'raw') {
+    issues.push({ level: 'warning', message: '低置信度原文兜底关闭后，复杂内容可能需要手动查看原文。' })
+  }
+  return issues
+}
+
+function templatePlaceholders(template: string) {
+  const names: string[] = []
+  const pattern = /\{\{\s*([^{}\s]+)\s*\}\}/g
+  let match = pattern.exec(template)
+  while (match) {
+    names.push(match[1])
+    match = pattern.exec(template)
+  }
+  return names
+}
+
+function repeatedValues(values: string[]) {
+  const counts = new Map<string, number>()
+  values.map((value) => value.trim()).filter(Boolean).forEach((value) => {
+    counts.set(value, (counts.get(value) ?? 0) + 1)
+  })
+  return [...counts.entries()].filter(([, count]) => count > 1).map(([value]) => value)
+}
+
+function uniqueValues(values: string[]) {
+  return [...new Set(values)]
+}
+
+function parseFieldMappings(value: string): DisplayFieldMapping[] {
+  const mappings: DisplayFieldMapping[] = []
+  for (const entry of value.split(/[\n,，、;；|]/)) {
+    const match = entry.trim().match(/^(\d{1,2})\s*[:：=]\s*(.+)$/)
+    if (!match) continue
+    mappings.push({
+      index: Number(match[1]),
+      label: match[2].trim(),
+    })
+    if (mappings.length >= 24) break
+  }
+  return mappings
+}
+
+function formatFieldMappings(value: MaterialGroupDisplayConfig['fieldMappings']) {
+  return (value ?? []).map((mapping) => `${mapping.index}:${mapping.label}`).join('，')
+}
+
+function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undefined): MaterialGroupDisplayConfig {
   const base = normalizeDisplayConfig({
+    version: config?.version,
+    presetId: config?.presetId,
     defaultMode: config?.defaultMode,
     preferReaderForLongText: config?.preferReaderForLongText,
     forceRawWhenLowConfidence: config?.forceRawWhenLowConfidence,
     actionWords: [],
     resultWords: [],
     fieldLabels: [],
+    fieldMappings: [],
+    templates: config?.templates,
+    reader: config?.reader,
+    featureFlags: config?.featureFlags,
   })
   return {
+    version: base.version,
+    presetId: base.presetId,
     defaultMode: base.defaultMode,
     preferReaderForLongText: base.preferReaderForLongText,
     forceRawWhenLowConfidence: base.forceRawWhenLowConfidence,
     actionWords: displayConfigStringList(config?.actionWords, 80),
     resultWords: displayConfigStringList(config?.resultWords, 80),
     fieldLabels: displayConfigStringList(config?.fieldLabels, 12),
+    fieldMappings: normalizeEditableFieldMappings(config?.fieldMappings),
+    templates: {
+      title: config?.templates?.title ?? '',
+      summary: config?.templates?.summary ?? '',
+      copy: config?.templates?.copy ?? '',
+    },
+    reader: {
+      fontScale: base.reader.fontScale,
+      lineHeight: base.reader.lineHeight,
+      highlightKeywords: displayConfigStringList(config?.reader?.highlightKeywords, 24),
+      showOutline: Boolean(config?.reader?.showOutline),
+    },
+    featureFlags: {
+      diagnostics: Boolean(config?.featureFlags?.diagnostics),
+      visualScoring: config?.featureFlags?.visualScoring !== false,
+      worker: Boolean(config?.featureFlags?.worker),
+      safeRenderer: config?.featureFlags?.safeRenderer !== false,
+    },
+    algorithmVariant: config?.algorithmVariant === 'next' ? 'next' : 'stable',
   }
 }
 
@@ -6239,6 +6805,21 @@ function displayConfigStringList(value: unknown, limit: number) {
     .map((item) => `${item ?? ''}`.trim())
     .filter(Boolean)
     .slice(0, limit)
+}
+
+function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapping[] {
+  if (!Array.isArray(value)) return []
+  const mappings: DisplayFieldMapping[] = []
+  for (const mapping of value) {
+    const source = mapping && typeof mapping === 'object' ? mapping as DisplayFieldMapping : null
+    if (!source) continue
+    const index = Number(source.index)
+    const label = `${source.label ?? ''}`.trim()
+    if (!Number.isInteger(index) || index < 0 || !label) continue
+    mappings.push({ index, label, role: source.role })
+    if (mappings.length >= 24) break
+  }
+  return mappings
 }
 
 function materialTags(item: Pick<MaterialItem, 'title' | 'value' | 'tags'>) {
@@ -6636,13 +7217,45 @@ function validateMaterialImages(files: File[]) {
 async function materialImagePayloads(
   files: File[],
   onProgress?: (done: number, total: number, label: string) => void,
+  isCancelled?: () => boolean,
 ): Promise<ComplexMaterialPayload['images']> {
   const images: ComplexMaterialPayload['images'] = []
   for (const [index, file] of files.entries()) {
+    if (isCancelled?.()) break
     images.push(await optimizedImageUpload(file))
     onProgress?.(index + 1, files.length, file.name)
   }
   return images
+}
+
+function complexDraftBatches<T extends Pick<ComplexMaterialDraft, 'text' | 'images'>>(drafts: T[]) {
+  const batches: T[][] = []
+  let current: T[] = []
+  let currentBytes = 0
+  let currentImageItems = 0
+
+  for (const draft of drafts) {
+    const imageBytes = draft.images.reduce((sum, file) => sum + file.size, 0)
+    const estimatedBytes = imageBytes * 1.35 + draft.text.length * 4
+    const imageItemCount = draft.images.length ? 1 : 0
+    const maxItems = imageItemCount ? MAX_COMPLEX_IMAGE_BATCH_ITEMS : MAX_COMPLEX_MATERIAL_ITEMS
+    const shouldFlush =
+      current.length > 0 &&
+      (current.length >= maxItems ||
+        currentBytes + estimatedBytes > MAX_COMPLEX_BATCH_BYTES ||
+        currentImageItems + imageItemCount > MAX_COMPLEX_IMAGE_BATCH_ITEMS)
+    if (shouldFlush) {
+      batches.push(current)
+      current = []
+      currentBytes = 0
+      currentImageItems = 0
+    }
+    current.push(draft)
+    currentBytes += estimatedBytes
+    currentImageItems += imageItemCount
+  }
+  if (current.length) batches.push(current)
+  return batches
 }
 
 function parseMaterialLines(rawText: string) {

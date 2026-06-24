@@ -1,5 +1,8 @@
 import type { MaterialItemType } from './resultTypes'
 
+export const DISPLAY_ALGORITHM_VERSION = 'display-v2.1'
+export const DISPLAY_CONFIG_VERSION = 2
+
 export type ResultDisplayMode = 'auto' | 'card' | 'list' | 'table' | 'raw'
 export type ResultItemDisplayMode = Exclude<ResultDisplayMode, 'auto'> | 'reader'
 export type DisplayLayoutHint = 'compact' | 'balanced' | 'wide' | 'reader' | 'table' | 'media' | 'raw'
@@ -14,13 +17,59 @@ export type DisplayRiskFlag =
   | 'mixed_content'
   | 'missing'
 
+export type DisplayPresetId =
+  | 'default'
+  | 'exam'
+  | 'workflow'
+  | 'knowledge'
+  | 'quote'
+  | 'longform'
+  | 'media'
+  | 'table'
+  | 'code'
+
+export type DisplayFieldRole = 'id' | 'title' | 'module' | 'action' | 'object' | 'result' | 'note'
+
+export type DisplayFieldMapping = {
+  index: number
+  label: string
+  role?: DisplayFieldRole
+}
+
+export type DisplayTemplateConfig = {
+  title?: string
+  summary?: string
+  copy?: string
+}
+
+export type DisplayReaderConfig = {
+  fontScale?: 'small' | 'standard' | 'large'
+  lineHeight?: 'compact' | 'standard' | 'relaxed'
+  highlightKeywords?: string[]
+  showOutline?: boolean
+}
+
+export type DisplayFeatureFlags = {
+  diagnostics?: boolean
+  visualScoring?: boolean
+  worker?: boolean
+  safeRenderer?: boolean
+}
+
 export type MaterialGroupDisplayConfig = {
+  version?: number
+  presetId?: DisplayPresetId
   defaultMode?: ResultDisplayMode
   preferReaderForLongText?: boolean
   forceRawWhenLowConfidence?: boolean
   actionWords?: string[]
   resultWords?: string[]
   fieldLabels?: string[]
+  fieldMappings?: DisplayFieldMapping[]
+  templates?: DisplayTemplateConfig
+  reader?: DisplayReaderConfig
+  featureFlags?: DisplayFeatureFlags
+  algorithmVariant?: 'stable' | 'next'
 }
 
 export type DisplayKind =
@@ -52,6 +101,22 @@ export type DisplayQuality = {
   recommendedFallback?: Exclude<ResultDisplayMode, 'auto' | 'card'>
 }
 
+export type DisplayRuleHit = {
+  id: string
+  label: string
+  reason: string
+  impact: 'classify' | 'extract' | 'mode' | 'layout' | 'fallback' | 'quality'
+}
+
+export type DisplayDiagnostics = {
+  algorithmVersion: string
+  configVersion: number
+  presetId: DisplayPresetId
+  modeReason: string
+  qualityReason: string
+  metrics: Pick<TextMetrics, 'charCount' | 'lineCount' | 'tokenCount' | 'cjkRatio' | 'tableLike' | 'codeLike'>
+}
+
 export type DisplayItem = {
   id: string
   index: number
@@ -69,6 +134,8 @@ export type DisplayItem = {
   duplicateBody: boolean
   complexity: number
   quality: DisplayQuality
+  rules: DisplayRuleHit[]
+  diagnostics: DisplayDiagnostics
 }
 
 export type DisplayInput = {
@@ -121,6 +188,103 @@ const DEFAULT_ACTION_WORDS = [
 
 const DEFAULT_RESULT_WORDS = ['形成', '生成', '提升', '支撑', '满足', '保证', '完成', '实现', '沉淀']
 
+export const DISPLAY_PRESETS: Array<{
+  id: DisplayPresetId
+  label: string
+  description: string
+  config: MaterialGroupDisplayConfig
+}> = [
+  {
+    id: 'default',
+    label: '通用自动',
+    description: '适合普通文本、图文和混合素材。',
+    config: { defaultMode: 'auto' },
+  },
+  {
+    id: 'exam',
+    label: '考试题库',
+    description: '识别题干、选项、答案和解析，长内容优先阅读。',
+    config: {
+      defaultMode: 'auto',
+      preferReaderForLongText: true,
+      fieldLabels: ['编号', '题干', '选项', '答案', '解析'],
+      actionWords: ['判断', '选择', '回答', '解析'],
+      resultWords: ['答案', '解析', '考点'],
+      reader: { lineHeight: 'relaxed', showOutline: true },
+    },
+  },
+  {
+    id: 'workflow',
+    label: '业务流程',
+    description: '适合流程、动作、对象、产物类素材。',
+    config: {
+      defaultMode: 'auto',
+      fieldLabels: ['编号', '模块', '动作', '对象', '结果'],
+      actionWords: ['新增', '编辑', '查看', '审批', '流转', '归档', '配置'],
+      resultWords: ['形成', '生成', '支撑', '完成', '沉淀'],
+    },
+  },
+  {
+    id: 'knowledge',
+    label: '知识库',
+    description: '适合概念、方法、风险、案例类知识条目。',
+    config: {
+      defaultMode: 'auto',
+      preferReaderForLongText: true,
+      fieldLabels: ['编号', '主题', '分类', '要点', '结论'],
+      actionWords: ['查询', '引用', '说明', '分类', '总结'],
+      resultWords: ['形成', '支撑', '提升', '沉淀'],
+    },
+  },
+  {
+    id: 'quote',
+    label: '语录短句',
+    description: '短句优先紧凑卡片，减少多余字段识别。',
+    config: {
+      defaultMode: 'card',
+      preferReaderForLongText: false,
+      fieldLabels: ['语录', '作者', '标签'],
+    },
+  },
+  {
+    id: 'longform',
+    label: '长文档',
+    description: '长文本优先阅读模式，适合段落、文档和讲义。',
+    config: {
+      defaultMode: 'auto',
+      preferReaderForLongText: true,
+      reader: { lineHeight: 'relaxed', showOutline: true },
+    },
+  },
+  {
+    id: 'media',
+    label: '图文素材',
+    description: '图文优先卡片，缺图时保留清晰提示。',
+    config: {
+      defaultMode: 'card',
+      preferReaderForLongText: true,
+    },
+  },
+  {
+    id: 'table',
+    label: '表格字段',
+    description: '空格、制表符、CSV 类内容优先表格展示。',
+    config: {
+      defaultMode: 'table',
+      fieldLabels: ['编号', '名称', '分类', '动作', '结果'],
+    },
+  },
+  {
+    id: 'code',
+    label: '代码日志',
+    description: '代码、JSON、SQL、日志优先原文展示。',
+    config: {
+      defaultMode: 'raw',
+      forceRawWhenLowConfidence: true,
+    },
+  },
+]
+
 export function buildDisplayItem(input: DisplayInput): DisplayItem {
   if (input.missing) {
     return buildMissingItem(input)
@@ -132,11 +296,11 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
   const metrics = analyzeText(rawText)
   const kind = classifyDisplayKind(metrics, input.itemType, input.assetCount ?? 0, config)
   const fields = extractDisplayFields(rawText, kind, config)
-  const bestTitle = displayTitle(title, rawText, kind, fields, input.itemType, input.assetCount ?? 0)
+  const bestTitle = displayTitle(title, rawText, kind, fields, config, input.itemType, input.assetCount ?? 0)
   const duplicateBody = isDuplicateBody(bestTitle, rawText, kind)
   const body = displayBody(rawText, bestTitle, kind, duplicateBody)
   const subtitle = displaySubtitle(kind, metrics, input.assetCount ?? 0)
-  const summary = displaySummary(rawText, kind, fields, body)
+  const summary = displaySummary(rawText, kind, fields, body, config)
   const complexity = displayComplexity(kind, metrics, fields.length, input.assetCount ?? 0)
   const quality = scoreDisplayQuality({
     title: bestTitle,
@@ -151,6 +315,8 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
   const riskFlags = displayRiskFlags(kind, quality, duplicateBody, input.assetCount ?? 0)
   const preferredMode = choosePreferredMode(kind, quality, metrics, fields, config)
   const layoutHint = chooseLayoutHint(kind, preferredMode, quality, metrics, input.assetCount ?? 0)
+  const rules = displayRuleHits(kind, preferredMode, layoutHint, quality, metrics, fields, duplicateBody, config)
+  const diagnostics = displayDiagnostics(kind, preferredMode, quality, metrics, config, rules)
 
   return {
     id: input.id,
@@ -169,6 +335,8 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
     duplicateBody,
     complexity,
     quality,
+    rules,
+    diagnostics,
   }
 }
 
@@ -192,6 +360,22 @@ export function visibleRawText(item: DisplayItem) {
   return item.rawText || item.title || item.summary
 }
 
+export function displayCopyText(item: DisplayItem, config?: MaterialGroupDisplayConfig | null) {
+  const normalizedConfig = normalizeDisplayConfig(config)
+  const templated = renderDisplayTemplate(normalizedConfig.templates.copy, {
+    index: `${item.index + 1}`,
+    title: item.title,
+    rawText: item.rawText,
+    fields: item.fields,
+    kind: item.kind,
+  })
+  if (templated) return templated
+  if (item.fields.length) {
+    return item.fields.map((field) => `${field.label}: ${field.value}`).join('\n')
+  }
+  return visibleRawText(item)
+}
+
 export function displayModeLabel(mode: ResultDisplayMode) {
   if (mode === 'auto') return '自动'
   if (mode === 'card') return '卡片'
@@ -203,20 +387,37 @@ export function displayModeLabel(mode: ResultDisplayMode) {
 export function normalizeDisplayConfig(
   config: MaterialGroupDisplayConfig | null | undefined = {},
 ): Required<MaterialGroupDisplayConfig> {
+  const preset = DISPLAY_PRESETS.find((item) => item.id === config?.presetId)?.config ?? DISPLAY_PRESETS[0].config
+  const fieldLabels = normalizeConfigStringList(config?.fieldLabels ?? preset.fieldLabels, 12)
+  const fieldMappings = normalizeFieldMappings(config?.fieldMappings ?? preset.fieldMappings)
+  const reader = normalizeReaderConfig(config?.reader ?? preset.reader)
+  const templates = normalizeTemplateConfig(config?.templates ?? preset.templates)
+  const featureFlags = normalizeFeatureFlags(config?.featureFlags ?? preset.featureFlags)
+  const defaultModeSource = config?.defaultMode ?? preset.defaultMode
+
   return {
-    defaultMode: isResultDisplayMode(config?.defaultMode) ? config.defaultMode : 'auto',
-    preferReaderForLongText: config?.preferReaderForLongText !== false,
-    forceRawWhenLowConfidence: Boolean(config?.forceRawWhenLowConfidence),
-    actionWords: normalizeWordList(config?.actionWords, DEFAULT_ACTION_WORDS),
-    resultWords: normalizeWordList(config?.resultWords, DEFAULT_RESULT_WORDS),
-    fieldLabels: Array.isArray(config?.fieldLabels)
-      ? config.fieldLabels.map((label) => normalizeInline(`${label ?? ''}`)).filter(Boolean).slice(0, 12)
-      : [],
+    version: DISPLAY_CONFIG_VERSION,
+    presetId: isDisplayPresetId(config?.presetId) ? config.presetId : 'default',
+    defaultMode: isResultDisplayMode(defaultModeSource) ? defaultModeSource : 'auto',
+    preferReaderForLongText: config?.preferReaderForLongText ?? preset.preferReaderForLongText ?? true,
+    forceRawWhenLowConfidence: config?.forceRawWhenLowConfidence ?? preset.forceRawWhenLowConfidence ?? false,
+    actionWords: normalizeWordList(config?.actionWords ?? preset.actionWords, DEFAULT_ACTION_WORDS),
+    resultWords: normalizeWordList(config?.resultWords ?? preset.resultWords, DEFAULT_RESULT_WORDS),
+    fieldLabels,
+    fieldMappings,
+    templates,
+    reader,
+    featureFlags,
+    algorithmVariant: config?.algorithmVariant === 'next' ? 'next' : 'stable',
   }
 }
 
 function isResultDisplayMode(value: unknown): value is ResultDisplayMode {
   return value === 'auto' || value === 'card' || value === 'list' || value === 'table' || value === 'raw'
+}
+
+function isDisplayPresetId(value: unknown): value is DisplayPresetId {
+  return DISPLAY_PRESETS.some((preset) => preset.id === value)
 }
 
 function normalizeWordList(value: unknown, fallback: string[]) {
@@ -226,6 +427,84 @@ function normalizeWordList(value: unknown, fallback: string[]) {
     .filter(Boolean)
     .slice(0, 80)
   return words.length ? words : fallback
+}
+
+function normalizeConfigStringList(value: unknown, limit: number) {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((item) => normalizeInline(`${item ?? ''}`))
+    .filter(Boolean)
+    .slice(0, limit)
+}
+
+function normalizeFieldMappings(value: unknown): DisplayFieldMapping[] {
+  if (!Array.isArray(value)) return []
+  const mappings: DisplayFieldMapping[] = []
+  for (const item of value) {
+    const source = item && typeof item === 'object' ? item as Partial<DisplayFieldMapping> : {}
+    const index = Number(source.index)
+    const label = normalizeInline(`${source.label ?? ''}`)
+    if (!Number.isInteger(index) || index < 0 || index > 63 || !label) continue
+    mappings.push({
+      index,
+      label,
+      role: normalizeFieldRole(source.role),
+    })
+    if (mappings.length >= 24) break
+  }
+  return mappings
+}
+
+function normalizeFieldRole(value: unknown): DisplayFieldRole | undefined {
+  return value === 'id' ||
+    value === 'title' ||
+    value === 'module' ||
+    value === 'action' ||
+    value === 'object' ||
+    value === 'result' ||
+    value === 'note'
+    ? value
+    : undefined
+}
+
+function normalizeTemplateConfig(value: unknown): DisplayTemplateConfig {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Partial<DisplayTemplateConfig>
+    : {}
+  return {
+    title: normalizeTemplateValue(source.title),
+    summary: normalizeTemplateValue(source.summary),
+    copy: normalizeTemplateValue(source.copy),
+  }
+}
+
+function normalizeTemplateValue(value: unknown) {
+  const text = normalizeInline(`${value ?? ''}`)
+  return text.length > 240 ? text.slice(0, 240) : text
+}
+
+function normalizeReaderConfig(value: unknown): DisplayReaderConfig {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Partial<DisplayReaderConfig>
+    : {}
+  return {
+    fontScale: source.fontScale === 'small' || source.fontScale === 'large' ? source.fontScale : 'standard',
+    lineHeight: source.lineHeight === 'compact' || source.lineHeight === 'relaxed' ? source.lineHeight : 'standard',
+    highlightKeywords: normalizeConfigStringList(source.highlightKeywords, 24),
+    showOutline: Boolean(source.showOutline),
+  }
+}
+
+function normalizeFeatureFlags(value: unknown): DisplayFeatureFlags {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Partial<DisplayFeatureFlags>
+    : {}
+  return {
+    diagnostics: Boolean(source.diagnostics),
+    visualScoring: source.visualScoring !== false,
+    worker: Boolean(source.worker),
+    safeRenderer: source.safeRenderer !== false,
+  }
 }
 
 function buildMissingItem(input: DisplayInput): DisplayItem {
@@ -259,6 +538,27 @@ function buildMissingItem(input: DisplayInput): DisplayItem {
     duplicateBody: false,
     complexity: 1,
     quality,
+    rules: [{
+      id: 'missing-material',
+      label: '素材缺失',
+      reason: '历史记录中的素材已经不存在，强制使用原文兜底。',
+      impact: 'fallback',
+    }],
+    diagnostics: {
+      algorithmVersion: DISPLAY_ALGORITHM_VERSION,
+      configVersion: DISPLAY_CONFIG_VERSION,
+      presetId: 'default',
+      modeReason: '素材缺失，原文兜底',
+      qualityReason: 'missing',
+      metrics: {
+        charCount: 0,
+        lineCount: 0,
+        tokenCount: 0,
+        cjkRatio: 0,
+        tableLike: false,
+        codeLike: false,
+      },
+    },
   }
 }
 
@@ -355,9 +655,18 @@ function displayTitle(
   text: string,
   kind: DisplayKind,
   fields: DisplayField[],
+  config: Required<MaterialGroupDisplayConfig>,
   itemType: MaterialItemType = 'text',
   assetCount = 0,
 ) {
+  const templatedTitle = renderDisplayTemplate(config.templates.title, {
+    index: '',
+    title: explicitTitle,
+    rawText: text,
+    fields,
+    kind,
+  })
+  if (templatedTitle) return clampText(templatedTitle, 120)
   if (explicitTitle) return clampText(explicitTitle, 120)
   if (kind === 'media') return assetCount > 1 || itemType === 'gallery' ? `图片组 ${assetCount} 张` : '图片素材'
   if (kind === 'structured' || kind === 'table') {
@@ -386,7 +695,21 @@ function displayBody(text: string, title: string, kind: DisplayKind, duplicateBo
   return normalized
 }
 
-function displaySummary(text: string, kind: DisplayKind, fields: DisplayField[], body: string) {
+function displaySummary(
+  text: string,
+  kind: DisplayKind,
+  fields: DisplayField[],
+  body: string,
+  config: Required<MaterialGroupDisplayConfig>,
+) {
+  const templatedSummary = renderDisplayTemplate(config.templates.summary, {
+    index: '',
+    title: firstMeaningfulLine(text),
+    rawText: text,
+    fields,
+    kind,
+  })
+  if (templatedSummary) return clampText(templatedSummary, 180)
   if (kind === 'structured' || kind === 'table') {
     const useful = fields
       .filter((field) => field.label !== '编号' && field.label !== '模块')
@@ -550,6 +873,98 @@ function chooseLayoutHint(
   return 'balanced'
 }
 
+function displayRuleHits(
+  kind: DisplayKind,
+  preferredMode: ResultItemDisplayMode,
+  layoutHint: DisplayLayoutHint,
+  quality: DisplayQuality,
+  metrics: TextMetrics,
+  fields: DisplayField[],
+  duplicateBody: boolean,
+  config: Required<MaterialGroupDisplayConfig>,
+): DisplayRuleHit[] {
+  const rules: DisplayRuleHit[] = []
+  rules.push({
+    id: `kind-${kind}`,
+    label: kindLabel(kind),
+    reason: `内容被识别为${kindLabel(kind)}，字符 ${metrics.charCount}，行数 ${metrics.lineCount}。`,
+    impact: 'classify',
+  })
+  if (fields.length) {
+    rules.push({
+      id: 'fields-extracted',
+      label: '字段抽取',
+      reason: `抽取 ${fields.length} 个字段，平均置信度 ${Math.round((fields.reduce((total, field) => total + field.confidence, 0) / fields.length) * 100)}%。`,
+      impact: 'extract',
+    })
+  }
+  if (config.fieldMappings.length) {
+    rules.push({
+      id: 'field-mappings',
+      label: '字段映射',
+      reason: `素材库配置了 ${config.fieldMappings.length} 条字段映射。`,
+      impact: 'extract',
+    })
+  }
+  if (config.templates.title || config.templates.summary || config.templates.copy) {
+    rules.push({
+      id: 'template-dsl',
+      label: '展示模板',
+      reason: '已启用模板 DSL，标题、摘要或复制内容可按字段生成。',
+      impact: 'layout',
+    })
+  }
+  if (duplicateBody) {
+    rules.push({
+      id: 'dedupe-title-body',
+      label: '标题正文去重',
+      reason: '标题与正文首行重复，正文显示时自动跳过重复内容。',
+      impact: 'layout',
+    })
+  }
+  if (quality.score < 75) {
+    rules.push({
+      id: 'low-quality-fallback',
+      label: '低分兜底',
+      reason: `展示评分 ${quality.score}，原因：${quality.reasons.join('、') || '未知'}。`,
+      impact: 'quality',
+    })
+  }
+  rules.push({
+    id: `mode-${preferredMode}`,
+    label: '展示模式',
+    reason: `最终推荐 ${displayModeLabel(preferredMode === 'reader' ? 'card' : preferredMode)}${preferredMode === 'reader' ? ' / 阅读模式' : ''}，布局 ${layoutHint}。`,
+    impact: 'mode',
+  })
+  return rules
+}
+
+function displayDiagnostics(
+  kind: DisplayKind,
+  preferredMode: ResultItemDisplayMode,
+  quality: DisplayQuality,
+  metrics: TextMetrics,
+  config: Required<MaterialGroupDisplayConfig>,
+  rules: DisplayRuleHit[],
+): DisplayDiagnostics {
+  const qualityReason = quality.reasons.length ? quality.reasons.join(', ') : 'stable'
+  return {
+    algorithmVersion: DISPLAY_ALGORITHM_VERSION,
+    configVersion: config.version,
+    presetId: config.presetId,
+    modeReason: rules.find((rule) => rule.impact === 'mode')?.reason ?? `${kind}:${preferredMode}`,
+    qualityReason,
+    metrics: {
+      charCount: metrics.charCount,
+      lineCount: metrics.lineCount,
+      tokenCount: metrics.tokenCount,
+      cjkRatio: Number(metrics.cjkRatio.toFixed(3)),
+      tableLike: metrics.tableLike,
+      codeLike: metrics.codeLike,
+    },
+  }
+}
+
 function isDuplicateBody(title: string, text: string, kind: DisplayKind) {
   if (!title || !text.trim()) return false
   if (kind === 'structured') return true
@@ -638,6 +1053,8 @@ function inferFieldLabel(
 ) {
   const keyValue = keyValueField(value)
   if (keyValue?.label) return keyValue.label
+  const mappedLabel = config.fieldMappings.find((mapping) => mapping.index === index)?.label
+  if (mappedLabel) return mappedLabel
   const configuredLabel = config.fieldLabels[index]
   if (configuredLabel) return configuredLabel
   if (/^\d+([.、-]\d+)*$/.test(value)) return '编号'
@@ -657,6 +1074,7 @@ function inferFieldConfidence(
   config: Required<MaterialGroupDisplayConfig>,
 ) {
   if (keyValueField(value)) return 0.86
+  if (config.fieldMappings.some((mapping) => mapping.index === index)) return 0.94
   if (config.fieldLabels[index]) return 0.9
   if (/^\d+([.、-]\d+)*$/.test(value)) return 0.95
   if (config.actionWords.some((word) => value.includes(word))) return 0.82
@@ -730,6 +1148,29 @@ function normalizeInline(text: string) {
 
 function compactParts(parts: string[]) {
   return parts.map((part) => normalizeInline(part)).filter(Boolean)
+}
+
+function renderDisplayTemplate(
+  template: string | undefined,
+  context: {
+    index: string
+    title: string
+    rawText: string
+    fields: DisplayField[]
+    kind: DisplayKind
+  },
+) {
+  if (!template) return ''
+  const fieldMap = new Map(context.fields.map((field) => [normalizeInline(field.label), field.value]))
+  const result = template.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, token: string) => {
+    const key = normalizeInline(token)
+    if (key === 'index' || key === '序号') return context.index
+    if (key === 'title' || key === '标题') return context.title
+    if (key === 'kind' || key === '类型') return kindLabel(context.kind)
+    if (key === 'raw' || key === '原文') return clampText(context.rawText, 180)
+    return fieldMap.get(key) ?? ''
+  })
+  return normalizeInline(result.replace(/\s*[-·|:：]\s*$/, ''))
 }
 
 function clampText(text: string, maxLength: number) {
