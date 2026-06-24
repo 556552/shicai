@@ -230,6 +230,11 @@ type ServerOpsStatus = {
     assetBytes: number
     warningCount: number
   } | null
+  alerts?: Array<{
+    code: string
+    level: string
+    message: string
+  }>
   logs: {
     accessLogPath: string
     errorLogPath: string
@@ -603,6 +608,7 @@ function App() {
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [useMixedGroups, setUseMixedGroups] = useState(false)
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
+  const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
   const [randomSeed, setRandomSeed] = useState('')
   const [excludePreviousResult, setExcludePreviousResult] = useState(false)
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
@@ -736,6 +742,14 @@ function App() {
         nextRatios[group.id] ??= 1
       })
       return nextRatios
+    })
+    setSelectedMixedGroupIds((current) => {
+      const knownIds = new Set(next.groups.map((group) => group.id))
+      const selected = new Set([...current].filter((id) => knownIds.has(id)))
+      if (!current.size) {
+        next.groups.forEach((group) => selected.add(group.id))
+      }
+      return selected
     })
     setSelectedQuoteGroupId((current) => {
       if (current && next.quoteGroups.some((group) => group.id === current)) {
@@ -1005,7 +1019,7 @@ function App() {
     return entries
       .filter((entry) => {
         if (historyGroupFilter === 'current' && entry.groupId !== selectedGroupId) return false
-        if (historyGroupFilter === 'mixed' && entry.groupId !== null) return false
+        if (historyGroupFilter === 'mixed' && !entry.sourceLabel) return false
         if (historyGroupFilter.startsWith('group:')) {
           const groupId = Number(historyGroupFilter.slice(6))
           if (entry.groupId !== groupId) return false
@@ -1098,9 +1112,9 @@ function App() {
   const activeMixedGroupIds = useMemo(() => {
     if (!data) return []
     return data.groups
-      .filter((group) => normalizedWeight(groupRatios[group.id] ?? 1) > 0)
+      .filter((group) => selectedMixedGroupIds.has(group.id) && normalizedWeight(groupRatios[group.id] ?? 1) > 0)
       .map((group) => group.id)
-  }, [data, groupRatios])
+  }, [data, groupRatios, selectedMixedGroupIds])
 
   const selectedPreset = useMemo(
     () => data?.presets.find((preset) => preset.id === selectedPresetId) ?? null,
@@ -1828,8 +1842,9 @@ function App() {
     }
   }
 
-  function confirmImportPreview() {
+  async function confirmImportPreview() {
     if (!importPreview) return
+    const preview = importPreview
     const values = importPreview.rows
       .filter((row) => importPreview.strategy === 'keep' || row.status === 'new')
       .map((row) => row.value)
@@ -1839,15 +1854,29 @@ function App() {
       return
     }
 
-    const content = values.join('\n')
-    if (importPreview.target === 'materials') {
-      setBulkInput(content)
-      setNotice(`已载入 ${values.length} 条素材草稿`)
-    } else {
-      setQuoteInput((current) => [current.trim(), content].filter(Boolean).join('\n'))
-      setNotice(`已导入 ${values.length} 条语录草稿`)
-    }
-    setImportPreview(null)
+    await runAction(async () => {
+      if (preview.target === 'materials') {
+        if (selectedGroupId === null) throw new Error('请先选择素材库')
+        const result = await callBackend<MutationResult>('add_items', {
+          groupId: selectedGroupId,
+          rawText: values.join('\n'),
+          autoDeduplicate: preview.strategy !== 'keep',
+        })
+        applyData(result.data)
+        setNotice(result.message)
+      } else {
+        if (selectedQuoteGroupId === null) throw new Error('请先选择语录库')
+        const result = await callBackend<MutationResult>('add_quotes', {
+          groupId: selectedQuoteGroupId,
+          rawText: values.join('\n'),
+          autoDeduplicate: preview.strategy !== 'keep',
+          materialGroupId: selectedGroupId,
+        })
+        applyData(result.data)
+        setNotice(result.message)
+      }
+      setImportPreview(null)
+    })
   }
 
   async function importText() {
@@ -2002,7 +2031,7 @@ function App() {
 
     await runAction(async () => {
       let sourceItems = enabledItems
-      const sourceGroupId: number | null = selectedGroupId
+      const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
 
       if (useMixedGroups) {
         if (activeMixedGroupIds.length === 0) {
@@ -2064,7 +2093,7 @@ function App() {
         randomSeed: seed,
         excludePreviousResult,
         activeMixedGroupIds,
-        groupId: sourceGroupId,
+        groupId: historyGroupId,
         sourceLabel: useMixedGroups ? '混合素材库' : null,
       }
       const generatedPayload = resultPayloadFromSelections(selections, resultMeta)
@@ -2089,7 +2118,7 @@ function App() {
       if (statusOk) {
         try {
           const saved = await callBackend<SaveGenerationHistoryResult>('save_generation_history', {
-            groupId: sourceGroupId,
+            groupId: historyGroupId,
             sourceLabel: useMixedGroups ? '混合素材库' : null,
             countRequested: count,
             allowRepeat,
@@ -2328,6 +2357,7 @@ function App() {
   async function applyHistoryRule(entry: GenerationHistory) {
     const snapshot = entry.ruleSnapshot
     const groupId = snapshot?.groupId ?? entry.groupId
+    const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
     if (groupId && data?.groups.some((group) => group.id === groupId)) {
       if (groupId !== selectedGroupId) await selectGroup(groupId)
       else void persistSettings({ defaultGroupId: groupId })
@@ -2341,6 +2371,20 @@ function App() {
     setRandomSeed(snapshot?.randomSeed ?? '')
     setExcludePreviousResult(snapshot?.excludePreviousResult ?? false)
     if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
+    if (snapshot?.activeMixedGroupIds?.length) {
+      setSelectedMixedGroupIds(
+        new Set(snapshot.activeMixedGroupIds.filter((id) => knownGroupIds.has(id))),
+      )
+    } else if (snapshot?.groupRatios) {
+      setSelectedMixedGroupIds(
+        new Set(
+          Object.entries(snapshot.groupRatios)
+            .filter(([, ratio]) => normalizedWeight(ratio) > 0)
+            .map(([id]) => Number(id))
+            .filter((id) => knownGroupIds.has(id)),
+        ),
+      )
+    }
     setRightTab('generator')
     setNotice('已应用历史规则，可直接重新生成')
   }
@@ -3829,7 +3873,21 @@ function App() {
                   <div className="mix-list">
                     {data?.groups.map((group) => (
                       <label className="mix-row" key={group.id}>
-                        <span>{group.name}</span>
+                        <span>
+                          <input
+                            type="checkbox"
+                            checked={selectedMixedGroupIds.has(group.id)}
+                            onChange={(event) =>
+                              setSelectedMixedGroupIds((current) => {
+                                const next = new Set(current)
+                                if (event.target.checked) next.add(group.id)
+                                else next.delete(group.id)
+                                return next
+                              })
+                            }
+                          />
+                          {group.name}
+                        </span>
                         <input
                           type="number"
                           min={0}
@@ -4083,39 +4141,48 @@ function App() {
                   </button>
                 </div>
                 {opsStatus ? (
-                  <div className="ops-grid">
-                    <div>
-                      <span>数据库</span>
-                      <strong>{opsStatus.database.ok ? '正常' : '异常'}</strong>
-                      <em>
-                        {opsStatus.database.ok
-                          ? `${opsStatus.database.latencyMs ?? 0} ms`
-                          : opsStatus.database.message ?? '连接失败'}
-                      </em>
+                  <>
+                    {opsStatus.alerts?.length ? (
+                      <div className="ops-alert-list">
+                        {opsStatus.alerts.map((alert) => (
+                          <span key={alert.code}>{alert.message}</span>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="ops-grid">
+                      <div>
+                        <span>数据库</span>
+                        <strong>{opsStatus.database.ok ? '正常' : '异常'}</strong>
+                        <em>
+                          {opsStatus.database.ok
+                            ? `${opsStatus.database.latencyMs ?? 0} ms`
+                            : opsStatus.database.message ?? '连接失败'}
+                        </em>
+                      </div>
+                      <div>
+                        <span>磁盘</span>
+                        <strong>{opsStatus.disk.ok ? '正常' : '空间不足'}</strong>
+                        <em>
+                          剩余 {formatFileSize(opsStatus.disk.freeBytes ?? 0)} · 已用{' '}
+                          {opsStatus.disk.usedPercent ?? 0}%
+                        </em>
+                      </div>
+                      <div>
+                        <span>最近备份</span>
+                        <strong>{opsStatus.backup?.successfulAt ?? '暂无记录'}</strong>
+                        <em>
+                          {opsStatus.backup
+                            ? `${opsStatus.backup.kind} · 图片 ${formatFileSize(opsStatus.backup.assetBytes)}`
+                            : '请先执行一次备份'}
+                        </em>
+                      </div>
+                      <div>
+                        <span>日志</span>
+                        <strong>access.log / error.log</strong>
+                        <em>请求 ID 可对应错误提示</em>
+                      </div>
                     </div>
-                    <div>
-                      <span>磁盘</span>
-                      <strong>{opsStatus.disk.ok ? '正常' : '空间不足'}</strong>
-                      <em>
-                        剩余 {formatFileSize(opsStatus.disk.freeBytes ?? 0)} · 已用{' '}
-                        {opsStatus.disk.usedPercent ?? 0}%
-                      </em>
-                    </div>
-                    <div>
-                      <span>最近备份</span>
-                      <strong>{opsStatus.backup?.successfulAt ?? '暂无记录'}</strong>
-                      <em>
-                        {opsStatus.backup
-                          ? `${opsStatus.backup.kind} · 图片 ${formatFileSize(opsStatus.backup.assetBytes)}`
-                          : '请先执行一次备份'}
-                      </em>
-                    </div>
-                    <div>
-                      <span>日志</span>
-                      <strong>access.log / error.log</strong>
-                      <em>请求 ID 可对应错误提示</em>
-                    </div>
-                  </div>
+                  </>
                 ) : (
                   <div className="empty-state">点击刷新读取服务器状态</div>
                 )}
@@ -5601,7 +5668,7 @@ function ImportPreviewDialog({
           </button>
           <button className="text-button primary" onClick={onConfirm} disabled={busy || acceptedCount === 0}>
             <Check size={17} />
-            <span>导入 {acceptedCount} 条到草稿</span>
+            <span>直接导入 {acceptedCount} 条</span>
           </button>
         </div>
       </div>

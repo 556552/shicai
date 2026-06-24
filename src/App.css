@@ -1288,10 +1288,17 @@ select:focus {
 }
 
 .mix-row span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mix-row span input {
+  flex: 0 0 auto;
 }
 
 .generate-button {
@@ -2577,6 +2584,21 @@ select:focus {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.ops-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ops-alert-list span {
+  padding: 8px 10px;
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  color: #8a3a00;
+  background: #fff7ed;
+  font-size: 12px;
 }
 
 .ops-grid div {

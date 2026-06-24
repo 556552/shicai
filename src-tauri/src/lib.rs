@@ -403,6 +403,8 @@ struct BackupItem {
     title: Option<String>,
     #[serde(default)]
     value: String,
+    #[serde(default)]
+    tags: Vec<String>,
     #[serde(default = "default_enabled")]
     enabled: bool,
     #[serde(default = "default_weight")]
@@ -416,6 +418,8 @@ struct BackupItem {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BackupGroup {
+    #[serde(default)]
+    backup_id: Option<String>,
     name: String,
     items: Vec<BackupItem>,
 }
@@ -457,6 +461,10 @@ struct BackupHistory {
     result_item_keys: Vec<String>,
     #[serde(default)]
     media: Option<BackupHistoryMedia>,
+    #[serde(default)]
+    favorite: bool,
+    #[serde(default)]
+    rule_snapshot: Option<serde_json::Value>,
     created_at: String,
 }
 
@@ -464,6 +472,8 @@ struct BackupHistory {
 #[serde(rename_all = "camelCase")]
 struct BackupQuoteItem {
     value: String,
+    #[serde(default)]
+    tags: Vec<String>,
     #[serde(default = "default_enabled")]
     enabled: bool,
     #[serde(default = "default_weight")]
@@ -720,6 +730,77 @@ fn extract_tags(parts: &[&str]) -> Vec<String> {
 
 fn tags_json(parts: &[&str]) -> String {
     serde_json::to_string(&extract_tags(parts)).unwrap_or_else(|_| "[]".to_string())
+}
+
+fn normalize_backup_tags(tags: &[String], fallback_parts: &[&str]) -> Vec<String> {
+    let mut values = tags
+        .iter()
+        .map(|tag| tag.trim().to_lowercase())
+        .filter(|tag| !tag.is_empty())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    if values.is_empty() {
+        values = extract_tags(fallback_parts);
+    }
+    values.sort();
+    values
+}
+
+fn backup_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
+    serde_json::to_string(&normalize_backup_tags(tags, fallback_parts))
+        .unwrap_or_else(|_| "[]".to_string())
+}
+
+fn remap_snapshot_group_id(value: &serde_json::Value, group_key_to_id: &HashMap<String, u64>) -> Option<u64> {
+    value
+        .as_u64()
+        .and_then(|id| group_key_to_id.get(&format!("group-{id}")).copied())
+}
+
+fn remap_rule_snapshot_group_ids(
+    mut snapshot: Option<serde_json::Value>,
+    group_key_to_id: &HashMap<String, u64>,
+) -> Option<serde_json::Value> {
+    {
+        let object = match snapshot.as_mut() {
+            Some(serde_json::Value::Object(object)) => object,
+            _ => return None,
+        };
+
+        if let Some(group_id) = object.get("groupId") {
+            object.insert(
+                "groupId".to_string(),
+                remap_snapshot_group_id(group_id, group_key_to_id)
+                    .map(serde_json::Value::from)
+                    .unwrap_or(serde_json::Value::Null),
+            );
+        }
+
+        if let Some(serde_json::Value::Array(ids)) = object.get("activeMixedGroupIds") {
+            let remapped_ids = ids
+                .iter()
+                .filter_map(|id| remap_snapshot_group_id(id, group_key_to_id))
+                .map(serde_json::Value::from)
+                .collect::<Vec<_>>();
+            object.insert("activeMixedGroupIds".to_string(), serde_json::Value::Array(remapped_ids));
+        }
+
+        if let Some(serde_json::Value::Object(ratios)) = object.get("groupRatios") {
+            let mut remapped = serde_json::Map::new();
+            for (old_id, ratio) in ratios {
+                if let Some(new_id) = group_key_to_id.get(&format!("group-{old_id}")) {
+                    remapped.insert(
+                        new_id.to_string(),
+                        serde_json::Value::from(normalized_weight(ratio.as_f64().unwrap_or(0.0))),
+                    );
+                }
+            }
+            object.insert("groupRatios".to_string(), serde_json::Value::Object(remapped));
+        }
+    }
+
+    snapshot
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -1528,6 +1609,8 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
 
 const BASELINE_SCHEMA_VERSION: u64 = 1;
 const BASELINE_SCHEMA_NAME: &str = "baseline_schema";
+const BACKUP_METADATA_SCHEMA_VERSION: u64 = 2;
+const BACKUP_METADATA_SCHEMA_NAME: &str = "backup_metadata_fields";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -1560,11 +1643,31 @@ fn record_schema_migration(conn: &mut PooledConn, version: u64, name: &str) -> A
     .map_err(|err| format!("无法写入数据库迁移记录：{err}"))
 }
 
+fn add_backup_metadata_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "material_items", "tags_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "generation_history", "rule_snapshot LONGTEXT NULL")?;
+    add_column_if_missing(
+        conn,
+        "generation_history",
+        "favorite TINYINT(1) NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(conn, "quote_items", "tags_json LONGTEXT NULL")?;
+    Ok(())
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
         create_schema(conn)?;
         record_schema_migration(conn, BASELINE_SCHEMA_VERSION, BASELINE_SCHEMA_NAME)?;
+    }
+    if !schema_migration_exists(conn, BACKUP_METADATA_SCHEMA_VERSION)? {
+        add_backup_metadata_schema(conn)?;
+        record_schema_migration(
+            conn,
+            BACKUP_METADATA_SCHEMA_VERSION,
+            BACKUP_METADATA_SCHEMA_NAME,
+        )?;
     }
     Ok(())
 }
@@ -2711,12 +2814,13 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
         String,
         Option<String>,
         String,
+        Option<String>,
         u8,
         f64,
         Option<String>,
     )> = conn
         .query(
-            "SELECT id, group_id, item_type, title, value, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC",
+            "SELECT id, group_id, item_type, title, value, tags_json, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC",
         )
         .map_err(|err| format!("无法读取素材：{err}"))?;
     let assets: Vec<(u64, String, String, String, u64, Option<String>, u64)> = conn
@@ -2745,7 +2849,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
 
     let mut items_by_group: HashMap<u64, Vec<BackupItem>> = HashMap::new();
     let mut item_id_to_backup_id: HashMap<u64, String> = HashMap::new();
-    for (id, group_id, item_type, title, value, enabled, weight, content_hash) in items {
+    for (id, group_id, item_type, title, value, tags_json, enabled, weight, content_hash) in items {
         let backup_id = format!("item-{id}");
         item_id_to_backup_id.insert(id, backup_id.clone());
         items_by_group
@@ -2756,6 +2860,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
                 item_type,
                 title,
                 value,
+                tags: parse_json_string_array(tags_json),
                 enabled: enabled != 0,
                 weight: normalized_weight(weight),
                 content_hash,
@@ -2771,6 +2876,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
     let backup_groups = groups
         .iter()
         .map(|(id, name)| BackupGroup {
+            backup_id: Some(format!("group-{id}")),
             name: name.clone(),
             items: items_by_group.remove(id).unwrap_or_default(),
         })
@@ -2787,11 +2893,12 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
             (id, (history_id, file_name, file_path, mime_type, file_size, sort_order))
         })
         .collect::<HashMap<_, _>>();
-    let history_rows: Vec<(u64, Option<String>, Option<String>, u64, u8, String, u8, String, Option<String>, String)> = conn
+    let history_rows: Vec<(u64, Option<String>, Option<String>, u64, u8, String, u8, String, Option<String>, Option<String>, u8, String)> = conn
         .query(
             r#"
             SELECT h.id, g.name, h.source_label, h.count_requested, h.allow_repeat,
                 h.output_format, h.include_index, h.result, h.result_payload,
+                h.rule_snapshot, h.favorite,
                 DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
             FROM generation_history h
             LEFT JOIN material_groups g ON g.id = h.group_id
@@ -2801,7 +2908,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
         .map_err(|err| format!("无法读取历史记录：{err}"))?;
     let mut history_id_to_backup_id = HashMap::new();
     let mut history = Vec::new();
-    for (history_id, group_name, source_label, count_requested, allow_repeat, output_format, include_index, result, result_payload, created_at) in history_rows {
+    for (history_id, group_name, source_label, count_requested, allow_repeat, output_format, include_index, result, result_payload, rule_snapshot, favorite, created_at) in history_rows {
         let backup_id = format!("history-{history_id}");
         history_id_to_backup_id.insert(history_id, backup_id.clone());
         let mut result_item_keys = Vec::new();
@@ -2874,6 +2981,8 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
             result,
             result_item_keys,
             media,
+            favorite: favorite != 0,
+            rule_snapshot: rule_snapshot.and_then(|value| serde_json::from_str(&value).ok()),
             created_at,
         });
     }
@@ -2881,13 +2990,14 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
     let quote_groups_rows: Vec<(u64, String)> = conn
         .query("SELECT id, name FROM quote_groups ORDER BY id ASC")
         .map_err(|err| format!("无法读取语录库：{err}"))?;
-    let quote_items_rows: Vec<(u64, String, u8, f64, u8)> = conn
-        .query("SELECT group_id, value, enabled, weight, pinned FROM quote_items ORDER BY group_id ASC, id ASC")
+    let quote_items_rows: Vec<(u64, String, Option<String>, u8, f64, u8)> = conn
+        .query("SELECT group_id, value, tags_json, enabled, weight, pinned FROM quote_items ORDER BY group_id ASC, id ASC")
         .map_err(|err| format!("无法读取语录：{err}"))?;
     let mut quote_items_by_group: HashMap<u64, Vec<BackupQuoteItem>> = HashMap::new();
-    for (group_id, value, enabled, weight, pinned) in quote_items_rows {
+    for (group_id, value, tags_json, enabled, weight, pinned) in quote_items_rows {
         quote_items_by_group.entry(group_id).or_default().push(BackupQuoteItem {
             value,
+            tags: parse_json_string_array(tags_json),
             enabled: enabled != 0,
             weight,
             pinned: pinned != 0,
@@ -2973,7 +3083,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
     let presets = load_presets(conn)?;
 
     Ok(BackupData {
-        version: 3,
+        version: 4,
         exported_at,
         asset_bytes,
         warnings,
@@ -3045,6 +3155,7 @@ fn restore_backup_data(
         let mut first_group_id = None;
         let groups = if backup_groups.is_empty() {
             vec![BackupGroup {
+                backup_id: None,
                 name: "默认素材库".to_string(),
                 items: Vec::new(),
             }]
@@ -3066,6 +3177,9 @@ fn restore_backup_data(
             }
             group_name_to_id.insert(original_name.clone(), group_id);
             group_name_to_id.insert(group_name, group_id);
+            if let Some(backup_id) = group.backup_id.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+                group_name_to_id.insert(backup_id.to_string(), group_id);
+            }
 
             for (item_index, item) in group.items.into_iter().enumerate() {
                 let fallback_value = item
@@ -3085,12 +3199,13 @@ fn restore_backup_data(
                     continue;
                 }
                 conn.exec_drop(
-                    "INSERT INTO material_items (group_id, item_type, title, value, enabled, weight, content_hash) VALUES (:group_id, :item_type, :title, :value, :enabled, :weight, :content_hash)",
+                    "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash) VALUES (:group_id, :item_type, :title, :value, :tags_json, :enabled, :weight, :content_hash)",
                     params! {
                         "group_id" => group_id,
                         "item_type" => if item.item_type.trim().is_empty() { "text" } else { item.item_type.trim() },
                         "title" => item.title.as_deref().map(str::trim).filter(|value| !value.is_empty()),
                         "value" => &restored_value,
+                        "tags_json" => backup_tags_json(&item.tags, &[item.title.as_deref().unwrap_or(""), &restored_value]),
                         "enabled" => if item.enabled { 1 } else { 0 },
                         "weight" => normalized_weight(item.weight),
                         "content_hash" => item.content_hash.as_deref().map(str::trim).filter(|value| !value.is_empty()),
@@ -3192,22 +3307,26 @@ fn restore_backup_data(
                 .group_name
                 .as_ref()
                 .and_then(|name| group_name_to_id.get(name).copied());
+            let rule_snapshot = remap_rule_snapshot_group_ids(entry.rule_snapshot.clone(), &group_name_to_id)
+                .map(|value| value.to_string());
             conn.exec_drop(
                 r#"
                 INSERT INTO generation_history
-                    (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, created_at)
+                    (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite, created_at)
                 VALUES
-                    (:group_id, :source_label, :count_requested, :allow_repeat, :output_format, :include_index, :result, :created_at)
+                    (:group_id, :source_label, :count_requested, :allow_repeat, :output_format, :include_index, :result, :rule_snapshot, :favorite, :created_at)
                 "#,
                 params! {
                     "group_id" => group_id,
-                    "source_label" => optional_label(entry.source_label),
+                    "source_label" => optional_label(entry.source_label.clone()),
                     "count_requested" => entry.count_requested,
                     "allow_repeat" => if entry.allow_repeat { 1 } else { 0 },
-                    "output_format" => entry.output_format,
+                    "output_format" => entry.output_format.clone(),
                     "include_index" => if entry.include_index { 1 } else { 0 },
-                    "result" => entry.result,
-                    "created_at" => entry.created_at,
+                    "result" => entry.result.clone(),
+                    "rule_snapshot" => rule_snapshot,
+                    "favorite" => if entry.favorite { 1 } else { 0 },
+                    "created_at" => entry.created_at.clone(),
                 },
             )
             .map_err(|err| format!("无法恢复历史记录：{err}"))?;
@@ -3330,10 +3449,11 @@ fn restore_backup_data(
                         continue;
                     }
                     conn.exec_drop(
-                        "INSERT INTO quote_items (group_id, value, enabled, weight, pinned) VALUES (:group_id, :value, :enabled, :weight, :pinned)",
+                        "INSERT INTO quote_items (group_id, value, tags_json, enabled, weight, pinned) VALUES (:group_id, :value, :tags_json, :enabled, :weight, :pinned)",
                         params! {
                             "group_id" => quote_group_id,
                             "value" => value,
+                            "tags_json" => backup_tags_json(&item.tags, &[value]),
                             "enabled" => if item.enabled { 1 } else { 0 },
                             "weight" => normalized_weight(item.weight),
                             "pinned" => if item.pinned { 1 } else { 0 },

@@ -21,8 +21,10 @@ const logsDir = path.join(dataDir, 'logs')
 const accessLogPath = path.join(logsDir, 'access.log')
 const errorLogPath = path.join(logsDir, 'error.log')
 const backupStatePath = path.join(dataDir, 'backup-status.json')
+const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
 const MAX_LOG_BYTES = 10 * 1024 * 1024
 const sessionTokens = new Map()
+const accessFailures = new Map()
 let accessConfig = null
 const startedAt = new Date().toISOString()
 
@@ -56,6 +58,11 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
 const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? '*'
+const ACCESS_FAILURE_WINDOW_MS = Number(process.env.ACCESS_FAILURE_WINDOW_MS ?? 10 * 60 * 1000)
+const ACCESS_MAX_FAILURES = Number(process.env.ACCESS_MAX_FAILURES ?? 8)
+const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
+const OPS_ALERT_MIN_INTERVAL_MS = Number(process.env.OPS_ALERT_MIN_INTERVAL_MS ?? 60 * 60 * 1000)
+const OPS_BACKUP_MAX_AGE_HOURS = Number(process.env.OPS_BACKUP_MAX_AGE_HOURS ?? 48)
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
@@ -179,6 +186,43 @@ function verifyAccessToken(token) {
   return true
 }
 
+function accessClientKey(req) {
+  const forwarded = req.headers['x-forwarded-for']
+  const ip = Array.isArray(forwarded) ? forwarded[0] : forwarded
+  return `${ip ?? req.socket.remoteAddress ?? 'unknown'}`.split(',')[0].trim()
+}
+
+function accessFailureInfo(req) {
+  const key = accessClientKey(req)
+  const now = Date.now()
+  const current = accessFailures.get(key)
+  if (!current || current.expiresAt <= now) {
+    return { key, count: 0, expiresAt: now + ACCESS_FAILURE_WINDOW_MS }
+  }
+  return { key, ...current }
+}
+
+function assertAccessNotLocked(req) {
+  const info = accessFailureInfo(req)
+  if (info.count < ACCESS_MAX_FAILURES) return
+  const retryAfterSeconds = Math.max(1, Math.ceil((info.expiresAt - Date.now()) / 1000))
+  const error = new Error(`访问密码错误次数过多，请 ${retryAfterSeconds} 秒后再试`)
+  error.statusCode = 429
+  throw error
+}
+
+function recordAccessFailure(req) {
+  const info = accessFailureInfo(req)
+  accessFailures.set(info.key, {
+    count: info.count + 1,
+    expiresAt: info.expiresAt,
+  })
+}
+
+function clearAccessFailures(req) {
+  accessFailures.delete(accessClientKey(req))
+}
+
 function requestAccessToken(req) {
   const header = req.headers['x-access-token']
   return Array.isArray(header) ? header[0] : header
@@ -231,6 +275,13 @@ function logError(error, req, requestIdValue) {
     message: errorMessage(error),
     stack: error instanceof Error ? error.stack : '',
   })
+}
+
+function requestOriginAllowed(req) {
+  if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return true
+  const origin = req.headers.origin
+  if (!origin) return true
+  return origin === ACCESS_CONTROL_ALLOW_ORIGIN
 }
 
 function publicDbConfig(config) {
@@ -661,11 +712,29 @@ async function createSchema(conn) {
   await conn.execute('INSERT IGNORE INTO quote_groups (name) VALUES (?)', ['默认语录库'])
 }
 
+async function addBackupMetadataSchema(conn) {
+  const addColumn = async (table, definition) => {
+    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+
+  await addColumn('material_items', 'tags_json LONGTEXT NULL')
+  await addColumn('generation_history', 'rule_snapshot LONGTEXT NULL')
+  await addColumn('generation_history', 'favorite TINYINT(1) NOT NULL DEFAULT 0')
+  await addColumn('quote_items', 'tags_json LONGTEXT NULL')
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
     name: 'baseline_schema',
     up: createSchema,
+  },
+  {
+    version: 2,
+    name: 'backup_metadata_fields',
+    up: addBackupMetadataSchema,
   },
 ]
 
@@ -1193,9 +1262,47 @@ function extractTags(...parts) {
   return [...tags].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
 }
 
+function normalizeTags(tags, ...fallbackParts) {
+  const values = Array.isArray(tags)
+    ? tags.map((tag) => `${tag}`.trim().toLowerCase()).filter(Boolean)
+    : []
+  return values.length ? [...new Set(values)].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN')) : extractTags(...fallbackParts)
+}
+
+function tagsJsonFromBackup(tags, ...fallbackParts) {
+  return JSON.stringify(normalizeTags(tags, ...fallbackParts))
+}
+
 function optionalTitle(value) {
   const title = `${value ?? ''}`.trim().slice(0, 200)
   return title || null
+}
+
+function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
+  if (!ruleSnapshot || typeof ruleSnapshot !== 'object' || Array.isArray(ruleSnapshot)) return null
+  const remapGroupId = (id) => groupIdByBackupKey.get(`group-${Number(id)}`) ?? null
+  const next = { ...ruleSnapshot }
+
+  if (next.groupId !== null && next.groupId !== undefined) {
+    next.groupId = remapGroupId(next.groupId)
+  }
+
+  if (Array.isArray(next.activeMixedGroupIds)) {
+    next.activeMixedGroupIds = next.activeMixedGroupIds
+      .map(remapGroupId)
+      .filter((id) => Number.isFinite(id) && id > 0)
+  }
+
+  if (next.groupRatios && typeof next.groupRatios === 'object' && !Array.isArray(next.groupRatios)) {
+    const remappedRatios = {}
+    for (const [oldId, ratio] of Object.entries(next.groupRatios)) {
+      const newId = remapGroupId(oldId)
+      if (newId) remappedRatios[newId] = normalizedWeight(ratio)
+    }
+    next.groupRatios = remappedRatios
+  }
+
+  return next
 }
 
 function sha256(value) {
@@ -1799,13 +1906,57 @@ async function writeBackupStatus(status) {
   await writeFile(backupStatePath, `${JSON.stringify(status, null, 2)}\n`)
 }
 
+function buildOpsAlerts(status) {
+  const alerts = []
+  if (!status.database.ok) {
+    alerts.push({ code: 'database_unhealthy', level: 'critical', message: status.database.message ?? '数据库连接异常' })
+  }
+  if (!status.disk.ok) {
+    alerts.push({ code: 'disk_low', level: 'warning', message: status.disk.message ?? '磁盘空间不足' })
+  }
+  if (!status.backup?.successfulAt) {
+    alerts.push({ code: 'backup_missing', level: 'warning', message: '还没有成功备份记录' })
+  } else {
+    const backupAgeHours = (Date.now() - Date.parse(status.backup.successfulAt)) / 36e5
+    if (Number.isFinite(backupAgeHours) && backupAgeHours > OPS_BACKUP_MAX_AGE_HOURS) {
+      alerts.push({ code: 'backup_stale', level: 'warning', message: `最近备份已超过 ${OPS_BACKUP_MAX_AGE_HOURS} 小时` })
+    }
+  }
+  return alerts
+}
+
+async function notifyOpsAlerts(status) {
+  if (!OPS_ALERT_WEBHOOK_URL || !status.alerts.length) return
+  const key = status.alerts.map((alert) => alert.code).sort().join('|')
+  const now = Date.now()
+  const previous = await readFile(alertStatePath, 'utf8')
+    .then((content) => JSON.parse(content))
+    .catch(() => null)
+  if (previous?.key === key && now - Number(previous.sentAtMs ?? 0) < OPS_ALERT_MIN_INTERVAL_MS) {
+    return
+  }
+
+  const response = await fetch(OPS_ALERT_WEBHOOK_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      service: status.service,
+      time: status.time,
+      alerts: status.alerts,
+    }),
+  }).catch(() => undefined)
+  if (!response?.ok) return
+  await mkdir(dataDir, { recursive: true })
+  await writeFile(alertStatePath, `${JSON.stringify({ key, sentAtMs: now }, null, 2)}\n`).catch(() => undefined)
+}
+
 async function opsStatus() {
   const [database, disk, backup] = await Promise.all([
     databaseHealth(),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
   ])
-  return {
+  const status = {
     ok: Boolean(database.ok && disk.ok),
     service: 'random-token-studio',
     startedAt,
@@ -1818,6 +1969,10 @@ async function opsStatus() {
       accessLogPath,
       errorLogPath,
     },
+  }
+  return {
+    ...status,
+    alerts: buildOpsAlerts(status),
   }
 }
 
@@ -2035,7 +2190,7 @@ async function createBackupData(conn, options = {}) {
   }
   const [groupRows] = await conn.query('SELECT id, name FROM material_groups ORDER BY id ASC')
   const [itemRows] = await conn.query(
-    'SELECT id, group_id, item_type, title, value, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC',
+    'SELECT id, group_id, item_type, title, value, tags_json, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC',
   )
   const [assetRows] = await conn.query(
     `SELECT item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order
@@ -2053,6 +2208,8 @@ async function createBackupData(conn, options = {}) {
       h.include_index,
       h.result,
       h.result_payload,
+      h.rule_snapshot,
+      h.favorite,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history h
     LEFT JOIN material_groups g ON g.id = h.group_id
@@ -2067,7 +2224,7 @@ async function createBackupData(conn, options = {}) {
     'SELECT id, name FROM quote_groups ORDER BY id ASC',
   )
   const [quoteItemRows] = await conn.query(
-    'SELECT group_id, value, enabled, weight, pinned FROM quote_items ORDER BY group_id ASC, id ASC',
+    'SELECT group_id, value, tags_json, enabled, weight, pinned FROM quote_items ORDER BY group_id ASC, id ASC',
   )
   const [memoryPlanRows] = await conn.query(`
     SELECT id, history_id, enabled, state, difficulty, stability_days, desired_retention,
@@ -2106,6 +2263,7 @@ async function createBackupData(conn, options = {}) {
     groupRows.map((group) => [
       Number(group.id),
       {
+        backupId: `group-${group.id}`,
         name: group.name,
         items: [],
       },
@@ -2172,6 +2330,7 @@ async function createBackupData(conn, options = {}) {
       itemType: item.item_type || 'text',
       title: item.title,
       value: item.value,
+      tags: parseJsonStringArray(item.tags_json),
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),
       contentHash: item.content_hash,
@@ -2188,6 +2347,7 @@ async function createBackupData(conn, options = {}) {
     const current = quoteItemsByGroupId.get(groupId) ?? []
     current.push({
       value: item.value,
+      tags: parseJsonStringArray(item.tags_json),
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),
       pinned: Number(item.pinned) !== 0,
@@ -2263,6 +2423,8 @@ async function createBackupData(conn, options = {}) {
       result: row.result,
       resultItemKeys,
       media,
+      favorite: Number(row.favorite ?? 0) !== 0,
+      ruleSnapshot: parseJsonObject(row.rule_snapshot),
       createdAt: row.created_at,
     })
   }
@@ -2333,7 +2495,7 @@ async function createBackupData(conn, options = {}) {
     .filter((log) => log.planBackupId && log.historyBackupId)
 
   return {
-    version: assetMode === 'path' ? 4 : 3,
+    version: assetMode === 'path' ? 5 : 4,
     exportedAt: new Date().toISOString(),
     assetBytes,
     warnings,
@@ -2393,6 +2555,7 @@ async function restoreBackupData(conn, backup, options = {}) {
       const groupId = Number(result.insertId)
       groupNameToId.set(group.name, groupId)
       groupNameToId.set(groupName, groupId)
+      if (group.backupId) groupNameToId.set(`${group.backupId}`.trim(), groupId)
 
       const items = Array.isArray(group.items) ? group.items : []
       for (const [itemIndex, item] of items.entries()) {
@@ -2408,13 +2571,14 @@ async function restoreBackupData(conn, backup, options = {}) {
         const itemType = `${item.itemType ?? 'text'}`.trim() || 'text'
         const [itemResult] = await conn.execute(
           `INSERT INTO material_items
-            (group_id, item_type, title, value, enabled, weight, content_hash)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            (group_id, item_type, title, value, tags_json, enabled, weight, content_hash)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             groupId,
             itemType,
             optionalTitle(item.title),
             value,
+            tagsJsonFromBackup(item.tags, item.title, value),
             item.enabled === false ? 0 : 1,
             normalizedWeight(item.weight ?? 1),
             `${item.contentHash ?? ''}`.trim() || null,
@@ -2507,9 +2671,9 @@ async function restoreBackupData(conn, backup, options = {}) {
       const [historyResult] = await conn.execute(
         `
         INSERT INTO generation_history
-          (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, created_at)
+          (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite, created_at)
         VALUES
-          (?, ?, ?, ?, ?, ?, ?, ?)
+          (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         [
           groupNameToId.get(entry.groupName) ?? null,
@@ -2519,6 +2683,10 @@ async function restoreBackupData(conn, backup, options = {}) {
           entry.outputFormat || 'lines',
           entry.includeIndex ? 1 : 0,
           entry.result,
+          entry.ruleSnapshot
+            ? JSON.stringify(remapRuleSnapshotGroupIds(entry.ruleSnapshot, groupNameToId))
+            : null,
+          entry.favorite ? 1 : 0,
           entry.createdAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
         ],
       )
@@ -2612,10 +2780,11 @@ async function restoreBackupData(conn, backup, options = {}) {
           const value = `${item.value ?? ''}`.trim()
           if (!value) continue
           await conn.execute(
-            'INSERT INTO quote_items (group_id, value, enabled, weight, pinned) VALUES (?, ?, ?, ?, ?)',
+            'INSERT INTO quote_items (group_id, value, tags_json, enabled, weight, pinned) VALUES (?, ?, ?, ?, ?, ?)',
             [
               quoteGroupId,
               value,
+              tagsJsonFromBackup(item.tags, value),
               item.enabled === false ? 0 : 1,
               normalizedWeight(item.weight ?? 1),
               item.pinned ? 1 : 0,
@@ -2746,15 +2915,18 @@ const commands = {
     }
   },
 
-  async verify_access(payload) {
+  async verify_access(payload, req) {
+    assertAccessNotLocked(req)
     if (!accessConfig?.required) {
       return { token: issueAccessToken(), message: '无需访问密码' }
     }
     if (!verifyAccessPassword(payload.password)) {
+      recordAccessFailure(req)
       const error = new Error('访问密码不正确')
       error.statusCode = 401
       throw error
     }
+    clearAccessFailures(req)
     return {
       token: issueAccessToken(),
       message: '验证成功',
@@ -3981,9 +4153,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    if (!requestOriginAllowed(req)) {
+      sendJson(res, 403, { error: '请求来源不允许' })
+      return
+    }
+
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
     if (url.pathname === '/api/health' && req.method === 'GET') {
       const status = await opsStatus()
+      void notifyOpsAlerts(status)
       sendJson(res, 200, {
         ok: status.ok,
         service: 'random-token-studio',
@@ -3991,6 +4169,7 @@ const server = http.createServer(async (req, res) => {
         uptimeSeconds: status.uptimeSeconds,
         database: status.database,
         disk: status.disk,
+        alerts: status.alerts,
       })
       return
     }
@@ -4000,7 +4179,9 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
-      sendJson(res, 200, await opsStatus())
+      const status = await opsStatus()
+      void notifyOpsAlerts(status)
+      sendJson(res, 200, status)
       return
     }
 
