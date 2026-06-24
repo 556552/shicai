@@ -32,9 +32,11 @@ services:
       NODE_ENV: production
       MOBILE_PORT: 4174
       MOBILE_ACCESS_PASSWORD: ${MOBILE_ACCESS_PASSWORD}
-      ACCESS_CONTROL_ALLOW_ORIGIN: ${ACCESS_CONTROL_ALLOW_ORIGIN:-*}
+      ACCESS_CONTROL_ALLOW_ORIGIN: ${ACCESS_CONTROL_ALLOW_ORIGIN:-same-origin}
+      BACKUP_DIR: ${BACKUP_DIR:-/app/backups}
     volumes:
       - ./server-data:/app/server-data
+      - ../backups:/app/backups:ro
     expose:
       - "4174"
     healthcheck:

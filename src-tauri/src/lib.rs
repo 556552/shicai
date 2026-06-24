@@ -752,6 +752,100 @@ fn backup_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
         .unwrap_or_else(|_| "[]".to_string())
 }
 
+fn create_formal_tag_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS tags (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            name VARCHAR(64) NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_tags_name (name)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建标签表：{err}"))?;
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS item_tags (
+            target_type VARCHAR(20) NOT NULL,
+            item_id BIGINT UNSIGNED NOT NULL,
+            tag_id BIGINT UNSIGNED NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (target_type, item_id, tag_id),
+            KEY idx_item_tags_tag_id (tag_id),
+            KEY idx_item_tags_target (target_type, item_id),
+            CONSTRAINT fk_item_tags_tag
+                FOREIGN KEY (tag_id)
+                REFERENCES tags(id)
+                ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建标签关联表：{err}"))
+}
+
+fn tag_id(conn: &mut PooledConn, tag: &str) -> AppResult<u64> {
+    conn.exec_drop(
+        "INSERT IGNORE INTO tags (name) VALUES (:name)",
+        params! { "name" => tag },
+    )
+    .map_err(|err| format!("无法保存标签：{err}"))?;
+    conn.exec_first::<u64, _, _>(
+        "SELECT id FROM tags WHERE name = :name LIMIT 1",
+        params! { "name" => tag },
+    )
+    .map_err(|err| format!("无法读取标签：{err}"))?
+    .ok_or_else(|| "标签不存在".to_string())
+}
+
+fn sync_item_tags(
+    conn: &mut PooledConn,
+    target_type: &str,
+    item_id: u64,
+    tags: &[String],
+) -> AppResult<()> {
+    conn.exec_drop(
+        "DELETE FROM item_tags WHERE target_type = :target_type AND item_id = :item_id",
+        params! { "target_type" => target_type, "item_id" => item_id },
+    )
+    .map_err(|err| format!("无法清理标签关联：{err}"))?;
+    for tag in normalize_backup_tags(tags, &[]) {
+        let id = tag_id(conn, &tag)?;
+        conn.exec_drop(
+            "INSERT IGNORE INTO item_tags (target_type, item_id, tag_id) VALUES (:target_type, :item_id, :tag_id)",
+            params! { "target_type" => target_type, "item_id" => item_id, "tag_id" => id },
+        )
+        .map_err(|err| format!("无法保存标签关联：{err}"))?;
+    }
+    Ok(())
+}
+
+fn rebuild_tag_index(conn: &mut PooledConn) -> AppResult<()> {
+    create_formal_tag_schema(conn)?;
+    conn.query_drop("DELETE FROM item_tags")
+        .map_err(|err| format!("无法重建标签索引：{err}"))?;
+    let material_rows: Vec<(u64, Option<String>, String, Option<String>)> = conn
+        .query("SELECT id, title, value, tags_json FROM material_items")
+        .map_err(|err| format!("无法读取素材标签：{err}"))?;
+    for (id, title, value, tags_json) in material_rows {
+        let tags = normalize_backup_tags(
+            &parse_json_string_array(tags_json),
+            &[title.as_deref().unwrap_or(""), value.as_str()],
+        );
+        sync_item_tags(conn, "material", id, &tags)?;
+    }
+    let quote_rows: Vec<(u64, String, Option<String>)> = conn
+        .query("SELECT id, value, tags_json FROM quote_items")
+        .map_err(|err| format!("无法读取语录标签：{err}"))?;
+    for (id, value, tags_json) in quote_rows {
+        let tags = normalize_backup_tags(&parse_json_string_array(tags_json), &[value.as_str()]);
+        sync_item_tags(conn, "quote", id, &tags)?;
+    }
+    Ok(())
+}
+
 fn remap_snapshot_group_id(value: &serde_json::Value, group_key_to_id: &HashMap<String, u64>) -> Option<u64> {
     value
         .as_u64()
@@ -1435,6 +1529,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(err) => return Err(format!("无法更新语录固定字段：{err}")),
     }
     add_column_if_missing(conn, "quote_items", "tags_json LONGTEXT NULL")?;
+    create_formal_tag_schema(conn)?;
 
     conn.query_drop(
         r#"
@@ -1611,6 +1706,8 @@ const BASELINE_SCHEMA_VERSION: u64 = 1;
 const BASELINE_SCHEMA_NAME: &str = "baseline_schema";
 const BACKUP_METADATA_SCHEMA_VERSION: u64 = 2;
 const BACKUP_METADATA_SCHEMA_NAME: &str = "backup_metadata_fields";
+const FORMAL_TAG_SCHEMA_VERSION: u64 = 3;
+const FORMAL_TAG_SCHEMA_NAME: &str = "formal_tag_index";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -1655,6 +1752,10 @@ fn add_backup_metadata_schema(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+fn add_formal_tag_schema(conn: &mut PooledConn) -> AppResult<()> {
+    rebuild_tag_index(conn)
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -1668,6 +1769,10 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             BACKUP_METADATA_SCHEMA_VERSION,
             BACKUP_METADATA_SCHEMA_NAME,
         )?;
+    }
+    if !schema_migration_exists(conn, FORMAL_TAG_SCHEMA_VERSION)? {
+        add_formal_tag_schema(conn)?;
+        record_schema_migration(conn, FORMAL_TAG_SCHEMA_VERSION, FORMAL_TAG_SCHEMA_NAME)?;
     }
     Ok(())
 }
@@ -3546,6 +3651,7 @@ fn restore_backup_data(
             backfill_memory_plan_records(conn)?;
         }
 
+        rebuild_tag_index(conn)?;
         Ok(default_group_id)
     })();
 
@@ -3817,6 +3923,7 @@ fn add_quotes(
         params,
     )
     .map_err(|err| format!("无法保存语录：{err}"))?;
+    rebuild_tag_index(&mut conn)?;
 
     Ok(MutationResult {
         message: format!("已新增 {} 条语录", values.len()),
@@ -3851,6 +3958,7 @@ fn update_quote(
         },
     )
     .map_err(|err| format!("无法更新语录：{err}"))?;
+    sync_item_tags(&mut conn, "quote", id, &extract_tags(&[value.as_str()]))?;
     Ok(MutationResult {
         message: "语录已更新".to_string(),
         data: app_data(&app, material_group_id),
@@ -3871,6 +3979,11 @@ fn delete_quote(
         params! { "id" => id },
     )
     .map_err(|err| format!("无法删除语录：{err}"))?;
+    conn.exec_drop(
+        "DELETE FROM item_tags WHERE target_type = 'quote' AND item_id = :id",
+        params! { "id" => id },
+    )
+    .map_err(|err| format!("无法清理语录标签：{err}"))?;
     Ok(MutationResult {
         message: "语录已删除".to_string(),
         data: app_data(&app, material_group_id),
@@ -3935,6 +4048,7 @@ fn add_items(
         params,
     )
     .map_err(|err| format!("无法保存素材：{err}"))?;
+    rebuild_tag_index(&mut conn)?;
 
     Ok(MutationResult {
         message: format!("已新增 {} 条素材", values.len()),
@@ -4098,6 +4212,7 @@ fn add_complex_items(
         Ok(inserted_count) => {
             conn.query_drop("COMMIT")
                 .map_err(|err| format!("无法提交复杂素材：{err}"))?;
+            rebuild_tag_index(&mut conn)?;
             Ok(MutationResult {
                 message: if duplicate_count > 0 {
                     format!("已新增 {inserted_count} 条复杂素材，跳过重复 {duplicate_count} 条")
@@ -4338,6 +4453,12 @@ fn update_complex_item(
             },
         )
         .map_err(|err| format!("无法更新复杂素材：{err}"))?;
+        sync_item_tags(
+            &mut conn,
+            "material",
+            id,
+            &extract_tags(&[title.as_deref().unwrap_or(""), value.as_str()]),
+        )?;
         Ok(())
     })();
 
@@ -4392,6 +4513,7 @@ fn update_item(
         },
     )
     .map_err(|err| format!("无法更新素材：{err}"))?;
+    sync_item_tags(&mut conn, "material", id, &extract_tags(&[value.as_str()]))?;
     Ok(MutationResult {
         message: "素材已更新".to_string(),
         data: app_data(&app, Some(group_id)),
@@ -4415,6 +4537,11 @@ fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> {
         params! { "id" => id },
     )
     .map_err(|err| format!("无法删除素材：{err}"))?;
+    conn.exec_drop(
+        "DELETE FROM item_tags WHERE target_type = 'material' AND item_id = :id",
+        params! { "id" => id },
+    )
+    .map_err(|err| format!("无法清理素材标签：{err}"))?;
     remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     Ok(MutationResult {
         message: "素材已删除".to_string(),
@@ -4550,6 +4677,11 @@ fn batch_delete_items(
         .map_err(|err| format!("无法批量删除素材：{err}"))?;
     }
     let affected_rows = conn.affected_rows();
+    conn.query_drop(format!(
+        "DELETE FROM item_tags WHERE target_type = 'material' AND item_id IN ({})",
+        id_list(&ids)
+    ))
+    .map_err(|err| format!("无法清理素材标签：{err}"))?;
     remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
 
     Ok(MutationResult {
@@ -4632,6 +4764,10 @@ fn clear_group_items(app: AppHandle, group_id: u64) -> AppResult<MutationResult>
         params! { "group_id" => group_id },
     )
     .map_err(|err| format!("无法清空素材：{err}"))?;
+    conn.query_drop(
+        "DELETE FROM item_tags WHERE target_type = 'material' AND item_id NOT IN (SELECT id FROM material_items)",
+    )
+    .map_err(|err| format!("无法清理素材标签：{err}"))?;
     remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     Ok(MutationResult {
         message: "素材已清空".to_string(),

@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { appendFile, mkdir, readFile, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, readdir, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
@@ -20,8 +20,10 @@ const materialUploadDir = path.join(dataDir, 'uploads', 'materials')
 const logsDir = path.join(dataDir, 'logs')
 const accessLogPath = path.join(logsDir, 'access.log')
 const errorLogPath = path.join(logsDir, 'error.log')
+const auditLogPath = path.join(logsDir, 'audit.log')
 const backupStatePath = path.join(dataDir, 'backup-status.json')
 const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
+const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
 const MAX_LOG_BYTES = 10 * 1024 * 1024
 const sessionTokens = new Map()
 const accessFailures = new Map()
@@ -57,7 +59,11 @@ const MAX_IMAGES_PER_MATERIAL = 30
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
-const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? '*'
+const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
+const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
+  .split(',')
+  .map((value) => value.trim())
+  .filter(Boolean)
 const ACCESS_FAILURE_WINDOW_MS = Number(process.env.ACCESS_FAILURE_WINDOW_MS ?? 10 * 60 * 1000)
 const ACCESS_MAX_FAILURES = Number(process.env.ACCESS_MAX_FAILURES ?? 8)
 const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
@@ -95,6 +101,15 @@ const EMPTY_MEMORY_DATA = {
 }
 
 const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
+const READ_COMMANDS = new Set([
+  'access_status',
+  'load_app_data',
+  'load_history_detail',
+  'load_history_result',
+  'load_items_for_groups',
+  'load_memory_timeline',
+  'test_connection',
+])
 
 const mimeTypes = new Map([
   ['.html', 'text/html;charset=utf-8'],
@@ -277,11 +292,44 @@ function logError(error, req, requestIdValue) {
   })
 }
 
+function logAudit(req, command, requestIdValue) {
+  if (READ_COMMANDS.has(command)) return
+  void appendJsonLog(auditLogPath, {
+    time: new Date().toISOString(),
+    requestId: requestIdValue,
+    command,
+    ip: accessClientKey(req),
+    userAgent: req.headers['user-agent'] ?? '',
+  })
+}
+
 function requestOriginAllowed(req) {
-  if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return true
   const origin = req.headers.origin
   if (!origin) return true
-  return origin === ACCESS_CONTROL_ALLOW_ORIGIN
+  return Boolean(responseCorsOrigin(req))
+}
+
+function requestIpAllowed(req) {
+  if (!ACCESS_ALLOWED_IPS.length) return true
+  const ip = accessClientKey(req)
+  return ACCESS_ALLOWED_IPS.includes(ip)
+}
+
+function responseCorsOrigin(req) {
+  const origin = req.headers.origin
+  if (!origin) return ''
+  if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return '*'
+  const allowedOrigins =
+    ACCESS_CONTROL_ALLOW_ORIGIN === 'same-origin'
+      ? [requestHostOrigin(req)]
+      : ACCESS_CONTROL_ALLOW_ORIGIN.split(',').map((value) => value.trim()).filter(Boolean)
+  return allowedOrigins.includes(origin) ? origin : ''
+}
+
+function requestHostOrigin(req) {
+  const proto = req.headers['x-forwarded-proto'] ?? 'http'
+  const host = req.headers['x-forwarded-host'] ?? req.headers.host
+  return host ? `${Array.isArray(proto) ? proto[0] : proto}://${Array.isArray(host) ? host[0] : host}` : ''
 }
 
 function publicDbConfig(config) {
@@ -578,6 +626,8 @@ async function createSchema(conn) {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
+  await createFormalTagSchema(conn)
+
   await conn.query(`
     CREATE TABLE IF NOT EXISTS memory_plans (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -725,6 +775,11 @@ async function addBackupMetadataSchema(conn) {
   await addColumn('quote_items', 'tags_json LONGTEXT NULL')
 }
 
+async function addFormalTagSchema(conn) {
+  await createFormalTagSchema(conn)
+  await rebuildTagIndex(conn)
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -735,6 +790,11 @@ const SCHEMA_MIGRATIONS = [
     version: 2,
     name: 'backup_metadata_fields',
     up: addBackupMetadataSchema,
+  },
+  {
+    version: 3,
+    name: 'formal_tag_index',
+    up: addFormalTagSchema,
   },
 ]
 
@@ -1160,6 +1220,7 @@ async function connectedAppData(config, requestedGroupId) {
     const presets = await loadPresets(conn)
     const quoteGroups = await loadQuoteGroups(conn)
     const quoteItems = await loadQuoteItems(conn)
+    const tagStats = await loadTagStats(conn)
     const memory = await loadMemoryData(conn, settings)
 
     return {
@@ -1173,6 +1234,7 @@ async function connectedAppData(config, requestedGroupId) {
       presets,
       quoteGroups,
       quoteItems,
+      tagStats,
       memory,
     }
   } finally {
@@ -1196,6 +1258,7 @@ async function appData(requestedGroupId) {
       presets: [],
       quoteGroups: [],
       quoteItems: [],
+      tagStats: [],
       memory: EMPTY_MEMORY_DATA,
     }
   }
@@ -1271,6 +1334,130 @@ function normalizeTags(tags, ...fallbackParts) {
 
 function tagsJsonFromBackup(tags, ...fallbackParts) {
   return JSON.stringify(normalizeTags(tags, ...fallbackParts))
+}
+
+async function createFormalTagSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS tags (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(64) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_tags_name (name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS item_tags (
+      target_type VARCHAR(20) NOT NULL,
+      item_id BIGINT UNSIGNED NOT NULL,
+      tag_id BIGINT UNSIGNED NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (target_type, item_id, tag_id),
+      KEY idx_item_tags_tag_id (tag_id),
+      KEY idx_item_tags_target (target_type, item_id),
+      CONSTRAINT fk_item_tags_tag
+        FOREIGN KEY (tag_id)
+        REFERENCES tags(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
+async function tagId(conn, tag) {
+  await conn.execute('INSERT IGNORE INTO tags (name) VALUES (?)', [tag])
+  const [rows] = await conn.execute('SELECT id FROM tags WHERE name = ? LIMIT 1', [tag])
+  return Number(rows[0]?.id)
+}
+
+async function syncItemTags(conn, targetType, itemId, tags) {
+  const normalized = normalizeTags(tags)
+  await conn.execute('DELETE FROM item_tags WHERE target_type = ? AND item_id = ?', [
+    targetType,
+    itemId,
+  ])
+  for (const tag of normalized) {
+    const id = await tagId(conn, tag)
+    if (!id) continue
+    await conn.execute(
+      'INSERT IGNORE INTO item_tags (target_type, item_id, tag_id) VALUES (?, ?, ?)',
+      [targetType, itemId, id],
+    )
+  }
+}
+
+async function syncMaterialGroupTags(conn, groupId) {
+  await conn.execute(
+    `DELETE FROM item_tags
+     WHERE target_type = 'material'
+       AND item_id IN (SELECT id FROM material_items WHERE group_id = ?)`,
+    [groupId],
+  )
+  const [rows] = await conn.execute(
+    'SELECT id, title, value, tags_json FROM material_items WHERE group_id = ?',
+    [groupId],
+  )
+  for (const row of rows) {
+    await syncItemTags(
+      conn,
+      'material',
+      Number(row.id),
+      normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value),
+    )
+  }
+}
+
+async function syncQuoteGroupTags(conn, groupId) {
+  await conn.execute(
+    `DELETE FROM item_tags
+     WHERE target_type = 'quote'
+       AND item_id IN (SELECT id FROM quote_items WHERE group_id = ?)`,
+    [groupId],
+  )
+  const [rows] = await conn.execute(
+    'SELECT id, value, tags_json FROM quote_items WHERE group_id = ?',
+    [groupId],
+  )
+  for (const row of rows) {
+    await syncItemTags(
+      conn,
+      'quote',
+      Number(row.id),
+      normalizeTags(parseJsonStringArray(row.tags_json), row.value),
+    )
+  }
+}
+
+async function rebuildTagIndex(conn) {
+  await conn.query('DELETE FROM item_tags')
+  const [materialRows] = await conn.query('SELECT DISTINCT group_id FROM material_items')
+  for (const row of materialRows) {
+    await syncMaterialGroupTags(conn, Number(row.group_id))
+  }
+  const [quoteRows] = await conn.query('SELECT DISTINCT group_id FROM quote_items')
+  for (const row of quoteRows) {
+    await syncQuoteGroupTags(conn, Number(row.group_id))
+  }
+}
+
+async function loadTagStats(conn) {
+  const [rows] = await conn.query(`
+    SELECT
+      t.name,
+      SUM(CASE WHEN it.target_type = 'material' THEN 1 ELSE 0 END) AS material_count,
+      SUM(CASE WHEN it.target_type = 'quote' THEN 1 ELSE 0 END) AS quote_count
+    FROM tags t
+    LEFT JOIN item_tags it ON it.tag_id = t.id
+    GROUP BY t.id, t.name
+    HAVING material_count > 0 OR quote_count > 0
+    ORDER BY material_count + quote_count DESC, t.name ASC
+    LIMIT 200
+  `)
+  return rows.map((row) => ({
+    name: row.name,
+    materialCount: Number(row.material_count ?? 0),
+    quoteCount: Number(row.quote_count ?? 0),
+  }))
 }
 
 function optionalTitle(value) {
@@ -1849,6 +2036,7 @@ async function withConfiguredConn(handler) {
   let conn
   try {
     conn = await mysqlConn(config)
+    await runSchemaMigrations(conn)
     return await handler(conn)
   } finally {
     await conn?.end()
@@ -1901,6 +2089,88 @@ async function readBackupStatus() {
   }
 }
 
+async function readBackupFiles() {
+  try {
+    const names = await readdir(backupDir)
+    const archives = await Promise.all(
+      names
+        .filter((name) => /^random_token_studio_full-.*\.tar\.gz$/.test(name))
+        .map(async (name) => {
+          const filePath = path.join(backupDir, name)
+          const fileStat = await stat(filePath)
+          return {
+            name,
+            path: filePath,
+            sizeBytes: fileStat.size,
+            modifiedAt: fileStat.mtime.toISOString(),
+            hasChecksum: names.includes(`${name}.sha256`),
+          }
+        }),
+    )
+    return archives
+      .sort((left, right) => Date.parse(right.modifiedAt) - Date.parse(left.modifiedAt))
+      .slice(0, 20)
+  } catch {
+    return []
+  }
+}
+
+async function readRestoreDrills() {
+  try {
+    const content = await readFile(path.join(backupDir, 'restore-drills.log'), 'utf8')
+    return content
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .slice(-20)
+      .reverse()
+  } catch {
+    return []
+  }
+}
+
+async function readAlertHistory() {
+  try {
+    const content = await readFile(path.join(logsDir, 'ops-alert-history.log'), 'utf8')
+    return content
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .slice(-20)
+      .reverse()
+      .map((line) => JSON.parse(line))
+  } catch {
+    return []
+  }
+}
+
+async function imageStorageStatus() {
+  let conn
+  try {
+    conn = await mysqlConn(await readDbConfig())
+    const [rows] = await conn.query(`
+      SELECT COUNT(*) AS file_count, COALESCE(SUM(file_size), 0) AS total_bytes
+      FROM (
+        SELECT file_path, MAX(file_size) AS file_size FROM (
+          SELECT file_path, file_size FROM material_assets
+          UNION ALL
+          SELECT file_path, file_size FROM generation_history_assets
+        ) image_files
+        GROUP BY file_path
+      ) unique_files
+    `)
+    return {
+      ok: true,
+      fileCount: Number(rows[0]?.file_count ?? 0),
+      totalBytes: Number(rows[0]?.total_bytes ?? 0),
+    }
+  } catch (error) {
+    return { ok: false, fileCount: 0, totalBytes: 0, message: errorMessage(error) }
+  } finally {
+    await conn?.end()
+  }
+}
+
 async function writeBackupStatus(status) {
   await mkdir(dataDir, { recursive: true })
   await writeFile(backupStatePath, `${JSON.stringify(status, null, 2)}\n`)
@@ -1945,16 +2215,26 @@ async function notifyOpsAlerts(status) {
       alerts: status.alerts,
     }),
   }).catch(() => undefined)
-  if (!response?.ok) return
   await mkdir(dataDir, { recursive: true })
+  await appendJsonLog(path.join(logsDir, 'ops-alert-history.log'), {
+    time: new Date().toISOString(),
+    ok: Boolean(response?.ok),
+    statusCode: response?.status ?? 0,
+    alerts: status.alerts.map((alert) => alert.code),
+  })
+  if (!response?.ok) return
   await writeFile(alertStatePath, `${JSON.stringify({ key, sentAtMs: now }, null, 2)}\n`).catch(() => undefined)
 }
 
 async function opsStatus() {
-  const [database, disk, backup] = await Promise.all([
+  const [database, disk, backup, backupFiles, restoreDrills, alertHistory, imageStorage] = await Promise.all([
     databaseHealth(),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
+    readBackupFiles(),
+    readRestoreDrills(),
+    readAlertHistory(),
+    imageStorageStatus(),
   ])
   const status = {
     ok: Boolean(database.ok && disk.ok),
@@ -1965,9 +2245,14 @@ async function opsStatus() {
     database,
     disk,
     backup,
+    backupFiles,
+    restoreDrills,
+    alertHistory,
+    imageStorage,
     logs: {
       accessLogPath,
       errorLogPath,
+      auditLogPath,
     },
   }
   return {
@@ -2897,6 +3182,7 @@ async function restoreBackupData(conn, backup, options = {}) {
       await backfillMemoryPlans(conn)
     }
 
+    await rebuildTagIndex(conn)
     await conn.commit()
     await removeMaterialFiles(oldFilePaths)
     return restoredSettings.defaultGroupId
@@ -3006,6 +3292,11 @@ const commands = {
       )
       const [result] = await conn.execute('DELETE FROM material_groups WHERE id = ?', [id])
       if (result.affectedRows === 0) throw new Error('素材库不存在')
+      await conn.execute(
+        `DELETE FROM item_tags
+         WHERE target_type = 'material'
+           AND item_id NOT IN (SELECT id FROM material_items)`,
+      )
       await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
       if (Number(settings.defaultGroupId) === id) {
@@ -3052,6 +3343,11 @@ const commands = {
       if (Number(countRows[0]?.count ?? 0) <= 1) throw new Error('至少需要保留一个语录库')
       const [result] = await conn.execute('DELETE FROM quote_groups WHERE id = ?', [id])
       if (result.affectedRows === 0) throw new Error('语录库不存在')
+      await conn.execute(
+        `DELETE FROM item_tags
+         WHERE target_type = 'quote'
+           AND item_id NOT IN (SELECT id FROM quote_items)`,
+      )
       return {
         message: '语录库已删除',
         data: await appData(payload.materialGroupId ?? null),
@@ -3093,6 +3389,7 @@ const commands = {
       await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
         values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
       ])
+      await syncQuoteGroupTags(conn, groupId)
 
       return {
         message: `已新增 ${values.length} 条语录`,
@@ -3113,6 +3410,7 @@ const commands = {
         'UPDATE quote_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ? WHERE id = ?',
         [value, JSON.stringify(extractTags(value)), enabled, weight, pinned, id],
       )
+      await syncItemTags(conn, 'quote', id, extractTags(value))
       return {
         message: '语录已更新',
         data: await appData(payload.materialGroupId ?? null),
@@ -3125,6 +3423,7 @@ const commands = {
     return withConfiguredConn(async (conn) => {
       await quoteGroupId(conn, id)
       await conn.execute('DELETE FROM quote_items WHERE id = ?', [id])
+      await conn.execute('DELETE FROM item_tags WHERE target_type = ? AND item_id = ?', ['quote', id])
       return {
         message: '语录已删除',
         data: await appData(payload.materialGroupId ?? null),
@@ -3171,6 +3470,7 @@ const commands = {
         "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
         [groupId],
       )
+      await syncMaterialGroupTags(conn, groupId)
 
       return {
         message: `已新增 ${values.length} 条素材`,
@@ -3275,6 +3575,7 @@ const commands = {
           }
         }
         await conn.commit()
+        await syncMaterialGroupTags(conn, groupId)
         return {
           message: duplicateTitles.length
             ? `已新增 ${insertedIds.length} 条复杂素材，跳过重复 ${duplicateTitles.length} 条`
@@ -3417,6 +3718,7 @@ const commands = {
            WHERE id = ?`,
           [itemType, title, value, JSON.stringify(extractTags(title, value)), enabled, weight, contentHash, id],
         )
+        await syncItemTags(conn, 'material', id, extractTags(title, value))
         await conn.commit()
       } catch (error) {
         await conn.rollback()
@@ -3447,6 +3749,7 @@ const commands = {
         "UPDATE material_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ?",
         [value, JSON.stringify(extractTags(value)), enabled, weight, value, id],
       )
+      await syncItemTags(conn, 'material', id, extractTags(value))
       return {
         message: '素材已更新',
         data: await appData(groupId),
@@ -3463,6 +3766,7 @@ const commands = {
         [id],
       )
       await conn.execute('DELETE FROM material_items WHERE id = ?', [id])
+      await conn.execute('DELETE FROM item_tags WHERE target_type = ? AND item_id = ?', ['material', id])
       await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return {
         message: '素材已删除',
@@ -3509,6 +3813,10 @@ const commands = {
         `DELETE FROM material_items WHERE id IN (${placeholders})${hasGroupId ? ' AND group_id = ?' : ''}`,
         hasGroupId ? [...ids, groupId] : ids,
       )
+      await conn.query(
+        `DELETE FROM item_tags WHERE target_type = 'material' AND item_id IN (${placeholders})`,
+        ids,
+      )
       await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return {
         message: `已删除 ${Number(result.affectedRows ?? 0)} 条素材`,
@@ -3549,6 +3857,11 @@ const commands = {
         [groupId],
       )
       await conn.execute('DELETE FROM material_items WHERE group_id = ?', [groupId])
+      await conn.execute(
+        `DELETE FROM item_tags
+         WHERE target_type = 'material'
+           AND item_id NOT IN (SELECT id FROM material_items)`,
+      )
       await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return {
         message: '素材已清空',
@@ -4033,7 +4346,7 @@ function sendJson(res, statusCode, body) {
     ...SECURITY_HEADERS,
     'content-type': 'application/json;charset=utf-8',
     'cache-control': 'no-store',
-    'access-control-allow-origin': ACCESS_CONTROL_ALLOW_ORIGIN,
+    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
     'access-control-allow-methods': 'GET,POST,OPTIONS',
     'access-control-allow-headers': 'content-type, x-access-token, x-request-id',
     'access-control-expose-headers': 'x-request-id',
@@ -4049,7 +4362,7 @@ function sendJson(res, statusCode, body) {
 function sendBinary(res, statusCode, body, headers = {}) {
   res.writeHead(statusCode, {
     ...SECURITY_HEADERS,
-    'access-control-allow-origin': ACCESS_CONTROL_ALLOW_ORIGIN,
+    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
     'access-control-expose-headers': 'content-disposition, x-backup-asset-bytes, x-backup-warning-count, x-request-id',
     ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
     ...headers,
@@ -4145,6 +4458,7 @@ const server = http.createServer(async (req, res) => {
   const requestIdValue = requestId(req)
   const startedAtMs = Date.now()
   res.requestId = requestIdValue
+  res.corsOrigin = responseCorsOrigin(req)
   logAccess(req, res, requestIdValue, startedAtMs)
 
   if (req.method === 'OPTIONS') {
@@ -4155,6 +4469,10 @@ const server = http.createServer(async (req, res) => {
   try {
     if (!requestOriginAllowed(req)) {
       sendJson(res, 403, { error: '请求来源不允许' })
+      return
+    }
+    if (!requestIpAllowed(req)) {
+      sendJson(res, 403, { error: '访问 IP 不允许' })
       return
     }
 
@@ -4242,7 +4560,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       const payload = await readJsonBody(req)
-      sendJson(res, 200, await handler(payload, req))
+      const result = await handler(payload, req)
+      logAudit(req, command, requestIdValue)
+      sendJson(res, 200, result)
       return
     }
 

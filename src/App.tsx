@@ -57,6 +57,16 @@ import {
   saveAccessToken,
 } from './backend'
 import {
+  buildImportPreviewRows,
+  importAcceptedCount,
+  importPreviewCounts,
+  mergeTaggedText,
+  type ImportConflictStrategy,
+  type ImportPreviewRow,
+  type ImportPreviewState,
+  type ImportTarget,
+} from './importPreview'
+import {
   aggregateWeightedItems as aggregateWeightedMaterials,
   createSeededRandom,
   createWeightedSampler,
@@ -161,6 +171,12 @@ type QuoteItem = {
   updatedAt: string
 }
 
+type TagStat = {
+  name: string
+  materialCount: number
+  quoteCount: number
+}
+
 type GenerationHistory = {
   id: number
   groupId: number | null
@@ -230,6 +246,26 @@ type ServerOpsStatus = {
     assetBytes: number
     warningCount: number
   } | null
+  backupFiles?: Array<{
+    name: string
+    path: string
+    sizeBytes: number
+    modifiedAt: string
+    hasChecksum: boolean
+  }>
+  restoreDrills?: string[]
+  alertHistory?: Array<{
+    time: string
+    ok: boolean
+    statusCode: number
+    alerts: string[]
+  }>
+  imageStorage?: {
+    ok: boolean
+    fileCount: number
+    totalBytes: number
+    message?: string
+  }
   alerts?: Array<{
     code: string
     level: string
@@ -238,6 +274,7 @@ type ServerOpsStatus = {
   logs: {
     accessLogPath: string
     errorLogPath: string
+    auditLogPath?: string
   }
 }
 
@@ -324,6 +361,7 @@ type AppData = {
   presets: GenerationPreset[]
   quoteGroups: QuoteGroup[]
   quoteItems: QuoteItem[]
+  tagStats?: TagStat[]
   memory: MemoryData
 }
 
@@ -378,19 +416,6 @@ type UploadProgress = {
   total: number
   label: string
 }
-type ImportTarget = 'materials' | 'quotes'
-type ImportConflictStrategy = 'skip' | 'keep'
-type ImportPreviewRow = {
-  value: string
-  status: 'new' | 'existing' | 'duplicate'
-}
-type ImportPreviewState = {
-  target: ImportTarget
-  fileName: string
-  rows: ImportPreviewRow[]
-  strategy: ImportConflictStrategy
-}
-
 type ImportResult = {
   fileName: string
   content: string
@@ -599,6 +624,7 @@ function App() {
   const [editingWeight, setEditingWeight] = useState(1)
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(() => new Set())
   const [moveTargetGroupId, setMoveTargetGroupId] = useState<number | null>(null)
+  const [batchTagValue, setBatchTagValue] = useState('')
   const [lastSave, setLastSave] = useState<LastSave | null>(null)
   const [generationCount, setGenerationCount] = useState(100)
   const [allowRepeat, setAllowRepeat] = useState(true)
@@ -1807,11 +1833,13 @@ function App() {
     await runAction(async () => {
       const imported = await readImportFile()
       if (!imported) return
-      const existingValues =
+      const existingEntries =
         target === 'materials'
-          ? currentItems.map((item) => item.value)
-          : quoteItemsForGroup.map((item) => item.value)
-      const rows = buildImportPreviewRows(imported.values, existingValues)
+          ? currentItems
+              .filter((item) => item.itemType === 'text')
+              .map((item) => ({ id: item.id, value: item.value }))
+          : quoteItemsForGroup.map((item) => ({ id: item.id, value: item.value }))
+      const rows = buildImportPreviewRows(imported.values, existingEntries)
       if (!rows.length) {
         setNotice('导入文件中没有可用内容')
         return
@@ -1845,35 +1873,107 @@ function App() {
   async function confirmImportPreview() {
     if (!importPreview) return
     const preview = importPreview
-    const values = importPreview.rows
-      .filter((row) => importPreview.strategy === 'keep' || row.status === 'new')
+    const values = preview.rows
+      .filter((row) => preview.strategy === 'keep' || row.status === 'new')
       .map((row) => row.value)
-    if (!values.length) {
-      setNotice('没有新内容需要导入')
+    const updates = preview.rows.filter(
+      (row) =>
+        (preview.strategy === 'merge' || preview.strategy === 'replace') &&
+        row.status === 'existing' &&
+        row.existingId,
+    )
+    if (!values.length && !updates.length) {
+      setNotice('没有内容需要导入或更新')
       setImportPreview(null)
       return
     }
 
     await runAction(async () => {
+      let result: MutationResult | null = null
+      let updatedCount = 0
       if (preview.target === 'materials') {
         if (selectedGroupId === null) throw new Error('请先选择素材库')
-        const result = await callBackend<MutationResult>('add_items', {
-          groupId: selectedGroupId,
-          rawText: values.join('\n'),
-          autoDeduplicate: preview.strategy !== 'keep',
-        })
+        const itemById = new Map(currentItems.map((item) => [item.id, item]))
+        for (const row of updates) {
+          const item = row.existingId ? itemById.get(row.existingId) : null
+          if (!item) continue
+          const nextValue =
+            preview.strategy === 'merge' ? mergeTaggedText(item.value, row.value) : row.value
+          const nextEnabled = row.enabled ?? item.enabled
+          const nextWeight = row.weight ?? item.weight
+          if (
+            nextValue.trim() === item.value.trim() &&
+            nextEnabled === item.enabled &&
+            nextWeight === item.weight
+          ) {
+            continue
+          }
+          result = await callBackend<MutationResult>('update_item', {
+            id: item.id,
+            value: nextValue,
+            enabled: nextEnabled,
+            weight: nextWeight,
+          })
+          updatedCount += 1
+        }
+        if (values.length) {
+          result = await callBackend<MutationResult>('add_items', {
+            groupId: selectedGroupId,
+            rawText: values.join('\n'),
+            autoDeduplicate: preview.strategy !== 'keep',
+          })
+        }
+        if (!result) {
+          result = {
+            message: '没有内容需要更新',
+            data: await callBackend<AppData>('load_app_data', { groupId: selectedGroupId }),
+          }
+        }
         applyData(result.data)
-        setNotice(result.message)
+        setNotice(importResultMessage(preview, values.length, updatedCount, result.message))
       } else {
         if (selectedQuoteGroupId === null) throw new Error('请先选择语录库')
-        const result = await callBackend<MutationResult>('add_quotes', {
-          groupId: selectedQuoteGroupId,
-          rawText: values.join('\n'),
-          autoDeduplicate: preview.strategy !== 'keep',
-          materialGroupId: selectedGroupId,
-        })
+        const quoteById = new Map(quoteItemsForGroup.map((quote) => [quote.id, quote]))
+        for (const row of updates) {
+          const quote = row.existingId ? quoteById.get(row.existingId) : null
+          if (!quote) continue
+          const nextValue =
+            preview.strategy === 'merge' ? mergeTaggedText(quote.value, row.value) : row.value
+          const nextEnabled = row.enabled ?? quote.enabled
+          const nextWeight = row.weight ?? quote.weight
+          if (
+            nextValue.trim() === quote.value.trim() &&
+            nextEnabled === quote.enabled &&
+            nextWeight === quote.weight
+          ) {
+            continue
+          }
+          result = await callBackend<MutationResult>('update_quote', {
+            id: quote.id,
+            value: nextValue,
+            enabled: nextEnabled,
+            weight: nextWeight,
+            pinned: quote.pinned,
+            materialGroupId: selectedGroupId,
+          })
+          updatedCount += 1
+        }
+        if (values.length) {
+          result = await callBackend<MutationResult>('add_quotes', {
+            groupId: selectedQuoteGroupId,
+            rawText: values.join('\n'),
+            autoDeduplicate: preview.strategy !== 'keep',
+            materialGroupId: selectedGroupId,
+          })
+        }
+        if (!result) {
+          result = {
+            message: '没有内容需要更新',
+            data: await callBackend<AppData>('load_app_data', { groupId: selectedGroupId }),
+          }
+        }
         applyData(result.data)
-        setNotice(result.message)
+        setNotice(importResultMessage(preview, values.length, updatedCount, result.message))
       }
       setImportPreview(null)
     })
@@ -1996,6 +2096,39 @@ function App() {
       setSelectedItemIds(new Set())
       applyData(result.data)
       setNotice(result.message)
+    })
+  }
+
+  async function tagSelectedItems() {
+    const tag = normalizeTagInput(batchTagValue)
+    const items = currentItems.filter((item) => selectedItemIds.has(item.id))
+    const textItems = items.filter((item) => item.itemType === 'text')
+    if (!tag || !textItems.length) {
+      setNotice(tag ? '请选择文本素材后再打标签' : '请输入标签')
+      return
+    }
+
+    await runAction(async () => {
+      let result: MutationResult | null = null
+      let updatedCount = 0
+      for (const item of textItems) {
+        const nextValue = mergeTaggedText(item.value, `#${tag}`)
+        if (nextValue.trim() === item.value.trim()) continue
+        result = await callBackend<MutationResult>('update_item', {
+          id: item.id,
+          value: nextValue,
+          enabled: item.enabled,
+          weight: item.weight,
+        })
+        updatedCount += 1
+      }
+      if (result) applyData(result.data)
+      setSelectedItemIds(new Set())
+      setBatchTagValue('')
+      const skippedCount = items.length - textItems.length
+      setNotice(
+        `已给 ${updatedCount} 条素材打标签${skippedCount ? `，跳过 ${skippedCount} 条复杂素材` : ''}`,
+      )
     })
   }
 
@@ -3589,6 +3722,21 @@ function App() {
                   <Layers size={17} />
                   <span>移动</span>
                 </button>
+                <input
+                  className="inline-input tag-input"
+                  value={batchTagValue}
+                  onChange={(event) => setBatchTagValue(event.target.value)}
+                  placeholder="标签"
+                  title="给已选文本素材批量打标签"
+                />
+                <button
+                  className="text-button"
+                  onClick={tagSelectedItems}
+                  disabled={!batchTagValue.trim() || busy}
+                >
+                  <Plus size={17} />
+                  <span>打标签</span>
+                </button>
                 <button
                   className="text-button danger-text"
                   onClick={requestBatchDeleteItems}
@@ -4149,7 +4297,7 @@ function App() {
                         ))}
                       </div>
                     ) : null}
-                    <div className="ops-grid">
+                      <div className="ops-grid">
                       <div>
                         <span>数据库</span>
                         <strong>{opsStatus.database.ok ? '正常' : '异常'}</strong>
@@ -4178,10 +4326,49 @@ function App() {
                       </div>
                       <div>
                         <span>日志</span>
-                        <strong>access.log / error.log</strong>
-                        <em>请求 ID 可对应错误提示</em>
+                        <strong>access.log / error.log / audit.log</strong>
+                        <em>请求 ID 可对应错误提示和操作审计</em>
                       </div>
-                    </div>
+                        <div>
+                          <span>图片存储</span>
+                          <strong>{formatFileSize(opsStatus.imageStorage?.totalBytes ?? 0)}</strong>
+                          <em>
+                            {opsStatus.imageStorage?.ok
+                              ? `${opsStatus.imageStorage.fileCount} 个去重文件`
+                              : opsStatus.imageStorage?.message ?? '未读取'}
+                          </em>
+                        </div>
+                      </div>
+                      {opsStatus.backupFiles?.length ? (
+                        <div className="ops-list">
+                          <strong>最近备份文件</strong>
+                          {opsStatus.backupFiles.slice(0, 5).map((file) => (
+                            <span key={file.path}>
+                              {file.name} · {formatFileSize(file.sizeBytes)} ·{' '}
+                              {file.hasChecksum ? '已校验' : '缺少校验'} · {file.modifiedAt.slice(0, 16)}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                      {opsStatus.restoreDrills?.length ? (
+                        <div className="ops-list">
+                          <strong>恢复预检查记录</strong>
+                          {opsStatus.restoreDrills.slice(0, 5).map((entry) => (
+                            <span key={entry}>{entry}</span>
+                          ))}
+                      </div>
+                    ) : null}
+                    {opsStatus.alertHistory?.length ? (
+                      <div className="ops-list">
+                        <strong>告警发送记录</strong>
+                        {opsStatus.alertHistory.slice(0, 5).map((entry) => (
+                          <span key={`${entry.time}:${entry.alerts.join(',')}`}>
+                            {entry.time.slice(0, 16)} · {entry.ok ? '发送成功' : '发送失败'} ·{' '}
+                            {entry.alerts.join(', ') || '无告警'}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                   </>
                 ) : (
                   <div className="empty-state">点击刷新读取服务器状态</div>
@@ -5624,8 +5811,7 @@ function ImportPreviewDialog({
   onConfirm: () => void
 }) {
   const counts = importPreviewCounts(preview.rows)
-  const acceptedCount =
-    preview.strategy === 'keep' ? preview.rows.length : counts.newCount
+  const acceptedCount = importAcceptedCount(preview, counts)
   return (
     <section className="confirm-overlay" role="dialog" aria-modal="true">
       <div className="confirm-dialog import-preview-dialog">
@@ -5645,7 +5831,9 @@ function ImportPreviewDialog({
             onChange={(event) => onStrategyChange(event.target.value as ImportConflictStrategy)}
           >
             <option value="skip">跳过已存在和文件内重复</option>
-            <option value="keep">全部加入草稿</option>
+            <option value="keep">保留重复并直接导入</option>
+            <option value="merge">合并已有项标签</option>
+            <option value="replace">覆盖已有项文本</option>
           </select>
         </label>
 
@@ -5668,7 +5856,7 @@ function ImportPreviewDialog({
           </button>
           <button className="text-button primary" onClick={onConfirm} disabled={busy || acceptedCount === 0}>
             <Check size={17} />
-            <span>直接导入 {acceptedCount} 条</span>
+            <span>确认处理 {acceptedCount} 条</span>
           </button>
         </div>
       </div>
@@ -5727,6 +5915,11 @@ function taggedWords(...parts: Array<string | null | undefined>) {
   return uniqueTags(tags)
 }
 
+function normalizeTagInput(value: string) {
+  const tag = value.trim().replace(/^#+/, '').toLowerCase()
+  return /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$/.test(tag) ? tag : ''
+}
+
 function materialTags(item: Pick<MaterialItem, 'title' | 'value' | 'tags'>) {
   return uniqueTags([...(item.tags ?? []), ...taggedWords(item.title, item.value)])
 }
@@ -5751,7 +5944,7 @@ function matchesWeight(weight: number, filter: MaterialWeightFilter) {
 
 function normalizeImportedText(content: string, fileName: string) {
   const trimmed = content.trim()
-  const looksLikeJson = /\.json$/i.test(fileName) || /^[\[{]/.test(trimmed)
+  const looksLikeJson = /\.json$/i.test(fileName) || /^[{[]/.test(trimmed)
   if (!trimmed || !looksLikeJson) return content
   try {
     const values = importedTextValues(JSON.parse(trimmed))
@@ -5788,33 +5981,16 @@ function importCellValue(value: unknown) {
   return `${value}`.trim()
 }
 
-function buildImportPreviewRows(values: string[], existingValues: string[]): ImportPreviewRow[] {
-  const existing = new Set(existingValues.map((value) => value.trim()).filter(Boolean))
-  const seen = new Set<string>()
-  return values
-    .map((value) => value.trim())
-    .filter(Boolean)
-    .map((value) => {
-      const status: ImportPreviewRow['status'] = existing.has(value)
-        ? 'existing'
-        : seen.has(value)
-          ? 'duplicate'
-          : 'new'
-      seen.add(value)
-      return { value, status }
-    })
-}
-
-function importPreviewCounts(rows: ImportPreviewRow[]) {
-  return rows.reduce(
-    (counts, row) => {
-      if (row.status === 'new') counts.newCount += 1
-      if (row.status === 'existing') counts.existingCount += 1
-      if (row.status === 'duplicate') counts.duplicateCount += 1
-      return counts
-    },
-    { newCount: 0, existingCount: 0, duplicateCount: 0 },
-  )
+function importResultMessage(
+  preview: ImportPreviewState,
+  insertedCount: number,
+  updatedCount: number,
+  fallback: string,
+) {
+  if (preview.strategy === 'merge' || preview.strategy === 'replace') {
+    return `导入完成：新增 ${insertedCount} 条，更新 ${updatedCount} 条`
+  }
+  return fallback
 }
 
 function importRowStatusLabel(status: ImportPreviewRow['status']) {

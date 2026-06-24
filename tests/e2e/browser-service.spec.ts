@@ -16,6 +16,11 @@ test('browser service exposes health check and locked access page', async ({ pag
   await expect(page.getByLabel('蓍蔡题诗')).toContainText('穷蓍蔡以像告')
   await expect(page.getByPlaceholder('访问密码')).toBeVisible()
   await expect(page.getByRole('button', { name: /进入/ })).toBeVisible()
+
+  const crossOrigin = await request.get('/api/health', {
+    headers: { origin: 'https://example.invalid' },
+  })
+  expect(crossOrigin.status()).toBe(403)
 })
 
 test('browser service protects ops status with access token', async ({ request }) => {
@@ -40,4 +45,8 @@ test('browser service protects ops status with access token', async ({ request }
   const body = await ops.json()
   expect(body).toMatchObject({ service: 'random-token-studio' })
   expect(Array.isArray(body.alerts)).toBe(true)
+  expect(Array.isArray(body.backupFiles)).toBe(true)
+  expect(Array.isArray(body.restoreDrills)).toBe(true)
+  expect(Array.isArray(body.alertHistory)).toBe(true)
+  expect(body.imageStorage).toMatchObject({ ok: expect.any(Boolean) })
 })

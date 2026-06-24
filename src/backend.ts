@@ -125,7 +125,9 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
         await sleep(350 * attempt)
         continue
       }
-      throw new Error(friendlyErrorMessage(error instanceof Error ? error.message : '', undefined, id))
+      throw new Error(friendlyErrorMessage(error instanceof Error ? error.message : '', undefined, id), {
+        cause: error,
+      })
     }
 
     const body = await response.json().catch(() => null)

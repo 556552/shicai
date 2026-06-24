@@ -36,7 +36,7 @@ curl -fsS http://60.205.177.93/api/health
 - `alerts`：数据库异常、磁盘不足、缺少备份或备份过期等告警。
 - `requestId`：本次请求编号，可和日志对应。
 
-登录后的浏览器页面在 MySQL 页也可以查看服务器运维状态，包括最近备份时间和日志位置。
+登录后的浏览器页面在 MySQL 页也可以查看服务器运维状态，包括最近备份时间、最近备份文件、恢复预检查记录、图片存储占用和日志位置。
 
 如需主动告警，可配置 `OPS_ALERT_WEBHOOK_URL`。服务健康检查发现异常时会按 `OPS_ALERT_MIN_INTERVAL_MS` 做频控后发送 JSON 告警。
 
@@ -47,6 +47,8 @@ curl -fsS http://60.205.177.93/api/health
 ```text
 server-data/logs/access.log
 server-data/logs/error.log
+server-data/logs/audit.log
+server-data/logs/ops-alert-history.log
 ```
 
 日志为 JSON Lines 格式。排查线上问题时优先按用户看到的“请求 ID”搜索：
@@ -56,7 +58,7 @@ grep '<请求ID>' server-data/logs/error.log
 grep '<请求ID>' server-data/logs/access.log
 ```
 
-访问日志包含请求方法、路径、状态码、耗时、IP 和 User-Agent。错误日志包含错误信息和堆栈。
+访问日志包含请求方法、路径、状态码、耗时、IP 和 User-Agent。错误日志包含错误信息和堆栈。审计日志记录写操作命令、请求 ID、IP 和 User-Agent。告警历史记录 webhook 发送成功或失败。
 
 单个日志文件超过 10MB 会自动轮转为带时间戳的归档文件，避免长期运行时日志无限增长。
 
@@ -86,7 +88,7 @@ bash scripts/cloud-restore-precheck.sh /opt/random-token-studio/backups/random_t
 BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
 ```
 
-如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本。
+如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本。应用内运维面板会读取 `BACKUP_DIR` 下最近 20 个完整备份包和 `restore-drills.log` 最近记录。
 
 ## 回滚
 

@@ -568,6 +568,10 @@ select:focus {
   width: 132px;
 }
 
+.batch-tools .tag-input {
+  width: 112px;
+}
+
 .filter-select {
   width: auto;
   min-width: 112px;
@@ -2614,6 +2618,26 @@ select:focus {
 .ops-grid span {
   color: #657481;
   font-size: 12px;
+}
+
+.ops-list {
+  display: grid;
+  gap: 6px;
+}
+
+.ops-list strong {
+  color: #18232d;
+  font-size: 13px;
+}
+
+.ops-list span {
+  padding: 7px 8px;
+  border: 1px solid #dce4eb;
+  border-radius: 6px;
+  color: #4b5b68;
+  background: #ffffff;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .ops-grid strong {

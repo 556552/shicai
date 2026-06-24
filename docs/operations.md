@@ -55,11 +55,13 @@ npm run check:backend-parity
 
 - `MOBILE_PORT`：浏览器服务端口，默认 `4174`。
 - `MOBILE_ACCESS_PASSWORD`：固定手机访问密码。
-- `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `*`；设置为具体来源后，浏览器服务会拒绝其他 `Origin`。
+- `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `same-origin`；可设置为具体来源、逗号分隔来源，或明确设置为 `*` 放开全部来源。
+- `ACCESS_ALLOWED_IPS`：可选访问 IP 白名单，逗号分隔；配置后非白名单 IP 会被拒绝。
 - `ACCESS_MAX_FAILURES` / `ACCESS_FAILURE_WINDOW_MS`：访问密码错误限流，默认 10 分钟内最多 8 次。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。
+- `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
 - `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码。
 Caddy 默认使用 HTTP 直连反代，适合没有备案域名时通过公网 IP 临时访问。正式公网 HTTPS 部署时，建议改用已备案真实域名，并让 Caddy 自动签发证书。
 
@@ -124,6 +126,7 @@ npm run deploy:cloud
 
 - `1 baseline_schema`：现有建表、补字段、默认数据和历史兼容逻辑。
 - `2 backup_metadata_fields`：确保素材标签、语录标签、历史收藏和历史规则快照字段在已上线数据库中存在。
+- `3 formal_tag_index`：创建 `tags` / `item_tags` 正式标签索引，并从已有素材、语录标签回填。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。
 
