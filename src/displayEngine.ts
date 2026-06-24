@@ -236,6 +236,11 @@ function classifyDisplayKind(
     /^\d+[\s.、-]/.test(metrics.normalized) ||
     fields.some((field) => ACTION_WORDS.some((word) => field.includes(word))) ||
     fields.some((field) => RESULT_WORDS.some((word) => field.includes(word)))
+  const isLongNarrative =
+    metrics.charCount > 650 ||
+    (metrics.charCount > 420 && metrics.lineCount >= 3) ||
+    (metrics.charCount > 260 && metrics.lineCount > 8)
+  if (isLongNarrative) return 'longText'
   if (metrics.charCount > 320 && metrics.lineCount <= 2 && !hasStrongStructureSignal) return 'longText'
   if (
     (fields.length >= 5 && (hasStrongStructureSignal || metrics.cjkRatio > 0.25)) ||
@@ -287,11 +292,13 @@ function displayTitle(
 
 function displayBody(text: string, title: string, kind: DisplayKind, duplicateBody: boolean) {
   const normalized = normalizeLineBreaks(text).trim()
-  if (!normalized || duplicateBody) return ''
   if (kind === 'structured') return ''
+  if (!normalized) return ''
   if (kind === 'table' || kind === 'code') return normalized
 
   const lines = normalized.split('\n')
+  if (duplicateBody && kind === 'longText') return lines.slice(1).join('\n').trim()
+  if (duplicateBody) return ''
   if (normalizeInline(lines[0] ?? '') === normalizeInline(title)) {
     return lines.slice(1).join('\n').trim()
   }

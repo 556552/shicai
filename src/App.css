@@ -1416,6 +1416,7 @@ select:focus {
   display: grid;
   grid-template-columns: 1fr;
   align-content: start;
+  align-items: start;
   gap: 8px;
 }
 
@@ -1563,6 +1564,7 @@ select:focus {
   display: grid;
   grid-template-columns: 1fr;
   align-content: start;
+  align-items: start;
   gap: 10px;
 }
 
@@ -1582,7 +1584,7 @@ select:focus {
 
 .media-result-grid.presentation.fullscreen,
 .text-result-preview.presentation.fullscreen .text-result-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(720px, 100%), 1fr));
   gap: 18px;
 }
 
@@ -1595,10 +1597,11 @@ select:focus {
 
 .media-result-grid.mode-table.fullscreen,
 .text-result-preview.mode-table.fullscreen .text-result-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(680px, 100%), 1fr));
 }
 
 .media-result-card {
+  align-self: start;
   min-width: 0;
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr);
@@ -1651,6 +1654,7 @@ select:focus {
 .media-result-content {
   min-width: 0;
   display: grid;
+  align-content: start;
   gap: 8px;
 }
 
@@ -1813,6 +1817,13 @@ select:focus {
   max-height: none;
 }
 
+.media-result-grid.fullscreen .media-result-card.expanded.kind-longText,
+.text-result-preview.fullscreen .media-result-card.expanded.kind-longText,
+.media-result-grid.fullscreen .media-result-card.expanded.mode-raw,
+.text-result-preview.fullscreen .media-result-card.expanded.mode-raw {
+  grid-column: 1 / -1;
+}
+
 .media-result-images {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
@@ -1874,13 +1885,15 @@ select:focus {
 }
 
 .media-result-grid.fullscreen .media-result-content > pre,
+.text-result-preview.fullscreen .media-result-content > pre,
 .text-result-preview.fullscreen .text-result-card pre {
   max-height: 260px;
 }
 
 .media-result-grid.fullscreen .media-result-card.expanded .media-result-content > pre,
+.text-result-preview.fullscreen .media-result-card.expanded .media-result-content > pre,
 .text-result-preview.fullscreen .text-result-card.expanded pre {
-  max-height: none;
+  max-height: min(62vh, 760px);
 }
 
 .load-more-button {

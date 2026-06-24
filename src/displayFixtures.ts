@@ -98,10 +98,25 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
     expectedKind: 'longText',
   },
   {
+    name: 'long numbered narrative',
+    input: {
+      id: 'long-numbered-narrative',
+      index: 9,
+      text: [
+        '一、完整业务总链路',
+        '下面是完整整理版：按你指定的结构，把流程、风险、数据和角色串起来。',
+        '第一段说明系统入口、登录、权限和业务选择；第二段说明数据流转、记录生成、审核和归档。',
+        '第三段继续补充异常处理、统计口径、复盘路径和后续改进建议，整体内容更接近文章而不是表格。',
+      ].join('\n').repeat(3),
+      itemType: 'text',
+    },
+    expectedKind: 'longText',
+  },
+  {
     name: 'json code',
     input: {
       id: 'json-code',
-      index: 9,
+      index: 10,
       text: '{"name":"demo","items":[1,2,3]}',
       itemType: 'text',
     },
@@ -111,7 +126,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
     name: 'sql code',
     input: {
       id: 'sql-code',
-      index: 10,
+      index: 11,
       text: 'SELECT id, name FROM material_items WHERE enabled = 1;',
       itemType: 'text',
     },
@@ -121,7 +136,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
     name: 'mixed material',
     input: {
       id: 'mixed-material',
-      index: 11,
+      index: 12,
       title: '图文素材',
       text: '带图片的说明文本',
       itemType: 'mixed',
@@ -133,7 +148,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
     name: 'missing material',
     input: {
       id: 'missing-material',
-      index: 12,
+      index: 13,
       missing: true,
     },
     expectedKind: 'missing',

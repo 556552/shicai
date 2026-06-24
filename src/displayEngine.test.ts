@@ -62,6 +62,19 @@ describe('display engine', () => {
     expect(display.body).toContain('"items"')
   })
 
+  it('keeps long titled narratives readable before raw expansion', () => {
+    const display = item([
+      '五、状态',
+      '状态流转说明：待提交、待审核、已通过、已驳回和已归档。',
+      '这里继续补充各状态的触发条件、处理人、处理时间和异常回退方式。',
+      '这类内容应该按长文本展示，而不是只显示标题后把正文全部折叠。',
+    ].join('\n').repeat(3))
+
+    expect(display.kind).toBe('longText')
+    expect(display.duplicateBody).toBe(true)
+    expect(display.body).toContain('状态流转说明')
+  })
+
   it('falls back to list for many plain items and raw for low quality items', () => {
     const manyPlain = Array.from({ length: 130 }, (_, index) => item(`第 ${index + 1} 条`))
     expect(resolveResultDisplayMode('auto', manyPlain)).toBe('list')
