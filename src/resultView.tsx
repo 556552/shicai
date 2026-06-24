@@ -1,0 +1,603 @@
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  X,
+} from 'lucide-react'
+import {
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import type {
+  MaterialAsset,
+  MediaHistoryItem,
+  MediaHistoryPayload,
+  PreviewImage,
+  ImageViewerState,
+  ResultDensity,
+} from './resultTypes'
+
+export function ResultDensityToggle({
+  density,
+  onChange,
+}: {
+  density: ResultDensity
+  onChange: (density: ResultDensity) => void
+}) {
+  return (
+    <div className="result-density-toggle" role="group" aria-label="结果密度">
+      <button
+        className={density === 'comfortable' ? 'active' : ''}
+        type="button"
+        onClick={() => onChange('comfortable')}
+      >
+        舒适
+      </button>
+      <button
+        className={density === 'compact' ? 'active' : ''}
+        type="button"
+        onClick={() => onChange('compact')}
+      >
+        紧凑
+      </button>
+    </div>
+  )
+}
+
+export function LoadMoreButton({
+  hiddenCount,
+  pageSize,
+  onLoad,
+}: {
+  hiddenCount: number
+  pageSize: number
+  onLoad: () => void
+}) {
+  if (hiddenCount <= 0) return null
+
+  return (
+    <button className="load-more-button" onClick={onLoad}>
+      继续加载 {Math.min(pageSize, hiddenCount)} 条
+    </button>
+  )
+}
+
+export function MediaResultGrid({
+  payload,
+  assets,
+  visibleLimit,
+  density = 'comfortable',
+  expandedKeys = new Set<string>(),
+  fullscreen = false,
+  onToggleExpanded,
+  onOpenImage,
+}: {
+  payload: MediaHistoryPayload
+  assets: MaterialAsset[]
+  visibleLimit: number
+  density?: ResultDensity
+  expandedKeys?: Set<string>
+  fullscreen?: boolean
+  onToggleExpanded?: (key: string) => void
+  onOpenImage?: (images: PreviewImage[], index: number) => void
+}) {
+  const assetMap = new Map(assets.map((asset) => [asset.id, asset]))
+  const assetsByItemId = new Map<number, MaterialAsset[]>()
+  assets.forEach((asset) => {
+    const current = assetsByItemId.get(asset.itemId) ?? []
+    current.push(asset)
+    assetsByItemId.set(asset.itemId, current)
+  })
+  const resultImages: PreviewImage[] = []
+  const entryModels = payload.sequence.map((itemId, index) => {
+    const item = payload.items[String(itemId)] ?? null
+    if (!item) {
+      return {
+        itemId,
+        index,
+        item,
+        title: '',
+        assetSlots: [],
+        itemAssets: [],
+        imageIndexes: [],
+        availableImageCount: 0,
+      }
+    }
+
+    const payloadAssetSlots = item.assetIds.map((assetId) => assetMap.get(assetId) ?? null)
+    const fallbackAssetSlots = assetsByItemId.get(itemId) ?? []
+    const assetSlots =
+      payloadAssetSlots.length && payloadAssetSlots.some((asset) => asset?.dataUrl)
+        ? payloadAssetSlots
+        : fallbackAssetSlots
+    const itemAssets = assetSlots.filter((asset): asset is MaterialAsset => Boolean(asset))
+    const availableImageCount = assetSlots.filter((asset) => asset?.dataUrl).length
+    const title = item.title || materialValuePreview(item.text || itemAssets[0]?.fileName || '')
+    let itemImageIndex = 0
+    const imageIndexes = assetSlots.map((asset) => {
+      if (!asset?.dataUrl) return -1
+      const imageIndex = resultImages.length
+      const currentItemImageIndex = itemImageIndex
+      itemImageIndex += 1
+      resultImages.push({
+        src: asset.dataUrl,
+        fileName: asset.fileName,
+        fileSize: asset.fileSize,
+        caption: `${index + 1}. ${title || asset.fileName}`,
+        resultIndex: index,
+        imageIndex: currentItemImageIndex,
+        imageCount: availableImageCount,
+      })
+      return imageIndex
+    })
+
+    return {
+      itemId,
+      index,
+      item,
+      title,
+      assetSlots,
+      itemAssets,
+      imageIndexes,
+      availableImageCount,
+    }
+  })
+
+  return (
+    <div className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${density}`}>
+      {entryModels.slice(0, visibleLimit).map((model) => {
+        if (!model.item) {
+          return (
+            <article className="media-result-card missing" key={`${model.index}-${model.itemId}`}>
+              <span className="media-result-index">{model.index + 1}</span>
+              <div className="media-result-content">
+                <div className="media-result-card-head">
+                  <strong>素材已缺失</strong>
+                </div>
+              </div>
+            </article>
+          )
+        }
+        const cardKey = `media-${model.index}`
+        const isExpanded = expandedKeys.has(cardKey)
+        const canExpand = Boolean(model.item.text && isExpandableResultText(model.item.text))
+
+        return (
+          <article
+            className={`${model.itemAssets.length || model.item.itemType !== 'text' ? 'media-result-card has-media' : 'media-result-card text-only'}${isExpanded ? ' expanded' : ''}`}
+            key={`${model.index}-${model.itemId}-${model.assetSlots.map((asset) => asset?.id ?? 'missing').join('-')}`}
+          >
+            <span className="media-result-index">{model.index + 1}</span>
+            <div className="media-result-content">
+              <div className="media-result-card-head">
+                <div>
+                  {model.title ? <strong>{model.title}</strong> : null}
+                  <em>{mediaResultMeta(model.item, model.assetSlots.length, model.availableImageCount)}</em>
+                </div>
+              </div>
+              {model.item.text ? <pre>{model.item.text}</pre> : null}
+              {canExpand ? (
+                <button
+                  className="result-expand-button"
+                  type="button"
+                  onClick={() => onToggleExpanded?.(cardKey)}
+                >
+                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  <span>{isExpanded ? '收起' : '展开全文'}</span>
+                </button>
+              ) : null}
+              {model.assetSlots.length || model.item.itemType !== 'text' ? (
+                <div className={`media-result-images count-${Math.min(model.assetSlots.length, 4)}`}>
+                  {model.assetSlots.length ? (
+                    model.assetSlots.map((asset, assetIndex) =>
+                      asset?.dataUrl ? (
+                        <button
+                          className="media-result-image-button"
+                          type="button"
+                          key={asset.id}
+                          title={asset.fileName}
+                          onClick={() =>
+                            onOpenImage?.(resultImages, Math.max(0, model.imageIndexes[assetIndex]))
+                          }
+                        >
+                          <img
+                            src={asset.dataUrl}
+                            alt={asset.fileName}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                          <span>{asset.fileName}</span>
+                        </button>
+                      ) : (
+                        <div className="material-image-missing" key={`${model.index}-${assetIndex}`}>
+                          图片缺失
+                        </div>
+                      ),
+                    )
+                  ) : (
+                    <div className="material-image-missing">图片加载中</div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </article>
+        )
+      })}
+    </div>
+  )
+}
+
+export function TextResultPreview({
+  items,
+  visibleLimit,
+  density = 'comfortable',
+  expandedKeys = new Set<string>(),
+  emptyText = '暂无结果',
+  fullscreen = false,
+  onToggleExpanded,
+}: {
+  items: string[]
+  visibleLimit?: number
+  density?: ResultDensity
+  expandedKeys?: Set<string>
+  emptyText?: string
+  fullscreen?: boolean
+  onToggleExpanded?: (key: string) => void
+}) {
+  const visibleItems = items.slice(0, visibleLimit ?? items.length)
+
+  return (
+    <div className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density}`}>
+      {visibleItems.length ? (
+        <div className="text-result-list">
+          {visibleItems.map((item, index) => {
+            const cardKey = `text-${index}`
+            const isExpanded = expandedKeys.has(cardKey)
+            const canExpand = isExpandableResultText(item)
+            return (
+              <article className={isExpanded ? 'text-result-card expanded' : 'text-result-card'} key={`${index}-${item}`}>
+                <span>{index + 1}</span>
+                <div className="text-result-content">
+                  <pre>{item}</pre>
+                  {canExpand ? (
+                    <button
+                      className="result-expand-button"
+                      type="button"
+                      onClick={() => onToggleExpanded?.(cardKey)}
+                    >
+                      {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      <span>{isExpanded ? '收起' : '展开全文'}</span>
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="text-result-empty">{emptyText}</div>
+      )}
+    </div>
+  )
+}
+
+export function LocalImagePreview({ file, onOpen }: { file: File; onOpen?: (source: string) => void }) {
+  const source = useMemo(() => URL.createObjectURL(file), [file])
+
+  useEffect(() => {
+    return () => URL.revokeObjectURL(source)
+  }, [source])
+
+  return (
+    <img
+      src={source}
+      alt={file.name}
+      loading="lazy"
+      decoding="async"
+      onClick={() => onOpen?.(source)}
+    />
+  )
+}
+
+export function ImagePreviewViewer({
+  viewer,
+  onClose,
+  onMove,
+}: {
+  viewer: ImageViewerState
+  onClose: () => void
+  onMove: (index: number) => void
+}) {
+  const image = viewer.images[viewer.index]
+  const [scale, setScale] = useState(1)
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const dragStartRef = useRef<{ x: number; y: number; offsetX: number; offsetY: number } | null>(null)
+  const movedRef = useRef(false)
+  const previousResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, -1)
+  const nextResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, 1)
+  const thumbIndexes = useMemo(
+    () => previewThumbIndexes(viewer.images.length, viewer.index),
+    [viewer.images.length, viewer.index],
+  )
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      setScale(1)
+      setOffset({ x: 0, y: 0 })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [image?.src])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+      if (event.key === 'ArrowLeft' && viewer.index > 0) onMove(viewer.index - 1)
+      if (event.key === 'ArrowRight' && viewer.index < viewer.images.length - 1) onMove(viewer.index + 1)
+      if (event.key === '[' && previousResultImageIndex >= 0) onMove(previousResultImageIndex)
+      if (event.key === ']' && nextResultImageIndex >= 0) onMove(nextResultImageIndex)
+      if (event.key === '0') {
+        setScale(1)
+        setOffset({ x: 0, y: 0 })
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [
+    nextResultImageIndex,
+    onClose,
+    onMove,
+    previousResultImageIndex,
+    viewer.images.length,
+    viewer.index,
+  ])
+
+  if (!image) return null
+
+  const moveTo = (nextIndex: number) => {
+    if (nextIndex < 0 || nextIndex >= viewer.images.length) return
+    onMove(nextIndex)
+  }
+
+  const updateScale = (nextScale: number) => {
+    const clamped = Math.min(5, Math.max(1, nextScale))
+    setScale(clamped)
+    if (clamped === 1) setOffset({ x: 0, y: 0 })
+  }
+
+  const handleWheel = (event: ReactWheelEvent) => {
+    event.preventDefault()
+    updateScale(scale + (event.deltaY > 0 ? -0.2 : 0.2))
+  }
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLImageElement>) => {
+    if (scale <= 1) return
+    movedRef.current = false
+    dragStartRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      offsetX: offset.x,
+      offsetY: offset.y,
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLImageElement>) => {
+    const start = dragStartRef.current
+    if (!start) return
+    const dx = event.clientX - start.x
+    const dy = event.clientY - start.y
+    if (Math.abs(dx) + Math.abs(dy) > 4) movedRef.current = true
+    setOffset({ x: start.offsetX + dx, y: start.offsetY + dy })
+  }
+
+  const handlePointerUp = () => {
+    dragStartRef.current = null
+  }
+
+  return (
+    <section
+      className="image-viewer-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="图片预览"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+      onWheel={handleWheel}
+    >
+      <div className="image-viewer-toolbar">
+        <div>
+          <span>
+            {viewer.index + 1} / {viewer.images.length}
+          </span>
+          <strong>{image.caption || image.fileName}</strong>
+          <em>
+            {image.fileName}
+            {image.fileSize ? ` · ${formatFileSize(image.fileSize)}` : ''}
+          </em>
+          {image.resultIndex !== undefined && image.imageIndex !== undefined && image.imageCount ? (
+            <span className="image-viewer-group-info">
+              第 {image.resultIndex + 1} 条结果 · 第 {image.imageIndex + 1}/{image.imageCount} 张图
+            </span>
+          ) : null}
+        </div>
+        <div className="button-row">
+          <button
+            className="image-viewer-group-button"
+            title="上一条素材"
+            onClick={() => moveTo(previousResultImageIndex)}
+            disabled={previousResultImageIndex < 0}
+          >
+            <ChevronLeft size={16} />
+            <span>上一条素材</span>
+          </button>
+          <button
+            className="image-viewer-group-button"
+            title="下一条素材"
+            onClick={() => moveTo(nextResultImageIndex)}
+            disabled={nextResultImageIndex < 0}
+          >
+            <span>下一条素材</span>
+            <ChevronRight size={16} />
+          </button>
+          <button className="icon-button" title="缩小" onClick={() => updateScale(scale - 0.25)}>
+            -
+          </button>
+          <button className="icon-button" title="重置" onClick={() => updateScale(1)}>
+            {Math.round(scale * 100)}%
+          </button>
+          <button className="icon-button" title="放大" onClick={() => updateScale(scale + 0.25)}>
+            +
+          </button>
+          <button className="icon-button" title="关闭" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
+      </div>
+      <button
+        className="image-viewer-nav previous"
+        onClick={() => moveTo(viewer.index - 1)}
+        disabled={viewer.index === 0}
+      >
+        ‹
+      </button>
+      <img
+        src={image.src}
+        alt={image.fileName}
+        decoding="async"
+        draggable={false}
+        style={{
+          transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
+          cursor: scale > 1 ? 'grab' : 'zoom-out',
+        }}
+        onClick={(event) => {
+          event.stopPropagation()
+          if (scale === 1 && !movedRef.current) onClose()
+        }}
+        onDoubleClick={(event) => {
+          event.stopPropagation()
+          updateScale(scale > 1 ? 1 : 2)
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+      />
+      {viewer.images.length > 1 ? (
+        <div className="image-viewer-strip">
+          {thumbIndexes.map((thumbIndex, itemIndex) =>
+            thumbIndex < 0 ? (
+              <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span>
+            ) : (
+              <button
+                className={thumbIndex === viewer.index ? 'image-viewer-thumb active' : 'image-viewer-thumb'}
+                type="button"
+                title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName}
+                onClick={() => moveTo(thumbIndex)}
+                key={thumbIndex}
+              >
+                <img src={viewer.images[thumbIndex].src} alt={viewer.images[thumbIndex].fileName} />
+                <span>{thumbIndex + 1}</span>
+              </button>
+            ),
+          )}
+        </div>
+      ) : null}
+      <button
+        className="image-viewer-nav next"
+        onClick={() => moveTo(viewer.index + 1)}
+        disabled={viewer.index >= viewer.images.length - 1}
+      >
+        ›
+      </button>
+    </section>
+  )
+}
+
+function mediaResultMeta(item: MediaHistoryItem, imageCount: number, availableImageCount: number) {
+  const parts = [materialTypeLabel(item)]
+  if (item.text) parts.push(formatTextStats(item.text))
+  if (imageCount) {
+    parts.push(availableImageCount === imageCount ? `${imageCount} 张图片` : `${availableImageCount}/${imageCount} 张图片`)
+  }
+  return parts.join(' · ')
+}
+
+function isExpandableResultText(text: string) {
+  return text.length > 180 || text.split(/\r\n|\r|\n/).length > 5
+}
+
+function materialTypeLabel(item: Pick<MediaHistoryItem, 'itemType' | 'text'>) {
+  if (item.itemType === 'image') return '单图素材'
+  if (item.itemType === 'gallery') return '多图素材'
+  if (item.itemType === 'mixed') return '图文素材'
+  return item.text.includes('\n') ? '多行文本' : '文本'
+}
+
+function materialValuePreview(value: string) {
+  return (
+    value
+      .split(/\r\n|\r|\n/)
+      .map((line) => line.trim())
+      .find(Boolean) ?? '未命名素材'
+  )
+}
+
+function previewThumbIndexes(total: number, current: number) {
+  if (total <= 18) return Array.from({ length: total }, (_, index) => index)
+
+  const indexes = new Set([0, total - 1])
+  for (let index = current - 6; index <= current + 6; index += 1) {
+    if (index >= 0 && index < total) indexes.add(index)
+  }
+
+  const sorted = [...indexes].sort((left, right) => left - right)
+  const result: number[] = []
+  for (const index of sorted) {
+    const previous = result[result.length - 1]
+    if (previous !== undefined && index - previous === 2) {
+      result.push(previous + 1)
+    } else if (previous !== undefined && index - previous > 2) {
+      result.push(-1)
+    }
+    result.push(index)
+  }
+  return result
+}
+
+function imageResultJumpIndex(images: PreviewImage[], current: number, direction: -1 | 1) {
+  const currentResultIndex = images[current]?.resultIndex
+  if (currentResultIndex === undefined) return -1
+
+  let targetResultIndex: number | undefined
+  for (
+    let index = current + direction;
+    index >= 0 && index < images.length;
+    index += direction
+  ) {
+    const resultIndex = images[index].resultIndex
+    if (resultIndex !== undefined && resultIndex !== currentResultIndex) {
+      targetResultIndex = resultIndex
+      break
+    }
+  }
+  if (targetResultIndex === undefined) return -1
+  return images.findIndex((image) => image.resultIndex === targetResultIndex)
+}
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function formatTextStats(text: string) {
+  const normalized = text.replace(/\r\n|\r/g, '\n')
+  const lineCount = normalized ? normalized.split('\n').length : 0
+  return `${lineCount} 行 / ${text.length} 字符`
+}

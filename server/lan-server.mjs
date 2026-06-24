@@ -1,10 +1,11 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { inflateRawSync } from 'node:zlib'
 import mysql from 'mysql2/promise'
 
 const MAX_GENERATION_COUNT = 10000
@@ -16,8 +17,14 @@ const dataDir = path.join(projectRoot, 'server-data')
 const configPath = path.join(dataDir, 'mysql-config.json')
 const accessPath = path.join(dataDir, 'access.json')
 const materialUploadDir = path.join(dataDir, 'uploads', 'materials')
+const logsDir = path.join(dataDir, 'logs')
+const accessLogPath = path.join(logsDir, 'access.log')
+const errorLogPath = path.join(logsDir, 'error.log')
+const backupStatePath = path.join(dataDir, 'backup-status.json')
+const MAX_LOG_BYTES = 10 * 1024 * 1024
 const sessionTokens = new Map()
 let accessConfig = null
+const startedAt = new Date().toISOString()
 
 const DEFAULT_DB_CONFIG = {
   host: '127.0.0.1',
@@ -46,6 +53,14 @@ const MEMORY_FORGETTING_FACTOR = 0.2345679012
 const MAX_COMPLEX_MATERIAL_ITEMS = 100
 const MAX_IMAGES_PER_MATERIAL = 30
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
+const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
+const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? '*'
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+}
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -169,6 +184,55 @@ function requestAccessToken(req) {
   return Array.isArray(header) ? header[0] : header
 }
 
+function requestId(req) {
+  const header = req.headers['x-request-id']
+  const id = Array.isArray(header) ? header[0] : header
+  return id && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : randomBytes(8).toString('hex')
+}
+
+async function appendJsonLog(filePath, entry) {
+  try {
+    await mkdir(logsDir, { recursive: true })
+    await rotateLogIfNeeded(filePath)
+    await appendFile(filePath, `${JSON.stringify(entry)}\n`)
+  } catch {
+    // 日志失败不能影响主流程。
+  }
+}
+
+async function rotateLogIfNeeded(filePath) {
+  const fileStat = await stat(filePath).catch(() => null)
+  if (!fileStat || fileStat.size < MAX_LOG_BYTES) return
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  await rename(filePath, `${filePath}.${stamp}`).catch(() => undefined)
+}
+
+function logAccess(req, res, requestIdValue, startedAtMs) {
+  res.on('finish', () => {
+    void appendJsonLog(accessLogPath, {
+      time: new Date().toISOString(),
+      requestId: requestIdValue,
+      method: req.method,
+      path: req.url?.split('?')[0] ?? '/',
+      statusCode: res.statusCode,
+      durationMs: Date.now() - startedAtMs,
+      ip: req.socket.remoteAddress ?? '',
+      userAgent: req.headers['user-agent'] ?? '',
+    })
+  })
+}
+
+function logError(error, req, requestIdValue) {
+  void appendJsonLog(errorLogPath, {
+    time: new Date().toISOString(),
+    requestId: requestIdValue,
+    method: req.method,
+    path: req.url?.split('?')[0] ?? '/',
+    message: errorMessage(error),
+    stack: error instanceof Error ? error.stack : '',
+  })
+}
+
 function publicDbConfig(config) {
   return {
     ...config,
@@ -237,6 +301,7 @@ async function createSchema(conn) {
       item_type VARCHAR(20) NOT NULL DEFAULT 'text',
       title VARCHAR(200) NULL,
       value TEXT NOT NULL,
+      tags_json LONGTEXT NULL,
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
       content_hash CHAR(64) NULL,
@@ -270,6 +335,11 @@ async function createSchema(conn) {
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN content_hash CHAR(64) NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD COLUMN tags_json LONGTEXT NULL')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -322,6 +392,8 @@ async function createSchema(conn) {
       include_index TINYINT(1) NOT NULL,
       result LONGTEXT NOT NULL,
       result_payload LONGTEXT NULL,
+      rule_snapshot LONGTEXT NULL,
+      favorite TINYINT(1) NOT NULL DEFAULT 0,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_generation_history_created_at (created_at),
@@ -341,6 +413,16 @@ async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN result_payload LONGTEXT NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE generation_history ADD COLUMN rule_snapshot LONGTEXT NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE generation_history ADD COLUMN favorite TINYINT(1) NOT NULL DEFAULT 0')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -413,6 +495,7 @@ async function createSchema(conn) {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       group_id BIGINT UNSIGNED NOT NULL,
       value TEXT NOT NULL,
+      tags_json LONGTEXT NULL,
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
       pinned TINYINT(1) NOT NULL DEFAULT 0,
@@ -435,6 +518,11 @@ async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN pinned TINYINT(1) NOT NULL DEFAULT 0')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE quote_items ADD COLUMN tags_json LONGTEXT NULL')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -573,6 +661,40 @@ async function createSchema(conn) {
   await conn.execute('INSERT IGNORE INTO quote_groups (name) VALUES (?)', ['默认语录库'])
 }
 
+const SCHEMA_MIGRATIONS = [
+  {
+    version: 1,
+    name: 'baseline_schema',
+    up: createSchema,
+  },
+]
+
+async function ensureSchemaMigrationsTable(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INT UNSIGNED NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (version)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
+async function runSchemaMigrations(conn) {
+  await ensureSchemaMigrationsTable(conn)
+  const [rows] = await conn.query('SELECT version FROM schema_migrations')
+  const appliedVersions = new Set(rows.map((row) => Number(row.version)))
+
+  for (const migration of SCHEMA_MIGRATIONS) {
+    if (appliedVersions.has(migration.version)) continue
+    await migration.up(conn)
+    await conn.execute(
+      'INSERT INTO schema_migrations (version, name) VALUES (?, ?)',
+      [migration.version, migration.name],
+    )
+  }
+}
+
 async function ensureDatabase(config) {
   let serverConn
   let conn
@@ -583,7 +705,7 @@ async function ensureDatabase(config) {
     )
 
     conn = await mysqlConn(config)
-    await createSchema(conn)
+    await runSchemaMigrations(conn)
     const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
     await saveSettingsToDb(conn, settings)
   } finally {
@@ -743,6 +865,7 @@ async function loadItems(conn, groupId) {
       item_type,
       title,
       value,
+      tags_json,
       enabled,
       weight,
       content_hash,
@@ -762,6 +885,7 @@ async function loadItems(conn, groupId) {
     itemType: row.item_type || 'text',
     title: row.title,
     value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
     contentHash: row.content_hash,
@@ -783,6 +907,7 @@ async function loadItemsForGroups(conn, groupIds) {
       item_type,
       title,
       value,
+      tags_json,
       enabled,
       weight,
       content_hash,
@@ -802,6 +927,7 @@ async function loadItemsForGroups(conn, groupIds) {
     itemType: row.item_type || 'text',
     title: row.title,
     value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
     contentHash: row.content_hash,
@@ -811,7 +937,7 @@ async function loadItemsForGroups(conn, groupIds) {
   }))
 }
 
-async function loadHistory(conn) {
+async function loadHistory(conn, groupId) {
   const [rows] = await conn.query(`
     SELECT
       h.id,
@@ -822,7 +948,11 @@ async function loadHistory(conn) {
       h.allow_repeat,
       h.output_format,
       h.include_index,
-      h.result_payload IS NOT NULL AS has_media,
+      h.favorite,
+      h.rule_snapshot,
+      EXISTS (
+        SELECT 1 FROM generation_history_assets a WHERE a.history_id = h.id
+      ) AS has_media,
       CASE
         WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
         ELSE h.result
@@ -831,9 +961,10 @@ async function loadHistory(conn) {
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history h
     LEFT JOIN material_groups g ON g.id = h.group_id
+    WHERE h.group_id = ?
     ORDER BY h.created_at DESC, h.id DESC
     LIMIT 50
-  `)
+  `, [groupId])
 
   return rows.map((row) => ({
     id: Number(row.id),
@@ -844,6 +975,8 @@ async function loadHistory(conn) {
     allowRepeat: Number(row.allow_repeat) !== 0,
     outputFormat: row.output_format,
     includeIndex: Number(row.include_index) !== 0,
+    favorite: Number(row.favorite ?? 0) !== 0,
+    ruleSnapshot: parseJsonObject(row.rule_snapshot),
     hasMedia: Number(row.has_media) !== 0,
     resultPreview: row.result_preview,
     resultLength: Number(row.result_length),
@@ -909,6 +1042,7 @@ async function loadQuoteItems(conn) {
       id,
       group_id,
       value,
+      tags_json,
       enabled,
       weight,
       pinned,
@@ -922,6 +1056,7 @@ async function loadQuoteItems(conn) {
     id: Number(row.id),
     groupId: Number(row.group_id),
     value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
     pinned: Number(row.pinned ?? 0) !== 0,
@@ -947,12 +1082,12 @@ async function connectedAppData(config, requestedGroupId) {
   let conn
   try {
     conn = await mysqlConn(config)
-    await createSchema(conn)
+    await runSchemaMigrations(conn)
     const settings = await loadSettings(conn)
     const activeGroupId = await resolveActiveGroupId(conn, requestedGroupId, settings)
     const groups = await loadGroups(conn)
     const items = await loadItems(conn, activeGroupId)
-    const history = await loadHistory(conn)
+    const history = await loadHistory(conn, activeGroupId)
     const presets = await loadPresets(conn)
     const quoteGroups = await loadQuoteGroups(conn)
     const quoteItems = await loadQuoteItems(conn)
@@ -1019,6 +1154,43 @@ function normalizedWeight(value) {
 function optionalLabel(value) {
   const label = `${value ?? ''}`.trim().slice(0, 120)
   return label || null
+}
+
+function parseJsonObject(value) {
+  if (!value) return null
+  try {
+    const parsed = JSON.parse(value)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function parseJsonStringArray(value) {
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed)
+      ? parsed.map((item) => `${item}`.trim().toLowerCase()).filter(Boolean)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function extractTags(...parts) {
+  const tags = new Set()
+  const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
+  for (const part of parts) {
+    const text = `${part ?? ''}`
+    let match = pattern.exec(text)
+    while (match) {
+      tags.add(match[2].toLowerCase())
+      match = pattern.exec(text)
+    }
+    pattern.lastIndex = 0
+  }
+  return [...tags].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
 }
 
 function optionalTitle(value) {
@@ -1159,7 +1331,20 @@ async function removeUnreferencedMaterialFiles(conn, filePaths) {
   await removeMaterialFiles(removable)
 }
 
-async function createHistoryMediaSnapshot(conn, historyId, resultItemIds) {
+function normalizeResultMeta(meta) {
+  if (!meta || typeof meta !== 'object') return undefined
+  return {
+    algorithm: optionalLabel(meta.algorithm) ?? undefined,
+    generatedAt: optionalLabel(meta.generatedAt) ?? undefined,
+    allowRepeat: typeof meta.allowRepeat === 'boolean' ? meta.allowRepeat : undefined,
+    mixedMode: typeof meta.mixedMode === 'boolean' ? meta.mixedMode : undefined,
+    candidateCount: Number.isFinite(Number(meta.candidateCount)) ? Number(meta.candidateCount) : undefined,
+    uniqueCandidateCount: Number.isFinite(Number(meta.uniqueCandidateCount)) ? Number(meta.uniqueCandidateCount) : undefined,
+    sourceGroupCount: Number.isFinite(Number(meta.sourceGroupCount)) ? Number(meta.sourceGroupCount) : undefined,
+  }
+}
+
+async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, resultMeta) {
   const sequence = resultItemIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
   if (!sequence.length) return null
   const uniqueIds = [...new Set(sequence)]
@@ -1214,7 +1399,8 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds) {
       assetIds: assetsByItem.get(itemId) ?? [],
     }
   }
-  return JSON.stringify({ version: 1, sequence, items })
+  const meta = normalizeResultMeta(resultMeta)
+  return JSON.stringify({ version: 2, sequence, items, ...(meta ? { meta } : {}) })
 }
 
 function normalizeNotifyTime(value) {
@@ -1562,6 +1748,79 @@ async function withConfiguredConn(handler) {
   }
 }
 
+async function diskHealth() {
+  await mkdir(dataDir, { recursive: true })
+  const stats = await statfs(dataDir)
+  const freeBytes = Number(stats.bavail) * Number(stats.bsize)
+  const totalBytes = Number(stats.blocks) * Number(stats.bsize)
+  return {
+    ok: freeBytes > 1024 * 1024 * 1024,
+    freeBytes,
+    totalBytes,
+    usedPercent: totalBytes ? Math.round(((totalBytes - freeBytes) / totalBytes) * 100) : 0,
+  }
+}
+
+async function databaseHealth() {
+  const config = await readDbConfig()
+  let conn
+  try {
+    const started = Date.now()
+    conn = await mysqlConn(config)
+    await conn.query('SELECT 1')
+    return {
+      ok: true,
+      latencyMs: Date.now() - started,
+      host: config.host,
+      database: config.database,
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      message: errorMessage(error),
+      host: config.host,
+      database: config.database,
+    }
+  } finally {
+    await conn?.end()
+  }
+}
+
+async function readBackupStatus() {
+  try {
+    return JSON.parse(await readFile(backupStatePath, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+async function writeBackupStatus(status) {
+  await mkdir(dataDir, { recursive: true })
+  await writeFile(backupStatePath, `${JSON.stringify(status, null, 2)}\n`)
+}
+
+async function opsStatus() {
+  const [database, disk, backup] = await Promise.all([
+    databaseHealth(),
+    diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
+    readBackupStatus(),
+  ])
+  return {
+    ok: Boolean(database.ok && disk.ok),
+    service: 'random-token-studio',
+    startedAt,
+    time: new Date().toISOString(),
+    uptimeSeconds: Math.round(process.uptime()),
+    database,
+    disk,
+    backup,
+    logs: {
+      accessLogPath,
+      errorLogPath,
+    },
+  }
+}
+
 function uniqueGroupName(name, usedNames) {
   const baseName = nonEmptyName(name || '素材库', '素材库名称')
   if (!usedNames.has(baseName)) {
@@ -1579,8 +1838,201 @@ function uniqueGroupName(name, usedNames) {
   return nextName
 }
 
-async function createBackupData(conn) {
+function backupAssetArchivePath(asset, content) {
+  const hash = `${asset.content_hash ?? ''}`.trim() || sha256(content)
+  return `assets/${hash}${imageExtension(asset.mime_type)}`
+}
+
+const crcTable = new Uint32Array(256)
+for (let index = 0; index < 256; index += 1) {
+  let value = index
+  for (let bit = 0; bit < 8; bit += 1) {
+    value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+  }
+  crcTable[index] = value >>> 0
+}
+
+function crc32(buffer) {
+  let crc = 0xffffffff
+  for (const byte of buffer) {
+    crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+function zipDateTime(date = new Date()) {
+  const year = Math.max(1980, date.getFullYear())
+  const time = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2)
+  const day = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()
+  return { time, day }
+}
+
+function safeZipPath(filePath) {
+  const normalized = `${filePath ?? ''}`.replace(/\\/g, '/').replace(/^\/+/, '')
+  if (
+    !normalized ||
+    normalized.includes('\0') ||
+    normalized.split('/').some((part) => part === '..')
+  ) {
+    throw new Error(`备份包路径不安全：${filePath}`)
+  }
+  return normalized
+}
+
+function createZipArchive(entries) {
+  const fileParts = []
+  const centralParts = []
+  let offset = 0
+  const { time, day } = zipDateTime()
+
+  for (const [rawName, rawContent] of entries) {
+    const name = safeZipPath(rawName)
+    const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
+    const nameBuffer = Buffer.from(name)
+    const checksum = crc32(content)
+
+    const localHeader = Buffer.alloc(30)
+    localHeader.writeUInt32LE(0x04034b50, 0)
+    localHeader.writeUInt16LE(20, 4)
+    localHeader.writeUInt16LE(0, 6)
+    localHeader.writeUInt16LE(0, 8)
+    localHeader.writeUInt16LE(time, 10)
+    localHeader.writeUInt16LE(day, 12)
+    localHeader.writeUInt32LE(checksum, 14)
+    localHeader.writeUInt32LE(content.length, 18)
+    localHeader.writeUInt32LE(content.length, 22)
+    localHeader.writeUInt16LE(nameBuffer.length, 26)
+    localHeader.writeUInt16LE(0, 28)
+    fileParts.push(localHeader, nameBuffer, content)
+
+    const centralHeader = Buffer.alloc(46)
+    centralHeader.writeUInt32LE(0x02014b50, 0)
+    centralHeader.writeUInt16LE(20, 4)
+    centralHeader.writeUInt16LE(20, 6)
+    centralHeader.writeUInt16LE(0, 8)
+    centralHeader.writeUInt16LE(0, 10)
+    centralHeader.writeUInt16LE(time, 12)
+    centralHeader.writeUInt16LE(day, 14)
+    centralHeader.writeUInt32LE(checksum, 16)
+    centralHeader.writeUInt32LE(content.length, 20)
+    centralHeader.writeUInt32LE(content.length, 24)
+    centralHeader.writeUInt16LE(nameBuffer.length, 28)
+    centralHeader.writeUInt16LE(0, 30)
+    centralHeader.writeUInt16LE(0, 32)
+    centralHeader.writeUInt16LE(0, 34)
+    centralHeader.writeUInt16LE(0, 36)
+    centralHeader.writeUInt32LE(0, 38)
+    centralHeader.writeUInt32LE(offset, 42)
+    centralParts.push(centralHeader, nameBuffer)
+    offset += localHeader.length + nameBuffer.length + content.length
+  }
+
+  const centralDirectory = Buffer.concat(centralParts)
+  const end = Buffer.alloc(22)
+  const entryCount = entries.size
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(0, 4)
+  end.writeUInt16LE(0, 6)
+  end.writeUInt16LE(entryCount, 8)
+  end.writeUInt16LE(entryCount, 10)
+  end.writeUInt32LE(centralDirectory.length, 12)
+  end.writeUInt32LE(offset, 16)
+  end.writeUInt16LE(0, 20)
+  return Buffer.concat([...fileParts, centralDirectory, end])
+}
+
+function parseZipArchive(buffer) {
+  let eocdOffset = -1
+  for (let offset = buffer.length - 22; offset >= 0; offset -= 1) {
+    if (buffer.readUInt32LE(offset) === 0x06054b50) {
+      eocdOffset = offset
+      break
+    }
+  }
+  if (eocdOffset < 0) throw new Error('备份 ZIP 格式不正确')
+
+  const entryCount = buffer.readUInt16LE(eocdOffset + 10)
+  const centralOffset = buffer.readUInt32LE(eocdOffset + 16)
+  const files = new Map()
+  let offset = centralOffset
+  let totalUncompressed = 0
+
+  for (let index = 0; index < entryCount; index += 1) {
+    if (buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error('备份 ZIP 目录损坏')
+    const method = buffer.readUInt16LE(offset + 10)
+    const compressedSize = buffer.readUInt32LE(offset + 20)
+    const uncompressedSize = buffer.readUInt32LE(offset + 24)
+    const nameLength = buffer.readUInt16LE(offset + 28)
+    const extraLength = buffer.readUInt16LE(offset + 30)
+    const commentLength = buffer.readUInt16LE(offset + 32)
+    const localOffset = buffer.readUInt32LE(offset + 42)
+    const name = safeZipPath(buffer.subarray(offset + 46, offset + 46 + nameLength).toString())
+    offset += 46 + nameLength + extraLength + commentLength
+    if (name.endsWith('/')) continue
+    totalUncompressed += uncompressedSize
+    if (totalUncompressed > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 解压后文件过大')
+    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('备份 ZIP 文件头损坏')
+    const localNameLength = buffer.readUInt16LE(localOffset + 26)
+    const localExtraLength = buffer.readUInt16LE(localOffset + 28)
+    const dataOffset = localOffset + 30 + localNameLength + localExtraLength
+    const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize)
+    const content = method === 0 ? compressed : method === 8 ? inflateRawSync(compressed) : null
+    if (!content) throw new Error(`不支持的 ZIP 压缩方式：${method}`)
+    if (content.length !== uncompressedSize) throw new Error(`ZIP 文件大小校验失败：${name}`)
+    files.set(name, content)
+  }
+
+  return files
+}
+
+async function createBackupZip(conn) {
+  const assetFiles = new Map()
+  const backup = await createBackupData(conn, { assetMode: 'path', zipFiles: assetFiles })
+  const entries = new Map()
+  entries.set('manifest.json', Buffer.from(JSON.stringify(backup, null, 2)))
+  for (const entry of assetFiles) entries.set(entry[0], entry[1])
+  return {
+    buffer: createZipArchive(entries),
+    assetBytes: backup.assetBytes ?? 0,
+    warningCount: backup.warnings?.length ?? 0,
+  }
+}
+
+async function restoreBackupZip(conn, buffer) {
+  const files = parseZipArchive(buffer)
+  const manifest = files.get('manifest.json')
+  if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
+  const backup = JSON.parse(manifest.toString('utf8'))
+  const defaultGroupId = await restoreBackupData(conn, backup, {
+    readAssetBase64: async (asset) => {
+      const assetPath = safeZipPath(asset.assetPath)
+      const content = files.get(assetPath)
+      if (!content) throw new Error(`备份 ZIP 缺少图片文件：${assetPath}`)
+      return content.toString('base64')
+    },
+  })
+  return defaultGroupId
+}
+
+async function createBackupData(conn, options = {}) {
+  const assetMode = options.assetMode ?? 'base64'
+  const zipFiles = options.zipFiles
   const settings = await loadSettings(conn)
+  const [backupSizeRows] = await conn.query(`
+    SELECT COALESCE(SUM(file_size), 0) AS total_bytes
+    FROM (
+      SELECT file_path, MAX(file_size) AS file_size FROM (
+        SELECT file_path, file_size FROM material_assets
+        UNION ALL
+        SELECT file_path, file_size FROM generation_history_assets
+      ) asset_files
+      GROUP BY file_path
+    ) unique_files
+  `)
+  const estimatedAssetBytes = Number(backupSizeRows[0]?.total_bytes ?? 0)
+  if (estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
+    throw new Error('图片数据超过 500MB，请分批导出素材或先清理不需要的图片')
+  }
   const [groupRows] = await conn.query('SELECT id, name FROM material_groups ORDER BY id ASC')
   const [itemRows] = await conn.query(
     'SELECT id, group_id, item_type, title, value, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC',
@@ -1606,6 +2058,48 @@ async function createBackupData(conn) {
     LEFT JOIN material_groups g ON g.id = h.group_id
     ORDER BY h.created_at ASC, h.id ASC
   `)
+  const [historyAssetRows] = await conn.query(`
+    SELECT id, history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order
+    FROM generation_history_assets
+    ORDER BY history_id ASC, source_item_id ASC, sort_order ASC, id ASC
+  `)
+  const [quoteGroupRows] = await conn.query(
+    'SELECT id, name FROM quote_groups ORDER BY id ASC',
+  )
+  const [quoteItemRows] = await conn.query(
+    'SELECT group_id, value, enabled, weight, pinned FROM quote_items ORDER BY group_id ASC, id ASC',
+  )
+  const [memoryPlanRows] = await conn.query(`
+    SELECT id, history_id, enabled, state, difficulty, stability_days, desired_retention,
+      review_count, lapse_count,
+      DATE_FORMAT(last_reviewed_at, '%Y-%m-%d %H:%i:%s') AS last_reviewed_at,
+      DATE_FORMAT(due_at, '%Y-%m-%d %H:%i:%s') AS due_at,
+      algorithm_version,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM memory_plans ORDER BY id ASC
+  `)
+  const [memoryReviewRows] = await conn.query(`
+    SELECT id, plan_id, history_id, stage, interval_minutes, interval_label,
+      DATE_FORMAT(due_at, '%Y-%m-%d %H:%i:%s') AS due_at,
+      status,
+      DATE_FORMAT(reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at,
+      DATE_FORMAT(postponed_until, '%Y-%m-%d %H:%i:%s') AS postponed_until,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM memory_reviews ORDER BY id ASC
+  `)
+  const [memoryLogRows] = await conn.query(`
+    SELECT id, request_id, plan_id, review_id, next_review_id, history_id, rating,
+      elapsed_days, previous_state, previous_difficulty, previous_stability_days,
+      previous_review_count, previous_lapse_count,
+      DATE_FORMAT(previous_due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at,
+      next_state, next_difficulty, next_stability_days,
+      DATE_FORMAT(next_due_at, '%Y-%m-%d %H:%i:%s') AS next_due_at,
+      undone,
+      DATE_FORMAT(reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at
+    FROM memory_review_logs ORDER BY id ASC
+  `)
   const presets = await loadPresets(conn)
 
   const groupsById = new Map(
@@ -1619,24 +2113,53 @@ async function createBackupData(conn) {
   )
   const assetsByItemId = new Map()
   const itemIdToBackupId = new Map()
+  const warnings = []
+  const fileCache = new Map()
+  let assetBytes = 0
 
-  for (const asset of assetRows) {
-    const itemId = Number(asset.item_id)
-    let dataBase64 = ''
-    try {
-      dataBase64 = (await readFile(resolveMaterialAssetPath(asset.file_path))).toString('base64')
-    } catch {
-      continue
+  const readBackupFile = async (filePath, label) => {
+    if (!fileCache.has(filePath)) {
+      fileCache.set(
+        filePath,
+        readFile(resolveMaterialAssetPath(filePath))
+          .then((content) => {
+            assetBytes += content.length
+            return content
+          })
+          .catch(() => {
+            warnings.push(`图片文件缺失：${label}`)
+            return null
+          }),
+      )
     }
-    const current = assetsByItemId.get(itemId) ?? []
-    current.push({
+    return fileCache.get(filePath)
+  }
+
+  const backupAsset = async (asset) => {
+    const content = await readBackupFile(asset.file_path, asset.file_name)
+    if (!content) return null
+    const contentHash = `${asset.content_hash ?? ''}`.trim() || sha256(content)
+    const baseAsset = {
       fileName: asset.file_name,
       mimeType: asset.mime_type,
       fileSize: Number(asset.file_size),
-      contentHash: asset.content_hash,
+      contentHash,
       sortOrder: Number(asset.sort_order),
-      dataBase64,
-    })
+    }
+    if (assetMode === 'path') {
+      const assetPath = backupAssetArchivePath({ ...asset, content_hash: contentHash }, content)
+      zipFiles?.set(assetPath, content)
+      return { ...baseAsset, assetPath }
+    }
+    return { ...baseAsset, dataBase64: content.toString('base64') }
+  }
+
+  for (const asset of assetRows) {
+    const itemId = Number(asset.item_id)
+    const savedAsset = await backupAsset(asset)
+    if (!savedAsset) continue
+    const current = assetsByItemId.get(itemId) ?? []
+    current.push(savedAsset)
     assetsByItemId.set(itemId, current)
   }
 
@@ -1659,43 +2182,174 @@ async function createBackupData(conn) {
   const defaultGroupName =
     groupRows.find((group) => Number(group.id) === Number(settings.defaultGroupId))?.name ?? null
 
+  const quoteItemsByGroupId = new Map()
+  for (const item of quoteItemRows) {
+    const groupId = Number(item.group_id)
+    const current = quoteItemsByGroupId.get(groupId) ?? []
+    current.push({
+      value: item.value,
+      enabled: Number(item.enabled) !== 0,
+      weight: Number(item.weight ?? 1),
+      pinned: Number(item.pinned) !== 0,
+    })
+    quoteItemsByGroupId.set(groupId, current)
+  }
+  const quoteGroups = quoteGroupRows.map((group) => ({
+    name: group.name,
+    items: quoteItemsByGroupId.get(Number(group.id)) ?? [],
+  }))
+
+  const historyAssetsById = new Map(
+    historyAssetRows.map((asset) => [Number(asset.id), asset]),
+  )
+  const historyIdToBackupId = new Map()
+  const history = []
+  for (const row of historyRows) {
+    const historyId = Number(row.id)
+    const backupId = `history-${historyId}`
+    historyIdToBackupId.set(historyId, backupId)
+    let resultItemKeys = []
+    let media = null
+    if (row.result_payload) {
+      try {
+        const payload = JSON.parse(row.result_payload)
+        resultItemKeys = Array.isArray(payload?.sequence)
+          ? payload.sequence
+              .map((itemId) => itemIdToBackupId.get(Number(itemId)))
+              .filter(Boolean)
+          : []
+        if (Array.isArray(payload?.sequence) && payload?.items) {
+          const mediaItems = []
+          const sourceKeyByItemId = new Map()
+          for (const itemId of [...new Set(payload.sequence.map(Number))]) {
+            const item = payload.items[String(itemId)]
+            if (!item) continue
+            const sourceKey = `history-${historyId}-item-${itemId}`
+            sourceKeyByItemId.set(itemId, sourceKey)
+            const mediaAssets = []
+            for (const assetId of item.assetIds ?? []) {
+              const sourceAsset = historyAssetsById.get(Number(assetId))
+              if (!sourceAsset) continue
+              const savedAsset = await backupAsset(sourceAsset)
+              if (savedAsset) mediaAssets.push(savedAsset)
+            }
+            mediaItems.push({
+              sourceKey,
+              itemType: item.itemType || 'text',
+              title: item.title ?? null,
+              text: item.text ?? '',
+              assets: mediaAssets,
+            })
+          }
+          media = {
+            sequence: payload.sequence
+              .map((itemId) => sourceKeyByItemId.get(Number(itemId)))
+              .filter(Boolean),
+            items: mediaItems,
+          }
+        }
+      } catch {
+        warnings.push(`历史媒体数据无法解析：${row.source_label ?? row.group_name ?? historyId}`)
+      }
+    }
+    history.push({
+      backupId,
+      groupName: row.group_name,
+      sourceLabel: row.source_label,
+      countRequested: Number(row.count_requested),
+      allowRepeat: Number(row.allow_repeat) !== 0,
+      outputFormat: row.output_format,
+      includeIndex: Number(row.include_index) !== 0,
+      result: row.result,
+      resultItemKeys,
+      media,
+      createdAt: row.created_at,
+    })
+  }
+
+  const planIdToBackupId = new Map(
+    memoryPlanRows.map((plan) => [Number(plan.id), `memory-plan-${plan.id}`]),
+  )
+  const reviewIdToBackupId = new Map(
+    memoryReviewRows.map((review) => [Number(review.id), `memory-review-${review.id}`]),
+  )
+  const memoryPlans = memoryPlanRows
+    .map((plan) => ({
+      backupId: planIdToBackupId.get(Number(plan.id)),
+      historyBackupId: historyIdToBackupId.get(Number(plan.history_id)),
+      enabled: Number(plan.enabled) !== 0,
+      state: plan.state,
+      difficulty: Number(plan.difficulty),
+      stabilityDays: Number(plan.stability_days),
+      desiredRetention: Number(plan.desired_retention),
+      reviewCount: Number(plan.review_count),
+      lapseCount: Number(plan.lapse_count),
+      lastReviewedAt: plan.last_reviewed_at,
+      dueAt: plan.due_at,
+      algorithmVersion: plan.algorithm_version,
+      createdAt: plan.created_at,
+      updatedAt: plan.updated_at,
+    }))
+    .filter((plan) => plan.historyBackupId)
+  const memoryReviews = memoryReviewRows
+    .map((review) => ({
+      backupId: reviewIdToBackupId.get(Number(review.id)),
+      planBackupId: planIdToBackupId.get(Number(review.plan_id)),
+      historyBackupId: historyIdToBackupId.get(Number(review.history_id)),
+      stage: Number(review.stage),
+      intervalMinutes: Number(review.interval_minutes),
+      intervalLabel: review.interval_label,
+      dueAt: review.due_at,
+      status: review.status,
+      reviewedAt: review.reviewed_at,
+      postponedUntil: review.postponed_until,
+      createdAt: review.created_at,
+      updatedAt: review.updated_at,
+    }))
+    .filter((review) => review.planBackupId && review.historyBackupId)
+  const memoryReviewLogs = memoryLogRows
+    .map((log) => ({
+      requestId: log.request_id,
+      planBackupId: planIdToBackupId.get(Number(log.plan_id)),
+      reviewBackupId: log.review_id === null ? null : reviewIdToBackupId.get(Number(log.review_id)),
+      nextReviewBackupId:
+        log.next_review_id === null ? null : reviewIdToBackupId.get(Number(log.next_review_id)),
+      historyBackupId: historyIdToBackupId.get(Number(log.history_id)),
+      rating: log.rating,
+      elapsedDays: Number(log.elapsed_days),
+      previousState: log.previous_state,
+      previousDifficulty: Number(log.previous_difficulty),
+      previousStabilityDays: Number(log.previous_stability_days),
+      previousReviewCount: Number(log.previous_review_count),
+      previousLapseCount: Number(log.previous_lapse_count),
+      previousDueAt: log.previous_due_at,
+      nextState: log.next_state,
+      nextDifficulty: Number(log.next_difficulty),
+      nextStabilityDays: Number(log.next_stability_days),
+      nextDueAt: log.next_due_at,
+      undone: Number(log.undone) !== 0,
+      reviewedAt: log.reviewed_at,
+    }))
+    .filter((log) => log.planBackupId && log.historyBackupId)
+
   return {
-    version: 2,
+    version: assetMode === 'path' ? 4 : 3,
     exportedAt: new Date().toISOString(),
+    assetBytes,
+    warnings,
     defaultGroupName,
     settings,
     groups: [...groupsById.values()],
+    quoteGroups,
     presets,
-    history: historyRows.map((row) => {
-      let resultItemKeys = []
-      if (row.result_payload) {
-        try {
-          const payload = JSON.parse(row.result_payload)
-          resultItemKeys = Array.isArray(payload?.sequence)
-            ? payload.sequence
-                .map((itemId) => itemIdToBackupId.get(Number(itemId)))
-                .filter(Boolean)
-            : []
-        } catch {
-          resultItemKeys = []
-        }
-      }
-      return {
-        groupName: row.group_name,
-        sourceLabel: row.source_label,
-        countRequested: Number(row.count_requested),
-        allowRepeat: Number(row.allow_repeat) !== 0,
-        outputFormat: row.output_format,
-        includeIndex: Number(row.include_index) !== 0,
-        result: row.result,
-        resultItemKeys,
-        createdAt: row.created_at,
-      }
-    }),
+    history,
+    memoryPlans,
+    memoryReviews,
+    memoryReviewLogs,
   }
 }
 
-async function restoreBackupData(conn, backup) {
+async function restoreBackupData(conn, backup, options = {}) {
   if (!backup || !Array.isArray(backup.groups)) {
     throw new Error('备份文件格式不正确')
   }
@@ -1707,6 +2361,12 @@ async function restoreBackupData(conn, backup) {
   `)
   const oldFilePaths = oldAssetRows.map((row) => row.file_path)
   const writtenPaths = []
+  const readAssetBase64 = options.readAssetBase64 ?? (async () => null)
+  const backupAssetDataBase64 = async (asset) => {
+    if (asset?.dataBase64) return asset.dataBase64
+    if (asset?.assetPath) return readAssetBase64(asset)
+    return null
+  }
 
   await conn.beginTransaction()
   try {
@@ -1714,10 +2374,15 @@ async function restoreBackupData(conn, backup) {
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
     await conn.query('DELETE FROM material_groups')
+    if (Array.isArray(backup.quoteGroups)) {
+      await conn.query('DELETE FROM quote_items')
+      await conn.query('DELETE FROM quote_groups')
+    }
 
     const usedNames = new Set()
     const groupNameToId = new Map()
     const itemKeyToId = new Map()
+    const historyKeyToId = new Map()
     const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
 
     for (const group of groups) {
@@ -1760,11 +2425,12 @@ async function restoreBackupData(conn, backup) {
         itemKeyToId.set(backupId, itemId)
 
         for (const [assetIndex, asset] of backupAssets.entries()) {
-          if (!asset?.dataBase64) continue
+          const dataBase64 = await backupAssetDataBase64(asset)
+          if (!dataBase64) continue
           const image = decodeImageUpload({
             fileName: asset.fileName,
             mimeType: asset.mimeType,
-            dataBase64: asset.dataBase64,
+            dataBase64,
           })
           const savedAsset = await saveMaterialAsset(
             itemId,
@@ -1836,7 +2502,7 @@ async function restoreBackupData(conn, backup) {
     }
 
     const history = Array.isArray(backup.history) ? backup.history : []
-    for (const entry of history) {
+    for (const [historyIndex, entry] of history.entries()) {
       if (!`${entry.result ?? ''}`.trim()) continue
       const [historyResult] = await conn.execute(
         `
@@ -1857,19 +2523,209 @@ async function restoreBackupData(conn, backup) {
         ],
       )
       const historyId = Number(historyResult.insertId)
-      const resultItemKeys = Array.isArray(entry.resultItemKeys) ? entry.resultItemKeys : []
-      const resultItemIds = resultItemKeys
-        .map((key) => itemKeyToId.get(`${key ?? ''}`.trim()))
-        .filter(Boolean)
-      if (resultItemIds.length && resultItemIds.length === resultItemKeys.length) {
-        const resultPayload = await createHistoryMediaSnapshot(conn, historyId, resultItemIds)
-        if (resultPayload) {
+      const historyBackupId = `${entry.backupId ?? `history-${historyIndex}`}`.trim()
+      historyKeyToId.set(historyBackupId, historyId)
+
+      let resultPayload = null
+      if (entry.media && Array.isArray(entry.media.sequence) && Array.isArray(entry.media.items)) {
+        const sourceIdByKey = new Map()
+        const payloadItems = {}
+        for (const [mediaIndex, mediaItem] of entry.media.items.entries()) {
+          const sourceKey = `${mediaItem.sourceKey ?? `media-${mediaIndex}`}`.trim()
+          const sourceItemId = historyId * 100000 + mediaIndex + 1
+          sourceIdByKey.set(sourceKey, sourceItemId)
+          const assetIds = []
+          for (const [assetIndex, asset] of (mediaItem.assets ?? []).entries()) {
+            const dataBase64 = await backupAssetDataBase64(asset)
+            if (!dataBase64) continue
+            const image = decodeImageUpload({
+              fileName: asset.fileName,
+              mimeType: asset.mimeType,
+              dataBase64,
+            })
+            const savedAsset = await saveMaterialAsset(
+              sourceItemId,
+              image,
+              Number.isFinite(Number(asset.sortOrder)) ? Number(asset.sortOrder) : assetIndex,
+            )
+            writtenPaths.push(savedAsset.filePath)
+            const [assetResult] = await conn.execute(
+              `INSERT INTO generation_history_assets
+                (history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              [
+                historyId,
+                sourceItemId,
+                savedAsset.fileName,
+                savedAsset.filePath,
+                savedAsset.mimeType,
+                savedAsset.fileSize,
+                savedAsset.sortOrder,
+              ],
+            )
+            assetIds.push(Number(assetResult.insertId))
+          }
+          payloadItems[sourceItemId] = {
+            itemId: sourceItemId,
+            itemType: mediaItem.itemType || 'text',
+            title: optionalTitle(mediaItem.title),
+            text: `${mediaItem.text ?? ''}`,
+            assetIds,
+          }
+        }
+        resultPayload = JSON.stringify({
+          version: 2,
+          sequence: entry.media.sequence
+            .map((sourceKey) => sourceIdByKey.get(`${sourceKey ?? ''}`.trim()))
+            .filter(Boolean),
+          items: payloadItems,
+        })
+      } else {
+        const resultItemKeys = Array.isArray(entry.resultItemKeys) ? entry.resultItemKeys : []
+        const resultItemIds = resultItemKeys
+          .map((key) => itemKeyToId.get(`${key ?? ''}`.trim()))
+          .filter(Boolean)
+        if (resultItemIds.length && resultItemIds.length === resultItemKeys.length) {
+          resultPayload = await createHistoryMediaSnapshot(conn, historyId, resultItemIds)
+        }
+      }
+      if (resultPayload) {
+        await conn.execute(
+          'UPDATE generation_history SET result_payload = ? WHERE id = ?',
+          [resultPayload, historyId],
+        )
+      }
+    }
+
+    if (Array.isArray(backup.quoteGroups)) {
+      const quoteGroups = backup.quoteGroups.length
+        ? backup.quoteGroups
+        : [{ name: '默认语录库', items: [] }]
+      const quoteNames = new Set()
+      for (const group of quoteGroups) {
+        const name = uniqueGroupName(group.name, quoteNames)
+        const [groupResult] = await conn.execute('INSERT INTO quote_groups (name) VALUES (?)', [
+          name,
+        ])
+        const quoteGroupId = Number(groupResult.insertId)
+        for (const item of Array.isArray(group.items) ? group.items : []) {
+          const value = `${item.value ?? ''}`.trim()
+          if (!value) continue
           await conn.execute(
-            'UPDATE generation_history SET result_payload = ? WHERE id = ?',
-            [resultPayload, historyId],
+            'INSERT INTO quote_items (group_id, value, enabled, weight, pinned) VALUES (?, ?, ?, ?, ?)',
+            [
+              quoteGroupId,
+              value,
+              item.enabled === false ? 0 : 1,
+              normalizedWeight(item.weight ?? 1),
+              item.pinned ? 1 : 0,
+            ],
           )
         }
       }
+    }
+
+    const memoryPlans = Array.isArray(backup.memoryPlans) ? backup.memoryPlans : []
+    const memoryReviews = Array.isArray(backup.memoryReviews) ? backup.memoryReviews : []
+    const memoryReviewLogs = Array.isArray(backup.memoryReviewLogs)
+      ? backup.memoryReviewLogs
+      : []
+    const planKeyToId = new Map()
+    const reviewKeyToId = new Map()
+    for (const plan of memoryPlans) {
+      const historyId = historyKeyToId.get(`${plan.historyBackupId ?? ''}`.trim())
+      if (!historyId) continue
+      await conn.execute(
+        `INSERT INTO memory_plans
+          (history_id, enabled, state, difficulty, stability_days, desired_retention,
+           review_count, lapse_count, last_reviewed_at, due_at, algorithm_version, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          historyId,
+          plan.enabled === false ? 0 : 1,
+          plan.state || 'learning',
+          Number(plan.difficulty) || 5,
+          Number(plan.stabilityDays) || 1,
+          normalizeDesiredRetention(plan.desiredRetention),
+          Number(plan.reviewCount) || 0,
+          Number(plan.lapseCount) || 0,
+          plan.lastReviewedAt || null,
+          plan.dueAt || null,
+          plan.algorithmVersion || MEMORY_ALGORITHM_VERSION,
+          plan.createdAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
+          plan.updatedAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
+        ],
+      )
+      const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE history_id = ?', [
+        historyId,
+      ])
+      planKeyToId.set(`${plan.backupId ?? ''}`.trim(), Number(planRows[0]?.id))
+    }
+    for (const review of memoryReviews) {
+      const planId = planKeyToId.get(`${review.planBackupId ?? ''}`.trim())
+      const historyId = historyKeyToId.get(`${review.historyBackupId ?? ''}`.trim())
+      if (!planId || !historyId) continue
+      const [reviewResult] = await conn.execute(
+        `INSERT INTO memory_reviews
+          (plan_id, history_id, stage, interval_minutes, interval_label, due_at, status,
+           reviewed_at, postponed_until, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          planId,
+          historyId,
+          Number(review.stage) || 1,
+          Number(review.intervalMinutes) || 10,
+          review.intervalLabel || memoryIntervalLabel(Number(review.intervalMinutes) || 10),
+          review.dueAt,
+          review.status || 'pending',
+          review.reviewedAt || null,
+          review.postponedUntil || null,
+          review.createdAt || review.dueAt,
+          review.updatedAt || review.dueAt,
+        ],
+      )
+      reviewKeyToId.set(`${review.backupId ?? ''}`.trim(), Number(reviewResult.insertId))
+    }
+    for (const log of memoryReviewLogs) {
+      const planId = planKeyToId.get(`${log.planBackupId ?? ''}`.trim())
+      const historyId = historyKeyToId.get(`${log.historyBackupId ?? ''}`.trim())
+      if (!planId || !historyId || !log.requestId) continue
+      await conn.execute(
+        `INSERT INTO memory_review_logs
+          (request_id, plan_id, review_id, next_review_id, history_id, rating, elapsed_days,
+           previous_state, previous_difficulty, previous_stability_days, previous_review_count,
+           previous_lapse_count, previous_due_at, next_state, next_difficulty,
+           next_stability_days, next_due_at, undone, reviewed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          log.requestId,
+          planId,
+          log.reviewBackupId
+            ? reviewKeyToId.get(`${log.reviewBackupId}`.trim()) ?? null
+            : null,
+          log.nextReviewBackupId
+            ? reviewKeyToId.get(`${log.nextReviewBackupId}`.trim()) ?? null
+            : null,
+          historyId,
+          log.rating,
+          Number(log.elapsedDays) || 0,
+          log.previousState,
+          Number(log.previousDifficulty) || 5,
+          Number(log.previousStabilityDays) || 1,
+          Number(log.previousReviewCount) || 0,
+          Number(log.previousLapseCount) || 0,
+          log.previousDueAt || null,
+          log.nextState,
+          Number(log.nextDifficulty) || 5,
+          Number(log.nextStabilityDays) || 1,
+          log.nextDueAt,
+          log.undone ? 1 : 0,
+          log.reviewedAt,
+        ],
+      )
+    }
+    if (!memoryPlans.length && Number(backup.version ?? 1) < 3 && restoredSettings.memoryEnabled) {
+      await backfillMemoryPlans(conn)
     }
 
     await conn.commit()
@@ -2062,8 +2918,8 @@ const commands = {
         }
       }
 
-      await conn.query('INSERT INTO quote_items (group_id, value) VALUES ?', [
-        values.map((value) => [groupId, value]),
+      await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
+        values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
       ])
 
       return {
@@ -2082,8 +2938,8 @@ const commands = {
     return withConfiguredConn(async (conn) => {
       await quoteGroupId(conn, id)
       await conn.execute(
-        'UPDATE quote_items SET value = ?, enabled = ?, weight = ?, pinned = ? WHERE id = ?',
-        [value, enabled, weight, pinned, id],
+        'UPDATE quote_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ? WHERE id = ?',
+        [value, JSON.stringify(extractTags(value)), enabled, weight, pinned, id],
       )
       return {
         message: '语录已更新',
@@ -2136,8 +2992,8 @@ const commands = {
       }
 
       await conn.query(
-        "INSERT INTO material_items (group_id, item_type, title, value, content_hash) VALUES ?",
-        [values.map((value) => [groupId, 'text', null, value, null])],
+        "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
+        [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
       )
       await conn.query(
         "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
@@ -2192,7 +3048,14 @@ const commands = {
           continue
         }
         seen.add(contentHash)
-        normalizedEntries.push({ itemType, title, value, contentHash, images })
+        normalizedEntries.push({
+          itemType,
+          title,
+          value,
+          tagsJson: JSON.stringify(extractTags(title, value)),
+          contentHash,
+          images,
+        })
       }
 
       if (!normalizedEntries.length) {
@@ -2208,9 +3071,9 @@ const commands = {
         for (const entry of normalizedEntries) {
           const [result] = await conn.execute(
             `INSERT INTO material_items
-              (group_id, item_type, title, value, enabled, weight, content_hash)
-             VALUES (?, ?, ?, ?, 1, 1, ?)`,
-            [groupId, entry.itemType, entry.title, entry.value, entry.contentHash],
+              (group_id, item_type, title, value, tags_json, enabled, weight, content_hash)
+             VALUES (?, ?, ?, ?, ?, 1, 1, ?)`,
+            [groupId, entry.itemType, entry.title, entry.value, entry.tagsJson, entry.contentHash],
           )
           const itemId = Number(result.insertId)
           insertedIds.push(itemId)
@@ -2378,9 +3241,9 @@ const commands = {
         }
         await conn.execute(
           `UPDATE material_items
-           SET item_type = ?, title = ?, value = ?, enabled = ?, weight = ?, content_hash = ?
+           SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = ?
            WHERE id = ?`,
-          [itemType, title, value, enabled, weight, contentHash, id],
+          [itemType, title, value, JSON.stringify(extractTags(title, value)), enabled, weight, contentHash, id],
         )
         await conn.commit()
       } catch (error) {
@@ -2409,8 +3272,8 @@ const commands = {
     return withConfiguredConn(async (conn) => {
       const groupId = await itemGroupId(conn, id)
       await conn.execute(
-        "UPDATE material_items SET value = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ?",
-        [value, enabled, weight, value, id],
+        "UPDATE material_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ?",
+        [value, JSON.stringify(extractTags(value)), enabled, weight, value, id],
       )
       return {
         message: '素材已更新',
@@ -2535,9 +3398,9 @@ const commands = {
         const [insertResult] = await conn.execute(
           `
           INSERT INTO generation_history
-            (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result)
+            (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot)
           VALUES
-            (?, ?, ?, ?, ?, ?, ?)
+            (?, ?, ?, ?, ?, ?, ?, ?)
           `,
           [
             payload.groupId ?? null,
@@ -2547,6 +3410,7 @@ const commands = {
             payload.outputFormat,
             payload.includeIndex ? 1 : 0,
             payload.result,
+            payload.ruleSnapshot ? JSON.stringify(payload.ruleSnapshot) : null,
           ],
         )
         const historyId = Number(insertResult.insertId)
@@ -2554,6 +3418,7 @@ const commands = {
           conn,
           historyId,
           payload.resultItemIds ?? [],
+          payload.resultMeta,
         )
         if (resultPayload) {
           await conn.execute(
@@ -2676,6 +3541,22 @@ const commands = {
         text: rows[0].result,
         payload: resultPayload,
         assets,
+      }
+    })
+  },
+
+  async toggle_history_favorite(payload) {
+    const id = Number(payload.id)
+    const favorite = payload.favorite ? 1 : 0
+    return withConfiguredConn(async (conn) => {
+      const [result] = await conn.execute(
+        'UPDATE generation_history SET favorite = ? WHERE id = ?',
+        [favorite, id],
+      )
+      if (result.affectedRows === 0) throw new Error('历史记录不存在')
+      return {
+        message: favorite ? '历史已收藏' : '历史已取消收藏',
+        data: await appData(payload.groupId ?? null),
       }
     })
   },
@@ -2952,7 +3833,16 @@ const commands = {
   },
 
   async create_backup() {
-    return withConfiguredConn((conn) => createBackupData(conn))
+    return withConfiguredConn(async (conn) => {
+      const backup = await createBackupData(conn)
+      await writeBackupStatus({
+        kind: 'json',
+        successfulAt: new Date().toISOString(),
+        assetBytes: backup.assetBytes ?? 0,
+        warningCount: backup.warnings?.length ?? 0,
+      })
+      return backup
+    })
   },
 
   async restore_backup(payload) {
@@ -2968,12 +3858,31 @@ const commands = {
 
 function sendJson(res, statusCode, body) {
   res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
     'content-type': 'application/json;charset=utf-8',
-    'access-control-allow-origin': '*',
+    'cache-control': 'no-store',
+    'access-control-allow-origin': ACCESS_CONTROL_ALLOW_ORIGIN,
     'access-control-allow-methods': 'GET,POST,OPTIONS',
-    'access-control-allow-headers': 'content-type, x-access-token',
+    'access-control-allow-headers': 'content-type, x-access-token, x-request-id',
+    'access-control-expose-headers': 'x-request-id',
+    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
   })
-  res.end(JSON.stringify(body))
+  const responseBody =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? { ...body, requestId: res.requestId }
+      : body
+  res.end(JSON.stringify(responseBody))
+}
+
+function sendBinary(res, statusCode, body, headers = {}) {
+  res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
+    'access-control-allow-origin': ACCESS_CONTROL_ALLOW_ORIGIN,
+    'access-control-expose-headers': 'content-disposition, x-backup-asset-bytes, x-backup-warning-count, x-request-id',
+    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+    ...headers,
+  })
+  res.end(body)
 }
 
 async function readJsonBody(req) {
@@ -2986,6 +3895,17 @@ async function readJsonBody(req) {
   }
   if (!chunks.length) return {}
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+async function readRawBody(req, limitBytes) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > limitBytes) throw new Error('请求内容过大')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
 }
 
 async function serveStatic(req, res) {
@@ -3012,6 +3932,7 @@ async function serveStatic(req, res) {
           : 'public, max-age=3600'
 
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       'content-type': mimeTypes.get(path.extname(filePath)) ?? 'application/octet-stream',
       'cache-control': cacheControl,
     })
@@ -3020,6 +3941,7 @@ async function serveStatic(req, res) {
     const indexPath = path.join(distDir, 'index.html')
     try {
       res.writeHead(200, {
+        ...SECURITY_HEADERS,
         'content-type': 'text/html;charset=utf-8',
         'cache-control': 'no-store',
       })
@@ -3048,6 +3970,11 @@ function lanUrls(port) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const requestIdValue = requestId(req)
+  const startedAtMs = Date.now()
+  res.requestId = requestIdValue
+  logAccess(req, res, requestIdValue, startedAtMs)
+
   if (req.method === 'OPTIONS') {
     sendJson(res, 204, null)
     return
@@ -3055,6 +3982,68 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+    if (url.pathname === '/api/health' && req.method === 'GET') {
+      const status = await opsStatus()
+      sendJson(res, 200, {
+        ok: status.ok,
+        service: 'random-token-studio',
+        time: status.time,
+        uptimeSeconds: status.uptimeSeconds,
+        database: status.database,
+        disk: status.disk,
+      })
+      return
+    }
+
+    if (url.pathname === '/api/ops_status' && req.method === 'GET') {
+      if (accessConfig?.required && !verifyAccessToken(requestAccessToken(req))) {
+        sendJson(res, 401, { error: '请先输入手机访问密码' })
+        return
+      }
+      sendJson(res, 200, await opsStatus())
+      return
+    }
+
+    if (url.pathname === '/api/download_backup_zip' && req.method === 'GET') {
+      if (accessConfig?.required && !verifyAccessToken(requestAccessToken(req))) {
+        sendJson(res, 401, { error: '请先输入手机访问密码' })
+        return
+      }
+      const backup = await withConfiguredConn((conn) => createBackupZip(conn))
+      await writeBackupStatus({
+        kind: 'zip',
+        successfulAt: new Date().toISOString(),
+        assetBytes: backup.assetBytes,
+        warningCount: backup.warningCount,
+      })
+      const fileName = `random-token-backup-${new Date().toISOString().slice(0, 10)}.zip`
+      sendBinary(res, 200, backup.buffer, {
+        'content-type': 'application/zip',
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+        'cache-control': 'no-store',
+        'x-backup-asset-bytes': String(backup.assetBytes),
+        'x-backup-warning-count': String(backup.warningCount),
+      })
+      return
+    }
+
+    if (url.pathname === '/api/restore_backup_zip' && req.method === 'POST') {
+      if (accessConfig?.required && !verifyAccessToken(requestAccessToken(req))) {
+        sendJson(res, 401, { error: '请先输入手机访问密码' })
+        return
+      }
+      const body = await readRawBody(req, MAX_ZIP_RESTORE_BYTES)
+      const result = await withConfiguredConn(async (conn) => {
+        const defaultGroupId = await restoreBackupZip(conn, body)
+        return {
+          message: '完整备份已恢复',
+          data: await appData(defaultGroupId),
+        }
+      })
+      sendJson(res, 200, result)
+      return
+    }
+
     if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
       const command = decodeURIComponent(url.pathname.slice('/api/'.length))
       const handler = commands[command]
@@ -3083,6 +4072,7 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(res, 405, { error: '不支持的请求方式' })
   } catch (error) {
+    logError(error, req, requestIdValue)
     sendJson(res, error.statusCode ?? 400, { error: errorMessage(error) })
   }
 })
@@ -3090,7 +4080,7 @@ const server = http.createServer(async (req, res) => {
 accessConfig = await readAccessConfig()
 
 server.listen(PORT, HOST, () => {
-  console.log('随机文本抽取器手机服务已启动')
+  console.log('蓍蔡手机服务已启动')
   if (accessConfig.required) {
     if (accessConfig.generatedPassword) {
       console.log(`本次生成的手机访问密码：${accessConfig.generatedPassword}`)

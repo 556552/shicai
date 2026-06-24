@@ -1,4 +1,4 @@
-const CACHE_NAME = 'random-token-studio-v3'
+const CACHE_NAME = 'random-token-studio-v4'
 const CORE_ASSETS = [
   '/favicon.svg',
   '/manifest.webmanifest',

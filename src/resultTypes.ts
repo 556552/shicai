@@ -1,0 +1,55 @@
+export type MaterialItemType = 'text' | 'image' | 'gallery' | 'mixed'
+
+export type MaterialAsset = {
+  id: number
+  itemId: number
+  fileName: string
+  mimeType: string
+  fileSize: number
+  sortOrder: number
+  dataUrl: string | null
+}
+
+export type ResultPayloadMeta = {
+  algorithm?: string
+  generatedAt?: string
+  allowRepeat?: boolean
+  mixedMode?: boolean
+  candidateCount?: number
+  uniqueCandidateCount?: number
+  sourceGroupCount?: number
+  seed?: string
+  excludePreviousResult?: boolean
+}
+
+export type MediaHistoryItem = {
+  itemId: number
+  itemType: MaterialItemType
+  title: string | null
+  text: string
+  assetIds: number[]
+}
+
+export type MediaHistoryPayload = {
+  version: number
+  sequence: number[]
+  items: Record<string, MediaHistoryItem>
+  meta?: ResultPayloadMeta
+}
+
+export type ResultDensity = 'comfortable' | 'compact'
+
+export type PreviewImage = {
+  src: string
+  fileName: string
+  fileSize?: number
+  caption?: string
+  resultIndex?: number
+  imageIndex?: number
+  imageCount?: number
+}
+
+export type ImageViewerState = {
+  images: PreviewImage[]
+  index: number
+}

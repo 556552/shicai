@@ -7,6 +7,14 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "vitest run src",
+    "test:e2e": "npm run build && playwright test",
+    "check:backend-parity": "node scripts/check-backend-parity.mjs",
+    "validate:ops": "bash scripts/validate-ops.sh",
+    "deploy:cloud": "bash scripts/cloud-deploy.sh",
+    "backup:verify": "bash scripts/cloud-verify-backup.sh",
+    "backup:precheck": "bash scripts/cloud-restore-precheck.sh",
+    "backup:cron": "bash scripts/cloud-install-backup-cron.sh",
     "mobile": "npm run build && node server/lan-server.mjs",
     "mobile:server": "node server/lan-server.mjs",
     "cloud:db:tunnel": "bash scripts/cloud-db-tunnel.sh",
@@ -18,10 +26,12 @@
     "lucide-react": "^1.21.0",
     "mysql2": "^3.22.5",
     "react": "^19.2.6",
-    "react-dom": "^19.2.6"
+    "react-dom": "^19.2.6",
+    "read-excel-file": "^9.2.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.61.1",
     "@tauri-apps/cli": "^2.11.2",
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",
@@ -33,6 +43,7 @@
     "globals": "^17.6.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.0.12"
+    "vite": "^8.0.12",
+    "vitest": "^4.1.9"
   }
 }

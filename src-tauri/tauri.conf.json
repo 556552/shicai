@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Random Token Studio",
+  "productName": "蓍蔡",
   "version": "0.1.0",
   "identifier": "com.lishihe.random-token-studio",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "随机文本抽取器",
+        "title": "蓍蔡",
         "width": 1280,
         "height": 820,
         "minWidth": 1080,

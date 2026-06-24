@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+CLOUD_HOST="${CLOUD_HOST:-60.205.177.93}"
+CLOUD_USER="${CLOUD_USER:-root}"
+CLOUD_SSH_KEY="${CLOUD_SSH_KEY:-$HOME/.ssh/random-token-studio-cloud}"
+REMOTE_ROOT="${REMOTE_ROOT:-/opt/random-token-studio}"
+APP_DIR="${APP_DIR:-${REMOTE_ROOT}/app}"
+COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
+HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
+TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
+STAGING_DIR="${REMOTE_ROOT}/deploy-${TIMESTAMP}"
+ROLLBACK_DIR="${REMOTE_ROOT}/app.prev-${TIMESTAMP}"
+APP_IMAGE="${COMPOSE_PROJECT}_app:latest"
+ROLLBACK_IMAGE="${COMPOSE_PROJECT}_app:rollback-${TIMESTAMP}"
+SWITCHED=0
+
+SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no)
+
+remote() {
+  "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "$@"
+}
+
+rollback() {
+  status=$?
+  if [[ "${SWITCHED}" == "1" ]]; then
+    echo "部署失败，开始回滚：${ROLLBACK_DIR}" >&2
+    set +e
+    remote "set -e; if docker image inspect '${ROLLBACK_IMAGE}' >/dev/null 2>&1; then docker tag '${ROLLBACK_IMAGE}' '${APP_IMAGE}'; fi; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${ROLLBACK_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; docker-compose -p '${COMPOSE_PROJECT}' rm -sf app caddy; docker-compose -p '${COMPOSE_PROJECT}' up -d --no-build app caddy"
+  fi
+  exit "${status}"
+}
+
+trap rollback ERR
+
+echo "创建 staging：${STAGING_DIR}"
+remote "set -e; rm -rf '${STAGING_DIR}'; mkdir -p '${STAGING_DIR}'"
+
+echo "上传干净源码"
+COPYFILE_DISABLE=1 tar \
+  --exclude='./.git' \
+  --exclude='./node_modules' \
+  --exclude='./dist' \
+  --exclude='./src-tauri/target' \
+  --exclude='./server-data' \
+  --exclude='./.DS_Store' \
+  --exclude='./._*' \
+  --exclude='*.log' \
+  -czf - -C "${PROJECT_DIR}" . \
+  | remote "tar -xzf - -C '${STAGING_DIR}'"
+
+echo "staging 构建验证"
+remote "if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then docker tag '${APP_IMAGE}' '${ROLLBACK_IMAGE}'; fi"
+remote "set -e; cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; cd '${STAGING_DIR}'; docker-compose -p '${COMPOSE_PROJECT}' config >/dev/null; docker-compose -p '${COMPOSE_PROJECT}' build app"
+
+if [[ "${SKIP_BACKUP:-0}" != "1" ]]; then
+  echo "生成发布前完整备份"
+  remote "cd '${APP_DIR}' && APP_DIR='${APP_DIR}' bash scripts/cloud-full-backup.sh"
+fi
+
+echo "保存代码回滚点：${ROLLBACK_DIR}"
+remote "set -e; rm -rf '${ROLLBACK_DIR}'; mkdir -p '${ROLLBACK_DIR}'; rsync -a --delete --exclude 'server-data/' '${APP_DIR}/' '${ROLLBACK_DIR}/'"
+
+echo "切换正式目录"
+remote "set -e; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; docker-compose -p '${COMPOSE_PROJECT}' config >/dev/null"
+SWITCHED=1
+
+echo "重启 app 并健康检查"
+remote "set -e; cd '${APP_DIR}'; if ! docker-compose -p '${COMPOSE_PROJECT}' up -d --no-build app; then docker-compose -p '${COMPOSE_PROJECT}' rm -sf app; docker-compose -p '${COMPOSE_PROJECT}' up -d --no-build app; fi; for i in \$(seq 1 '${HEALTH_RETRIES}'); do if docker-compose -p '${COMPOSE_PROJECT}' exec -T app node -e 'require(\"http\").get(\"http://127.0.0.1:4174/api/health\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))'; then echo app-health-ok; exit 0; fi; sleep 2; done; echo app health check failed; exit 1"
+
+echo "校验并重启 Caddy"
+remote "set -e; cd '${APP_DIR}'; docker-compose -p '${COMPOSE_PROJECT}' run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null; docker-compose -p '${COMPOSE_PROJECT}' rm -sf caddy; docker-compose -p '${COMPOSE_PROJECT}' up -d --no-build caddy"
+
+echo "最终状态"
+remote "cd '${APP_DIR}' && docker-compose -p '${COMPOSE_PROJECT}' ps"
+echo "部署完成"

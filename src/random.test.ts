@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import {
+  aggregateWeightedItems,
+  createSeededRandom,
+  createWeightedSampler,
+  formatResult,
+  parseResultForFullscreen,
+  weightedSampleWithoutRepeat,
+} from './random'
+
+describe('random core', () => {
+  it('aggregates duplicate unique keys by weight', () => {
+    const items = aggregateWeightedItems([
+      { value: 'A', weight: 1, uniqueKey: 'same' },
+      { value: 'A copy', weight: 2, uniqueKey: 'same' },
+      { value: 'B', weight: 4, uniqueKey: 'b' },
+    ])
+
+    expect(items).toEqual([
+      { value: 'A', weight: 3, uniqueKey: 'same' },
+      { value: 'B', weight: 4, uniqueKey: 'b' },
+    ])
+  })
+
+  it('picks weighted items with a deterministic random source', () => {
+    const sampler = createWeightedSampler(
+      [
+        { value: 'A', weight: 1 },
+        { value: 'B', weight: 3 },
+      ],
+      () => 0.4,
+    )
+
+    expect(sampler.pick().value).toBe('B')
+  })
+
+  it('creates repeatable random values from the same seed', () => {
+    const left = createSeededRandom('stable-seed')
+    const right = createSeededRandom('stable-seed')
+
+    expect([left(), left(), left()]).toEqual([right(), right(), right()])
+  })
+
+  it('samples without repeat and ignores zero weight items', () => {
+    const randomValues = [0.9, 0.8, 0.7]
+    const selected = weightedSampleWithoutRepeat(
+      [
+        { value: 'A', weight: 1 },
+        { value: 'B', weight: 1 },
+        { value: 'C', weight: 0 },
+      ],
+      3,
+      () => randomValues.shift() ?? 0.5,
+    )
+
+    expect(selected.map((item) => item.value).sort()).toEqual(['A', 'B'])
+  })
+})
+
+describe('result formatting', () => {
+  it('formats and parses indexed table output', () => {
+    const text = formatResult(['甲', '乙'], 'table', true, '')
+
+    expect(text).toBe('序号\t内容\n1\t甲\n2\t乙')
+    expect(parseResultForFullscreen(text, 'table', true)).toEqual(['甲', '乙'])
+  })
+
+  it('formats custom templates', () => {
+    expect(formatResult(['甲'], 'template', false, '第{序号}条：{内容}')).toBe('第1条：甲')
+  })
+
+  it('parses comma output with indexes without splitting code-like text', () => {
+    const text = formatResult(['const a = 1', 'path/to/file'], 'comma', true, '')
+
+    expect(parseResultForFullscreen(text, 'comma', true)).toEqual(['const a = 1', 'path/to/file'])
+  })
+})

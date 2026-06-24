@@ -1,0 +1,132 @@
+# 运维和接口契约
+
+## 本地质量检查
+
+```bash
+npm run lint
+npm test
+npm run build
+npm run validate:ops
+```
+
+桌面端变更再补充：
+
+```bash
+cd src-tauri && cargo check
+```
+
+浏览器服务冒烟测试：
+
+```bash
+npm run test:e2e
+```
+
+如果本机未安装 Playwright 浏览器，先执行：
+
+```bash
+npx playwright install chromium
+```
+
+## HTTP 接口契约
+
+浏览器服务统一使用 `/api/{command}`：
+
+- `POST /api/verify_access`：手机访问密码换取访问 token。
+- `POST /api/load_app_data`：读取应用数据。
+- `POST /api/{command}`：执行素材、历史、预设、记忆和语录操作。
+- `GET /api/download_backup_zip`：下载完整备份 ZIP。
+- `POST /api/restore_backup_zip`：恢复完整备份 ZIP。
+- `GET /api/health`：健康检查，返回服务、数据库和磁盘状态。
+- `GET /api/ops_status`：登录后查看详细运维状态，包括最近备份时间和日志路径。
+
+除公开接口外，浏览器请求需要携带 `x-access-token`。浏览器请求会携带或返回 `x-request-id`，错误提示中的请求 ID 可用于匹配 `server-data/logs/access.log` 和 `server-data/logs/error.log`。桌面端 Tauri 通过 command 调用后端，不走 HTTP token。
+
+## 后端一致性检查
+
+浏览器服务和 Tauri 后端都有一套命令实现。新增、改名或删除命令后，需要执行：
+
+```bash
+npm run check:backend-parity
+```
+
+脚本会对比 `server/lan-server.mjs` 的 `commands` 和 `src-tauri/src/lib.rs` 的 `generate_handler`。其中 `access_status`、`verify_access` 属于浏览器服务；`import_text_file`、`export_text_file` 属于 Tauri 桌面端。
+
+## 运行环境变量
+
+- `MOBILE_PORT`：浏览器服务端口，默认 `4174`。
+- `MOBILE_ACCESS_PASSWORD`：固定手机访问密码。
+- `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `*`，公网部署建议设置为正式域名。
+- `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码。
+Caddy 默认使用 HTTP 直连反代，适合没有备案域名时通过公网 IP 临时访问。正式公网 HTTPS 部署时，建议改用已备案真实域名，并让 Caddy 自动签发证书。
+
+## 备份和恢复
+
+完整备份脚本：
+
+```bash
+bash scripts/cloud-full-backup.sh
+```
+
+默认备份目录是 `/opt/random-token-studio/backups`，默认保留 14 天。脚本会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。恢复前建议先停写，确认备份包中包含：
+
+- `random_token_studio.sql.gz`
+- `server-data.tgz`
+
+备份校验：
+
+```bash
+bash scripts/cloud-verify-backup.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
+```
+
+恢复前预检查会校验备份包、检查磁盘空间，并写入恢复演练记录：
+
+```bash
+bash scripts/cloud-restore-precheck.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
+```
+
+安装服务器定时备份：
+
+```bash
+BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
+```
+
+如需异地备份，配置 `BACKUP_REMOTE_DEST`，例如：
+
+```bash
+BACKUP_REMOTE_DEST="backup@example.com:/data/random-token-studio" bash scripts/cloud-full-backup.sh
+```
+
+## 自动化部署
+
+云服务器发布使用固定脚本：
+
+```bash
+npm run deploy:cloud
+```
+
+常用环境变量：
+
+- `CLOUD_HOST`：服务器 IP，默认 `60.205.177.93`。
+- `CLOUD_USER`：SSH 用户，默认 `root`。
+- `CLOUD_SSH_KEY`：SSH key，默认 `~/.ssh/random-token-studio-cloud`。
+- `REMOTE_ROOT`：服务器项目根目录，默认 `/opt/random-token-studio`。
+- `SKIP_BACKUP=1`：跳过发布前完整备份，仅用于明确知道不需要备份的场景。
+
+部署流程固定为：上传干净源码到 staging、复制生产 `.env`、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+
+## 数据库迁移
+
+数据库现在使用 `schema_migrations` 表记录版本。当前版本：
+
+- `1 baseline_schema`：现有建表、补字段、默认数据和历史兼容逻辑。
+
+后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。
+
+## 部署后验证
+
+```bash
+docker-compose ps
+curl -fsS http://<服务器公网IP>/api/health
+```
+
+健康检查会返回 HTTP、数据库和磁盘状态。登录后也可以在应用 MySQL 页查看“服务器运维”状态；若用户看到错误提示中的请求 ID，可用该 ID 到服务器日志中定位。

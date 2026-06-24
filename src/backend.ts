@@ -7,6 +7,12 @@ type ImportResult = {
   content: string
 }
 
+type BinaryImportResult = {
+  fileName: string
+  content: ArrayBuffer
+  type: string
+}
+
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown
@@ -15,6 +21,64 @@ declare global {
 
 const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
+const RETRYABLE_COMMANDS = new Set([
+  'access_status',
+  'load_app_data',
+  'load_history_detail',
+  'load_history_result',
+  'load_items_for_groups',
+  'load_memory_timeline',
+  'test_connection',
+])
+
+function authorizedHeaders(extra: Record<string, string> = {}) {
+  const headers: Record<string, string> = { ...extra }
+  const token = savedAccessToken()
+  if (token) {
+    headers['x-access-token'] = token
+  }
+  return headers
+}
+
+function parseDownloadFileName(disposition: string | null, fallback: string) {
+  const utf8Match = disposition?.match(/filename\*=UTF-8''([^;]+)/i)
+  if (utf8Match?.[1]) return decodeURIComponent(utf8Match[1])
+  const asciiMatch = disposition?.match(/filename="?([^";]+)"?/i)
+  return asciiMatch?.[1] ? decodeURIComponent(asciiMatch[1]) : fallback
+}
+
+function requestId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
+function friendlyErrorMessage(message: string, status?: number, id?: string) {
+  const suffix = id ? `（请求 ID：${id}）` : ''
+  if (status === 401) return `登录已过期，请重新输入访问密码${suffix}`
+  if (/ECONNREFUSED|connect|ENOTFOUND|ETIMEDOUT|Access denied|ER_ACCESS_DENIED_ERROR/i.test(message)) {
+    return `数据库连接失败，请检查 MySQL 地址、账号、密码和服务器网络${suffix}`
+  }
+  if (/请求内容过大|too large|payload/i.test(message)) {
+    return `文件或备份过大，请分批处理或先清理图片后重试${suffix}`
+  }
+  if (/Failed to fetch|NetworkError|Load failed/i.test(message)) {
+    return `无法连接服务器，请检查网络后重试${suffix}`
+  }
+  return `${message || '操作失败'}${suffix}`
+}
+
+async function responseError(response: Response) {
+  const body = await response.json().catch(() => null)
+  if (response.status === 401) {
+    clearAccessToken()
+  }
+  const id = response.headers.get('x-request-id') ?? body?.requestId ?? ''
+  return new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, id))
+}
 
 export function isTauriRuntime() {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__)
@@ -41,26 +105,106 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
     return invoke<T>(command, payload)
   }
 
-  const headers: Record<string, string> = {
+  const id = requestId()
+  const headers = authorizedHeaders({
     'content-type': 'application/json',
-  }
-  const token = savedAccessToken()
-  if (token) {
-    headers['x-access-token'] = token
-  }
-
-  const response = await fetch(`${API_BASE}/api/${command}`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
+    'x-request-id': id,
   })
+  const maxAttempts = RETRYABLE_COMMANDS.has(command) ? 3 : 1
 
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE}/api/${command}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      })
+    } catch (error) {
+      if (attempt < maxAttempts) {
+        await sleep(350 * attempt)
+        continue
+      }
+      throw new Error(friendlyErrorMessage(error instanceof Error ? error.message : '', undefined, id))
+    }
+
+    const body = await response.json().catch(() => null)
+    if (!response.ok) {
+      if (response.status === 401) {
+        clearAccessToken()
+      }
+      if (response.status >= 500 && attempt < maxAttempts) {
+        await sleep(350 * attempt)
+        continue
+      }
+      const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
+      throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
+    }
+    return body as T
+  }
+  throw new Error(friendlyErrorMessage('服务请求失败', undefined, id))
+}
+
+export async function downloadBackupZipFromBrowser() {
+  const response = await fetch(`${API_BASE}/api/download_backup_zip`, {
+    method: 'GET',
+    headers: authorizedHeaders(),
+  })
+  if (!response.ok) {
+    throw await responseError(response)
+  }
+
+  const blob = await response.blob()
+  const fileName = parseDownloadFileName(
+    response.headers.get('content-disposition'),
+    'random-token-backup.zip',
+  )
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+  return {
+    fileName,
+    assetBytes: Number(response.headers.get('x-backup-asset-bytes') ?? 0),
+    warningCount: Number(response.headers.get('x-backup-warning-count') ?? 0),
+  }
+}
+
+export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
+  const response = await fetch(`${API_BASE}/api/restore_backup_zip`, {
+    method: 'POST',
+    headers: authorizedHeaders({
+      'content-type': 'application/zip',
+    }),
+    body: content,
+  })
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401) {
       clearAccessToken()
     }
     throw new Error(body?.error ?? '服务请求失败')
+  }
+  return body as T
+}
+
+export async function loadOpsStatusFromBrowser<T>() {
+  const id = requestId()
+  const response = await fetch(`${API_BASE}/api/ops_status`, {
+    method: 'GET',
+    headers: authorizedHeaders({ 'x-request-id': id }),
+  })
+  const body = await response.json().catch(() => null)
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearAccessToken()
+    }
+    const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
+    throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
   }
   return body as T
 }
@@ -100,6 +244,53 @@ export async function pickTextFileFromBrowser(
         settle({
           fileName: file.name,
           content: await file.text(),
+        })
+      } catch (error) {
+        reject(error)
+      }
+    })
+
+    window.addEventListener('focus', handleFocus)
+    input.click()
+  })
+}
+
+export async function pickBinaryFileFromBrowser(
+  accept = '.zip,application/zip,application/x-zip-compressed',
+): Promise<BinaryImportResult | null> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = accept
+
+    const settle = (value: BinaryImportResult | null) => {
+      if (settled) return
+      settled = true
+      window.removeEventListener('focus', handleFocus)
+      resolve(value)
+    }
+
+    const handleFocus = () => {
+      window.setTimeout(() => {
+        if (!input.files?.length) {
+          settle(null)
+        }
+      }, 300)
+    }
+
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0]
+      if (!file) {
+        settle(null)
+        return
+      }
+
+      try {
+        settle({
+          fileName: file.name,
+          content: await file.arrayBuffer(),
+          type: file.type,
         })
       } catch (error) {
         reject(error)

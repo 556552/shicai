@@ -1,0 +1,96 @@
+# 服务器运维说明
+
+## 访问地址
+
+当前公网临时访问建议使用：
+
+```text
+http://60.205.177.93/
+```
+
+不购买域名时不要使用 HTTPS 或 `sslip.io` 作为正式入口；浏览器如果缓存了旧 HTTPS 跳转，可以清理站点数据后重新打开 HTTP 地址。
+
+## 部署
+
+发布使用固定脚本：
+
+```bash
+npm run deploy:cloud
+```
+
+脚本会执行上传、Docker 构建、发布前备份、健康检查、Caddy 校验和失败回滚。不要手动在生产目录直接覆盖文件，除非是明确的紧急修复。
+
+## 健康检查
+
+基础健康检查：
+
+```bash
+curl -fsS http://60.205.177.93/api/health
+```
+
+返回内容包含：
+
+- `ok`：服务、数据库和磁盘空间是否整体可用。
+- `database`：数据库连接状态和延迟。
+- `disk`：磁盘剩余空间、总空间和已用比例。
+- `requestId`：本次请求编号，可和日志对应。
+
+登录后的浏览器页面在 MySQL 页也可以查看服务器运维状态，包括最近备份时间和日志位置。
+
+## 日志
+
+浏览器服务会写入：
+
+```text
+server-data/logs/access.log
+server-data/logs/error.log
+```
+
+日志为 JSON Lines 格式。排查线上问题时优先按用户看到的“请求 ID”搜索：
+
+```bash
+grep '<请求ID>' server-data/logs/error.log
+grep '<请求ID>' server-data/logs/access.log
+```
+
+访问日志包含请求方法、路径、状态码、耗时、IP 和 User-Agent。错误日志包含错误信息和堆栈。
+
+单个日志文件超过 10MB 会自动轮转为带时间戳的归档文件，避免长期运行时日志无限增长。
+
+## 备份
+
+手动完整备份：
+
+```bash
+bash scripts/cloud-full-backup.sh
+```
+
+校验备份：
+
+```bash
+bash scripts/cloud-verify-backup.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
+```
+
+恢复前预检查：
+
+```bash
+bash scripts/cloud-restore-precheck.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
+```
+
+安装定时备份：
+
+```bash
+BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
+```
+
+如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本。
+
+## 回滚
+
+`npm run deploy:cloud` 在发布失败时会自动尝试恢复发布前代码和 Docker 镜像。若需要人工回滚，先确认：
+
+- 最近一次完整备份可校验通过。
+- 当前容器状态和日志已保存。
+- Caddy 配置仍然指向 HTTP 入口。
+
+不要直接删除生产数据目录；恢复前先运行 `cloud-restore-precheck.sh`。

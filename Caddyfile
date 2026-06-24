@@ -1,0 +1,10 @@
+:80 {
+	# Default to HTTP-only IP access; HTTPS should use an ICP-filed real domain.
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+	reverse_proxy app:4174
+}

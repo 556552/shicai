@@ -5,6 +5,10 @@ import {
   Brain,
   CalendarDays,
   Check,
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Clock3,
   Copy,
   Database,
@@ -30,16 +34,56 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ClipboardEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { readSheet } from 'read-excel-file/browser'
 import './App.css'
 import {
   callBackend,
   clearAccessToken,
+  downloadBackupZipFromBrowser,
   downloadTextFileFromBrowser,
   isBrowserRuntime,
-  pickTextFileFromBrowser,
+  loadOpsStatusFromBrowser,
+  pickBinaryFileFromBrowser,
+  restoreBackupZipFromBrowser,
   saveAccessToken,
 } from './backend'
+import {
+  aggregateWeightedItems as aggregateWeightedMaterials,
+  createSeededRandom,
+  createWeightedSampler,
+  formatResult,
+  parseResultForFullscreen,
+  type ExtendedOutputFormat,
+  weightedPick,
+  weightedSampleWithoutRepeat,
+  type WeightedValue,
+} from './random'
+import {
+  ImagePreviewViewer,
+  LoadMoreButton,
+  LocalImagePreview,
+  MediaResultGrid,
+  ResultDensityToggle,
+  TextResultPreview,
+} from './resultView'
+import type {
+  ImageViewerState,
+  MaterialAsset,
+  MediaHistoryItem,
+  MediaHistoryPayload,
+  PreviewImage,
+  ResultDensity,
+  ResultPayloadMeta,
+} from './resultTypes'
 
 type DbConfig = {
   host: string
@@ -80,25 +124,16 @@ type MaterialGroup = {
 type MaterialItem = {
   id: number
   groupId: number
-  itemType: 'text' | 'image' | 'gallery' | 'mixed'
+  itemType: MediaHistoryItem['itemType']
   title: string | null
   value: string
+  tags?: string[]
   enabled: boolean
   weight: number
   contentHash: string | null
   assetCount: number
   createdAt: string
   updatedAt: string
-}
-
-type MaterialAsset = {
-  id: number
-  itemId: number
-  fileName: string
-  mimeType: string
-  fileSize: number
-  sortOrder: number
-  dataUrl: string | null
 }
 
 type MaterialDetail = {
@@ -118,6 +153,7 @@ type QuoteItem = {
   id: number
   groupId: number
   value: string
+  tags?: string[]
   enabled: boolean
   weight: number
   pinned: boolean
@@ -134,24 +170,12 @@ type GenerationHistory = {
   allowRepeat: boolean
   outputFormat: ExtendedOutputFormat
   includeIndex: boolean
+  favorite?: boolean
+  ruleSnapshot?: GenerationRuleSnapshot | null
   hasMedia: boolean
   resultPreview: string
   resultLength: number
   createdAt: string
-}
-
-type MediaHistoryItem = {
-  itemId: number
-  itemType: MaterialItem['itemType']
-  title: string | null
-  text: string
-  assetIds: number[]
-}
-
-type MediaHistoryPayload = {
-  version: number
-  sequence: number[]
-  items: Record<string, MediaHistoryItem>
 }
 
 type HistoryResultDetail = {
@@ -163,6 +187,53 @@ type HistoryResultDetail = {
 type SaveGenerationHistoryResult = {
   historyId: number
   data: AppData
+}
+
+type GenerationRuleSnapshot = {
+  countRequested: number
+  allowRepeat: boolean
+  includeIndex: boolean
+  outputFormat: ExtendedOutputFormat
+  outputTemplate: string
+  useMixedGroups: boolean
+  groupRatios: Record<number, number>
+  randomSeed: string
+  excludePreviousResult: boolean
+  activeMixedGroupIds: number[]
+  groupId: number | null
+  sourceLabel: string | null
+}
+
+type ServerOpsStatus = {
+  ok: boolean
+  service: string
+  startedAt: string
+  time: string
+  uptimeSeconds: number
+  database: {
+    ok: boolean
+    latencyMs?: number
+    host?: string
+    database?: string
+    message?: string
+  }
+  disk: {
+    ok: boolean
+    freeBytes?: number
+    totalBytes?: number
+    usedPercent?: number
+    message?: string
+  }
+  backup: {
+    kind: string
+    successfulAt: string
+    assetBytes: number
+    warningCount: number
+  } | null
+  logs: {
+    accessLogPath: string
+    errorLogPath: string
+  }
 }
 
 type GenerationPreset = {
@@ -286,17 +357,63 @@ type ResultSource = {
   label: string
 }
 
+type MaterialStatusFilter = 'all' | 'enabled' | 'disabled'
+type MaterialTypeFilter = 'all' | MediaHistoryItem['itemType'] | 'multiline'
+type MaterialWeightFilter = 'all' | 'zero' | 'positive' | 'heavy'
+type MaterialSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'type_asc'
+type HistorySortMode = 'newest' | 'oldest' | 'count_desc' | 'length_desc'
+type QuoteStatusFilter = 'all' | 'enabled' | 'disabled' | 'pinned'
+type QuoteSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'pinned_first'
+type PwaInstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+}
+type UploadProgress = {
+  done: number
+  total: number
+  label: string
+}
+type ImportTarget = 'materials' | 'quotes'
+type ImportConflictStrategy = 'skip' | 'keep'
+type ImportPreviewRow = {
+  value: string
+  status: 'new' | 'existing' | 'duplicate'
+}
+type ImportPreviewState = {
+  target: ImportTarget
+  fileName: string
+  rows: ImportPreviewRow[]
+  strategy: ImportConflictStrategy
+}
+
 type ImportResult = {
   fileName: string
   content: string
 }
 
-type OutputFormat = 'lines' | 'comma' | 'space' | 'tab' | 'table'
-type ExtendedOutputFormat = OutputFormat | 'template'
 type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
 type MobileView = 'groups' | 'materials' | RightTab
 type AccessState = 'checking' | 'locked' | 'unlocked'
 type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
+
+type ConfirmAction = {
+  eyebrow: string
+  title: string
+  description: string
+  confirmText: string
+  danger?: boolean
+  onConfirm: () => Promise<void> | void
+}
+
+function previewImagesFromAssets(assets: MaterialAsset[]): PreviewImage[] {
+  return assets
+    .filter((asset): asset is MaterialAsset & { dataUrl: string } => Boolean(asset.dataUrl))
+    .map((asset) => ({
+      src: asset.dataUrl,
+      fileName: asset.fileName,
+      fileSize: asset.fileSize,
+    }))
+}
 
 type AccessStatus = {
   required: boolean
@@ -308,9 +425,21 @@ type AccessVerification = {
   message: string
 }
 
+type BackupAssetData = {
+  fileName: string
+  mimeType: string
+  fileSize?: number
+  contentHash?: string | null
+  sortOrder?: number
+  assetPath?: string
+  dataBase64?: string
+}
+
 type BackupData = {
   version: number
   exportedAt: string
+  assetBytes?: number
+  warnings?: string[]
   defaultGroupName: string | null
   settings: AppSettings
   groups: Array<{
@@ -323,17 +452,20 @@ type BackupData = {
       enabled?: boolean
       weight?: number
       contentHash?: string | null
-      assets?: Array<{
-        fileName: string
-        mimeType: string
-        fileSize?: number
-        contentHash?: string | null
-        sortOrder?: number
-        dataBase64: string
-      }>
+      assets?: BackupAssetData[]
+    }>
+  }>
+  quoteGroups?: Array<{
+    name: string
+    items?: Array<{
+      value: string
+      enabled?: boolean
+      weight?: number
+      pinned?: boolean
     }>
   }>
   history: Array<{
+    backupId?: string
     groupName: string | null
     sourceLabel?: string | null
     countRequested: number
@@ -343,9 +475,22 @@ type BackupData = {
     includeIndex: boolean
     result: string
     resultItemKeys?: string[]
+    media?: {
+      sequence: string[]
+      items: Array<{
+        sourceKey: string
+        itemType: string
+        title?: string | null
+        text?: string
+        assets?: BackupAssetData[]
+      }>
+    } | null
     createdAt: string
   }>
   presets?: GenerationPreset[]
+  memoryPlans?: Array<Record<string, unknown>>
+  memoryReviews?: Array<Record<string, unknown>>
+  memoryReviewLogs?: Array<Record<string, unknown>>
 }
 
 const DEFAULT_DB_CONFIG: DbConfig = {
@@ -382,13 +527,21 @@ const SAMPLE_TEXT = [
 
 const MAX_GENERATION_COUNT = 10000
 const MEDIA_RESULT_PAGE_SIZE = 100
+const COMPACT_RESULT_PAGE_SIZE = 200
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
 const MEMORY_REVIEW_PAGE_SIZE = 300
 const MEMORY_NOTICE_KEY = 'random-token-studio-memory-notice-date'
+const HISTORY_FAVORITES_KEY = 'random-token-studio-history-favorites'
+const IMPORT_FILE_ACCEPT =
+  '.txt,.csv,.tsv,.json,.xlsx,text/plain,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+const IMAGE_OPTIMIZE_MIN_BYTES = 10 * 1024
+const IMAGE_OPTIMIZE_MAX_DIMENSION = 1920
+const IMAGE_OPTIMIZE_QUALITY = 0.86
 
 function App() {
   const [data, setData] = useState<AppData | null>(null)
   const [dbConfig, setDbConfig] = useState<DbConfig>(DEFAULT_DB_CONFIG)
+  const [opsStatus, setOpsStatus] = useState<ServerOpsStatus | null>(null)
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null)
   const [newGroupName, setNewGroupName] = useState('')
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
@@ -396,6 +549,8 @@ function App() {
   const [pendingDeleteGroup, setPendingDeleteGroup] = useState<MaterialGroup | null>(null)
   const [pendingBatchDeleteIds, setPendingBatchDeleteIds] = useState<number[]>([])
   const [pendingClearGroup, setPendingClearGroup] = useState<MaterialGroup | null>(null)
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
+  const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const [quoteManagerOpen, setQuoteManagerOpen] = useState(false)
   const [selectedQuoteGroupId, setSelectedQuoteGroupId] = useState<number | null>(null)
   const [newQuoteGroupName, setNewQuoteGroupName] = useState('')
@@ -403,6 +558,9 @@ function App() {
   const [renameQuoteGroupValue, setRenameQuoteGroupValue] = useState('')
   const [quoteInput, setQuoteInput] = useState('')
   const [quoteSearchTerm, setQuoteSearchTerm] = useState('')
+  const [quoteStatusFilter, setQuoteStatusFilter] = useState<QuoteStatusFilter>('all')
+  const [quoteTagFilter, setQuoteTagFilter] = useState('')
+  const [quoteSortMode, setQuoteSortMode] = useState<QuoteSortMode>('updated_desc')
   const [currentQuoteId, setCurrentQuoteId] = useState<number | null>(null)
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null)
   const [editingQuoteValue, setEditingQuoteValue] = useState('')
@@ -414,6 +572,7 @@ function App() {
   const [complexSeparator, setComplexSeparator] = useState('---')
   const [complexImages, setComplexImages] = useState<File[]>([])
   const [complexDrafts, setComplexDrafts] = useState<ComplexMaterialDraft[]>([])
+  const [expandedComplexDraftIds, setExpandedComplexDraftIds] = useState<Set<string>>(() => new Set())
   const [isDraggingImages, setIsDraggingImages] = useState(false)
   const [complexEditorItem, setComplexEditorItem] = useState<MaterialItem | null>(null)
   const [complexEditorAssets, setComplexEditorAssets] = useState<MaterialAsset[]>([])
@@ -425,6 +584,11 @@ function App() {
   const [complexEditorLoading, setComplexEditorLoading] = useState(false)
   const [isDraggingEditorImages, setIsDraggingEditorImages] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
+  const [materialStatusFilter, setMaterialStatusFilter] = useState<MaterialStatusFilter>('all')
+  const [materialTypeFilter, setMaterialTypeFilter] = useState<MaterialTypeFilter>('all')
+  const [materialWeightFilter, setMaterialWeightFilter] = useState<MaterialWeightFilter>('all')
+  const [materialTagFilter, setMaterialTagFilter] = useState('')
+  const [materialSortMode, setMaterialSortMode] = useState<MaterialSortMode>('updated_desc')
   const [editingItemId, setEditingItemId] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [editingWeight, setEditingWeight] = useState(1)
@@ -439,6 +603,9 @@ function App() {
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [useMixedGroups, setUseMixedGroups] = useState(false)
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
+  const [randomSeed, setRandomSeed] = useState('')
+  const [excludePreviousResult, setExcludePreviousResult] = useState(false)
+  const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   const [resultText, setResultText] = useState('')
   const [resultCount, setResultCount] = useState(0)
   const [resultDisplayFormat, setResultDisplayFormat] = useState<ExtendedOutputFormat>('lines')
@@ -447,8 +614,18 @@ function App() {
   const [resultMediaAssets, setResultMediaAssets] = useState<MaterialAsset[]>([])
   const [resultMediaVisibleLimit, setResultMediaVisibleLimit] = useState(MEDIA_RESULT_PAGE_SIZE)
   const [resultSource, setResultSource] = useState<ResultSource | null>(null)
+  const [resultDensity, setResultDensity] = useState<ResultDensity>('comfortable')
+  const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
+  const [historySearchTerm, setHistorySearchTerm] = useState('')
+  const [historyGroupFilter, setHistoryGroupFilter] = useState('current')
+  const [historyDateFilter, setHistoryDateFilter] = useState('')
+  const [historyFavoriteOnly, setHistoryFavoriteOnly] = useState(false)
+  const [historySortMode, setHistorySortMode] = useState<HistorySortMode>('newest')
+  const [favoriteHistoryIds, setFavoriteHistoryIds] = useState<Set<number>>(() =>
+    readStoredNumberSet(HISTORY_FAVORITES_KEY),
+  )
   const [mobileView, setMobileView] = useState<MobileView>('generator')
   const [accessState, setAccessState] = useState<AccessState>(
     isBrowserRuntime() ? 'checking' : 'unlocked',
@@ -459,22 +636,79 @@ function App() {
   const [memoryTimeline, setMemoryTimeline] = useState<MemoryReview[]>([])
   const [memoryTimelineTitle, setMemoryTimelineTitle] = useState('')
   const [memoryActionNotice, setMemoryActionNotice] = useState('')
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
+  const [pwaPrompt, setPwaPrompt] = useState<PwaInstallPromptEvent | null>(null)
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
+  const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null)
   const [activeMemoryReview, setActiveMemoryReview] = useState<MemoryReview | null>(null)
   const [memoryReviewText, setMemoryReviewText] = useState('')
+  const [memoryReviewDetail, setMemoryReviewDetail] = useState<HistoryResultDetail | null>(null)
   const [memoryAnswerVisible, setMemoryAnswerVisible] = useState(false)
   const [memoryStudyError, setMemoryStudyError] = useState('')
   const [memoryReviewVisibleLimit, setMemoryReviewVisibleLimit] = useState(MEMORY_REVIEW_PAGE_SIZE)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const resultRef = useRef<HTMLTextAreaElement | null>(null)
+  const bulkTextareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const complexTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
+  const confirmDialogKeyboardRef = useRef({
+    confirm: () => {},
+    cancel: () => {},
+  })
   const complexDraftGroupRef = useRef<number | null>(null)
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
-  const autoLoadedHistoryIdRef = useRef<number | null>(null)
+  const autoLoadedHistoryGroupRef = useRef<number | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
+
+  confirmDialogKeyboardRef.current = {
+    confirm: () => {
+      if (confirmAction) void confirmRequestedAction()
+      else if (pendingDeleteGroup) void confirmDeleteGroup()
+      else if (pendingBatchDeleteIds.length) void confirmBatchDeleteItems()
+      else if (pendingClearGroup) void confirmClearGroupItems()
+    },
+    cancel: () => {
+      setPendingDeleteGroup(null)
+      setPendingBatchDeleteIds([])
+      setPendingClearGroup(null)
+      setConfirmAction(null)
+    },
+  }
+
+  function focusAfterStateUpdate(element: HTMLElement | null) {
+    if (!element) return
+    const windowScroll = { x: window.scrollX, y: window.scrollY }
+    const scrollParents: Array<{ element: HTMLElement; left: number; top: number }> = []
+    let parent = element.parentElement
+    while (parent) {
+      if (parent.scrollHeight > parent.clientHeight || parent.scrollWidth > parent.clientWidth) {
+        scrollParents.push({
+          element: parent,
+          left: parent.scrollLeft,
+          top: parent.scrollTop,
+        })
+      }
+      parent = parent.parentElement
+    }
+
+    window.requestAnimationFrame(() => {
+      try {
+        element.focus({ preventScroll: true })
+      } catch {
+        element.focus()
+      }
+      scrollParents.forEach((snapshot) => {
+        snapshot.element.scrollLeft = snapshot.left
+        snapshot.element.scrollTop = snapshot.top
+      })
+      window.scrollTo(windowScroll.x, windowScroll.y)
+    })
+  }
 
   const applyData = useCallback((next: AppData) => {
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
@@ -552,18 +786,53 @@ function App() {
   }, [accessState, loadDataForGroup])
 
   useEffect(() => {
+    if (!browserMode) return
+
+    const handleOnline = () => {
+      setIsOnline(true)
+      setNotice('网络已恢复，正在刷新数据')
+      void loadDataForGroup(selectedGroupId)
+    }
+    const handleOffline = () => {
+      setIsOnline(false)
+      setNotice('网络已断开，已进入离线浏览模式')
+    }
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault()
+      setPwaPrompt(event as PwaInstallPromptEvent)
+    }
+    const handleAppInstalled = () => {
+      setPwaPrompt(null)
+      setNotice('已安装到桌面')
+    }
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    window.addEventListener('appinstalled', handleAppInstalled)
+
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+      window.removeEventListener('appinstalled', handleAppInstalled)
+    }
+  }, [browserMode, loadDataForGroup, selectedGroupId])
+
+  useEffect(() => {
     if (complexDraftGroupRef.current === selectedGroupId) return
     complexDraftGroupRef.current = selectedGroupId
     setComplexTitle('')
     setComplexText('')
     setComplexImages([])
     setComplexDrafts([])
+    setExpandedComplexDraftIds(new Set())
     setIsDraggingImages(false)
     setComplexEditorItem(null)
   }, [selectedGroupId])
 
   useEffect(() => {
-    if (!isResultFullscreen && !activeMemoryReview && !complexEditorItem) return
+    if (!isResultFullscreen && !activeMemoryReview && !complexEditorItem && !imageViewer) return
 
     const previousOverflow = document.body.style.overflow
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -571,10 +840,12 @@ function App() {
         setIsResultFullscreen(false)
         setActiveMemoryReview(null)
         setMemoryReviewText('')
+        setMemoryReviewDetail(null)
         setMemoryAnswerVisible(false)
         setMemoryStudyError('')
         setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
         setComplexEditorItem(null)
+        setImageViewer(null)
       }
     }
 
@@ -585,26 +856,44 @@ function App() {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [activeMemoryReview, complexEditorItem, isResultFullscreen])
+  }, [activeMemoryReview, complexEditorItem, imageViewer, isResultFullscreen])
 
   useEffect(() => {
-    if (!data?.status.ok || resultText.trim()) return
-    const latestHistory = data.history[0]
-    if (!latestHistory || autoLoadedHistoryIdRef.current === latestHistory.id) return
+    if (!data?.status.ok || selectedGroupId === null || data.activeGroupId !== selectedGroupId) return
+    if (autoLoadedHistoryGroupRef.current === selectedGroupId) return
+
+    const latestHistory = data.history.find((entry) => entry.groupId === selectedGroupId)
+    autoLoadedHistoryGroupRef.current = selectedGroupId
+    if (!latestHistory) {
+      let cancelled = false
+      const timer = window.setTimeout(() => {
+        if (cancelled) return
+        setResultText('')
+        setResultCount(0)
+        setResultMediaPayload(null)
+        setResultMediaAssets([])
+        setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+        setResultSource(null)
+      }, 0)
+      return () => {
+        cancelled = true
+        window.clearTimeout(timer)
+      }
+    }
 
     let cancelled = false
-    autoLoadedHistoryIdRef.current = latestHistory.id
     callBackend<HistoryResultDetail>('load_history_detail', { id: latestHistory.id })
       .then((detail) => {
-        if (cancelled || resultText.trim()) return
+        if (cancelled) return
         applyHistoryDetail(latestHistory, detail)
         setResultSource({
           historyId: latestHistory.id,
-          label: `上次历史：${historySourceName(latestHistory)} · ${latestHistory.createdAt}`,
+          label: `当前素材库上次历史：${historySourceName(latestHistory)} · ${latestHistory.createdAt}`,
         })
       })
       .catch((error) => {
         if (!cancelled) {
+          autoLoadedHistoryGroupRef.current = null
           setNotice(`历史记录加载失败：${errorMessage(error)}`)
         }
       })
@@ -612,14 +901,18 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [data?.history, data?.status.ok, resultText])
+  }, [data?.activeGroupId, data?.history, data?.status.ok, selectedGroupId])
 
   useEffect(() => {
     const summary = data?.memory.summary
     if (!summary?.shouldNotify || !summary.notificationDate || !summary.notificationText) return
     if (window.localStorage.getItem(MEMORY_NOTICE_KEY) === summary.notificationDate) return
     window.localStorage.setItem(MEMORY_NOTICE_KEY, summary.notificationDate)
-    setNotice(summary.notificationText)
+    const timer = window.setTimeout(() => setNotice(summary.notificationText), 0)
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('蓍蔡复习提醒', { body: summary.notificationText })
+    }
+    return () => window.clearTimeout(timer)
   }, [data?.memory.summary])
 
   useEffect(() => {
@@ -630,6 +923,44 @@ function App() {
     return () => window.clearInterval(timer)
   }, [accessState, data?.status.ok, loadDataForGroup, selectedGroupId])
 
+  useEffect(() => {
+    if (!browserMode || accessState !== 'unlocked') return
+    const timer = window.setTimeout(() => {
+      loadOpsStatusFromBrowser<ServerOpsStatus>()
+        .then(setOpsStatus)
+        .catch(() => undefined)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [accessState, browserMode])
+
+  useEffect(() => {
+    const hasConfirmDialog = Boolean(
+      pendingDeleteGroup || pendingBatchDeleteIds.length || pendingClearGroup || confirmAction,
+    )
+    if (!hasConfirmDialog) return
+
+    const handleConfirmKeyDown = (event: KeyboardEvent) => {
+      if (busy || event.isComposing || event.repeat) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        confirmDialogKeyboardRef.current.cancel()
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        confirmDialogKeyboardRef.current.confirm()
+      }
+    }
+
+    window.addEventListener('keydown', handleConfirmKeyDown)
+    return () => window.removeEventListener('keydown', handleConfirmKeyDown)
+  }, [
+    busy,
+    confirmAction,
+    pendingBatchDeleteIds.length,
+    pendingClearGroup,
+    pendingDeleteGroup,
+  ])
+
   async function runAction(action: () => Promise<void>) {
     setBusy(true)
     try {
@@ -637,8 +968,29 @@ function App() {
     } catch (error) {
       setNotice(errorMessage(error))
     } finally {
+      setUploadProgress(null)
       setBusy(false)
     }
+  }
+
+  function requestConfirm(action: ConfirmAction) {
+    setConfirmAction(action)
+  }
+
+  function openImageViewer(images: PreviewImage[], index: number) {
+    const available = images.filter((image) => image.src)
+    if (!available.length) return
+    setImageViewer({
+      images: available,
+      index: Math.min(Math.max(0, index), available.length - 1),
+    })
+  }
+
+  async function confirmRequestedAction() {
+    const action = confirmAction
+    if (!action) return
+    await action.onConfirm()
+    setConfirmAction(null)
   }
 
   const selectedGroup = useMemo(
@@ -646,21 +998,92 @@ function App() {
     [data?.groups, selectedGroupId],
   )
 
+  const selectedHistory = useMemo(() => {
+    const keyword = historySearchTerm.trim().toLowerCase()
+    const date = historyDateFilter.trim()
+    const entries = data?.history ?? []
+    return entries
+      .filter((entry) => {
+        if (historyGroupFilter === 'current' && entry.groupId !== selectedGroupId) return false
+        if (historyGroupFilter === 'mixed' && entry.groupId !== null) return false
+        if (historyGroupFilter.startsWith('group:')) {
+          const groupId = Number(historyGroupFilter.slice(6))
+          if (entry.groupId !== groupId) return false
+        }
+        if (historyFavoriteOnly && !historyFavorite(entry, favoriteHistoryIds)) return false
+        if (date && !entry.createdAt.startsWith(date)) return false
+        if (!keyword) return true
+        return (
+          historySourceName(entry).toLowerCase().includes(keyword) ||
+          entry.resultPreview.toLowerCase().includes(keyword) ||
+          entry.outputFormat.toLowerCase().includes(keyword)
+        )
+      })
+      .sort((left, right) => {
+        const favoriteDelta =
+          Number(historyFavorite(right, favoriteHistoryIds)) -
+          Number(historyFavorite(left, favoriteHistoryIds))
+        if (favoriteDelta) return favoriteDelta
+        if (historySortMode === 'oldest') return timeValue(left.createdAt) - timeValue(right.createdAt)
+        if (historySortMode === 'count_desc') return right.countRequested - left.countRequested
+        if (historySortMode === 'length_desc') return right.resultLength - left.resultLength
+        return timeValue(right.createdAt) - timeValue(left.createdAt)
+      })
+  }, [
+    data?.history,
+    favoriteHistoryIds,
+    historyDateFilter,
+    historyFavoriteOnly,
+    historyGroupFilter,
+    historySearchTerm,
+    historySortMode,
+    selectedGroupId,
+  ])
+
   const currentItems = useMemo(() => {
     if (!data || selectedGroupId === null) return []
     return data.items.filter((item) => item.groupId === selectedGroupId)
   }, [data, selectedGroupId])
 
+  const materialTagOptions = useMemo(
+    () => uniqueTags(currentItems.flatMap(materialTags)),
+    [currentItems],
+  )
+
   const filteredItems = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase()
-    if (!keyword) return currentItems
-    return currentItems.filter(
-      (item) =>
-        item.value.toLowerCase().includes(keyword) ||
-        item.title?.toLowerCase().includes(keyword) ||
-        materialTypeLabel(item).toLowerCase().includes(keyword),
-    )
-  }, [currentItems, searchTerm])
+    return currentItems
+      .filter((item) => {
+        if (materialStatusFilter === 'enabled' && !item.enabled) return false
+        if (materialStatusFilter === 'disabled' && item.enabled) return false
+        if (!matchesMaterialType(item, materialTypeFilter)) return false
+        if (!matchesWeight(item.weight, materialWeightFilter)) return false
+        const tags = materialTags(item)
+        if (materialTagFilter && !tags.includes(materialTagFilter)) return false
+        if (!keyword) return true
+        return (
+          item.value.toLowerCase().includes(keyword) ||
+          item.title?.toLowerCase().includes(keyword) ||
+          materialTypeLabel(item).toLowerCase().includes(keyword) ||
+          tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
+        )
+      })
+      .sort((left, right) => {
+        if (materialSortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt)
+        if (materialSortMode === 'weight_desc') return normalizedWeight(right.weight) - normalizedWeight(left.weight)
+        if (materialSortMode === 'weight_asc') return normalizedWeight(left.weight) - normalizedWeight(right.weight)
+        if (materialSortMode === 'type_asc') return materialTypeLabel(left).localeCompare(materialTypeLabel(right), 'zh-Hans-CN')
+        return timeValue(right.updatedAt) - timeValue(left.updatedAt)
+      })
+  }, [
+    currentItems,
+    materialSortMode,
+    materialStatusFilter,
+    materialTagFilter,
+    materialTypeFilter,
+    materialWeightFilter,
+    searchTerm,
+  ])
 
   const enabledItems = useMemo(
     () => currentItems.filter((item) => item.enabled),
@@ -668,7 +1091,7 @@ function App() {
   )
 
   const availableUniqueValueCount = useMemo(
-    () => new Set(enabledItems.map((item) => item.value)).size,
+    () => aggregateWeightedMaterials(buildWeightedPool(enabledItems)).length,
     [enabledItems],
   )
 
@@ -699,20 +1122,52 @@ function App() {
     [quoteItemsForGroup],
   )
 
+  const quoteTagOptions = useMemo(
+    () => uniqueTags(quoteItemsForGroup.flatMap(quoteTags)),
+    [quoteItemsForGroup],
+  )
+
+  const quoteWeightSummary = useMemo(() => {
+    const enabled = quoteItemsForGroup.filter((item) => item.enabled)
+    const totalWeight = enabled.reduce((sum, item) => sum + normalizedWeight(item.weight), 0)
+    const pinnedCount = quoteItemsForGroup.filter((item) => item.pinned).length
+    return { totalWeight, pinnedCount }
+  }, [quoteItemsForGroup])
+
   const filteredQuoteItems = useMemo(() => {
     const keyword = quoteSearchTerm.trim().toLowerCase()
-    if (!keyword) return quoteItemsForGroup
-    return quoteItemsForGroup.filter((item) => item.value.toLowerCase().includes(keyword))
-  }, [quoteItemsForGroup, quoteSearchTerm])
+    return quoteItemsForGroup
+      .filter((item) => {
+        if (quoteStatusFilter === 'enabled' && !item.enabled) return false
+        if (quoteStatusFilter === 'disabled' && item.enabled) return false
+        if (quoteStatusFilter === 'pinned' && !item.pinned) return false
+        const tags = quoteTags(item)
+        if (quoteTagFilter && !tags.includes(quoteTagFilter)) return false
+        if (!keyword) return true
+        return item.value.toLowerCase().includes(keyword) || tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
+      })
+      .sort((left, right) => {
+        if (quoteSortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt)
+        if (quoteSortMode === 'weight_desc') return normalizedWeight(right.weight) - normalizedWeight(left.weight)
+        if (quoteSortMode === 'weight_asc') return normalizedWeight(left.weight) - normalizedWeight(right.weight)
+        if (quoteSortMode === 'pinned_first') return Number(right.pinned) - Number(left.pinned)
+        return timeValue(right.updatedAt) - timeValue(left.updatedAt)
+      })
+  }, [quoteItemsForGroup, quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter])
 
   const currentQuote = useMemo(
     () => data?.quoteItems.find((item) => item.id === currentQuoteId) ?? null,
     [currentQuoteId, data?.quoteItems],
   )
 
-  const fullscreenItems = useMemo(
+  const fallbackResultItems = useMemo(
     () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
     [resultText, resultDisplayFormat, resultDisplayIncludeIndex],
+  )
+  const complexTextSummary = useMemo(() => formatTextStats(complexText), [complexText])
+  const complexEditorTextSummary = useMemo(
+    () => formatTextStats(complexEditorText),
+    [complexEditorText],
   )
 
   const memorySummary = data?.memory.summary
@@ -720,7 +1175,7 @@ function App() {
     () => Math.max(1, ...(data?.memory.dayCounts.map((day) => day.count) ?? [0])),
     [data?.memory.dayCounts],
   )
-  const memoryReviewItems = useMemo(() => {
+  const fallbackMemoryReviewItems = useMemo(() => {
     if (!activeMemoryReview || !memoryAnswerVisible) return []
     return parseResultForFullscreen(
       memoryReviewText,
@@ -729,30 +1184,54 @@ function App() {
     )
   }, [activeMemoryReview, memoryAnswerVisible, memoryReviewText])
   const visibleMemoryReviewItems = useMemo(
-    () => memoryReviewItems.slice(0, memoryReviewVisibleLimit),
-    [memoryReviewItems, memoryReviewVisibleLimit],
+    () => fallbackMemoryReviewItems.slice(0, memoryReviewVisibleLimit),
+    [fallbackMemoryReviewItems, memoryReviewVisibleLimit],
   )
   const hiddenMemoryReviewCount = Math.max(
     0,
-    memoryReviewItems.length - visibleMemoryReviewItems.length,
+    fallbackMemoryReviewItems.length - visibleMemoryReviewItems.length,
   )
+  const hasMemoryPayload = Boolean(memoryReviewDetail?.payload)
+  const memoryPayloadTotal = memoryReviewDetail?.payload?.sequence.length ?? 0
+  const visibleMemoryPayloadCount = Math.min(memoryReviewVisibleLimit, memoryPayloadTotal)
+  const leechReviews = useMemo(() => {
+    const reviews = [...(data?.memory.dueReviews ?? []), ...(data?.memory.upcomingReviews ?? [])]
+    const uniqueReviews = new Map<number, MemoryReview>()
+    reviews.forEach((review) => {
+      if (review.lapseCount >= 5) uniqueReviews.set(review.planId, review)
+    })
+    return [...uniqueReviews.values()].sort(
+      (left, right) => right.lapseCount - left.lapseCount || timeValue(left.effectiveDueAt) - timeValue(right.effectiveDueAt),
+    )
+  }, [data?.memory.dueReviews, data?.memory.upcomingReviews])
 
   useEffect(() => {
     if (!enabledQuoteItems.length) {
-      setCurrentQuoteId(null)
-      return
+      const timer = window.setTimeout(() => setCurrentQuoteId(null), 0)
+      return () => window.clearTimeout(timer)
     }
     if (currentQuoteId && enabledQuoteItems.some((item) => item.id === currentQuoteId)) {
       return
     }
     const pinnedQuote = enabledQuoteItems.find((item) => item.pinned)
-    setCurrentQuoteId((pinnedQuote ?? weightedPick(enabledQuoteItems)).id)
+    const nextQuoteId = (pinnedQuote ?? weightedPick(enabledQuoteItems)).id
+    const timer = window.setTimeout(() => setCurrentQuoteId(nextQuoteId), 0)
+    return () => window.clearTimeout(timer)
   }, [currentQuoteId, enabledQuoteItems])
 
   const statusOk = data?.status.ok ?? false
-  const hasMediaResult = Boolean(resultMediaPayload && resultMediaAssets.length)
-  const resultMediaTotal = resultMediaPayload?.sequence.length ?? 0
-  const visibleResultMediaCount = Math.min(resultMediaVisibleLimit, resultMediaTotal)
+  const hasStructuredResult = Boolean(resultMediaPayload)
+  const resultDisplayTotal = resultMediaPayload?.sequence.length ?? fallbackResultItems.length
+  const visibleResultCount = Math.min(resultMediaVisibleLimit, resultDisplayTotal)
+  const resultPageSize =
+    resultDensity === 'compact' ? COMPACT_RESULT_PAGE_SIZE : MEDIA_RESULT_PAGE_SIZE
+  const hiddenResultCount = Math.max(0, resultDisplayTotal - visibleResultCount)
+
+  function loadMoreResults() {
+    setResultMediaVisibleLimit((current) =>
+      Math.min(resultDisplayTotal, current + resultPageSize),
+    )
+  }
 
   function clearResultMedia() {
     setResultMediaPayload(null)
@@ -760,15 +1239,28 @@ function App() {
     setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
   }
 
+  function toggleResultExpanded(key: string) {
+    setExpandedResultKeys((current) => {
+      const next = new Set(current)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      return next
+    })
+  }
+
   function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
-    const hasMedia = Boolean(detail.payload && detail.assets.length)
+    setExpandedResultKeys(new Set())
     setResultText(detail.text)
-    setResultCount(countResultRows(detail.text, entry.outputFormat, entry.includeIndex))
+    setResultCount(detail.payload?.sequence.length ?? entry.countRequested)
     setResultDisplayFormat(entry.outputFormat)
     setResultDisplayIncludeIndex(entry.includeIndex)
-    setResultMediaPayload(hasMedia ? detail.payload : null)
-    setResultMediaAssets(hasMedia ? detail.assets : [])
+    setResultMediaPayload(detail.payload)
+    setResultMediaAssets(detail.payload ? detail.assets : [])
     setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+    setLastGeneratedItemIds(new Set(detail.payload?.sequence ?? []))
     setResultSource({
       historyId: entry.id,
       label: `历史记录：${historySourceName(entry)} · ${entry.createdAt}`,
@@ -778,13 +1270,6 @@ function App() {
 
   async function refreshData() {
     await loadDataForGroup(selectedGroupId)
-  }
-
-  function updateResultText(text: string) {
-    clearResultMedia()
-    setResultText(text)
-    setResultCount(countResultRows(text, resultDisplayFormat, resultDisplayIncludeIndex))
-    setResultSource(null)
   }
 
   async function initializeDb() {
@@ -799,6 +1284,18 @@ function App() {
     await runAction(async () => {
       const status = await callBackend<ConnectionStatus>('test_connection', { config: dbConfig })
       setNotice(status.message)
+    })
+  }
+
+  async function refreshOpsStatus() {
+    if (!browserMode) {
+      setNotice('桌面模式不需要服务器运维状态')
+      return
+    }
+    await runAction(async () => {
+      const status = await loadOpsStatusFromBrowser<ServerOpsStatus>()
+      setOpsStatus(status)
+      setNotice(status.ok ? '服务器状态正常' : '服务器状态需要检查')
     })
   }
 
@@ -819,6 +1316,22 @@ function App() {
     } catch (error) {
       setNotice(errorMessage(error))
     }
+  }
+
+  async function selectGroup(groupId: number) {
+    if (!data?.status.ok || busy || groupId === selectedGroupId) return
+    await runAction(async () => {
+      const settings: AppSettings = {
+        ...data.settings,
+        autoDeduplicate,
+        defaultAllowRepeat: allowRepeat,
+        defaultOutputFormat: outputFormat,
+        includeIndex,
+        defaultGroupId: groupId,
+      }
+      const next = await callBackend<AppData>('save_app_settings', { settings })
+      applyData(next)
+    })
   }
 
   async function createGroup() {
@@ -858,12 +1371,14 @@ function App() {
   async function addMaterials() {
     if (selectedGroupId === null) {
       setNotice('请先选择素材库')
+      focusAfterStateUpdate(bulkTextareaRef.current)
       return
     }
 
     const lines = parseMaterialLines(bulkInput)
     if (!lines.length) {
       setNotice('没有可保存的素材')
+      focusAfterStateUpdate(bulkTextareaRef.current)
       return
     }
 
@@ -887,6 +1402,7 @@ function App() {
 
     if (!valuesToSave.length) {
       setNotice(formatSaveNotice(0, duplicateValues))
+      focusAfterStateUpdate(bulkTextareaRef.current)
       return
     }
 
@@ -912,6 +1428,7 @@ function App() {
       bulkInputSnapshotRef.current = bulkInput
       applyData(result.data)
       setNotice(formatSaveNotice(insertedItems.length || valuesToSave.length, duplicateValues))
+      focusAfterStateUpdate(bulkTextareaRef.current)
     })
   }
 
@@ -936,6 +1453,27 @@ function App() {
       }
       return next
     })
+  }
+
+  function clipboardImageFiles(event: ClipboardEvent, prefix: string) {
+    const files: File[] = []
+    const items = Array.from(event.clipboardData?.items ?? [])
+    for (const [index, item] of items.entries()) {
+      if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
+      const file = item.getAsFile()
+      if (!file) continue
+      const fileName = file.name || `${prefix}-${dateStamp()}-${index + 1}${imageFileExtension(file.type)}`
+      files.push(new File([file], fileName, { type: file.type, lastModified: Date.now() }))
+    }
+    return files
+  }
+
+  function handleComplexPaste(event: ClipboardEvent) {
+    const files = clipboardImageFiles(event, 'pasted-image')
+    if (!files.length) return
+    event.preventDefault()
+    addComplexImages(files)
+    setNotice(`已粘贴 ${files.length} 张图片`)
   }
 
   function closeComplexMaterialEditor() {
@@ -998,6 +1536,22 @@ function App() {
     })
   }
 
+  function moveComplexEditorAsset(index: number, direction: -1 | 1) {
+    setComplexEditorAssets((current) => moveArrayItem(current, index, index + direction))
+  }
+
+  function moveComplexEditorNewImage(index: number, direction: -1 | 1) {
+    setComplexEditorNewImages((current) => moveArrayItem(current, index, index + direction))
+  }
+
+  function handleComplexEditorPaste(event: ClipboardEvent) {
+    const files = clipboardImageFiles(event, 'pasted-edit-image')
+    if (!files.length) return
+    event.preventDefault()
+    addComplexEditorImages(files)
+    setNotice(`已粘贴 ${files.length} 张图片`)
+  }
+
   async function saveComplexMaterialEditor() {
     if (!complexEditorItem) return
     if (!complexEditorText.trim() && !complexEditorAssets.length && !complexEditorNewImages.length) {
@@ -1007,7 +1561,9 @@ function App() {
 
     const itemId = complexEditorItem.id
     await runAction(async () => {
-      const newImages = await materialImagePayloads(complexEditorNewImages)
+      const newImages = await materialImagePayloads(complexEditorNewImages, (done, total, label) =>
+        setUploadProgress({ done, total, label }),
+      )
       const result = await callBackend<MutationResult>('update_complex_item', {
         id: itemId,
         title: complexEditorTitle,
@@ -1021,6 +1577,7 @@ function App() {
       closeComplexMaterialEditor()
       applyData(result.data)
       setNotice(result.message)
+      setUploadProgress(null)
     })
   }
 
@@ -1028,10 +1585,12 @@ function App() {
     const text = complexText.trim()
     if (!text && !complexImages.length) {
       setNotice('请输入文本或选择图片')
+      focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
     if (complexDrafts.length >= 100) {
       setNotice('一次最多保存 100 条复杂素材')
+      focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
 
@@ -1048,16 +1607,19 @@ function App() {
     setComplexText('')
     setComplexImages([])
     setNotice('已加入待保存列表')
+    focusAfterStateUpdate(complexTextAreaRef.current)
   }
 
   function splitComplexTextIntoDrafts() {
     const separator = complexSeparator
     if (!separator) {
       setNotice('请输入分隔符')
+      focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
     if (complexImages.length) {
       setNotice('批量拆分文本时请先将当前图片组加入待保存列表')
+      focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
 
@@ -1067,10 +1629,12 @@ function App() {
       .filter(Boolean)
     if (!blocks.length) {
       setNotice('没有可以拆分的文本块')
+      focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
     if (complexDrafts.length + blocks.length > 100) {
       setNotice('一次最多保存 100 条复杂素材')
+      focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
 
@@ -1086,27 +1650,66 @@ function App() {
     setComplexTitle('')
     setComplexText('')
     setNotice(`已加入 ${blocks.length} 条文本块`)
+    focusAfterStateUpdate(complexTextAreaRef.current)
+  }
+
+  function updateComplexDraftTitle(draftId: string, title: string) {
+    setComplexDrafts((current) =>
+      current.map((draft) =>
+        draft.id === draftId ? { ...draft, title: title.slice(0, 200) } : draft,
+      ),
+    )
+  }
+
+  function toggleComplexDraftPreview(draftId: string) {
+    setExpandedComplexDraftIds((current) => {
+      const next = new Set(current)
+      if (next.has(draftId)) {
+        next.delete(draftId)
+      } else {
+        next.add(draftId)
+      }
+      return next
+    })
+  }
+
+  function removeComplexDraft(draftId: string) {
+    setExpandedComplexDraftIds((current) => {
+      const next = new Set(current)
+      next.delete(draftId)
+      return next
+    })
+    setComplexDrafts((current) => current.filter((draft) => draft.id !== draftId))
   }
 
   async function saveComplexMaterials() {
     if (selectedGroupId === null) {
       setNotice('请先选择素材库')
+      focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
     if (!complexDrafts.length) {
       setNotice('请先把素材加入待保存列表')
+      focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
 
     const activeGroupId = selectedGroupId
     await runAction(async () => {
-      const entries: ComplexMaterialPayload[] = await Promise.all(
-        complexDrafts.map(async (draft) => ({
+      let uploadedImages = 0
+      const totalImages = complexDrafts.reduce((sum, draft) => sum + draft.images.length, 0)
+      const entries: ComplexMaterialPayload[] = []
+      for (const draft of complexDrafts) {
+        const images = await materialImagePayloads(draft.images, (_done, _total, label) => {
+          uploadedImages += 1
+          setUploadProgress({ done: uploadedImages, total: totalImages, label })
+        })
+        entries.push({
           title: draft.title,
           text: draft.text,
-          images: await materialImagePayloads(draft.images),
-        })),
-      )
+          images,
+        })
+      }
       const result = await callBackend<MutationResult>('add_complex_items', {
         groupId: activeGroupId,
         entries,
@@ -1114,12 +1717,53 @@ function App() {
       })
       setLastSave(null)
       setComplexDrafts([])
+      setExpandedComplexDraftIds(new Set())
       setComplexTitle('')
       setComplexText('')
       setComplexImages([])
       applyData(result.data)
       setNotice(result.message)
+      setUploadProgress(null)
+      focusAfterStateUpdate(complexTextAreaRef.current)
     })
+  }
+
+  function handleComplexTitleKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (!statusOk || busy || event.nativeEvent.isComposing || event.key !== 'Enter') return
+    event.preventDefault()
+    addCurrentComplexDraft()
+  }
+
+  function handleComplexTextKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (!statusOk || busy || event.nativeEvent.isComposing) return
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      addCurrentComplexDraft()
+    }
+  }
+
+  function handleComplexSeparatorKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (!statusOk || busy || event.nativeEvent.isComposing || event.key !== 'Enter') return
+    event.preventDefault()
+    splitComplexTextIntoDrafts()
+  }
+
+  function handleComplexDraftListKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (!statusOk || busy || event.nativeEvent.isComposing) return
+    const target = event.target instanceof HTMLElement ? event.target : null
+    if (event.key === 'Enter') {
+      if (target?.closest('button')) return
+      event.preventDefault()
+      void saveComplexMaterials()
+    }
+    if (event.key === 'Delete') {
+      if (target?.closest('input, textarea, [contenteditable="true"]')) return
+      const row = target?.closest<HTMLElement>('[data-complex-draft-id]')
+      const draftId = row?.dataset.complexDraftId
+      if (!draftId) return
+      event.preventDefault()
+      removeComplexDraft(draftId)
+    }
   }
 
   async function undoLastSave() {
@@ -1136,15 +1780,78 @@ function App() {
     })
   }
 
-  async function importText() {
+  async function openImportPreview(target: ImportTarget) {
+    if (target === 'materials' && selectedGroupId === null) {
+      setNotice('请先选择素材库')
+      return
+    }
+    if (target === 'quotes' && selectedQuoteGroupId === null) {
+      setNotice('请先选择语录库')
+      return
+    }
+
     await runAction(async () => {
-      const imported = browserMode
-        ? await pickTextFileFromBrowser()
-        : await callBackend<ImportResult | null>('import_text_file')
+      const imported = await readImportFile()
       if (!imported) return
-      setBulkInput(imported.content)
-      setNotice(`已载入 ${imported.fileName}`)
+      const existingValues =
+        target === 'materials'
+          ? currentItems.map((item) => item.value)
+          : quoteItemsForGroup.map((item) => item.value)
+      const rows = buildImportPreviewRows(imported.values, existingValues)
+      if (!rows.length) {
+        setNotice('导入文件中没有可用内容')
+        return
+      }
+      setImportPreview({
+        target,
+        fileName: imported.fileName,
+        rows,
+        strategy: 'skip',
+      })
     })
+  }
+
+  async function readImportFile() {
+    const imported = await pickBinaryFileFromBrowser(IMPORT_FILE_ACCEPT)
+    if (!imported) {
+      if (browserMode) return null
+      const textImport = await callBackend<ImportResult | null>('import_text_file')
+      if (!textImport) return null
+      return {
+        fileName: textImport.fileName,
+        values: parseMaterialLines(normalizeImportedText(textImport.content, textImport.fileName)),
+      }
+    }
+    return {
+      fileName: imported.fileName,
+      values: await importedValuesFromBinary(imported),
+    }
+  }
+
+  function confirmImportPreview() {
+    if (!importPreview) return
+    const values = importPreview.rows
+      .filter((row) => importPreview.strategy === 'keep' || row.status === 'new')
+      .map((row) => row.value)
+    if (!values.length) {
+      setNotice('没有新内容需要导入')
+      setImportPreview(null)
+      return
+    }
+
+    const content = values.join('\n')
+    if (importPreview.target === 'materials') {
+      setBulkInput(content)
+      setNotice(`已载入 ${values.length} 条素材草稿`)
+    } else {
+      setQuoteInput((current) => [current.trim(), content].filter(Boolean).join('\n'))
+      setNotice(`已导入 ${values.length} 条语录草稿`)
+    }
+    setImportPreview(null)
+  }
+
+  async function importText() {
+    await openImportPreview('materials')
   }
 
   async function saveItem(id: number, enabled: boolean) {
@@ -1182,6 +1889,17 @@ function App() {
       const result = await callBackend<MutationResult>('delete_item', { id: item.id })
       applyData(result.data)
       setNotice(result.message)
+    })
+  }
+
+  function requestDeleteItem(item: MaterialItem) {
+    requestConfirm({
+      eyebrow: '删除素材',
+      title: item.title || item.value.split(/\r\n|\r|\n/)[0] || materialTypeLabel(item),
+      description: '确认删除这条素材？已有历史记录会保留，但素材列表中将不再显示。',
+      confirmText: '确认删除',
+      danger: true,
+      onConfirm: () => deleteItem(item),
     })
   }
 
@@ -1284,7 +2002,7 @@ function App() {
 
     await runAction(async () => {
       let sourceItems = enabledItems
-      let sourceGroupId: number | null = selectedGroupId
+      const sourceGroupId: number | null = selectedGroupId
 
       if (useMixedGroups) {
         if (activeMixedGroupIds.length === 0) {
@@ -1294,7 +2012,6 @@ function App() {
         sourceItems = await callBackend<MaterialItem[]>('load_items_for_groups', {
           groupIds: activeMixedGroupIds,
         })
-        sourceGroupId = null
       }
 
       const weightedPool = buildWeightedPool(sourceItems, useMixedGroups ? groupRatios : undefined)
@@ -1303,24 +2020,66 @@ function App() {
         return
       }
 
-      const uniqueWeightedItems = aggregateWeightedMaterials(weightedPool)
+      const filteredWeightedPool = excludePreviousResult
+        ? weightedPool.filter((entry) => !lastGeneratedItemIds.has(entry.item.id))
+        : weightedPool
+      if (!filteredWeightedPool.length) {
+        setNotice('排除上次结果后没有可用素材')
+        return
+      }
+
+      const uniqueWeightedItems = aggregateWeightedMaterials(filteredWeightedPool)
       if (!allowRepeat && count > uniqueWeightedItems.length) {
         setNotice(`不重复模式最多生成 ${uniqueWeightedItems.length} 条`)
         return
       }
 
+      const seed = randomSeed.trim()
+      const random = seed ? createSeededRandom(seed) : undefined
+      const weightedSampler = createWeightedSampler(filteredWeightedPool, random)
       const selections = allowRepeat
-        ? Array.from({ length: count }, () => weightedPick(weightedPool))
-        : weightedSampleWithoutRepeat(uniqueWeightedItems, count)
+        ? Array.from({ length: count }, () => weightedSampler.pick())
+        : weightedSampleWithoutRepeat(uniqueWeightedItems, count, random)
       const values = selections.map((selection) => selection.value)
       const resultItemIds = selections.map((selection) => selection.item.id)
+      const resultMeta: ResultPayloadMeta = {
+        algorithm: 'weighted-v2',
+        generatedAt: new Date().toISOString(),
+        allowRepeat,
+        mixedMode: useMixedGroups,
+        candidateCount: filteredWeightedPool.length,
+        uniqueCandidateCount: uniqueWeightedItems.length,
+        sourceGroupCount: useMixedGroups ? activeMixedGroupIds.length : 1,
+        seed: seed || undefined,
+        excludePreviousResult,
+      }
+      const ruleSnapshot: GenerationRuleSnapshot = {
+        countRequested: count,
+        allowRepeat,
+        includeIndex,
+        outputFormat,
+        outputTemplate,
+        useMixedGroups,
+        groupRatios,
+        randomSeed: seed,
+        excludePreviousResult,
+        activeMixedGroupIds,
+        groupId: sourceGroupId,
+        sourceLabel: useMixedGroups ? '混合素材库' : null,
+      }
+      const generatedPayload = resultPayloadFromSelections(selections, resultMeta)
 
       const text = formatResult(values, outputFormat, includeIndex, outputTemplate)
       clearResultMedia()
+      setExpandedResultKeys(new Set())
       setResultText(text)
       setResultCount(values.length)
       setResultDisplayFormat(outputFormat)
       setResultDisplayIncludeIndex(includeIndex)
+      setResultMediaPayload(generatedPayload)
+      setResultMediaAssets([])
+      setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+      setLastGeneratedItemIds(new Set(resultItemIds))
       setResultSource({
         historyId: null,
         label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
@@ -1338,20 +2097,20 @@ function App() {
             includeIndex,
             result: text,
             resultItemIds,
+            resultMeta,
+            ruleSnapshot,
           })
           applyData(saved.data)
           setResultSource({
             historyId: saved.historyId,
             label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
           })
-          if (selections.some((selection) => selection.item.assetCount > 0)) {
-            const detail = await callBackend<HistoryResultDetail>('load_history_detail', {
-              id: saved.historyId,
-            })
-            setResultMediaPayload(detail.payload)
-            setResultMediaAssets(detail.assets)
-            setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
-          }
+          const detail = await callBackend<HistoryResultDetail>('load_history_detail', {
+            id: saved.historyId,
+          })
+          setResultMediaPayload(detail.payload ?? generatedPayload)
+          setResultMediaAssets(detail.assets)
+          setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
         } catch (error) {
           setNotice(`已生成，历史保存失败：${errorMessage(error)}`)
         }
@@ -1393,6 +2152,9 @@ function App() {
   async function deleteHistory(id: number) {
     await runAction(async () => {
       const next = await callBackend<AppData>('delete_history', { id, groupId: selectedGroupId })
+      if (resultSource?.historyId === id) {
+        autoLoadedHistoryGroupRef.current = null
+      }
       applyData(next)
       if (resultSource?.historyId === id) {
         clearResultMedia()
@@ -1402,14 +2164,35 @@ function App() {
     })
   }
 
+  function requestDeleteHistory(entry: GenerationHistory) {
+    requestConfirm({
+      eyebrow: '删除历史记录',
+      title: `${historySourceName(entry)} · ${entry.createdAt}`,
+      description: `确认删除这条生成历史？本次历史共 ${entry.countRequested} 条，删除后不会影响素材库。`,
+      confirmText: '确认删除',
+      danger: true,
+      onConfirm: () => deleteHistory(entry.id),
+    })
+  }
+
   async function clearHistory() {
-    if (!window.confirm('清空全部历史记录？')) return
     await runAction(async () => {
       const next = await callBackend<AppData>('clear_history', { groupId: selectedGroupId })
       applyData(next)
       clearResultMedia()
       setResultSource(null)
       setNotice('历史记录已清空')
+    })
+  }
+
+  function requestClearHistory() {
+    requestConfirm({
+      eyebrow: '清空历史记录',
+      title: selectedGroup ? selectedGroup.name : '全部历史记录',
+      description: '确认清空历史记录？素材库和语录不会删除，但历史结果和历史图片快照会被移除。',
+      confirmText: '确认清空',
+      danger: true,
+      onConfirm: clearHistory,
     })
   }
 
@@ -1473,7 +2256,6 @@ function App() {
       setNotice('请先选择规则预设')
       return
     }
-    if (!window.confirm(`删除规则预设「${selectedPreset.name}」？`)) return
     await runAction(async () => {
       const result = await callBackend<MutationResult>('delete_preset', {
         id: selectedPreset.id,
@@ -1483,6 +2265,21 @@ function App() {
       setPresetName('')
       applyData(result.data)
       setNotice(result.message)
+    })
+  }
+
+  function requestDeletePreset() {
+    if (!selectedPreset) {
+      setNotice('请先选择规则预设')
+      return
+    }
+    requestConfirm({
+      eyebrow: '删除规则预设',
+      title: selectedPreset.name,
+      description: '确认删除这个规则预设？不会影响素材、历史或当前生成结果。',
+      confirmText: '确认删除',
+      danger: true,
+      onConfirm: deletePreset,
     })
   }
 
@@ -1508,6 +2305,79 @@ function App() {
     })
   }
 
+  async function toggleHistoryFavorite(entry: GenerationHistory) {
+    const nextFavorite = !historyFavorite(entry, favoriteHistoryIds)
+    await runAction(async () => {
+      const result = await callBackend<MutationResult>('toggle_history_favorite', {
+        id: entry.id,
+        favorite: nextFavorite,
+        groupId: selectedGroupId,
+      })
+      setFavoriteHistoryIds((current) => {
+        const next = new Set(current)
+        if (nextFavorite) next.add(entry.id)
+        else next.delete(entry.id)
+        writeStoredNumberSet(HISTORY_FAVORITES_KEY, next)
+        return next
+      })
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function applyHistoryRule(entry: GenerationHistory) {
+    const snapshot = entry.ruleSnapshot
+    const groupId = snapshot?.groupId ?? entry.groupId
+    if (groupId && data?.groups.some((group) => group.id === groupId)) {
+      if (groupId !== selectedGroupId) await selectGroup(groupId)
+      else void persistSettings({ defaultGroupId: groupId })
+    }
+    setGenerationCount(snapshot?.countRequested ?? entry.countRequested)
+    setAllowRepeat(snapshot?.allowRepeat ?? entry.allowRepeat)
+    setOutputFormat(snapshot?.outputFormat ?? entry.outputFormat)
+    setIncludeIndex(snapshot?.includeIndex ?? entry.includeIndex)
+    setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
+    setUseMixedGroups(snapshot?.useMixedGroups ?? Boolean(entry.sourceLabel))
+    setRandomSeed(snapshot?.randomSeed ?? '')
+    setExcludePreviousResult(snapshot?.excludePreviousResult ?? false)
+    if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
+    setRightTab('generator')
+    setNotice('已应用历史规则，可直接重新生成')
+  }
+
+  async function exportFilteredHistory() {
+    if (!selectedHistory.length) {
+      setNotice('没有可导出的历史')
+      return
+    }
+
+    await runAction(async () => {
+      const blocks = await Promise.all(
+        selectedHistory.map(async (entry) => {
+          const text = await loadHistoryResult(entry)
+          return [
+            `# ${historySourceName(entry)} · ${entry.createdAt}`,
+            `数量：${entry.countRequested} · ${entry.allowRepeat ? '允许重复' : '不重复'} · 格式：${entry.outputFormat}`,
+            '',
+            text,
+          ].join('\n')
+        }),
+      )
+      const content = blocks.join('\n\n---\n\n')
+      const fileName = `history-${dateStamp()}.txt`
+      if (browserMode) {
+        const exportedName = downloadTextFileFromBrowser(fileName, content)
+        setNotice(`已下载历史：${exportedName}`)
+        return
+      }
+      const exportedPath = await callBackend<string | null>('export_text_file', {
+        fileName,
+        content,
+      })
+      if (exportedPath) setNotice(`已导出历史：${exportedPath}`)
+    })
+  }
+
   async function openHistory(entry: GenerationHistory) {
     await runAction(async () => {
       const detail = await loadHistoryDetail(entry)
@@ -1516,11 +2386,37 @@ function App() {
     })
   }
 
+  async function requestMemoryNotificationPermission() {
+    if (!('Notification' in window)) {
+      setNotice('当前浏览器不支持系统通知')
+      return
+    }
+    const permission =
+      Notification.permission === 'default'
+        ? await Notification.requestPermission()
+        : Notification.permission
+    setNotice(permission === 'granted' ? '已开启浏览器复习通知' : '浏览器通知未授权')
+  }
+
+  async function installPwa() {
+    if (!pwaPrompt) {
+      setNotice('当前浏览器暂时没有提供安装入口，可在浏览器菜单中选择添加到主屏幕')
+      return
+    }
+    await pwaPrompt.prompt()
+    const choice = await pwaPrompt.userChoice
+    setPwaPrompt(null)
+    setNotice(choice.outcome === 'accepted' ? '已开始安装应用' : '已取消安装')
+  }
+
   async function beginMemoryReview(review: MemoryReview) {
     await runAction(async () => {
-      const text = await callBackend<string>('load_history_result', { id: review.historyId })
+      const detail = await callBackend<HistoryResultDetail>('load_history_detail', {
+        id: review.historyId,
+      })
       setActiveMemoryReview(review)
-      setMemoryReviewText(text)
+      setMemoryReviewText(detail.text)
+      setMemoryReviewDetail(detail)
       setMemoryAnswerVisible(false)
       setMemoryStudyError('')
       setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
@@ -1531,6 +2427,7 @@ function App() {
   function closeMemoryReview() {
     setActiveMemoryReview(null)
     setMemoryReviewText('')
+    setMemoryReviewDetail(null)
     setMemoryAnswerVisible(false)
     setMemoryStudyError('')
     setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
@@ -1612,14 +2509,29 @@ function App() {
   }
 
   async function exportBackup() {
+    if (browserMode) {
+      await runAction(async () => {
+        const exported = await downloadBackupZipFromBrowser()
+        const warningSummary = exported.warningCount ? `；警告 ${exported.warningCount} 条` : ''
+        setNotice(
+          `已下载完整备份：${exported.fileName}；图片数据 ${formatFileSize(exported.assetBytes)}${warningSummary}`,
+        )
+      })
+      return
+    }
+
     await runAction(async () => {
       const backup = await callBackend<BackupData>('create_backup')
-      const content = JSON.stringify(backup, null, 2)
+      const content = JSON.stringify(backup)
       const fileName = `random-token-backup-${dateStamp()}.json`
+      const backupSummary = `图片数据 ${formatFileSize(backup.assetBytes ?? 0)}`
+      const warningSummary = backup.warnings?.length
+        ? `；警告 ${backup.warnings.length} 条：${backup.warnings.slice(0, 2).join('、')}`
+        : ''
 
       if (browserMode) {
         const exportedName = downloadTextFileFromBrowser(fileName, content)
-        setNotice(`已下载备份：${exportedName}`)
+        setNotice(`已下载备份：${exportedName}；${backupSummary}${warningSummary}`)
         return
       }
 
@@ -1628,18 +2540,50 @@ function App() {
         content,
       })
       if (exportedPath) {
-        setNotice(`已导出备份：${exportedPath}`)
+        setNotice(`已导出备份：${exportedPath}；${backupSummary}${warningSummary}`)
       }
     })
   }
 
   async function importBackup() {
-    if (!window.confirm('导入备份会覆盖当前素材库、素材、历史和设置，是否继续？')) return
+    requestConfirm({
+      eyebrow: '恢复备份',
+      title: '覆盖当前数据',
+      description: '导入备份会覆盖当前素材库、素材、历史、语录、记忆和设置。请确认已经导出当前数据后再继续。',
+      confirmText: '确认恢复',
+      danger: true,
+      onConfirm: restoreBackupFromFile,
+    })
+  }
 
+  async function restoreBackupFromFile() {
     await runAction(async () => {
-      const imported = browserMode
-        ? await pickTextFileFromBrowser('.json,application/json,text/plain')
-        : await callBackend<ImportResult | null>('import_text_file')
+      if (browserMode) {
+        const imported = await pickBinaryFileFromBrowser(
+          '.zip,.json,application/zip,application/json,text/plain',
+        )
+        if (!imported) return
+
+        if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
+          const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
+          applyData(result.data)
+          setNotice(result.message)
+          return
+        }
+
+        let backup: BackupData
+        try {
+          backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
+        } catch {
+          throw new Error('备份文件格式不正确')
+        }
+        const result = await callBackend<MutationResult>('restore_backup', { backup })
+        applyData(result.data)
+        setNotice(result.message)
+        return
+      }
+
+      const imported = await callBackend<ImportResult | null>('import_text_file')
       if (!imported) return
 
       let backup: BackupData
@@ -1663,6 +2607,17 @@ function App() {
     const pinnedQuotes = forceRandom ? [] : enabledQuoteItems.filter((item) => item.pinned)
     const pool = pinnedQuotes.length ? pinnedQuotes : enabledQuoteItems
     setCurrentQuoteId(weightedPick(pool).id)
+  }
+
+  function refreshDailyQuote() {
+    if (!enabledQuoteItems.length) {
+      setNotice('当前语录库没有可用语录')
+      return
+    }
+    const dateKey = new Date().toISOString().slice(0, 10)
+    const random = createSeededRandom(`${selectedQuoteGroupId ?? 'default'}:${dateKey}`)
+    setCurrentQuoteId(weightedPick(enabledQuoteItems, random).id)
+    setNotice('已切换到今日语录')
   }
 
   async function copyCurrentQuote() {
@@ -1716,6 +2671,17 @@ function App() {
     })
   }
 
+  function requestDeleteQuoteGroup(group: QuoteGroup) {
+    requestConfirm({
+      eyebrow: '删除语录库',
+      title: group.name,
+      description: `确认删除这个语录库？其中 ${group.itemCount} 条语录会一起删除，此操作不可撤销。`,
+      confirmText: '确认删除',
+      danger: true,
+      onConfirm: () => deleteQuoteGroup(group),
+    })
+  }
+
   async function addQuotes() {
     if (selectedQuoteGroupId === null) {
       setNotice('请先选择语录库')
@@ -1761,6 +2727,10 @@ function App() {
       applyData(result.data)
       setNotice(formatQuoteSaveNotice(valuesToSave.length, duplicateValues))
     })
+  }
+
+  async function importQuotes() {
+    await openImportPreview('quotes')
   }
 
   async function updateQuoteItem(quote: QuoteItem, partial: Partial<QuoteItem>) {
@@ -1809,6 +2779,17 @@ function App() {
     })
   }
 
+  function requestDeleteQuoteItem(quote: QuoteItem) {
+    requestConfirm({
+      eyebrow: '删除语录',
+      title: quote.value.split(/\r\n|\r|\n/)[0] || '语录',
+      description: '确认删除这条语录？删除后不会影响素材库或历史记录。',
+      confirmText: '确认删除',
+      danger: true,
+      onConfirm: () => deleteQuoteItem(quote),
+    })
+  }
+
   async function exportQuoteGroup() {
     if (!selectedQuoteGroup || !quoteItemsForGroup.length) {
       setNotice('当前语录库没有可导出的语录')
@@ -1847,10 +2828,17 @@ function App() {
   if (browserMode && accessState !== 'unlocked') {
     return (
       <main className="app-shell access-shell">
+        <div className="access-poem-stage" aria-label="蓍蔡题诗">
+          <p className="access-poem-line">六合茫茫皆一算，乾坤往往总三爻。</p>
+          <p className="access-poem-line">残灯卦影侵罗幕，宿雨蓍香冷画桥。</p>
+          <span className="access-poem-divider" aria-hidden="true" />
+          <p className="access-poem-line access-poem-line-featured">穷蓍蔡以像告，考爻彖以情言。</p>
+          <p className="access-poem-line">欲问灵心谁解得，春云无字过青霄。</p>
+        </div>
         <section className="access-card">
-          <div>
+          <div className="access-card-head">
             <span className="eyebrow">手机访问</span>
-            <h1>随机文本抽取器</h1>
+            <BrandTitle />
             <p>
               {accessState === 'checking'
                 ? '正在检查访问状态'
@@ -1887,7 +2875,7 @@ function App() {
     <main className={`app-shell mobile-view-${mobileView}`}>
       <header className="topbar">
         <div>
-          <h1>随机文本抽取器</h1>
+          <BrandTitle />
           <div className={statusOk ? 'status status-ok' : 'status status-bad'}>
             <Database size={15} />
             <span>{data?.status.message ?? '正在读取配置'}</span>
@@ -1928,6 +2916,14 @@ function App() {
           </button>
           <button
             className="icon-button"
+            title="每日一句"
+            onClick={refreshDailyQuote}
+            disabled={!statusOk || busy || !enabledQuoteItems.length}
+          >
+            <CalendarDays size={17} />
+          </button>
+          <button
+            className="icon-button"
             title="复制当前语录"
             onClick={copyCurrentQuote}
             disabled={!currentQuote}
@@ -1944,6 +2940,12 @@ function App() {
           </button>
         </section>
         <div className="topbar-actions">
+          {browserMode ? (
+            <button className="text-button" title="安装到桌面或主屏幕" onClick={installPwa}>
+              <Download size={17} />
+              <span>安装</span>
+            </button>
+          ) : null}
           <button className="icon-button" title="刷新" onClick={refreshData} disabled={busy}>
             <RefreshCw size={18} />
           </button>
@@ -1957,6 +2959,26 @@ function App() {
           </button>
         </div>
       </header>
+
+      {!isOnline ? (
+        <div className="connection-banner offline">
+          <span>网络已断开，当前只能浏览已缓存页面；恢复网络后会自动重试刷新。</span>
+          <button className="text-button" onClick={refreshData} disabled={busy}>
+            <RefreshCw size={17} />
+            <span>重试</span>
+          </button>
+        </div>
+      ) : null}
+
+      {uploadProgress ? (
+        <div className="upload-progress" role="status">
+          <span>
+            正在处理图片 {uploadProgress.done} / {uploadProgress.total}
+            {uploadProgress.label ? `：${uploadProgress.label}` : ''}
+          </span>
+          <progress value={uploadProgress.done} max={Math.max(1, uploadProgress.total)} />
+        </div>
+      ) : null}
 
       {notice ? (
         <div className="notice">
@@ -2057,10 +3079,8 @@ function App() {
                 ) : (
                   <button
                     className="group-main"
-                    onClick={() => {
-                      setSelectedGroupId(group.id)
-                      persistSettings({ defaultGroupId: group.id })
-                    }}
+                    onClick={() => selectGroup(group.id)}
+                    disabled={busy}
                   >
                     <span>{group.name}</span>
                     <small>{group.itemCount}</small>
@@ -2144,6 +3164,7 @@ function App() {
             {materialInputMode === 'lines' ? (
               <>
                 <textarea
+                  ref={bulkTextareaRef}
                   value={bulkInput}
                   onChange={(event) => setBulkInput(event.target.value)}
                   spellCheck={false}
@@ -2189,26 +3210,37 @@ function App() {
                 </div>
               </>
             ) : (
-              <div className="complex-material-editor">
+              <div className="complex-material-editor" onPaste={handleComplexPaste}>
                 <input
                   value={complexTitle}
                   onChange={(event) => setComplexTitle(event.target.value)}
+                  onKeyDown={handleComplexTitleKeyDown}
                   placeholder="素材标题，可不填"
                   maxLength={200}
                   disabled={!statusOk || busy}
                 />
-                <textarea
-                  value={complexText}
-                  onChange={(event) => setComplexText(event.target.value)}
-                  placeholder="输入任意格式、多行文本；这里的内容可以作为一条完整素材"
-                  spellCheck={false}
-                  disabled={!statusOk || busy}
-                />
+                <div className="code-input-shell">
+                  <div className="code-input-header">
+                    <span>文本内容</span>
+                    <em>{complexTextSummary}</em>
+                  </div>
+                  <textarea
+                    ref={complexTextAreaRef}
+                    className="code-textarea"
+                    value={complexText}
+                    onChange={(event) => setComplexText(event.target.value)}
+                    onKeyDown={handleComplexTextKeyDown}
+                    placeholder="输入任意格式、多行文本；这里的内容可以作为一条完整素材"
+                    spellCheck={false}
+                    disabled={!statusOk || busy}
+                  />
+                </div>
 
                 <div className="complex-split-row">
                   <input
                     value={complexSeparator}
                     onChange={(event) => setComplexSeparator(event.target.value)}
+                    onKeyDown={handleComplexSeparatorKeyDown}
                     placeholder="分隔符"
                     disabled={!statusOk || busy}
                   />
@@ -2224,6 +3256,7 @@ function App() {
 
                 <div
                   className={isDraggingImages ? 'image-drop-zone dragging' : 'image-drop-zone'}
+                  tabIndex={0}
                   onDragEnter={(event) => {
                     event.preventDefault()
                     setIsDraggingImages(true)
@@ -2240,7 +3273,7 @@ function App() {
                   }}
                 >
                   <ImagePlus size={22} />
-                  <span>拖拽图片到这里，或从电脑/手机相册选择多张图片</span>
+                  <span>拖拽图片到这里，点击后也可以直接粘贴图片，或从电脑/手机相册选择多张图片</span>
                   <button
                     className="text-button"
                     type="button"
@@ -2295,32 +3328,76 @@ function App() {
                 </button>
 
                 {complexDrafts.length ? (
-                  <div className="complex-draft-list">
+                  <div
+                    className="complex-draft-list"
+                    tabIndex={0}
+                    onKeyDown={handleComplexDraftListKeyDown}
+                  >
                     <strong>待保存 {complexDrafts.length} 条</strong>
-                    {complexDrafts.map((draft, index) => (
-                      <div className="complex-draft-row" key={draft.id}>
-                        <span>{index + 1}</span>
-                        <div>
-                          <strong>{draft.title || complexDraftTitle(draft)}</strong>
-                          <small>
-                            {draft.text ? `${draft.text.split(/\r\n|\r|\n/).length} 行文本` : ''}
-                            {draft.text && draft.images.length ? ' · ' : ''}
-                            {draft.images.length ? `${draft.images.length} 张图片` : ''}
-                          </small>
-                        </div>
-                        <button
-                          className="icon-button compact danger"
-                          title="移除待保存素材"
-                          onClick={() =>
-                            setComplexDrafts((current) =>
-                              current.filter((entry) => entry.id !== draft.id),
-                            )
-                          }
+                    {complexDrafts.map((draft, index) => {
+                      const isExpanded = expandedComplexDraftIds.has(draft.id)
+                      const draftTitle = complexDraftTitle(draft)
+                      return (
+                        <div
+                          className={isExpanded ? 'complex-draft-row expanded' : 'complex-draft-row'}
+                          data-complex-draft-id={draft.id}
+                          tabIndex={0}
+                          aria-label={`第 ${index + 1} 条待保存素材，按 Delete 删除，按 Enter 保存全部`}
+                          key={draft.id}
                         >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    ))}
+                          <span>{index + 1}</span>
+                          <div
+                            className="complex-draft-summary"
+                            title={complexDraftTooltip(draft)}
+                          >
+                            <div className="complex-draft-title-field">
+                              <input
+                                className="complex-draft-title-input"
+                                value={draft.title}
+                                placeholder={draftTitle}
+                                maxLength={200}
+                                aria-label={`第 ${index + 1} 条待保存素材名称`}
+                                onChange={(event) => updateComplexDraftTitle(draft.id, event.target.value)}
+                              />
+                              <small>
+                                {draft.text ? formatTextStats(draft.text) : ''}
+                                {draft.text && draft.images.length ? ' · ' : ''}
+                                {draft.images.length ? `${draft.images.length} 张图片` : ''}
+                              </small>
+                            </div>
+                            <button
+                              className="icon-button compact"
+                              type="button"
+                              title={isExpanded ? '收起预览' : '展开预览'}
+                              onClick={() => toggleComplexDraftPreview(draft.id)}
+                            >
+                              {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                            </button>
+                          </div>
+                          <button
+                            className="icon-button compact danger"
+                            title="移除待保存素材"
+                            onClick={() => removeComplexDraft(draft.id)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                          {isExpanded ? (
+                            <div className="complex-draft-preview">
+                              {draft.text ? <pre>{draft.text}</pre> : null}
+                              {draft.images.length ? (
+                                <div className="complex-draft-images">
+                                  {draft.images.map((image) => (
+                                    <span title={image.name} key={`${image.name}-${image.size}-${image.lastModified}`}>
+                                      {image.name}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      )
+                    })}
                   </div>
                 ) : null}
 
@@ -2358,6 +3435,65 @@ function App() {
                 placeholder="搜索素材"
               />
             </label>
+            <select
+              className="filter-select"
+              value={materialStatusFilter}
+              onChange={(event) => setMaterialStatusFilter(event.target.value as MaterialStatusFilter)}
+              title="启用状态"
+            >
+              <option value="all">全部状态</option>
+              <option value="enabled">仅启用</option>
+              <option value="disabled">仅停用</option>
+            </select>
+            <select
+              className="filter-select"
+              value={materialTypeFilter}
+              onChange={(event) => setMaterialTypeFilter(event.target.value as MaterialTypeFilter)}
+              title="素材类型"
+            >
+              <option value="all">全部类型</option>
+              <option value="text">文本</option>
+              <option value="multiline">多行文本</option>
+              <option value="image">单图</option>
+              <option value="gallery">多图</option>
+              <option value="mixed">图文</option>
+            </select>
+            <select
+              className="filter-select"
+              value={materialWeightFilter}
+              onChange={(event) => setMaterialWeightFilter(event.target.value as MaterialWeightFilter)}
+              title="权重筛选"
+            >
+              <option value="all">全部权重</option>
+              <option value="zero">权重 0</option>
+              <option value="positive">权重大于 0</option>
+              <option value="heavy">权重 ≥ 2</option>
+            </select>
+            <select
+              className="filter-select"
+              value={materialTagFilter}
+              onChange={(event) => setMaterialTagFilter(event.target.value)}
+              title="标签筛选"
+            >
+              <option value="">全部标签</option>
+              {materialTagOptions.map((tag) => (
+                <option value={tag} key={tag}>
+                  #{tag}
+                </option>
+              ))}
+            </select>
+            <select
+              className="filter-select"
+              value={materialSortMode}
+              onChange={(event) => setMaterialSortMode(event.target.value as MaterialSortMode)}
+              title="排序"
+            >
+              <option value="updated_desc">最近更新</option>
+              <option value="created_desc">最近添加</option>
+              <option value="weight_desc">权重高到低</option>
+              <option value="weight_asc">权重低到高</option>
+              <option value="type_asc">按类型</option>
+            </select>
             <button
               className="text-button"
               onClick={selectAllFilteredItems}
@@ -2458,14 +3594,16 @@ function App() {
                       autoFocus
                     />
                   ) : (
-                    <div className="material-display">
-                      <span className="material-value">
-                        {item.title || materialValuePreview(item.value)}
-                      </span>
+                    <div className="material-display" title={materialListTooltip(item)}>
+                      {item.title ? <strong className="material-title">{item.title}</strong> : null}
+                      <pre className="material-value">{materialListPreview(item)}</pre>
                       <small>
                         {materialTypeLabel(item)}
                         {item.assetCount ? ` · ${item.assetCount} 张图片` : ''} · 权重{' '}
                         {normalizedWeight(item.weight)}
+                        {materialTags(item).length
+                          ? ` · ${materialTags(item).map((tag) => `#${tag}`).join(' ')}`
+                          : ''}
                       </small>
                     </div>
                   )}
@@ -2520,7 +3658,7 @@ function App() {
                         <button
                           className="icon-button compact danger"
                           title="删除"
-                          onClick={() => deleteItem(item)}
+                          onClick={() => requestDeleteItem(item)}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -2605,7 +3743,7 @@ function App() {
                   </button>
                   <button
                     className="text-button danger-text"
-                    onClick={deletePreset}
+                    onClick={requestDeletePreset}
                     disabled={!statusOk || busy || !selectedPreset}
                   >
                     <Trash2 size={17} />
@@ -2654,6 +3792,28 @@ function App() {
                   />
                 </label>
               ) : null}
+
+              <div className="rule-panel">
+                <label>
+                  <span>固定随机种子</span>
+                  <input
+                    value={randomSeed}
+                    onChange={(event) => setRandomSeed(event.target.value)}
+                    placeholder="留空则每次随机"
+                  />
+                </label>
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={excludePreviousResult}
+                    onChange={(event) => setExcludePreviousResult(event.target.checked)}
+                  />
+                  <span>排除上次结果</span>
+                </label>
+                <small>
+                  当前候选 {useMixedGroups ? '按素材库比例计算' : `${enabledItems.length} 条`}；固定种子可复现同一规则下的生成结果。
+                </small>
+              </div>
 
               <div className="mix-panel">
                 <label className="toggle">
@@ -2737,7 +3897,8 @@ function App() {
                   <strong>{resultCount} 条</strong>
                   {resultSource ? <span className="result-source">{resultSource.label}</span> : null}
                 </div>
-                <div className="button-row">
+                <div className="button-row result-actions">
+                  <ResultDensityToggle density={resultDensity} onChange={setResultDensity} />
                   <button
                     className="icon-button"
                     title="全屏预览"
@@ -2765,33 +3926,39 @@ function App() {
                 </div>
               </div>
 
-              {hasMediaResult && resultMediaPayload ? (
+              {hasStructuredResult && resultMediaPayload ? (
                 <div className="media-result-box">
                   <MediaResultGrid
                     payload={resultMediaPayload}
                     assets={resultMediaAssets}
                     visibleLimit={resultMediaVisibleLimit}
+                    density={resultDensity}
+                    expandedKeys={expandedResultKeys}
+                    onToggleExpanded={toggleResultExpanded}
+                    onOpenImage={openImageViewer}
                   />
-                  {visibleResultMediaCount < resultMediaTotal ? (
-                    <button
-                      className="load-more-button"
-                      onClick={() =>
-                        setResultMediaVisibleLimit((current) => current + MEDIA_RESULT_PAGE_SIZE)
-                      }
-                    >
-                      继续加载 {Math.min(MEDIA_RESULT_PAGE_SIZE, resultMediaTotal - visibleResultMediaCount)} 条
-                    </button>
-                  ) : null}
+                  <LoadMoreButton
+                    hiddenCount={hiddenResultCount}
+                    pageSize={resultPageSize}
+                    onLoad={loadMoreResults}
+                  />
                 </div>
               ) : (
-                <textarea
-                  className="result-box"
-                  ref={resultRef}
-                  value={resultText}
-                  onChange={(event) => updateResultText(event.target.value)}
-                  placeholder="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
-                  spellCheck={false}
-                />
+                <>
+                  <TextResultPreview
+                    items={fallbackResultItems}
+                    visibleLimit={resultMediaVisibleLimit}
+                    density={resultDensity}
+                    expandedKeys={expandedResultKeys}
+                    onToggleExpanded={toggleResultExpanded}
+                    emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
+                  />
+                  <LoadMoreButton
+                    hiddenCount={hiddenResultCount}
+                    pageSize={resultPageSize}
+                    onLoad={loadMoreResults}
+                  />
+                </>
               )}
             </div>
           ) : null}
@@ -2904,25 +4071,131 @@ function App() {
                   </button>
                 </div>
               </div>
+
+              <div className="ops-panel">
+                <div className="memory-section-head">
+                  <div>
+                    <span className="eyebrow">服务器运维</span>
+                    <strong>{opsStatus?.ok ? '运行正常' : '状态待检查'}</strong>
+                  </div>
+                  <button className="icon-button" title="刷新服务器状态" onClick={refreshOpsStatus} disabled={busy}>
+                    <RefreshCw size={17} />
+                  </button>
+                </div>
+                {opsStatus ? (
+                  <div className="ops-grid">
+                    <div>
+                      <span>数据库</span>
+                      <strong>{opsStatus.database.ok ? '正常' : '异常'}</strong>
+                      <em>
+                        {opsStatus.database.ok
+                          ? `${opsStatus.database.latencyMs ?? 0} ms`
+                          : opsStatus.database.message ?? '连接失败'}
+                      </em>
+                    </div>
+                    <div>
+                      <span>磁盘</span>
+                      <strong>{opsStatus.disk.ok ? '正常' : '空间不足'}</strong>
+                      <em>
+                        剩余 {formatFileSize(opsStatus.disk.freeBytes ?? 0)} · 已用{' '}
+                        {opsStatus.disk.usedPercent ?? 0}%
+                      </em>
+                    </div>
+                    <div>
+                      <span>最近备份</span>
+                      <strong>{opsStatus.backup?.successfulAt ?? '暂无记录'}</strong>
+                      <em>
+                        {opsStatus.backup
+                          ? `${opsStatus.backup.kind} · 图片 ${formatFileSize(opsStatus.backup.assetBytes)}`
+                          : '请先执行一次备份'}
+                      </em>
+                    </div>
+                    <div>
+                      <span>日志</span>
+                      <strong>access.log / error.log</strong>
+                      <em>请求 ID 可对应错误提示</em>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="empty-state">点击刷新读取服务器状态</div>
+                )}
+              </div>
             </div>
           ) : null}
 
           {rightTab === 'history' ? (
             <div className="tab-page history-page">
               <div className="history-tools">
-                <strong>{data?.history.length ?? 0} 条历史</strong>
+                <strong>{selectedHistory.length} 条历史</strong>
+                <label className="search-box">
+                  <Search size={17} />
+                  <input
+                    value={historySearchTerm}
+                    onChange={(event) => setHistorySearchTerm(event.target.value)}
+                    placeholder="搜索历史"
+                  />
+                </label>
+                <select
+                  className="filter-select"
+                  value={historyGroupFilter}
+                  onChange={(event) => setHistoryGroupFilter(event.target.value)}
+                  title="历史来源"
+                >
+                  <option value="current">当前素材库</option>
+                  <option value="all">全部来源</option>
+                  <option value="mixed">混合素材库</option>
+                  {data?.groups.map((group) => (
+                    <option value={`group:${group.id}`} key={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="filter-select"
+                  type="date"
+                  value={historyDateFilter}
+                  onChange={(event) => setHistoryDateFilter(event.target.value)}
+                  title="按日期筛选"
+                />
+                <select
+                  className="filter-select"
+                  value={historySortMode}
+                  onChange={(event) => setHistorySortMode(event.target.value as HistorySortMode)}
+                  title="历史排序"
+                >
+                  <option value="newest">最新优先</option>
+                  <option value="oldest">最早优先</option>
+                  <option value="count_desc">数量最多</option>
+                  <option value="length_desc">内容最长</option>
+                </select>
+                <label className="toggle compact-toggle">
+                  <input
+                    type="checkbox"
+                    checked={historyFavoriteOnly}
+                    onChange={(event) => setHistoryFavoriteOnly(event.target.checked)}
+                  />
+                  <span>收藏</span>
+                </label>
+                <button
+                  className="icon-button"
+                  title="导出当前筛选历史"
+                  onClick={exportFilteredHistory}
+                  disabled={!selectedHistory.length}
+                >
+                  <Download size={18} />
+                </button>
                 <button
                   className="icon-button danger"
                   title="清空历史"
-                  onClick={clearHistory}
-                  disabled={!data?.history.length}
+                  onClick={requestClearHistory}
+                  disabled={!selectedHistory.length}
                 >
                   <Trash2 size={18} />
                 </button>
               </div>
               <div className="history-list">
-                {data?.history.length ? (
-                  data.history.map((entry) => (
+                {selectedHistory.length ? (
+                  selectedHistory.map((entry) => (
                     <article className="history-row" key={entry.id}>
                       <div>
                         <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
@@ -2936,6 +4209,20 @@ function App() {
                       </div>
                       <pre>{entry.resultPreview}</pre>
                       <div className="button-row">
+                        <button
+                          className={historyFavorite(entry, favoriteHistoryIds) ? 'icon-button primary' : 'icon-button'}
+                          title={historyFavorite(entry, favoriteHistoryIds) ? '取消收藏' : '收藏历史'}
+                          onClick={() => void toggleHistoryFavorite(entry)}
+                        >
+                          <Pin size={17} />
+                        </button>
+                        <button
+                          className="icon-button"
+                          title="应用这次历史的生成规则"
+                          onClick={() => void applyHistoryRule(entry)}
+                        >
+                          <Settings size={17} />
+                        </button>
                         <button
                           className="icon-button"
                           title="查看完整结果"
@@ -2960,7 +4247,7 @@ function App() {
                         <button
                           className="icon-button danger"
                           title="删除"
-                          onClick={() => deleteHistory(entry.id)}
+                          onClick={() => requestDeleteHistory(entry)}
                         >
                           <Trash2 size={17} />
                         </button>
@@ -2968,7 +4255,7 @@ function App() {
                     </article>
                   ))
                 ) : (
-                  <div className="empty-state">暂无历史</div>
+                  <div className="empty-state">当前素材库暂无历史</div>
                 )}
               </div>
             </div>
@@ -3036,6 +4323,10 @@ function App() {
                   </label>
                 </div>
                 <div className="button-row">
+                  <button className="text-button" onClick={requestMemoryNotificationPermission}>
+                    <Bell size={17} />
+                    <span>开启浏览器通知</span>
+                  </button>
                   <button className="text-button" onClick={backfillMemory} disabled={!statusOk || busy}>
                     <Clock3 size={17} />
                     <span>旧历史加入记忆</span>
@@ -3044,6 +4335,33 @@ function App() {
                     <Undo2 size={17} />
                     <span>撤销最近反馈</span>
                   </button>
+                </div>
+              </section>
+
+              <section className="memory-section">
+                <div className="memory-section-head">
+                  <div>
+                    <span className="eyebrow">难记项专项</span>
+                    <strong>{leechReviews.length} 条需要重点复习</strong>
+                  </div>
+                  <Brain size={18} />
+                </div>
+                <div className="memory-upcoming-list">
+                  {leechReviews.length ? (
+                    leechReviews.map((review) => (
+                      <button
+                        className="memory-upcoming-row"
+                        key={review.id}
+                        onClick={() => loadMemoryTimeline(review)}
+                      >
+                        <span>{review.effectiveDueAt}</span>
+                        <strong>{memorySourceName(review)}</strong>
+                        <em>忘记 {review.lapseCount} 次</em>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="empty-state">暂无难记项</div>
+                  )}
                 </div>
               </section>
 
@@ -3170,6 +4488,16 @@ function App() {
                             <Clock3 size={17} />
                             <span>明日 {data?.settings.memoryNotifyTime ?? '19:00'}</span>
                           </button>
+                          <button
+                            className="text-button"
+                            title="暂停这条记忆"
+                            aria-label="暂停这条记忆"
+                            onClick={() => updateMemoryReview(review, 'skipped')}
+                            disabled={busy}
+                          >
+                            <X size={17} />
+                            <span>暂停</span>
+                          </button>
                         </div>
                       </article>
                     ))
@@ -3245,6 +4573,7 @@ function App() {
                 <strong>{resultCount} 条</strong>
               </div>
               <div className="button-row">
+                <ResultDensityToggle density={resultDensity} onChange={setResultDensity} />
                 <button
                   className="text-button"
                   onClick={() => copyResult()}
@@ -3271,41 +4600,53 @@ function App() {
               </div>
             </header>
 
-            {hasMediaResult && resultMediaPayload ? (
+            {hasStructuredResult && resultMediaPayload ? (
               <div className="result-fullscreen-media">
                 <MediaResultGrid
                   payload={resultMediaPayload}
                   assets={resultMediaAssets}
                   visibleLimit={resultMediaVisibleLimit}
+                  density={resultDensity}
+                  expandedKeys={expandedResultKeys}
+                  onToggleExpanded={toggleResultExpanded}
                   fullscreen
+                  onOpenImage={openImageViewer}
                 />
-                {visibleResultMediaCount < resultMediaTotal ? (
-                  <button
-                    className="load-more-button"
-                    onClick={() =>
-                      setResultMediaVisibleLimit((current) => current + MEDIA_RESULT_PAGE_SIZE)
-                    }
-                  >
-                    继续加载 {Math.min(MEDIA_RESULT_PAGE_SIZE, resultMediaTotal - visibleResultMediaCount)} 条
-                  </button>
-                ) : null}
+                <LoadMoreButton
+                  hiddenCount={hiddenResultCount}
+                  pageSize={resultPageSize}
+                  onLoad={loadMoreResults}
+                />
               </div>
             ) : (
-              <div className="result-fullscreen-grid">
-                {fullscreenItems.map((item, index) => (
-                  <div className="result-fullscreen-item" key={index}>
-                    <span>{index + 1}</span>
-                    <strong>{item}</strong>
-                  </div>
-                ))}
-              </div>
+              <>
+                <TextResultPreview
+                  items={fallbackResultItems}
+                  visibleLimit={resultMediaVisibleLimit}
+                  density={resultDensity}
+                  expandedKeys={expandedResultKeys}
+                  onToggleExpanded={toggleResultExpanded}
+                  fullscreen
+                />
+                <LoadMoreButton
+                  hiddenCount={hiddenResultCount}
+                  pageSize={resultPageSize}
+                  onLoad={loadMoreResults}
+                />
+              </>
             )}
           </div>
         </section>
       ) : null}
 
       {complexEditorItem ? (
-        <section className="material-editor-overlay" role="dialog" aria-modal="true" aria-label="编辑复杂素材">
+        <section
+          className="material-editor-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="编辑复杂素材"
+          onPaste={handleComplexEditorPaste}
+        >
           <div className="material-editor-dialog">
             <header className="material-editor-header">
               <div>
@@ -3330,13 +4671,20 @@ function App() {
                   />
                 </label>
                 <label className="material-editor-text-field">
-                  <span>文本内容</span>
-                  <textarea
-                    value={complexEditorText}
-                    onChange={(event) => setComplexEditorText(event.target.value)}
-                    placeholder="整段文本会继续作为一条素材"
-                    disabled={complexEditorLoading}
-                  />
+                  <div className="field-title-row">
+                    <span>文本内容</span>
+                    <em>{complexEditorTextSummary}</em>
+                  </div>
+                  <div className="code-input-shell">
+                    <textarea
+                      className="code-textarea"
+                      value={complexEditorText}
+                      onChange={(event) => setComplexEditorText(event.target.value)}
+                      placeholder="整段文本会继续作为一条素材"
+                      spellCheck={false}
+                      disabled={complexEditorLoading}
+                    />
+                  </div>
                 </label>
                 <div className="material-editor-options">
                   <label className="check-option">
@@ -3380,10 +4728,21 @@ function App() {
                   <div className="empty-state">正在读取素材详情...</div>
                 ) : complexEditorAssets.length || complexEditorNewImages.length ? (
                   <div className="material-image-grid">
-                    {complexEditorAssets.map((asset) => (
+                    {complexEditorAssets.map((asset, index) => (
                       <figure className="material-image-tile" key={asset.id}>
                         {asset.dataUrl ? (
-                          <img src={asset.dataUrl} alt={asset.fileName} />
+                          <img
+                            src={asset.dataUrl}
+                            alt={asset.fileName}
+                            loading="lazy"
+                            decoding="async"
+                            onClick={() =>
+                              openImageViewer(
+                                previewImagesFromAssets(complexEditorAssets),
+                                previewImagesFromAssets(complexEditorAssets).findIndex((item) => item.src === asset.dataUrl),
+                              )
+                            }
+                          />
                         ) : (
                           <div className="material-image-missing">图片文件缺失</div>
                         )}
@@ -3391,13 +4750,39 @@ function App() {
                           <span title={asset.fileName}>{asset.fileName}</span>
                           <small>{formatFileSize(asset.fileSize)}</small>
                         </figcaption>
+                        <div className="image-order-actions">
+                          <button
+                            className="icon-button compact"
+                            title="上移图片"
+                            onClick={() => moveComplexEditorAsset(index, -1)}
+                            disabled={index === 0}
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            className="icon-button compact"
+                            title="下移图片"
+                            onClick={() => moveComplexEditorAsset(index, 1)}
+                            disabled={index === complexEditorAssets.length - 1}
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                        </div>
                         <button
                           className="icon-button compact danger"
                           title="移除图片"
                           onClick={() =>
-                            setComplexEditorAssets((current) =>
-                              current.filter((entry) => entry.id !== asset.id),
-                            )
+                            requestConfirm({
+                              eyebrow: '移除素材图片',
+                              title: asset.fileName,
+                              description: '确认从这条复杂素材中移除这张图片？需要点击保存后才会真正生效。',
+                              confirmText: '确认移除',
+                              danger: true,
+                              onConfirm: () =>
+                                setComplexEditorAssets((current) =>
+                                  current.filter((entry) => entry.id !== asset.id),
+                                ),
+                            })
                           }
                         >
                           <Trash2 size={15} />
@@ -3409,11 +4794,37 @@ function App() {
                         className="material-image-tile material-image-new"
                         key={`${file.name}:${file.size}:${file.lastModified}`}
                       >
-                        <LocalImagePreview file={file} />
+                        <LocalImagePreview
+                          file={file}
+                          onOpen={(source) =>
+                            openImageViewer(
+                              [{ src: source, fileName: file.name, fileSize: file.size }],
+                              0,
+                            )
+                          }
+                        />
                         <figcaption>
                           <span title={file.name}>{file.name}</span>
                           <small>新图片 · {formatFileSize(file.size)}</small>
                         </figcaption>
+                        <div className="image-order-actions">
+                          <button
+                            className="icon-button compact"
+                            title="上移图片"
+                            onClick={() => moveComplexEditorNewImage(index, -1)}
+                            disabled={index === 0}
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            className="icon-button compact"
+                            title="下移图片"
+                            onClick={() => moveComplexEditorNewImage(index, 1)}
+                            disabled={index === complexEditorNewImages.length - 1}
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                        </div>
                         <button
                           className="icon-button compact danger"
                           title="移除图片"
@@ -3434,6 +4845,7 @@ function App() {
 
                 <div
                   className={isDraggingEditorImages ? 'image-drop-zone dragging' : 'image-drop-zone'}
+                  tabIndex={0}
                   onDragEnter={(event) => {
                     event.preventDefault()
                     setIsDraggingEditorImages(true)
@@ -3450,7 +4862,7 @@ function App() {
                   }}
                 >
                   <Upload size={22} />
-                  <span>拖拽图片到这里，或从电脑、手机相册选择</span>
+                  <span>拖拽图片到这里，点击后也可以直接粘贴图片，或从电脑、手机相册选择</span>
                   <button className="text-button" onClick={() => complexEditorImageInputRef.current?.click()}>
                     选择图片
                   </button>
@@ -3596,7 +5008,7 @@ function App() {
                               title="删除语录库"
                               onClick={(event) => {
                                 event.stopPropagation()
-                                deleteQuoteGroup(group)
+                                requestDeleteQuoteGroup(group)
                               }}
                               disabled={busy || (data?.quoteGroups.length ?? 0) <= 1}
                             >
@@ -3619,6 +5031,8 @@ function App() {
                   <div className="stat-strip">
                     <span>{quoteItemsForGroup.length} 条</span>
                     <span>{enabledQuoteItems.length} 可用</span>
+                    <span>权重 {quoteWeightSummary.totalWeight.toFixed(1)}</span>
+                    <span>{quoteWeightSummary.pinnedCount} 固定</span>
                   </div>
                 </div>
 
@@ -3633,6 +5047,14 @@ function App() {
                 <div className="toolbar split">
                   <span className="helper-text">保存时自动跳过当前语录库内重复内容</span>
                   <div className="button-row">
+                    <button
+                      className="text-button"
+                      onClick={importQuotes}
+                      disabled={busy || !selectedQuoteGroup}
+                    >
+                      <Upload size={17} />
+                      <span>导入</span>
+                    </button>
                     <button
                       className="text-button"
                       onClick={exportQuoteGroup}
@@ -3661,6 +5083,42 @@ function App() {
                       placeholder="搜索语录"
                     />
                   </label>
+                  <select
+                    className="filter-select"
+                    value={quoteStatusFilter}
+                    onChange={(event) => setQuoteStatusFilter(event.target.value as QuoteStatusFilter)}
+                    title="语录状态"
+                  >
+                    <option value="all">全部状态</option>
+                    <option value="enabled">仅启用</option>
+                    <option value="disabled">仅停用</option>
+                    <option value="pinned">仅固定</option>
+                  </select>
+                  <select
+                    className="filter-select"
+                    value={quoteTagFilter}
+                    onChange={(event) => setQuoteTagFilter(event.target.value)}
+                    title="语录标签"
+                  >
+                    <option value="">全部标签</option>
+                    {quoteTagOptions.map((tag) => (
+                      <option value={tag} key={tag}>
+                        #{tag}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="filter-select"
+                    value={quoteSortMode}
+                    onChange={(event) => setQuoteSortMode(event.target.value as QuoteSortMode)}
+                    title="语录排序"
+                  >
+                    <option value="updated_desc">最近更新</option>
+                    <option value="created_desc">最近添加</option>
+                    <option value="weight_desc">权重高到低</option>
+                    <option value="weight_asc">权重低到高</option>
+                    <option value="pinned_first">固定优先</option>
+                  </select>
                   <button
                     className="text-button"
                     onClick={() => refreshQuote(true)}
@@ -3715,6 +5173,9 @@ function App() {
                               <span>
                                 权重 {quote.weight}
                                 {quote.pinned ? ' · 已固定' : ''}
+                                {quoteTags(quote).length
+                                  ? ` · ${quoteTags(quote).map((tag) => `#${tag}`).join(' ')}`
+                                  : ''}
                               </span>
                             </>
                           )}
@@ -3761,7 +5222,7 @@ function App() {
                               <button
                                 className="icon-button compact danger"
                                 title="删除"
-                                onClick={() => deleteQuoteItem(quote)}
+                                onClick={() => requestDeleteQuoteItem(quote)}
                                 disabled={busy}
                               >
                                 <Trash2 size={15} />
@@ -3781,96 +5242,78 @@ function App() {
         </section>
       ) : null}
 
+      {importPreview ? (
+        <ImportPreviewDialog
+          preview={importPreview}
+          busy={busy}
+          onCancel={() => setImportPreview(null)}
+          onStrategyChange={(strategy) =>
+            setImportPreview((current) => (current ? { ...current, strategy } : current))
+          }
+          onConfirm={confirmImportPreview}
+        />
+      ) : null}
+
       {pendingDeleteGroup ? (
-        <section className="confirm-overlay" role="dialog" aria-modal="true">
-          <div className="confirm-dialog">
-            <div>
-              <span className="eyebrow">删除素材库</span>
-              <strong>{pendingDeleteGroup.name}</strong>
-              <p>
-                删除后，该素材库下的素材会一起删除；已有历史记录会保留，但不再关联这个素材库。
-              </p>
-            </div>
-            <div className="button-row stretch">
-              <button
-                className="text-button"
-                onClick={() => setPendingDeleteGroup(null)}
-                disabled={busy}
-              >
-                <X size={17} />
-                <span>取消</span>
-              </button>
-              <button
-                className="text-button danger-text"
-                onClick={confirmDeleteGroup}
-                disabled={busy}
-              >
-                <Trash2 size={17} />
-                <span>确认删除</span>
-              </button>
-            </div>
-          </div>
-        </section>
+        <ConfirmDialog
+          eyebrow="删除素材库"
+          title={pendingDeleteGroup.name}
+          description="删除后，该素材库下的素材会一起删除；已有历史记录会保留，但不再关联这个素材库。"
+          confirmText="确认删除"
+          danger
+          busy={busy}
+          onCancel={() => setPendingDeleteGroup(null)}
+          onConfirm={confirmDeleteGroup}
+        />
       ) : null}
 
       {pendingBatchDeleteIds.length ? (
-        <section className="confirm-overlay" role="dialog" aria-modal="true">
-          <div className="confirm-dialog">
-            <div>
-              <span className="eyebrow">批量删除素材</span>
-              <strong>已选 {pendingBatchDeleteIds.length} 条素材</strong>
-              <p>确认删除这些素材？删除后不会影响已有历史记录，但素材列表中将不再显示。</p>
-            </div>
-            <div className="button-row stretch">
-              <button
-                className="text-button"
-                onClick={() => setPendingBatchDeleteIds([])}
-                disabled={busy}
-              >
-                <X size={17} />
-                <span>取消</span>
-              </button>
-              <button
-                className="text-button danger-text"
-                onClick={confirmBatchDeleteItems}
-                disabled={busy}
-              >
-                <Trash2 size={17} />
-                <span>确认删除</span>
-              </button>
-            </div>
-          </div>
-        </section>
+        <ConfirmDialog
+          eyebrow="批量删除素材"
+          title={`已选 ${pendingBatchDeleteIds.length} 条素材`}
+          description="确认删除这些素材？删除后不会影响已有历史记录，但素材列表中将不再显示。"
+          confirmText="确认删除"
+          danger
+          busy={busy}
+          onCancel={() => setPendingBatchDeleteIds([])}
+          onConfirm={confirmBatchDeleteItems}
+        />
       ) : null}
 
       {pendingClearGroup ? (
-        <section className="confirm-overlay" role="dialog" aria-modal="true">
-          <div className="confirm-dialog">
-            <div>
-              <span className="eyebrow">清空素材库</span>
-              <strong>{pendingClearGroup.name}</strong>
-              <p>确认清空当前素材库下的全部素材？已有历史记录会保留。</p>
-            </div>
-            <div className="button-row stretch">
-              <button
-                className="text-button"
-                onClick={() => setPendingClearGroup(null)}
-                disabled={busy}
-              >
-                <X size={17} />
-                <span>取消</span>
-              </button>
-              <button
-                className="text-button danger-text"
-                onClick={confirmClearGroupItems}
-                disabled={busy}
-              >
-                <Trash2 size={17} />
-                <span>确认清空</span>
-              </button>
-            </div>
-          </div>
-        </section>
+        <ConfirmDialog
+          eyebrow="清空素材库"
+          title={pendingClearGroup.name}
+          description="确认清空当前素材库下的全部素材？已有历史记录会保留。"
+          confirmText="确认清空"
+          danger
+          busy={busy}
+          onCancel={() => setPendingClearGroup(null)}
+          onConfirm={confirmClearGroupItems}
+        />
+      ) : null}
+
+      {confirmAction ? (
+        <ConfirmDialog
+          eyebrow={confirmAction.eyebrow}
+          title={confirmAction.title}
+          description={confirmAction.description}
+          confirmText={confirmAction.confirmText}
+          danger={confirmAction.danger}
+          busy={busy}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={confirmRequestedAction}
+        />
+      ) : null}
+
+      {imageViewer ? (
+        <ImagePreviewViewer
+          viewer={imageViewer}
+          onClose={() => setImageViewer(null)}
+          onMove={(index) =>
+            setImageViewer((current) => (current ? { ...current, index } : current))
+          }
+        />
       ) : null}
 
       {activeMemoryReview ? (
@@ -3921,31 +5364,57 @@ function App() {
               </div>
             ) : (
               <>
-                <div className="memory-answer-grid">
-                  {visibleMemoryReviewItems.map((item, index) => (
-                    <div className="result-fullscreen-item" key={index}>
-                      <span>{index + 1}</span>
-                      <strong>{item}</strong>
-                    </div>
-                  ))}
-                  {hiddenMemoryReviewCount ? (
-                    <button
-                      className="memory-show-more"
-                      onClick={() =>
-                        setMemoryReviewVisibleLimit((limit) => limit + MEMORY_REVIEW_PAGE_SIZE)
-                      }
-                    >
-                      继续显示 {Math.min(MEMORY_REVIEW_PAGE_SIZE, hiddenMemoryReviewCount)} 条，
-                      剩余 {hiddenMemoryReviewCount} 条
-                    </button>
-                  ) : null}
-                </div>
+                {hasMemoryPayload && memoryReviewDetail?.payload ? (
+                  <div className="memory-answer-media">
+                    <MediaResultGrid
+                      payload={memoryReviewDetail.payload}
+                      assets={memoryReviewDetail.assets}
+                      visibleLimit={memoryReviewVisibleLimit}
+                      fullscreen
+                      onOpenImage={openImageViewer}
+                    />
+                    {visibleMemoryPayloadCount < memoryPayloadTotal ? (
+                      <button
+                        className="memory-show-more"
+                        onClick={() =>
+                          setMemoryReviewVisibleLimit((limit) => limit + MEDIA_RESULT_PAGE_SIZE)
+                        }
+                      >
+                        继续显示{' '}
+                        {Math.min(MEDIA_RESULT_PAGE_SIZE, memoryPayloadTotal - visibleMemoryPayloadCount)}{' '}
+                        条，剩余 {memoryPayloadTotal - visibleMemoryPayloadCount} 条
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="memory-answer-grid">
+                    {visibleMemoryReviewItems.map((item, index) => (
+                      <div className="result-fullscreen-item" key={index}>
+                        <span>{index + 1}</span>
+                        <strong>{item}</strong>
+                      </div>
+                    ))}
+                    {hiddenMemoryReviewCount ? (
+                      <button
+                        className="memory-show-more"
+                        onClick={() =>
+                          setMemoryReviewVisibleLimit((limit) => limit + MEMORY_REVIEW_PAGE_SIZE)
+                        }
+                      >
+                        继续显示 {Math.min(MEMORY_REVIEW_PAGE_SIZE, hiddenMemoryReviewCount)} 条，
+                        剩余 {hiddenMemoryReviewCount} 条
+                      </button>
+                    ) : null}
+                  </div>
+                )}
                 <footer className="memory-rating-bar">
                   <div>
                     <span>根据刚才的真实回忆情况选择</span>
                     <strong>反馈将决定下一次复习时间</strong>
-                    {memoryReviewItems.length > visibleMemoryReviewItems.length ? (
-                      <small>已先显示 {visibleMemoryReviewItems.length} / {memoryReviewItems.length} 条</small>
+                    {hasMemoryPayload && memoryPayloadTotal > visibleMemoryPayloadCount ? (
+                      <small>已先显示 {visibleMemoryPayloadCount} / {memoryPayloadTotal} 条</small>
+                    ) : fallbackMemoryReviewItems.length > visibleMemoryReviewItems.length ? (
+                      <small>已先显示 {visibleMemoryReviewItems.length} / {fallbackMemoryReviewItems.length} 条</small>
                     ) : null}
                     {memoryStudyError ? <em>{memoryStudyError}</em> : null}
                   </div>
@@ -4019,71 +5488,287 @@ function App() {
   )
 }
 
-function MediaResultGrid({
-  payload,
-  assets,
-  visibleLimit,
-  fullscreen = false,
-}: {
-  payload: MediaHistoryPayload
-  assets: MaterialAsset[]
-  visibleLimit: number
-  fullscreen?: boolean
-}) {
-  const assetMap = new Map(assets.map((asset) => [asset.id, asset]))
-  const entries = payload.sequence.slice(0, visibleLimit)
-
+function BrandTitle() {
   return (
-    <div className={`media-result-grid ${fullscreen ? 'fullscreen' : ''}`}>
-      {entries.map((itemId, index) => {
-        const item = payload.items[String(itemId)]
-        if (!item) {
-          return (
-            <article className="media-result-card missing" key={`${index}-${itemId}`}>
-              <span className="media-result-index">{index + 1}</span>
-              <strong>素材已缺失</strong>
-            </article>
-          )
-        }
-        const itemAssets = item.assetIds
-          .map((assetId) => assetMap.get(assetId))
-          .filter((asset): asset is MaterialAsset => Boolean(asset))
-        const title = item.title || materialValuePreview(item.text || itemAssets[0]?.fileName || '')
-
-        return (
-          <article className="media-result-card" key={`${index}-${itemId}-${item.assetIds.join('-')}`}>
-            <span className="media-result-index">{index + 1}</span>
-            <div className="media-result-content">
-              {title ? <strong>{title}</strong> : null}
-              {item.text ? <pre>{item.text}</pre> : null}
-              {itemAssets.length ? (
-                <div className={`media-result-images count-${Math.min(itemAssets.length, 4)}`}>
-                  {itemAssets.map((asset) =>
-                    asset.dataUrl ? (
-                      <img key={asset.id} src={asset.dataUrl} alt={asset.fileName} loading="lazy" />
-                    ) : (
-                      <div className="material-image-missing" key={asset.id}>
-                        图片缺失
-                      </div>
-                    ),
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </article>
-        )
-      })}
-    </div>
+    <h1 className="brand-title">
+      <span>蓍蔡</span>
+      <small>shī cài</small>
+    </h1>
   )
 }
 
-function randomFloat() {
-  if (!globalThis.crypto?.getRandomValues) {
-    return Math.random()
+function ConfirmDialog({
+  eyebrow,
+  title,
+  description,
+  confirmText,
+  danger = false,
+  busy = false,
+  onCancel,
+  onConfirm,
+}: {
+  eyebrow: string
+  title: string
+  description: string
+  confirmText: string
+  danger?: boolean
+  busy?: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <section className="confirm-overlay" role="dialog" aria-modal="true">
+      <div className="confirm-dialog">
+        <div>
+          <span className="eyebrow">{eyebrow}</span>
+          <strong>{title}</strong>
+          <p>{description}</p>
+        </div>
+        <div className="button-row stretch">
+          <button className="text-button" onClick={onCancel} disabled={busy}>
+            <X size={17} />
+            <span>取消</span>
+          </button>
+          <button
+            className={danger ? 'text-button danger-text' : 'text-button primary'}
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {danger ? <Trash2 size={17} /> : <Check size={17} />}
+            <span>{confirmText}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function ImportPreviewDialog({
+  preview,
+  busy,
+  onCancel,
+  onStrategyChange,
+  onConfirm,
+}: {
+  preview: ImportPreviewState
+  busy: boolean
+  onCancel: () => void
+  onStrategyChange: (strategy: ImportConflictStrategy) => void
+  onConfirm: () => void
+}) {
+  const counts = importPreviewCounts(preview.rows)
+  const acceptedCount =
+    preview.strategy === 'keep' ? preview.rows.length : counts.newCount
+  return (
+    <section className="confirm-overlay" role="dialog" aria-modal="true">
+      <div className="confirm-dialog import-preview-dialog">
+        <div>
+          <span className="eyebrow">{preview.target === 'materials' ? '素材导入预览' : '语录导入预览'}</span>
+          <strong>{preview.fileName}</strong>
+          <p>
+            共 {preview.rows.length} 条；新增 {counts.newCount} 条，已存在 {counts.existingCount}{' '}
+            条，文件内重复 {counts.duplicateCount} 条。
+          </p>
+        </div>
+
+        <label className="template-box">
+          <span>冲突处理</span>
+          <select
+            value={preview.strategy}
+            onChange={(event) => onStrategyChange(event.target.value as ImportConflictStrategy)}
+          >
+            <option value="skip">跳过已存在和文件内重复</option>
+            <option value="keep">全部加入草稿</option>
+          </select>
+        </label>
+
+        <div className="import-preview-list">
+          {preview.rows.slice(0, 80).map((row, index) => (
+            <div className={`import-preview-row ${row.status}`} key={`${row.value}:${index}`}>
+              <span>{importRowStatusLabel(row.status)}</span>
+              <strong>{row.value}</strong>
+            </div>
+          ))}
+          {preview.rows.length > 80 ? (
+            <div className="import-preview-more">仅预览前 80 条，其余会按同一规则处理。</div>
+          ) : null}
+        </div>
+
+        <div className="button-row stretch">
+          <button className="text-button" onClick={onCancel} disabled={busy}>
+            <X size={17} />
+            <span>取消</span>
+          </button>
+          <button className="text-button primary" onClick={onConfirm} disabled={busy || acceptedCount === 0}>
+            <Check size={17} />
+            <span>导入 {acceptedCount} 条到草稿</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function readStoredNumberSet(key: string) {
+  if (typeof window === 'undefined') return new Set<number>()
+  try {
+    const values = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    if (!Array.isArray(values)) return new Set<number>()
+    return new Set(values.map(Number).filter((value) => Number.isFinite(value)))
+  } catch {
+    return new Set<number>()
   }
-  const array = new Uint32Array(1)
-  globalThis.crypto.getRandomValues(array)
-  return array[0] / 0xffffffff
+}
+
+function writeStoredNumberSet(key: string, values: Set<number>) {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(key, JSON.stringify([...values]))
+}
+
+function historyFavorite(entry: GenerationHistory, localFavorites: Set<number>) {
+  return Boolean(entry.favorite) || localFavorites.has(entry.id)
+}
+
+function moveArrayItem<T>(items: T[], fromIndex: number, toIndex: number) {
+  if (toIndex < 0 || toIndex >= items.length || fromIndex === toIndex) return items
+  const next = [...items]
+  const [item] = next.splice(fromIndex, 1)
+  next.splice(toIndex, 0, item)
+  return next
+}
+
+function timeValue(value: string) {
+  const timestamp = Date.parse(value.replace(' ', 'T'))
+  return Number.isFinite(timestamp) ? timestamp : 0
+}
+
+function uniqueTags(tags: string[]) {
+  return [...new Set(tags.filter(Boolean))].sort((left, right) =>
+    left.localeCompare(right, 'zh-Hans-CN'),
+  )
+}
+
+function taggedWords(...parts: Array<string | null | undefined>) {
+  const text = parts.filter(Boolean).join('\n')
+  const tags: string[] = []
+  const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
+  let match = pattern.exec(text)
+  while (match) {
+    tags.push(match[2].toLowerCase())
+    match = pattern.exec(text)
+  }
+  return uniqueTags(tags)
+}
+
+function materialTags(item: Pick<MaterialItem, 'title' | 'value' | 'tags'>) {
+  return uniqueTags([...(item.tags ?? []), ...taggedWords(item.title, item.value)])
+}
+
+function quoteTags(item: Pick<QuoteItem, 'value' | 'tags'>) {
+  return uniqueTags([...(item.tags ?? []), ...taggedWords(item.value)])
+}
+
+function matchesMaterialType(item: MaterialItem, filter: MaterialTypeFilter) {
+  if (filter === 'all') return true
+  if (filter === 'multiline') return item.itemType === 'text' && /\r|\n/.test(item.value)
+  return item.itemType === filter
+}
+
+function matchesWeight(weight: number, filter: MaterialWeightFilter) {
+  const value = normalizedWeight(weight)
+  if (filter === 'zero') return value === 0
+  if (filter === 'positive') return value > 0
+  if (filter === 'heavy') return value >= 2
+  return true
+}
+
+function normalizeImportedText(content: string, fileName: string) {
+  const trimmed = content.trim()
+  const looksLikeJson = /\.json$/i.test(fileName) || /^[\[{]/.test(trimmed)
+  if (!trimmed || !looksLikeJson) return content
+  try {
+    const values = importedTextValues(JSON.parse(trimmed))
+    return values.length ? values.join('\n') : content
+  } catch {
+    return content
+  }
+}
+
+async function importedValuesFromBinary(imported: {
+  fileName: string
+  content: ArrayBuffer
+  type: string
+}) {
+  if (/\.xlsx$/i.test(imported.fileName)) {
+    const file = new File([imported.content], imported.fileName, {
+      type:
+        imported.type ||
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const rows = await readSheet(file)
+    return rows
+      .map((row) => row.map(importCellValue).filter(Boolean).join('\t').trim())
+      .filter(Boolean)
+  }
+
+  const content = new TextDecoder('utf-8').decode(imported.content)
+  return parseMaterialLines(normalizeImportedText(content, imported.fileName))
+}
+
+function importCellValue(value: unknown) {
+  if (value === null || value === undefined) return ''
+  if (value instanceof Date) return value.toISOString().slice(0, 10)
+  return `${value}`.trim()
+}
+
+function buildImportPreviewRows(values: string[], existingValues: string[]): ImportPreviewRow[] {
+  const existing = new Set(existingValues.map((value) => value.trim()).filter(Boolean))
+  const seen = new Set<string>()
+  return values
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map((value) => {
+      const status: ImportPreviewRow['status'] = existing.has(value)
+        ? 'existing'
+        : seen.has(value)
+          ? 'duplicate'
+          : 'new'
+      seen.add(value)
+      return { value, status }
+    })
+}
+
+function importPreviewCounts(rows: ImportPreviewRow[]) {
+  return rows.reduce(
+    (counts, row) => {
+      if (row.status === 'new') counts.newCount += 1
+      if (row.status === 'existing') counts.existingCount += 1
+      if (row.status === 'duplicate') counts.duplicateCount += 1
+      return counts
+    },
+    { newCount: 0, existingCount: 0, duplicateCount: 0 },
+  )
+}
+
+function importRowStatusLabel(status: ImportPreviewRow['status']) {
+  if (status === 'existing') return '已存在'
+  if (status === 'duplicate') return '重复'
+  return '新增'
+}
+
+function importedTextValues(value: unknown): string[] {
+  if (typeof value === 'string') return value.trim() ? [value.trim()] : []
+  if (Array.isArray(value)) return value.flatMap(importedTextValues)
+  if (!value || typeof value !== 'object') return []
+
+  const record = value as Record<string, unknown>
+  const direct = ['value', 'text', 'quote', 'content', 'title']
+    .map((key) => record[key])
+    .find((entry) => typeof entry === 'string' && entry.trim())
+  if (typeof direct === 'string') return [direct.trim()]
+
+  const nestedKeys = ['items', 'materials', 'quotes', 'groups', 'data']
+  return nestedKeys.flatMap((key) => importedTextValues(record[key]))
 }
 
 function randomId() {
@@ -4106,26 +5791,37 @@ function randomId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 }
 
-function LocalImagePreview({ file }: { file: File }) {
-  const [source, setSource] = useState('')
-
-  useEffect(() => {
-    const objectUrl = URL.createObjectURL(file)
-    setSource(objectUrl)
-    return () => URL.revokeObjectURL(objectUrl)
-  }, [file])
-
-  return source ? <img src={source} alt={file.name} /> : <div className="material-image-missing">正在读取...</div>
-}
-
-type WeightedValue = {
-  value: string
-  weight: number
-}
-
 type WeightedMaterial = WeightedValue & {
   item: MaterialItem
   uniqueKey: string
+}
+
+function resultPayloadFromSelections(
+  selections: WeightedMaterial[],
+  meta?: ResultPayloadMeta,
+): MediaHistoryPayload {
+  const items: Record<string, MediaHistoryItem> = {}
+  const sequence = selections.map((selection) => {
+    const item = selection.item
+    const itemId = item.id
+    if (!items[String(itemId)]) {
+      items[String(itemId)] = {
+        itemId,
+        itemType: item.itemType,
+        title: item.title,
+        text: item.itemType === 'image' || item.itemType === 'gallery' ? '' : item.value,
+        assetIds: [],
+      }
+    }
+    return itemId
+  })
+
+  return {
+    version: 2,
+    sequence,
+    items,
+    meta,
+  }
 }
 
 function normalizedWeight(value: unknown) {
@@ -4135,15 +5831,43 @@ function normalizedWeight(value: unknown) {
 }
 
 function buildWeightedPool(items: MaterialItem[], groupRatios?: Record<number, number>) {
-  return items
+  const candidates = items
     .filter((item) => item.enabled)
     .map((item) => ({
       value: item.value,
-      weight: normalizedWeight(item.weight) * normalizedWeight(groupRatios?.[item.groupId] ?? 1),
+      weight: normalizedWeight(item.weight),
+      groupRatio: normalizedWeight(groupRatios?.[item.groupId] ?? 1),
       item,
       uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
     }))
-    .filter((item) => item.value.trim() && item.weight > 0)
+    .filter((item) => item.value.trim() && item.weight > 0 && item.groupRatio > 0)
+
+  if (!groupRatios) {
+    return candidates.map((candidate) => ({
+      value: candidate.value,
+      weight: candidate.weight,
+      item: candidate.item,
+      uniqueKey: candidate.uniqueKey,
+    }))
+  }
+
+  const groupWeightTotals = new Map<number, number>()
+  candidates.forEach((candidate) => {
+    groupWeightTotals.set(
+      candidate.item.groupId,
+      (groupWeightTotals.get(candidate.item.groupId) ?? 0) + candidate.weight,
+    )
+  })
+
+  return candidates
+    .map(({ groupRatio, ...candidate }) => {
+      const groupWeightTotal = groupWeightTotals.get(candidate.item.groupId) ?? 0
+      return {
+        ...candidate,
+        weight: groupWeightTotal > 0 ? (candidate.weight / groupWeightTotal) * groupRatio : 0,
+      }
+    })
+    .filter((item) => item.weight > 0)
 }
 
 function materialsTextForGroup(items: MaterialItem[], groupId: number | null) {
@@ -4167,6 +5891,16 @@ function isComplexMaterial(item: Pick<MaterialItem, 'itemType' | 'title' | 'valu
   return item.itemType !== 'text' || Boolean(item.title) || /\r|\n/.test(item.value)
 }
 
+function materialListPreview(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
+  const value = item.value.trim()
+  if (value) return value
+  return item.title?.trim() || materialTypeLabel(item)
+}
+
+function materialListTooltip(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
+  return [item.title?.trim(), item.value.trim()].filter(Boolean).join('\n\n') || materialTypeLabel(item)
+}
+
 function materialValuePreview(value: string) {
   return (
     value
@@ -4183,10 +5917,32 @@ function complexDraftTitle(draft: ComplexMaterialDraft) {
   return '未命名素材'
 }
 
+function complexDraftTooltip(draft: ComplexMaterialDraft) {
+  return [
+    draft.title.trim(),
+    draft.text.trim(),
+    ...draft.images.map((image) => image.name),
+  ].filter(Boolean).join('\n\n')
+}
+
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function formatTextStats(text: string) {
+  const normalized = text.replace(/\r\n|\r/g, '\n')
+  const lineCount = normalized ? normalized.split('\n').length : 0
+  return `${lineCount} 行 / ${text.length} 字符`
+}
+
+function imageFileExtension(mimeType: string) {
+  if (mimeType === 'image/jpeg') return '.jpg'
+  if (mimeType === 'image/png') return '.png'
+  if (mimeType === 'image/webp') return '.webp'
+  if (mimeType === 'image/gif') return '.gif'
+  return '.png'
 }
 
 function fileToDataUrl(file: File) {
@@ -4196,6 +5952,102 @@ function fileToDataUrl(file: File) {
     reader.onerror = () => reject(new Error(`无法读取图片：${file.name}`))
     reader.readAsDataURL(file)
   })
+}
+
+function blobToDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(`${reader.result ?? ''}`)
+    reader.onerror = () => reject(new Error('无法读取优化后的图片'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality?: number) {
+  return new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), mimeType, quality)
+  })
+}
+
+function replaceImageExtension(fileName: string, mimeType: string) {
+  const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/jpeg' ? 'jpg' : 'webp'
+  const baseName = fileName.replace(/\.[^.]+$/, '')
+  return `${baseName || 'image'}.${extension}`
+}
+
+async function loadImageElement(file: File) {
+  const url = URL.createObjectURL(file)
+  try {
+    return await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image()
+      image.onload = () => resolve(image)
+      image.onerror = () => reject(new Error(`无法优化图片：${file.name}`))
+      image.src = url
+    })
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+}
+
+function canvasHasTransparency(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return false
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+  for (let index = 3; index < data.length; index += 4) {
+    if (data[index] < 255) return true
+  }
+  return false
+}
+
+async function optimizedImageUpload(file: File): Promise<ComplexMaterialPayload['images'][number]> {
+  if (file.type === 'image/gif' || file.size < IMAGE_OPTIMIZE_MIN_BYTES) {
+    return {
+      fileName: file.name,
+      mimeType: file.type,
+      dataBase64: await fileToDataUrl(file),
+    }
+  }
+
+  try {
+    const image = await loadImageElement(file)
+    const scale = Math.min(
+      1,
+      IMAGE_OPTIMIZE_MAX_DIMENSION / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height),
+    )
+    const width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale))
+    const height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('当前浏览器不支持图片优化')
+    context.drawImage(image, 0, 0, width, height)
+
+    // 有透明通道的图片保持 PNG，避免丢失透明背景；其他图片优先尝试 WebP。
+    const targetMimeType =
+      file.type === 'image/png' && canvasHasTransparency(canvas) ? 'image/png' : 'image/webp'
+    const optimizedBlob = await canvasToBlob(canvas, targetMimeType, IMAGE_OPTIMIZE_QUALITY)
+    if (!optimizedBlob || optimizedBlob.size >= file.size) {
+      return {
+        fileName: file.name,
+        mimeType: file.type,
+        dataBase64: await fileToDataUrl(file),
+      }
+    }
+
+    const mimeType = optimizedBlob.type || targetMimeType
+    return {
+      fileName: replaceImageExtension(file.name, mimeType),
+      mimeType,
+      dataBase64: await blobToDataUrl(optimizedBlob),
+    }
+  } catch {
+    return {
+      fileName: file.name,
+      mimeType: file.type,
+      dataBase64: await fileToDataUrl(file),
+    }
+  }
 }
 
 function validateMaterialImages(files: File[]) {
@@ -4216,14 +6068,16 @@ function validateMaterialImages(files: File[]) {
   }
 }
 
-async function materialImagePayloads(files: File[]): Promise<ComplexMaterialPayload['images']> {
-  return Promise.all(
-    files.map(async (file) => ({
-      fileName: file.name,
-      mimeType: file.type,
-      dataBase64: await fileToDataUrl(file),
-    })),
-  )
+async function materialImagePayloads(
+  files: File[],
+  onProgress?: (done: number, total: number, label: string) => void,
+): Promise<ComplexMaterialPayload['images']> {
+  const images: ComplexMaterialPayload['images'] = []
+  for (const [index, file] of files.entries()) {
+    images.push(await optimizedImageUpload(file))
+    onProgress?.(index + 1, files.length, file.name)
+  }
+  return images
 }
 
 function parseMaterialLines(rawText: string) {
@@ -4289,152 +6143,6 @@ function nextMemoryNotifyDateTime(notifyTime = '19:00') {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:00`
 }
 
-function aggregateWeightedMaterials(items: WeightedMaterial[]) {
-  const values = new Map<string, WeightedMaterial>()
-  items.forEach((item) => {
-    const current = values.get(item.uniqueKey)
-    if (current) {
-      current.weight += item.weight
-    } else {
-      values.set(item.uniqueKey, { ...item })
-    }
-  })
-  return [...values.values()]
-}
-
-function weightedPick<T extends WeightedValue>(items: T[]) {
-  const totalWeight = items.reduce((sum, item) => sum + item.weight, 0)
-  let cursor = randomFloat() * totalWeight
-  for (const item of items) {
-    cursor -= item.weight
-    if (cursor <= 0) return item
-  }
-  return items[items.length - 1]
-}
-
-function weightedSampleWithoutRepeat<T extends WeightedValue>(items: T[], count: number) {
-  const pool = [...items]
-  const selected: T[] = []
-  while (selected.length < count && pool.length) {
-    const item = weightedPick(pool)
-    selected.push(item)
-    pool.splice(pool.indexOf(item), 1)
-  }
-  return selected
-}
-
-function formatResult(
-  values: string[],
-  format: ExtendedOutputFormat,
-  includeIndex: boolean,
-  outputTemplate: string,
-) {
-  if (format === 'template') {
-    const template = outputTemplate.trim() || DEFAULT_TEMPLATE
-    return values
-      .map((value, index) =>
-        template
-          .replaceAll('{序号}', String(index + 1))
-          .replaceAll('{内容}', value)
-          .replaceAll('{index}', String(index + 1))
-          .replaceAll('{value}', value),
-      )
-      .join('\n')
-  }
-
-  if (format === 'table') {
-    const rows = values.map((value, index) =>
-      includeIndex ? `${index + 1}\t${value}` : value,
-    )
-    return includeIndex ? ['序号\t内容', ...rows].join('\n') : rows.join('\n')
-  }
-
-  const rows = values.map((value, index) => (includeIndex ? `${index + 1}. ${value}` : value))
-  if (format === 'comma') return rows.join(', ')
-  if (format === 'space') return rows.join(' ')
-  if (format === 'tab') return rows.join('\t')
-  return rows.join('\n')
-}
-
-function parseResultForFullscreen(
-  text: string,
-  format: ExtendedOutputFormat,
-  includeIndex = false,
-) {
-  const trimmed = text.trim()
-  if (!trimmed) return []
-
-  if (includeIndex && format !== 'template' && format !== 'table') {
-    const indexedItems = parseIndexedResult(trimmed, format)
-    if (indexedItems) return indexedItems
-  }
-
-  if (format === 'comma') {
-    return trimmed
-      .split(',')
-      .map((part) => stripResultIndex(part.trim(), includeIndex))
-      .filter(Boolean)
-  }
-  if (format === 'space') {
-    return trimmed
-      .split(/\s+/)
-      .map((part) => stripResultIndex(part, includeIndex))
-      .filter(Boolean)
-  }
-  if (format === 'tab') {
-    return trimmed
-      .split('\t')
-      .map((part) => stripResultIndex(part.trim(), includeIndex))
-      .filter(Boolean)
-  }
-
-  const lines = trimmed.split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean)
-  if (format === 'table' && lines[0]?.startsWith('序号\t')) {
-    return lines.slice(1).map((line) => line.replace(/^\d+\t/, '').replace(/\t/g, '  '))
-  }
-  return lines.map((line) => stripResultIndex(line.replace(/\t/g, '  '), includeIndex))
-}
-
-function parseIndexedResult(text: string, format: ExtendedOutputFormat) {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
-  if (!normalized.startsWith('1. ')) return null
-
-  const delimiter =
-    format === 'comma' ? ', ' : format === 'tab' ? '\t' : format === 'lines' ? '\n' : ' '
-  const items: string[] = []
-  let valueStart = 3
-  let index = 2
-
-  while (valueStart <= normalized.length) {
-    const marker = `${delimiter}${index}. `
-    const markerStart = normalized.indexOf(marker, valueStart)
-    if (markerStart < 0) {
-      const lastValue = normalized.slice(valueStart).trim()
-      if (lastValue) items.push(lastValue)
-      break
-    }
-
-    const value = normalized.slice(valueStart, markerStart).trim()
-    if (value) items.push(value)
-    valueStart = markerStart + marker.length
-    index += 1
-  }
-
-  return items.length ? items : null
-}
-
-function stripResultIndex(value: string, includeIndex: boolean) {
-  return includeIndex ? value.replace(/^\d+\.\s*/, '').trim() : value
-}
-
-function countResultRows(
-  text: string,
-  format: ExtendedOutputFormat,
-  includeIndex = false,
-) {
-  return parseResultForFullscreen(text, format, includeIndex).length
-}
-
 function copyTextWithTemporaryTextarea(text: string) {
   const textarea = document.createElement('textarea')
   textarea.value = text
@@ -4468,9 +6176,18 @@ function dateStamp() {
 }
 
 function errorMessage(error: unknown) {
-  if (typeof error === 'string') return error
-  if (error instanceof Error) return error.message
-  return '操作失败'
+  const message = typeof error === 'string' ? error : error instanceof Error ? error.message : ''
+  if (/登录已过期|请先输入手机访问密码/.test(message)) return '登录已过期，请重新输入访问密码'
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Access denied|ER_ACCESS_DENIED_ERROR|connect/i.test(message)) {
+    return '数据库连接失败，请检查 MySQL 地址、账号、密码和服务器网络'
+  }
+  if (/请求内容过大|too large|payload/i.test(message)) {
+    return '文件或备份过大，请分批处理或先清理图片后重试'
+  }
+  if (/Failed to fetch|NetworkError|Load failed/i.test(message)) {
+    return '无法连接服务器，请检查网络后重试'
+  }
+  return message || '操作失败'
 }
 
 export default App

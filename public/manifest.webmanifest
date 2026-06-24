@@ -1,7 +1,7 @@
 {
-  "name": "随机文本抽取器",
-  "short_name": "随机抽取",
-  "description": "本地随机文本抽取和素材库管理工具",
+  "name": "蓍蔡",
+  "short_name": "蓍蔡",
+  "description": "本地素材抽签和管理工具",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

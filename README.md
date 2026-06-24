@@ -1,4 +1,4 @@
-# 随机文本抽取器
+# 蓍蔡（shī cài）
 
 一个基于 Tauri + React + MySQL 的本地桌面工具。用户可以保存任意字符串，例如 `1`、`1.2`、`1.3.1`、`第一`、`第三点一`、`first`、`second`，再按指定数量随机生成结果。
 
@@ -16,12 +16,21 @@
 - 支持逐行、逗号、空格、制表符、表格输出
 - 支持复制结果
 - 支持 TXT / CSV 文本导入
+- 支持 TXT / CSV / TSV / JSON / Excel `.xlsx` 导入预览和重复冲突处理
 - 支持 TXT 导出
 - 生成历史保存、复制、导出、删除、清空
+- 历史搜索、按来源/日期/收藏筛选、批量导出、复用历史规则
+- 历史收藏跨设备同步，生成历史保存完整规则快照
 - 局域网手机浏览器访问，适合个人 iPhone 测试使用
 - 手机访问密码保护
+- PWA 安装、离线提示、网络恢复自动重试
 - 生成规则预设保存、应用、删除
+- 固定随机种子、排除上次结果、多素材库按比例混合、历史规则完整复现
+- 图片/图文素材上传、压缩、预览、缺失提示和处理进度
+- 记忆复习、浏览器通知、难记项专项列表、复习时间轴
+- 语录库、固定语录、每日一句、标签筛选、导入导出、权重统计
 - 完整数据备份 / 恢复
+- 服务端请求 ID、访问日志、错误日志、日志轮转、数据库/磁盘/备份状态检查
 
 ## 默认 MySQL 配置
 
@@ -38,9 +47,17 @@ database: random_token_studio
 ```text
 material_groups
 material_items
+material_assets
 generation_history
+generation_history_assets
 generation_presets
+memory_plans
+memory_reviews
+memory_review_logs
+quote_groups
+quote_items
 app_settings
+schema_migrations
 ```
 
 ## 开发运行
@@ -89,13 +106,23 @@ npm run tauri build
 构建后的 macOS 应用位置：
 
 ```text
-src-tauri/target/release/bundle/macos/Random Token Studio.app
+src-tauri/target/release/bundle/macos/蓍蔡.app
 ```
 
 ## 常用检查
 
 ```bash
 npm run lint
+npm test
 npm run build
+npm run test:e2e
+npm run validate:ops
+npm run deploy:cloud
 cd src-tauri && cargo check
 ```
+
+更多说明：
+
+- [用户使用说明](docs/user-guide.md)
+- [服务器运维说明](docs/server-ops.md)
+- [运维和接口契约](docs/operations.md)
