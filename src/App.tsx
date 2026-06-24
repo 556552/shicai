@@ -45,6 +45,7 @@ import {
 } from 'react'
 import { readSheet } from 'read-excel-file/browser'
 import './App.css'
+import { DocumentImportDialog } from './DocumentImportDialog'
 import {
   callBackend,
   clearAccessToken,
@@ -56,6 +57,7 @@ import {
   restoreBackupZipFromBrowser,
   saveAccessToken,
 } from './backend'
+import type { DocumentImportDraft } from './documentImport'
 import {
   buildImportPreviewRows,
   importAcceptedCount,
@@ -616,6 +618,7 @@ function App() {
   const [complexSeparator, setComplexSeparator] = useState('---')
   const [complexImages, setComplexImages] = useState<File[]>([])
   const [complexDrafts, setComplexDrafts] = useState<ComplexMaterialDraft[]>([])
+  const [documentImportOpen, setDocumentImportOpen] = useState(false)
   const [expandedComplexDraftIds, setExpandedComplexDraftIds] = useState<Set<string>>(() => new Set())
   const [isDraggingImages, setIsDraggingImages] = useState(false)
   const [complexEditorItem, setComplexEditorItem] = useState<MaterialItem | null>(null)
@@ -1796,6 +1799,46 @@ function App() {
     setComplexDrafts((current) => current.filter((draft) => draft.id !== draftId))
   }
 
+  async function saveComplexDraftEntries(
+    drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images'>>,
+    activeGroupId: number,
+    successMessage?: string,
+  ) {
+    if (!drafts.length) return false
+    let saved = false
+    await runAction(async () => {
+      let uploadedImages = 0
+      const totalImages = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
+      let result: MutationResult | null = null
+      const batchSize = 100
+      for (let start = 0; start < drafts.length; start += batchSize) {
+        const entries: ComplexMaterialPayload[] = []
+        for (const draft of drafts.slice(start, start + batchSize)) {
+          const images = await materialImagePayloads(draft.images, (_done, _total, label) => {
+            uploadedImages += 1
+            setUploadProgress({ done: uploadedImages, total: totalImages, label })
+          })
+          entries.push({
+            title: draft.title,
+            text: draft.text,
+            images,
+          })
+        }
+        result = await callBackend<MutationResult>('add_complex_items', {
+          groupId: activeGroupId,
+          entries,
+          autoDeduplicate,
+        })
+      }
+      if (!result) return
+      applyData(result.data)
+      setNotice(successMessage ?? result.message)
+      setUploadProgress(null)
+      saved = true
+    })
+    return saved
+  }
+
   async function saveComplexMaterials() {
     if (selectedGroupId === null) {
       setNotice('请先选择素材库')
@@ -1809,37 +1852,52 @@ function App() {
     }
 
     const activeGroupId = selectedGroupId
-    await runAction(async () => {
-      let uploadedImages = 0
-      const totalImages = complexDrafts.reduce((sum, draft) => sum + draft.images.length, 0)
-      const entries: ComplexMaterialPayload[] = []
-      for (const draft of complexDrafts) {
-        const images = await materialImagePayloads(draft.images, (_done, _total, label) => {
-          uploadedImages += 1
-          setUploadProgress({ done: uploadedImages, total: totalImages, label })
-        })
-        entries.push({
-          title: draft.title,
-          text: draft.text,
-          images,
-        })
-      }
-      const result = await callBackend<MutationResult>('add_complex_items', {
-        groupId: activeGroupId,
-        entries,
-        autoDeduplicate,
-      })
-      setLastSave(null)
-      setComplexDrafts([])
-      setExpandedComplexDraftIds(new Set())
-      setComplexTitle('')
-      setComplexText('')
-      setComplexImages([])
-      applyData(result.data)
-      setNotice(result.message)
-      setUploadProgress(null)
-      focusAfterStateUpdate(complexTextAreaRef.current)
-    })
+    const saved = await saveComplexDraftEntries(complexDrafts, activeGroupId)
+    if (!saved) return
+    setLastSave(null)
+    setComplexDrafts([])
+    setExpandedComplexDraftIds(new Set())
+    setComplexTitle('')
+    setComplexText('')
+    setComplexImages([])
+    focusAfterStateUpdate(complexTextAreaRef.current)
+  }
+
+  function addDocumentDrafts(drafts: DocumentImportDraft[]) {
+    if (!drafts.length) {
+      setNotice('没有可加入的文档块')
+      return false
+    }
+    const available = Math.max(0, 100 - complexDrafts.length)
+    if (drafts.length > available) {
+      setNotice(`待保存列表最多 100 条，当前还能加入 ${available} 条；可在文档弹窗中直接保存`)
+      return false
+    }
+    setComplexDrafts((current) => [
+      ...current,
+      ...drafts.map((draft) => ({
+        id: randomId(),
+        title: draft.title,
+        text: draft.text,
+        images: draft.images,
+      })),
+    ])
+    setMaterialInputMode('complex')
+    setNotice(`已加入 ${drafts.length} 个文档块到待保存列表`)
+    focusAfterStateUpdate(complexTextAreaRef.current)
+    return true
+  }
+
+  async function saveDocumentDrafts(drafts: DocumentImportDraft[]) {
+    if (selectedGroupId === null) {
+      setNotice('请先选择素材库')
+      return false
+    }
+    return saveComplexDraftEntries(
+      drafts,
+      selectedGroupId,
+      `已从文档直接保存 ${drafts.length} 条素材`,
+    )
   }
 
   function handleComplexTitleKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
@@ -3503,6 +3561,18 @@ function App() {
                     <ListPlus size={17} />
                     <span>按分隔符拆分加入</span>
                   </button>
+                </div>
+
+                <div className="complex-document-import">
+                  <button
+                    className="text-button"
+                    onClick={() => setDocumentImportOpen(true)}
+                    disabled={!statusOk || busy}
+                  >
+                    <FileText size={17} />
+                    <span>导入 Markdown / PDF 拆分</span>
+                  </button>
+                  <small>支持文本块、PDF 整页图片、框选裁剪、固定高度切片和打乱后保存。</small>
                 </div>
 
                 <div
@@ -5685,6 +5755,17 @@ function App() {
             </div>
           </div>
         </section>
+      ) : null}
+
+      {documentImportOpen ? (
+        <DocumentImportDialog
+          disabled={!statusOk || busy}
+          groupName={selectedGroup?.name ?? null}
+          onAddDrafts={addDocumentDrafts}
+          onClose={() => setDocumentImportOpen(false)}
+          onNotice={setNotice}
+          onSaveDrafts={saveDocumentDrafts}
+        />
       ) : null}
 
       {importPreview ? (
