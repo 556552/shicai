@@ -55,7 +55,11 @@ npm run check:backend-parity
 
 - `MOBILE_PORT`：浏览器服务端口，默认 `4174`。
 - `MOBILE_ACCESS_PASSWORD`：固定手机访问密码。
-- `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `*`，公网部署建议设置为正式域名。
+- `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `*`；设置为具体来源后，浏览器服务会拒绝其他 `Origin`。
+- `ACCESS_MAX_FAILURES` / `ACCESS_FAILURE_WINDOW_MS`：访问密码错误限流，默认 10 分钟内最多 8 次。
+- `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
+- `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
+- `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。
 - `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码。
 Caddy 默认使用 HTTP 直连反代，适合没有备案域名时通过公网 IP 临时访问。正式公网 HTTPS 部署时，建议改用已备案真实域名，并让 Caddy 自动签发证书。
 
@@ -67,7 +71,7 @@ Caddy 默认使用 HTTP 直连反代，适合没有备案域名时通过公网 I
 bash scripts/cloud-full-backup.sh
 ```
 
-默认备份目录是 `/opt/random-token-studio/backups`，默认保留 14 天。脚本会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。恢复前建议先停写，确认备份包中包含：
+默认备份目录是 `/opt/random-token-studio/backups`，默认保留 14 天。脚本会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
 
 - `random_token_studio.sql.gz`
 - `server-data.tgz`
@@ -112,20 +116,21 @@ npm run deploy:cloud
 - `REMOTE_ROOT`：服务器项目根目录，默认 `/opt/random-token-studio`。
 - `SKIP_BACKUP=1`：跳过发布前完整备份，仅用于明确知道不需要备份的场景。
 
-部署流程固定为：上传干净源码到 staging、复制生产 `.env`、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+部署流程固定为：上传干净源码到 staging、复制生产 `.env`、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy。脚本会自动选择 `docker-compose` 或 `docker compose`。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
 
 ## 数据库迁移
 
 数据库现在使用 `schema_migrations` 表记录版本。当前版本：
 
 - `1 baseline_schema`：现有建表、补字段、默认数据和历史兼容逻辑。
+- `2 backup_metadata_fields`：确保素材标签、语录标签、历史收藏和历史规则快照字段在已上线数据库中存在。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。
 
 ## 部署后验证
 
 ```bash
-docker-compose ps
+docker compose ps
 curl -fsS http://<服务器公网IP>/api/health
 ```
 
