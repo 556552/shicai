@@ -15,6 +15,7 @@ ROLLBACK_DIR="${REMOTE_ROOT}/app.prev-${TIMESTAMP}"
 APP_IMAGE="${COMPOSE_PROJECT}_app:latest"
 ROLLBACK_IMAGE="${COMPOSE_PROJECT}_app:rollback-${TIMESTAMP}"
 SWITCHED=0
+REMOTE_COMPOSE='compose() { if command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"; else docker compose "$@"; fi; };'
 
 SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no)
 
@@ -27,7 +28,7 @@ rollback() {
   if [[ "${SWITCHED}" == "1" ]]; then
     echo "部署失败，开始回滚：${ROLLBACK_DIR}" >&2
     set +e
-    remote "set -e; if docker image inspect '${ROLLBACK_IMAGE}' >/dev/null 2>&1; then docker tag '${ROLLBACK_IMAGE}' '${APP_IMAGE}'; fi; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${ROLLBACK_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; docker-compose -p '${COMPOSE_PROJECT}' rm -sf app caddy; docker-compose -p '${COMPOSE_PROJECT}' up -d --no-build app caddy"
+    remote "set -e; ${REMOTE_COMPOSE} if docker image inspect '${ROLLBACK_IMAGE}' >/dev/null 2>&1; then docker tag '${ROLLBACK_IMAGE}' '${APP_IMAGE}'; fi; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${ROLLBACK_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; compose -p '${COMPOSE_PROJECT}' rm -sf app caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build app caddy"
   fi
   exit "${status}"
 }
@@ -52,7 +53,7 @@ COPYFILE_DISABLE=1 tar \
 
 echo "staging 构建验证"
 remote "if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then docker tag '${APP_IMAGE}' '${ROLLBACK_IMAGE}'; fi"
-remote "set -e; cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; cd '${STAGING_DIR}'; docker-compose -p '${COMPOSE_PROJECT}' config >/dev/null; docker-compose -p '${COMPOSE_PROJECT}' build app"
+remote "set -e; ${REMOTE_COMPOSE} cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; cd '${STAGING_DIR}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null; compose -p '${COMPOSE_PROJECT}' build app"
 
 if [[ "${SKIP_BACKUP:-0}" != "1" ]]; then
   echo "生成发布前完整备份"
@@ -63,15 +64,15 @@ echo "保存代码回滚点：${ROLLBACK_DIR}"
 remote "set -e; rm -rf '${ROLLBACK_DIR}'; mkdir -p '${ROLLBACK_DIR}'; rsync -a --delete --exclude 'server-data/' '${APP_DIR}/' '${ROLLBACK_DIR}/'"
 
 echo "切换正式目录"
-remote "set -e; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; docker-compose -p '${COMPOSE_PROJECT}' config >/dev/null"
+remote "set -e; ${REMOTE_COMPOSE} rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
 SWITCHED=1
 
 echo "重启 app 并健康检查"
-remote "set -e; cd '${APP_DIR}'; if ! docker-compose -p '${COMPOSE_PROJECT}' up -d --no-build app; then docker-compose -p '${COMPOSE_PROJECT}' rm -sf app; docker-compose -p '${COMPOSE_PROJECT}' up -d --no-build app; fi; for i in \$(seq 1 '${HEALTH_RETRIES}'); do if docker-compose -p '${COMPOSE_PROJECT}' exec -T app node -e 'require(\"http\").get(\"http://127.0.0.1:4174/api/health\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))'; then echo app-health-ok; exit 0; fi; sleep 2; done; echo app health check failed; exit 1"
+remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; if ! compose -p '${COMPOSE_PROJECT}' up -d --no-build app; then compose -p '${COMPOSE_PROJECT}' rm -sf app; compose -p '${COMPOSE_PROJECT}' up -d --no-build app; fi; for i in \$(seq 1 '${HEALTH_RETRIES}'); do if compose -p '${COMPOSE_PROJECT}' exec -T app node -e 'require(\"http\").get(\"http://127.0.0.1:4174/api/health\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))'; then echo app-health-ok; exit 0; fi; sleep 2; done; echo app health check failed; exit 1"
 
 echo "校验并重启 Caddy"
-remote "set -e; cd '${APP_DIR}'; docker-compose -p '${COMPOSE_PROJECT}' run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null; docker-compose -p '${COMPOSE_PROJECT}' rm -sf caddy; docker-compose -p '${COMPOSE_PROJECT}' up -d --no-build caddy"
+remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; compose -p '${COMPOSE_PROJECT}' run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null; compose -p '${COMPOSE_PROJECT}' rm -sf caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build caddy"
 
 echo "最终状态"
-remote "cd '${APP_DIR}' && docker-compose -p '${COMPOSE_PROJECT}' ps"
+remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; compose -p '${COMPOSE_PROJECT}' ps"
 echo "部署完成"
