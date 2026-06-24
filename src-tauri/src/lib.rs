@@ -1986,6 +1986,8 @@ const BACKUP_METADATA_SCHEMA_VERSION: u64 = 2;
 const BACKUP_METADATA_SCHEMA_NAME: &str = "backup_metadata_fields";
 const FORMAL_TAG_SCHEMA_VERSION: u64 = 3;
 const FORMAL_TAG_SCHEMA_NAME: &str = "formal_tag_index";
+const DISPLAY_CONFIG_SCHEMA_VERSION: u64 = 4;
+const DISPLAY_CONFIG_SCHEMA_NAME: &str = "material_group_display_config";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -2034,6 +2036,14 @@ fn add_formal_tag_schema(conn: &mut PooledConn) -> AppResult<()> {
     rebuild_tag_index(conn)
 }
 
+fn add_display_config_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(
+        conn,
+        "material_groups",
+        "display_config_json LONGTEXT NULL",
+    )
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -2051,6 +2061,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     if !schema_migration_exists(conn, FORMAL_TAG_SCHEMA_VERSION)? {
         add_formal_tag_schema(conn)?;
         record_schema_migration(conn, FORMAL_TAG_SCHEMA_VERSION, FORMAL_TAG_SCHEMA_NAME)?;
+    }
+    if !schema_migration_exists(conn, DISPLAY_CONFIG_SCHEMA_VERSION)? {
+        add_display_config_schema(conn)?;
+        record_schema_migration(
+            conn,
+            DISPLAY_CONFIG_SCHEMA_VERSION,
+            DISPLAY_CONFIG_SCHEMA_NAME,
+        )?;
     }
     Ok(())
 }

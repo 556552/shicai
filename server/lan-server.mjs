@@ -837,6 +837,14 @@ async function addFormalTagSchema(conn) {
   await rebuildTagIndex(conn)
 }
 
+async function addDisplayConfigSchema(conn) {
+  await conn
+    .query('ALTER TABLE material_groups ADD COLUMN display_config_json LONGTEXT NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -852,6 +860,11 @@ const SCHEMA_MIGRATIONS = [
     version: 3,
     name: 'formal_tag_index',
     up: addFormalTagSchema,
+  },
+  {
+    version: 4,
+    name: 'material_group_display_config',
+    up: addDisplayConfigSchema,
   },
 ]
 
