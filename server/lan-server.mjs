@@ -44,6 +44,8 @@ const DEFAULT_SETTINGS = {
   defaultOutputFormat: 'lines',
   autoDeduplicate: true,
   includeIndex: false,
+  resultDisplayMode: 'auto',
+  resultDensity: 'standard',
   theme: 'system',
   language: 'zh-CN',
   memoryEnabled: true,
@@ -80,6 +82,8 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/webp',
   'image/gif',
 ])
+const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
+const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
 
 const EMPTY_MEMORY_DATA = {
   summary: {
@@ -879,6 +883,12 @@ async function loadSettings(conn) {
     values.get('include_index') === undefined
       ? settings.includeIndex
       : values.get('include_index') === 'true'
+  settings.resultDisplayMode = normalizeResultDisplayMode(
+    values.get('result_display_mode') ?? settings.resultDisplayMode,
+  )
+  settings.resultDensity = normalizeResultDensity(
+    values.get('result_density') ?? settings.resultDensity,
+  )
   settings.theme = values.get('theme') ?? settings.theme
   settings.language = values.get('language') ?? settings.language
   settings.memoryEnabled =
@@ -914,6 +924,8 @@ async function saveSettingsToDb(conn, settings) {
     ['default_output_format', settings.defaultOutputFormat ?? 'lines'],
     ['auto_deduplicate', Boolean(settings.autoDeduplicate).toString()],
     ['include_index', Boolean(settings.includeIndex).toString()],
+    ['result_display_mode', normalizeResultDisplayMode(settings.resultDisplayMode)],
+    ['result_density', normalizeResultDensity(settings.resultDensity)],
     ['theme', settings.theme ?? 'system'],
     ['language', settings.language ?? 'zh-CN'],
     ['memory_enabled', Boolean(settings.memoryEnabled).toString()],
@@ -1700,6 +1712,16 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
 function normalizeNotifyTime(value) {
   const text = `${value ?? ''}`.trim()
   return /^\d{2}:\d{2}$/.test(text) ? text : '19:00'
+}
+
+function normalizeResultDisplayMode(value) {
+  const text = `${value ?? ''}`.trim()
+  return RESULT_DISPLAY_MODES.has(text) ? text : DEFAULT_SETTINGS.resultDisplayMode
+}
+
+function normalizeResultDensity(value) {
+  const text = `${value ?? ''}`.trim()
+  return RESULT_DENSITIES.has(text) ? text : DEFAULT_SETTINGS.resultDensity
 }
 
 function normalizeDailyReviewLimit(value) {

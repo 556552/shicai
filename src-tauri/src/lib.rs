@@ -50,6 +50,8 @@ struct AppSettings {
     default_output_format: String,
     auto_deduplicate: bool,
     include_index: bool,
+    result_display_mode: String,
+    result_density: String,
     theme: String,
     language: String,
     memory_enabled: bool,
@@ -67,6 +69,8 @@ impl Default for AppSettings {
             default_output_format: "lines".to_string(),
             auto_deduplicate: true,
             include_index: false,
+            result_display_mode: "auto".to_string(),
+            result_density: "standard".to_string(),
             theme: "system".to_string(),
             language: "zh-CN".to_string(),
             memory_enabled: true,
@@ -1831,6 +1835,20 @@ fn normalize_notify_time(value: &str) -> String {
     }
 }
 
+fn normalize_result_display_mode(value: &str) -> String {
+    match value.trim() {
+        "auto" | "card" | "list" | "table" | "raw" => value.trim().to_string(),
+        _ => "auto".to_string(),
+    }
+}
+
+fn normalize_result_density(value: &str) -> String {
+    match value.trim() {
+        "comfortable" | "standard" | "compact" | "presentation" => value.trim().to_string(),
+        _ => "standard".to_string(),
+    }
+}
+
 fn normalize_daily_review_limit(value: u64) -> u64 {
     value.clamp(10, 500)
 }
@@ -1995,6 +2013,14 @@ fn load_settings(conn: &mut PooledConn) -> AppResult<AppSettings> {
         .remove("include_index")
         .map(|value| value == "true")
         .unwrap_or(settings.include_index);
+    settings.result_display_mode = values
+        .remove("result_display_mode")
+        .map(|value| normalize_result_display_mode(&value))
+        .unwrap_or(settings.result_display_mode);
+    settings.result_density = values
+        .remove("result_density")
+        .map(|value| normalize_result_density(&value))
+        .unwrap_or(settings.result_density);
     settings.theme = values.remove("theme").unwrap_or(settings.theme);
     settings.language = values.remove("language").unwrap_or(settings.language);
     settings.memory_enabled = values
@@ -2048,6 +2074,14 @@ fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResu
         ),
         ("auto_deduplicate", settings.auto_deduplicate.to_string()),
         ("include_index", settings.include_index.to_string()),
+        (
+            "result_display_mode",
+            normalize_result_display_mode(&settings.result_display_mode),
+        ),
+        (
+            "result_density",
+            normalize_result_density(&settings.result_density),
+        ),
         ("theme", settings.theme.clone()),
         ("language", settings.language.clone()),
         ("memory_enabled", settings.memory_enabled.to_string()),
