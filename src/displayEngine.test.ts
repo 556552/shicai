@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildDisplayItem,
+  resolveResultDisplayMode,
+  visibleRawText,
+  type DisplayInput,
+} from './displayEngine'
+import { DISPLAY_FIXTURES } from './displayFixtures'
+
+const item = (text: string, extra: Partial<DisplayInput> = {}) =>
+  buildDisplayItem({
+    id: extra.id ?? 'fixture',
+    index: extra.index ?? 0,
+    text,
+    itemType: extra.itemType ?? 'text',
+    title: extra.title,
+    assetCount: extra.assetCount,
+    missing: extra.missing,
+  })
+
+describe('display engine', () => {
+  it('classifies the golden display fixture library', () => {
+    for (const fixture of DISPLAY_FIXTURES) {
+      expect(buildDisplayItem(fixture.input).kind, fixture.name).toBe(fixture.expectedKind)
+    }
+  })
+
+  it('deduplicates plain title and body', () => {
+    const display = item('知识库', { title: '知识库' })
+
+    expect(display.kind).toBe('plain')
+    expect(display.duplicateBody).toBe(true)
+    expect(display.body).toBe('')
+    expect(visibleRawText(display)).toBe('知识库')
+  })
+
+  it('extracts structured Chinese business fields', () => {
+    const display = item(
+      '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
+    )
+
+    expect(display.kind).toBe('structured')
+    expect(display.title).toBe('33 知识库')
+    expect(display.fields.map((field) => field.label)).toContain('编号')
+    expect(display.fields.map((field) => field.label)).toContain('动作')
+    expect(display.duplicateBody).toBe(true)
+  })
+
+  it('recognizes tabular data without forcing business field labels', () => {
+    const display = item('编号\t模块\t动作\t结果\n33\t知识库\t查询\t形成知识资料库')
+
+    expect(display.kind).toBe('table')
+    expect(display.fields.length).toBeGreaterThanOrEqual(4)
+    expect(display.quality.score).toBeGreaterThan(60)
+  })
+
+  it('keeps code and JSON in raw body instead of structured chips', () => {
+    const display = item('{"name":"demo","items":[1,2,3]}')
+
+    expect(display.kind).toBe('code')
+    expect(display.fields).toEqual([])
+    expect(display.body).toContain('"items"')
+  })
+
+  it('falls back to list for many plain items and raw for low quality items', () => {
+    const manyPlain = Array.from({ length: 130 }, (_, index) => item(`第 ${index + 1} 条`))
+    expect(resolveResultDisplayMode('auto', manyPlain)).toBe('list')
+
+    const visibleSlice = Array.from({ length: 100 }, (_, index) => item(`第 ${index + 1} 条`))
+    expect(resolveResultDisplayMode('auto', visibleSlice, 1000)).toBe('list')
+
+    const lowQuality = Array.from({ length: 5 }, (_, index) =>
+      item(`复杂长文本 ${index} `.repeat(80)),
+    )
+    expect(resolveResultDisplayMode('auto', lowQuality)).toBe('raw')
+  })
+
+  it('treats missing payload entries as safe display items', () => {
+    const display = item('', { missing: true })
+
+    expect(display.kind).toBe('missing')
+    expect(display.quality.recommendedFallback).toBe('raw')
+  })
+})
