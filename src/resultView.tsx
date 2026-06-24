@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type WheelEvent as ReactWheelEvent,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -220,19 +221,26 @@ export function MediaResultGrid({
     entryModels.map((model) => model.display),
     payload.sequence.length,
   )
-  const virtualization = useVirtualResultWindow(
+  const [
+    setVirtualContainer,
+    virtualStart,
+    virtualEnd,
+    virtualBefore,
+    virtualAfter,
+    virtualEnabled,
+  ] = useVirtualResultWindow(
     entryModels.length,
     virtualRowHeight(resolvedMode, density),
     !fullscreen && entryModels.length > VIRTUAL_RESULT_THRESHOLD && (resolvedMode === 'list' || resolvedMode === 'raw'),
   )
-  const visibleModels = entryModels.slice(virtualization.start, virtualization.end)
+  const visibleModels = entryModels.slice(virtualStart, virtualEnd)
 
   return (
     <div
-      className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualization.enabled ? 'virtualized' : ''}`}
-      ref={virtualization.containerRef}
+      className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''}`}
+      ref={setVirtualContainer}
     >
-      {virtualization.before ? <div className="result-virtual-spacer" style={{ height: virtualization.before }} /> : null}
+      {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
       {visibleModels.map((model) => {
         const cardKey = `media-${model.index}`
         const isExpanded = expandedKeys.has(cardKey)
@@ -245,6 +253,7 @@ export function MediaResultGrid({
             mode={itemMode}
             isExpanded={isExpanded}
             readerConfig={displayConfig?.reader}
+            safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
             showDiagnostics={showDiagnostics}
             onFeedback={() => onFeedback?.(model.display)}
             onCopyDisplay={() => onCopyDisplay?.(model.display)}
@@ -256,7 +265,7 @@ export function MediaResultGrid({
           />
         )
       })}
-      {virtualization.after ? <div className="result-virtual-spacer" style={{ height: virtualization.after }} /> : null}
+      {virtualAfter ? <div className="result-virtual-spacer" style={{ height: virtualAfter }} /> : null}
     </div>
   )
 }
@@ -300,21 +309,28 @@ export function TextResultPreview({
     }),
   )
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
-  const virtualization = useVirtualResultWindow(
+  const [
+    setVirtualContainer,
+    virtualStart,
+    virtualEnd,
+    virtualBefore,
+    virtualAfter,
+    virtualEnabled,
+  ] = useVirtualResultWindow(
     displayItems.length,
     virtualRowHeight(resolvedMode, density),
     !fullscreen && displayItems.length > VIRTUAL_RESULT_THRESHOLD && (resolvedMode === 'list' || resolvedMode === 'raw'),
   )
-  const visibleDisplayItems = displayItems.slice(virtualization.start, virtualization.end)
+  const visibleDisplayItems = displayItems.slice(virtualStart, virtualEnd)
 
   return (
     <div
-      className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualization.enabled ? 'virtualized' : ''}`}
-      ref={virtualization.containerRef}
+      className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''}`}
+      ref={setVirtualContainer}
     >
       {displayItems.length ? (
         <div className="text-result-list">
-          {virtualization.before ? <div className="result-virtual-spacer" style={{ height: virtualization.before }} /> : null}
+          {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
           {visibleDisplayItems.map((display) => {
             const cardKey = `text-${display.index}`
             const isExpanded = expandedKeys.has(cardKey)
@@ -325,6 +341,7 @@ export function TextResultPreview({
                 mode={itemMode}
                 isExpanded={isExpanded}
                 readerConfig={displayConfig?.reader}
+                safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
                 showDiagnostics={showDiagnostics}
                 onFeedback={() => onFeedback?.(display)}
                 onCopyDisplay={() => onCopyDisplay?.(display)}
@@ -333,7 +350,7 @@ export function TextResultPreview({
               />
             )
           })}
-          {virtualization.after ? <div className="result-virtual-spacer" style={{ height: virtualization.after }} /> : null}
+          {virtualAfter ? <div className="result-virtual-spacer" style={{ height: virtualAfter }} /> : null}
         </div>
       ) : (
         <div className="text-result-empty">{emptyText}</div>
@@ -343,7 +360,10 @@ export function TextResultPreview({
 }
 
 function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabled: boolean) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null)
+  const setVirtualContainer = useCallback((element: HTMLDivElement | null) => {
+    setContainerElement(element)
+  }, [])
   const [range, setRange] = useState({
     start: 0,
     end: total,
@@ -352,13 +372,11 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
   })
 
   useEffect(() => {
-    const container = containerRef.current
-    if (!container || !enabled) {
-      setRange({ start: 0, end: total, before: 0, after: 0 })
-      return
-    }
+    const container = containerElement
+    if (!container || !enabled) return
 
     const scroller = nearestScrollableParent(container)
+    let frame = 0
     const update = () => {
       const containerTop = container.getBoundingClientRect().top
       const scrollerRect = scroller.getBoundingClientRect()
@@ -374,20 +392,28 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       })
     }
 
-    update()
+    frame = window.requestAnimationFrame(update)
     scroller.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)
     return () => {
+      window.cancelAnimationFrame(frame)
       scroller.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }
-  }, [enabled, estimatedRowHeight, total])
+  }, [containerElement, enabled, estimatedRowHeight, total])
 
-  return {
+  const effectiveRange = enabled && containerElement
+    ? range
+    : { start: 0, end: total, before: 0, after: 0 }
+
+  return [
+    setVirtualContainer,
+    effectiveRange.start,
+    effectiveRange.end,
+    effectiveRange.before,
+    effectiveRange.after,
     enabled,
-    containerRef,
-    ...range,
-  }
+  ] as const
 }
 
 function nearestScrollableParent(element: HTMLElement) {
@@ -448,6 +474,7 @@ function ResultDisplayCard({
   mode,
   isExpanded,
   readerConfig,
+  safeRenderer = true,
   showDiagnostics,
   assetSlots = [],
   imageIndexes = [],
@@ -461,6 +488,7 @@ function ResultDisplayCard({
   mode: ResultItemDisplayMode
   isExpanded: boolean
   readerConfig?: DisplayReaderConfig
+  safeRenderer?: boolean
   showDiagnostics?: boolean
   assetSlots?: Array<MaterialAsset | null>
   imageIndexes?: number[]
@@ -496,9 +524,8 @@ function ResultDisplayCard({
     readerConfig?.lineHeight ? `reader-line-${readerConfig.lineHeight}` : '',
   ].filter(Boolean).join(' ')
 
-  return (
-    <DisplayCardBoundary display={display}>
-      <article className={cardClass}>
+  const card = (
+    <article className={cardClass}>
         <span className="media-result-index">{display.index + 1}</span>
         <div className="media-result-content">
           <div className="media-result-card-head">
@@ -577,8 +604,9 @@ function ResultDisplayCard({
           ) : null}
         </div>
       </article>
-    </DisplayCardBoundary>
   )
+
+  return safeRenderer ? <DisplayCardBoundary display={display}>{card}</DisplayCardBoundary> : card
 }
 
 function highlightReaderText(text: string, readerConfig?: DisplayReaderConfig) {

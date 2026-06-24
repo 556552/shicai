@@ -139,4 +139,38 @@ describe('display engine', () => {
     expect(display.kind).toBe('missing')
     expect(display.quality.recommendedFallback).toBe('raw')
   })
+
+  it('survives deterministic fuzz inputs without empty or invalid display output', () => {
+    const samples = fuzzDisplaySamples()
+    for (const [index, text] of samples.entries()) {
+      const display = item(text, { id: `fuzz-${index}`, index })
+      expect(display.title, `fuzz ${index}`).not.toBe('')
+      expect(display.quality.score, `fuzz ${index}`).toBeGreaterThanOrEqual(0)
+      expect(display.quality.score, `fuzz ${index}`).toBeLessThanOrEqual(100)
+      expect(visibleRawText(display), `fuzz ${index}`).not.toBeUndefined()
+      expect(display.rules.length, `fuzz ${index}`).toBeGreaterThan(0)
+    }
+  })
 })
+
+function fuzzDisplaySamples() {
+  const atoms = [
+    '',
+    '    ',
+    '！！！！！！！！',
+    'a'.repeat(280),
+    '超长无空格文本'.repeat(80),
+    '编号\t模块\t动作\t结果\n1\t备份\t校验\t形成报告',
+    '| A | B |\n| --- | --- |\n| 1 | 2 |',
+    '{"broken": [1, 2,}',
+    'SELECT * FROM table WHERE id = 1;',
+    '问题：A？\n答案：B。',
+    'A B C D E F G H I J',
+    '字段: 值\n备注: '.repeat(12),
+  ]
+  return Array.from({ length: 72 }, (_, index) => {
+    const left = atoms[index % atoms.length]
+    const right = atoms[(index * 7 + 3) % atoms.length]
+    return index % 3 === 0 ? `${left}\n${right}` : `${left} ${right}`.trim()
+  })
+}

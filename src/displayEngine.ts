@@ -302,7 +302,7 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
   const subtitle = displaySubtitle(kind, metrics, input.assetCount ?? 0)
   const summary = displaySummary(rawText, kind, fields, body, config)
   const complexity = displayComplexity(kind, metrics, fields.length, input.assetCount ?? 0)
-  const quality = scoreDisplayQuality({
+  const scoredQuality = scoreDisplayQuality({
     title: bestTitle,
     body,
     rawText,
@@ -311,6 +311,7 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
     duplicateBody,
     complexity,
   })
+  const quality = config.featureFlags.visualScoring ? scoredQuality : neutralDisplayQuality(scoredQuality)
   const confidence = displayConfidence(kind, fields, quality)
   const riskFlags = displayRiskFlags(kind, quality, duplicateBody, input.assetCount ?? 0)
   const preferredMode = choosePreferredMode(kind, quality, metrics, fields, config)
@@ -805,6 +806,21 @@ function scoreDisplayQuality(input: {
   }
 }
 
+function neutralDisplayQuality(source: DisplayQuality): DisplayQuality {
+  return {
+    ...source,
+    score: 100,
+    overflowRisk: false,
+    tooNarrow: false,
+    titleTooLong: false,
+    bodyTooLong: false,
+    lowStructureConfidence: false,
+    importantTextClipped: false,
+    reasons: [],
+    recommendedFallback: undefined,
+  }
+}
+
 function displayConfidence(kind: DisplayKind, fields: DisplayField[], quality: DisplayQuality) {
   if (kind === 'missing') return 0
   const fieldConfidence = fields.length
@@ -848,6 +864,10 @@ function choosePreferredMode(
   if (kind === 'code') return 'raw'
   if (kind === 'table') return 'table'
   if (kind === 'media' || kind === 'mixed') return 'card'
+  if (config.algorithmVariant === 'next' && quality.score < 58) return 'raw'
+  if (config.algorithmVariant === 'next' && quality.score < 72 && (kind === 'structured' || kind === 'longText')) {
+    return 'reader'
+  }
   if (kind === 'longText') return config.preferReaderForLongText ? 'reader' : 'card'
   if (kind === 'structured') {
     if (quality.lowStructureConfidence && metrics.charCount > 220) return 'reader'
