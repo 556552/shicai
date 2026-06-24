@@ -568,6 +568,7 @@ const SAMPLE_TEXT = [
 ].join('\n')
 
 const MAX_GENERATION_COUNT = 10000
+const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MEDIA_RESULT_PAGE_SIZE = 100
 const COMPACT_RESULT_PAGE_SIZE = 200
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
@@ -1705,8 +1706,8 @@ function App() {
       focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
-    if (complexDrafts.length >= 100) {
-      setNotice('一次最多保存 100 条复杂素材')
+    if (complexDrafts.length >= MAX_COMPLEX_MATERIAL_ITEMS) {
+      setNotice(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
       focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
@@ -1749,8 +1750,8 @@ function App() {
       focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
-    if (complexDrafts.length + blocks.length > 100) {
-      setNotice('一次最多保存 100 条复杂素材')
+    if (complexDrafts.length + blocks.length > MAX_COMPLEX_MATERIAL_ITEMS) {
+      setNotice(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
       focusAfterStateUpdate(complexTextAreaRef.current)
       return
     }
@@ -1805,12 +1806,16 @@ function App() {
     successMessage?: string,
   ) {
     if (!drafts.length) return false
+    if (drafts.length > MAX_COMPLEX_MATERIAL_ITEMS) {
+      setNotice(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
+      return false
+    }
     let saved = false
     await runAction(async () => {
       let uploadedImages = 0
       const totalImages = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
       let result: MutationResult | null = null
-      const batchSize = 100
+      const batchSize = MAX_COMPLEX_MATERIAL_ITEMS
       for (let start = 0; start < drafts.length; start += batchSize) {
         const entries: ComplexMaterialPayload[] = []
         for (const draft of drafts.slice(start, start + batchSize)) {
@@ -1868,9 +1873,9 @@ function App() {
       setNotice('没有可加入的文档块')
       return false
     }
-    const available = Math.max(0, 100 - complexDrafts.length)
+    const available = Math.max(0, MAX_COMPLEX_MATERIAL_ITEMS - complexDrafts.length)
     if (drafts.length > available) {
-      setNotice(`待保存列表最多 100 条，当前还能加入 ${available} 条；可在文档弹窗中直接保存`)
+      setNotice(`待保存列表最多 ${MAX_COMPLEX_MATERIAL_ITEMS} 条，当前还能加入 ${available} 条；可在文档弹窗中直接保存`)
       return false
     }
     setComplexDrafts((current) => [
