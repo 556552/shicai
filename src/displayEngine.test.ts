@@ -16,12 +16,17 @@ const item = (text: string, extra: Partial<DisplayInput> = {}) =>
     title: extra.title,
     assetCount: extra.assetCount,
     missing: extra.missing,
+    config: extra.config,
   })
 
 describe('display engine', () => {
   it('classifies the golden display fixture library', () => {
     for (const fixture of DISPLAY_FIXTURES) {
-      expect(buildDisplayItem(fixture.input).kind, fixture.name).toBe(fixture.expectedKind)
+      const display = buildDisplayItem(fixture.input)
+      expect(display.kind, fixture.name).toBe(fixture.expectedKind)
+      if (fixture.expectedMode) {
+        expect(display.preferredMode, fixture.name).toBe(fixture.expectedMode)
+      }
     }
   })
 
@@ -73,6 +78,21 @@ describe('display engine', () => {
     expect(display.kind).toBe('longText')
     expect(display.duplicateBody).toBe(true)
     expect(display.body).toContain('状态流转说明')
+    expect(display.preferredMode).toBe('reader')
+  })
+
+  it('applies group display config for labels and raw fallback', () => {
+    const display = item('1 备份 校验 报告', {
+      config: {
+        defaultMode: 'raw',
+        fieldLabels: ['编号', '模块', '动作', '产物'],
+        actionWords: ['校验'],
+        resultWords: ['生成'],
+      },
+    })
+
+    expect(display.preferredMode).toBe('raw')
+    expect(display.fields.map((field) => field.label)).toContain('产物')
   })
 
   it('falls back to list for many plain items and raw for low quality items', () => {

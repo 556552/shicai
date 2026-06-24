@@ -1,6 +1,27 @@
 import type { MaterialItemType } from './resultTypes'
 
 export type ResultDisplayMode = 'auto' | 'card' | 'list' | 'table' | 'raw'
+export type ResultItemDisplayMode = Exclude<ResultDisplayMode, 'auto'> | 'reader'
+export type DisplayLayoutHint = 'compact' | 'balanced' | 'wide' | 'reader' | 'table' | 'media' | 'raw'
+export type DisplayRiskFlag =
+  | 'duplicate_body'
+  | 'title_too_long'
+  | 'body_too_long'
+  | 'overflow_risk'
+  | 'too_narrow'
+  | 'low_structure_confidence'
+  | 'important_text_clipped'
+  | 'mixed_content'
+  | 'missing'
+
+export type MaterialGroupDisplayConfig = {
+  defaultMode?: ResultDisplayMode
+  preferReaderForLongText?: boolean
+  forceRawWhenLowConfidence?: boolean
+  actionWords?: string[]
+  resultWords?: string[]
+  fieldLabels?: string[]
+}
 
 export type DisplayKind =
   | 'plain'
@@ -35,6 +56,10 @@ export type DisplayItem = {
   id: string
   index: number
   kind: DisplayKind
+  preferredMode: ResultItemDisplayMode
+  layoutHint: DisplayLayoutHint
+  confidence: number
+  riskFlags: DisplayRiskFlag[]
   title: string
   subtitle: string
   summary: string
@@ -54,6 +79,7 @@ export type DisplayInput = {
   itemType?: MaterialItemType
   assetCount?: number
   missing?: boolean
+  config?: MaterialGroupDisplayConfig | null
 }
 
 type TextMetrics = {
@@ -70,7 +96,7 @@ type TextMetrics = {
   tableLike: boolean
 }
 
-const ACTION_WORDS = [
+const DEFAULT_ACTION_WORDS = [
   '新增',
   '编辑',
   '修改',
@@ -93,7 +119,7 @@ const ACTION_WORDS = [
   '引用',
 ]
 
-const RESULT_WORDS = ['形成', '生成', '提升', '支撑', '满足', '保证', '完成', '实现', '沉淀']
+const DEFAULT_RESULT_WORDS = ['形成', '生成', '提升', '支撑', '满足', '保证', '完成', '实现', '沉淀']
 
 export function buildDisplayItem(input: DisplayInput): DisplayItem {
   if (input.missing) {
@@ -102,9 +128,10 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
 
   const rawText = normalizeLineBreaks(input.text ?? '')
   const title = normalizeInline(input.title ?? '')
+  const config = normalizeDisplayConfig(input.config)
   const metrics = analyzeText(rawText)
-  const kind = classifyDisplayKind(metrics, input.itemType, input.assetCount ?? 0)
-  const fields = extractDisplayFields(rawText, kind)
+  const kind = classifyDisplayKind(metrics, input.itemType, input.assetCount ?? 0, config)
+  const fields = extractDisplayFields(rawText, kind, config)
   const bestTitle = displayTitle(title, rawText, kind, fields, input.itemType, input.assetCount ?? 0)
   const duplicateBody = isDuplicateBody(bestTitle, rawText, kind)
   const body = displayBody(rawText, bestTitle, kind, duplicateBody)
@@ -120,11 +147,19 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
     duplicateBody,
     complexity,
   })
+  const confidence = displayConfidence(kind, fields, quality)
+  const riskFlags = displayRiskFlags(kind, quality, duplicateBody, input.assetCount ?? 0)
+  const preferredMode = choosePreferredMode(kind, quality, metrics, fields, config)
+  const layoutHint = chooseLayoutHint(kind, preferredMode, quality, metrics, input.assetCount ?? 0)
 
   return {
     id: input.id,
     index: input.index,
     kind,
+    preferredMode,
+    layoutHint,
+    confidence,
+    riskFlags,
     title: bestTitle,
     subtitle,
     summary,
@@ -165,6 +200,34 @@ export function displayModeLabel(mode: ResultDisplayMode) {
   return '原文'
 }
 
+export function normalizeDisplayConfig(
+  config: MaterialGroupDisplayConfig | null | undefined = {},
+): Required<MaterialGroupDisplayConfig> {
+  return {
+    defaultMode: isResultDisplayMode(config?.defaultMode) ? config.defaultMode : 'auto',
+    preferReaderForLongText: config?.preferReaderForLongText !== false,
+    forceRawWhenLowConfidence: Boolean(config?.forceRawWhenLowConfidence),
+    actionWords: normalizeWordList(config?.actionWords, DEFAULT_ACTION_WORDS),
+    resultWords: normalizeWordList(config?.resultWords, DEFAULT_RESULT_WORDS),
+    fieldLabels: Array.isArray(config?.fieldLabels)
+      ? config.fieldLabels.map((label) => normalizeInline(`${label ?? ''}`)).filter(Boolean).slice(0, 12)
+      : [],
+  }
+}
+
+function isResultDisplayMode(value: unknown): value is ResultDisplayMode {
+  return value === 'auto' || value === 'card' || value === 'list' || value === 'table' || value === 'raw'
+}
+
+function normalizeWordList(value: unknown, fallback: string[]) {
+  if (!Array.isArray(value)) return fallback
+  const words = value
+    .map((word) => normalizeInline(`${word ?? ''}`))
+    .filter(Boolean)
+    .slice(0, 80)
+  return words.length ? words : fallback
+}
+
 function buildMissingItem(input: DisplayInput): DisplayItem {
   const quality: DisplayQuality = {
     score: 60,
@@ -183,6 +246,10 @@ function buildMissingItem(input: DisplayInput): DisplayItem {
     id: input.id,
     index: input.index,
     kind: 'missing',
+    preferredMode: 'raw',
+    layoutHint: 'raw',
+    confidence: 0,
+    riskFlags: ['missing'],
     title: '素材已缺失',
     subtitle: '历史记录中的素材已不存在',
     summary: '',
@@ -224,18 +291,24 @@ function classifyDisplayKind(
   metrics: TextMetrics,
   itemType: MaterialItemType = 'text',
   assetCount = 0,
+  config: Required<MaterialGroupDisplayConfig> = normalizeDisplayConfig(),
 ): DisplayKind {
   if (itemType === 'image' || itemType === 'gallery') return 'media'
   if (itemType === 'mixed' || assetCount > 0) return metrics.charCount ? 'mixed' : 'media'
   if (!metrics.charCount) return 'plain'
   if (metrics.codeLike) return 'code'
   if (metrics.tableLike) return 'table'
+  if (isQuestionAnswerBlock(metrics.lines)) return 'longText'
 
-  const fields = splitLikelyFields(metrics.normalized)
+  const fields = splitLikelyFields(metrics.normalized, config)
+  const keyValueLineCount = metrics.lines.filter(isKeyValueLine).length
+  const configuredFieldSignal = config.fieldLabels.length >= 3 && fields.length >= 3
   const hasStrongStructureSignal =
     /^\d+[\s.、-]/.test(metrics.normalized) ||
-    fields.some((field) => ACTION_WORDS.some((word) => field.includes(word))) ||
-    fields.some((field) => RESULT_WORDS.some((word) => field.includes(word)))
+    keyValueLineCount >= 3 ||
+    configuredFieldSignal ||
+    fields.some((field) => config.actionWords.some((word) => field.includes(word))) ||
+    fields.some((field) => config.resultWords.some((word) => field.includes(word)))
   const isLongNarrative =
     metrics.charCount > 650 ||
     (metrics.charCount > 420 && metrics.lineCount >= 3) ||
@@ -243,6 +316,7 @@ function classifyDisplayKind(
   if (isLongNarrative) return 'longText'
   if (metrics.charCount > 320 && metrics.lineCount <= 2 && !hasStrongStructureSignal) return 'longText'
   if (
+    configuredFieldSignal ||
     (fields.length >= 5 && (hasStrongStructureSignal || metrics.cjkRatio > 0.25)) ||
     (fields.length >= 4 && hasStrongStructureSignal)
   ) {
@@ -253,20 +327,27 @@ function classifyDisplayKind(
   return 'plain'
 }
 
-function extractDisplayFields(text: string, kind: DisplayKind): DisplayField[] {
+function extractDisplayFields(
+  text: string,
+  kind: DisplayKind,
+  config: Required<MaterialGroupDisplayConfig> = normalizeDisplayConfig(),
+): DisplayField[] {
   if (!text.trim()) return []
   if (kind === 'code' || kind === 'longText' || kind === 'plain' || kind === 'media') return []
 
   const values =
     kind === 'table'
       ? splitTableFields(text)
-      : splitLikelyFields(text)
+      : splitLikelyFields(text, config)
 
-  return values.slice(0, 8).map((value, index) => ({
-    label: inferFieldLabel(value, index, values),
-    value,
-    confidence: inferFieldConfidence(value, index, values, kind),
-  }))
+  return values.slice(0, 8).map((value, index) => {
+    const keyValue = keyValueField(value)
+    return {
+      label: keyValue?.label ?? inferFieldLabel(value, index, values, config),
+      value: keyValue?.value ?? value,
+      confidence: inferFieldConfidence(value, index, values, kind, config),
+    }
+  })
 }
 
 function displayTitle(
@@ -401,6 +482,74 @@ function scoreDisplayQuality(input: {
   }
 }
 
+function displayConfidence(kind: DisplayKind, fields: DisplayField[], quality: DisplayQuality) {
+  if (kind === 'missing') return 0
+  const fieldConfidence = fields.length
+    ? fields.reduce((total, field) => total + field.confidence, 0) / fields.length
+    : kind === 'structured' || kind === 'table'
+      ? 0.55
+      : 0.82
+  const qualityConfidence = quality.score / 100
+  return Math.max(0, Math.min(1, (fieldConfidence * 0.55) + (qualityConfidence * 0.45)))
+}
+
+function displayRiskFlags(
+  kind: DisplayKind,
+  quality: DisplayQuality,
+  duplicateBody: boolean,
+  assetCount: number,
+): DisplayRiskFlag[] {
+  const flags: DisplayRiskFlag[] = []
+  if (kind === 'missing') flags.push('missing')
+  if (duplicateBody) flags.push('duplicate_body')
+  if (quality.titleTooLong) flags.push('title_too_long')
+  if (quality.bodyTooLong) flags.push('body_too_long')
+  if (quality.overflowRisk) flags.push('overflow_risk')
+  if (quality.tooNarrow) flags.push('too_narrow')
+  if (quality.lowStructureConfidence) flags.push('low_structure_confidence')
+  if (quality.importantTextClipped) flags.push('important_text_clipped')
+  if (kind === 'mixed' || assetCount > 0) flags.push('mixed_content')
+  return flags
+}
+
+function choosePreferredMode(
+  kind: DisplayKind,
+  quality: DisplayQuality,
+  metrics: TextMetrics,
+  fields: DisplayField[],
+  config: Required<MaterialGroupDisplayConfig>,
+): ResultItemDisplayMode {
+  if (config.defaultMode !== 'auto') return config.defaultMode
+  if (config.forceRawWhenLowConfidence && quality.score < 55) return 'raw'
+  if (kind === 'missing') return 'raw'
+  if (kind === 'code') return 'raw'
+  if (kind === 'table') return 'table'
+  if (kind === 'media' || kind === 'mixed') return 'card'
+  if (kind === 'longText') return config.preferReaderForLongText ? 'reader' : 'card'
+  if (kind === 'structured') {
+    if (quality.lowStructureConfidence && metrics.charCount > 220) return 'reader'
+    return fields.length >= 4 ? 'table' : 'card'
+  }
+  if (metrics.charCount > 220 || metrics.lineCount > 5) return 'reader'
+  return 'card'
+}
+
+function chooseLayoutHint(
+  kind: DisplayKind,
+  preferredMode: ResultItemDisplayMode,
+  quality: DisplayQuality,
+  metrics: TextMetrics,
+  assetCount: number,
+): DisplayLayoutHint {
+  if (preferredMode === 'raw') return 'raw'
+  if (preferredMode === 'reader' || kind === 'longText') return 'reader'
+  if (preferredMode === 'table' || kind === 'table') return 'table'
+  if (kind === 'media' || kind === 'mixed' || assetCount > 0) return 'media'
+  if (quality.overflowRisk || metrics.charCount > 260) return 'wide'
+  if (metrics.charCount < 80 && metrics.lineCount <= 2) return 'compact'
+  return 'balanced'
+}
+
 function isDuplicateBody(title: string, text: string, kind: DisplayKind) {
   if (!title || !text.trim()) return false
   if (kind === 'structured') return true
@@ -422,20 +571,47 @@ function splitTableFields(text: string) {
   return compactParts(firstDataLine.split(/[^\S\r\n]{2,}/))
 }
 
-function splitLikelyFields(text: string) {
+function splitLikelyFields(
+  text: string,
+  config: Required<MaterialGroupDisplayConfig> = normalizeDisplayConfig(),
+) {
+  const lines = normalizeLineBreaks(text).split('\n').map((line) => line.trim()).filter(Boolean)
+  const keyValueLines = lines.filter(isKeyValueLine)
+  if (keyValueLines.length >= 3) return keyValueLines
+
   const line = firstMeaningfulLine(text)
   if (!line) return []
   if (line.includes('\t')) return compactParts(line.split('\t'))
   if (/[^\S\r\n]{2,}/.test(line)) return compactParts(line.split(/[^\S\r\n]{2,}/))
 
   const whitespaceParts = compactParts(line.split(/\s+/))
-  if (whitespaceParts.length >= 4) return mergeShortFieldParts(whitespaceParts)
+  if (config.fieldLabels.length >= whitespaceParts.length && whitespaceParts.length >= 3) return whitespaceParts
+  if (whitespaceParts.length >= 4) return mergeShortFieldParts(whitespaceParts, config)
 
   const punctuationParts = compactParts(line.split(/[，,；;|]/))
   return punctuationParts.length >= 3 ? punctuationParts : whitespaceParts
 }
 
-function mergeShortFieldParts(parts: string[]) {
+function isKeyValueLine(line: string) {
+  return /^[^:=：]{1,18}\s*[:：=]\s*\S/.test(line.trim())
+}
+
+function keyValueField(value: string) {
+  const match = value.match(/^([^:=：]{1,18})\s*[:：=]\s*(.+)$/)
+  if (!match) return null
+  return {
+    label: normalizeInline(match[1]),
+    value: normalizeInline(match[2]),
+  }
+}
+
+function isQuestionAnswerBlock(lines: string[]) {
+  if (lines.length < 2) return false
+  const firstLines = lines.slice(0, 4).join('\n')
+  return /(^|\n)\s*(问题|问|Q)[:：]/i.test(firstLines) && /(^|\n)\s*(答案|答|A)[:：]/i.test(firstLines)
+}
+
+function mergeShortFieldParts(parts: string[], config: Required<MaterialGroupDisplayConfig>) {
   const result: string[] = []
   for (const part of parts) {
     const previous = result[result.length - 1]
@@ -444,7 +620,7 @@ function mergeShortFieldParts(parts: string[]) {
       previous.length <= 2 &&
       part.length <= 4 &&
       !/^\d+/.test(previous) &&
-      !ACTION_WORDS.some((word) => part.includes(word))
+      !config.actionWords.some((word) => part.includes(word))
     ) {
       result[result.length - 1] = `${previous} ${part}`
     } else {
@@ -454,20 +630,37 @@ function mergeShortFieldParts(parts: string[]) {
   return result
 }
 
-function inferFieldLabel(value: string, index: number, values: string[]) {
+function inferFieldLabel(
+  value: string,
+  index: number,
+  values: string[],
+  config: Required<MaterialGroupDisplayConfig>,
+) {
+  const keyValue = keyValueField(value)
+  if (keyValue?.label) return keyValue.label
+  const configuredLabel = config.fieldLabels[index]
+  if (configuredLabel) return configuredLabel
   if (/^\d+([.、-]\d+)*$/.test(value)) return '编号'
   if (index === 0 && /^\d+/.test(value)) return '编号'
-  if (index <= 1 && value.length <= 12 && !ACTION_WORDS.some((word) => value.includes(word))) return '模块'
-  if (ACTION_WORDS.some((word) => value.includes(word))) return '动作'
-  if (RESULT_WORDS.some((word) => value.includes(word))) return value.includes('支撑') ? '价值' : '结果'
+  if (index <= 1 && value.length <= 12 && !config.actionWords.some((word) => value.includes(word))) return '模块'
+  if (config.actionWords.some((word) => value.includes(word))) return '动作'
+  if (config.resultWords.some((word) => value.includes(word))) return value.includes('支撑') ? '价值' : '结果'
   if (index === values.length - 1) return '结果'
   return index <= 3 ? '对象' : `字段 ${index + 1}`
 }
 
-function inferFieldConfidence(value: string, index: number, values: string[], kind: DisplayKind) {
+function inferFieldConfidence(
+  value: string,
+  index: number,
+  values: string[],
+  kind: DisplayKind,
+  config: Required<MaterialGroupDisplayConfig>,
+) {
+  if (keyValueField(value)) return 0.86
+  if (config.fieldLabels[index]) return 0.9
   if (/^\d+([.、-]\d+)*$/.test(value)) return 0.95
-  if (ACTION_WORDS.some((word) => value.includes(word))) return 0.82
-  if (RESULT_WORDS.some((word) => value.includes(word))) return 0.78
+  if (config.actionWords.some((word) => value.includes(word))) return 0.82
+  if (config.resultWords.some((word) => value.includes(word))) return 0.78
   if (index <= 1 && value.length <= 12) return 0.72
   if (kind === 'table' && values.length >= 3) return 0.68
   return 0.52
@@ -485,6 +678,7 @@ function isCodeLike(text: string, lines: string[]) {
     }
   }
   return /(^|\n)\s*(import|export|const|let|function|class|SELECT|INSERT|UPDATE|DELETE|CREATE)\b/i.test(text) ||
+    lines.some((line) => /^\[?\d{4}-\d{2}-\d{2}/.test(line) && /\b(INFO|WARN|ERROR|DEBUG)\b/i.test(line)) ||
     lines.some((line) => /[{}()[\];]|=>|<\/?[a-z][\s>]/i.test(line)) && lines.length > 1
 }
 

@@ -18,7 +18,10 @@ import {
   displayModeLabel,
   resolveResultDisplayMode,
   visibleRawText,
+  type DisplayInput,
   type DisplayItem,
+  type MaterialGroupDisplayConfig,
+  type ResultItemDisplayMode,
   type ResultDisplayMode,
 } from './displayEngine'
 import type {
@@ -28,6 +31,8 @@ import type {
   ImageViewerState,
   ResultDensity,
 } from './resultTypes'
+
+const DISPLAY_CACHE_LIMIT = 1600
 
 export function ResultDensityToggle({
   density,
@@ -104,6 +109,8 @@ export function MediaResultGrid({
   visibleLimit,
   density = 'comfortable',
   displayMode = 'auto',
+  displayConfig = null,
+  displayConfigs = new Map<number, MaterialGroupDisplayConfig>(),
   expandedKeys = new Set<string>(),
   fullscreen = false,
   onToggleExpanded,
@@ -114,11 +121,14 @@ export function MediaResultGrid({
   visibleLimit: number
   density?: ResultDensity
   displayMode?: ResultDisplayMode
+  displayConfig?: MaterialGroupDisplayConfig | null
+  displayConfigs?: Map<number, MaterialGroupDisplayConfig>
   expandedKeys?: Set<string>
   fullscreen?: boolean
   onToggleExpanded?: (key: string) => void
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
+  const [displayCache] = useState(() => new Map<string, DisplayItem>())
   const assetMap = new Map(assets.map((asset) => [asset.id, asset]))
   const assetsByItemId = new Map<number, MaterialAsset[]>()
   assets.forEach((asset) => {
@@ -135,10 +145,11 @@ export function MediaResultGrid({
         itemId,
         index,
         item,
-        display: buildDisplayItem({
+        display: cachedDisplayItem(displayCache, {
           id: `media-${index}-${itemId}`,
           index,
           missing: true,
+          config: displayConfig,
         }),
         assetSlots: [],
         itemAssets: [],
@@ -155,13 +166,14 @@ export function MediaResultGrid({
         : fallbackAssetSlots
     const itemAssets = assetSlots.filter((asset): asset is MaterialAsset => Boolean(asset))
     const availableImageCount = assetSlots.filter((asset) => asset?.dataUrl).length
-    const display = buildDisplayItem({
+    const display = cachedDisplayItem(displayCache, {
       id: `media-${index}-${itemId}`,
       index,
       title: item.title,
       text: item.text || itemAssets[0]?.fileName || '',
       itemType: item.itemType,
       assetCount: assetSlots.length,
+      config: item.groupId ? displayConfigs.get(item.groupId) ?? displayConfig : displayConfig,
     })
     let itemImageIndex = 0
     const imageIndexes = assetSlots.map((asset) => {
@@ -203,12 +215,13 @@ export function MediaResultGrid({
       {entryModels.map((model) => {
         const cardKey = `media-${model.index}`
         const isExpanded = expandedKeys.has(cardKey)
+        const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, model.display)
 
         return (
           <ResultDisplayCard
             key={`${model.index}-${model.itemId}-${model.assetSlots.map((asset) => asset?.id ?? 'missing').join('-')}`}
             display={model.display}
-            mode={resolvedMode}
+            mode={itemMode}
             isExpanded={isExpanded}
             assetSlots={model.assetSlots}
             imageIndexes={model.imageIndexes}
@@ -227,6 +240,7 @@ export function TextResultPreview({
   visibleLimit,
   density = 'comfortable',
   displayMode = 'auto',
+  displayConfig = null,
   expandedKeys = new Set<string>(),
   emptyText = '暂无结果',
   fullscreen = false,
@@ -236,18 +250,21 @@ export function TextResultPreview({
   visibleLimit?: number
   density?: ResultDensity
   displayMode?: ResultDisplayMode
+  displayConfig?: MaterialGroupDisplayConfig | null
   expandedKeys?: Set<string>
   emptyText?: string
   fullscreen?: boolean
   onToggleExpanded?: (key: string) => void
 }) {
+  const [displayCache] = useState(() => new Map<string, DisplayItem>())
   const visibleRawItems = items.slice(0, visibleLimit ?? items.length)
   const displayItems = visibleRawItems.map((item, index) =>
-    buildDisplayItem({
+    cachedDisplayItem(displayCache, {
       id: `text-${index}`,
       index,
       text: item,
       itemType: 'text',
+      config: displayConfig,
     }),
   )
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
@@ -259,10 +276,11 @@ export function TextResultPreview({
           {displayItems.map((display) => {
             const cardKey = `text-${display.index}`
             const isExpanded = expandedKeys.has(cardKey)
+            const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, display)
             return (
               <ResultDisplayCard
                 display={display}
-                mode={resolvedMode}
+                mode={itemMode}
                 isExpanded={isExpanded}
                 key={`${display.index}-${display.rawText}`}
                 onToggleExpanded={() => onToggleExpanded?.(cardKey)}
@@ -277,6 +295,43 @@ export function TextResultPreview({
   )
 }
 
+function cachedDisplayItem(cache: Map<string, DisplayItem>, input: DisplayInput) {
+  const key = displayCacheKey(input)
+  const cached = cache.get(key)
+  if (cached) return cached
+  const item = buildDisplayItem(input)
+  cache.set(key, item)
+  if (cache.size > DISPLAY_CACHE_LIMIT) {
+    const firstKey = cache.keys().next().value
+    if (firstKey) cache.delete(firstKey)
+  }
+  return item
+}
+
+function displayCacheKey(input: DisplayInput) {
+  return JSON.stringify({
+    id: input.id,
+    index: input.index,
+    title: input.title ?? '',
+    text: input.text ?? '',
+    itemType: input.itemType ?? '',
+    assetCount: input.assetCount ?? 0,
+    missing: Boolean(input.missing),
+    config: input.config ?? null,
+  })
+}
+
+function resolveItemDisplayMode(
+  requestedMode: ResultDisplayMode,
+  resolvedMode: Exclude<ResultDisplayMode, 'auto'>,
+  display: DisplayItem,
+): ResultItemDisplayMode {
+  if (requestedMode !== 'auto') return resolvedMode
+  if (display.preferredMode === 'raw' || resolvedMode === 'raw') return 'raw'
+  if (resolvedMode === 'list') return 'list'
+  return display.preferredMode
+}
+
 function ResultDisplayCard({
   display,
   mode,
@@ -288,7 +343,7 @@ function ResultDisplayCard({
   onOpenImage,
 }: {
   display: DisplayItem
-  mode: Exclude<ResultDisplayMode, 'auto'>
+  mode: ResultItemDisplayMode
   isExpanded: boolean
   assetSlots?: Array<MaterialAsset | null>
   imageIndexes?: number[]
@@ -299,9 +354,10 @@ function ResultDisplayCard({
   const hasMedia = Boolean(assetSlots.length || display.kind === 'media' || display.kind === 'mixed')
   const rawText = visibleRawText(display)
   const showRaw = mode === 'raw' || (isExpanded && Boolean(rawText))
-  const showFields = mode !== 'raw' && display.fields.length > 0
+  const showReader = mode === 'reader'
+  const showFields = mode !== 'raw' && mode !== 'reader' && display.fields.length > 0
   const showFieldTable = showFields && (mode === 'table' || display.kind === 'table')
-  const bodyText = showRaw ? rawText : display.body
+  const bodyText = showRaw ? rawText : showReader ? display.body || display.summary || rawText : display.body
   const canExpand =
     mode !== 'raw' &&
     Boolean(rawText) &&
@@ -313,6 +369,7 @@ function ResultDisplayCard({
     'media-result-card',
     `kind-${display.kind}`,
     `mode-${mode}`,
+    `layout-${display.layoutHint}`,
     hasMedia ? 'has-media' : 'text-only',
     isExpanded ? 'expanded' : '',
     display.quality.score < 75 ? 'low-quality' : '',
@@ -327,7 +384,7 @@ function ResultDisplayCard({
             <strong>{display.title}</strong>
             <em>{display.subtitle}</em>
             {display.quality.score < 75 ? (
-              <small className="display-quality-note" title={display.quality.reasons.join(', ')}>
+              <small className="display-quality-note" title={display.riskFlags.join(', ')}>
                 展示评分 {display.quality.score}，建议查看原文
               </small>
             ) : null}

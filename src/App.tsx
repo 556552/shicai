@@ -86,7 +86,12 @@ import {
   ResultDensityToggle,
   TextResultPreview,
 } from './resultView'
-import type { ResultDisplayMode } from './displayEngine'
+import {
+  displayModeLabel,
+  normalizeDisplayConfig,
+  type MaterialGroupDisplayConfig,
+  type ResultDisplayMode,
+} from './displayEngine'
 import type {
   ImageViewerState,
   MaterialAsset,
@@ -130,6 +135,7 @@ type AppSettings = {
 type MaterialGroup = {
   id: number
   name: string
+  displayConfig: MaterialGroupDisplayConfig
   createdAt: string
   updatedAt: string
   itemCount: number
@@ -580,6 +586,10 @@ function App() {
   const [newGroupName, setNewGroupName] = useState('')
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [groupDisplayConfigDraft, setGroupDisplayConfigDraft] = useState<{
+    groupId: number
+    config: MaterialGroupDisplayConfig
+  } | null>(null)
   const [pendingDeleteGroup, setPendingDeleteGroup] = useState<MaterialGroup | null>(null)
   const [pendingBatchDeleteIds, setPendingBatchDeleteIds] = useState<number[]>([])
   const [pendingClearGroup, setPendingClearGroup] = useState<MaterialGroup | null>(null)
@@ -1045,6 +1055,35 @@ function App() {
     [data?.groups, selectedGroupId],
   )
 
+  const activeGroupDisplayConfig = useMemo(
+    () =>
+      selectedGroup
+        ? groupDisplayConfigDraft?.groupId === selectedGroup.id
+          ? editableDisplayConfig(groupDisplayConfigDraft.config)
+          : editableDisplayConfig(selectedGroup.displayConfig)
+        : null,
+    [groupDisplayConfigDraft, selectedGroup],
+  )
+  const activeResultDisplayConfig = activeGroupDisplayConfig ?? selectedGroup?.displayConfig ?? null
+
+  function updateGroupDisplayConfigDraft(
+    updater: (config: MaterialGroupDisplayConfig) => MaterialGroupDisplayConfig,
+  ) {
+    if (!selectedGroup || !activeGroupDisplayConfig) return
+    setGroupDisplayConfigDraft({
+      groupId: selectedGroup.id,
+      config: editableDisplayConfig(updater(activeGroupDisplayConfig)),
+    })
+  }
+
+  const groupDisplayConfigs = useMemo(() => {
+    const configs = new Map((data?.groups ?? []).map((group) => [group.id, normalizeDisplayConfig(group.displayConfig)]))
+    if (selectedGroup && activeGroupDisplayConfig) {
+      configs.set(selectedGroup.id, normalizeDisplayConfig(activeGroupDisplayConfig))
+    }
+    return configs
+  }, [activeGroupDisplayConfig, data?.groups, selectedGroup])
+
   const selectedHistory = useMemo(() => {
     const keyword = historySearchTerm.trim().toLowerCase()
     const date = historyDateFilter.trim()
@@ -1414,6 +1453,20 @@ function App() {
       })
       setRenamingGroupId(null)
       setRenameValue('')
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function saveGroupDisplayConfig() {
+    if (!selectedGroup || !activeGroupDisplayConfig) return
+    await runAction(async () => {
+      const displayConfig = editableDisplayConfig(activeGroupDisplayConfig)
+      const result = await callBackend<MutationResult>('save_group_display_config', {
+        id: selectedGroup.id,
+        displayConfig,
+      })
+      setGroupDisplayConfigDraft(null)
       applyData(result.data)
       setNotice(result.message)
     })
@@ -4028,6 +4081,111 @@ function App() {
                 </small>
               </div>
 
+              {selectedGroup && activeGroupDisplayConfig ? (
+                <div className="display-config-panel">
+                  <div className="display-config-head">
+                    <div>
+                      <strong>素材库展示配置</strong>
+                      <small>{selectedGroup.name} · 影响自动展示算法</small>
+                    </div>
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={saveGroupDisplayConfig}
+                      disabled={!statusOk || busy}
+                    >
+                      <Save size={16} />
+                      <span>保存</span>
+                    </button>
+                  </div>
+                  <div className="display-config-grid">
+                    <label>
+                      <span>默认模式</span>
+                      <select
+                        value={activeGroupDisplayConfig.defaultMode ?? 'auto'}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            defaultMode: event.target.value as ResultDisplayMode,
+                          }))
+                        }
+                      >
+                        {(['auto', 'card', 'list', 'table', 'raw'] as const).map((mode) => (
+                          <option value={mode} key={mode}>
+                            {displayModeLabel(mode)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.preferReaderForLongText !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            preferReaderForLongText: event.target.checked,
+                          }))
+                        }
+                      />
+                      <span>长文本优先阅读模式</span>
+                    </label>
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(activeGroupDisplayConfig.forceRawWhenLowConfidence)}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            forceRawWhenLowConfidence: event.target.checked,
+                          }))
+                        }
+                      />
+                      <span>低置信度自动原文</span>
+                    </label>
+                    <label>
+                      <span>字段标签</span>
+                      <input
+                        value={(activeGroupDisplayConfig.fieldLabels ?? []).join('，')}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            fieldLabels: splitDisplayConfigList(event.target.value),
+                          }))
+                        }
+                        placeholder="编号，模块，动作，结果"
+                      />
+                    </label>
+                    <label>
+                      <span>动作词</span>
+                      <input
+                        value={(activeGroupDisplayConfig.actionWords ?? []).join('，')}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            actionWords: splitDisplayConfigList(event.target.value),
+                          }))
+                        }
+                        placeholder="新增，编辑，查询，导入"
+                      />
+                    </label>
+                    <label>
+                      <span>结果词</span>
+                      <input
+                        value={(activeGroupDisplayConfig.resultWords ?? []).join('，')}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            resultWords: splitDisplayConfigList(event.target.value),
+                          }))
+                        }
+                        placeholder="形成，支撑，提升，沉淀"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="mix-panel">
                 <label className="toggle">
                   <input
@@ -4162,6 +4320,8 @@ function App() {
                     visibleLimit={resultMediaVisibleLimit}
                     density={resultDensity}
                     displayMode={resultDisplayMode}
+                    displayConfig={activeResultDisplayConfig}
+                    displayConfigs={groupDisplayConfigs}
                     expandedKeys={expandedResultKeys}
                     onToggleExpanded={toggleResultExpanded}
                     onOpenImage={openImageViewer}
@@ -4179,6 +4339,7 @@ function App() {
                     visibleLimit={resultMediaVisibleLimit}
                     density={resultDensity}
                     displayMode={resultDisplayMode}
+                    displayConfig={activeResultDisplayConfig}
                     expandedKeys={expandedResultKeys}
                     onToggleExpanded={toggleResultExpanded}
                     emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
@@ -4887,6 +5048,8 @@ function App() {
                   visibleLimit={resultMediaVisibleLimit}
                   density={resultDensity}
                   displayMode={resultDisplayMode}
+                  displayConfig={activeResultDisplayConfig}
+                  displayConfigs={groupDisplayConfigs}
                   expandedKeys={expandedResultKeys}
                   onToggleExpanded={toggleResultExpanded}
                   fullscreen
@@ -4905,6 +5068,7 @@ function App() {
                   visibleLimit={resultMediaVisibleLimit}
                   density={resultDensity}
                   displayMode={resultDisplayMode}
+                  displayConfig={activeResultDisplayConfig}
                   expandedKeys={expandedResultKeys}
                   onToggleExpanded={toggleResultExpanded}
                   fullscreen
@@ -5653,6 +5817,8 @@ function App() {
                       visibleLimit={memoryReviewVisibleLimit}
                       density={resultDensity}
                       displayMode={resultDisplayMode}
+                      displayConfig={activeResultDisplayConfig}
+                      displayConfigs={groupDisplayConfigs}
                       expandedKeys={expandedResultKeys}
                       onToggleExpanded={toggleResultExpanded}
                       fullscreen
@@ -5678,6 +5844,7 @@ function App() {
                       visibleLimit={memoryReviewVisibleLimit}
                       density={resultDensity}
                       displayMode={resultDisplayMode}
+                      displayConfig={activeResultDisplayConfig}
                       expandedKeys={expandedResultKeys}
                       onToggleExpanded={toggleResultExpanded}
                       fullscreen
@@ -5954,6 +6121,40 @@ function normalizeTagInput(value: string) {
   return /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$/.test(tag) ? tag : ''
 }
 
+function splitDisplayConfigList(value: string) {
+  return value
+    .split(/[\n,，、;；|]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undefined) {
+  const base = normalizeDisplayConfig({
+    defaultMode: config?.defaultMode,
+    preferReaderForLongText: config?.preferReaderForLongText,
+    forceRawWhenLowConfidence: config?.forceRawWhenLowConfidence,
+    actionWords: [],
+    resultWords: [],
+    fieldLabels: [],
+  })
+  return {
+    defaultMode: base.defaultMode,
+    preferReaderForLongText: base.preferReaderForLongText,
+    forceRawWhenLowConfidence: base.forceRawWhenLowConfidence,
+    actionWords: displayConfigStringList(config?.actionWords, 80),
+    resultWords: displayConfigStringList(config?.resultWords, 80),
+    fieldLabels: displayConfigStringList(config?.fieldLabels, 12),
+  }
+}
+
+function displayConfigStringList(value: unknown, limit: number) {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((item) => `${item ?? ''}`.trim())
+    .filter(Boolean)
+    .slice(0, limit)
+}
+
 function materialTags(item: Pick<MaterialItem, 'title' | 'value' | 'tags'>) {
   return uniqueTags([...(item.tags ?? []), ...taggedWords(item.title, item.value)])
 }
@@ -6084,6 +6285,7 @@ function resultPayloadFromSelections(
     if (!items[String(itemId)]) {
       items[String(itemId)] = {
         itemId,
+        groupId: item.groupId,
         itemType: item.itemType,
         title: item.title,
         text: item.itemType === 'image' || item.itemType === 'gallery' ? '' : item.value,

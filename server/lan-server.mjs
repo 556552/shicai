@@ -84,6 +84,14 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 ])
 const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
 const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
+const DEFAULT_GROUP_DISPLAY_CONFIG = {
+  defaultMode: 'auto',
+  preferReaderForLongText: true,
+  forceRawWhenLowConfidence: false,
+  actionWords: [],
+  resultWords: [],
+  fieldLabels: [],
+}
 
 const EMPTY_MEMORY_DATA = {
   summary: {
@@ -390,12 +398,19 @@ async function createSchema(conn) {
     CREATE TABLE IF NOT EXISTS material_groups (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       name VARCHAR(120) NOT NULL,
+      display_config_json LONGTEXT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       UNIQUE KEY uniq_material_group_name (name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
+
+  await conn
+    .query('ALTER TABLE material_groups ADD COLUMN display_config_json LONGTEXT NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
 
   await conn.query(`
     CREATE TABLE IF NOT EXISTS material_items (
@@ -955,18 +970,20 @@ async function loadGroups(conn) {
     SELECT
       g.id,
       g.name,
+      g.display_config_json,
       DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
       COUNT(i.id) AS item_count
     FROM material_groups g
     LEFT JOIN material_items i ON i.group_id = g.id
-    GROUP BY g.id, g.name, g.created_at, g.updated_at
+    GROUP BY g.id, g.name, g.display_config_json, g.created_at, g.updated_at
     ORDER BY g.id ASC
   `)
 
   return rows.map((row) => ({
     id: Number(row.id),
     name: row.name,
+    displayConfig: normalizeGroupDisplayConfig(parseJsonObject(row.display_config_json)),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     itemCount: Number(row.item_count),
@@ -1322,6 +1339,26 @@ function parseJsonStringArray(value) {
   }
 }
 
+function normalizeGroupDisplayConfig(config = null) {
+  const source = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
+  return {
+    defaultMode: normalizeResultDisplayMode(source.defaultMode ?? DEFAULT_GROUP_DISPLAY_CONFIG.defaultMode),
+    preferReaderForLongText: source.preferReaderForLongText !== false,
+    forceRawWhenLowConfidence: Boolean(source.forceRawWhenLowConfidence),
+    actionWords: normalizeStringList(source.actionWords, 80),
+    resultWords: normalizeStringList(source.resultWords, 80),
+    fieldLabels: normalizeStringList(source.fieldLabels, 12),
+  }
+}
+
+function normalizeStringList(value, limit) {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((item) => `${item ?? ''}`.trim())
+    .filter(Boolean)
+    .slice(0, limit)
+}
+
 function extractTags(...parts) {
   const tags = new Set()
   const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
@@ -1656,7 +1693,7 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
   const uniqueIds = [...new Set(sequence)]
   const placeholders = uniqueIds.map(() => '?').join(',')
   const [itemRows] = await conn.query(
-    `SELECT id, item_type, title, value
+    `SELECT id, group_id, item_type, title, value
      FROM material_items
      WHERE id IN (${placeholders})`,
     uniqueIds,
@@ -1699,6 +1736,7 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
     const itemType = row.item_type || 'text'
     items[itemId] = {
       itemId,
+      groupId: Number(row.group_id),
       itemType,
       title: row.title,
       text: itemType === 'image' || itemType === 'gallery' ? '' : row.value,
@@ -2495,7 +2533,7 @@ async function createBackupData(conn, options = {}) {
   if (estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
     throw new Error('图片数据超过 500MB，请分批导出素材或先清理不需要的图片')
   }
-  const [groupRows] = await conn.query('SELECT id, name FROM material_groups ORDER BY id ASC')
+  const [groupRows] = await conn.query('SELECT id, name, display_config_json FROM material_groups ORDER BY id ASC')
   const [itemRows] = await conn.query(
     'SELECT id, group_id, item_type, title, value, tags_json, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC',
   )
@@ -2572,6 +2610,7 @@ async function createBackupData(conn, options = {}) {
       {
         backupId: `group-${group.id}`,
         name: group.name,
+        displayConfig: normalizeGroupDisplayConfig(parseJsonObject(group.display_config_json)),
         items: [],
       },
     ]),
@@ -2856,8 +2895,10 @@ async function restoreBackupData(conn, backup, options = {}) {
 
     for (const group of groups) {
       const groupName = uniqueGroupName(group.name, usedNames)
-      const [result] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', [
+      const displayConfig = normalizeGroupDisplayConfig(group.displayConfig)
+      const [result] = await conn.execute('INSERT INTO material_groups (name, display_config_json) VALUES (?, ?)', [
         groupName,
+        JSON.stringify(displayConfig),
       ])
       const groupId = Number(result.insertId)
       groupNameToId.set(group.name, groupId)
@@ -3290,6 +3331,22 @@ const commands = {
       await conn.execute('UPDATE material_groups SET name = ? WHERE id = ?', [name, id])
       return {
         message: '素材库已重命名',
+        data: await appData(id),
+      }
+    })
+  },
+
+  async save_group_display_config(payload) {
+    const id = Number(payload.id)
+    const displayConfig = normalizeGroupDisplayConfig(payload.displayConfig)
+    return withConfiguredConn(async (conn) => {
+      if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
+      await conn.execute('UPDATE material_groups SET display_config_json = ? WHERE id = ?', [
+        JSON.stringify(displayConfig),
+        id,
+      ])
+      return {
+        message: '素材库展示配置已保存',
         data: await appData(id),
       }
     })

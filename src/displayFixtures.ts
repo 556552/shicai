@@ -1,9 +1,10 @@
-import type { DisplayInput, DisplayKind } from './displayEngine'
+import type { DisplayInput, DisplayKind, ResultItemDisplayMode } from './displayEngine'
 
 export type DisplayFixture = {
   name: string
   input: DisplayInput
   expectedKind: DisplayKind
+  expectedMode?: ResultItemDisplayMode
 }
 
 export const DISPLAY_FIXTURES: DisplayFixture[] = [
@@ -16,6 +17,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'plain',
+    expectedMode: 'card',
   },
   {
     name: 'long text',
@@ -26,6 +28,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'longText',
+    expectedMode: 'reader',
   },
   {
     name: 'structured business text',
@@ -36,6 +39,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'structured',
+    expectedMode: 'table',
   },
   {
     name: 'tab table',
@@ -46,6 +50,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'table',
+    expectedMode: 'table',
   },
   {
     name: 'csv table',
@@ -56,6 +61,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'table',
+    expectedMode: 'table',
   },
   {
     name: 'markdown table',
@@ -66,6 +72,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'table',
+    expectedMode: 'table',
   },
   {
     name: 'space separated fields',
@@ -76,6 +83,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'structured',
+    expectedMode: 'table',
   },
   {
     name: 'mixed language text',
@@ -86,6 +94,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'plain',
+    expectedMode: 'card',
   },
   {
     name: 'english paragraph',
@@ -96,6 +105,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'longText',
+    expectedMode: 'reader',
   },
   {
     name: 'long numbered narrative',
@@ -111,46 +121,84 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
       itemType: 'text',
     },
     expectedKind: 'longText',
+    expectedMode: 'reader',
+  },
+  {
+    name: 'qa style content',
+    input: {
+      id: 'qa-style-content',
+      index: 10,
+      text: '问题：如何处理登录失败？\n答案：先检查账号状态，再查看错误日志和请求 ID，最后确认网络和数据库连接。',
+      itemType: 'text',
+    },
+    expectedKind: 'longText',
+    expectedMode: 'reader',
+  },
+  {
+    name: 'key value block',
+    input: {
+      id: 'key-value-block',
+      index: 11,
+      text: '模块: 备份\n动作: 校验备份\n结果: 生成校验报告\n备注: 失败时阻止恢复',
+      itemType: 'text',
+    },
+    expectedKind: 'structured',
+    expectedMode: 'table',
+  },
+  {
+    name: 'log like text',
+    input: {
+      id: 'log-like-text',
+      index: 12,
+      text: '[2026-06-24 12:00:01] INFO request completed id=abc status=200 duration=18ms\n[2026-06-24 12:00:02] WARN retry backup status missing',
+      itemType: 'text',
+    },
+    expectedKind: 'code',
+    expectedMode: 'raw',
   },
   {
     name: 'json code',
     input: {
       id: 'json-code',
-      index: 10,
+      index: 13,
       text: '{"name":"demo","items":[1,2,3]}',
       itemType: 'text',
     },
     expectedKind: 'code',
+    expectedMode: 'raw',
   },
   {
     name: 'sql code',
     input: {
       id: 'sql-code',
-      index: 11,
+      index: 14,
       text: 'SELECT id, name FROM material_items WHERE enabled = 1;',
       itemType: 'text',
     },
     expectedKind: 'code',
+    expectedMode: 'raw',
   },
   {
     name: 'mixed material',
     input: {
       id: 'mixed-material',
-      index: 12,
+      index: 15,
       title: '图文素材',
       text: '带图片的说明文本',
       itemType: 'mixed',
       assetCount: 2,
     },
     expectedKind: 'mixed',
+    expectedMode: 'card',
   },
   {
     name: 'missing material',
     input: {
       id: 'missing-material',
-      index: 13,
+      index: 16,
       missing: true,
     },
     expectedKind: 'missing',
+    expectedMode: 'raw',
   },
 ]

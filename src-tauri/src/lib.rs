@@ -89,11 +89,37 @@ struct ConnectionStatus {
     message: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+struct MaterialGroupDisplayConfig {
+    default_mode: String,
+    prefer_reader_for_long_text: bool,
+    force_raw_when_low_confidence: bool,
+    action_words: Vec<String>,
+    result_words: Vec<String>,
+    field_labels: Vec<String>,
+}
+
+impl Default for MaterialGroupDisplayConfig {
+    fn default() -> Self {
+        Self {
+            default_mode: "auto".to_string(),
+            prefer_reader_for_long_text: true,
+            force_raw_when_low_confidence: false,
+            action_words: Vec::new(),
+            result_words: Vec::new(),
+            field_labels: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MaterialGroup {
     id: u64,
     name: String,
+    display_config: MaterialGroupDisplayConfig,
     created_at: String,
     updated_at: String,
     item_count: u64,
@@ -339,6 +365,8 @@ struct MaterialDetail {
 #[serde(rename_all = "camelCase")]
 struct HistoryMediaItem {
     item_id: u64,
+    #[serde(default)]
+    group_id: Option<u64>,
     item_type: String,
     title: Option<String>,
     text: String,
@@ -425,6 +453,8 @@ struct BackupGroup {
     #[serde(default)]
     backup_id: Option<String>,
     name: String,
+    #[serde(default)]
+    display_config: MaterialGroupDisplayConfig,
     items: Vec<BackupItem>,
 }
 
@@ -693,6 +723,33 @@ fn parse_json_string_array(value: Option<String>) -> Vec<String> {
         .into_iter()
         .map(|tag| tag.trim().to_lowercase())
         .filter(|tag| !tag.is_empty())
+        .collect()
+}
+
+fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> MaterialGroupDisplayConfig {
+    MaterialGroupDisplayConfig {
+        default_mode: normalize_result_display_mode(&config.default_mode),
+        prefer_reader_for_long_text: config.prefer_reader_for_long_text,
+        force_raw_when_low_confidence: config.force_raw_when_low_confidence,
+        action_words: normalize_string_list(config.action_words, 80),
+        result_words: normalize_string_list(config.result_words, 80),
+        field_labels: normalize_string_list(config.field_labels, 12),
+    }
+}
+
+fn parse_group_display_config(value: Option<String>) -> MaterialGroupDisplayConfig {
+    value
+        .and_then(|raw| serde_json::from_str::<MaterialGroupDisplayConfig>(&raw).ok())
+        .map(normalize_group_display_config)
+        .unwrap_or_default()
+}
+
+fn normalize_string_list(values: Vec<String>, limit: usize) -> Vec<String> {
+    values
+        .into_iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .take(limit)
         .collect()
 }
 
@@ -1149,9 +1206,9 @@ fn create_history_media_snapshot(
         return Ok(None);
     }
     let unique_ids = unique_ids(sequence.clone());
-    let item_rows: Vec<(u64, String, Option<String>, String)> = conn
+    let item_rows: Vec<(u64, u64, String, Option<String>, String)> = conn
         .query(format!(
-            "SELECT id, item_type, title, value FROM material_items WHERE id IN ({})",
+            "SELECT id, group_id, item_type, title, value FROM material_items WHERE id IN ({})",
             id_list(&unique_ids)
         ))
         .map_err(|err| format!("无法读取历史素材：{err}"))?;
@@ -1191,7 +1248,7 @@ fn create_history_media_snapshot(
     }
     let items = item_rows
         .into_iter()
-        .map(|(item_id, item_type, title, value)| {
+        .map(|(item_id, group_id, item_type, title, value)| {
             let text = if matches!(item_type.as_str(), "image" | "gallery") {
                 String::new()
             } else {
@@ -1201,6 +1258,7 @@ fn create_history_media_snapshot(
                 item_id.to_string(),
                 HistoryMediaItem {
                     item_id,
+                    group_id: Some(group_id),
                     item_type,
                     title,
                     text,
@@ -1272,6 +1330,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         CREATE TABLE IF NOT EXISTS material_groups (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             name VARCHAR(120) NOT NULL,
+            display_config_json LONGTEXT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
@@ -1280,6 +1339,11 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         "#,
     )
     .map_err(|err| format!("无法创建素材库表：{err}"))?;
+    add_column_if_missing(
+        conn,
+        "material_groups",
+        "display_config_json LONGTEXT NULL",
+    )?;
 
     conn.query_drop(
         r#"
@@ -2126,17 +2190,19 @@ fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
         SELECT
             g.id,
             g.name,
+            g.display_config_json,
             DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
             COUNT(i.id) AS item_count
         FROM material_groups g
         LEFT JOIN material_items i ON i.group_id = g.id
-        GROUP BY g.id, g.name, g.created_at, g.updated_at
+        GROUP BY g.id, g.name, g.display_config_json, g.created_at, g.updated_at
         ORDER BY g.id ASC
         "#,
-        |(id, name, created_at, updated_at, item_count)| MaterialGroup {
+        |(id, name, display_config_json, created_at, updated_at, item_count)| MaterialGroup {
             id,
             name,
+            display_config: parse_group_display_config(display_config_json),
             created_at,
             updated_at,
             item_count,
@@ -2944,8 +3010,8 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
     let mut file_cache: HashMap<String, Option<String>> = HashMap::new();
     let mut asset_bytes = 0u64;
 
-    let groups: Vec<(u64, String)> = conn
-        .query("SELECT id, name FROM material_groups ORDER BY id ASC")
+    let groups: Vec<(u64, String, Option<String>)> = conn
+        .query("SELECT id, name, display_config_json FROM material_groups ORDER BY id ASC")
         .map_err(|err| format!("无法读取素材库：{err}"))?;
     let items: Vec<(
         u64,
@@ -3009,14 +3075,15 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
 
     let default_group_name = groups
         .iter()
-        .find(|(id, _)| Some(*id) == settings.default_group_id)
-        .map(|(_, name)| name.clone());
+        .find(|(id, _, _)| Some(*id) == settings.default_group_id)
+        .map(|(_, name, _)| name.clone());
 
     let backup_groups = groups
         .iter()
-        .map(|(id, name)| BackupGroup {
+        .map(|(id, name, display_config_json)| BackupGroup {
             backup_id: Some(format!("group-{id}")),
             name: name.clone(),
+            display_config: parse_group_display_config(display_config_json.clone()),
             items: items_by_group.remove(id).unwrap_or_default(),
         })
         .collect();
@@ -3296,6 +3363,7 @@ fn restore_backup_data(
             vec![BackupGroup {
                 backup_id: None,
                 name: "默认素材库".to_string(),
+                display_config: MaterialGroupDisplayConfig::default(),
                 items: Vec::new(),
             }]
         } else {
@@ -3305,9 +3373,12 @@ fn restore_backup_data(
         for group in groups {
             let original_name = group.name.clone();
             let group_name = unique_group_name(&original_name, &mut used_names)?;
+            let display_config = normalize_group_display_config(group.display_config.clone());
+            let display_config_json = serde_json::to_string(&display_config)
+                .map_err(|err| format!("无法保存素材库展示配置：{err}"))?;
             conn.exec_drop(
-                "INSERT INTO material_groups (name) VALUES (:name)",
-                params! { "name" => &group_name },
+                "INSERT INTO material_groups (name, display_config_json) VALUES (:name, :display_config_json)",
+                params! { "name" => &group_name, "display_config_json" => display_config_json },
             )
             .map_err(|err| format!("无法恢复素材库：{err}"))?;
             let group_id = conn.last_insert_id();
@@ -3521,6 +3592,7 @@ fn restore_backup_data(
                         source_item_id.to_string(),
                         HistoryMediaItem {
                             item_id: source_item_id,
+                            group_id: None,
                             item_type: media_item.item_type.clone(),
                             title: media_item.title.clone(),
                             text: media_item.text.clone(),
@@ -3773,6 +3845,31 @@ fn rename_group(app: AppHandle, id: u64, name: String) -> AppResult<MutationResu
     .map_err(|err| format!("无法重命名素材库：{err}"))?;
     Ok(MutationResult {
         message: "素材库已重命名".to_string(),
+        data: app_data(&app, Some(id)),
+    })
+}
+
+#[tauri::command]
+fn save_group_display_config(
+    app: AppHandle,
+    id: u64,
+    display_config: MaterialGroupDisplayConfig,
+) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, id)? {
+        return Err("素材库不存在".to_string());
+    }
+    let display_config = normalize_group_display_config(display_config);
+    let display_config_json = serde_json::to_string(&display_config)
+        .map_err(|err| format!("无法保存素材库展示配置：{err}"))?;
+    conn.exec_drop(
+        "UPDATE material_groups SET display_config_json = :display_config_json WHERE id = :id",
+        params! { "display_config_json" => display_config_json, "id" => id },
+    )
+    .map_err(|err| format!("无法保存素材库展示配置：{err}"))?;
+    Ok(MutationResult {
+        message: "素材库展示配置已保存".to_string(),
         data: app_data(&app, Some(id)),
     })
 }
@@ -5507,6 +5604,7 @@ pub fn run() {
             save_app_settings,
             create_group,
             rename_group,
+            save_group_display_config,
             delete_group,
             create_quote_group,
             rename_quote_group,

@@ -24,6 +24,7 @@ export type ResultPayloadMeta = {
 
 export type MediaHistoryItem = {
   itemId: number
+  groupId?: number
   itemType: MaterialItemType
   title: string | null
   text: string
