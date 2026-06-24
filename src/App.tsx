@@ -82,9 +82,11 @@ import {
   LoadMoreButton,
   LocalImagePreview,
   MediaResultGrid,
+  ResultDisplayModeToggle,
   ResultDensityToggle,
   TextResultPreview,
 } from './resultView'
+import type { ResultDisplayMode } from './displayEngine'
 import type {
   ImageViewerState,
   MaterialAsset,
@@ -114,6 +116,8 @@ type AppSettings = {
   defaultOutputFormat: ExtendedOutputFormat
   autoDeduplicate: boolean
   includeIndex: boolean
+  resultDisplayMode: ResultDisplayMode
+  resultDensity: ResultDensity
   theme: string
   language: string
   memoryEnabled: boolean
@@ -646,7 +650,8 @@ function App() {
   const [resultMediaAssets, setResultMediaAssets] = useState<MaterialAsset[]>([])
   const [resultMediaVisibleLimit, setResultMediaVisibleLimit] = useState(MEDIA_RESULT_PAGE_SIZE)
   const [resultSource, setResultSource] = useState<ResultSource | null>(null)
-  const [resultDensity, setResultDensity] = useState<ResultDensity>('comfortable')
+  const [resultDensity, setResultDensity] = useState<ResultDensity>('standard')
+  const [resultDisplayMode, setResultDisplayMode] = useState<ResultDisplayMode>('auto')
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
@@ -759,6 +764,8 @@ function App() {
     setAllowRepeat(next.settings.defaultAllowRepeat)
     setIncludeIndex(next.settings.includeIndex)
     setOutputFormat(next.settings.defaultOutputFormat)
+    setResultDisplayMode(next.settings.resultDisplayMode ?? 'auto')
+    setResultDensity(next.settings.resultDensity ?? 'standard')
     setSelectedGroupId(next.activeGroupId)
     setSelectedItemIds(new Set())
     setMoveTargetGroupId(null)
@@ -1264,7 +1271,11 @@ function App() {
   const resultDisplayTotal = resultMediaPayload?.sequence.length ?? fallbackResultItems.length
   const visibleResultCount = Math.min(resultMediaVisibleLimit, resultDisplayTotal)
   const resultPageSize =
-    resultDensity === 'compact' ? COMPACT_RESULT_PAGE_SIZE : MEDIA_RESULT_PAGE_SIZE
+    resultDensity === 'compact'
+      ? COMPACT_RESULT_PAGE_SIZE
+      : resultDensity === 'presentation'
+        ? Math.floor(MEDIA_RESULT_PAGE_SIZE / 2)
+        : MEDIA_RESULT_PAGE_SIZE
   const hiddenResultCount = Math.max(0, resultDisplayTotal - visibleResultCount)
 
   function loadMoreResults() {
@@ -1356,6 +1367,16 @@ function App() {
     } catch (error) {
       setNotice(errorMessage(error))
     }
+  }
+
+  function updateResultDisplayMode(mode: ResultDisplayMode) {
+    setResultDisplayMode(mode)
+    void persistSettings({ resultDisplayMode: mode })
+  }
+
+  function updateResultDensity(density: ResultDensity) {
+    setResultDensity(density)
+    void persistSettings({ resultDensity: density })
   }
 
   async function selectGroup(groupId: number) {
@@ -4104,7 +4125,8 @@ function App() {
                   {resultSource ? <span className="result-source">{resultSource.label}</span> : null}
                 </div>
                 <div className="button-row result-actions">
-                  <ResultDensityToggle density={resultDensity} onChange={setResultDensity} />
+                  <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
+                  <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
                   <button
                     className="icon-button"
                     title="全屏预览"
@@ -4139,6 +4161,7 @@ function App() {
                     assets={resultMediaAssets}
                     visibleLimit={resultMediaVisibleLimit}
                     density={resultDensity}
+                    displayMode={resultDisplayMode}
                     expandedKeys={expandedResultKeys}
                     onToggleExpanded={toggleResultExpanded}
                     onOpenImage={openImageViewer}
@@ -4155,6 +4178,7 @@ function App() {
                     items={fallbackResultItems}
                     visibleLimit={resultMediaVisibleLimit}
                     density={resultDensity}
+                    displayMode={resultDisplayMode}
                     expandedKeys={expandedResultKeys}
                     onToggleExpanded={toggleResultExpanded}
                     emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
@@ -4827,7 +4851,8 @@ function App() {
                 <strong>{resultCount} 条</strong>
               </div>
               <div className="button-row">
-                <ResultDensityToggle density={resultDensity} onChange={setResultDensity} />
+                <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
+                <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
                 <button
                   className="text-button"
                   onClick={() => copyResult()}
@@ -4861,6 +4886,7 @@ function App() {
                   assets={resultMediaAssets}
                   visibleLimit={resultMediaVisibleLimit}
                   density={resultDensity}
+                  displayMode={resultDisplayMode}
                   expandedKeys={expandedResultKeys}
                   onToggleExpanded={toggleResultExpanded}
                   fullscreen
@@ -4878,6 +4904,7 @@ function App() {
                   items={fallbackResultItems}
                   visibleLimit={resultMediaVisibleLimit}
                   density={resultDensity}
+                  displayMode={resultDisplayMode}
                   expandedKeys={expandedResultKeys}
                   onToggleExpanded={toggleResultExpanded}
                   fullscreen
@@ -5624,6 +5651,10 @@ function App() {
                       payload={memoryReviewDetail.payload}
                       assets={memoryReviewDetail.assets}
                       visibleLimit={memoryReviewVisibleLimit}
+                      density={resultDensity}
+                      displayMode={resultDisplayMode}
+                      expandedKeys={expandedResultKeys}
+                      onToggleExpanded={toggleResultExpanded}
                       fullscreen
                       onOpenImage={openImageViewer}
                     />
@@ -5642,12 +5673,15 @@ function App() {
                   </div>
                 ) : (
                   <div className="memory-answer-grid">
-                    {visibleMemoryReviewItems.map((item, index) => (
-                      <div className="result-fullscreen-item" key={index}>
-                        <span>{index + 1}</span>
-                        <strong>{item}</strong>
-                      </div>
-                    ))}
+                    <TextResultPreview
+                      items={fallbackMemoryReviewItems}
+                      visibleLimit={memoryReviewVisibleLimit}
+                      density={resultDensity}
+                      displayMode={resultDisplayMode}
+                      expandedKeys={expandedResultKeys}
+                      onToggleExpanded={toggleResultExpanded}
+                      fullscreen
+                    />
                     {hiddenMemoryReviewCount ? (
                       <button
                         className="memory-show-more"

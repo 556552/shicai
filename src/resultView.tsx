@@ -13,9 +13,16 @@ import {
   useRef,
   useState,
 } from 'react'
+import {
+  buildDisplayItem,
+  displayModeLabel,
+  resolveResultDisplayMode,
+  visibleRawText,
+  type DisplayItem,
+  type ResultDisplayMode,
+} from './displayEngine'
 import type {
   MaterialAsset,
-  MediaHistoryItem,
   MediaHistoryPayload,
   PreviewImage,
   ImageViewerState,
@@ -31,20 +38,44 @@ export function ResultDensityToggle({
 }) {
   return (
     <div className="result-density-toggle" role="group" aria-label="结果密度">
-      <button
-        className={density === 'comfortable' ? 'active' : ''}
-        type="button"
-        onClick={() => onChange('comfortable')}
-      >
-        舒适
-      </button>
-      <button
-        className={density === 'compact' ? 'active' : ''}
-        type="button"
-        onClick={() => onChange('compact')}
-      >
-        紧凑
-      </button>
+      {([
+        ['comfortable', '舒适'],
+        ['standard', '标准'],
+        ['compact', '紧凑'],
+        ['presentation', '演示'],
+      ] as const).map(([value, label]) => (
+        <button
+          className={density === value ? 'active' : ''}
+          type="button"
+          onClick={() => onChange(value)}
+          key={value}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function ResultDisplayModeToggle({
+  mode,
+  onChange,
+}: {
+  mode: ResultDisplayMode
+  onChange: (mode: ResultDisplayMode) => void
+}) {
+  return (
+    <div className="result-display-mode">
+      <label>
+        <span>展示</span>
+        <select value={mode} onChange={(event) => onChange(event.target.value as ResultDisplayMode)}>
+          {(['auto', 'card', 'list', 'table', 'raw'] as const).map((value) => (
+            <option value={value} key={value}>
+              {displayModeLabel(value)}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   )
 }
@@ -72,6 +103,7 @@ export function MediaResultGrid({
   assets,
   visibleLimit,
   density = 'comfortable',
+  displayMode = 'auto',
   expandedKeys = new Set<string>(),
   fullscreen = false,
   onToggleExpanded,
@@ -81,6 +113,7 @@ export function MediaResultGrid({
   assets: MaterialAsset[]
   visibleLimit: number
   density?: ResultDensity
+  displayMode?: ResultDisplayMode
   expandedKeys?: Set<string>
   fullscreen?: boolean
   onToggleExpanded?: (key: string) => void
@@ -94,14 +127,19 @@ export function MediaResultGrid({
     assetsByItemId.set(asset.itemId, current)
   })
   const resultImages: PreviewImage[] = []
-  const entryModels = payload.sequence.map((itemId, index) => {
+  const visibleSequence = payload.sequence.slice(0, visibleLimit)
+  const entryModels = visibleSequence.map((itemId, index) => {
     const item = payload.items[String(itemId)] ?? null
     if (!item) {
       return {
         itemId,
         index,
         item,
-        title: '',
+        display: buildDisplayItem({
+          id: `media-${index}-${itemId}`,
+          index,
+          missing: true,
+        }),
         assetSlots: [],
         itemAssets: [],
         imageIndexes: [],
@@ -117,7 +155,14 @@ export function MediaResultGrid({
         : fallbackAssetSlots
     const itemAssets = assetSlots.filter((asset): asset is MaterialAsset => Boolean(asset))
     const availableImageCount = assetSlots.filter((asset) => asset?.dataUrl).length
-    const title = item.title || materialValuePreview(item.text || itemAssets[0]?.fileName || '')
+    const display = buildDisplayItem({
+      id: `media-${index}-${itemId}`,
+      index,
+      title: item.title,
+      text: item.text || itemAssets[0]?.fileName || '',
+      itemType: item.itemType,
+      assetCount: assetSlots.length,
+    })
     let itemImageIndex = 0
     const imageIndexes = assetSlots.map((asset) => {
       if (!asset?.dataUrl) return -1
@@ -128,7 +173,7 @@ export function MediaResultGrid({
         src: asset.dataUrl,
         fileName: asset.fileName,
         fileSize: asset.fileSize,
-        caption: `${index + 1}. ${title || asset.fileName}`,
+        caption: `${index + 1}. ${display.title || asset.fileName}`,
         resultIndex: index,
         imageIndex: currentItemImageIndex,
         imageCount: availableImageCount,
@@ -140,92 +185,37 @@ export function MediaResultGrid({
       itemId,
       index,
       item,
-      title,
+      display,
       assetSlots,
       itemAssets,
       imageIndexes,
       availableImageCount,
     }
   })
+  const resolvedMode = resolveResultDisplayMode(
+    displayMode,
+    entryModels.map((model) => model.display),
+    payload.sequence.length,
+  )
 
   return (
-    <div className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${density}`}>
-      {entryModels.slice(0, visibleLimit).map((model) => {
-        if (!model.item) {
-          return (
-            <article className="media-result-card missing" key={`${model.index}-${model.itemId}`}>
-              <span className="media-result-index">{model.index + 1}</span>
-              <div className="media-result-content">
-                <div className="media-result-card-head">
-                  <strong>素材已缺失</strong>
-                </div>
-              </div>
-            </article>
-          )
-        }
+    <div className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode}`}>
+      {entryModels.map((model) => {
         const cardKey = `media-${model.index}`
         const isExpanded = expandedKeys.has(cardKey)
-        const canExpand = Boolean(model.item.text && isExpandableResultText(model.item.text))
 
         return (
-          <article
-            className={`${model.itemAssets.length || model.item.itemType !== 'text' ? 'media-result-card has-media' : 'media-result-card text-only'}${isExpanded ? ' expanded' : ''}`}
+          <ResultDisplayCard
             key={`${model.index}-${model.itemId}-${model.assetSlots.map((asset) => asset?.id ?? 'missing').join('-')}`}
-          >
-            <span className="media-result-index">{model.index + 1}</span>
-            <div className="media-result-content">
-              <div className="media-result-card-head">
-                <div>
-                  {model.title ? <strong>{model.title}</strong> : null}
-                  <em>{mediaResultMeta(model.item, model.assetSlots.length, model.availableImageCount)}</em>
-                </div>
-              </div>
-              {model.item.text ? <pre>{model.item.text}</pre> : null}
-              {canExpand ? (
-                <button
-                  className="result-expand-button"
-                  type="button"
-                  onClick={() => onToggleExpanded?.(cardKey)}
-                >
-                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  <span>{isExpanded ? '收起' : '展开全文'}</span>
-                </button>
-              ) : null}
-              {model.assetSlots.length || model.item.itemType !== 'text' ? (
-                <div className={`media-result-images count-${Math.min(model.assetSlots.length, 4)}`}>
-                  {model.assetSlots.length ? (
-                    model.assetSlots.map((asset, assetIndex) =>
-                      asset?.dataUrl ? (
-                        <button
-                          className="media-result-image-button"
-                          type="button"
-                          key={asset.id}
-                          title={asset.fileName}
-                          onClick={() =>
-                            onOpenImage?.(resultImages, Math.max(0, model.imageIndexes[assetIndex]))
-                          }
-                        >
-                          <img
-                            src={asset.dataUrl}
-                            alt={asset.fileName}
-                            loading="lazy"
-                            decoding="async"
-                          />
-                          <span>{asset.fileName}</span>
-                        </button>
-                      ) : (
-                        <div className="material-image-missing" key={`${model.index}-${assetIndex}`}>
-                          图片缺失
-                        </div>
-                      ),
-                    )
-                  ) : (
-                    <div className="material-image-missing">图片加载中</div>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </article>
+            display={model.display}
+            mode={resolvedMode}
+            isExpanded={isExpanded}
+            assetSlots={model.assetSlots}
+            imageIndexes={model.imageIndexes}
+            resultImages={resultImages}
+            onToggleExpanded={() => onToggleExpanded?.(cardKey)}
+            onOpenImage={onOpenImage}
+          />
         )
       })}
     </div>
@@ -236,6 +226,7 @@ export function TextResultPreview({
   items,
   visibleLimit,
   density = 'comfortable',
+  displayMode = 'auto',
   expandedKeys = new Set<string>(),
   emptyText = '暂无结果',
   fullscreen = false,
@@ -244,43 +235,196 @@ export function TextResultPreview({
   items: string[]
   visibleLimit?: number
   density?: ResultDensity
+  displayMode?: ResultDisplayMode
   expandedKeys?: Set<string>
   emptyText?: string
   fullscreen?: boolean
   onToggleExpanded?: (key: string) => void
 }) {
-  const visibleItems = items.slice(0, visibleLimit ?? items.length)
+  const visibleRawItems = items.slice(0, visibleLimit ?? items.length)
+  const displayItems = visibleRawItems.map((item, index) =>
+    buildDisplayItem({
+      id: `text-${index}`,
+      index,
+      text: item,
+      itemType: 'text',
+    }),
+  )
+  const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
 
   return (
-    <div className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density}`}>
-      {visibleItems.length ? (
+    <div className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode}`}>
+      {displayItems.length ? (
         <div className="text-result-list">
-          {visibleItems.map((item, index) => {
-            const cardKey = `text-${index}`
+          {displayItems.map((display) => {
+            const cardKey = `text-${display.index}`
             const isExpanded = expandedKeys.has(cardKey)
-            const canExpand = isExpandableResultText(item)
             return (
-              <article className={isExpanded ? 'text-result-card expanded' : 'text-result-card'} key={`${index}-${item}`}>
-                <span>{index + 1}</span>
-                <div className="text-result-content">
-                  <pre>{item}</pre>
-                  {canExpand ? (
-                    <button
-                      className="result-expand-button"
-                      type="button"
-                      onClick={() => onToggleExpanded?.(cardKey)}
-                    >
-                      {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                      <span>{isExpanded ? '收起' : '展开全文'}</span>
-                    </button>
-                  ) : null}
-                </div>
-              </article>
+              <ResultDisplayCard
+                display={display}
+                mode={resolvedMode}
+                isExpanded={isExpanded}
+                key={`${display.index}-${display.rawText}`}
+                onToggleExpanded={() => onToggleExpanded?.(cardKey)}
+              />
             )
           })}
         </div>
       ) : (
         <div className="text-result-empty">{emptyText}</div>
+      )}
+    </div>
+  )
+}
+
+function ResultDisplayCard({
+  display,
+  mode,
+  isExpanded,
+  assetSlots = [],
+  imageIndexes = [],
+  resultImages = [],
+  onToggleExpanded,
+  onOpenImage,
+}: {
+  display: DisplayItem
+  mode: Exclude<ResultDisplayMode, 'auto'>
+  isExpanded: boolean
+  assetSlots?: Array<MaterialAsset | null>
+  imageIndexes?: number[]
+  resultImages?: PreviewImage[]
+  onToggleExpanded?: () => void
+  onOpenImage?: (images: PreviewImage[], index: number) => void
+}) {
+  const hasMedia = Boolean(assetSlots.length || display.kind === 'media' || display.kind === 'mixed')
+  const rawText = visibleRawText(display)
+  const showRaw = mode === 'raw' || (isExpanded && Boolean(rawText))
+  const showFields = mode !== 'raw' && display.fields.length > 0
+  const showFieldTable = showFields && (mode === 'table' || display.kind === 'table')
+  const bodyText = showRaw ? rawText : display.body
+  const canExpand =
+    mode !== 'raw' &&
+    Boolean(rawText) &&
+    (display.duplicateBody ||
+      display.fields.length > 0 ||
+      rawText.length > 180 ||
+      rawText.split(/\r\n|\r|\n/).length > 5)
+  const cardClass = [
+    'media-result-card',
+    `kind-${display.kind}`,
+    `mode-${mode}`,
+    hasMedia ? 'has-media' : 'text-only',
+    isExpanded ? 'expanded' : '',
+    display.quality.score < 75 ? 'low-quality' : '',
+  ].filter(Boolean).join(' ')
+
+  return (
+    <article className={cardClass}>
+      <span className="media-result-index">{display.index + 1}</span>
+      <div className="media-result-content">
+        <div className="media-result-card-head">
+          <div>
+            <strong>{display.title}</strong>
+            <em>{display.subtitle}</em>
+            {display.quality.score < 75 ? (
+              <small className="display-quality-note" title={display.quality.reasons.join(', ')}>
+                展示评分 {display.quality.score}，建议查看原文
+              </small>
+            ) : null}
+          </div>
+        </div>
+
+        {mode === 'list' && !showRaw ? (
+          <p className="display-summary">{display.summary || display.title}</p>
+        ) : null}
+
+        {showFieldTable ? (
+          <div className="display-field-table">
+            {display.fields.map((field, index) => (
+              <div key={`${field.label}-${index}`}>
+                <span>{field.label}</span>
+                <strong>{field.value}</strong>
+              </div>
+            ))}
+          </div>
+        ) : showFields ? (
+          <div className="display-field-list">
+            {display.fields.map((field, index) => (
+              <span key={`${field.label}-${index}`}>
+                <em>{field.label}</em>
+                {field.value}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {bodyText ? (
+          <pre className={showRaw ? 'display-raw-text' : ''}>{bodyText}</pre>
+        ) : null}
+
+        {canExpand ? (
+          <button
+            className="result-expand-button"
+            type="button"
+            onClick={onToggleExpanded}
+          >
+            {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            <span>{isExpanded ? '收起原文' : '查看原文'}</span>
+          </button>
+        ) : null}
+
+        {hasMedia ? (
+          <ResultImages
+            assetSlots={assetSlots}
+            imageIndexes={imageIndexes}
+            resultImages={resultImages}
+            onOpenImage={onOpenImage}
+          />
+        ) : null}
+      </div>
+    </article>
+  )
+}
+
+function ResultImages({
+  assetSlots,
+  imageIndexes,
+  resultImages,
+  onOpenImage,
+}: {
+  assetSlots: Array<MaterialAsset | null>
+  imageIndexes: number[]
+  resultImages: PreviewImage[]
+  onOpenImage?: (images: PreviewImage[], index: number) => void
+}) {
+  return (
+    <div className={`media-result-images count-${Math.min(assetSlots.length, 4)}`}>
+      {assetSlots.length ? (
+        assetSlots.map((asset, assetIndex) =>
+          asset?.dataUrl ? (
+            <button
+              className="media-result-image-button"
+              type="button"
+              key={asset.id}
+              title={asset.fileName}
+              onClick={() => onOpenImage?.(resultImages, Math.max(0, imageIndexes[assetIndex]))}
+            >
+              <img
+                src={asset.dataUrl}
+                alt={asset.fileName}
+                loading="lazy"
+                decoding="async"
+              />
+              <span>{asset.fileName}</span>
+            </button>
+          ) : (
+            <div className="material-image-missing" key={`missing-${assetIndex}`}>
+              图片缺失
+            </div>
+          ),
+        )
+      ) : (
+        <div className="material-image-missing">图片加载中</div>
       )}
     </div>
   )
@@ -519,35 +663,6 @@ export function ImagePreviewViewer({
   )
 }
 
-function mediaResultMeta(item: MediaHistoryItem, imageCount: number, availableImageCount: number) {
-  const parts = [materialTypeLabel(item)]
-  if (item.text) parts.push(formatTextStats(item.text))
-  if (imageCount) {
-    parts.push(availableImageCount === imageCount ? `${imageCount} 张图片` : `${availableImageCount}/${imageCount} 张图片`)
-  }
-  return parts.join(' · ')
-}
-
-function isExpandableResultText(text: string) {
-  return text.length > 180 || text.split(/\r\n|\r|\n/).length > 5
-}
-
-function materialTypeLabel(item: Pick<MediaHistoryItem, 'itemType' | 'text'>) {
-  if (item.itemType === 'image') return '单图素材'
-  if (item.itemType === 'gallery') return '多图素材'
-  if (item.itemType === 'mixed') return '图文素材'
-  return item.text.includes('\n') ? '多行文本' : '文本'
-}
-
-function materialValuePreview(value: string) {
-  return (
-    value
-      .split(/\r\n|\r|\n/)
-      .map((line) => line.trim())
-      .find(Boolean) ?? '未命名素材'
-  )
-}
-
 function previewThumbIndexes(total: number, current: number) {
   if (total <= 18) return Array.from({ length: total }, (_, index) => index)
 
@@ -594,10 +709,4 @@ function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function formatTextStats(text: string) {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
-  const lineCount = normalized ? normalized.split('\n').length : 0
-  return `${lineCount} 行 / ${text.length} 字符`
 }

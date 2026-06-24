@@ -37,7 +37,7 @@ export type MediaHistoryPayload = {
   meta?: ResultPayloadMeta
 }
 
-export type ResultDensity = 'comfortable' | 'compact'
+export type ResultDensity = 'comfortable' | 'standard' | 'compact' | 'presentation'
 
 export type PreviewImage = {
   src: string
