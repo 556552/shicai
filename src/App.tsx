@@ -722,6 +722,14 @@ const IMPORT_FILE_ACCEPT =
 const IMAGE_OPTIMIZE_MIN_BYTES = 10 * 1024
 const IMAGE_OPTIMIZE_MAX_DIMENSION = 1920
 const IMAGE_OPTIMIZE_QUALITY = 0.86
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',')
 
 function App() {
   const [data, setData] = useState<AppData | null>(null)
@@ -863,6 +871,9 @@ function App() {
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
+  const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
+  const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
+  const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
 
@@ -1265,6 +1276,17 @@ function App() {
     () => materialDetailViewer ? materialPayloadFromItem(materialDetailViewer.item, materialDetailViewer.assets) : null,
     [materialDetailViewer],
   )
+
+  useEffect(() => {
+    if (!materialDetailViewer) return
+    const frame = window.requestAnimationFrame(() => {
+      const dialog = materialDetailDialogRef.current
+      const firstFocusable = dialog ? focusableElements(dialog)[0] : null
+      const focusTarget = firstFocusable ?? dialog
+      focusTarget?.focus()
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [materialDetailViewer?.item.id])
 
   const historyQueryPayload = useMemo<HistoryQueryPayload>(() => ({
     groupId: selectedGroupId,
@@ -1901,12 +1923,26 @@ function App() {
     setIsDraggingEditorImages(false)
   }
 
-  function closeMaterialDetailViewer() {
+  function closeMaterialDetailViewer(restoreFocus = true) {
+    const trigger = materialDetailTriggerRef.current
     setMaterialDetailViewer(null)
     setMaterialDetailExpandedKeys(new Set())
+    materialDetailTriggerRef.current = null
+    if (restoreFocus && trigger?.isConnected) {
+      window.requestAnimationFrame(() => focusAfterStateUpdate(trigger))
+    }
   }
 
-  async function openMaterialDetailViewer(item: MaterialItem) {
+  async function openMaterialDetailViewer(item: MaterialItem, trigger: HTMLElement | null) {
+    materialDetailTriggerRef.current = trigger
+    const cacheKey = materialDetailCacheKey(item)
+    const cached = item.assetCount > 0 ? materialDetailCacheRef.current.get(cacheKey) : null
+    if (cached) {
+      setMaterialDetailViewer({ ...cached, loading: false })
+      setMaterialDetailExpandedKeys(new Set())
+      return
+    }
+
     const loading = item.assetCount > 0
     setMaterialDetailViewer({ item, assets: [], loading })
     setMaterialDetailExpandedKeys(new Set())
@@ -1914,6 +1950,7 @@ function App() {
 
     try {
       const detail = await callBackend<MaterialDetail>('get_material_detail', { id: item.id })
+      materialDetailCacheRef.current.set(cacheKey, detail)
       setMaterialDetailViewer((current) =>
         current?.item.id === item.id ? { ...detail, loading: false } : current,
       )
@@ -1922,6 +1959,51 @@ function App() {
         current?.item.id === item.id ? { ...current, loading: false } : current,
       )
       setNotice(errorMessage(error))
+    }
+  }
+
+  function editMaterialFromDetail() {
+    const item = materialDetailViewer?.item
+    if (!item) return
+    closeMaterialDetailViewer(false)
+    beginMaterialEdit(item)
+  }
+
+  function beginMaterialEdit(item: MaterialItem) {
+    if (isComplexMaterial(item)) {
+      void openComplexMaterialEditor(item)
+      return
+    }
+    setEditingItemId(item.id)
+    setEditingValue(item.value)
+    setEditingWeight(normalizedWeight(item.weight))
+  }
+
+  function handleMaterialDetailKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape') {
+      event.stopPropagation()
+      closeMaterialDetailViewer()
+      return
+    }
+    if (event.key !== 'Tab') return
+
+    const dialog = materialDetailDialogRef.current
+    const focusable = dialog ? focusableElements(dialog) : []
+    if (!dialog || !focusable.length) {
+      event.preventDefault()
+      dialog?.focus()
+      return
+    }
+
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (event.shiftKey && (!active || active === first || !dialog.contains(active))) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault()
+      first.focus()
     }
   }
 
@@ -4692,11 +4774,11 @@ function App() {
                       tabIndex={0}
                       title={materialListTooltip(item)}
                       aria-label={`查看素材详情：${materialListPreview(item).slice(0, 80)}`}
-                      onClick={() => void openMaterialDetailViewer(item)}
+                      onClick={(event) => void openMaterialDetailViewer(item, event.currentTarget)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault()
-                          void openMaterialDetailViewer(item)
+                          void openMaterialDetailViewer(item, event.currentTarget)
                         }
                       }}
                     >
@@ -4748,15 +4830,7 @@ function App() {
                         <button
                           className="icon-button compact"
                           title={isComplexMaterial(item) ? '编辑并预览复杂素材' : '编辑'}
-                          onClick={() => {
-                            if (isComplexMaterial(item)) {
-                              openComplexMaterialEditor(item)
-                              return
-                            }
-                            setEditingItemId(item.id)
-                            setEditingValue(item.value)
-                            setEditingWeight(normalizedWeight(item.weight))
-                          }}
+                          onClick={() => beginMaterialEdit(item)}
                         >
                           <Pencil size={15} />
                         </button>
@@ -6272,8 +6346,21 @@ function App() {
       ) : null}
 
       {materialDetailViewer ? (
-        <section className="material-detail-overlay" role="dialog" aria-modal="true" aria-label="素材详情">
-          <div className="material-detail-dialog">
+        <section
+          className="material-detail-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="素材详情"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeMaterialDetailViewer()
+          }}
+        >
+          <div
+            className="material-detail-dialog"
+            ref={materialDetailDialogRef}
+            tabIndex={-1}
+            onKeyDown={handleMaterialDetailKeyDown}
+          >
             <header className="material-detail-header">
               <div>
                 <span className="eyebrow">{materialTypeLabel(materialDetailViewer.item)}</span>
@@ -6288,6 +6375,10 @@ function App() {
                 </small>
               </div>
               <div className="button-row">
+                <button className="text-button" type="button" onClick={editMaterialFromDetail}>
+                  <Pencil size={17} />
+                  <span>编辑</span>
+                </button>
                 <button
                   className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
                   type="button"
@@ -6296,7 +6387,7 @@ function App() {
                   <Settings size={17} />
                   <span>诊断</span>
                 </button>
-                <button className="icon-button" title="关闭" onClick={closeMaterialDetailViewer}>
+                <button className="icon-button" title="关闭" onClick={() => closeMaterialDetailViewer()}>
                   <X size={20} />
                 </button>
               </div>
@@ -7785,6 +7876,20 @@ function materialPayloadFromItem(item: MaterialItem, assets: MaterialAsset[]): M
       },
     },
   }
+}
+
+function materialDetailCacheKey(item: Pick<MaterialItem, 'id' | 'updatedAt' | 'assetCount' | 'contentHash'>) {
+  return [item.id, item.updatedAt, item.assetCount, item.contentHash ?? ''].join(':')
+}
+
+function focusableElements(root: HTMLElement) {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+    .filter((element) =>
+      !element.hasAttribute('disabled') &&
+      element.getAttribute('aria-hidden') !== 'true' &&
+      element.tabIndex !== -1 &&
+      element.offsetParent !== null,
+    )
 }
 
 function normalizedWeight(value: unknown) {

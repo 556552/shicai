@@ -2920,6 +2920,10 @@ select:focus {
   min-width: 0;
 }
 
+.material-detail-header .button-row {
+  flex-shrink: 0;
+}
+
 .material-detail-header strong,
 .material-detail-header small {
   display: block;
