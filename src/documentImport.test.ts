@@ -108,6 +108,65 @@ describe('document import splitting', () => {
     expect(result.text).toBe('第一段\n---\n第二段')
   })
 
+  it('smart modes control blank and short-title splitting', () => {
+    const text = '引言\n短内容\n\n方法\n短内容'
+    const conservative = smartInsertSeparators(text, { smartMode: 'conservative' }).blockCount
+    const balanced = smartInsertSeparators(text, { smartMode: 'balanced' }).blockCount
+    const aggressive = smartInsertSeparators(text, { smartMode: 'aggressive' }).blockCount
+
+    expect(conservative).toBe(1)
+    expect(balanced).toBe(1)
+    expect(aggressive).toBeGreaterThan(balanced)
+  })
+
+  it('smart splits official-document Chinese section levels', () => {
+    const result = smartInsertSeparators(
+      '一、总体要求\n坚持通用实现，避免写死项目。\n二、工作安排\n先验证规则，再接入界面。',
+      { smartMode: 'conservative' },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.blocks[0]).toContain('总体要求')
+    expect(result.blocks[1]).toContain('工作安排')
+  })
+
+  it('smart keeps copied pdf soft line breaks in one block', () => {
+    const result = smartInsertSeparators(
+      '这是一段从 PDF 复制出来的文字\n因为版式原因被拆成多行\n但这些行仍然属于同一条素材',
+      { smartMode: 'balanced' },
+    )
+
+    expect(result.blockCount).toBe(1)
+    expect(result.confidence).toBe('low')
+  })
+
+  it('smart protects tables urls dates and decimals from false splitting', () => {
+    const result = smartInsertSeparators(
+      '数据表\n| 日期 | 倍数 |\n| --- | --- |\n| 2026.06.25 | 1.5 |\nhttps://example.com/a.b\n1.5 倍增长保持稳定',
+      { smartMode: 'aggressive' },
+    )
+
+    expect(result.blockCount).toBe(1)
+    expect(result.text).not.toContain('\n---\n')
+  })
+
+  it('document import supports smart split mode', () => {
+    const blocks = splitDocumentText(
+      '材料一：背景信息\n内容一\n材料二：处理方式\n内容二',
+      'shenlun.txt',
+      {
+        ...baseOptions,
+        mode: 'smart',
+        smartMode: 'balanced',
+        sourceType: 'text',
+      },
+    )
+
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].title).toContain('材料一')
+    expect(blocks[1].text).toContain('材料二')
+  })
+
   it('uses deterministic shuffle when seed is fixed', () => {
     const values = [1, 2, 3, 4, 5]
 
