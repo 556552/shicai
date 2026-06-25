@@ -6,6 +6,8 @@ import type {
   MaterialTypeFilter,
   MaterialWeightFilter,
 } from './appSupport'
+import { AmbientArtwork } from './AmbientArtwork'
+import { buildGroupAmbientVisual } from './visualIdentity'
 import { LibrarySidebar } from '../ui/native'
 
 export type MaterialGroupPanelProps = {
@@ -69,69 +71,75 @@ export function MaterialGroupPanel({
       </div>
 
       <div className="group-list">
-        {groups.map((group) => (
-          <div
-            className={group.id === selectedGroupId ? 'group-row active' : 'group-row'}
-            key={group.id}
-          >
-            {renamingGroupId === group.id ? (
-              <input
-                className="inline-input"
-                value={renameValue}
-                onChange={(event) => onRenameValueChange(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void onRenameGroup()
-                  if (event.key === 'Escape') onCancelRename()
-                }}
-                autoFocus
-              />
-            ) : (
-              <button
-                className="group-main"
-                onClick={() => void onSelectGroup(group.id)}
-                disabled={busy}
-              >
-                <span>{group.name}</span>
-                <small>{group.itemCount}</small>
-              </button>
-            )}
+        {groups.map((group) => {
+          const active = group.id === selectedGroupId
+          const visual = buildGroupAmbientVisual(group)
 
-            <div className="row-actions">
+          return (
+            <div
+              className={active ? 'group-row ambient-group-row active' : 'group-row ambient-group-row'}
+              key={group.id}
+            >
+              <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
               {renamingGroupId === group.id ? (
-                <>
-                  <button className="icon-button compact" title="保存" onClick={onRenameGroup}>
-                    <Check size={15} />
-                  </button>
-                  <button
-                    className="icon-button compact"
-                    title="取消"
-                    onClick={onCancelRename}
-                  >
-                    <X size={15} />
-                  </button>
-                </>
+                <input
+                  className="inline-input"
+                  value={renameValue}
+                  onChange={(event) => onRenameValueChange(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') void onRenameGroup()
+                    if (event.key === 'Escape') onCancelRename()
+                  }}
+                  autoFocus
+                />
               ) : (
-                <>
-                  <button
-                    className="icon-button compact"
-                    title="重命名"
-                    onClick={() => onStartRename(group)}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  <button
-                    className="icon-button compact danger"
-                    title="删除"
-                    disabled={busy}
-                    onClick={() => onRequestDeleteGroup(group)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </>
+                <button
+                  className="group-main"
+                  onClick={() => void onSelectGroup(group.id)}
+                  disabled={busy}
+                >
+                  <span>{group.name}</span>
+                  <small>{group.itemCount}</small>
+                </button>
               )}
+
+              <div className="row-actions">
+                {renamingGroupId === group.id ? (
+                  <>
+                    <button className="icon-button compact" title="保存" onClick={onRenameGroup}>
+                      <Check size={15} />
+                    </button>
+                    <button
+                      className="icon-button compact"
+                      title="取消"
+                      onClick={onCancelRename}
+                    >
+                      <X size={15} />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className="icon-button compact"
+                      title="重命名"
+                      onClick={() => onStartRename(group)}
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      className="icon-button compact danger"
+                      title="删除"
+                      disabled={busy}
+                      onClick={() => onRequestDeleteGroup(group)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </LibrarySidebar>
   )

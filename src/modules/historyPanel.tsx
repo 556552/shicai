@@ -6,6 +6,8 @@ import {
   type HistorySortMode,
   type MaterialGroup,
 } from './appSupport'
+import { AmbientArtwork } from './AmbientArtwork'
+import { buildHistoryAmbientVisual } from './visualIdentity'
 
 export type HistoryPanelVirtualWindow = {
   enabled: boolean
@@ -157,40 +159,45 @@ export function HistoryPanel({
         {histories.length ? (
           visibleHistories.map((entry) => {
             const isFavorite = historyFavorite(entry, favoriteHistoryIds)
+            const visual = buildHistoryAmbientVisual(entry)
+
             return (
-              <article className="history-row" key={entry.id}>
-                <div>
-                  <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
-                  <span>
-                    {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
-                    {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
-                    {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符
-                  </span>
-                </div>
-                <pre>{entry.resultPreview}</pre>
-                <div className="button-row">
-                  <button
-                    className={isFavorite ? 'icon-button primary' : 'icon-button'}
-                    title={isFavorite ? '取消收藏' : '收藏历史'}
-                    onClick={() => void onToggleFavorite(entry)}
-                  >
-                    <Pin size={17} />
-                  </button>
-                  <button className="icon-button" title="应用这次历史的生成规则" onClick={() => void onApplyRule(entry)}>
-                    <Settings size={17} />
-                  </button>
-                  <button className="icon-button" title="查看完整结果" onClick={() => void onOpenHistory(entry)}>
-                    <Maximize2 size={17} />
-                  </button>
-                  <button className="icon-button" title="复制" onClick={() => void onCopyHistory(entry)}>
-                    <Copy size={17} />
-                  </button>
-                  <button className="icon-button" title="导出" onClick={() => void onExportHistory(entry)}>
-                    <Download size={17} />
-                  </button>
-                  <button className="icon-button danger" title="删除" onClick={() => void onDeleteHistory(entry)}>
-                    <Trash2 size={17} />
-                  </button>
+              <article className={isFavorite ? 'history-row ambient-history-row favorite' : 'history-row ambient-history-row'} key={entry.id}>
+                <AmbientArtwork visual={visual} variant="strip" showMeta={false} active={isFavorite} />
+                <div className="history-row-main">
+                  <div>
+                    <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
+                    <span>
+                      {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
+                      {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
+                      {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符
+                    </span>
+                  </div>
+                  <pre>{entry.resultPreview}</pre>
+                  <div className="button-row">
+                    <button
+                      className={isFavorite ? 'icon-button primary' : 'icon-button'}
+                      title={isFavorite ? '取消收藏' : '收藏历史'}
+                      onClick={() => void onToggleFavorite(entry)}
+                    >
+                      <Pin size={17} />
+                    </button>
+                    <button className="icon-button" title="应用这次历史的生成规则" onClick={() => void onApplyRule(entry)}>
+                      <Settings size={17} />
+                    </button>
+                    <button className="icon-button" title="查看完整结果" onClick={() => void onOpenHistory(entry)}>
+                      <Maximize2 size={17} />
+                    </button>
+                    <button className="icon-button" title="复制" onClick={() => void onCopyHistory(entry)}>
+                      <Copy size={17} />
+                    </button>
+                    <button className="icon-button" title="导出" onClick={() => void onExportHistory(entry)}>
+                      <Download size={17} />
+                    </button>
+                    <button className="icon-button danger" title="删除" onClick={() => void onDeleteHistory(entry)}>
+                      <Trash2 size={17} />
+                    </button>
+                  </div>
                 </div>
               </article>
             )

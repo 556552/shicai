@@ -172,6 +172,15 @@
   margin: 0;
 }
 
+.ambient-artwork canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 .ambient-artwork-media {
   position: relative;
   aspect-ratio: 1;
@@ -217,6 +226,34 @@
   height: 100%;
   object-fit: cover;
   filter: saturate(1.08) contrast(1.02);
+}
+
+.ambient-artwork-tile,
+.ambient-artwork-strip {
+  width: auto;
+  gap: 0;
+}
+
+.ambient-artwork-tile .ambient-artwork-media {
+  width: 56px;
+  min-width: 56px;
+  border-radius: 8px;
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--ambient-primary-solid, #ff375f), transparent 78%);
+}
+
+.ambient-artwork-strip .ambient-artwork-media {
+  width: 112px;
+  min-width: 112px;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  box-shadow: 0 12px 34px color-mix(in srgb, var(--ambient-primary-solid, #ff375f), transparent 82%);
+}
+
+.ambient-artwork.active .ambient-artwork-media {
+  border-color: color-mix(in srgb, var(--ambient-primary-solid, #ff375f), white 22%);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--ambient-primary-solid, #ff375f), transparent 76%),
+    0 16px 42px color-mix(in srgb, var(--ambient-primary-solid, #ff375f), transparent 72%);
 }
 
 .ambient-artwork figcaption {
@@ -314,6 +351,117 @@
   background: rgba(255, 255, 255, 0.1);
 }
 
+.ambient-group-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 76px;
+  margin-bottom: 8px;
+  padding: 9px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24), transparent),
+    var(--apple-surface-secondary);
+}
+
+.ambient-group-row.active {
+  border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 45%);
+  background:
+    radial-gradient(circle at 12% 24%, var(--apple-red-soft), transparent 46%),
+    var(--apple-surface-solid);
+  box-shadow:
+    inset 3px 0 0 var(--apple-accent),
+    0 14px 38px rgba(250, 36, 60, 0.1);
+}
+
+.ambient-group-row .group-main {
+  min-height: 56px;
+  display: grid;
+  align-content: center;
+  justify-content: stretch;
+  gap: 4px;
+}
+
+.ambient-group-row .group-main span {
+  overflow: hidden;
+  color: var(--apple-text);
+  font-size: 14px;
+  font-weight: 740;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ambient-group-row .group-main small {
+  width: max-content;
+  min-width: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.ambient-history-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent),
+    var(--apple-surface-secondary);
+}
+
+.ambient-history-row.favorite {
+  border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 48%);
+}
+
+.history-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ambient-history-row .button-row {
+  justify-content: flex-end;
+}
+
+.result-ambient-panel .media-result-card,
+.result-fullscreen .media-result-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.result-ambient-panel .media-result-card > *,
+.result-fullscreen .media-result-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.result-ambient-panel .media-result-card::before,
+.result-fullscreen .media-result-card::before {
+  content: '';
+  position: absolute;
+  inset: -34%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 22% 24%, var(--ambient-primary), transparent 34%),
+    radial-gradient(circle at 78% 20%, var(--ambient-secondary), transparent 32%),
+    linear-gradient(120deg, transparent 0 34%, rgba(255, 255, 255, 0.2) 48%, transparent 64% 100%);
+  opacity: 0;
+  transform: translate3d(-4%, -2%, 0) scale(1);
+}
+
+.result-ambient-panel .media-result-card:first-of-type::before,
+.result-ambient-panel .media-result-card:hover::before,
+.result-ambient-panel .media-result-card:focus-within::before,
+.result-fullscreen .media-result-card:first-of-type::before,
+.result-fullscreen .media-result-card:hover::before,
+.result-fullscreen .media-result-card:focus-within::before {
+  opacity: 0.34;
+}
+
 @media (prefers-color-scheme: dark) {
   .result-ambient-panel {
     background:
@@ -337,11 +485,18 @@
   .ambient-artwork-media::before {
     animation: ambient-artwork-sheen 8s var(--apple-ease) infinite alternate;
   }
+
+  .result-ambient-panel .media-result-card::before,
+  .result-fullscreen .media-result-card::before {
+    animation: ambient-card-flow 12s var(--apple-ease) infinite alternate;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ambient-surface > .ambient-field,
-  .ambient-artwork-media::before {
+  .ambient-artwork-media::before,
+  .result-ambient-panel .media-result-card::before,
+  .result-fullscreen .media-result-card::before {
     animation: none;
   }
 }
@@ -358,13 +513,13 @@
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   }
 
-  .ambient-artwork {
+  .result-fullscreen-ambient .ambient-artwork {
     grid-template-columns: 86px minmax(0, 1fr);
     align-items: center;
     width: 100%;
   }
 
-  .ambient-artwork figcaption strong {
+  .result-fullscreen-ambient .ambient-artwork figcaption strong {
     font-size: 20px;
     -webkit-line-clamp: 2;
   }
@@ -378,6 +533,23 @@
 
   .result-fullscreen .load-more-button {
     margin: 0 12px 14px;
+  }
+
+  .ambient-group-row {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+  }
+
+  .ambient-artwork-tile .ambient-artwork-media {
+    width: 52px;
+    min-width: 52px;
+  }
+
+  .ambient-history-row {
+    grid-template-columns: 1fr;
+  }
+
+  .ambient-artwork-strip .ambient-artwork-media {
+    width: 100%;
   }
 }
 
@@ -398,5 +570,15 @@
 
   to {
     transform: translate3d(4%, 2%, 0) rotate(3deg);
+  }
+}
+
+@keyframes ambient-card-flow {
+  from {
+    transform: translate3d(-5%, -3%, 0) scale(1);
+  }
+
+  to {
+    transform: translate3d(5%, 3%, 0) scale(1.08);
   }
 }

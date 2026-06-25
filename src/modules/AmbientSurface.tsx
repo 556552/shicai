@@ -40,20 +40,3 @@ export function AmbientSurface({
     </Element>
   )
 }
-
-export function AmbientArtwork({ visual }: { visual: AmbientVisual }) {
-  return (
-    <figure className={visual.artworkUrl ? 'ambient-artwork has-image' : 'ambient-artwork'}>
-      <div className="ambient-artwork-media" aria-hidden="true">
-        {visual.artworkUrl ? (
-          <img src={visual.artworkUrl} alt="" decoding="async" />
-        ) : null}
-      </div>
-      <figcaption>
-        <span>{visual.sourceType === 'result' ? '当前结果' : '当前素材库'}</span>
-        <strong>{visual.title}</strong>
-        {visual.subtitle ? <em>{visual.subtitle}</em> : null}
-      </figcaption>
-    </figure>
-  )
-}
