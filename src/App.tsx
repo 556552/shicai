@@ -27,6 +27,7 @@ import {
   Search,
   Settings,
   Shuffle,
+  Sparkles,
   Trash2,
   Upload,
   Undo2,
@@ -101,8 +102,10 @@ import {
   ContentPane,
   InspectorPane,
   MobileTabBar,
+  NativeEmptyState,
   Workspace,
 } from './ui/native'
+import { useDialogA11y } from './modules/dialogA11y'
 import {
   DISPLAY_PRESETS,
   displayCopyText,
@@ -215,6 +218,7 @@ import {
   MemorySummaryGrid,
   MemoryUpcomingPanel,
   AmbientArtwork,
+  AmbientShaderBackdrop,
   AmbientSurface,
   moveArrayItem,
   nextMemoryNotifyDateTime,
@@ -320,6 +324,20 @@ const MATERIAL_VIRTUAL_THRESHOLD = 600
 const HISTORY_VIRTUAL_THRESHOLD = 300
 const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
 const HISTORY_VIRTUAL_ROW_HEIGHT = 190
+const AMBIENT_SHADER_KEY = 'random-token-studio-ambient-shader'
+
+function shouldUseAmbientShaderFallback() {
+  if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return false
+  return window.matchMedia('(max-width: 780px), (pointer: coarse), (prefers-reduced-motion: reduce)').matches
+}
+
+function readAmbientShaderPreference() {
+  if (typeof window === 'undefined') return true
+  const stored = window.localStorage.getItem(AMBIENT_SHADER_KEY)
+  if (stored === 'true') return true
+  if (stored === 'false') return false
+  return true
+}
 
 function useVirtualFixedWindow(total: number, threshold: number, rowHeight: number, overscan: number) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -466,6 +484,8 @@ function App() {
   const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(() =>
     readStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, false),
   )
+  const [ambientShaderEnabled, setAmbientShaderEnabled] = useState(readAmbientShaderPreference)
+  const [ambientShaderViewportFallback, setAmbientShaderViewportFallback] = useState(shouldUseAmbientShaderFallback)
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
@@ -1798,6 +1818,21 @@ function App() {
       ? resolvedResultAmbientVisual.visual
       : baseResultAmbientVisual
   const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
+  const ambientShaderActive = isResultFullscreen && ambientShaderEnabled && !ambientShaderViewportFallback
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return
+    const queries = [
+      window.matchMedia('(max-width: 780px)'),
+      window.matchMedia('(pointer: coarse)'),
+      window.matchMedia('(prefers-reduced-motion: reduce)'),
+    ]
+    const update = () => setAmbientShaderViewportFallback(shouldUseAmbientShaderFallback())
+    queries.forEach((query) => query.addEventListener('change', update))
+    return () => {
+      queries.forEach((query) => query.removeEventListener('change', update))
+    }
+  }, [])
 
   function loadMoreResults() {
     setResultMediaVisibleLimit((current) =>
@@ -1978,6 +2013,11 @@ function App() {
   function updateDisplayDiagnosticsVisible(visible: boolean) {
     setDisplayDiagnosticsVisible(visible)
     writeStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, visible)
+  }
+
+  function updateAmbientShaderEnabled(enabled: boolean) {
+    setAmbientShaderEnabled(enabled)
+    writeStoredBoolean(AMBIENT_SHADER_KEY, enabled)
   }
 
   async function copyDisplayItem(display: DisplayItem) {
@@ -5920,9 +5960,10 @@ function App() {
       {isResultFullscreen ? (
         <AmbientSurface
           as="section"
-          className="result-fullscreen"
+          className={ambientShaderActive ? 'result-fullscreen has-webgl-ambient' : 'result-fullscreen'}
           visual={activeResultAmbientVisual}
           intensity="presentation"
+          background={ambientShaderActive ? <AmbientShaderBackdrop visual={activeResultAmbientVisual} /> : null}
           role="dialog"
           aria-modal="true"
           aria-label="结果预览"
@@ -5943,6 +5984,17 @@ function App() {
                 >
                   <Settings size={17} />
                   <span>诊断</span>
+                </button>
+                <button
+                  className={ambientShaderActive ? 'text-button active' : 'text-button'}
+                  type="button"
+                  title={ambientShaderViewportFallback ? '当前设备使用 CSS 背景' : '高级 WebGL 背景'}
+                  aria-pressed={ambientShaderActive}
+                  onClick={() => updateAmbientShaderEnabled(!ambientShaderEnabled)}
+                  disabled={ambientShaderViewportFallback}
+                >
+                  <Sparkles size={17} />
+                  <span>高级背景</span>
                 </button>
                 <button
                   className="text-button"

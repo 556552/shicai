@@ -37,6 +37,38 @@
   opacity: 0.7;
 }
 
+.ambient-shader-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 22% 20%, var(--ambient-primary), transparent 38%),
+    radial-gradient(circle at 78% 14%, var(--ambient-secondary), transparent 34%),
+    radial-gradient(circle at 52% 84%, var(--ambient-accent), transparent 40%);
+  opacity: 0.64;
+  transition: opacity 360ms var(--apple-ease);
+}
+
+.ambient-shader-backdrop canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  filter: saturate(1.35) contrast(1.08);
+  mix-blend-mode: screen;
+  transition: opacity 420ms var(--apple-ease);
+}
+
+.ambient-shader-backdrop.ready {
+  opacity: 0.86;
+}
+
+.ambient-shader-backdrop.ready canvas {
+  opacity: 0.78;
+}
+
 .ambient-surface > .ambient-content {
   position: relative;
   z-index: 1;
@@ -101,6 +133,10 @@
     radial-gradient(circle at 80% 10%, var(--ambient-secondary), transparent 34%),
     linear-gradient(135deg, #07080b 0%, #101117 50%, #07080b 100%);
   color: #f5f5f7;
+}
+
+.result-fullscreen.has-webgl-ambient > .ambient-field {
+  opacity: 0.48;
 }
 
 .result-fullscreen.ambient-surface > .ambient-content {
@@ -494,6 +530,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ambient-surface > .ambient-field,
+  .ambient-shader-backdrop,
   .ambient-artwork-media::before,
   .result-ambient-panel .media-result-card::before,
   .result-fullscreen .media-result-card::before {
@@ -526,6 +563,10 @@
 }
 
 @media (max-width: 780px) {
+  .ambient-shader-backdrop {
+    display: none;
+  }
+
   .result-ambient-panel > .ambient-content {
     min-height: 360px;
     padding: 8px;
