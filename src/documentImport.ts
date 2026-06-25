@@ -344,7 +344,7 @@ function splitSmartTextValues(text: string, separator: string, mode: SmartSepara
       continue
     }
 
-    if (!insideFence && hasMeaningfulLine(current) && shouldSplitBeforeLine(trimmed, mode)) {
+    if (!insideFence && hasMeaningfulLine(current) && shouldSplitBeforeLine(trimmed)) {
       flushCurrent()
     }
 
@@ -361,10 +361,10 @@ function shouldSplitAtBlank(currentLines: string[], nextLine: string, mode: Smar
   const trimmedNext = nextLine.trim()
   if (!trimmedNext || isContinuationLine(trimmedNext) || isProtectedInlineLine(trimmedNext)) return false
   if (mode === 'aggressive') return true
-  return hasEnoughContentForBlankSplit(currentLines) || shouldSplitBeforeLine(trimmedNext, mode)
+  return hasEnoughContentForBlankSplit(currentLines) || shouldSplitBeforeLine(trimmedNext)
 }
 
-function shouldSplitBeforeLine(trimmedLine: string, mode: SmartSeparatorMode) {
+function shouldSplitBeforeLine(trimmedLine: string) {
   if (!trimmedLine || isContinuationLine(trimmedLine)) return false
   if (isProtectedInlineLine(trimmedLine) || isMarkdownTableLine(trimmedLine)) return false
   return isMarkdownHeadingLine(trimmedLine) ||
