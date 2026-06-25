@@ -1,0 +1,48 @@
+name: Display Regression
+
+on:
+  pull_request:
+    paths:
+      - 'src/display*.ts'
+      - 'src/display*.tsx'
+      - 'src/resultView.tsx'
+      - 'src/App.css'
+      - 'tests/e2e/display-visual-quality.spec.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/display-regression.yml'
+  workflow_dispatch:
+
+jobs:
+  display-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:display
+
+  visual-quality:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: E2E_SERVER_TIMEOUT=90000 npm run test:visual
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: display-visual-results
+          path: |
+            test-results
+            playwright-report
+          if-no-files-found: ignore
