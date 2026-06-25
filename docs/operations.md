@@ -49,7 +49,7 @@ npx playwright install chromium
 npm run check:backend-parity
 ```
 
-脚本会对比 `server/lan-server.mjs` 的 `commands` 和 `src-tauri/src/lib.rs` 的 `generate_handler`。其中 `access_status`、`verify_access` 属于浏览器服务；`import_text_file`、`export_text_file` 属于 Tauri 桌面端。
+脚本会对比 `server/lan-server.mjs` 的 `commands` 和 `src-tauri/src/lib.rs` 的 `generate_handler`，并校验两端共享默认值、迁移版本和历史读取范围。其中 `access_status`、`verify_access` 属于浏览器服务；`import_text_file`、`export_text_file` 属于 Tauri 桌面端。
 
 ## 运行环境变量
 
@@ -57,12 +57,14 @@ npm run check:backend-parity
 - `MOBILE_ACCESS_PASSWORD`：固定手机访问密码。
 - `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `same-origin`；可设置为具体来源、逗号分隔来源，或明确设置为 `*` 放开全部来源。
 - `ACCESS_ALLOWED_IPS`：可选访问 IP 白名单，逗号分隔；配置后非白名单 IP 会被拒绝。
+- `TRUST_PROXY_HEADERS`：是否信任 `X-Forwarded-*` 请求头，默认关闭；仅在可信反向代理会覆盖这些头时设置为 `1`。
 - `ACCESS_MAX_FAILURES` / `ACCESS_FAILURE_WINDOW_MS`：访问密码错误限流，默认 10 分钟内最多 8 次。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
-- `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码。
+- `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码，Docker 部署前必须配置。
+- `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。
 Caddy 默认使用 HTTP 直连反代，适合没有备案域名时通过公网 IP 临时访问。正式公网 HTTPS 部署时，建议改用已备案真实域名，并让 Caddy 自动签发证书。
 
 ## 备份和恢复
@@ -112,9 +114,9 @@ npm run deploy:cloud
 
 常用环境变量：
 
-- `CLOUD_HOST`：服务器 IP，默认 `60.205.177.93`。
+- `CLOUD_HOST`：服务器 IP 或域名，必须显式设置。
 - `CLOUD_USER`：SSH 用户，默认 `root`。
-- `CLOUD_SSH_KEY`：SSH key，默认 `~/.ssh/random-token-studio-cloud`。
+- `CLOUD_SSH_KEY`：SSH key 路径，必须显式设置。
 - `REMOTE_ROOT`：服务器项目根目录，默认 `/opt/random-token-studio`。
 - `SKIP_BACKUP=1`：跳过发布前完整备份，仅用于明确知道不需要备份的场景。
 

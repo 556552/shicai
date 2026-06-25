@@ -579,7 +579,6 @@ const MAX_GENERATION_COUNT = 10000
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
 const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
-const COMPLEX_SAVE_RETRIES = 2
 const COMPLEX_SAVE_TIMEOUT_MS = 120_000
 const MEDIA_RESULT_PAGE_SIZE = 100
 const COMPACT_RESULT_PAGE_SIZE = 200
@@ -1879,25 +1878,6 @@ function App() {
     setComplexDrafts((current) => current.filter((draft) => draft.id !== draftId))
   }
 
-  async function callBackendWithRetry<T>(
-    command: string,
-    payload: Record<string, unknown>,
-    retries: number,
-    timeoutMs: number,
-  ) {
-    let lastError: unknown
-    for (let attempt = 0; attempt <= retries; attempt += 1) {
-      try {
-        return await withTimeout(callBackend<T>(command, payload), timeoutMs)
-      } catch (error) {
-        lastError = error
-        if (attempt >= retries) break
-        await sleepMs(450 * (attempt + 1))
-      }
-    }
-    throw lastError
-  }
-
   function withTimeout<T>(promise: Promise<T>, timeoutMs: number) {
     return new Promise<T>((resolve, reject) => {
       const timer = window.setTimeout(() => reject(new Error('保存超时，请分批重试')), timeoutMs)
@@ -1906,10 +1886,6 @@ function App() {
         .catch(reject)
         .finally(() => window.clearTimeout(timer))
     })
-  }
-
-  function sleepMs(ms: number) {
-    return new Promise((resolve) => window.setTimeout(resolve, ms))
   }
 
   async function saveComplexDraftEntries(
@@ -1984,11 +1960,11 @@ function App() {
           cancelable: true,
         })
         try {
-          const batchResult = await callBackendWithRetry<MutationResult>('add_complex_items', {
+          const batchResult = await withTimeout(callBackend<MutationResult>('add_complex_items', {
             groupId: activeGroupId,
             entries,
             autoDeduplicate,
-          }, COMPLEX_SAVE_RETRIES, COMPLEX_SAVE_TIMEOUT_MS)
+          }), COMPLEX_SAVE_TIMEOUT_MS)
           result = batchResult
           savedCount += entries.length
           for (const item of batchResult.data.items) {

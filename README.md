@@ -91,6 +91,8 @@ http://192.168.x.x:4174
 MOBILE_ACCESS_PASSWORD=你的密码 npm run mobile
 ```
 
+Docker 或云部署前建议复制 `.env.example` 为 `.env`，至少设置 `MYSQL_ROOT_PASSWORD` 和 `MOBILE_ACCESS_PASSWORD`。镜像源、可信反向代理头等环境差异也通过 `.env` 配置，不需要改源码。
+
 如果已经执行过 `npm run build`，也可以只启动手机服务：
 
 ```bash

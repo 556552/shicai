@@ -2,15 +2,22 @@
 
 ## 访问地址
 
-当前公网临时访问建议使用：
+服务器访问地址由部署域名或 `CLOUD_HOST` 决定，例如：
 
 ```text
-http://60.205.177.93/
+http://<服务器IP或域名>/
 ```
 
 不购买域名时不要使用 HTTPS 或 `sslip.io` 作为正式入口；浏览器如果缓存了旧 HTTPS 跳转，可以清理站点数据后重新打开 HTTP 地址。
 
 ## 部署
+
+发布前先配置 `.env` 和 SSH 连接参数：
+
+```bash
+cp .env.example .env
+CLOUD_HOST=<服务器IP或域名> CLOUD_SSH_KEY=<SSH key 路径> npm run deploy:cloud
+```
 
 发布使用固定脚本：
 
@@ -25,7 +32,7 @@ npm run deploy:cloud
 基础健康检查：
 
 ```bash
-curl -fsS http://60.205.177.93/api/health
+curl -fsS http://<服务器IP或域名>/api/health
 ```
 
 返回内容包含：

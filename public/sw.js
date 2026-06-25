@@ -1,10 +1,14 @@
 const CACHE_NAME = 'random-token-studio-v4'
+const SCOPE_URL = new URL(self.registration.scope)
+const scopePath = (path) => new URL(path, SCOPE_URL).pathname
 const CORE_ASSETS = [
-  '/favicon.svg',
-  '/manifest.webmanifest',
-  '/pwa-256.png',
-  '/pwa-512.png',
-]
+  'favicon.svg',
+  'manifest.webmanifest',
+  'pwa-256.png',
+  'pwa-512.png',
+].map(scopePath)
+const INDEX_CACHE_PATH = scopePath('index.html')
+const API_PATHS = ['/api/', scopePath('api/')]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)))
@@ -26,21 +30,22 @@ self.addEventListener('fetch', (event) => {
   const request = event.request
   const url = new URL(request.url)
 
-  if (request.method !== 'GET' || url.pathname.startsWith('/api/')) {
+  const isApiRequest = API_PATHS.some((path) => url.pathname.startsWith(path))
+  if (request.method !== 'GET' || url.origin !== self.location.origin || isApiRequest) {
     return
   }
 
-  if (request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+  if (request.mode === 'navigate' || url.pathname === SCOPE_URL.pathname || url.pathname.endsWith('.html')) {
     event.respondWith(
       fetch(request, { cache: 'no-store' })
         .then((response) => {
           if (response.ok) {
             const clone = response.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone))
+            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_CACHE_PATH, clone))
           }
           return response
         })
-        .catch(() => caches.match('/index.html')),
+        .catch(() => caches.match(INDEX_CACHE_PATH)),
     )
     return
   }

@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { appendFile, mkdir, readFile, readdir, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises'
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -62,6 +62,7 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
 const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
+const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
 const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
   .split(',')
   .map((value) => value.trim())
@@ -71,6 +72,8 @@ const ACCESS_MAX_FAILURES = Number(process.env.ACCESS_MAX_FAILURES ?? 8)
 const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
 const OPS_ALERT_MIN_INTERVAL_MS = Number(process.env.OPS_ALERT_MIN_INTERVAL_MS ?? 60 * 60 * 1000)
 const OPS_BACKUP_MAX_AGE_HOURS = Number(process.env.OPS_BACKUP_MAX_AGE_HOURS ?? 48)
+const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
+const ACCESS_PASSWORD_ITERATIONS = 120000
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
@@ -166,8 +169,12 @@ async function writeDbConfig(config) {
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`)
 }
 
-function hashPassword(password, salt) {
+function legacyHashPassword(password, salt) {
   return createHash('sha256').update(`${salt}:${password}`).digest('hex')
+}
+
+function hashPassword(password, salt, iterations = ACCESS_PASSWORD_ITERATIONS) {
+  return pbkdf2Sync(`${password}`, salt, iterations, 32, 'sha256').toString('hex')
 }
 
 function timingSafeCompare(left, right) {
@@ -176,14 +183,24 @@ function timingSafeCompare(left, right) {
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer)
 }
 
+function verifyPasswordHash(password, config) {
+  if (config.algorithm === ACCESS_PASSWORD_ALGORITHM) {
+    const iterations = Number(config.iterations) || ACCESS_PASSWORD_ITERATIONS
+    return timingSafeCompare(hashPassword(password, config.salt, iterations), config.passwordHash)
+  }
+  return timingSafeCompare(legacyHashPassword(password, config.salt), config.passwordHash)
+}
+
 async function readAccessConfig() {
   const envPassword = process.env.MOBILE_ACCESS_PASSWORD
   if (envPassword) {
-    const salt = 'env'
+    const salt = randomBytes(16).toString('hex')
     return {
       required: true,
       source: 'env',
       salt,
+      algorithm: ACCESS_PASSWORD_ALGORITHM,
+      iterations: ACCESS_PASSWORD_ITERATIONS,
       passwordHash: hashPassword(envPassword, salt),
     }
   }
@@ -198,6 +215,8 @@ async function readAccessConfig() {
       required: true,
       source: 'generated',
       salt,
+      algorithm: ACCESS_PASSWORD_ALGORITHM,
+      iterations: ACCESS_PASSWORD_ITERATIONS,
       passwordHash: hashPassword(password, salt),
       createdAt: new Date().toISOString(),
     }
@@ -212,8 +231,7 @@ async function readAccessConfig() {
 
 function verifyAccessPassword(password) {
   if (!accessConfig?.required) return true
-  const nextHash = hashPassword(`${password ?? ''}`, accessConfig.salt)
-  return timingSafeCompare(nextHash, accessConfig.passwordHash)
+  return verifyPasswordHash(`${password ?? ''}`, accessConfig)
 }
 
 function issueAccessToken() {
@@ -232,10 +250,14 @@ function verifyAccessToken(token) {
   return true
 }
 
+function trustedForwardedHeader(req, name) {
+  if (!TRUST_PROXY_HEADERS) return ''
+  const header = req.headers[name]
+  return `${Array.isArray(header) ? header[0] : header ?? ''}`.split(',')[0].trim()
+}
+
 function accessClientKey(req) {
-  const forwarded = req.headers['x-forwarded-for']
-  const ip = Array.isArray(forwarded) ? forwarded[0] : forwarded
-  return `${ip ?? req.socket.remoteAddress ?? 'unknown'}`.split(',')[0].trim()
+  return trustedForwardedHeader(req, 'x-forwarded-for') || req.socket.remoteAddress || 'unknown'
 }
 
 function accessFailureInfo(req) {
@@ -358,9 +380,9 @@ function responseCorsOrigin(req) {
 }
 
 function requestHostOrigin(req) {
-  const proto = req.headers['x-forwarded-proto'] ?? 'http'
-  const host = req.headers['x-forwarded-host'] ?? req.headers.host
-  return host ? `${Array.isArray(proto) ? proto[0] : proto}://${Array.isArray(host) ? host[0] : host}` : ''
+  const proto = trustedForwardedHeader(req, 'x-forwarded-proto') || 'http'
+  const host = trustedForwardedHeader(req, 'x-forwarded-host') || req.headers.host
+  return host ? `${proto}://${Array.isArray(host) ? host[0] : host}` : ''
 }
 
 function publicDbConfig(config) {
@@ -1146,7 +1168,7 @@ async function loadItemsForGroups(conn, groupIds) {
   }))
 }
 
-async function loadHistory(conn, groupId) {
+async function loadHistory(conn) {
   const [rows] = await conn.query(`
     SELECT
       h.id,
@@ -1170,10 +1192,9 @@ async function loadHistory(conn, groupId) {
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history h
     LEFT JOIN material_groups g ON g.id = h.group_id
-    WHERE h.group_id = ?
     ORDER BY h.created_at DESC, h.id DESC
     LIMIT 50
-  `, [groupId])
+  `)
 
   return rows.map((row) => ({
     id: Number(row.id),
@@ -1296,7 +1317,7 @@ async function connectedAppData(config, requestedGroupId) {
     const activeGroupId = await resolveActiveGroupId(conn, requestedGroupId, settings)
     const groups = await loadGroups(conn)
     const items = await loadItems(conn, activeGroupId)
-    const history = await loadHistory(conn, activeGroupId)
+    const history = await loadHistory(conn)
     const presets = await loadPresets(conn)
     const quoteGroups = await loadQuoteGroups(conn)
     const quoteItems = await loadQuoteItems(conn)

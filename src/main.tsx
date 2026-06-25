@@ -16,8 +16,12 @@ if ('serviceWorker' in navigator) {
     })
   } else {
     window.addEventListener('load', () => {
+      const baseUrl = new URL(import.meta.env.BASE_URL, window.location.href)
       navigator.serviceWorker
-        .register('/sw.js', { updateViaCache: 'none' })
+        .register(new URL('sw.js', baseUrl).toString(), {
+          scope: baseUrl.pathname,
+          updateViaCache: 'none',
+        })
         .catch(() => undefined)
     })
   }
