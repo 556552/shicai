@@ -333,6 +333,14 @@ struct QuoteItem {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct TagStat {
+    name: String,
+    material_count: u64,
+    quote_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct GenerationHistory {
     id: u64,
     group_id: Option<u64>,
@@ -475,6 +483,7 @@ struct AppData {
     presets: Vec<GenerationPreset>,
     quote_groups: Vec<QuoteGroup>,
     quote_items: Vec<QuoteItem>,
+    tag_stats: Vec<TagStat>,
     memory: MemoryData,
 }
 
@@ -3985,6 +3994,48 @@ fn import_item_from_row(row: Row) -> ImportItem {
     }
 }
 
+fn load_import_assets(
+    conn: &mut PooledConn,
+    session_id: u64,
+    client_item_ids: &[String],
+) -> AppResult<HashMap<String, Vec<StagedImportAsset>>> {
+    if client_item_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let placeholders = client_item_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+    let mut params = Vec::with_capacity(client_item_ids.len() + 1);
+    params.push(Value::from(session_id));
+    params.extend(client_item_ids.iter().cloned().map(Value::from));
+    let rows: Vec<Row> = conn
+        .exec(
+            format!(
+                r#"
+                SELECT client_item_id, file_name, mime_type, content_hash, staging_file_path, asset_index
+                FROM import_item_assets
+                WHERE session_id = ? AND client_item_id IN ({placeholders})
+                ORDER BY client_item_id ASC, asset_index ASC, id ASC
+                "#
+            ),
+            Params::Positional(params),
+        )
+        .map_err(|err| format!("无法读取暂存图片：{err}"))?;
+    let mut assets_by_client_id: HashMap<String, Vec<StagedImportAsset>> = HashMap::new();
+    for row in rows {
+        let client_item_id = row_string(&row, "client_item_id");
+        assets_by_client_id
+            .entry(client_item_id)
+            .or_default()
+            .push(StagedImportAsset {
+                file_name: row_string(&row, "file_name"),
+                mime_type: row_string(&row, "mime_type"),
+                content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
+                staging_file_path: row_string(&row, "staging_file_path"),
+                sort_order: row.get("asset_index").unwrap_or_default(),
+            });
+    }
+    Ok(assets_by_client_id)
+}
+
 fn load_import_session(conn: &mut PooledConn, session_id: u64) -> AppResult<ImportSession> {
     conn.exec_first::<Row, _, _>(
         r#"
@@ -5366,7 +5417,8 @@ fn load_quote_groups(conn: &mut PooledConn) -> AppResult<Vec<QuoteGroup>> {
             DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
             COUNT(i.id) AS item_count
         FROM quote_groups g
-        LEFT JOIN quote_items i ON i.group_id = g.id
+        LEFT JOIN quote_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+        WHERE g.deleted_at IS NULL
         GROUP BY g.id, g.name, g.created_at, g.updated_at
         ORDER BY g.id ASC
         "#,
@@ -5385,17 +5437,19 @@ fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
     conn.query_map(
         r#"
         SELECT
-            id,
-            group_id,
-            value,
-            tags_json,
-            enabled,
-            weight,
-            pinned,
-            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-            DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-        FROM quote_items
-        ORDER BY group_id ASC, id DESC
+            q.id,
+            q.group_id,
+            q.value,
+            q.tags_json,
+            q.enabled,
+            q.weight,
+            q.pinned,
+            DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+            DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM quote_items q
+        INNER JOIN quote_groups g ON g.id = q.group_id
+        WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
+        ORDER BY q.group_id ASC, q.id DESC
         "#,
         |(id, group_id, value, tags_json, enabled, weight, pinned, created_at, updated_at): (
             u64,
@@ -5420,6 +5474,35 @@ fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
         },
     )
     .map_err(|err| format!("无法读取语录：{err}"))
+}
+
+fn load_tag_stats(conn: &mut PooledConn) -> AppResult<Vec<TagStat>> {
+    conn.query_map(
+        r#"
+        SELECT
+            t.name,
+            CAST(SUM(CASE WHEN it.target_type = 'material' AND mi.id IS NOT NULL THEN 1 ELSE 0 END) AS UNSIGNED) AS material_count,
+            CAST(SUM(CASE WHEN it.target_type = 'quote' AND qi.id IS NOT NULL THEN 1 ELSE 0 END) AS UNSIGNED) AS quote_count
+        FROM tags t
+        LEFT JOIN item_tags it ON it.tag_id = t.id
+        LEFT JOIN material_items mi ON mi.id = it.item_id AND it.target_type = 'material' AND mi.deleted_at IS NULL
+        LEFT JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
+        LEFT JOIN quote_items qi ON qi.id = it.item_id AND it.target_type = 'quote' AND qi.deleted_at IS NULL
+        LEFT JOIN quote_groups qg ON qg.id = qi.group_id AND qg.deleted_at IS NULL
+        WHERE (it.target_type = 'material' AND mg.id IS NOT NULL)
+           OR (it.target_type = 'quote' AND qg.id IS NOT NULL)
+        GROUP BY t.id, t.name
+        HAVING material_count > 0 OR quote_count > 0
+        ORDER BY material_count + quote_count DESC, t.name ASC
+        LIMIT 200
+        "#,
+        |(name, material_count, quote_count)| TagStat {
+            name,
+            material_count,
+            quote_count,
+        },
+    )
+    .map_err(|err| format!("无法读取标签统计：{err}"))
 }
 
 fn quote_group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
@@ -5771,13 +5854,23 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
     )?;
     let history_page = load_history_page_rows(
         &mut conn,
-        &normalize_history_query(None, None, None, None, None, None, None, None),
+        &normalize_history_query(
+            Some("current".to_string()),
+            active_group_id,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
     )?;
     let items = material_page.items.clone();
     let history = history_page.items.clone();
     let presets = load_presets(&mut conn)?;
     let quote_groups = load_quote_groups(&mut conn)?;
     let quote_items = load_quote_items(&mut conn)?;
+    let tag_stats = load_tag_stats(&mut conn)?;
     let memory = load_memory_data(&mut conn, &settings)?;
 
     Ok(AppData {
@@ -5796,6 +5889,7 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
         presets,
         quote_groups,
         quote_items,
+        tag_stats,
         memory,
     })
 }
@@ -5820,6 +5914,7 @@ fn app_data(app: &AppHandle, requested_group_id: Option<u64>) -> AppData {
             presets: Vec::new(),
             quote_groups: Vec::new(),
             quote_items: Vec::new(),
+            tag_stats: Vec::new(),
             memory: MemoryData::default(),
         },
     }
@@ -7382,6 +7477,11 @@ fn commit_import_session(
         .into_iter()
         .map(import_item_from_row)
         .collect::<Vec<_>>();
+    let item_client_ids = items
+        .iter()
+        .map(|item| item.client_item_id.clone())
+        .collect::<Vec<_>>();
+    let assets_by_client_id = load_import_assets(&mut conn, session_id, &item_client_ids)?;
     let target_group_ids = items
         .iter()
         .filter_map(|item| item.target_group_id.or(default_group_id))
@@ -7395,7 +7495,7 @@ fn commit_import_session(
     for group_id in &target_group_ids {
         let hashes: Vec<String> = conn
             .exec_map(
-                "SELECT content_hash FROM material_items WHERE group_id = :group_id AND content_hash IS NOT NULL",
+                "SELECT content_hash FROM material_items WHERE group_id = :group_id AND content_hash IS NOT NULL AND deleted_at IS NULL",
                 params! { "group_id" => group_id },
                 |hash| hash,
             )
@@ -7427,30 +7527,10 @@ fn commit_import_session(
                     .target_group_id
                     .or(default_group_id)
                     .ok_or_else(|| "导入项缺少目标素材库".to_string())?;
-                let asset_rows: Vec<Row> = conn
-                    .exec(
-                        r#"
-                        SELECT file_name, mime_type, file_size, content_hash, staging_file_path, asset_index
-                        FROM import_item_assets
-                        WHERE session_id = :session_id AND client_item_id = :client_item_id
-                        ORDER BY asset_index ASC, id ASC
-                        "#,
-                        params! {
-                            "session_id" => session_id,
-                            "client_item_id" => &item.client_item_id,
-                        },
-                    )
-                    .map_err(|err| format!("无法读取暂存图片：{err}"))?;
-                let assets = asset_rows
-                    .into_iter()
-                    .map(|row| StagedImportAsset {
-                        file_name: row_string(&row, "file_name"),
-                        mime_type: row_string(&row, "mime_type"),
-                        content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
-                        staging_file_path: row_string(&row, "staging_file_path"),
-                        sort_order: row.get("asset_index").unwrap_or_default(),
-                    })
-                    .collect::<Vec<_>>();
+                let assets = assets_by_client_id
+                    .get(&item.client_item_id)
+                    .cloned()
+                    .unwrap_or_default();
                 if item.item_type != "text" && assets.is_empty() {
                     return Err("图片暂存文件缺失，请重新导入该项".to_string());
                 }
@@ -8961,10 +9041,33 @@ fn add_complex_items(
 fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    let group_id = item_group_id(&mut conn, id)?;
-    let item = load_items(&mut conn, Some(group_id))?
-        .into_iter()
-        .find(|item| item.id == id)
+    let item = conn
+        .exec_first::<Row, _, _>(
+            r#"
+            SELECT
+                i.id,
+                i.group_id,
+                i.item_type,
+                i.title,
+                i.value,
+                i.tags_json,
+                i.enabled,
+                i.weight,
+                i.content_hash,
+                i.source_meta_json,
+                i.import_session_id,
+                (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+                DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM material_items i
+            INNER JOIN material_groups g ON g.id = i.group_id
+            WHERE i.id = :id AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+            LIMIT 1
+            "#,
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取素材：{err}"))?
+        .map(material_item_from_row)
         .ok_or_else(|| "素材不存在".to_string())?;
     let rows: Vec<(u64, u64, String, String, String, u64, u64)> = conn
         .exec(

@@ -327,6 +327,61 @@ const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
 const HISTORY_VIRTUAL_ROW_HEIGHT = 190
 const AMBIENT_SHADER_KEY = 'random-token-studio-ambient-shader'
 
+function materialQueryKey(query: MaterialQueryPayload) {
+  return [
+    query.groupId ?? '',
+    query.searchTerm ?? '',
+    query.statusFilter,
+    query.typeFilter,
+    query.weightFilter,
+    query.tagFilter,
+    query.sortMode,
+    query.limit,
+    query.offset,
+  ].join('|')
+}
+
+function defaultMaterialQueryKey(groupId: number | null) {
+  return materialQueryKey({
+    groupId,
+    searchTerm: '',
+    statusFilter: 'all',
+    typeFilter: 'all',
+    weightFilter: 'all',
+    tagFilter: '',
+    sortMode: 'updated_desc',
+    limit: MATERIAL_PAGE_SIZE,
+    offset: 0,
+  })
+}
+
+function historyQueryKey(query: HistoryQueryPayload) {
+  return [
+    query.selectedGroupId ?? '',
+    query.groupFilter,
+    query.searchTerm,
+    query.date,
+    query.favoriteOnly ? '1' : '0',
+    query.sortMode,
+    query.limit,
+    query.offset,
+  ].join('|')
+}
+
+function defaultHistoryQueryKey(groupId: number | null) {
+  return historyQueryKey({
+    groupId,
+    selectedGroupId: groupId,
+    groupFilter: 'current',
+    searchTerm: '',
+    date: '',
+    favoriteOnly: false,
+    sortMode: 'newest',
+    limit: HISTORY_PAGE_SIZE,
+    offset: 0,
+  })
+}
+
 function shouldUseAmbientShaderFallback() {
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return false
   return window.matchMedia('(max-width: 780px), (pointer: coarse), (prefers-reduced-motion: reduce)').matches
@@ -554,6 +609,8 @@ function App() {
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
   const quoteInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const loadedMaterialQueryKeyRef = useRef('')
+  const loadedHistoryQueryKeyRef = useRef('')
   const saveCancelRequestedRef = useRef(false)
   const confirmDialogKeyboardRef = useRef({
     confirm: () => {},
@@ -660,6 +717,8 @@ function App() {
       }
       return next.quoteGroups[0]?.id ?? null
     })
+    loadedMaterialQueryKeyRef.current = defaultMaterialQueryKey(next.activeGroupId)
+    loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     setMaterialReloadKey((value) => value + 1)
     setHistoryReloadKey((value) => value + 1)
   }, [])
@@ -1661,6 +1720,10 @@ function App() {
 
   useEffect(() => {
     if (!statusOk || selectedGroupId === null) return
+    const queryKey = materialQueryKey(materialQueryPayload)
+    if (data?.activeGroupId === selectedGroupId && data.materialPage && loadedMaterialQueryKeyRef.current === queryKey) {
+      return
+    }
     let cancelled = false
     const timer = window.setTimeout(() => {
       if (cancelled) return
@@ -1668,6 +1731,7 @@ function App() {
       callBackend<PagedResult<MaterialItem>>('load_material_page', materialQueryPayload)
         .then((page) => {
           if (cancelled) return
+          loadedMaterialQueryKeyRef.current = queryKey
           setData((current) => {
             if (!current || current.activeGroupId !== selectedGroupId) return current
             return {
@@ -1697,10 +1761,14 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
+  }, [data?.activeGroupId, data?.materialPage, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
 
   useEffect(() => {
     if (!statusOk || rightTab !== 'history') return
+    const queryKey = historyQueryKey(historyQueryPayload)
+    if (data?.historyPage && loadedHistoryQueryKeyRef.current === queryKey) {
+      return
+    }
     let cancelled = false
     const timer = window.setTimeout(() => {
       if (cancelled) return
@@ -1709,6 +1777,7 @@ function App() {
       request
         .then((history) => {
           if (cancelled) return
+          loadedHistoryQueryKeyRef.current = queryKey
           setData((current) => {
             if (!current) return current
             return {
@@ -1734,7 +1803,7 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [historyQueryPayload, historyReloadKey, rightTab, statusOk])
+  }, [data?.historyPage, historyQueryPayload, historyReloadKey, rightTab, statusOk])
 
   async function loadMoreMaterials() {
     if (!data?.materialPage || !data.materialPage.hasMore || selectedGroupId === null) return
@@ -3356,7 +3425,7 @@ function App() {
 
       if (!randomResult) {
         let sourceItems = enabledItems
-        if (useMixedGroups || (isBrowserRuntime() && statusOk && selectedGroupId !== null)) {
+        if (useMixedGroups || (statusOk && selectedGroupId !== null)) {
           sourceItems = await callBackend<MaterialItem[]>('load_items_for_groups', {
             groupIds: useMixedGroups ? activeMixedGroupIds : [selectedGroupId],
           })
@@ -5181,7 +5250,7 @@ function App() {
                 randomPityAfterMisses={randomPityAfterMisses}
                 randomLongMissedBoost={randomLongMissedBoost}
                 randomMaxBoost={randomMaxBoost}
-                candidateText={`当前候选 ${useMixedGroups ? '按素材库比例计算' : `${availableUniqueValueCount} 条可不重复抽取`}；固定种子可复现同一规则下的生成结果。`}
+                candidateText={`当前候选 ${randomCandidateSummary}；固定种子可复现同一规则下的生成结果。`}
                 onRandomSeedChange={setRandomSeed}
                 onRandomWeightModeChange={setRandomWeightMode}
                 onExcludePreviousResultChange={setExcludePreviousResult}
