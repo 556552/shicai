@@ -15,6 +15,10 @@ body,
   min-height: 100dvh;
 }
 
+.app-native-shell {
+  isolation: isolate;
+}
+
 .topbar {
   position: sticky;
   top: 0;
@@ -25,6 +29,10 @@ body,
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: blur(24px) saturate(1.8);
   backdrop-filter: blur(24px) saturate(1.8);
+}
+
+.app-toolbar {
+  flex: 0 0 auto;
 }
 
 .brand-title {
@@ -92,12 +100,31 @@ body,
 }
 
 .workspace {
+  grid-template-areas: "library content inspector";
   grid-template-columns: minmax(232px, 280px) minmax(520px, 1fr) minmax(340px, 420px);
   align-items: stretch;
   gap: 12px;
   padding: 12px 20px 20px;
   min-height: calc(100dvh - 86px);
   background: transparent;
+}
+
+.library-sidebar {
+  grid-area: library;
+}
+
+.content-pane {
+  grid-area: content;
+}
+
+.inspector-pane {
+  grid-area: inspector;
+}
+
+.library-sidebar,
+.content-pane,
+.inspector-pane {
+  min-width: 0;
 }
 
 .group-panel {

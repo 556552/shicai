@@ -6,6 +6,7 @@ import type {
   MaterialTypeFilter,
   MaterialWeightFilter,
 } from './appSupport'
+import { LibrarySidebar } from '../ui/native'
 
 export type MaterialGroupPanelProps = {
   groups: MaterialGroup[]
@@ -43,7 +44,7 @@ export function MaterialGroupPanel({
   onRequestDeleteGroup,
 }: MaterialGroupPanelProps) {
   return (
-    <aside className="panel group-panel">
+    <LibrarySidebar className="panel group-panel" aria-label="素材库">
       <div className="panel-heading">
         <div>
           <span className="eyebrow">素材库</span>
@@ -132,7 +133,7 @@ export function MaterialGroupPanel({
           </div>
         ))}
       </div>
-    </aside>
+    </LibrarySidebar>
   )
 }
 

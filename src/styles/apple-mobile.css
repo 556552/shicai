@@ -1,6 +1,13 @@
 @media (max-width: 1120px) {
   .workspace {
+    grid-template-areas:
+      "library content"
+      "inspector inspector";
     grid-template-columns: 260px minmax(360px, 1fr);
+  }
+
+  .inspector-pane {
+    grid-column: 1 / -1;
   }
 }
 
@@ -15,6 +22,7 @@
   }
 
   .workspace {
+    grid-template-areas: "library";
     grid-template-columns: minmax(0, 1fr);
     overflow-x: hidden;
     padding: 10px;
@@ -48,6 +56,11 @@
   }
 
   .mobile-nav-item.active {
+    color: var(--apple-accent);
+    background: var(--apple-red-soft);
+  }
+
+  .mobile-tab-bar .mobile-nav-item[aria-current='page'] {
     color: var(--apple-accent);
     background: var(--apple-red-soft);
   }

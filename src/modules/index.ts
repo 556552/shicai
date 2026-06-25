@@ -1,4 +1,6 @@
 export * from './shared'
+export * from './AmbientSurface'
+export * from './visualIdentity'
 export * from './materials'
 export * from './imports'
 export * from './random'

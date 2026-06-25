@@ -96,6 +96,14 @@ import {
   TextResultPreview,
 } from './resultView'
 import {
+  AppShell,
+  AppToolbar,
+  ContentPane,
+  InspectorPane,
+  MobileTabBar,
+  Workspace,
+} from './ui/native'
+import {
   DISPLAY_PRESETS,
   displayCopyText,
   displayModeLabel,
@@ -206,6 +214,8 @@ import {
   memorySourceName,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
+  AmbientArtwork,
+  AmbientSurface,
   moveArrayItem,
   nextMemoryNotifyDateTime,
   normalizeImportedText,
@@ -223,6 +233,10 @@ import {
   readStoredNumberSet,
   rememberMaterialDetail,
   resultPayloadFromSelections,
+  ambientVisualStyle,
+  buildGroupAmbientVisual,
+  buildResultAmbientVisual,
+  resolveAmbientImagePalette,
   smartSeparatorNotice,
   splitDisplayConfigList,
   timeValue,
@@ -231,6 +245,7 @@ import {
   upsertImportSession,
   validateDisplayConfigDraft,
   validateMaterialImages,
+  withAmbientPalette,
   writeSmartSeparatorSettings,
   writeStoredBoolean,
   writeStoredNumberSet,
@@ -1728,6 +1743,61 @@ function App() {
         ? Math.floor(MEDIA_RESULT_PAGE_SIZE / 2)
         : MEDIA_RESULT_PAGE_SIZE
   const hiddenResultCount = Math.max(0, resultDisplayTotal - visibleResultCount)
+  const groupAmbientVisual = useMemo(
+    () => buildGroupAmbientVisual(selectedGroup, {
+      itemCount: materialTotalCount,
+      enabledCount: selectedGroupEnabledCount,
+    }),
+    [materialTotalCount, selectedGroup, selectedGroupEnabledCount],
+  )
+  const baseResultAmbientVisual = useMemo(
+    () => buildResultAmbientVisual({
+      groupName: selectedGroup?.name,
+      resultText,
+      resultCount,
+      payload: resultMediaPayload,
+      assets: resultMediaAssets,
+      sourceLabel: resultSource?.label,
+    }),
+    [
+      resultCount,
+      resultMediaAssets,
+      resultMediaPayload,
+      resultSource?.label,
+      resultText,
+      selectedGroup?.name,
+    ],
+  )
+  const [resolvedResultAmbientVisual, setResolvedResultAmbientVisual] = useState<{
+    artworkUrl: string
+    visual: ReturnType<typeof buildResultAmbientVisual>
+  } | null>(null)
+
+  useEffect(() => {
+    const artworkUrl = baseResultAmbientVisual.artworkUrl
+    if (!artworkUrl) return
+
+    let cancelled = false
+    resolveAmbientImagePalette(artworkUrl).then((palette) => {
+      if (!cancelled && palette) {
+        setResolvedResultAmbientVisual({
+          artworkUrl,
+          visual: withAmbientPalette(baseResultAmbientVisual, palette),
+        })
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [baseResultAmbientVisual])
+
+  const activeResultAmbientVisual =
+    resolvedResultAmbientVisual &&
+    resolvedResultAmbientVisual.artworkUrl === baseResultAmbientVisual.artworkUrl
+      ? resolvedResultAmbientVisual.visual
+      : baseResultAmbientVisual
+  const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
 
   function loadMoreResults() {
     setResultMediaVisibleLimit((current) =>
@@ -4227,7 +4297,7 @@ function App() {
 
   if (browserMode && accessState !== 'unlocked') {
     return (
-      <main className="app-shell access-shell" aria-busy={busy || accessState === 'checking'}>
+      <AppShell className="access-shell" aria-busy={busy || accessState === 'checking'}>
         <div className="access-poem-stage" aria-label="蓍蔡题诗">
           <p className="access-poem-line">六合茫茫皆一算，乾坤往往总三爻。</p>
           <p className="access-poem-line">残灯卦影侵罗幕，宿雨蓍香冷画桥。</p>
@@ -4267,13 +4337,17 @@ function App() {
 
           {notice ? <div className="access-notice" role="status" aria-live="polite">{notice}</div> : null}
         </section>
-      </main>
+      </AppShell>
     )
   }
 
   return (
-    <main className={`app-shell mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`} aria-busy={!data || busy}>
-      <header className="topbar">
+    <AppShell
+      className={`ambient-workbench mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`}
+      style={ambientVisualStyle(activeAmbientVisual)}
+      aria-busy={!data || busy}
+    >
+      <AppToolbar>
         <div>
           <BrandTitle />
           <div className={statusOk ? 'status status-ok' : 'status status-bad'} role="status" aria-live="polite">
@@ -4358,7 +4432,7 @@ function App() {
             <span>MySQL</span>
           </button>
         </div>
-      </header>
+      </AppToolbar>
 
       {!isOnline ? (
         <div className="connection-banner offline" role="status" aria-live="polite">
@@ -4415,52 +4489,20 @@ function App() {
         </div>
       ) : null}
 
-      <nav className="mobile-nav" aria-label="手机页面">
-        <button
-          className={mobileView === 'groups' ? 'mobile-nav-item active' : 'mobile-nav-item'}
-          onClick={() => showMobileView('groups')}
-        >
-          <Layers size={18} />
-          <span>素材库</span>
-        </button>
-        <button
-          className={mobileView === 'materials' ? 'mobile-nav-item active' : 'mobile-nav-item'}
-          onClick={() => showMobileView('materials')}
-        >
-          <FileText size={18} />
-          <span>素材</span>
-        </button>
-        <button
-          className={mobileView === 'generator' ? 'mobile-nav-item active' : 'mobile-nav-item'}
-          onClick={() => showMobileView('generator')}
-        >
-          <Shuffle size={18} />
-          <span>生成</span>
-        </button>
-        <button
-          className={mobileView === 'history' ? 'mobile-nav-item active' : 'mobile-nav-item'}
-          onClick={() => showMobileView('history')}
-        >
-          <History size={18} />
-          <span>历史</span>
-        </button>
-        <button
-          className={mobileView === 'memory' ? 'mobile-nav-item active' : 'mobile-nav-item'}
-          onClick={() => showMobileView('memory')}
-        >
-          <Brain size={18} />
-          <span>记忆</span>
-        </button>
-        <button
-          className={mobileView === 'mysql' ? 'mobile-nav-item active' : 'mobile-nav-item'}
-          onClick={() => showMobileView('mysql')}
-        >
-          <Database size={18} />
-          <span>MySQL</span>
-        </button>
-      </nav>
+      <MobileTabBar<MobileView>
+        activeValue={mobileView}
+        onChange={showMobileView}
+        items={[
+          { value: 'groups', label: '素材库', icon: <Layers size={18} /> },
+          { value: 'materials', label: '素材', icon: <FileText size={18} /> },
+          { value: 'generator', label: '生成', icon: <Shuffle size={18} /> },
+          { value: 'history', label: '历史', icon: <History size={18} /> },
+          { value: 'memory', label: '记忆', icon: <Brain size={18} /> },
+          { value: 'mysql', label: 'MySQL', icon: <Database size={18} /> },
+        ]}
+      />
 
-      <section className="workspace">
+      <Workspace>
         <MaterialGroupPanel
           groups={data?.groups ?? []}
           selectedGroupId={selectedGroupId}
@@ -4482,7 +4524,7 @@ function App() {
           onRequestDeleteGroup={setPendingDeleteGroup}
         />
 
-        <section className="panel material-panel">
+        <ContentPane>
           <div className="panel-heading">
             <div>
               <span className="eyebrow">素材内容</span>
@@ -4957,9 +4999,9 @@ function App() {
               </button>
             ) : null}
           </div>
-        </section>
+        </ContentPane>
 
-        <section className="panel side-panel">
+        <InspectorPane>
           <div className="tabs">
             <button
               className={rightTab === 'generator' ? 'tab active' : 'tab'}
@@ -5510,95 +5552,101 @@ function App() {
                 {randomCandidateSummary}
               </p>
 
-              <div className="result-header">
-                <div>
-                  <span className="eyebrow">结果</span>
-                  <strong>{resultCount} 条</strong>
-                  {resultSource ? <span className="result-source">{resultSource.label}</span> : null}
+              <AmbientSurface
+                className="result-ambient-panel"
+                visual={activeAmbientVisual}
+                intensity={resultText ? 'focus' : 'quiet'}
+              >
+                <div className="result-header">
+                  <div>
+                    <span className="eyebrow">结果</span>
+                    <strong>{resultCount} 条</strong>
+                    {resultSource ? <span className="result-source">{resultSource.label}</span> : null}
+                  </div>
+                  <div className="button-row result-actions">
+                    <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
+                    <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
+                    <button
+                      className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
+                      type="button"
+                      onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                    >
+                      <Settings size={17} />
+                      <span>诊断</span>
+                    </button>
+                    <button
+                      className="icon-button"
+                      title="全屏预览"
+                      onClick={() => setIsResultFullscreen(true)}
+                      disabled={!resultText}
+                    >
+                      <Maximize2 size={18} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      title="复制"
+                      onClick={() => copyResult()}
+                      disabled={!resultText}
+                    >
+                      <Copy size={18} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      title="导出"
+                      onClick={() => exportResult()}
+                      disabled={!resultText}
+                    >
+                      <Download size={18} />
+                    </button>
+                  </div>
                 </div>
-                <div className="button-row result-actions">
-                  <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
-                  <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
-                  <button
-                    className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
-                    type="button"
-                    onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
-                  >
-                    <Settings size={17} />
-                    <span>诊断</span>
-                  </button>
-                  <button
-                    className="icon-button"
-                    title="全屏预览"
-                    onClick={() => setIsResultFullscreen(true)}
-                    disabled={!resultText}
-                  >
-                    <Maximize2 size={18} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    title="复制"
-                    onClick={() => copyResult()}
-                    disabled={!resultText}
-                  >
-                    <Copy size={18} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    title="导出"
-                    onClick={() => exportResult()}
-                    disabled={!resultText}
-                  >
-                    <Download size={18} />
-                  </button>
-                </div>
-              </div>
 
-              {hasStructuredResult && resultMediaPayload ? (
-                <div className="media-result-box">
-                  <MediaResultGrid
-                    payload={resultMediaPayload}
-                    assets={resultMediaAssets}
-                    visibleLimit={resultMediaVisibleLimit}
-                    density={resultDensity}
-                    displayMode={resultDisplayMode}
-                    displayConfig={activeResultDisplayConfig}
-                    displayConfigs={groupDisplayConfigs}
-                    expandedKeys={expandedResultKeys}
-                    showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                    onFeedback={reportDisplayProblem}
-                    onCopyDisplay={copyDisplayItem}
-                    onToggleExpanded={toggleResultExpanded}
-                    onOpenImage={openImageViewer}
-                  />
-                  <LoadMoreButton
-                    hiddenCount={hiddenResultCount}
-                    pageSize={resultPageSize}
-                    onLoad={loadMoreResults}
-                  />
-                </div>
-              ) : (
-                <>
-                  <TextResultPreview
-                    items={fallbackResultItems}
-                    visibleLimit={resultMediaVisibleLimit}
-                    density={resultDensity}
-                    displayMode={resultDisplayMode}
-                    displayConfig={activeResultDisplayConfig}
-                    expandedKeys={expandedResultKeys}
-                    showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                    onFeedback={reportDisplayProblem}
-                    onCopyDisplay={copyDisplayItem}
-                    onToggleExpanded={toggleResultExpanded}
-                    emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
-                  />
-                  <LoadMoreButton
-                    hiddenCount={hiddenResultCount}
-                    pageSize={resultPageSize}
-                    onLoad={loadMoreResults}
-                  />
-                </>
-              )}
+                {hasStructuredResult && resultMediaPayload ? (
+                  <div className="media-result-box">
+                    <MediaResultGrid
+                      payload={resultMediaPayload}
+                      assets={resultMediaAssets}
+                      visibleLimit={resultMediaVisibleLimit}
+                      density={resultDensity}
+                      displayMode={resultDisplayMode}
+                      displayConfig={activeResultDisplayConfig}
+                      displayConfigs={groupDisplayConfigs}
+                      expandedKeys={expandedResultKeys}
+                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      onFeedback={reportDisplayProblem}
+                      onCopyDisplay={copyDisplayItem}
+                      onToggleExpanded={toggleResultExpanded}
+                      onOpenImage={openImageViewer}
+                    />
+                    <LoadMoreButton
+                      hiddenCount={hiddenResultCount}
+                      pageSize={resultPageSize}
+                      onLoad={loadMoreResults}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <TextResultPreview
+                      items={fallbackResultItems}
+                      visibleLimit={resultMediaVisibleLimit}
+                      density={resultDensity}
+                      displayMode={resultDisplayMode}
+                      displayConfig={activeResultDisplayConfig}
+                      expandedKeys={expandedResultKeys}
+                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      onFeedback={reportDisplayProblem}
+                      onCopyDisplay={copyDisplayItem}
+                      onToggleExpanded={toggleResultExpanded}
+                      emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
+                    />
+                    <LoadMoreButton
+                      hiddenCount={hiddenResultCount}
+                      pageSize={resultPageSize}
+                      onLoad={loadMoreResults}
+                    />
+                  </>
+                )}
+              </AmbientSurface>
             </div>
           ) : null}
 
@@ -5866,11 +5914,19 @@ function App() {
 
             </div>
           ) : null}
-        </section>
-      </section>
+        </InspectorPane>
+      </Workspace>
 
       {isResultFullscreen ? (
-        <section className="result-fullscreen" role="dialog" aria-modal="true" aria-label="结果预览">
+        <AmbientSurface
+          as="section"
+          className="result-fullscreen"
+          visual={activeResultAmbientVisual}
+          intensity="presentation"
+          role="dialog"
+          aria-modal="true"
+          aria-label="结果预览"
+        >
           <div className="result-fullscreen-panel">
             <header className="result-fullscreen-header">
               <div>
@@ -5914,54 +5970,61 @@ function App() {
               </div>
             </header>
 
-            {hasStructuredResult && resultMediaPayload ? (
-              <div className="result-fullscreen-media">
-                <MediaResultGrid
-                  payload={resultMediaPayload}
-                  assets={resultMediaAssets}
-                  visibleLimit={resultMediaVisibleLimit}
-                  density={resultDensity}
-                  displayMode={resultDisplayMode}
-                  displayConfig={activeResultDisplayConfig}
-                  displayConfigs={groupDisplayConfigs}
-                  expandedKeys={expandedResultKeys}
-                  showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                  onFeedback={reportDisplayProblem}
-                  onCopyDisplay={copyDisplayItem}
-                  onToggleExpanded={toggleResultExpanded}
-                  fullscreen
-                  onOpenImage={openImageViewer}
-                />
-                <LoadMoreButton
-                  hiddenCount={hiddenResultCount}
-                  pageSize={resultPageSize}
-                  onLoad={loadMoreResults}
-                />
+            <div className="result-fullscreen-body">
+              <aside className="result-fullscreen-ambient" aria-label="当前结果视觉">
+                <AmbientArtwork visual={activeResultAmbientVisual} />
+              </aside>
+              <div className="result-fullscreen-stream">
+                {hasStructuredResult && resultMediaPayload ? (
+                  <div className="result-fullscreen-media">
+                    <MediaResultGrid
+                      payload={resultMediaPayload}
+                      assets={resultMediaAssets}
+                      visibleLimit={resultMediaVisibleLimit}
+                      density={resultDensity}
+                      displayMode={resultDisplayMode}
+                      displayConfig={activeResultDisplayConfig}
+                      displayConfigs={groupDisplayConfigs}
+                      expandedKeys={expandedResultKeys}
+                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      onFeedback={reportDisplayProblem}
+                      onCopyDisplay={copyDisplayItem}
+                      onToggleExpanded={toggleResultExpanded}
+                      fullscreen
+                      onOpenImage={openImageViewer}
+                    />
+                    <LoadMoreButton
+                      hiddenCount={hiddenResultCount}
+                      pageSize={resultPageSize}
+                      onLoad={loadMoreResults}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <TextResultPreview
+                      items={fallbackResultItems}
+                      visibleLimit={resultMediaVisibleLimit}
+                      density={resultDensity}
+                      displayMode={resultDisplayMode}
+                      displayConfig={activeResultDisplayConfig}
+                      expandedKeys={expandedResultKeys}
+                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      onFeedback={reportDisplayProblem}
+                      onCopyDisplay={copyDisplayItem}
+                      onToggleExpanded={toggleResultExpanded}
+                      fullscreen
+                    />
+                    <LoadMoreButton
+                      hiddenCount={hiddenResultCount}
+                      pageSize={resultPageSize}
+                      onLoad={loadMoreResults}
+                    />
+                  </>
+                )}
               </div>
-            ) : (
-              <>
-                <TextResultPreview
-                  items={fallbackResultItems}
-                  visibleLimit={resultMediaVisibleLimit}
-                  density={resultDensity}
-                  displayMode={resultDisplayMode}
-                  displayConfig={activeResultDisplayConfig}
-                  expandedKeys={expandedResultKeys}
-                  showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                  onFeedback={reportDisplayProblem}
-                  onCopyDisplay={copyDisplayItem}
-                  onToggleExpanded={toggleResultExpanded}
-                  fullscreen
-                />
-                <LoadMoreButton
-                  hiddenCount={hiddenResultCount}
-                  pageSize={resultPageSize}
-                  onLoad={loadMoreResults}
-                />
-              </>
-            )}
+            </div>
           </div>
-        </section>
+        </AmbientSurface>
       ) : null}
 
       {smartSeparatorPreview ? (
@@ -7046,7 +7109,7 @@ function App() {
           </div>
         </section>
       ) : null}
-    </main>
+    </AppShell>
   )
 }
 

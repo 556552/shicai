@@ -1,3 +1,12 @@
+export {
+  AppShell,
+  AppToolbar,
+  ContentPane,
+  InspectorPane,
+  LibrarySidebar,
+  MobileTabBar,
+  Workspace,
+} from './AppShell'
 export { NativeButton, type NativeButtonProps, type NativeButtonVariant } from './NativeButton'
 export { NativeDialog, type NativeDialogProps } from './NativeDialog'
 export { NativeEmptyState, type NativeEmptyStateProps } from './NativeEmptyState'
