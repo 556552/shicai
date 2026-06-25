@@ -369,8 +369,7 @@ function shouldSplitBeforeLine(trimmedLine: string, mode: SmartSeparatorMode) {
   if (isProtectedInlineLine(trimmedLine) || isMarkdownTableLine(trimmedLine)) return false
   return isMarkdownHeadingLine(trimmedLine) ||
     isNumberedStartLine(trimmedLine) ||
-    isQuestionStartLine(trimmedLine) ||
-    (mode === 'aggressive' && isShortTitleLine(trimmedLine))
+    isQuestionStartLine(trimmedLine)
 }
 
 function isSeparatorLine(trimmedLine: string, separator: string) {
@@ -411,17 +410,6 @@ function isProtectedInlineLine(trimmedLine: string) {
 
 function isMarkdownTableLine(trimmedLine: string) {
   return /^\|.+\|$/.test(trimmedLine) || /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(trimmedLine)
-}
-
-function isShortTitleLine(trimmedLine: string) {
-  const plain = trimmedLine.replace(/^#+\s+/, '').trim()
-  return plain.length >= 2 &&
-    plain.length <= 28 &&
-    !/[。！？!?；;，,：:]$/.test(plain) &&
-    !/^\s*[-*+]\s+/.test(plain) &&
-    !isContinuationLine(plain) &&
-    !isProtectedInlineLine(plain) &&
-    !isMarkdownTableLine(plain)
 }
 
 function hasEnoughContentForBlankSplit(lines: string[]) {
