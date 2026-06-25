@@ -9,6 +9,16 @@ export type DocumentSplitOptions = {
   sourceType?: DocumentSourceType
 }
 
+export type SmartSeparatorOptions = Partial<Pick<DocumentSplitOptions, 'separator' | 'minChars' | 'maxChars'>>
+
+export type SmartSeparatorResult = {
+  text: string
+  blocks: string[]
+  blockCount: number
+  insertedCount: number
+  separator: string
+}
+
 export type DocumentTextBlock = {
   id: string
   order: number
@@ -25,6 +35,7 @@ export type DocumentImportDraft = {
   images: File[]
   sourceLabel?: string
   pageNumber?: number
+  targetGroupId?: number
   tags?: string[]
 }
 
@@ -39,6 +50,7 @@ type RawDocumentBlock = Omit<DocumentTextBlock, 'id' | 'order'>
 
 const DEFAULT_MIN_CHARS = 20
 const DEFAULT_MAX_CHARS = 1600
+const DEFAULT_SMART_SEPARATOR_MIN_CHARS = 0
 
 export const DOCUMENT_IMPORT_ACCEPT =
   '.txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf'
@@ -73,6 +85,44 @@ export function splitDocumentText(
     id: `doc-block-${index + 1}`,
     order: index,
   }))
+}
+
+export function smartInsertSeparators(
+  content: string,
+  options: SmartSeparatorOptions = {},
+): SmartSeparatorResult {
+  const separator = normalizeSeparator(options.separator ?? DEFAULT_DOCUMENT_SPLIT_OPTIONS.separator)
+  const normalized = normalizeDocumentText(content)
+  if (!normalized) {
+    return { text: '', blocks: [], blockCount: 0, insertedCount: 0, separator }
+  }
+
+  const minChars = clampInteger(
+    Number(options.minChars ?? DEFAULT_SMART_SEPARATOR_MIN_CHARS),
+    0,
+    10000,
+    DEFAULT_SMART_SEPARATOR_MIN_CHARS,
+  )
+  const maxChars = clampInteger(Number(options.maxChars ?? DEFAULT_MAX_CHARS), 80, 50000, DEFAULT_MAX_CHARS)
+  const rawValues = splitSmartTextValues(normalized, separator)
+  const rawBlocks = buildRawBlocks(rawValues.length ? rawValues : [normalized], '智能分隔', 'text')
+  const blocks = applyBlockSizeRules(rawBlocks, {
+    mode: 'fixed',
+    separator,
+    minChars,
+    maxChars,
+    sourceType: 'text',
+  }).map((block) => block.text)
+  const separatorCount = Math.max(0, blocks.length - 1)
+  const insertedCount = Math.max(0, separatorCount - countExistingSeparatorLines(normalized, separator))
+
+  return {
+    text: blocks.join(`\n${separator}\n`),
+    blocks,
+    blockCount: blocks.length,
+    insertedCount,
+    separator,
+  }
 }
 
 export function shuffleDocumentItems<T>(items: T[], seed: string) {
@@ -110,6 +160,10 @@ function normalizeSplitOptions(options: DocumentSplitOptions) {
     minChars: Math.min(minChars, maxChars),
     maxChars,
   }
+}
+
+function normalizeSeparator(separator: string) {
+  return separator.trim() || DEFAULT_DOCUMENT_SPLIT_OPTIONS.separator
 }
 
 function splitRawBlocks(
@@ -202,6 +256,111 @@ function splitByBlankLines(
   sourceType: DocumentSourceType,
 ): RawDocumentBlock[] {
   return buildRawBlocks(text.split(/\n\s*\n+/), sourceLabel, sourceType)
+}
+
+function splitSmartTextValues(text: string, separator: string) {
+  const lines = text.split('\n')
+  const blocks: string[] = []
+  let current: string[] = []
+  let inFence = false
+
+  const flushCurrent = () => {
+    const value = trimBlockLines(current)
+    if (value) blocks.push(value)
+    current = []
+  }
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    const trimmed = line.trim()
+    const insideFence = inFence
+    const fenceLine = isFenceLine(trimmed)
+
+    if (!insideFence && isSeparatorLine(trimmed, separator)) {
+      flushCurrent()
+      continue
+    }
+
+    if (!insideFence && !trimmed) {
+      const next = nextMeaningfulLine(lines, index + 1)
+      if (hasMeaningfulLine(current) && next && shouldSplitAtBlank(next.line)) {
+        flushCurrent()
+        index = next.index - 1
+        continue
+      }
+      if (current.length && current[current.length - 1] !== '') current.push('')
+      continue
+    }
+
+    if (!insideFence && hasMeaningfulLine(current) && shouldSplitBeforeLine(trimmed)) {
+      flushCurrent()
+    }
+
+    current.push(line)
+    if (fenceLine) inFence = !inFence
+  }
+
+  flushCurrent()
+  return blocks
+}
+
+function shouldSplitAtBlank(nextLine: string) {
+  return !isContinuationLine(nextLine.trim())
+}
+
+function shouldSplitBeforeLine(trimmedLine: string) {
+  if (!trimmedLine || isContinuationLine(trimmedLine)) return false
+  return isMarkdownHeadingLine(trimmedLine) ||
+    isNumberedStartLine(trimmedLine) ||
+    isQuestionStartLine(trimmedLine)
+}
+
+function isSeparatorLine(trimmedLine: string, separator: string) {
+  if (trimmedLine === separator) return true
+  return /^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmedLine)
+}
+
+function countExistingSeparatorLines(text: string, separator: string) {
+  return text.split('\n').filter((line) => isSeparatorLine(line.trim(), separator)).length
+}
+
+function isFenceLine(trimmedLine: string) {
+  return /^(```|~~~)/.test(trimmedLine)
+}
+
+function isMarkdownHeadingLine(trimmedLine: string) {
+  return /^#{1,6}\s+\S/.test(trimmedLine)
+}
+
+function isNumberedStartLine(trimmedLine: string) {
+  return /^(?:\d{1,3}[.)、]\s+|[（(]\d{1,3}[）)]\s*|第\s*\d{1,3}\s*(?:题|问|条|节|章)|[一二三四五六七八九十百]+[、.．]\s*)\S/.test(trimmedLine)
+}
+
+function isQuestionStartLine(trimmedLine: string) {
+  return /^(?:Q\d*|问题|题目|案例|示例|素材|场景|业务场景|任务)\s*[:：]/i.test(trimmedLine)
+}
+
+function isContinuationLine(trimmedLine: string) {
+  return /^(?:答案|参考答案|解析|说明|选项|提示|A[.、．]|B[.、．]|C[.、．]|D[.、．]|[A-D][)]\s*)/i.test(trimmedLine)
+}
+
+function nextMeaningfulLine(lines: string[], startIndex: number) {
+  for (let index = startIndex; index < lines.length; index += 1) {
+    if (lines[index].trim()) return { index, line: lines[index] }
+  }
+  return null
+}
+
+function hasMeaningfulLine(lines: string[]) {
+  return lines.some((line) => line.trim())
+}
+
+function trimBlockLines(lines: string[]) {
+  let start = 0
+  let end = lines.length
+  while (start < end && !lines[start].trim()) start += 1
+  while (end > start && !lines[end - 1].trim()) end -= 1
+  return lines.slice(start, end).join('\n').trim()
 }
 
 function buildRawBlocks(

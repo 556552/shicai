@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  smartInsertSeparators,
   splitDocumentText,
   shuffleDocumentItems,
   type DocumentSplitOptions,
@@ -56,6 +57,49 @@ describe('document import splitting', () => {
 
     expect(blocks.length).toBeGreaterThan(1)
     expect(blocks.every((block) => block.text.length <= 80)).toBe(true)
+  })
+
+  it('smart inserts separators between numbered materials without splitting options', () => {
+    const result = smartInsertSeparators(
+      '1. 第一题\nA. MySQL\nB. Redis\n答案：A\n2. 第二题\nA. 文本\nB. 图片\n答案：B',
+      { separator: '---' },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.insertedCount).toBe(1)
+    expect(result.blocks[0]).toContain('B. Redis')
+    expect(result.blocks[0]).toContain('答案：A')
+    expect(result.text).toContain('\n---\n2. 第二题')
+  })
+
+  it('smart keeps question and answer together across blank lines', () => {
+    const result = smartInsertSeparators(
+      '问题：如何连接 MySQL？\n\n答案：填写连接参数后点击刷新。\n\n问题：如何导入素材？\n\n答案：选择文档或粘贴文本。',
+      { separator: '---' },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.blocks[0]).toContain('答案：填写连接参数后点击刷新。')
+    expect(result.blocks[1]).toContain('问题：如何导入素材？')
+  })
+
+  it('smart does not split markdown headings inside fenced code', () => {
+    const result = smartInsertSeparators(
+      '# 第一章\n内容一\n```ts\n# not a heading\nconst value = 1\n```\n# 第二章\n内容二',
+      { separator: '---' },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.blocks[0]).toContain('# not a heading')
+    expect(result.text).toContain('\n---\n# 第二章')
+  })
+
+  it('smart keeps existing separators without counting them as new insertions', () => {
+    const result = smartInsertSeparators('第一段\n---\n第二段', { separator: '---' })
+
+    expect(result.blockCount).toBe(2)
+    expect(result.insertedCount).toBe(0)
+    expect(result.text).toBe('第一段\n---\n第二段')
   })
 
   it('uses deterministic shuffle when seed is fixed', () => {

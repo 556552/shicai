@@ -57,7 +57,11 @@ import {
   restoreBackupZipFromBrowser,
   saveAccessToken,
 } from './backend'
-import type { DocumentImportDraft, DocumentSaveResult } from './documentImport'
+import {
+  smartInsertSeparators,
+  type DocumentImportDraft,
+  type DocumentSaveResult,
+} from './documentImport'
 import {
   buildImportPreviewRows,
   importAcceptedCount,
@@ -2040,6 +2044,30 @@ function App() {
     setComplexText('')
     setComplexImages([])
     setNotice('已加入待保存列表')
+    focusAfterStateUpdate(complexTextAreaRef.current)
+  }
+
+  function smartSeparateComplexText() {
+    if (!complexText.trim()) {
+      setNotice('请输入需要智能分隔的文本')
+      focusAfterStateUpdate(complexTextAreaRef.current)
+      return
+    }
+
+    const result = smartInsertSeparators(complexText, { separator: complexSeparator })
+    setComplexSeparator(result.separator)
+    setComplexText(result.text)
+    const overflowText = complexDrafts.length + result.blockCount > MAX_COMPLEX_MATERIAL_ITEMS
+      ? `，超过一次最多 ${MAX_COMPLEX_MATERIAL_ITEMS} 条`
+      : ''
+
+    if (result.blockCount < 2) {
+      setNotice('未识别到需要加入分隔符的位置')
+    } else if (result.insertedCount) {
+      setNotice(`已智能加入 ${result.insertedCount} 个分隔符，预计 ${result.blockCount} 条文本块${overflowText}`)
+    } else {
+      setNotice(`已识别 ${result.blockCount} 条文本块，分隔符已整理${overflowText}`)
+    }
     focusAfterStateUpdate(complexTextAreaRef.current)
   }
 
@@ -4272,6 +4300,15 @@ function App() {
                     placeholder="分隔符"
                     disabled={!statusOk || busy}
                   />
+                  <button
+                    className="text-button"
+                    onClick={smartSeparateComplexText}
+                    disabled={!statusOk || busy || !complexText.trim()}
+                    title="识别标题、编号、问答和空行后写入分隔符"
+                  >
+                    <Brain size={17} />
+                    <span>智能分隔</span>
+                  </button>
                   <button
                     className="text-button"
                     onClick={splitComplexTextIntoDrafts}
