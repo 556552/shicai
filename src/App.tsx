@@ -167,6 +167,10 @@ type MaterialDetail = {
   assets: MaterialAsset[]
 }
 
+type MaterialDetailViewer = MaterialDetail & {
+  loading: boolean
+}
+
 type QuoteGroup = {
   id: number
   name: string
@@ -765,6 +769,8 @@ function App() {
   const [complexEditorWeight, setComplexEditorWeight] = useState(1)
   const [complexEditorLoading, setComplexEditorLoading] = useState(false)
   const [isDraggingEditorImages, setIsDraggingEditorImages] = useState(false)
+  const [materialDetailViewer, setMaterialDetailViewer] = useState<MaterialDetailViewer | null>(null)
+  const [materialDetailExpandedKeys, setMaterialDetailExpandedKeys] = useState<Set<string>>(() => new Set())
   const [searchTerm, setSearchTerm] = useState('')
   const [materialStatusFilter, setMaterialStatusFilter] = useState<MaterialStatusFilter>('all')
   const [materialTypeFilter, setMaterialTypeFilter] = useState<MaterialTypeFilter>('all')
@@ -1251,6 +1257,10 @@ function App() {
     }
     return configs
   }, [activeGroupDisplayConfig, data?.groups, selectedGroup])
+  const materialDetailPayload = useMemo(
+    () => materialDetailViewer ? materialPayloadFromItem(materialDetailViewer.item, materialDetailViewer.assets) : null,
+    [materialDetailViewer],
+  )
 
   const historyQueryPayload = useMemo<HistoryQueryPayload>(() => ({
     groupId: selectedGroupId,
@@ -1579,6 +1589,18 @@ function App() {
     })
   }
 
+  function toggleMaterialDetailExpanded(key: string) {
+    setMaterialDetailExpandedKeys((current) => {
+      const next = new Set(current)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      return next
+    })
+  }
+
   function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
     setExpandedResultKeys(new Set())
     setResultText(detail.text)
@@ -1873,6 +1895,30 @@ function App() {
     setComplexEditorWeight(1)
     setComplexEditorLoading(false)
     setIsDraggingEditorImages(false)
+  }
+
+  function closeMaterialDetailViewer() {
+    setMaterialDetailViewer(null)
+    setMaterialDetailExpandedKeys(new Set())
+  }
+
+  async function openMaterialDetailViewer(item: MaterialItem) {
+    const loading = item.assetCount > 0
+    setMaterialDetailViewer({ item, assets: [], loading })
+    setMaterialDetailExpandedKeys(new Set())
+    if (!loading) return
+
+    try {
+      const detail = await callBackend<MaterialDetail>('get_material_detail', { id: item.id })
+      setMaterialDetailViewer((current) =>
+        current?.item.id === item.id ? { ...detail, loading: false } : current,
+      )
+    } catch (error) {
+      setMaterialDetailViewer((current) =>
+        current?.item.id === item.id ? { ...current, loading: false } : current,
+      )
+      setNotice(errorMessage(error))
+    }
   }
 
   async function openComplexMaterialEditor(item: MaterialItem) {
@@ -4603,7 +4649,20 @@ function App() {
                       autoFocus
                     />
                   ) : (
-                    <div className="material-display" title={materialListTooltip(item)}>
+                    <div
+                      className="material-display material-display-button"
+                      role="button"
+                      tabIndex={0}
+                      title={materialListTooltip(item)}
+                      aria-label={`查看素材详情：${materialListPreview(item).slice(0, 80)}`}
+                      onClick={() => void openMaterialDetailViewer(item)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          void openMaterialDetailViewer(item)
+                        }
+                      }}
+                    >
                       {item.title ? <strong className="material-title">{item.title}</strong> : null}
                       <pre className="material-value">{materialListPreview(item)}</pre>
                       <small>
@@ -6175,6 +6234,62 @@ function App() {
         </section>
       ) : null}
 
+      {materialDetailViewer ? (
+        <section className="material-detail-overlay" role="dialog" aria-modal="true" aria-label="素材详情">
+          <div className="material-detail-dialog">
+            <header className="material-detail-header">
+              <div>
+                <span className="eyebrow">{materialTypeLabel(materialDetailViewer.item)}</span>
+                <strong>
+                  {materialDetailViewer.item.title?.trim() || materialValuePreview(materialDetailViewer.item.value)}
+                </strong>
+                <small>
+                  权重 {normalizedWeight(materialDetailViewer.item.weight)}
+                  {materialTags(materialDetailViewer.item).length
+                    ? ` · ${materialTags(materialDetailViewer.item).map((tag) => `#${tag}`).join(' ')}`
+                    : ''}
+                </small>
+              </div>
+              <div className="button-row">
+                <button
+                  className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
+                  type="button"
+                  onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                >
+                  <Settings size={17} />
+                  <span>诊断</span>
+                </button>
+                <button className="icon-button" title="关闭" onClick={closeMaterialDetailViewer}>
+                  <X size={20} />
+                </button>
+              </div>
+            </header>
+
+            <div className="material-detail-body">
+              {materialDetailViewer.loading ? (
+                <div className="empty-state">正在读取素材详情...</div>
+              ) : materialDetailPayload ? (
+                <MediaResultGrid
+                  payload={materialDetailPayload}
+                  assets={materialDetailViewer.assets}
+                  visibleLimit={1}
+                  density="standard"
+                  displayMode="auto"
+                  displayConfig={activeResultDisplayConfig}
+                  displayConfigs={groupDisplayConfigs}
+                  expandedKeys={materialDetailExpandedKeys}
+                  showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                  onCopyDisplay={copyDisplayItem}
+                  onToggleExpanded={toggleMaterialDetailExpanded}
+                  fullscreen
+                  onOpenImage={openImageViewer}
+                />
+              ) : null}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {complexEditorItem ? (
         <section
           className="material-editor-overlay"
@@ -7615,6 +7730,23 @@ function resultPayloadFromSelections(
     sequence,
     items,
     meta,
+  }
+}
+
+function materialPayloadFromItem(item: MaterialItem, assets: MaterialAsset[]): MediaHistoryPayload {
+  return {
+    version: 2,
+    sequence: [item.id],
+    items: {
+      [String(item.id)]: {
+        itemId: item.id,
+        groupId: item.groupId,
+        itemType: item.itemType,
+        title: item.title,
+        text: item.itemType === 'image' || item.itemType === 'gallery' ? '' : item.value,
+        assetIds: assets.map((asset) => asset.id),
+      },
+    },
   }
 }
 
