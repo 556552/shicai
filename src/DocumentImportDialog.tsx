@@ -1154,9 +1154,27 @@ export function DocumentImportDialog({
               <option value="auto">自动</option>
               <option value="heading">Markdown 标题</option>
               <option value="blank">空行段落</option>
+              <option value="smart">智能分隔</option>
               <option value="separator">自定义分隔符</option>
               <option value="page">PDF 页</option>
               <option value="fixed">整段按长度</option>
+            </select>
+          </label>
+          <label>
+            <span>智能模式</span>
+            <select
+              value={splitOptions.smartMode ?? 'balanced'}
+              onChange={(event) =>
+                setSplitOptions((current) => ({
+                  ...current,
+                  smartMode: event.target.value as SmartSeparatorMode,
+                }))
+              }
+              disabled={loading || splitOptions.mode !== 'smart'}
+            >
+              <option value="conservative">保守</option>
+              <option value="balanced">均衡</option>
+              <option value="aggressive">激进</option>
             </select>
           </label>
           <label>
@@ -2020,6 +2038,12 @@ function formatTextStats(text: string) {
   const normalized = text.replace(/\r\n|\r/g, '\n').trim()
   const lineCount = normalized ? normalized.split('\n').length : 0
   return `${lineCount} 行 / ${normalized.length} 字符`
+}
+
+function smartConfidenceLabel(confidence: 'high' | 'medium' | 'low') {
+  if (confidence === 'high') return '高'
+  if (confidence === 'medium') return '中'
+  return '低'
 }
 
 function formatFileSize(size: number) {

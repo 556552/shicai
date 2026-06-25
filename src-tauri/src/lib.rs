@@ -5431,7 +5431,7 @@ fn cleanup_import_sessions(
             None,
             None,
             Some(serde_json::json!({
-                "statuses": statuses,
+                "statuses": statuses.clone(),
                 "olderThanDays": older_than_days,
                 "includeStaging": include_staging,
             })),
@@ -6013,7 +6013,10 @@ fn commit_import_session(
                 failed_count = :failed_count,
                 checkpoint_json = :checkpoint_json,
                 error_message = :error_message,
-                completed_at = CASE WHEN :status_for_complete = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END
+                locked_by = CASE WHEN :status_for_lock = 'running' THEN locked_by ELSE NULL END,
+                locked_at = CASE WHEN :status_for_lock = 'running' THEN locked_at ELSE NULL END,
+                heartbeat_at = CASE WHEN :status_for_lock = 'running' THEN heartbeat_at ELSE NULL END,
+                completed_at = CASE WHEN :status_for_complete IN ('completed', 'failed') THEN CURRENT_TIMESTAMP ELSE completed_at END
             WHERE id = :id
             "#,
             params! {
@@ -6032,6 +6035,7 @@ fn commit_import_session(
                     .first()
                     .and_then(|item| item.get("errorMessage"))
                     .and_then(serde_json::Value::as_str),
+                "status_for_lock" => next_status,
                 "status_for_complete" => next_status,
                 "id" => session_id,
             },
@@ -6094,9 +6098,29 @@ fn commit_import_session(
     }))
 }
 
+fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET status = 'queued',
+            locked_by = NULL,
+            locked_at = NULL,
+            heartbeat_at = NULL,
+            error_message = '导入队列心跳超时，已自动恢复排队',
+            retry_count = retry_count + 1
+        WHERE status = 'running'
+            AND heartbeat_at IS NOT NULL
+            AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds SECOND)
+        "#,
+        params! { "stale_seconds" => IMPORT_QUEUE_STALE_SECS },
+    )
+    .map_err(|err| format!("无法恢复超时导入任务：{err}"))
+}
+
 fn claim_queued_import_session(app: &AppHandle) -> AppResult<Option<ImportSession>> {
     let config = read_db_config(app);
     let mut conn = mysql_conn(&config)?;
+    recover_stale_import_sessions(&mut conn)?;
     let row: Option<Row> = conn
         .exec_first(
             r#"
@@ -6180,6 +6204,11 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
         .map_err(|err| format!("无法暂停导入任务：{err}"))?;
         return Ok(None);
     }
+    conn.exec_drop(
+        "UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = :id",
+        params! { "id" => session_id },
+    )
+    .map_err(|err| format!("无法更新导入队列心跳：{err}"))?;
     let client_item_ids: Vec<String> = conn
         .exec_map(
             r#"
@@ -8475,7 +8504,9 @@ pub fn run() {
             stage_import_item_asset,
             get_import_item_asset,
             cleanup_import_session_staging,
+            cleanup_import_sessions,
             enqueue_import_session,
+            update_import_session_priority,
             pause_import_session,
             cancel_import_session,
             retry_failed_import_items,
