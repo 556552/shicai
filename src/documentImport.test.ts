@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   documentSourceType,
+  previewSmartDocumentText,
   smartInsertSeparators,
   splitDocumentText,
   shuffleDocumentItems,
@@ -234,6 +235,57 @@ describe('document import splitting', () => {
     expect(blocks).toHaveLength(2)
     expect(blocks[0].title).toContain('材料一')
     expect(blocks[1].text).toContain('材料二')
+  })
+
+  it('document smart split reuses the same preview result as smart separator insertion', () => {
+    const text = '1. 第一题\nA. MySQL\n答案：A\n2. 第二题\nB. Redis\n答案：B'
+    const options = {
+      ...baseOptions,
+      mode: 'smart' as const,
+      smartMode: 'balanced' as const,
+      sourceType: 'text' as const,
+    }
+    const preview = previewSmartDocumentText(text, 'questions.txt', options)
+    const blocks = splitDocumentText(text, 'questions.txt', options)
+
+    expect(blocks.map((block) => block.text)).toEqual(preview.result.blocks)
+    expect(blocks.map((block) => block.text)).toEqual(preview.blocks.map((block) => block.text))
+    expect(preview.result.blockDetails[1].reasonLabel).toBe('编号标题')
+  })
+
+  it('smart handles common real-world regression samples conservatively', () => {
+    const samples = [
+      {
+        name: 'official mixed levels',
+        text: '一、总体要求\n围绕通用产品能力建设，优先保障文本拆分稳定可靠。\n（一）执行原则\n规则应保持可解释，用户确认后再应用到素材文本。\n二、保障措施\n补充回归测试，持续约束边界输入不被误拆。',
+        mode: 'conservative' as const,
+        blocks: 3,
+      },
+      {
+        name: 'interview choice with analysis',
+        text: '1. 关于索引的说法正确的是？\nA. 一定更快\nB. 需要结合查询\n答案：B\n解析：索引并非越多越好。\n2. Redis 常见结构有哪些？\nA. String\nB. Hash\n答案：AB',
+        mode: 'balanced' as const,
+        blocks: 2,
+      },
+      {
+        name: 'pdf soft breaks with url and date',
+        text: '材料一：系统说明\n这是一段 PDF 复制文本\n因为版式被拆成多行\nhttps://example.com/doc\n2026.06.25 更新记录\n材料二：处理建议\n保持人工可检查',
+        mode: 'balanced' as const,
+        blocks: 2,
+      },
+      {
+        name: 'markdown table protected',
+        text: '# 数据说明\n| 日期 | 倍数 |\n| --- | --- |\n| 2026.06.25 | 1.5 |\n# 结论\n表格内部不应该被拆坏，后续结论作为独立素材保存。',
+        mode: 'conservative' as const,
+        blocks: 2,
+      },
+    ]
+
+    for (const sample of samples) {
+      const result = smartInsertSeparators(sample.text, { smartMode: sample.mode })
+      expect(result.blockCount, sample.name).toBe(sample.blocks)
+      expect(result.warning, sample.name).not.toBe('拆分结果可能过碎，建议检查预览后再应用')
+    }
   })
 
   it('uses deterministic shuffle when seed is fixed', () => {

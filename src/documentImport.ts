@@ -23,6 +23,7 @@ export type DocumentSplitOptions = {
 }
 
 export type SmartSeparatorOptions = Partial<Pick<DocumentSplitOptions, 'separator' | 'minChars' | 'maxChars' | 'smartMode'>>
+export type SmartDocumentPreviewOptions = SmartSeparatorOptions & Pick<Partial<DocumentSplitOptions>, 'sourceType'>
 
 export type SmartSeparatorResult = {
   text: string
@@ -74,6 +75,11 @@ export type DocumentSaveResult = {
   failedMessage?: string
 }
 
+export type SmartDocumentPreviewResult = {
+  result: SmartSeparatorResult
+  blocks: DocumentTextBlock[]
+}
+
 type RawDocumentBlock = Omit<DocumentTextBlock, 'id' | 'order'>
 type SmartBoundaryCandidate = Pick<SmartSeparatorBlock, 'reason' | 'score' | 'lineNumber'>
 type SmartTextPart = Pick<SmartSeparatorBlock, 'text' | 'reason' | 'score' | 'lineNumber'>
@@ -122,7 +128,7 @@ export function splitDocumentText(
   const splitOptions = normalizeSplitOptions(options)
   const sourceLabel = trimmedFileName(fileName)
   const rawBlocks = splitRawBlocks(normalized, sourceLabel, sourceType, mode, splitOptions)
-  const sizedBlocks = applyBlockSizeRules(rawBlocks, splitOptions)
+  const sizedBlocks = mode === 'smart' ? rawBlocks : applyBlockSizeRules(rawBlocks, splitOptions)
 
   return sizedBlocks.map((block, index) => ({
     ...block,
@@ -181,6 +187,27 @@ export function smartInsertSeparators(
     separator,
     mode: smartMode,
     ...analysis,
+  }
+}
+
+export function previewSmartDocumentText(
+  content: string,
+  fileName: string,
+  options: SmartDocumentPreviewOptions = {},
+): SmartDocumentPreviewResult {
+  const result = smartInsertSeparators(content, options)
+  const sourceLabel = trimmedFileName(fileName)
+  const sourceType = options.sourceType ?? documentSourceType(fileName)
+  return {
+    result,
+    blocks: result.blockDetails.map((block, index) => ({
+      id: `doc-block-${index + 1}`,
+      order: index,
+      title: firstMeaningfulLine(block.text) || `${sourceLabel} #${index + 1}`,
+      text: block.text,
+      sourceLabel,
+      sourceType,
+    })),
   }
 }
 
@@ -331,11 +358,12 @@ function splitBySmartText(
   sourceType: DocumentSourceType,
   options: DocumentSplitOptions,
 ): RawDocumentBlock[] {
-  return buildRawBlocks(
-    splitSmartTextParts(text, options.separator, normalizeSmartMode(options.smartMode)).map((part) => part.text),
+  return previewSmartDocumentText(text, sourceLabel, { ...options, sourceType }).blocks.map((block) => ({
+    title: block.title,
+    text: block.text,
     sourceLabel,
     sourceType,
-  )
+  }))
 }
 
 function splitSmartTextParts(text: string, separator: string, mode: SmartSeparatorMode): SmartTextPart[] {

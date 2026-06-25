@@ -28,8 +28,8 @@ import {
   DEFAULT_SMART_SEPARATOR_OPTIONS,
   DOCUMENT_IMPORT_ACCEPT,
   documentSourceType,
+  previewSmartDocumentText,
   shuffleDocumentItems,
-  smartInsertSeparators,
   splitDocumentText,
   type DocumentImportDraft,
   type DocumentSaveResult,
@@ -37,6 +37,7 @@ import {
   type DocumentSplitOptions,
   type DocumentTextBlock,
   type SmartSeparatorMode,
+  type SmartSeparatorResult,
 } from './documentImport'
 
 type DocumentImportDialogProps = {
@@ -187,6 +188,11 @@ type DocumentImportPreset = {
   version: number
 }
 
+type SmartDocumentSplitPreview = {
+  signature: string
+  result: SmartSeparatorResult
+}
+
 const PDF_RENDER_SCALE = 1.55
 const PDF_INITIAL_RENDER_LIMIT = 6
 const PDF_INITIAL_TEXT_EXTRACT_LIMIT = 80
@@ -255,6 +261,7 @@ export function DocumentImportDialog({
   const [selectedTargetGroupId, setSelectedTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
   const [loading, setLoading] = useState(false)
   const [statusText, setStatusText] = useState('请选择 Markdown、文本、PDF 或图片文件')
+  const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
   const cropImageRef = useRef<HTMLImageElement | null>(null)
   const pdfDocumentRef = useRef<PdfDocumentLike | null>(null)
   const pageUrlsRef = useRef<string[]>([])
@@ -306,6 +313,10 @@ export function DocumentImportDialog({
     0,
   )
   const storedPresetCount = importPresets.length
+  const activeSmartSplitPreview = smartSplitPreview?.signature === smartSplitSignature(textContent, splitOptions)
+    ? smartSplitPreview.result
+    : null
+  const smartSplitPreviewBlocks = activeSmartSplitPreview?.blockDetails.slice(0, 12) ?? []
 
   useEffect(
     () => () => {
@@ -350,8 +361,11 @@ export function DocumentImportDialog({
       const nextOptions = { ...splitOptions, sourceType }
       setSplitOptions(nextOptions)
       setTextContent(content)
-      replaceItems(textBlocksToItems(splitDocumentText(content, imported.fileName, nextOptions)))
-      setStatusText(`已读取 ${imported.fileName}，可继续调整拆分规则`)
+      const preview = previewTextSplit(content, imported.fileName, nextOptions)
+      replaceItems(textBlocksToItems(preview.blocks))
+      setStatusText(preview.smartResult
+        ? smartImportStatus(preview.blocks.length, preview.smartResult)
+        : `已读取 ${imported.fileName}，可继续调整拆分规则`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -430,13 +444,11 @@ export function DocumentImportDialog({
       setStatusText('当前没有可拆分的文本内容')
       return
     }
-    const smartResult = splitOptions.mode === 'smart'
-      ? smartInsertSeparators(textContent, splitOptions)
-      : null
-    const blocks = splitDocumentText(textContent, fileName || pdfState?.fileName || '导入文档', splitOptions)
+    const preview = previewTextSplit(textContent, fileName || pdfState?.fileName || '导入文档', splitOptions)
+    const blocks = preview.blocks
     replaceItems(textBlocksToItems(blocks))
-    setStatusText(smartResult
-      ? `已智能分隔为 ${blocks.length} 块，置信度 ${smartConfidenceLabel(smartResult.confidence)}${smartResult.warning ? `；${smartResult.warning}` : ''}`
+    setStatusText(preview.smartResult
+      ? smartImportStatus(blocks.length, preview.smartResult)
       : `已按当前规则拆分为 ${blocks.length} 块`)
   }
 
@@ -462,9 +474,29 @@ export function DocumentImportDialog({
           textContent: joinedText,
           extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
         })
-    const textBlocks = splitDocumentText(joinedText, name, textOptions)
+    const textBlocks = previewTextSplit(joinedText, name, textOptions).blocks
     replaceItems(textBlocksToItems(textBlocks))
     return textBlocks
+  }
+
+  function previewTextSplit(content: string, name: string, options: DocumentSplitOptions) {
+    if (options.mode === 'smart') {
+      const preview = previewSmartDocumentText(content, name, options)
+      setSmartSplitPreview({
+        signature: smartSplitSignature(content, options),
+        result: preview.result,
+      })
+      return {
+        smartResult: preview.result,
+        blocks: preview.blocks,
+      }
+    }
+
+    setSmartSplitPreview(null)
+    return {
+      smartResult: null,
+      blocks: splitDocumentText(content, name, options),
+    }
   }
 
   async function renderCurrentPdfRange() {
@@ -948,6 +980,7 @@ export function DocumentImportDialog({
   function applyImportPreset(presetId: string) {
     const preset = importPresets.find((entry) => entry.id === presetId)
     if (!preset) return
+    setSmartSplitPreview(null)
     setSplitOptions(preset.splitOptions)
     setRenderScale(preset.renderScale)
     setImageOutputFormat(preset.imageOutputFormat)
@@ -1002,6 +1035,7 @@ export function DocumentImportDialog({
     setFileSize(0)
     setTextContent('')
     setItems([])
+    setSmartSplitPreview(null)
     setExpandedIds(new Set())
     setShuffleSeed('')
     setShuffleRound(0)
@@ -1436,12 +1470,44 @@ export function DocumentImportDialog({
 	              </button>
             </div>
 
-            <div className="document-import-estimate">
-              <span>待保存 {selectedItems.length} 条</span>
-              <span>文本 {importEstimate.textCount} 条</span>
-              <span>图片 {importEstimate.imageCount} 张 / {formatFileSize(importEstimate.imageBytes)}</span>
-              <span>预计请求 {formatFileSize(importEstimate.estimatedRequestBytes)} / {importEstimate.estimatedBatches} 批</span>
-              {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
+            <div className="document-import-meta">
+              <div className="document-import-estimate">
+                <span>待保存 {selectedItems.length} 条</span>
+                <span>文本 {importEstimate.textCount} 条</span>
+                <span>图片 {importEstimate.imageCount} 张 / {formatFileSize(importEstimate.imageBytes)}</span>
+                <span>预计请求 {formatFileSize(importEstimate.estimatedRequestBytes)} / {importEstimate.estimatedBatches} 批</span>
+                {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
+              </div>
+
+              {activeSmartSplitPreview ? (
+                <div className={`document-smart-split-panel ${activeSmartSplitPreview.confidence}`}>
+                  <div>
+                    <strong>智能分隔解释</strong>
+                    <small>
+                      {activeSmartSplitPreview.blockCount} 块 · 新增 {activeSmartSplitPreview.insertedCount} 个分隔符 ·
+                      置信度 {smartConfidenceLabel(activeSmartSplitPreview.confidence)}
+                    </small>
+                  </div>
+                  {activeSmartSplitPreview.warning ? <p>{activeSmartSplitPreview.warning}</p> : null}
+                  <div className="document-smart-split-list">
+                    {smartSplitPreviewBlocks.map((block, index) => (
+                      <article key={`${block.lineNumber}-${index}-${block.text.slice(0, 16)}`}>
+                        <span>{index + 1}</span>
+                        <div>
+                          <em>
+                            {block.reasonLabel} · 第 {block.lineNumber} 行 ·
+                            {smartConfidenceLabel(block.confidence)} · {block.score} 分
+                          </em>
+                          <p>{block.text}</p>
+                        </div>
+                      </article>
+                    ))}
+                    {activeSmartSplitPreview.blockDetails.length > smartSplitPreviewBlocks.length ? (
+                      <small>仅展示前 {smartSplitPreviewBlocks.length} 块，其余会按同一规则处理。</small>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div className="document-distribution-panel">
@@ -2276,6 +2342,24 @@ function smartConfidenceLabel(confidence: 'high' | 'medium' | 'low') {
   if (confidence === 'high') return '高'
   if (confidence === 'medium') return '中'
   return '低'
+}
+
+function smartImportStatus(blockCount: number, result: SmartSeparatorResult) {
+  return `已智能分隔为 ${blockCount} 块，置信度 ${smartConfidenceLabel(result.confidence)}${result.warning ? `；${result.warning}` : ''}`
+}
+
+function smartSplitSignature(text: string, options: DocumentSplitOptions) {
+  if (options.mode !== 'smart') return ''
+  return JSON.stringify([
+    text.length,
+    text.slice(0, 80),
+    text.slice(-80),
+    options.separator,
+    options.minChars,
+    options.maxChars,
+    options.smartMode ?? '',
+    options.sourceType ?? '',
+  ])
 }
 
 function formatFileSize(size: number) {

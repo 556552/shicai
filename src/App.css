@@ -2676,6 +2676,12 @@ select:focus {
   grid-template-columns: minmax(160px, 1fr) 110px minmax(150px, 0.8fr) auto auto auto auto;
 }
 
+.document-import-meta {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
 .document-import-estimate {
   min-width: 0;
   display: flex;
@@ -2700,6 +2706,90 @@ select:focus {
 .document-import-estimate b {
   color: #9a3412;
   background: #fff7ed;
+}
+
+.document-smart-split-panel {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid #e1e8ef;
+  border-radius: 8px;
+  background: #fbfdff;
+}
+
+.document-smart-split-panel.low {
+  border-color: #f6d7a8;
+  background: #fffbeb;
+}
+
+.document-smart-split-panel > div:first-child {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.document-smart-split-panel strong {
+  color: #17212b;
+  font-size: 13px;
+}
+
+.document-smart-split-panel small,
+.document-smart-split-panel p,
+.document-smart-split-list em {
+  color: #657481;
+  font-size: 12px;
+}
+
+.document-smart-split-panel p {
+  margin: 0;
+  color: #92400e;
+}
+
+.document-smart-split-list {
+  max-height: 172px;
+  display: grid;
+  gap: 6px;
+  overflow: auto;
+}
+
+.document-smart-split-list article {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 7px;
+  padding: 6px;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.document-smart-split-list article > span {
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.document-smart-split-list article > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.document-smart-split-list em {
+  font-style: normal;
+  font-weight: 650;
+}
+
+.document-smart-split-list p {
+  max-height: 54px;
+  overflow: hidden;
+  color: #1b2834;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .document-distribution-panel {
