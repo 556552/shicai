@@ -2799,6 +2799,8 @@ const SCALE_PERFORMANCE_SCHEMA_VERSION: u64 = 11;
 const SCALE_PERFORMANCE_SCHEMA_NAME: &str = "scale_performance_indexes";
 const RANDOM_ITEM_STATS_SCHEMA_VERSION: u64 = 12;
 const RANDOM_ITEM_STATS_SCHEMA_NAME: &str = "random_item_stats";
+const THUMBNAIL_CACHE_SCHEMA_VERSION: u64 = 13;
+const THUMBNAIL_CACHE_SCHEMA_NAME: &str = "thumbnail_cache_assets";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -3083,6 +3085,60 @@ fn create_random_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建随机统计表：{err}"))
 }
 
+fn add_thumbnail_cache_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "material_assets", "thumbnail_path VARCHAR(512) NULL")?;
+    add_column_if_missing(
+        conn,
+        "material_assets",
+        "thumbnail_mime_type VARCHAR(120) NULL",
+    )?;
+    add_column_if_missing(
+        conn,
+        "material_assets",
+        "thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0",
+    )?;
+    add_index_if_missing(
+        conn,
+        "material_assets",
+        "KEY idx_material_assets_thumbnail_path (thumbnail_path(191))",
+    )?;
+    add_column_if_missing(
+        conn,
+        "generation_history_assets",
+        "thumbnail_path VARCHAR(512) NULL",
+    )?;
+    add_column_if_missing(
+        conn,
+        "generation_history_assets",
+        "thumbnail_mime_type VARCHAR(120) NULL",
+    )?;
+    add_column_if_missing(
+        conn,
+        "generation_history_assets",
+        "thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0",
+    )?;
+    add_index_if_missing(
+        conn,
+        "generation_history_assets",
+        "KEY idx_generation_history_assets_thumbnail_path (thumbnail_path(191))",
+    )?;
+    add_column_if_missing(
+        conn,
+        "import_item_assets",
+        "thumbnail_staging_file_path VARCHAR(512) NULL",
+    )?;
+    add_column_if_missing(
+        conn,
+        "import_item_assets",
+        "thumbnail_mime_type VARCHAR(120) NULL",
+    )?;
+    add_column_if_missing(
+        conn,
+        "import_item_assets",
+        "thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0",
+    )
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -3167,6 +3223,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             RANDOM_ITEM_STATS_SCHEMA_VERSION,
             RANDOM_ITEM_STATS_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, THUMBNAIL_CACHE_SCHEMA_VERSION)? {
+        add_thumbnail_cache_schema(conn)?;
+        record_schema_migration(
+            conn,
+            THUMBNAIL_CACHE_SCHEMA_VERSION,
+            THUMBNAIL_CACHE_SCHEMA_NAME,
         )?;
     }
     Ok(())

@@ -1309,6 +1309,31 @@ async function createRandomStatsSchema(conn) {
   `)
 }
 
+async function addThumbnailCacheSchema(conn) {
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_path VARCHAR(512) NULL')
+  await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
+  await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
+  await addIndex('ALTER TABLE material_assets ADD KEY idx_material_assets_thumbnail_path (thumbnail_path(191))')
+  await addColumn('ALTER TABLE generation_history_assets ADD COLUMN thumbnail_path VARCHAR(512) NULL')
+  await addColumn('ALTER TABLE generation_history_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
+  await addColumn('ALTER TABLE generation_history_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
+  await addIndex('ALTER TABLE generation_history_assets ADD KEY idx_generation_history_assets_thumbnail_path (thumbnail_path(191))')
+  await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_staging_file_path VARCHAR(512) NULL')
+  await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
+  await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1369,6 +1394,11 @@ const SCHEMA_MIGRATIONS = [
     version: 12,
     name: 'random_item_stats',
     up: createRandomStatsSchema,
+  },
+  {
+    version: 13,
+    name: 'thumbnail_cache_assets',
+    up: addThumbnailCacheSchema,
   },
 ]
 
@@ -2966,6 +2996,9 @@ async function loadImportAssets(conn, sessionId, clientItemIds = []) {
       fileSize: Number(row.file_size ?? 0),
       contentHash: row.content_hash ?? '',
       stagingFilePath: row.staging_file_path,
+      thumbnailStagingFilePath: row.thumbnail_staging_file_path ?? '',
+      thumbnailMimeType: row.thumbnail_mime_type ?? '',
+      thumbnailSize: Number(row.thumbnail_size ?? 0),
       sortOrder: Number(row.asset_index ?? 0),
     })
     assetsByClientId.set(row.client_item_id, list)
@@ -2982,6 +3015,13 @@ async function stagedAssetToMaterialImage(asset) {
     mimeType: asset.mimeType,
     buffer,
     hash: asset.contentHash || sha256(buffer),
+    thumbnail: asset.thumbnailStagingFilePath
+      ? {
+          mimeType: asset.thumbnailMimeType,
+          buffer: await readFile(resolveImportStagingPath(asset.thumbnailStagingFilePath)),
+          hash: '',
+        }
+      : null,
   }
 }
 
@@ -3322,6 +3362,14 @@ function imageExtension(mimeType) {
   return '.img'
 }
 
+function decodeImageBase64(dataBase64, fileName, mimeType, maxBytes) {
+  const rawBase64 = `${dataBase64 ?? ''}`.replace(/^data:[^;]+;base64,/, '')
+  const buffer = Buffer.from(rawBase64, 'base64')
+  if (!buffer.length) throw new Error(`图片内容为空：${fileName}`)
+  if (buffer.length > maxBytes) throw new Error(`图片超过 ${Math.round(maxBytes / 1024 / 1024)}MB：${fileName}`)
+  return buffer
+}
+
 function decodeImageUpload(image) {
   const fileName = `${image?.fileName ?? 'image'}`.trim().slice(0, 255) || 'image'
   const mimeType = `${image?.mimeType ?? ''}`.trim().toLowerCase()
@@ -3329,16 +3377,31 @@ function decodeImageUpload(image) {
     throw new Error(`不支持的图片格式：${fileName}`)
   }
 
-  const rawBase64 = `${image?.dataBase64 ?? ''}`.replace(/^data:[^;]+;base64,/, '')
-  const buffer = Buffer.from(rawBase64, 'base64')
-  if (!buffer.length) throw new Error(`图片内容为空：${fileName}`)
-  if (buffer.length > MAX_IMAGE_BYTES) throw new Error(`图片超过 10MB：${fileName}`)
+  const buffer = decodeImageBase64(image?.dataBase64, fileName, mimeType, MAX_IMAGE_BYTES)
+  const thumbnailMimeType = `${image?.thumbnailMimeType ?? ''}`.trim().toLowerCase()
+  let thumbnail = null
+  if (image?.thumbnailDataBase64 && ALLOWED_IMAGE_MIME_TYPES.has(thumbnailMimeType)) {
+    const thumbnailBuffer = decodeImageBase64(
+      image.thumbnailDataBase64,
+      `${fileName} 缩略图`,
+      thumbnailMimeType,
+      MAX_THUMBNAIL_BYTES,
+    )
+    if (thumbnailBuffer.length < buffer.length) {
+      thumbnail = {
+        mimeType: thumbnailMimeType,
+        buffer: thumbnailBuffer,
+        hash: sha256(thumbnailBuffer),
+      }
+    }
+  }
 
   return {
     fileName,
     mimeType,
     buffer,
     hash: sha256(buffer),
+    thumbnail,
   }
 }
 
@@ -3374,11 +3437,22 @@ async function saveMaterialAsset(itemId, image, sortOrder) {
   const fileName = `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${imageExtension(
     image.mimeType,
   )}`
+  const thumbnailFileName = image.thumbnail
+    ? `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}-thumb${imageExtension(
+        image.thumbnail.mimeType,
+      )}`
+    : ''
   const relativePath = path.posix.join('uploads', 'materials', dateFolder, fileName)
+  const thumbnailPath = thumbnailFileName
+    ? path.posix.join('uploads', 'materials', dateFolder, thumbnailFileName)
+    : null
   const absoluteDir = path.join(materialUploadDir, dateFolder)
   const absolutePath = path.join(absoluteDir, fileName)
   await mkdir(absoluteDir, { recursive: true })
   await writeFile(absolutePath, image.buffer)
+  if (image.thumbnail && thumbnailFileName) {
+    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
+  }
   return {
     itemId,
     assetType: 'image',
@@ -3387,8 +3461,42 @@ async function saveMaterialAsset(itemId, image, sortOrder) {
     mimeType: image.mimeType,
     fileSize: image.buffer.length,
     contentHash: image.hash,
+    thumbnailPath,
+    thumbnailMimeType: image.thumbnail?.mimeType ?? null,
+    thumbnailSize: image.thumbnail?.buffer.length ?? 0,
     sortOrder,
   }
+}
+
+function materialAssetInsertValues(asset) {
+  return [
+    asset.itemId,
+    asset.assetType,
+    asset.fileName,
+    asset.filePath,
+    asset.mimeType,
+    asset.fileSize,
+    asset.contentHash,
+    asset.thumbnailPath,
+    asset.thumbnailMimeType,
+    asset.thumbnailSize,
+    asset.sortOrder,
+  ]
+}
+
+function historyAssetInsertValues(historyId, sourceItemId, asset) {
+  return [
+    historyId,
+    sourceItemId,
+    asset.fileName ?? asset.file_name,
+    asset.filePath ?? asset.file_path,
+    asset.mimeType ?? asset.mime_type,
+    Number(asset.fileSize ?? asset.file_size ?? 0),
+    asset.thumbnailPath ?? asset.thumbnail_path ?? null,
+    asset.thumbnailMimeType ?? asset.thumbnail_mime_type ?? null,
+    Number(asset.thumbnailSize ?? asset.thumbnail_size ?? 0),
+    Number(asset.sortOrder ?? asset.sort_order ?? 0),
+  ]
 }
 
 function materialTitleFromNames(title, text, imageNames) {
@@ -3448,10 +3556,11 @@ function resolveImportStagingPath(filePath) {
   return resolved
 }
 
-function importStagingRelativePath(sessionKey, clientItemId, assetIndex, image) {
+function importStagingRelativePath(sessionKey, clientItemId, assetIndex, image, variant = '') {
   const safeSession = `${sessionKey}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || 'session'
   const safeItem = `${clientItemId}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120) || 'item'
-  const fileName = `${safeItem}-${assetIndex}-${image.hash.slice(0, 24)}${imageExtension(image.mimeType)}`
+  const suffix = variant ? `-${variant}` : ''
+  const fileName = `${safeItem}-${assetIndex}-${image.hash.slice(0, 24)}${suffix}${imageExtension(image.mimeType)}`
   return path.posix.join('uploads', 'import-staging', safeSession, fileName)
 }
 
@@ -3463,10 +3572,10 @@ async function removeImportStagingFiles(filePaths) {
 
 async function removeImportSessionStaging(conn, sessionId) {
   const [rows] = await conn.execute(
-    'SELECT staging_file_path FROM import_item_assets WHERE session_id = ?',
+    'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ?',
     [sessionId],
   )
-  await removeImportStagingFiles(rows.map((row) => row.staging_file_path))
+  await removeImportStagingFiles(rows.flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path]))
   await conn.execute('DELETE FROM import_item_assets WHERE session_id = ?', [sessionId])
 }
 
@@ -3536,6 +3645,13 @@ async function importStorageStatus(requiredBytes = 0) {
   }
 }
 
+function assetStoredPaths(asset) {
+  return [
+    asset?.filePath ?? asset?.file_path,
+    asset?.thumbnailPath ?? asset?.thumbnail_path,
+  ].filter(Boolean)
+}
+
 async function removeMaterialFiles(filePaths) {
   await Promise.allSettled(
     filePaths.map((filePath) => unlink(resolveMaterialAssetPath(filePath))),
@@ -3548,9 +3664,9 @@ async function removeUnreferencedMaterialFiles(conn, filePaths) {
   for (const filePath of uniquePaths) {
     const [rows] = await conn.execute(
       `SELECT
-         (SELECT COUNT(*) FROM material_assets WHERE file_path = ?) +
-         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ?) AS reference_count`,
-      [filePath, filePath],
+         (SELECT COUNT(*) FROM material_assets WHERE file_path = ? OR thumbnail_path = ?) +
+         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ? OR thumbnail_path = ?) AS reference_count`,
+      [filePath, filePath, filePath, filePath],
     )
     if (Number(rows[0]?.reference_count ?? 0) === 0) removable.push(filePath)
   }
@@ -5634,8 +5750,10 @@ const commands = {
       fileName: payload.fileName,
       mimeType: payload.mimeType,
       dataBase64: payload.dataBase64,
+      thumbnailMimeType: payload.thumbnailMimeType,
+      thumbnailDataBase64: payload.thumbnailDataBase64,
     })
-    const capacity = await importStorageStatus(image.buffer.length)
+    const capacity = await importStorageStatus(image.buffer.length + (image.thumbnail?.buffer.length ?? 0))
     if (!capacity.ok) throw new Error(capacity.warning)
     return withConfiguredConn(async (conn) => {
       const session = await loadImportSession(conn, sessionId)
@@ -5646,18 +5764,28 @@ const commands = {
       if (!itemRows.length) throw new Error('导入明细不存在')
       const itemId = Number(itemRows[0].id)
       const relativePath = importStagingRelativePath(session.sessionKey, clientItemId, assetIndex, image)
+      const thumbnailRelativePath = image.thumbnail
+        ? importStagingRelativePath(session.sessionKey, clientItemId, assetIndex, {
+            hash: image.thumbnail.hash,
+            mimeType: image.thumbnail.mimeType,
+          }, 'thumb')
+        : null
       const absolutePath = resolveImportStagingPath(relativePath)
       await mkdir(path.dirname(absolutePath), { recursive: true })
       await writeFile(absolutePath, image.buffer)
+      if (image.thumbnail && thumbnailRelativePath) {
+        await writeFile(resolveImportStagingPath(thumbnailRelativePath), image.thumbnail.buffer)
+      }
       const [oldRows] = await conn.execute(
-        'SELECT staging_file_path FROM import_item_assets WHERE session_id = ? AND client_item_id = ? AND asset_index = ?',
+        'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ? AND client_item_id = ? AND asset_index = ?',
         [sessionId, clientItemId, assetIndex],
       )
       await conn.execute(
         `INSERT INTO import_item_assets
           (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
-           content_hash, staging_file_path, image_width, image_height)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           content_hash, staging_file_path, thumbnail_staging_file_path, thumbnail_mime_type,
+           thumbnail_size, image_width, image_height)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            item_id = VALUES(item_id),
            file_name = VALUES(file_name),
@@ -5665,6 +5793,9 @@ const commands = {
            file_size = VALUES(file_size),
            content_hash = VALUES(content_hash),
            staging_file_path = VALUES(staging_file_path),
+           thumbnail_staging_file_path = VALUES(thumbnail_staging_file_path),
+           thumbnail_mime_type = VALUES(thumbnail_mime_type),
+           thumbnail_size = VALUES(thumbnail_size),
            image_width = VALUES(image_width),
            image_height = VALUES(image_height)`,
         [
@@ -5677,6 +5808,9 @@ const commands = {
           image.buffer.length,
           image.hash,
           relativePath,
+          thumbnailRelativePath,
+          image.thumbnail?.mimeType ?? null,
+          image.thumbnail?.buffer.length ?? 0,
           numberOrZero(payload.imageWidth) || null,
           numberOrZero(payload.imageHeight) || null,
         ],
@@ -5690,6 +5824,11 @@ const commands = {
         [relativePath, image.buffer.length, itemId],
       )
       await removeImportStagingFiles(oldRows.map((row) => row.staging_file_path).filter((filePath) => filePath !== relativePath))
+      await removeImportStagingFiles(
+        oldRows
+          .map((row) => row.thumbnail_staging_file_path)
+          .filter((filePath) => filePath && filePath !== thumbnailRelativePath),
+      )
       await writeImportAudit(conn, sessionId, 'stage_asset', null, 'uploaded', {
         clientItemId,
         assetIndex,
