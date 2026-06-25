@@ -60,7 +60,9 @@ select,
 .document-import-body,
 .quote-manager-body,
 .material-detail-body,
-.memory-study-body {
+.memory-study-body,
+.native-dialog-body,
+.native-sheet-body {
   overscroll-behavior: contain;
 }
 
@@ -72,7 +74,10 @@ select,
 .quote-manager-header,
 .material-editor-header,
 .material-detail-header,
-.memory-rating-bar {
+.memory-rating-bar,
+.native-toolbar,
+.native-dialog-header,
+.native-sheet-header {
   will-change: backdrop-filter;
 }
 
@@ -83,12 +88,14 @@ select,
   .material-editor-dialog,
   .quote-manager,
   .memory-study-panel,
-  .result-fullscreen-panel {
+  .result-fullscreen-panel,
+  .native-sheet {
     animation: apple-sheet-enter var(--apple-motion-standard) var(--apple-spring) both;
   }
 
   .confirm-dialog,
-  .memory-timeline-dialog {
+  .memory-timeline-dialog,
+  .native-dialog {
     animation: apple-pop-enter var(--apple-motion-standard) var(--apple-spring) both;
   }
 
@@ -99,7 +106,9 @@ select,
   .material-detail-overlay,
   .quote-manager-overlay,
   .memory-study-overlay,
-  .result-fullscreen {
+  .result-fullscreen,
+  .native-dialog-overlay,
+  .native-sheet-overlay {
     animation: apple-backdrop-enter var(--apple-motion-fast) var(--apple-ease) both;
   }
 
@@ -112,7 +121,9 @@ select,
   .text-result-card,
   .import-preview-row,
   .import-report-item,
-  .smart-separator-list article {
+  .smart-separator-list article,
+  .native-sidebar-row,
+  .native-empty-state {
     transition:
       background var(--apple-motion-fast) var(--apple-ease),
       border-color var(--apple-motion-fast) var(--apple-ease),

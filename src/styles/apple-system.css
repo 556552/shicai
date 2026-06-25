@@ -1,10 +1,10 @@
 @import './apple-tokens.css';
 @import './apple-shell.css';
 @import './apple-controls.css';
-@import './apple-native-primitives.css';
+@import './apple-primitives.css';
 @import './apple-panels.css';
 @import './apple-results.css';
 @import './apple-dialogs.css';
 @import './apple-mobile.css';
-@import './apple-native-motion.css';
+@import './apple-motion.css';
 @import './apple-accessibility.css';
