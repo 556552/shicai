@@ -45,6 +45,8 @@ let importQueueRunning = false
 const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
 const IMPORT_QUEUE_BATCH_LIMIT = 30
 const startedAt = new Date().toISOString()
+const importQueueWorkerHost = os.hostname().replace(/[^A-Za-z0-9_.-]/g, '_')
+const importQueueWorkerId = `lan-${importQueueWorkerHost}-${process.pid}`.slice(0, 80)
 
 const DEFAULT_DB_CONFIG = {
   host: '127.0.0.1',
@@ -2968,6 +2970,29 @@ function boundedPositiveInteger(value, fallback, max) {
   return Math.min(max, Math.max(1, Math.floor(number)))
 }
 
+function importWorkerLockPid(lockLabel) {
+  const label = `${lockLabel ?? ''}`.trim()
+  const legacyMatch = /^lan-(\d+)$/.exec(label)
+  if (legacyMatch) return Number(legacyMatch[1])
+  const hostMatch = /^lan-(.*)-(\d+)$/.exec(label)
+  if (!hostMatch || hostMatch[1] !== importQueueWorkerHost) return 0
+  return Number(hostMatch[2])
+}
+
+function processIsRunning(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error?.code === 'EPERM'
+  }
+}
+
+function isDeadLocalImportWorker(lockLabel) {
+  const pid = importWorkerLockPid(lockLabel)
+  return Boolean(pid && pid !== process.pid && !processIsRunning(pid))
+}
+
 function importSessionFromRow(row) {
   return {
     id: Number(row.id),
@@ -5882,7 +5907,7 @@ const commands = {
         )`
         params.push(keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword)
       }
-      const [sessionRows] = await conn.execute(
+      const [sessionRows] = await conn.query(
         `SELECT
            s.*,
            g.name AS target_group_name,
@@ -8185,7 +8210,7 @@ const commands = {
 
 async function claimQueuedImportSession() {
   return withConfiguredConn(async (conn) => {
-    const workerId = `lan-${process.pid}`
+    const workerId = importQueueWorkerId
     await recoverStaleImportSessions(conn)
     const [rows] = await conn.execute(
       `SELECT id, session_key, target_group_id
@@ -8233,6 +8258,31 @@ async function recoverStaleImportSessions(conn) {
          OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
        )`,
     [IMPORT_QUEUE_STALE_SECONDS, IMPORT_QUEUE_STALE_SECONDS],
+  )
+  const [rows] = await conn.query(
+    `SELECT id, locked_by
+     FROM import_sessions
+     WHERE status = 'running'
+       AND locked_by LIKE 'lan-%'
+       AND pause_requested = 0
+       AND cancel_requested = 0`,
+  )
+  const staleLocalIds = rows
+    .filter((row) => isDeadLocalImportWorker(row.locked_by))
+    .map((row) => Number(row.id))
+    .filter(Boolean)
+  if (!staleLocalIds.length) return
+  await conn.query(
+    `UPDATE import_sessions
+     SET status = 'queued',
+         locked_by = NULL,
+         locked_at = NULL,
+         heartbeat_at = NULL,
+         error_message = '导入队列进程已重启，已自动恢复排队',
+         retry_count = retry_count + 1
+     WHERE id IN (${staleLocalIds.map(() => '?').join(',')})
+       AND status = 'running'`,
+    staleLocalIds,
   )
 }
 
