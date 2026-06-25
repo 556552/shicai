@@ -1603,105 +1603,20 @@ export function DocumentImportDialog({
         </header>
 
         <div className="document-import-toolbar">
-          <NativeButton className="text-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
-            选择文档
-          </NativeButton>
-          <NativeButton className="text-button" disabled={disabled || loading || !textContent.trim()} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
-            重新拆分
-          </NativeButton>
-          <label>
-            <span>拆分方式</span>
-            <select
-              value={splitOptions.mode}
-              onChange={(event) =>
-                setSplitOptions((current) => ({
-                  ...current,
-                  mode: event.target.value as DocumentSplitMode,
-                  minChars: event.target.value === 'smart' && current.mode !== 'smart' && current.minChars === DEFAULT_DOCUMENT_SPLIT_OPTIONS.minChars
-                    ? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars
-                    : current.minChars,
-                }))
-              }
-              disabled={loading}
-            >
-              <option value="auto">自动</option>
-              <option value="heading">Markdown 标题</option>
-              <option value="blank">空行段落</option>
-              <option value="smart">智能分隔</option>
-              <option value="separator">自定义分隔符</option>
-              <option value="page">PDF 页</option>
-              <option value="fixed">整段按长度</option>
-            </select>
-          </label>
-          <label>
-            <span>智能模式</span>
-            <select
-              value={splitOptions.smartMode ?? 'balanced'}
-              onChange={(event) =>
-                setSplitOptions((current) => ({
-                  ...current,
-                  smartMode: event.target.value as SmartSeparatorMode,
-                }))
-              }
-              disabled={loading || splitOptions.mode !== 'smart'}
-            >
-              <option value="conservative">保守</option>
-              <option value="balanced">均衡</option>
-              <option value="aggressive">激进</option>
-            </select>
-          </label>
-          <label>
-            <span>分隔符</span>
-            <input
-              value={splitOptions.separator}
-              onChange={(event) =>
-                setSplitOptions((current) => ({ ...current, separator: event.target.value }))
-              }
-              disabled={loading}
-            />
-          </label>
-          <label>
-            <span>最小字数</span>
-            <input
-              type="number"
-              min={0}
-              value={splitOptions.minChars}
-              onChange={(event) =>
-                setSplitOptions((current) => ({ ...current, minChars: Number(event.target.value) }))
-              }
-              disabled={loading}
-            />
-          </label>
-          <label>
-            <span>最大字数</span>
-            <input
-              type="number"
-              min={80}
-              value={splitOptions.maxChars}
-              onChange={(event) =>
-                setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
-              }
-              disabled={loading}
-            />
-          </label>
-          <label>
-            <span>OCR 语言</span>
-            <input
-              value={ocrLanguageHint}
-              onChange={(event) => setOcrLanguageHint(event.target.value)}
-              placeholder="zh-Hans,en"
-              disabled={loading}
-            />
-          </label>
-          <label className="wide" title={ocrEndpointLabel}>
-            <span>本地 OCR 地址</span>
-            <input
-              value={ocrEndpoint}
-              onChange={(event) => setOcrEndpoint(event.target.value)}
-              placeholder="http://127.0.0.1:8866/ocr"
-              disabled={loading}
-            />
-          </label>
+          <div className="document-toolbar-actions">
+            <NativeButton className="text-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
+              选择文档
+            </NativeButton>
+            <NativeButton className="text-button" disabled={disabled || loading || !textContent.trim()} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
+              重新拆分
+            </NativeButton>
+          </div>
+          <div className="document-toolbar-status" aria-live="polite">
+            <span>{items.length} 块</span>
+            <span>已选 {selectedItems.length}</span>
+            <span>{formatFileSize(importEstimate.estimatedRequestBytes)}</span>
+            {loading ? <b>处理中</b> : null}
+          </div>
         </div>
 
         <div className="document-import-body">
@@ -1826,95 +1741,6 @@ export function DocumentImportDialog({
                   <p>{ocrQualityRecommendationText(ocrQuality.recommendation)}</p>
                 </div>
               ) : null}
-            </div>
-
-            <div className="document-distribution-panel">
-              <label>
-                <span>默认目标库</span>
-                <select
-                  value={defaultTargetGroupId}
-                  onChange={(event) => setDefaultTargetGroupId(selectNumberValue(event.target.value))}
-                  disabled={loading || !targetGroups.length}
-                >
-                  {targetGroups.map((group) => (
-                    <option key={group.id} value={group.id}>{group.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>页码从</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={rangeStart}
-                  onChange={(event) => setRangeStart(Number(event.target.value))}
-                  disabled={loading}
-                />
-              </label>
-              <label>
-                <span>页码到</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={rangeEnd}
-                  onChange={(event) => setRangeEnd(Number(event.target.value))}
-                  disabled={loading}
-                />
-              </label>
-              <label>
-                <span>分发到</span>
-                <select
-                  value={rangeTargetGroupId}
-                  onChange={(event) => setRangeTargetGroupId(selectNumberValue(event.target.value))}
-                  disabled={loading || !targetGroups.length}
-                >
-                  {targetGroups.map((group) => (
-                    <option key={group.id} value={group.id}>{group.name}</option>
-                  ))}
-                </select>
-              </label>
-              <button className="text-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
-                <span>按页码分发</span>
-              </button>
-              <label className="wide">
-                <span>标题/正文关键词</span>
-                <input
-                  value={keywordRule}
-                  onChange={(event) => setKeywordRule(event.target.value)}
-                  placeholder="例如：核心方法"
-                  disabled={loading}
-                />
-              </label>
-              <label>
-                <span>分发到</span>
-                <select
-                  value={keywordTargetGroupId}
-                  onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
-                  disabled={loading || !targetGroups.length}
-                >
-                  {targetGroups.map((group) => (
-                    <option key={group.id} value={group.id}>{group.name}</option>
-                  ))}
-                </select>
-              </label>
-              <button className="text-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
-                <span>按关键词分发</span>
-              </button>
-              <label>
-                <span>选中分发到</span>
-                <select
-                  value={selectedTargetGroupId}
-                  onChange={(event) => setSelectedTargetGroupId(selectNumberValue(event.target.value))}
-                  disabled={loading || !targetGroups.length}
-                >
-                  {targetGroups.map((group) => (
-                    <option key={group.id} value={group.id}>{group.name}</option>
-                  ))}
-                </select>
-              </label>
-              <button className="text-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
-                <span>应用选中</span>
-              </button>
             </div>
 
 	            <div
@@ -2058,100 +1884,6 @@ export function DocumentImportDialog({
               </NativeButton>
             </div>
 
-            <div className="pdf-slice-actions">
-              <label>
-                <span>渲染倍率</span>
-                <input
-                  type="number"
-                  min={0.8}
-                  max={3}
-                  step={0.05}
-                  value={renderScale}
-                  onChange={(event) => setRenderScale(Number(event.target.value))}
-                  disabled={loading}
-                />
-              </label>
-              <label>
-                <span>图片格式</span>
-                <select
-                  value={imageOutputFormat}
-                  onChange={(event) => setImageOutputFormat(event.target.value as ImageOutputFormat)}
-                  disabled={loading}
-                >
-                  <option value="image/webp">WebP</option>
-                  <option value="image/jpeg">JPEG</option>
-                  <option value="image/png">PNG</option>
-                </select>
-              </label>
-              <label>
-                <span>图片质量</span>
-                <input
-                  type="number"
-                  min={0.5}
-                  max={1}
-                  step={0.05}
-                  value={imageQuality}
-                  onChange={(event) => setImageQuality(Number(event.target.value))}
-                  disabled={loading}
-                />
-              </label>
-              <label>
-                <span>标题模板</span>
-                <input
-                  value={titleTemplate}
-                  onChange={(event) => setTitleTemplate(event.target.value)}
-                  disabled={loading}
-                />
-              </label>
-              <label>
-                <span>预设名</span>
-                <input
-                  value={presetName}
-                  onChange={(event) => setPresetName(event.target.value)}
-                  placeholder="保存导入参数"
-                  disabled={loading}
-                />
-              </label>
-              <label>
-                <span>当前预设</span>
-	                <select
-	                  value={selectedPreset}
-	                  onChange={(event) => {
-                      setSelectedPreset(event.target.value)
-                      applyImportPreset(event.target.value)
-                    }}
-	                  disabled={loading}
-	                >
-	                  <option value="">未选择</option>
-                    {importPresets.map((preset) => (
-                      <option key={preset.id} value={preset.id}>{preset.name}</option>
-                    ))}
-	                </select>
-	              </label>
-              <button className="text-button" onClick={saveCurrentPreset} disabled={loading}>
-                <Save size={17} />
-                <span>保存预设</span>
-              </button>
-	              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={skipBlankSlices}
-                  onChange={(event) => setSkipBlankSlices(event.target.checked)}
-                  disabled={loading}
-                />
-                <span>跳过空白</span>
-              </label>
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={trimBlankMargins}
-                  onChange={(event) => setTrimBlankMargins(event.target.checked)}
-                  disabled={loading}
-                />
-                <span>裁掉空边</span>
-              </label>
-            </div>
-
             {pdfPages.length ? (
               <>
                 <div className="pdf-page-strip">
@@ -2227,6 +1959,320 @@ export function DocumentImportDialog({
               </div>
             )}
           </section>
+
+          <aside className="document-import-inspector" aria-label="导入设置">
+            <div className="document-import-section-head">
+              <div>
+                <strong>导入设置</strong>
+                <small>拆分、OCR、分发和输出预设</small>
+              </div>
+            </div>
+
+            <section className="document-inspector-section">
+              <div className="document-inspector-title">
+                <strong>拆分策略</strong>
+                <small>{splitOptions.mode === 'smart' ? '智能分隔会生成解释和置信度' : '导入后可随时重新拆分'}</small>
+              </div>
+              <div className="document-inspector-grid">
+                <label>
+                  <span>拆分方式</span>
+                  <select
+                    value={splitOptions.mode}
+                    onChange={(event) =>
+                      setSplitOptions((current) => ({
+                        ...current,
+                        mode: event.target.value as DocumentSplitMode,
+                        minChars: event.target.value === 'smart' && current.mode !== 'smart' && current.minChars === DEFAULT_DOCUMENT_SPLIT_OPTIONS.minChars
+                          ? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars
+                          : current.minChars,
+                      }))
+                    }
+                    disabled={loading}
+                  >
+                    <option value="auto">自动</option>
+                    <option value="heading">Markdown 标题</option>
+                    <option value="blank">空行段落</option>
+                    <option value="smart">智能分隔</option>
+                    <option value="separator">自定义分隔符</option>
+                    <option value="page">PDF 页</option>
+                    <option value="fixed">整段按长度</option>
+                  </select>
+                </label>
+                <label>
+                  <span>智能模式</span>
+                  <select
+                    value={splitOptions.smartMode ?? 'balanced'}
+                    onChange={(event) =>
+                      setSplitOptions((current) => ({
+                        ...current,
+                        smartMode: event.target.value as SmartSeparatorMode,
+                      }))
+                    }
+                    disabled={loading || splitOptions.mode !== 'smart'}
+                  >
+                    <option value="conservative">保守</option>
+                    <option value="balanced">均衡</option>
+                    <option value="aggressive">激进</option>
+                  </select>
+                </label>
+                <label className="wide">
+                  <span>分隔符</span>
+                  <input
+                    value={splitOptions.separator}
+                    onChange={(event) =>
+                      setSplitOptions((current) => ({ ...current, separator: event.target.value }))
+                    }
+                    disabled={loading}
+                  />
+                </label>
+                <label>
+                  <span>最小字数</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={splitOptions.minChars}
+                    onChange={(event) =>
+                      setSplitOptions((current) => ({ ...current, minChars: Number(event.target.value) }))
+                    }
+                    disabled={loading}
+                  />
+                </label>
+                <label>
+                  <span>最大字数</span>
+                  <input
+                    type="number"
+                    min={80}
+                    value={splitOptions.maxChars}
+                    onChange={(event) =>
+                      setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
+                    }
+                    disabled={loading}
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section className="document-inspector-section">
+              <div className="document-inspector-title">
+                <strong>OCR 处理</strong>
+                <small>{ocrQuality.ocrItems ? documentOcrQualitySummaryText(ocrQuality) : '支持本地 OCR 服务和人工校对'}</small>
+              </div>
+              <div className="document-inspector-grid">
+                <label>
+                  <span>OCR 语言</span>
+                  <input
+                    value={ocrLanguageHint}
+                    onChange={(event) => setOcrLanguageHint(event.target.value)}
+                    placeholder="zh-Hans,en"
+                    disabled={loading}
+                  />
+                </label>
+                <label className="wide" title={ocrEndpointLabel}>
+                  <span>本地 OCR 地址</span>
+                  <input
+                    value={ocrEndpoint}
+                    onChange={(event) => setOcrEndpoint(event.target.value)}
+                    placeholder="http://127.0.0.1:8866/ocr"
+                    disabled={loading}
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section className="document-inspector-section">
+              <div className="document-inspector-title">
+                <strong>分发规则</strong>
+                <small>按默认库、页码、关键词或当前选择批量指定目标</small>
+              </div>
+              <div className="document-distribution-panel">
+                <label>
+                  <span>默认目标库</span>
+                  <select
+                    value={defaultTargetGroupId}
+                    onChange={(event) => setDefaultTargetGroupId(selectNumberValue(event.target.value))}
+                    disabled={loading || !targetGroups.length}
+                  >
+                    {targetGroups.map((group) => (
+                      <option key={group.id} value={group.id}>{group.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>页码从</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={rangeStart}
+                    onChange={(event) => setRangeStart(Number(event.target.value))}
+                    disabled={loading}
+                  />
+                </label>
+                <label>
+                  <span>页码到</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={rangeEnd}
+                    onChange={(event) => setRangeEnd(Number(event.target.value))}
+                    disabled={loading}
+                  />
+                </label>
+                <label>
+                  <span>分发到</span>
+                  <select
+                    value={rangeTargetGroupId}
+                    onChange={(event) => setRangeTargetGroupId(selectNumberValue(event.target.value))}
+                    disabled={loading || !targetGroups.length}
+                  >
+                    {targetGroups.map((group) => (
+                      <option key={group.id} value={group.id}>{group.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <NativeButton className="text-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
+                  按页码分发
+                </NativeButton>
+                <label className="wide">
+                  <span>标题/正文关键词</span>
+                  <input
+                    value={keywordRule}
+                    onChange={(event) => setKeywordRule(event.target.value)}
+                    placeholder="例如：核心方法"
+                    disabled={loading}
+                  />
+                </label>
+                <label>
+                  <span>分发到</span>
+                  <select
+                    value={keywordTargetGroupId}
+                    onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
+                    disabled={loading || !targetGroups.length}
+                  >
+                    {targetGroups.map((group) => (
+                      <option key={group.id} value={group.id}>{group.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <NativeButton className="text-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
+                  按关键词分发
+                </NativeButton>
+                <label>
+                  <span>选中分发到</span>
+                  <select
+                    value={selectedTargetGroupId}
+                    onChange={(event) => setSelectedTargetGroupId(selectNumberValue(event.target.value))}
+                    disabled={loading || !targetGroups.length}
+                  >
+                    {targetGroups.map((group) => (
+                      <option key={group.id} value={group.id}>{group.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <NativeButton className="text-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
+                  应用选中
+                </NativeButton>
+              </div>
+            </section>
+
+            <section className="document-inspector-section">
+              <div className="document-inspector-title">
+                <strong>PDF 输出</strong>
+                <small>当前预设 {selectedPreset ? importPresets.find((preset) => preset.id === selectedPreset)?.name ?? '已选择' : '未选择'}</small>
+              </div>
+              <div className="pdf-slice-actions document-inspector-grid">
+                <label>
+                  <span>渲染倍率</span>
+                  <input
+                    type="number"
+                    min={0.8}
+                    max={3}
+                    step={0.05}
+                    value={renderScale}
+                    onChange={(event) => setRenderScale(Number(event.target.value))}
+                    disabled={loading}
+                  />
+                </label>
+                <label>
+                  <span>图片格式</span>
+                  <select
+                    value={imageOutputFormat}
+                    onChange={(event) => setImageOutputFormat(event.target.value as ImageOutputFormat)}
+                    disabled={loading}
+                  >
+                    <option value="image/webp">WebP</option>
+                    <option value="image/jpeg">JPEG</option>
+                    <option value="image/png">PNG</option>
+                  </select>
+                </label>
+                <label>
+                  <span>图片质量</span>
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={1}
+                    step={0.05}
+                    value={imageQuality}
+                    onChange={(event) => setImageQuality(Number(event.target.value))}
+                    disabled={loading}
+                  />
+                </label>
+                <label className="wide">
+                  <span>标题模板</span>
+                  <input
+                    value={titleTemplate}
+                    onChange={(event) => setTitleTemplate(event.target.value)}
+                    disabled={loading}
+                  />
+                </label>
+                <label>
+                  <span>预设名</span>
+                  <input
+                    value={presetName}
+                    onChange={(event) => setPresetName(event.target.value)}
+                    placeholder="保存导入参数"
+                    disabled={loading}
+                  />
+                </label>
+                <label>
+                  <span>当前预设</span>
+                  <select
+                    value={selectedPreset}
+                    onChange={(event) => {
+                      setSelectedPreset(event.target.value)
+                      applyImportPreset(event.target.value)
+                    }}
+                    disabled={loading}
+                  >
+                    <option value="">未选择</option>
+                    {importPresets.map((preset) => (
+                      <option key={preset.id} value={preset.id}>{preset.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={skipBlankSlices}
+                    onChange={(event) => setSkipBlankSlices(event.target.checked)}
+                    disabled={loading}
+                  />
+                  <span>跳过空白</span>
+                </label>
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={trimBlankMargins}
+                    onChange={(event) => setTrimBlankMargins(event.target.checked)}
+                    disabled={loading}
+                  />
+                  <span>裁掉空边</span>
+                </label>
+                <NativeButton className="text-button" onClick={saveCurrentPreset} disabled={loading} leadingIcon={<Save size={17} />}>
+                  保存预设
+                </NativeButton>
+              </div>
+            </section>
+          </aside>
         </div>
 
         <footer className="document-import-footer">

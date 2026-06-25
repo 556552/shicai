@@ -9,6 +9,24 @@
   .inspector-pane {
     grid-column: 1 / -1;
   }
+
+  .document-import-body {
+    grid-template-areas:
+      "preview workbench"
+      "inspector inspector";
+    grid-template-columns: minmax(300px, 0.95fr) minmax(420px, 1.05fr);
+    overflow: auto;
+  }
+
+  .document-import-inspector {
+    min-height: 360px;
+    overflow: visible;
+    border-top: 1px solid var(--apple-separator);
+  }
+
+  .document-pdf-workbench {
+    border-right: 0;
+  }
 }
 
 @media (max-width: 780px) {
@@ -77,5 +95,44 @@
 
   .button-row {
     gap: 7px;
+  }
+
+  .document-import-body {
+    grid-template-areas:
+      "preview"
+      "workbench"
+      "inspector";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .document-import-toolbar {
+    align-items: stretch;
+  }
+
+  .document-toolbar-actions,
+  .document-toolbar-status {
+    width: 100%;
+  }
+
+  .document-toolbar-actions .native-button,
+  .document-toolbar-status span {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  .document-import-inspector {
+    min-height: 0;
+  }
+
+  .document-inspector-grid,
+  .document-import-inspector .document-distribution-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .document-inspector-grid label.wide,
+  .document-import-inspector .document-distribution-panel label.wide,
+  .document-import-inspector .document-distribution-panel .native-button,
+  .document-import-inspector .pdf-slice-actions .native-button {
+    grid-column: auto;
   }
 }

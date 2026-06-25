@@ -64,6 +64,158 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent);
 }
 
+.document-import-dialog {
+  width: min(1500px, calc(100vw - 24px));
+  height: min(920px, calc(100dvh - 24px));
+  overflow: hidden;
+}
+
+.document-import-toolbar {
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px;
+}
+
+.document-toolbar-actions,
+.document-toolbar-status {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.document-toolbar-status {
+  justify-content: flex-end;
+}
+
+.document-toolbar-status span,
+.document-toolbar-status b {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.document-toolbar-status b {
+  color: var(--apple-accent);
+  background: var(--apple-red-soft);
+}
+
+.document-import-body {
+  grid-template-areas: "preview workbench inspector";
+  grid-template-columns: minmax(320px, 0.9fr) minmax(460px, 1.18fr) minmax(300px, 0.82fr);
+}
+
+.document-import-preview {
+  grid-area: preview;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.document-pdf-workbench {
+  grid-area: workbench;
+  border-right: 1px solid var(--apple-separator);
+}
+
+.document-import-inspector {
+  grid-area: inspector;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  overflow: auto;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent),
+    var(--apple-sidebar);
+}
+
+.document-inspector-section {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.document-inspector-title {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.document-inspector-title strong {
+  color: var(--apple-text);
+  font-size: 14px;
+}
+
+.document-inspector-title small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.document-inspector-grid,
+.document-import-inspector .document-distribution-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.document-inspector-grid label:not(.toggle),
+.document-import-inspector .document-distribution-panel label {
+  width: auto;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.document-inspector-grid label.wide,
+.document-import-inspector .document-distribution-panel label.wide,
+.document-import-inspector .document-distribution-panel .native-button,
+.document-import-inspector .pdf-slice-actions .native-button {
+  grid-column: 1 / -1;
+}
+
+.document-inspector-grid label span,
+.document-import-inspector .document-distribution-panel label span {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.document-import-inspector input,
+.document-import-inspector select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+}
+
+.document-import-inspector .document-distribution-panel,
+.document-import-inspector .pdf-slice-actions {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.document-import-inspector .pdf-slice-actions {
+  flex-wrap: initial;
+}
+
+.document-import-inspector .toggle {
+  min-height: 36px;
+  padding: 7px 9px;
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+}
+
 .image-viewer-overlay {
   background: rgba(0, 0, 0, 0.82);
 }

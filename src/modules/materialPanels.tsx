@@ -1,4 +1,5 @@
 import { Check, Layers, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type {
   MaterialGroup,
   MaterialSortMode,
@@ -8,7 +9,37 @@ import type {
 } from './appSupport'
 import { AmbientArtwork } from './AmbientArtwork'
 import { buildGroupAmbientVisual } from './visualIdentity'
-import { LibrarySidebar } from '../ui/native'
+import { LibrarySidebar, NativeSelectField, type NativeSelectOption } from '../ui/native'
+
+const materialStatusOptions: NativeSelectOption<MaterialStatusFilter>[] = [
+  { value: 'all', label: '全部状态' },
+  { value: 'enabled', label: '仅启用' },
+  { value: 'disabled', label: '仅停用' },
+]
+
+const materialTypeOptions: NativeSelectOption<MaterialTypeFilter>[] = [
+  { value: 'all', label: '全部类型' },
+  { value: 'text', label: '文本' },
+  { value: 'multiline', label: '多行文本' },
+  { value: 'image', label: '单图' },
+  { value: 'gallery', label: '多图' },
+  { value: 'mixed', label: '图文' },
+]
+
+const materialWeightOptions: NativeSelectOption<MaterialWeightFilter>[] = [
+  { value: 'all', label: '全部权重' },
+  { value: 'zero', label: '权重 0' },
+  { value: 'positive', label: '权重大于 0' },
+  { value: 'heavy', label: '权重 ≥ 2' },
+]
+
+const materialSortOptions: NativeSelectOption<MaterialSortMode>[] = [
+  { value: 'updated_desc', label: '最近更新' },
+  { value: 'created_desc', label: '最近添加' },
+  { value: 'weight_desc', label: '权重高到低' },
+  { value: 'weight_asc', label: '权重低到高' },
+  { value: 'type_asc', label: '按类型' },
+]
 
 export type MaterialGroupPanelProps = {
   groups: MaterialGroup[]
@@ -45,6 +76,35 @@ export function MaterialGroupPanel({
   onCancelRename,
   onRequestDeleteGroup,
 }: MaterialGroupPanelProps) {
+  function handleGroupListKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (renamingGroupId !== null) return
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    const listElement = event.currentTarget
+    const buttons = Array.from(
+      listElement.querySelectorAll<HTMLButtonElement>('.group-main[data-group-id]'),
+    ).filter((button) => !button.disabled)
+    if (!buttons.length) return
+
+    const focusedIndex = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    const selectedIndex = buttons.findIndex((button) => Number(button.dataset.groupId) === selectedGroupId)
+    let nextIndex = focusedIndex >= 0 ? focusedIndex : selectedIndex
+
+    if (nextIndex < 0) {
+      nextIndex = event.key === 'ArrowUp' || event.key === 'End' ? buttons.length - 1 : 0
+    } else {
+      if (event.key === 'ArrowDown') nextIndex = Math.min(buttons.length - 1, nextIndex + 1)
+      if (event.key === 'ArrowUp') nextIndex = Math.max(0, nextIndex - 1)
+      if (event.key === 'Home') nextIndex = 0
+      if (event.key === 'End') nextIndex = buttons.length - 1
+    }
+
+    event.preventDefault()
+    const nextButton = buttons[nextIndex]
+    listElement.focus()
+    const nextGroupId = Number(nextButton.dataset.groupId)
+    if (Number.isFinite(nextGroupId)) void onSelectGroup(nextGroupId)
+  }
+
   return (
     <LibrarySidebar className="panel group-panel" aria-label="素材库">
       <div className="panel-heading">
@@ -70,7 +130,7 @@ export function MaterialGroupPanel({
         </button>
       </div>
 
-      <div className="group-list">
+      <div className="group-list" aria-label="素材库列表" onKeyDown={handleGroupListKeyDown} tabIndex={0}>
         {groups.map((group) => {
           const active = group.id === selectedGroupId
           const visual = buildGroupAmbientVisual(group)
@@ -95,6 +155,8 @@ export function MaterialGroupPanel({
               ) : (
                 <button
                   className="group-main"
+                  data-group-id={group.id}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => void onSelectGroup(group.id)}
                   disabled={busy}
                 >
@@ -212,6 +274,11 @@ export function MaterialToolsPanel({
   onRequestBatchDeleteItems,
   onClearSelectedItems,
 }: MaterialToolsPanelProps) {
+  const tagFilterOptions: NativeSelectOption<string>[] = [
+    { value: '', label: '全部标签' },
+    ...materialTagOptions.map((tag) => ({ value: tag, label: `#${tag}` })),
+  ]
+
   return (
     <>
       <div className="list-tools">
@@ -223,65 +290,51 @@ export function MaterialToolsPanel({
             placeholder="搜索素材"
           />
         </label>
-        <select
-          className="filter-select"
-          value={materialStatusFilter}
-          onChange={(event) => onStatusFilterChange(event.target.value as MaterialStatusFilter)}
+        <NativeSelectField
+          className="material-filter-field"
+          label="状态"
+          onChange={onStatusFilterChange}
+          options={materialStatusOptions}
+          selectClassName="filter-select"
           title="启用状态"
-        >
-          <option value="all">全部状态</option>
-          <option value="enabled">仅启用</option>
-          <option value="disabled">仅停用</option>
-        </select>
-        <select
-          className="filter-select"
-          value={materialTypeFilter}
-          onChange={(event) => onTypeFilterChange(event.target.value as MaterialTypeFilter)}
+          value={materialStatusFilter}
+        />
+        <NativeSelectField
+          className="material-filter-field"
+          label="类型"
+          onChange={onTypeFilterChange}
+          options={materialTypeOptions}
+          selectClassName="filter-select"
           title="素材类型"
-        >
-          <option value="all">全部类型</option>
-          <option value="text">文本</option>
-          <option value="multiline">多行文本</option>
-          <option value="image">单图</option>
-          <option value="gallery">多图</option>
-          <option value="mixed">图文</option>
-        </select>
-        <select
-          className="filter-select"
-          value={materialWeightFilter}
-          onChange={(event) => onWeightFilterChange(event.target.value as MaterialWeightFilter)}
+          value={materialTypeFilter}
+        />
+        <NativeSelectField
+          className="material-filter-field"
+          label="权重"
+          onChange={onWeightFilterChange}
+          options={materialWeightOptions}
+          selectClassName="filter-select"
           title="权重筛选"
-        >
-          <option value="all">全部权重</option>
-          <option value="zero">权重 0</option>
-          <option value="positive">权重大于 0</option>
-          <option value="heavy">权重 ≥ 2</option>
-        </select>
-        <select
-          className="filter-select"
-          value={materialTagFilter}
-          onChange={(event) => onTagFilterChange(event.target.value)}
+          value={materialWeightFilter}
+        />
+        <NativeSelectField
+          className="material-filter-field"
+          label="标签"
+          onChange={onTagFilterChange}
+          options={tagFilterOptions}
+          selectClassName="filter-select"
           title="标签筛选"
-        >
-          <option value="">全部标签</option>
-          {materialTagOptions.map((tag) => (
-            <option value={tag} key={tag}>
-              #{tag}
-            </option>
-          ))}
-        </select>
-        <select
-          className="filter-select"
-          value={materialSortMode}
-          onChange={(event) => onSortModeChange(event.target.value as MaterialSortMode)}
+          value={materialTagFilter}
+        />
+        <NativeSelectField
+          className="material-filter-field"
+          label="排序"
+          onChange={onSortModeChange}
+          options={materialSortOptions}
+          selectClassName="filter-select"
           title="排序"
-        >
-          <option value="updated_desc">最近更新</option>
-          <option value="created_desc">最近添加</option>
-          <option value="weight_desc">权重高到低</option>
-          <option value="weight_asc">权重低到高</option>
-          <option value="type_asc">按类型</option>
-        </select>
+          value={materialSortMode}
+        />
         <button
           className="text-button"
           onClick={onSelectAllFiltered}
