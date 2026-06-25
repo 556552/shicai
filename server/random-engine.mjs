@@ -1,0 +1,339 @@
+import { randomBytes } from 'node:crypto'
+
+export const RANDOM_ENGINE_VERSION = 'weighted-v3'
+
+export function generateRandomSelection(rule, candidates, previous = {}) {
+  const normalizedRule = normalizeRule(rule)
+  const prepared = prepareRandomPool(normalizedRule, candidates, previous)
+  const count = Math.max(1, Math.floor(normalizedRule.count || 1))
+  const pool = normalizedRule.allowRepeat ? prepared.pool : prepared.uniquePool
+
+  if (!prepared.pool.length) throw new Error('没有可随机抽取的素材')
+  if (!pool.length) throw new Error('当前随机策略没有可用素材')
+  if (!normalizedRule.allowRepeat && count > pool.length) {
+    throw new Error(`不重复模式最多生成 ${pool.length} 条`)
+  }
+
+  const random = normalizedRule.seed ? createSeededRandom(normalizedRule.seed) : randomFloat
+  const selections = normalizedRule.allowRepeat
+    ? pickWithRepeat(pool, count, random)
+    : weightedSampleWithoutRepeat(pool, count, random)
+  const sourceGroups = new Set(prepared.pool.map((item) => item.groupId).filter((id) => id !== null))
+  const meta = {
+    algorithm: RANDOM_ENGINE_VERSION,
+    generatedAt: new Date().toISOString(),
+    engine: normalizedRule.engine ?? 'server',
+    rng: normalizedRule.seed ? 'seeded' : 'crypto',
+    allowRepeat: normalizedRule.allowRepeat,
+    weightMode: normalizedRule.weightMode,
+    fairnessMode: normalizedRule.fairness.enabled ? normalizedRule.fairness.mode : 'off',
+    excludeScope: normalizedRule.excludeScope,
+    mixedMode: normalizedRule.weightMode === 'groupRatio',
+    candidateCount: prepared.pool.length,
+    uniqueCandidateCount: prepared.uniquePool.length,
+    sourceGroupCount: sourceGroups.size || 1,
+    seed: normalizedRule.seed || undefined,
+    excludePreviousResult: normalizedRule.excludePrevious || undefined,
+    poolHash: fingerprintPool(prepared.pool),
+    diagnostics: prepared.diagnostics,
+  }
+
+  return {
+    selections,
+    values: selections.map((selection) => selection.value),
+    itemIds: selections.map((selection) => selection.id),
+    meta,
+    diagnostics: prepared.diagnostics,
+  }
+}
+
+function randomFloat() {
+  if (!globalThis.crypto?.getRandomValues) {
+    return randomBytes(4).readUInt32BE(0) / 0x100000000
+  }
+  const array = new Uint32Array(1)
+  globalThis.crypto.getRandomValues(array)
+  return array[0] / 0x100000000
+}
+
+function createSeededRandom(seed) {
+  let state = hashSeed(seed)
+  return () => {
+    state = (state + 0x6d2b79f5) | 0
+    let value = Math.imul(state ^ (state >>> 15), 1 | state)
+    value ^= value + Math.imul(value ^ (value >>> 7), 61 | value)
+    return ((value ^ (value >>> 14)) >>> 0) / 0x100000000
+  }
+}
+
+function hashSeed(seed) {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < seed.length; index += 1) {
+    hash ^= seed.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash || 0x9e3779b9
+}
+
+function normalizeRandomWeight(value) {
+  const weight = Number(value)
+  if (!Number.isFinite(weight) || weight < 0) return 0
+  return Math.round(weight * 1000) / 1000
+}
+
+function normalizeRule(rule = {}) {
+  const fairness = normalizeFairness(rule.fairness)
+  return {
+    count: Math.max(1, Math.floor(Number(rule.count) || 1)),
+    allowRepeat: Boolean(rule.allowRepeat),
+    seed: `${rule.seed ?? ''}`.trim() || undefined,
+    weightMode: ['item', 'groupRatio', 'equal'].includes(rule.weightMode) ? rule.weightMode : 'item',
+    groupRatios: rule.groupRatios,
+    excludePrevious: Boolean(rule.excludePrevious),
+    excludeScope: ['itemId', 'uniqueKey', 'both'].includes(rule.excludeScope) ? rule.excludeScope : 'itemId',
+    fairness,
+    engine: rule.engine === 'client' ? 'client' : 'server',
+  }
+}
+
+function normalizeFairness(fairness = {}) {
+  const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(fairness.mode)
+    ? fairness.mode
+    : 'off'
+  return {
+    enabled: Boolean(fairness.enabled && mode !== 'off'),
+    mode,
+    cooldownRounds: Math.max(0, Math.floor(Number(fairness.cooldownRounds ?? 1) || 0)),
+    recentPenalty: clamp(Number(fairness.recentPenalty ?? 0.5), 0, 0.95),
+    longMissedBoost: clamp(Number(fairness.longMissedBoost ?? 0.2), 0, 10),
+    maxBoost: Math.max(1, Number(fairness.maxBoost ?? 3) || 3),
+    pityAfterMisses: Math.max(1, Math.floor(Number(fairness.pityAfterMisses ?? 8) || 8)),
+  }
+}
+
+function prepareRandomPool(rule, candidates, previous) {
+  const previousItemIds = toStringSet(previous.selectedItemIds)
+  const previousUniqueKeys = toStringSet(previous.selectedUniqueKeys)
+  const groupTotals = groupWeightTotals(candidates, rule)
+  const diagnostics = {
+    inputCount: candidates.length,
+    disabledCount: 0,
+    emptyValueCount: 0,
+    zeroWeightCount: 0,
+    groupRatioExcludedCount: 0,
+    previousExcludedCount: 0,
+    fairnessExcludedCount: 0,
+    effectiveCandidateCount: 0,
+    uniqueCandidateCount: 0,
+  }
+
+  const pool = candidates
+    .map((candidate, order) => ({ candidate, order }))
+    .filter(({ candidate }) => {
+      if (candidate.enabled === false) {
+        diagnostics.disabledCount += 1
+        return false
+      }
+      if (!`${candidate.value ?? ''}`.trim()) {
+        diagnostics.emptyValueCount += 1
+        return false
+      }
+      return true
+    })
+    .map(({ candidate, order }) => {
+      const baseWeight = baseCandidateWeight(candidate, rule, groupTotals)
+      const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
+      const uniqueKey = `${candidate.uniqueKey ?? ''}`.trim() || `${candidate.groupId ?? 'none'}:${candidate.value}`
+      const fairnessMultiplier = fairnessMultiplierFor(
+        candidate,
+        uniqueKey,
+        rule.fairness,
+        previous,
+        previousItemIds,
+        previousUniqueKeys,
+      )
+      const effectiveWeight = rule.weightMode === 'equal' ? fairnessMultiplier : baseWeight * fairnessMultiplier
+      return {
+        id: candidate.id,
+        groupId: candidate.groupId ?? null,
+        value: candidate.value,
+        weight: effectiveWeight,
+        uniqueKey,
+        item: candidate.item,
+        baseWeight,
+        effectiveWeight,
+        fairnessMultiplier,
+        order,
+        groupRatio,
+      }
+    })
+    .filter((candidate) => {
+      if (candidate.groupRatio <= 0) {
+        diagnostics.groupRatioExcludedCount += 1
+        return false
+      }
+      if (candidate.baseWeight <= 0) {
+        diagnostics.zeroWeightCount += 1
+        return false
+      }
+      if (isPreviousExcluded(candidate, rule, previousItemIds, previousUniqueKeys)) {
+        diagnostics.previousExcludedCount += 1
+        return false
+      }
+      if (candidate.effectiveWeight <= 0) {
+        diagnostics.fairnessExcludedCount += 1
+        return false
+      }
+      return true
+    })
+    .sort(stableCandidateSort)
+    .map(({ groupRatio: _groupRatio, ...candidate }) => candidate)
+
+  const uniquePool = aggregateUniqueCandidates(pool)
+  diagnostics.effectiveCandidateCount = pool.length
+  diagnostics.uniqueCandidateCount = uniquePool.length
+  return { pool, uniquePool, diagnostics }
+}
+
+function groupWeightTotals(candidates, rule) {
+  const totals = new Map()
+  if (rule.weightMode !== 'groupRatio') return totals
+
+  for (const candidate of candidates) {
+    if (candidate.enabled === false || !`${candidate.value ?? ''}`.trim()) continue
+    const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
+    const weight = normalizeRandomWeight(candidate.weight ?? 1)
+    if (groupRatio <= 0 || weight <= 0) continue
+    const groupId = candidate.groupId ?? null
+    totals.set(groupId, (totals.get(groupId) ?? 0) + weight)
+  }
+  return totals
+}
+
+function baseCandidateWeight(candidate, rule, groupTotals) {
+  const weight = rule.weightMode === 'equal' ? 1 : normalizeRandomWeight(candidate.weight ?? 1)
+  if (weight <= 0) return 0
+  if (rule.weightMode !== 'groupRatio') return weight
+
+  const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
+  const groupTotal = groupTotals.get(candidate.groupId ?? null) ?? 0
+  return groupTotal > 0 ? (weight / groupTotal) * groupRatio : 0
+}
+
+function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previousItemIds, previousUniqueKeys) {
+  if (!fairness.enabled) return 1
+  const stats = previous.statsByItemId?.[String(candidate.id)] ?? previous.statsByUniqueKey?.[uniqueKey]
+  const recent = previousItemIds.has(String(candidate.id)) ||
+    previousUniqueKeys.has(uniqueKey) ||
+    Number(stats?.lastHitRound ?? Infinity) < fairness.cooldownRounds
+  let multiplier = 1
+
+  if ((fairness.mode === 'cooldown' || fairness.mode === 'balanced') && recent) return 0
+  if ((fairness.mode === 'decay' || fairness.mode === 'balanced') && recent) {
+    multiplier *= 1 - fairness.recentPenalty
+  }
+  if (fairness.mode === 'pity' || fairness.mode === 'balanced') {
+    const missRounds = Math.max(0, Number(stats?.missRounds ?? 0))
+    if (missRounds >= fairness.pityAfterMisses) {
+      const boost = 1 + (missRounds - fairness.pityAfterMisses + 1) * fairness.longMissedBoost
+      multiplier *= Math.min(fairness.maxBoost, boost)
+    }
+  }
+
+  return multiplier
+}
+
+function isPreviousExcluded(candidate, rule, previousItemIds, previousUniqueKeys) {
+  if (!rule.excludePrevious) return false
+  if (rule.excludeScope === 'itemId') return previousItemIds.has(String(candidate.id))
+  if (rule.excludeScope === 'uniqueKey') return previousUniqueKeys.has(candidate.uniqueKey)
+  return previousItemIds.has(String(candidate.id)) || previousUniqueKeys.has(candidate.uniqueKey)
+}
+
+function aggregateUniqueCandidates(pool) {
+  const values = new Map()
+  for (const item of pool) {
+    const current = values.get(item.uniqueKey)
+    if (current) {
+      current.weight += item.weight
+      current.effectiveWeight += item.effectiveWeight
+      continue
+    }
+    values.set(item.uniqueKey, { ...item })
+  }
+  return [...values.values()]
+}
+
+function createWeightedSampler(items, random) {
+  const cumulativeWeights = []
+  let totalWeight = 0
+  for (const item of items) {
+    totalWeight += Math.max(0, item.weight)
+    cumulativeWeights.push(totalWeight)
+  }
+
+  return {
+    pick() {
+      if (!items.length) throw new Error('没有可随机抽取的素材')
+      if (totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
+
+      const cursor = random() * totalWeight
+      let left = 0
+      let right = cumulativeWeights.length - 1
+      while (left < right) {
+        const middle = Math.floor((left + right) / 2)
+        if (cursor < cumulativeWeights[middle]) right = middle
+        else left = middle + 1
+      }
+      return items[left] ?? items[items.length - 1]
+    },
+  }
+}
+
+function weightedSampleWithoutRepeat(items, count, random) {
+  return items
+    .filter((item) => item.weight > 0)
+    .map((item, order) => ({
+      item,
+      order,
+      score: -Math.log(Math.max(Number.MIN_VALUE, random())) / item.weight,
+    }))
+    .sort((left, right) => left.score - right.score || left.order - right.order)
+    .slice(0, count)
+    .map((entry) => entry.item)
+}
+
+function pickWithRepeat(pool, count, random) {
+  const sampler = createWeightedSampler(pool, random)
+  return Array.from({ length: count }, () => sampler.pick())
+}
+
+function stableCandidateSort(left, right) {
+  return (
+    Number(left.groupId ?? 0) - Number(right.groupId ?? 0) ||
+    left.uniqueKey.localeCompare(right.uniqueKey) ||
+    String(left.id).localeCompare(String(right.id)) ||
+    left.order - right.order
+  )
+}
+
+function fingerprintPool(pool) {
+  let hash = 0x811c9dc5
+  for (const item of pool) {
+    const token = `${item.id}|${item.groupId ?? ''}|${item.uniqueKey}|${item.weight.toFixed(8)};`
+    for (let index = 0; index < token.length; index += 1) {
+      hash ^= token.charCodeAt(index)
+      hash = Math.imul(hash, 0x01000193)
+    }
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+function toStringSet(values) {
+  return new Set([...(values ?? [])].map((value) => String(value)))
+}
+
+function clamp(value, min, max) {
+  if (!Number.isFinite(value)) return min
+  return Math.min(max, Math.max(min, value))
+}

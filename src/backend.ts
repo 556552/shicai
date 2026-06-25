@@ -25,10 +25,16 @@ let accessToken = ''
 const RETRYABLE_COMMANDS = new Set([
   'access_status',
   'load_history',
+  'load_history_page',
   'load_app_data',
   'load_history_detail',
   'load_history_result',
+  'load_material_page',
+  'load_material_versions',
   'load_items_for_groups',
+  'load_operation_journal',
+  'load_recycle_bin',
+  'generate_random_selection',
   'load_memory_timeline',
   'test_connection',
 ])

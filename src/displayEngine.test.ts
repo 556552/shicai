@@ -4,6 +4,7 @@ import {
   displayCopyText,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
+  summarizeDisplayQuality,
   visibleRawText,
   type DisplayInput,
 } from './displayEngine'
@@ -150,6 +151,23 @@ describe('display engine', () => {
       item(`复杂长文本 ${index} `.repeat(80)),
     )
     expect(resolveResultDisplayMode('auto', lowQuality)).toBe('raw')
+  })
+
+  it('summarizes display quality for regression gates and observability', () => {
+    const displays = [
+      item('编号\t模块\t动作\t结果\n1\t备份\t校验\t形成报告'),
+      item('复杂长文本 '.repeat(120)),
+      item('{"name":"demo","items":[1,2,3]}'),
+    ]
+    const summary = summarizeDisplayQuality(displays, 1000)
+
+    expect(summary.total).toBe(1000)
+    expect(summary.averageScore).toBeGreaterThanOrEqual(0)
+    expect(summary.averageScore).toBeLessThanOrEqual(100)
+    expect(summary.kindCounts.table).toBe(1)
+    expect(summary.kindCounts.code).toBe(1)
+    expect(summary.recommendedMode).toBe('list')
+    expect(summary.rawFallbackCount).toBeGreaterThanOrEqual(1)
   })
 
   it('treats missing payload entries as safe display items', () => {

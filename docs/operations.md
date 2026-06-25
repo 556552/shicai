@@ -93,11 +93,19 @@ bash scripts/cloud-verify-backup.sh /opt/random-token-studio/backups/random_toke
 bash scripts/cloud-restore-precheck.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
 ```
 
+恢复演练会把最近备份恢复到临时 MySQL 库并做基础表计数校验，校验后默认删除临时库：
+
+```bash
+bash scripts/cloud-restore-drill.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
+```
+
 安装服务器定时备份：
 
 ```bash
 BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
 ```
+
+安装脚本会同时安装每周恢复演练，默认 `RESTORE_DRILL_CRON_SCHEDULE="47 4 * * 0"`；如需关闭可设置 `RESTORE_DRILL_CRON_SCHEDULE=disabled`。
 
 如需异地备份，配置 `BACKUP_REMOTE_DEST`，例如：
 
@@ -146,6 +154,18 @@ docker image prune -f
 - `3 formal_tag_index`：创建 `tags` / `item_tags` 正式标签索引，并从已有素材、语录标签回填。
 - `4 material_group_display_config`：为素材库补充展示配置字段。
 - `5 complex_material_request_keys`：为复杂素材保存补充请求幂等字段和索引。
+- `6 display_observations`：记录展示质量反馈和诊断观察。
+- `7 import_task_schema`：创建导入任务、导入明细和导入审计表。
+- `8 import_staging_assets`：为导入暂存图片和素材来源字段补充结构。
+- `9 import_queue_controls`：为导入队列增加优先级、锁和心跳控制。
+- `10 data_governance`：增加回收站软删除字段、操作日志、数据版本和媒体巡检报告。
+- `11 scale_performance_indexes`：为分页列表和历史筛选补充索引。
+- `6 display_observations`：创建展示观测表，记录复制、展开和低质量反馈。
+- `7 import_task_schema`：创建导入任务、导入明细、暂存附件和导入审计表。
+- `8 import_staging_assets`：为素材补充导入来源字段和暂存来源索引。
+- `9 import_queue_controls`：为导入任务补充优先级、锁、心跳、暂停、取消和重试字段。
+- `10 data_governance`：补充软删除字段、操作日志、数据版本和媒体一致性报告表。
+- `11 scale_performance_indexes`：为素材、历史和标签高频查询补充组合索引。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。
 

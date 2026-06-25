@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises'
 const serverSource = await readFile(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const displaySource = await readFile(new URL('../src/displayEngine.ts', import.meta.url), 'utf8')
+const frontendRandomSource = await readFile(new URL('../src/randomEngine.ts', import.meta.url), 'utf8')
+const serverRandomSource = await readFile(new URL('../server/random-engine.mjs', import.meta.url), 'utf8')
+const operationsDoc = await readFile(new URL('../docs/operations.md', import.meta.url), 'utf8')
 
 const commandBlockStart = serverSource.indexOf('const commands = {')
 const commandBlockEnd = serverSource.indexOf('\n}\n\nfunction sendJson', commandBlockStart)
@@ -27,7 +30,19 @@ const tauriCommands = new Set(
     .filter(Boolean),
 )
 
-const browserOnly = new Set(['access_status', 'verify_access'])
+const browserOnly = new Set([
+  'access_status',
+  'verify_access',
+  'generate_random_selection',
+  'load_history_page',
+  'load_material_versions',
+  'load_material_page',
+  'load_operation_journal',
+  'load_recycle_bin',
+  'restore_recycle_entry',
+  'run_media_consistency_check',
+  'undo_operation',
+])
 const tauriOnly = new Set(['import_text_file', 'export_text_file'])
 
 const missingInTauri = [...serverCommands]
@@ -87,6 +102,85 @@ const memoryAlgorithmVersion = (source, label) => {
 if (memoryAlgorithmVersion(serverSource, 'browser') !== memoryAlgorithmVersion(tauriSource, 'tauri')) {
   console.error('MEMORY_ALGORITHM_VERSION 不一致')
   process.exit(1)
+}
+
+function quotedValues(source, pattern, label) {
+  const match = source.match(pattern)
+  if (!match) throw new Error(`无法读取 ${label}`)
+  return [...match[1].matchAll(/['"]([^'"]+)['"]/g)].map((entry) => entry[1]).sort()
+}
+
+function assertSameList(label, left, right) {
+  if (left.join('\n') === right.join('\n')) return
+  console.error(`${label} 不一致：left=${left.join(', ')}, right=${right.join(', ')}`)
+  process.exit(1)
+}
+
+const frontendRandomVersion = quotedValues(
+  frontendRandomSource,
+  /RANDOM_ENGINE_VERSION = (['"][^'"]+['"])/,
+  'frontend RANDOM_ENGINE_VERSION',
+)[0]
+const serverRandomVersion = quotedValues(
+  serverRandomSource,
+  /RANDOM_ENGINE_VERSION = (['"][^'"]+['"])/,
+  'server RANDOM_ENGINE_VERSION',
+)[0]
+if (frontendRandomVersion !== serverRandomVersion) {
+  console.error(`RANDOM_ENGINE_VERSION 不一致：frontend=${frontendRandomVersion}, server=${serverRandomVersion}`)
+  process.exit(1)
+}
+
+assertSameList(
+  'RandomFairnessMode',
+  quotedValues(frontendRandomSource, /export type RandomFairnessMode = ([^\n]+)/, 'frontend RandomFairnessMode'),
+  quotedValues(serverRandomSource, /const mode = \[([^\]]+)\]\.includes\(fairness\.mode\)/, 'server RandomFairnessMode'),
+)
+assertSameList(
+  'RandomWeightMode',
+  quotedValues(frontendRandomSource, /export type RandomWeightMode = ([^\n]+)/, 'frontend RandomWeightMode'),
+  quotedValues(serverRandomSource, /weightMode: \[([^\]]+)\]\.includes\(rule\.weightMode\)/, 'server RandomWeightMode'),
+)
+assertSameList(
+  'RandomExcludeScope',
+  quotedValues(frontendRandomSource, /export type RandomExcludeScope = ([^\n]+)/, 'frontend RandomExcludeScope'),
+  quotedValues(serverRandomSource, /excludeScope: \[([^\]]+)\]\.includes\(rule\.excludeScope\)/, 'server RandomExcludeScope'),
+)
+
+function objectKeys(source, pattern, label) {
+  const match = source.match(pattern)
+  if (!match) throw new Error(`无法读取 ${label}`)
+  return [...match[1].matchAll(/^\s+([a-zA-Z][a-zA-Z0-9_]*)(?:\s*:|,)/gm)].map((entry) => entry[1]).sort()
+}
+
+assertSameList(
+  'RandomSelectionDiagnostics 字段',
+  objectKeys(frontendRandomSource, /const diagnostics: RandomSelectionDiagnostics = \{([\s\S]*?)\n\s+\}/, 'frontend diagnostics'),
+  objectKeys(serverRandomSource, /const diagnostics = \{([\s\S]*?)\n\s+\}/, 'server diagnostics'),
+)
+assertSameList(
+  'RandomSelectionMeta 字段',
+  objectKeys(frontendRandomSource, /const meta: RandomSelectionMeta = \{([\s\S]*?)\n  \}/, 'frontend meta'),
+  objectKeys(serverRandomSource, /const meta = \{([\s\S]*?)\n  \}/, 'server meta'),
+)
+
+const serverMigrations = [...serverSource.matchAll(/version:\s*(\d+),\s*\n\s*name:\s*'([^']+)'/g)]
+  .map((match) => ({ version: Number(match[1]), name: match[2] }))
+  .sort((left, right) => left.version - right.version)
+const tauriMigrations = [...tauriSource.matchAll(/const ([A-Z_]+)_SCHEMA_VERSION: u64 = (\d+);\s*\nconst \1_SCHEMA_NAME: &str = "([^"]+)";/g)]
+  .map((match) => ({ version: Number(match[2]), name: match[3] }))
+  .sort((left, right) => left.version - right.version)
+assertSameList(
+  '数据库迁移版本',
+  serverMigrations.map((migration) => `${migration.version}:${migration.name}`),
+  tauriMigrations.map((migration) => `${migration.version}:${migration.name}`),
+)
+for (const migration of serverMigrations) {
+  const expected = `\`${migration.version} ${migration.name}\``
+  if (!operationsDoc.includes(expected)) {
+    console.error(`数据库迁移文档缺少：${migration.version} ${migration.name}`)
+    process.exit(1)
+  }
 }
 
 const serverHistoryBlock = serverSource.slice(

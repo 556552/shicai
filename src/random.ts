@@ -6,7 +6,7 @@ export type WeightedValue = {
   weight: number
 }
 
-type RandomSource = () => number
+export type RandomSource = () => number
 
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
 
@@ -59,8 +59,7 @@ export function createWeightedSampler<T extends WeightedValue>(
   items: T[],
   random: RandomSource = randomFloat,
 ) {
-  const weightedItems = items.filter((item) => item.weight > 0)
-  const pool = weightedItems.length ? weightedItems : items
+  const pool = items.filter((item) => item.weight > 0)
   const cumulativeWeights: number[] = []
   let totalWeight = 0
 
@@ -71,8 +70,8 @@ export function createWeightedSampler<T extends WeightedValue>(
 
   return {
     pick() {
-      if (!pool.length) throw new Error('没有可随机抽取的素材')
-      if (totalWeight <= 0) return pool[0]
+      if (!items.length) throw new Error('没有可随机抽取的素材')
+      if (!pool.length || totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
 
       const cursor = random() * totalWeight
       let left = 0

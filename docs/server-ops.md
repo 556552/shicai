@@ -89,11 +89,19 @@ bash scripts/cloud-verify-backup.sh /opt/random-token-studio/backups/random_toke
 bash scripts/cloud-restore-precheck.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
 ```
 
+恢复演练会恢复到临时库并做表计数校验：
+
+```bash
+bash scripts/cloud-restore-drill.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
+```
+
 安装定时备份：
 
 ```bash
 BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
 ```
+
+安装定时备份时会默认加一条每周恢复演练任务；用 `RESTORE_DRILL_CRON_SCHEDULE=disabled` 可关闭。
 
 如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本。应用内运维面板会读取 `BACKUP_DIR` 下最近 20 个完整备份包和 `restore-drills.log` 最近记录。
 

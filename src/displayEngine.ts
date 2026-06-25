@@ -162,6 +162,17 @@ export type DisplayInput = {
   config?: MaterialGroupDisplayConfig | null
 }
 
+export type DisplayQualitySummary = {
+  total: number
+  averageScore: number
+  lowQualityCount: number
+  rawFallbackCount: number
+  recommendedMode: Exclude<ResultDisplayMode, 'auto'>
+  kindCounts: Partial<Record<DisplayKind, number>>
+  modeCounts: Partial<Record<ResultItemDisplayMode, number>>
+  riskFlagCounts: Partial<Record<DisplayRiskFlag, number>>
+}
+
 type TextMetrics = {
   normalized: string
   lines: string[]
@@ -425,6 +436,41 @@ export function resolveResultDisplayMode(
   if (items.some((item) => item.kind === 'table')) return 'table'
   if (totalCount >= 120 && items.every((item) => item.kind === 'plain')) return 'list'
   return 'card'
+}
+
+export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items.length): DisplayQualitySummary {
+  const kindCounts: Partial<Record<DisplayKind, number>> = {}
+  const modeCounts: Partial<Record<ResultItemDisplayMode, number>> = {}
+  const riskFlagCounts: Partial<Record<DisplayRiskFlag, number>> = {}
+  let scoreTotal = 0
+  let lowQualityCount = 0
+  let rawFallbackCount = 0
+
+  for (const item of items) {
+    scoreTotal += item.quality.score
+    if (item.quality.score < 75) lowQualityCount += 1
+    if (item.quality.recommendedFallback === 'raw' || item.preferredMode === 'raw') rawFallbackCount += 1
+    incrementDisplayCount(kindCounts, item.kind)
+    incrementDisplayCount(modeCounts, item.preferredMode)
+    for (const flag of item.riskFlags) {
+      incrementDisplayCount(riskFlagCounts, flag)
+    }
+  }
+
+  return {
+    total: totalCount,
+    averageScore: items.length ? Math.round(scoreTotal / items.length) : 100,
+    lowQualityCount,
+    rawFallbackCount,
+    recommendedMode: resolveResultDisplayMode('auto', items, totalCount),
+    kindCounts,
+    modeCounts,
+    riskFlagCounts,
+  }
+}
+
+function incrementDisplayCount<T extends string>(counts: Partial<Record<T, number>>, key: T) {
+  counts[key] = (counts[key] ?? 0) + 1
 }
 
 export function visibleRawText(item: DisplayItem) {

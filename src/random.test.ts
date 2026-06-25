@@ -34,6 +34,15 @@ describe('random core', () => {
     expect(sampler.pick().value).toBe('B')
   })
 
+  it('rejects pools without positive weights', () => {
+    const sampler = createWeightedSampler([
+      { value: 'A', weight: 0 },
+      { value: 'B', weight: -1 },
+    ])
+
+    expect(() => sampler.pick()).toThrow('当前随机策略没有可用素材')
+  })
+
   it('creates repeatable random values from the same seed', () => {
     const left = createSeededRandom('stable-seed')
     const right = createSeededRandom('stable-seed')

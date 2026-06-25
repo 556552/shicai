@@ -1,3 +1,5 @@
+import { seededShuffle } from './randomEngine'
+
 export type DocumentSourceType = 'text' | 'markdown' | 'pdf-text' | 'pdf-ocr' | 'image-ocr'
 
 export type DocumentSplitMode = 'auto' | 'heading' | 'blank' | 'separator' | 'page' | 'fixed' | 'smart'
@@ -212,15 +214,7 @@ export function previewSmartDocumentText(
 }
 
 export function shuffleDocumentItems<T>(items: T[], seed: string) {
-  const random = createSeededRandom(seed || `${Date.now()}`)
-  const next = [...items]
-  for (let index = next.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(random() * (index + 1))
-    const item = next[index]
-    next[index] = next[target]
-    next[target] = item
-  }
-  return next
+  return seededShuffle(items, seed || `${Date.now()}`)
 }
 
 export function documentSourceType(fileName: string): DocumentSourceType {
@@ -837,18 +831,4 @@ function trimmedFileName(fileName: string) {
 function clampInteger(value: number, min: number, max: number, fallback: number) {
   if (!Number.isFinite(value)) return fallback
   return Math.min(max, Math.max(min, Math.round(value)))
-}
-
-function createSeededRandom(seed: string) {
-  let state = 0x811c9dc5
-  for (let index = 0; index < seed.length; index += 1) {
-    state ^= seed.charCodeAt(index)
-    state = Math.imul(state, 0x01000193)
-  }
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
-    let value = Math.imul(state ^ (state >>> 15), 1 | state)
-    value ^= value + Math.imul(value ^ (value >>> 7), 61 | value)
-    return ((value ^ (value >>> 14)) >>> 0) / 0x100000000
-  }
 }

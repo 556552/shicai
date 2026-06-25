@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest'
+import {
+  generateRandomSelection,
+  inspectRandomSelectionPool,
+  seededShuffle,
+  type RandomCandidate,
+} from './randomEngine'
+
+type TestItem = {
+  id: number
+  groupId: number
+  value: string
+  weight: number
+  enabled?: boolean
+}
+
+const candidates: RandomCandidate<TestItem>[] = [
+  material(1, 1, 'A', 1),
+  material(2, 1, 'B', 3),
+  material(3, 2, 'C', 2),
+]
+
+describe('random engine', () => {
+  it('generates repeatable selections with a fixed seed', () => {
+    const rule = { count: 3, allowRepeat: true, seed: 'same' }
+
+    expect(generateRandomSelection(rule, candidates).itemIds).toEqual(
+      generateRandomSelection(rule, candidates).itemIds,
+    )
+  })
+
+  it('filters previous item ids before selection', () => {
+    const result = generateRandomSelection(
+      { count: 1, allowRepeat: false, seed: 'exclude', excludePrevious: true },
+      candidates,
+      { selectedItemIds: [1, 2] },
+    )
+
+    expect(result.itemIds).toEqual([3])
+    expect(result.diagnostics.previousExcludedCount).toBe(2)
+  })
+
+  it('filters previous unique keys when configured', () => {
+    const result = generateRandomSelection(
+      {
+        count: 1,
+        allowRepeat: false,
+        seed: 'exclude-key',
+        excludePrevious: true,
+        excludeScope: 'uniqueKey',
+      },
+      [
+        { ...material(1, 1, 'A', 1), uniqueKey: 'same' },
+        { ...material(2, 1, 'B', 1), uniqueKey: 'next' },
+      ],
+      { selectedUniqueKeys: ['same'] },
+    )
+
+    expect(result.itemIds).toEqual([2])
+    expect(result.diagnostics.previousExcludedCount).toBe(1)
+  })
+
+  it('keeps equal mode available when source weights are zero', () => {
+    const result = generateRandomSelection(
+      { count: 2, allowRepeat: false, seed: 'equal', weightMode: 'equal' },
+      [material(1, 1, 'A', 0), material(2, 1, 'B', 0)],
+    )
+
+    expect(result.itemIds.sort()).toEqual([1, 2])
+    expect(result.diagnostics.zeroWeightCount).toBe(0)
+  })
+
+  it('normalizes group ratios by group before applying ratios', () => {
+    const result = inspectRandomSelectionPool(
+      {
+        count: 1,
+        allowRepeat: true,
+        weightMode: 'groupRatio',
+        groupRatios: { 1: 2, 2: 1 },
+      },
+      candidates,
+    )
+
+    expect(result.candidateCount).toBe(3)
+    expect(result.poolHash).toMatch(/^[0-9a-f]{8}$/)
+  })
+
+  it('keeps duplicate unique keys unique in no-repeat mode', () => {
+    const result = generateRandomSelection(
+      { count: 1, allowRepeat: false, seed: 'unique' },
+      [
+        { ...material(1, 1, 'same', 1), uniqueKey: 'same' },
+        { ...material(2, 1, 'same copy', 4), uniqueKey: 'same' },
+      ],
+    )
+
+    expect(result.diagnostics.uniqueCandidateCount).toBe(1)
+    expect(result.selections).toHaveLength(1)
+  })
+
+  it('applies fairness cooldown as an optional strategy', () => {
+    const result = generateRandomSelection(
+      {
+        count: 1,
+        allowRepeat: false,
+        seed: 'fair',
+        fairness: { enabled: true, mode: 'cooldown', cooldownRounds: 1 },
+      },
+      candidates,
+      { selectedItemIds: [2] },
+    )
+
+    expect(result.itemIds).not.toContain(2)
+    expect(result.diagnostics.fairnessExcludedCount).toBe(1)
+  })
+
+  it('applies fairness cooldown to previous unique keys', () => {
+    const result = generateRandomSelection(
+      {
+        count: 1,
+        allowRepeat: false,
+        seed: 'fair-key',
+        fairness: { enabled: true, mode: 'cooldown', cooldownRounds: 1 },
+      },
+      [
+        { ...material(1, 1, 'A', 1), uniqueKey: 'same' },
+        { ...material(2, 1, 'B', 1), uniqueKey: 'next' },
+      ],
+      { selectedUniqueKeys: ['same'] },
+    )
+
+    expect(result.itemIds).toEqual([2])
+    expect(result.diagnostics.fairnessExcludedCount).toBe(1)
+  })
+
+  it('boosts long-missed candidates in pity mode', () => {
+    const result = generateRandomSelection(
+      {
+        count: 1,
+        allowRepeat: false,
+        seed: 'pity',
+        fairness: {
+          enabled: true,
+          mode: 'pity',
+          pityAfterMisses: 3,
+          longMissedBoost: 0.5,
+          maxBoost: 2,
+        },
+      },
+      [material(1, 1, 'A', 1)],
+      { statsByItemId: { 1: { missRounds: 4 } } },
+    )
+
+    expect(result.selections[0].fairnessMultiplier).toBe(2)
+    expect(result.selections[0].effectiveWeight).toBe(2)
+  })
+
+  it('uses seeded Fisher-Yates shuffle for deterministic document reorder', () => {
+    expect(seededShuffle([1, 2, 3, 4, 5], 'shuffle')).toEqual(
+      seededShuffle([1, 2, 3, 4, 5], 'shuffle'),
+    )
+  })
+})
+
+function material(
+  id: number,
+  groupId: number,
+  value: string,
+  weight: number,
+): RandomCandidate<TestItem> {
+  const item = { id, groupId, value, weight, enabled: true }
+  return {
+    id,
+    groupId,
+    value,
+    weight,
+    enabled: true,
+    uniqueKey: value,
+    item,
+  }
+}

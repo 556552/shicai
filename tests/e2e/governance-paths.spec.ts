@@ -1,0 +1,259 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const FIXTURE_DATE = '2026-06-25 00:00:00'
+
+function baseAppData() {
+  const items = [
+    material(1, '既有素材'),
+    material(2, '移动端关键路径素材'),
+  ]
+
+  return {
+    dbConfig: { host: '127.0.0.1', port: 3306, user: 'root', password: '', database: 'test' },
+    status: { ok: true, message: 'fixture' },
+    settings: {
+      defaultGroupId: 1,
+      defaultAllowRepeat: true,
+      defaultOutputFormat: 'lines',
+      autoDeduplicate: true,
+      includeIndex: true,
+      resultDisplayMode: 'auto',
+      resultDensity: 'standard',
+      theme: 'system',
+      language: 'zh-CN',
+      memoryEnabled: true,
+      memoryAutoAddHistory: false,
+      memoryNotifyTime: '19:00',
+      memoryMaxDailyReviews: 50,
+      memoryDesiredRetention: 0.9,
+    },
+    groups: [{
+      id: 1,
+      name: '治理样例库',
+      displayConfig: {
+        version: 2,
+        presetId: 'general',
+        defaultMode: 'auto',
+        preferReaderForLongText: true,
+        forceRawWhenLowConfidence: false,
+        actionWords: [],
+        resultWords: [],
+        fieldLabels: [],
+        fieldMappings: [],
+        templates: {},
+        reader: { fontScale: 'standard', lineHeight: 'standard', highlightKeywords: [] },
+        featureFlags: { diagnostics: false, visualScoring: false, worker: false, safeRenderer: true },
+      },
+      createdAt: FIXTURE_DATE,
+      updatedAt: FIXTURE_DATE,
+      itemCount: items.length,
+    }],
+    activeGroupId: 1,
+    items,
+    history: [],
+    presets: [],
+    quoteGroups: [{ id: 1, name: '默认语录库', createdAt: FIXTURE_DATE, updatedAt: FIXTURE_DATE, itemCount: 0 }],
+    quoteItems: [],
+    tagStats: [],
+    memory: {
+      summary: {
+        totalPlans: 0,
+        totalReviews: 0,
+        reviewedCount: 0,
+        pendingCount: 0,
+        dueCount: 0,
+        overdueCount: 0,
+        todayDueCount: 0,
+        leechCount: 0,
+        recallRate: 0,
+        completionRate: 0,
+        shouldNotify: false,
+        notificationDate: '',
+        notificationText: '',
+      },
+      dueReviews: [],
+      upcomingReviews: [],
+      dayCounts: [],
+    },
+  }
+}
+
+async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) {
+  let data = baseAppData()
+  let addItemsAttempts = 0
+
+  await page.route('**/api/access_status', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
+  )
+  await page.route('**/api/load_app_data', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/list_import_sessions', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/save_app_settings', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/generate_random_selection', (route) =>
+    route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'fallback to client' }) }),
+  )
+  await page.route('**/api/save_generation_history', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
+  )
+  await page.route('**/api/load_history_detail', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
+  )
+  await page.route('**/api/record_display_observation', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
+  )
+  await page.route('**/api/add_items', (route) => {
+    addItemsAttempts += 1
+    if (options.failFirstImport && addItemsAttempts === 1) {
+      route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '导入写入失败' }) })
+      return
+    }
+
+    const body = route.request().postDataJSON() as { rawText?: string }
+    const values = `${body.rawText ?? ''}`.split(/\r\n|\r|\n/).map((value) => value.trim()).filter(Boolean)
+    const inserted = values.map((value, index) => material(100 + index, value))
+    data = {
+      ...data,
+      items: [...inserted, ...data.items],
+      groups: data.groups.map((group) => ({ ...group, itemCount: group.itemCount + inserted.length })),
+    }
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ message: `已新增 ${inserted.length} 条素材`, data }),
+    })
+  })
+  await page.route('**/api/restore_backup', (route) => {
+    data = {
+      ...baseAppData(),
+      groups: [{ ...baseAppData().groups[0], name: '恢复素材库' }],
+      items: [material(200, '恢复后的素材')],
+    }
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ message: '备份已恢复', data }),
+    })
+  })
+  await page.route('**/api/ops_status', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(opsStatus()) }),
+  )
+
+  return {
+    addItemsAttempts: () => addItemsAttempts,
+  }
+}
+
+test('import preview keeps state after failed save and succeeds on retry', async ({ page }) => {
+  const api = await mockApp(page, { failFirstImport: true })
+  await page.goto('/')
+
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('.material-panel').getByRole('button', { name: '导入' }).click(),
+  ])
+  await chooser.setFiles({
+    name: 'materials.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('导入新增素材\n既有素材'),
+  })
+
+  await expect(page.locator('.import-preview-dialog')).toBeVisible()
+  await page.getByRole('button', { name: /确认处理/ }).click()
+  await expect(page.getByText('导入写入失败')).toBeVisible()
+  await expect(page.locator('.import-preview-dialog')).toBeVisible()
+
+  await page.getByRole('button', { name: /确认处理/ }).click()
+  await expect(page.locator('.import-preview-dialog')).toBeHidden()
+  await expect(page.getByText('已新增 1 条素材')).toBeVisible()
+  await expect(page.getByText('导入新增素材')).toBeVisible()
+  expect(api.addItemsAttempts()).toBe(2)
+})
+
+test('backup restore confirms overwrite and refreshes app data', async ({ page }) => {
+  await mockApp(page)
+  await page.goto('/')
+
+  await page.locator('.tabs').getByRole('button', { name: 'MySQL' }).click()
+  await page.getByRole('button', { name: '导入恢复' }).click()
+  await expect(page.getByRole('dialog')).toContainText('恢复备份')
+
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: '确认恢复' }).click(),
+  ])
+  await chooser.setFiles({
+    name: 'backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ version: 4, exportedAt: FIXTURE_DATE })),
+  })
+
+  await expect(page.getByText('备份已恢复')).toBeVisible()
+  await expect(page.getByText('恢复素材库')).toBeVisible()
+  await expect(page.getByText('恢复后的素材')).toBeVisible()
+})
+
+test('mobile viewport can switch to generator and complete generation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApp(page)
+  await page.goto('/')
+
+  await expect(page.locator('.mobile-nav')).toBeVisible()
+  await page.locator('.mobile-nav').getByRole('button', { name: /生成/ }).click()
+  await expect(page.locator('.generator-page')).toBeVisible()
+
+  await page.getByPlaceholder('留空则每次随机').fill('mobile-critical')
+  await page.locator('.generate-button').click()
+  await expect(page.locator('.media-result-box')).toBeVisible()
+  await expect(page.locator('.media-result-card').first()).toContainText(/既有素材|移动端关键路径素材/)
+
+  const overflow = await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(2)
+})
+
+function material(id: number, value: string) {
+  return {
+    id,
+    groupId: 1,
+    itemType: 'text',
+    title: null,
+    value,
+    tags: [],
+    enabled: true,
+    weight: 1,
+    contentHash: `governance-${id}`,
+    assetCount: 0,
+    createdAt: FIXTURE_DATE,
+    updatedAt: FIXTURE_DATE,
+  }
+}
+
+function opsStatus() {
+  return {
+    ok: true,
+    service: 'random-token-studio',
+    startedAt: FIXTURE_DATE,
+    time: FIXTURE_DATE,
+    uptimeSeconds: 60,
+    database: { ok: true, latencyMs: 1, host: '127.0.0.1', database: 'test' },
+    disk: { ok: true, freeBytes: 1024 * 1024 * 1024, totalBytes: 2 * 1024 * 1024 * 1024, usedPercent: 50 },
+    backup: null,
+    backupFiles: [],
+    restoreDrills: [],
+    alertHistory: [],
+    imageStorage: { ok: true, fileCount: 0, totalBytes: 0 },
+    displayObservations: {
+      ok: true,
+      totalCount: 0,
+      feedbackCount: 0,
+      lowQualityCount: 0,
+      averageScore: 0,
+      topRiskFlags: [],
+      recent: [],
+    },
+    alerts: [],
+    logs: { accessLogPath: '', errorLogPath: '' },
+  }
+}

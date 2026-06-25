@@ -17,6 +17,7 @@ import {
   useState,
 } from 'react'
 import {
+  DISPLAY_ALGORITHM_VERSION,
   buildDisplayItem,
   buildPendingDisplayItem,
   displayModeLabel,
@@ -242,6 +243,7 @@ export function MediaResultGrid({
     virtualBefore,
     virtualAfter,
     virtualEnabled,
+    measureVirtualItem,
   ] = useVirtualResultWindow(
     entryModels.length,
     virtualRowHeight(resolvedMode, density),
@@ -276,6 +278,7 @@ export function MediaResultGrid({
             resultImages={resultImages}
             onToggleExpanded={() => onToggleExpanded?.(cardKey, model.display)}
             onOpenImage={onOpenImage}
+            measureRef={virtualEnabled ? (element) => measureVirtualItem(model.index, element) : undefined}
           />
         )
       })}
@@ -329,6 +332,7 @@ export function TextResultPreview({
     virtualBefore,
     virtualAfter,
     virtualEnabled,
+    measureVirtualItem,
   ] = useVirtualResultWindow(
     displayItems.length,
     virtualRowHeight(resolvedMode, density),
@@ -360,6 +364,7 @@ export function TextResultPreview({
                 onCopyDisplay={() => onCopyDisplay?.(display)}
                 key={`${display.index}-${display.rawText}`}
                 onToggleExpanded={() => onToggleExpanded?.(cardKey, display)}
+                measureRef={virtualEnabled ? (element) => measureVirtualItem(display.index, element) : undefined}
               />
             )
           })}
@@ -462,6 +467,9 @@ function displayInputsKey(inputs: DisplayInput[]) {
 
 function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabled: boolean) {
   const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null)
+  const [measuredHeights, setMeasuredHeights] = useState(() => new Map<number, number>())
+  const measuredHeightsRef = useRef(measuredHeights)
+  const observers = useRef(new Map<number, ResizeObserver>())
   const setVirtualContainer = useCallback((element: HTMLDivElement | null) => {
     setContainerElement(element)
   }, [])
@@ -471,6 +479,48 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     before: 0,
     after: 0,
   })
+  const offsets = useMemo(
+    () => buildVirtualOffsets(total, estimatedRowHeight, measuredHeights),
+    [estimatedRowHeight, measuredHeights, total],
+  )
+
+  useEffect(() => {
+    measuredHeightsRef.current = measuredHeights
+  }, [measuredHeights])
+
+  const measureVirtualItem = useCallback((index: number, element: HTMLElement | null) => {
+    const existingObserver = observers.current.get(index)
+    if (existingObserver) {
+      existingObserver.disconnect()
+      observers.current.delete(index)
+    }
+    if (!element || !enabled) return
+
+    const updateHeight = () => {
+      const nextHeight = Math.ceil(element.getBoundingClientRect().height)
+      const currentHeight = measuredHeightsRef.current.get(index)
+      if (nextHeight > 0 && Math.abs((currentHeight ?? 0) - nextHeight) > 1) {
+        const nextMeasurements = new Map(measuredHeightsRef.current)
+        nextMeasurements.set(index, nextHeight)
+        measuredHeightsRef.current = nextMeasurements
+        setMeasuredHeights(nextMeasurements)
+      }
+    }
+
+    updateHeight()
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight)
+      observer.observe(element)
+      observers.current.set(index, observer)
+    } else {
+      window.requestAnimationFrame(updateHeight)
+    }
+  }, [enabled])
+
+  useEffect(() => () => {
+    observers.current.forEach((observer) => observer.disconnect())
+    observers.current.clear()
+  }, [])
 
   useEffect(() => {
     const container = containerElement
@@ -483,13 +533,15 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       const scrollerRect = scroller.getBoundingClientRect()
       const scrollTop = Math.max(0, scrollerRect.top - containerTop)
       const viewportHeight = scroller.clientHeight || window.innerHeight
-      const start = Math.max(0, Math.floor(scrollTop / estimatedRowHeight) - VIRTUAL_OVERSCAN)
-      const end = Math.min(total, Math.ceil((scrollTop + viewportHeight) / estimatedRowHeight) + VIRTUAL_OVERSCAN)
+      const firstVisible = findVirtualIndex(offsets, scrollTop)
+      const lastVisible = findVirtualIndex(offsets, scrollTop + viewportHeight)
+      const start = Math.max(0, firstVisible - VIRTUAL_OVERSCAN)
+      const end = Math.min(total, lastVisible + VIRTUAL_OVERSCAN + 1)
       setRange({
         start,
         end,
-        before: start * estimatedRowHeight,
-        after: Math.max(0, (total - end) * estimatedRowHeight),
+        before: offsets[start] ?? 0,
+        after: Math.max(0, (offsets[total] ?? 0) - (offsets[end] ?? 0)),
       })
     }
 
@@ -501,7 +553,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       scroller.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }
-  }, [containerElement, enabled, estimatedRowHeight, total])
+  }, [containerElement, enabled, offsets, total])
 
   const effectiveRange = enabled && containerElement
     ? range
@@ -514,7 +566,31 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     effectiveRange.before,
     effectiveRange.after,
     enabled,
+    measureVirtualItem,
   ] as const
+}
+
+function buildVirtualOffsets(total: number, estimatedRowHeight: number, measuredHeights: Map<number, number>) {
+  const offsets = new Array<number>(total + 1)
+  offsets[0] = 0
+  for (let index = 0; index < total; index += 1) {
+    offsets[index + 1] = offsets[index] + (measuredHeights.get(index) ?? estimatedRowHeight)
+  }
+  return offsets
+}
+
+function findVirtualIndex(offsets: number[], position: number) {
+  let low = 0
+  let high = Math.max(0, offsets.length - 1)
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (offsets[mid] <= position) {
+      low = mid + 1
+    } else {
+      high = mid
+    }
+  }
+  return Math.max(0, low - 1)
 }
 
 function nearestScrollableParent(element: HTMLElement) {
@@ -553,6 +629,7 @@ function trimDisplayCache(cache: Map<string, DisplayItem>) {
 
 function displayCacheKey(input: DisplayInput) {
   return JSON.stringify({
+    algorithmVersion: DISPLAY_ALGORITHM_VERSION,
     id: input.id,
     index: input.index,
     title: input.title ?? '',
@@ -589,6 +666,7 @@ function ResultDisplayCard({
   onCopyDisplay,
   onToggleExpanded,
   onOpenImage,
+  measureRef,
 }: {
   display: DisplayItem
   mode: ResultItemDisplayMode
@@ -603,6 +681,7 @@ function ResultDisplayCard({
   onCopyDisplay?: () => void
   onToggleExpanded?: () => void
   onOpenImage?: (images: PreviewImage[], index: number) => void
+  measureRef?: (element: HTMLElement | null) => void
 }) {
   const hasMedia = Boolean(assetSlots.length || display.kind === 'media' || display.kind === 'mixed')
   const rawText = visibleRawText(display)
@@ -631,7 +710,7 @@ function ResultDisplayCard({
   ].filter(Boolean).join(' ')
 
   const card = (
-    <article className={cardClass}>
+    <article className={cardClass} ref={measureRef}>
         <span className="media-result-index">{display.index + 1}</span>
         <div className="media-result-content">
           <div className="media-result-card-head">

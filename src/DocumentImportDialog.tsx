@@ -284,6 +284,9 @@ export function DocumentImportDialog({
   )
   const resolvedDefaultTargetGroupId = resolveTargetGroupId(defaultTargetGroupId, selectedGroupId, targetGroups)
   const selectedImageItems = selectedItems.filter((item) => item.images.length > 0)
+  const ocrReviewItems = useMemo(() => items.filter(isOcrReviewNeeded), [items])
+  const selectedOcrReviewItems = selectedItems.filter(isOcrReviewNeeded)
+  const selectedRetryableOcrItems = selectedItems.filter((item) => item.images.length > 0 && (item.ocrStatus || isOcrReviewNeeded(item)))
   const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
   const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
   const filteredItems = useMemo(
@@ -292,7 +295,7 @@ export function DocumentImportDialog({
       .filter(({ item }) => matchesPreviewFilter(item, previewFilter, previewSearch, duplicateKeys)),
     [duplicateKeys, items, previewFilter, previewSearch],
   )
-  const virtualPreview = useVirtualPreviewWindow(filteredItems.length)
+  const { containerRef: virtualPreviewContainerRef, ...virtualPreview } = useVirtualPreviewWindow(filteredItems.length)
   const visibleFilteredItems = filteredItems.slice(virtualPreview.start, virtualPreview.end)
   const activePage = useMemo(
     () => pdfPages.find((page) => page.id === activePageId) ?? pdfPages[0] ?? null,
@@ -330,10 +333,13 @@ export function DocumentImportDialog({
   useEffect(() => {
     const fallback = selectedGroupId ?? targetGroups[0]?.id ?? ''
     if (!fallback) return
-    setDefaultTargetGroupId((current) => current || fallback)
-    setRangeTargetGroupId((current) => current || fallback)
-    setKeywordTargetGroupId((current) => current || fallback)
-    setSelectedTargetGroupId((current) => current || fallback)
+    const timer = window.setTimeout(() => {
+      setDefaultTargetGroupId((current) => current || fallback)
+      setRangeTargetGroupId((current) => current || fallback)
+      setKeywordTargetGroupId((current) => current || fallback)
+      setSelectedTargetGroupId((current) => current || fallback)
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [selectedGroupId, targetGroups])
 
   async function loadDocumentFile() {
@@ -378,7 +384,6 @@ export function DocumentImportDialog({
     const ocrJobId = startOcrJob()
     const file = new File([content], name, {
       type: normalizedImageMimeType(name, mimeType),
-      lastModified: Date.now(),
     })
     const item = imageFileToPreviewItem(file, name)
     replaceItems([item])
@@ -773,6 +778,75 @@ export function DocumentImportDialog({
         item.id === itemId ? applyManualCorrection(item, text) : item,
       ),
     )
+  }
+
+  function selectOcrReviewItems() {
+    if (!ocrReviewItems.length) {
+      setStatusText('当前没有需要校对的 OCR 项')
+      return
+    }
+    const reviewIds = new Set(ocrReviewItems.map((item) => item.id))
+    setItems((current) => current.map((item) => (
+      reviewIds.has(item.id) ? { ...item, selected: true } : item
+    )))
+    setPreviewFilter('warning')
+    setExpandedIds((current) => new Set([...current, ...ocrReviewItems.slice(0, 30).map((item) => item.id)]))
+    setStatusText(`已选中 ${reviewIds.size} 个待校对 OCR 项`)
+  }
+
+  function confirmSelectedOcrReview() {
+    const reviewIds = new Set(selectedOcrReviewItems.filter((item) => item.text.trim()).map((item) => item.id))
+    if (!reviewIds.size) {
+      setStatusText('请先选中已有校对文本的 OCR 项')
+      return
+    }
+    setItems((current) => current.map((item) => (
+      reviewIds.has(item.id) ? markOcrReviewed(item) : item
+    )))
+    setStatusText(`已确认 ${reviewIds.size} 个 OCR 校对结果`)
+  }
+
+  async function retrySelectedOcr() {
+    if (!selectedRetryableOcrItems.length) {
+      setStatusText('请先选中需要 OCR 的图片块')
+      return
+    }
+    const targets = selectedRetryableOcrItems.map((item) => ({
+      id: item.id,
+      file: item.images[0],
+    }))
+    const targetIds = new Set(targets.map((item) => item.id))
+    const jobId = startOcrJob()
+    setItems((current) => current.map((item) => (
+      targetIds.has(item.id)
+        ? { ...item, ocrStatus: 'pending', ocrMessage: '等待批量重新识别' }
+        : item
+    )))
+    setLoading(true)
+    const results: OcrResult[] = []
+    let failedCount = 0
+    try {
+      for (const [index, target] of targets.entries()) {
+        if (!isCurrentOcrJob(jobId)) return
+        setStatusText(`正在批量 OCR ${index + 1}/${targets.length}`)
+        try {
+          const result = await recognizeImageFile(target.file)
+          if (!isCurrentOcrJob(jobId)) return
+          results.push(result)
+          updateOcrPreviewItem(target.id, result)
+        } catch (error) {
+          if (!isCurrentOcrJob(jobId)) return
+          failedCount += 1
+          updateOcrPreviewItemError(target.id, error)
+        }
+        if ((index + 1) % 3 === 0) await yieldToBrowser()
+      }
+      if (!isCurrentOcrJob(jobId)) return
+      const recognizedText = results.length ? ocrStatusMessage(results) : '未识别到可用文本'
+      setStatusText(`批量 OCR 完成：${recognizedText}${failedCount ? `，失败 ${failedCount} 条` : ''}`)
+    } finally {
+      if (isCurrentOcrJob(jobId)) setLoading(false)
+    }
   }
 
   async function retryItemOcr(itemId: string) {
@@ -1465,9 +1539,9 @@ export function DocumentImportDialog({
               >
                 <span>筛选全选</span>
               </button>
-	              <button className="text-button" onClick={restoreOriginalOrder} disabled={loading || items.length < 2}>
-	                <span>原顺序</span>
-	              </button>
+              <button className="text-button" onClick={restoreOriginalOrder} disabled={loading || items.length < 2}>
+                <span>原顺序</span>
+              </button>
             </div>
 
             <div className="document-import-meta">
@@ -1476,7 +1550,23 @@ export function DocumentImportDialog({
                 <span>文本 {importEstimate.textCount} 条</span>
                 <span>图片 {importEstimate.imageCount} 张 / {formatFileSize(importEstimate.imageBytes)}</span>
                 <span>预计请求 {formatFileSize(importEstimate.estimatedRequestBytes)} / {importEstimate.estimatedBatches} 批</span>
+                <span>OCR待校对 {ocrReviewItems.length} 条</span>
                 {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
+                {ocrReviewItems.length ? <b>请校对 OCR</b> : null}
+              </div>
+
+              <div className="button-row">
+                <button className="text-button" onClick={selectOcrReviewItems} disabled={loading || !ocrReviewItems.length}>
+                  <span>选中待校对</span>
+                </button>
+                <button className="text-button" onClick={retrySelectedOcr} disabled={loading || !selectedRetryableOcrItems.length}>
+                  <RefreshCw size={17} />
+                  <span>重试选中 OCR</span>
+                </button>
+                <button className="text-button" onClick={confirmSelectedOcrReview} disabled={loading || !selectedOcrReviewItems.length}>
+                  <Check size={17} />
+                  <span>确认选中校对</span>
+                </button>
               </div>
 
               {activeSmartSplitPreview ? (
@@ -1601,7 +1691,7 @@ export function DocumentImportDialog({
 
 	            <div
                 className={virtualPreview.enabled ? 'document-preview-list virtualized' : 'document-preview-list'}
-                ref={virtualPreview.containerRef}
+                ref={virtualPreviewContainerRef}
               >
 	              {virtualPreview.before ? <div className="document-virtual-spacer" style={{ height: virtualPreview.before }} /> : null}
 	              {filteredItems.length ? visibleFilteredItems.map(({ item, index }) => {
@@ -2575,6 +2665,21 @@ function applyManualCorrection(item: DocumentPreviewItem, text: string): Documen
     ocrConfidenceSource: hasText ? 'unknown' : item.ocrConfidenceSource,
     ocrEngine: hasText ? 'manual-correction' : item.ocrEngine,
     ocrMessage: hasText ? '已人工校对' : item.ocrMessage,
+  }
+}
+
+function markOcrReviewed(item: DocumentPreviewItem): DocumentPreviewItem {
+  if (!item.ocrStatus) return item
+  const text = normalizeOcrText(item.text)
+  if (!text.trim()) return item
+  return {
+    ...item,
+    text,
+    ocrStatus: 'recognized',
+    ocrConfidence: undefined,
+    ocrConfidenceSource: 'unknown',
+    ocrEngine: item.ocrEngine === 'manual-correction' ? item.ocrEngine : 'manual-review',
+    ocrMessage: '已人工确认',
   }
 }
 

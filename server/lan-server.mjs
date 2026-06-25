@@ -7,8 +7,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import mysql from 'mysql2/promise'
+import { generateRandomSelection } from './random-engine.mjs'
 
 const MAX_GENERATION_COUNT = 10000
+const DEFAULT_MATERIAL_PAGE_SIZE = 200
+const MAX_MATERIAL_PAGE_SIZE = 500
+const DEFAULT_HISTORY_PAGE_SIZE = 100
+const MAX_HISTORY_PAGE_SIZE = 300
+const ASSET_DATA_URL_CACHE_LIMIT = 300
 const PORT = Number(process.env.MOBILE_PORT ?? 4174)
 const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -28,9 +34,11 @@ const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
 const MAX_LOG_BYTES = 10 * 1024 * 1024
 const sessionTokens = new Map()
 const accessFailures = new Map()
+const assetDataUrlCache = new Map()
 let accessConfig = null
 let importQueueRunning = false
-const IMPORT_QUEUE_STALE_SECONDS = 120
+const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
+const IMPORT_QUEUE_BATCH_LIMIT = 30
 const startedAt = new Date().toISOString()
 
 const DEFAULT_DB_CONFIG = {
@@ -150,10 +158,16 @@ const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
 const READ_COMMANDS = new Set([
   'access_status',
   'load_history',
+  'load_history_page',
   'load_app_data',
   'load_history_detail',
   'load_history_result',
+  'load_material_page',
+  'load_material_versions',
   'load_items_for_groups',
+  'load_operation_journal',
+  'load_recycle_bin',
+  'generate_random_selection',
   'load_memory_timeline',
   'test_connection',
 ])
@@ -1163,6 +1177,96 @@ async function addImportQueueSchema(conn) {
     })
 }
 
+async function addDataGovernanceSchema(conn) {
+  const addColumn = async (table, definition) => {
+    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+  const addIndex = async (table, definition) => {
+    await conn.query(`ALTER TABLE ${table} ADD ${definition}`).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  for (const table of ['material_groups', 'material_items', 'quote_groups', 'quote_items', 'generation_history']) {
+    await addColumn(table, 'deleted_at TIMESTAMP NULL')
+    await addColumn(table, 'deleted_by VARCHAR(120) NULL')
+    await addIndex(table, `KEY idx_${table}_deleted_at (deleted_at)`)
+  }
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS operation_journal (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      operation_key VARCHAR(80) NOT NULL,
+      action VARCHAR(60) NOT NULL,
+      target_type VARCHAR(40) NOT NULL,
+      actor_label VARCHAR(120) NULL,
+      reversible TINYINT(1) NOT NULL DEFAULT 1,
+      status VARCHAR(20) NOT NULL DEFAULT 'active',
+      summary VARCHAR(240) NULL,
+      payload_json LONGTEXT NULL,
+      before_json LONGTEXT NULL,
+      after_json LONGTEXT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      undone_at TIMESTAMP NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_operation_key (operation_key),
+      KEY idx_operation_status (status, created_at),
+      KEY idx_operation_action (action, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS data_versions (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      target_type VARCHAR(40) NOT NULL,
+      target_id BIGINT UNSIGNED NOT NULL,
+      action VARCHAR(60) NOT NULL,
+      operation_key VARCHAR(80) NULL,
+      actor_label VARCHAR(120) NULL,
+      before_json LONGTEXT NULL,
+      after_json LONGTEXT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_data_versions_target (target_type, target_id, created_at),
+      KEY idx_data_versions_operation (operation_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS media_consistency_reports (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      status VARCHAR(20) NOT NULL,
+      referenced_file_count INT UNSIGNED NOT NULL DEFAULT 0,
+      checked_file_count INT UNSIGNED NOT NULL DEFAULT 0,
+      missing_count INT UNSIGNED NOT NULL DEFAULT 0,
+      orphan_count INT UNSIGNED NOT NULL DEFAULT 0,
+      report_json LONGTEXT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_media_reports_created_at (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
+async function addScalePerformanceIndexes(conn) {
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_group_updated (group_id, updated_at, id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_group_created (group_id, created_at, id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_group_weight (group_id, weight, id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_group_type_enabled (group_id, item_type, enabled, id)')
+  await addIndex('ALTER TABLE generation_history ADD KEY idx_generation_history_group_created (group_id, created_at, id)')
+  await addIndex('ALTER TABLE generation_history ADD KEY idx_generation_history_favorite_created (favorite, created_at, id)')
+  await addIndex('ALTER TABLE generation_history ADD KEY idx_generation_history_count_created (count_requested, created_at, id)')
+  await addIndex('ALTER TABLE item_tags ADD KEY idx_item_tags_type_tag_item (target_type, tag_id, item_id)')
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1208,6 +1312,16 @@ const SCHEMA_MIGRATIONS = [
     version: 9,
     name: 'import_queue_controls',
     up: addImportQueueSchema,
+  },
+  {
+    version: 10,
+    name: 'data_governance',
+    up: addDataGovernanceSchema,
+  },
+  {
+    version: 11,
+    name: 'scale_performance_indexes',
+    up: addScalePerformanceIndexes,
   },
 ]
 
@@ -1319,7 +1433,7 @@ async function loadSettings(conn) {
   )
 
   if (settings.defaultGroupId === null) {
-    const [groupRows] = await conn.query('SELECT id FROM material_groups ORDER BY id LIMIT 1')
+    const [groupRows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL ORDER BY id LIMIT 1')
     settings.defaultGroupId = groupRows[0]?.id ? Number(groupRows[0].id) : null
   }
 
@@ -1367,9 +1481,11 @@ async function loadGroups(conn) {
       g.display_config_json,
       DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
-      COUNT(i.id) AS item_count
+      COUNT(i.id) AS item_count,
+      SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END) AS enabled_item_count
     FROM material_groups g
-    LEFT JOIN material_items i ON i.group_id = g.id
+    LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+    WHERE g.deleted_at IS NULL
     GROUP BY g.id, g.name, g.display_config_json, g.created_at, g.updated_at
     ORDER BY g.id ASC
   `)
@@ -1381,18 +1497,25 @@ async function loadGroups(conn) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     itemCount: Number(row.item_count),
+    enabledCount: Number(row.enabled_item_count ?? 0),
   }))
 }
 
 async function groupExists(conn, groupId) {
-  const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ?', [
+  const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ? AND deleted_at IS NULL', [
     groupId,
   ])
   return Number(rows[0]?.count ?? 0) > 0
 }
 
 async function itemGroupId(conn, itemId) {
-  const [rows] = await conn.execute('SELECT group_id FROM material_items WHERE id = ?', [itemId])
+  const [rows] = await conn.execute(
+    `SELECT i.group_id
+     FROM material_items i
+     INNER JOIN material_groups g ON g.id = i.group_id
+     WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL`,
+    [itemId],
+  )
   if (!rows.length) throw new Error('素材不存在')
   return Number(rows[0].group_id)
 }
@@ -1403,8 +1526,46 @@ async function resolveActiveGroupId(conn, requestedGroupId, settings) {
     return settings.defaultGroupId
   }
 
-  const [rows] = await conn.query('SELECT id FROM material_groups ORDER BY id LIMIT 1')
+  const [rows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL ORDER BY id LIMIT 1')
   return rows[0]?.id ? Number(rows[0].id) : null
+}
+
+function pageLimit(value, fallback, max) {
+  const limit = Math.trunc(Number(value))
+  if (!Number.isFinite(limit) || limit <= 0) return fallback
+  return Math.min(max, limit)
+}
+
+function pageOffset(value) {
+  const offset = Math.trunc(Number(value))
+  return Number.isFinite(offset) && offset > 0 ? offset : 0
+}
+
+function pagedResult(items, total, limit, offset) {
+  return {
+    items,
+    total,
+    limit,
+    offset,
+    hasMore: offset + items.length < total,
+  }
+}
+
+function mapMaterialItem(row) {
+  return {
+    id: Number(row.id),
+    groupId: Number(row.group_id),
+    itemType: row.item_type || 'text',
+    title: row.title,
+    value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
+    enabled: Number(row.enabled) !== 0,
+    weight: Number(row.weight ?? 1),
+    contentHash: row.content_hash,
+    assetCount: Number(row.asset_count ?? 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
 }
 
 async function loadItems(conn, groupId) {
@@ -1425,26 +1586,13 @@ async function loadItems(conn, groupId) {
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items
-    WHERE group_id = ?
+    WHERE group_id = ? AND deleted_at IS NULL
     ORDER BY id DESC
     `,
     [groupId],
   )
 
-  return rows.map((row) => ({
-    id: Number(row.id),
-    groupId: Number(row.group_id),
-    itemType: row.item_type || 'text',
-    title: row.title,
-    value: row.value,
-    tags: parseJsonStringArray(row.tags_json),
-    enabled: Number(row.enabled) !== 0,
-    weight: Number(row.weight ?? 1),
-    contentHash: row.content_hash,
-    assetCount: Number(row.asset_count ?? 0),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }))
+  return rows.map(mapMaterialItem)
 }
 
 async function loadItemsForGroups(conn, groupIds) {
@@ -1467,26 +1615,156 @@ async function loadItemsForGroups(conn, groupIds) {
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items
-    WHERE group_id IN (${placeholders}) AND enabled = 1
+    WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL
     ORDER BY group_id ASC, id DESC
     `,
     ids,
   )
 
-  return rows.map((row) => ({
-    id: Number(row.id),
-    groupId: Number(row.group_id),
-    itemType: row.item_type || 'text',
-    title: row.title,
-    value: row.value,
-    tags: parseJsonStringArray(row.tags_json),
-    enabled: Number(row.enabled) !== 0,
-    weight: Number(row.weight ?? 1),
-    contentHash: row.content_hash,
-    assetCount: Number(row.asset_count ?? 0),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }))
+  return rows.map(mapMaterialItem)
+}
+
+function normalizeMaterialQuery(payload = {}) {
+  const groupId = Number(payload.groupId)
+  return {
+    groupId: Number.isFinite(groupId) && groupId > 0 ? groupId : null,
+    searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
+    statusFilter: ['enabled', 'disabled'].includes(payload.statusFilter) ? payload.statusFilter : 'all',
+    typeFilter: ['text', 'multiline', 'image', 'gallery', 'mixed'].includes(payload.typeFilter) ? payload.typeFilter : 'all',
+    weightFilter: ['zero', 'positive', 'heavy'].includes(payload.weightFilter) ? payload.weightFilter : 'all',
+    tagFilter: `${payload.tagFilter ?? ''}`.trim().replace(/^#+/, '').toLowerCase().slice(0, 64),
+    sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'type_asc'].includes(payload.sortMode)
+      ? payload.sortMode
+      : 'updated_desc',
+    limit: pageLimit(payload.limit, DEFAULT_MATERIAL_PAGE_SIZE, MAX_MATERIAL_PAGE_SIZE),
+    offset: pageOffset(payload.offset),
+  }
+}
+
+function materialOrderBy(sortMode) {
+  if (sortMode === 'created_desc') return 'i.created_at DESC, i.id DESC'
+  if (sortMode === 'weight_desc') return 'i.weight DESC, i.updated_at DESC, i.id DESC'
+  if (sortMode === 'weight_asc') return 'i.weight ASC, i.updated_at DESC, i.id DESC'
+  if (sortMode === 'type_asc') return 'i.item_type ASC, i.updated_at DESC, i.id DESC'
+  return 'i.updated_at DESC, i.id DESC'
+}
+
+function materialWhereClause(filters = {}) {
+  const query = normalizeMaterialQuery(filters)
+  const conditions = [
+    'i.deleted_at IS NULL',
+    'EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL)',
+  ]
+  const params = []
+
+  if (!query.groupId) conditions.push('1 = 0')
+  else {
+    conditions.push('i.group_id = ?')
+    params.push(query.groupId)
+  }
+  if (query.statusFilter === 'enabled') conditions.push('i.enabled = 1')
+  if (query.statusFilter === 'disabled') conditions.push('i.enabled = 0')
+  if (query.typeFilter === 'multiline') {
+    conditions.push("(i.item_type = 'text' AND (i.value LIKE ? OR i.value LIKE ?))")
+    params.push('%\n%', '%\r%')
+  } else if (query.typeFilter !== 'all') {
+    conditions.push('i.item_type = ?')
+    params.push(query.typeFilter)
+  }
+  if (query.weightFilter === 'zero') conditions.push('i.weight = 0')
+  if (query.weightFilter === 'positive') conditions.push('i.weight > 0')
+  if (query.weightFilter === 'heavy') conditions.push('i.weight >= 2')
+  if (query.tagFilter) {
+    conditions.push(`EXISTS (
+      SELECT 1
+      FROM item_tags it
+      INNER JOIN tags t ON t.id = it.tag_id
+      WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name = ?
+    )`)
+    params.push(query.tagFilter)
+  }
+  if (query.searchTerm) {
+    const keyword = historyLikePattern(query.searchTerm)
+    const tagKeyword = historyLikePattern(query.searchTerm.replace(/^#/, ''))
+    conditions.push(`(
+      LOWER(i.value) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(i.title, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(i.item_type) LIKE ? ESCAPE '\\\\'
+      OR EXISTS (
+        SELECT 1
+        FROM item_tags it
+        INNER JOIN tags t ON t.id = it.tag_id
+        WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\\\'
+      )
+    )`)
+    params.push(keyword, keyword, keyword, tagKeyword)
+  }
+
+  return {
+    sql: `WHERE ${conditions.join(' AND ')}`,
+    params,
+    limit: query.limit,
+    offset: query.offset,
+    sortMode: query.sortMode,
+  }
+}
+
+async function loadMaterialPage(conn, filters = {}) {
+  const where = materialWhereClause(filters)
+  const [countRows] = await conn.query(
+    `SELECT COUNT(*) AS count FROM material_items i ${where.sql}`,
+    where.params,
+  )
+  const total = Number(countRows[0]?.count ?? 0)
+  const [rows] = await conn.query(
+    `
+    SELECT
+      i.id,
+      i.group_id,
+      i.item_type,
+      i.title,
+      i.value,
+      i.tags_json,
+      i.enabled,
+      i.weight,
+      i.content_hash,
+      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+      DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM material_items i
+    ${where.sql}
+    ORDER BY ${materialOrderBy(where.sortMode)}
+    LIMIT ? OFFSET ?
+    `,
+    [...where.params, where.limit, where.offset],
+  )
+  return pagedResult(rows.map(mapMaterialItem), total, where.limit, where.offset)
+}
+
+async function loadMaterialItem(conn, id) {
+  const [rows] = await conn.execute(
+    `
+    SELECT
+      i.id,
+      i.group_id,
+      i.item_type,
+      i.title,
+      i.value,
+      i.tags_json,
+      i.enabled,
+      i.weight,
+      i.content_hash,
+      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+      DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM material_items i
+    INNER JOIN material_groups g ON g.id = i.group_id
+    WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+    LIMIT 1
+    `,
+    [id],
+  )
+  return rows[0] ? mapMaterialItem(rows[0]) : null
 }
 
 function normalizeHistoryQuery(payload = {}) {
@@ -1502,6 +1780,8 @@ function normalizeHistoryQuery(payload = {}) {
     date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
     favoriteOnly: Boolean(payload.favoriteOnly),
     sortMode: `${payload.sortMode ?? 'newest'}`.trim(),
+    limit: pageLimit(payload.limit, DEFAULT_HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE),
+    offset: pageOffset(payload.offset),
   }
 }
 
@@ -1511,7 +1791,7 @@ function historyLikePattern(value) {
 
 function historyWhereClause(filters = {}) {
   const query = normalizeHistoryQuery(filters)
-  const conditions = []
+  const conditions = ['h.deleted_at IS NULL']
   const params = []
 
   if (query.groupFilter === 'current') {
@@ -1549,6 +1829,8 @@ function historyWhereClause(filters = {}) {
     sql: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
     params,
     sortMode: query.sortMode,
+    limit: query.limit,
+    offset: query.offset,
   }
 }
 
@@ -1557,6 +1839,25 @@ function historyOrderBy(sortMode) {
   if (sortMode === 'count_desc') return 'h.count_requested DESC, h.created_at DESC, h.id DESC'
   if (sortMode === 'length_desc') return 'CHAR_LENGTH(h.result) DESC, h.created_at DESC, h.id DESC'
   return 'h.created_at DESC, h.id DESC'
+}
+
+function mapHistoryRow(row) {
+  return {
+    id: Number(row.id),
+    groupId: row.group_id === null ? null : Number(row.group_id),
+    groupName: row.name,
+    sourceLabel: row.source_label,
+    countRequested: Number(row.count_requested),
+    allowRepeat: Number(row.allow_repeat) !== 0,
+    outputFormat: row.output_format,
+    includeIndex: Number(row.include_index) !== 0,
+    favorite: Number(row.favorite ?? 0) !== 0,
+    ruleSnapshot: parseJsonObject(row.rule_snapshot),
+    hasMedia: Number(row.has_media) !== 0,
+    resultPreview: row.result_preview,
+    resultLength: Number(row.result_length),
+    createdAt: row.created_at,
+  }
 }
 
 async function loadHistory(conn, filters = {}) {
@@ -1588,22 +1889,48 @@ async function loadHistory(conn, filters = {}) {
     ORDER BY ${historyOrderBy(where.sortMode)}
   `, where.params)
 
-  return rows.map((row) => ({
-    id: Number(row.id),
-    groupId: row.group_id === null ? null : Number(row.group_id),
-    groupName: row.name,
-    sourceLabel: row.source_label,
-    countRequested: Number(row.count_requested),
-    allowRepeat: Number(row.allow_repeat) !== 0,
-    outputFormat: row.output_format,
-    includeIndex: Number(row.include_index) !== 0,
-    favorite: Number(row.favorite ?? 0) !== 0,
-    ruleSnapshot: parseJsonObject(row.rule_snapshot),
-    hasMedia: Number(row.has_media) !== 0,
-    resultPreview: row.result_preview,
-    resultLength: Number(row.result_length),
-    createdAt: row.created_at,
-  }))
+  return rows.map(mapHistoryRow)
+}
+
+async function loadHistoryPage(conn, filters = {}) {
+  const where = historyWhereClause(filters)
+  const [countRows] = await conn.query(
+    `SELECT COUNT(*) AS count
+     FROM generation_history h
+     LEFT JOIN material_groups g ON g.id = h.group_id
+     ${where.sql}`,
+    where.params,
+  )
+  const total = Number(countRows[0]?.count ?? 0)
+  const [rows] = await conn.query(`
+    SELECT
+      h.id,
+      h.group_id,
+      g.name,
+      h.source_label,
+      h.count_requested,
+      h.allow_repeat,
+      h.output_format,
+      h.include_index,
+      h.favorite,
+      h.rule_snapshot,
+      EXISTS (
+        SELECT 1 FROM generation_history_assets a WHERE a.history_id = h.id
+      ) AS has_media,
+      CASE
+        WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
+        ELSE h.result
+      END AS result_preview,
+      CHAR_LENGTH(h.result) AS result_length,
+      DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+    FROM generation_history h
+    LEFT JOIN material_groups g ON g.id = h.group_id
+    ${where.sql}
+    ORDER BY ${historyOrderBy(where.sortMode)}
+    LIMIT ? OFFSET ?
+  `, [...where.params, where.limit, where.offset])
+
+  return pagedResult(rows.map(mapHistoryRow), total, where.limit, where.offset)
 }
 
 async function loadPresets(conn) {
@@ -1644,7 +1971,8 @@ async function loadQuoteGroups(conn) {
       DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
       COUNT(i.id) AS item_count
     FROM quote_groups g
-    LEFT JOIN quote_items i ON i.group_id = g.id
+    LEFT JOIN quote_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+    WHERE g.deleted_at IS NULL
     GROUP BY g.id, g.name, g.created_at, g.updated_at
     ORDER BY g.id ASC
   `)
@@ -1661,17 +1989,19 @@ async function loadQuoteGroups(conn) {
 async function loadQuoteItems(conn) {
   const [rows] = await conn.query(`
     SELECT
-      id,
-      group_id,
-      value,
-      tags_json,
-      enabled,
-      weight,
-      pinned,
-      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-    FROM quote_items
-    ORDER BY group_id ASC, id DESC
+      q.id,
+      q.group_id,
+      q.value,
+      q.tags_json,
+      q.enabled,
+      q.weight,
+      q.pinned,
+      DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM quote_items q
+    INNER JOIN quote_groups g ON g.id = q.group_id
+    WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
+    ORDER BY q.group_id ASC, q.id DESC
   `)
 
   return rows.map((row) => ({
@@ -1688,19 +2018,25 @@ async function loadQuoteItems(conn) {
 }
 
 async function quoteGroupExists(conn, groupId) {
-  const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM quote_groups WHERE id = ?', [
+  const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM quote_groups WHERE id = ? AND deleted_at IS NULL', [
     groupId,
   ])
   return Number(rows[0]?.count ?? 0) > 0
 }
 
 async function quoteGroupId(conn, quoteId) {
-  const [rows] = await conn.execute('SELECT group_id FROM quote_items WHERE id = ?', [quoteId])
+  const [rows] = await conn.execute(
+    `SELECT q.group_id
+     FROM quote_items q
+     INNER JOIN quote_groups g ON g.id = q.group_id
+     WHERE q.id = ? AND q.deleted_at IS NULL AND g.deleted_at IS NULL`,
+    [quoteId],
+  )
   if (!rows.length) throw new Error('语录不存在')
   return Number(rows[0].group_id)
 }
 
-async function connectedAppData(config, requestedGroupId) {
+async function connectedAppData(config, requestedGroupId, options = {}) {
   let conn
   try {
     conn = await mysqlConn(config)
@@ -1708,8 +2044,17 @@ async function connectedAppData(config, requestedGroupId) {
     const settings = await loadSettings(conn)
     const activeGroupId = await resolveActiveGroupId(conn, requestedGroupId, settings)
     const groups = await loadGroups(conn)
-    const items = await loadItems(conn, activeGroupId)
-    const history = await loadHistory(conn)
+    const materialPage = await loadMaterialPage(conn, {
+      ...(options.materialQuery ?? {}),
+      groupId: activeGroupId,
+      offset: options.materialQuery?.offset ?? 0,
+    })
+    const historyPage = await loadHistoryPage(conn, {
+      groupFilter: 'current',
+      selectedGroupId: activeGroupId,
+      ...(options.historyQuery ?? {}),
+      offset: options.historyQuery?.offset ?? 0,
+    })
     const presets = await loadPresets(conn)
     const quoteGroups = await loadQuoteGroups(conn)
     const quoteItems = await loadQuoteItems(conn)
@@ -1722,8 +2067,20 @@ async function connectedAppData(config, requestedGroupId) {
       settings,
       groups,
       activeGroupId,
-      items,
-      history,
+      items: materialPage.items,
+      materialPage: {
+        total: materialPage.total,
+        limit: materialPage.limit,
+        offset: materialPage.offset,
+        hasMore: materialPage.hasMore,
+      },
+      history: historyPage.items,
+      historyPage: {
+        total: historyPage.total,
+        limit: historyPage.limit,
+        offset: historyPage.offset,
+        hasMore: historyPage.hasMore,
+      },
       presets,
       quoteGroups,
       quoteItems,
@@ -1735,10 +2092,10 @@ async function connectedAppData(config, requestedGroupId) {
   }
 }
 
-async function appData(requestedGroupId) {
+async function appData(requestedGroupId, options = {}) {
   const config = await readDbConfig()
   try {
-    return await connectedAppData(config, requestedGroupId)
+    return await connectedAppData(config, requestedGroupId, options)
   } catch (error) {
     return {
       dbConfig: publicDbConfig(config),
@@ -1747,7 +2104,9 @@ async function appData(requestedGroupId) {
       groups: [],
       activeGroupId: null,
       items: [],
+      materialPage: { total: 0, limit: DEFAULT_MATERIAL_PAGE_SIZE, offset: 0, hasMore: false },
       history: [],
+      historyPage: { total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false },
       presets: [],
       quoteGroups: [],
       quoteItems: [],
@@ -1776,6 +2135,97 @@ function normalizedWeight(value) {
   return Math.round(weight * 1000) / 1000
 }
 
+function materialRandomCandidates(items) {
+  return items.map((item) => ({
+    id: item.id,
+    groupId: item.groupId,
+    value: item.value,
+    weight: item.weight,
+    enabled: item.enabled,
+    uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
+    item,
+  }))
+}
+
+function normalizeRandomRulePayload(rule = {}) {
+  const groupRatios = {}
+  if (rule.groupRatios && typeof rule.groupRatios === 'object' && !Array.isArray(rule.groupRatios)) {
+    for (const [groupId, ratio] of Object.entries(rule.groupRatios)) {
+      const id = Number(groupId)
+      if (Number.isFinite(id) && id > 0) groupRatios[id] = normalizedWeight(ratio)
+    }
+  }
+
+  return {
+    count: Math.min(MAX_GENERATION_COUNT, Math.max(1, Math.floor(Number(rule.count) || 1))),
+    allowRepeat: Boolean(rule.allowRepeat),
+    seed: optionalLabel(rule.seed) ?? undefined,
+    weightMode: ['item', 'groupRatio', 'equal'].includes(rule.weightMode) ? rule.weightMode : 'item',
+    groupRatios,
+    excludePrevious: Boolean(rule.excludePrevious),
+    excludeScope: ['itemId', 'uniqueKey', 'both'].includes(rule.excludeScope) ? rule.excludeScope : 'itemId',
+    fairness: normalizeRandomFairnessPayload(rule.fairness),
+    engine: 'server',
+  }
+}
+
+function normalizeRandomFairnessPayload(fairness = {}) {
+  const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(fairness.mode)
+    ? fairness.mode
+    : 'off'
+  return {
+    enabled: Boolean(fairness.enabled && mode !== 'off'),
+    mode,
+    cooldownRounds: Math.max(0, Math.floor(Number(fairness.cooldownRounds ?? 1) || 0)),
+    recentPenalty: Math.min(0.95, Math.max(0, Number(fairness.recentPenalty ?? 0.5) || 0)),
+    longMissedBoost: Math.max(0, Number(fairness.longMissedBoost ?? 0.2) || 0),
+    maxBoost: Math.max(1, Number(fairness.maxBoost ?? 3) || 3),
+    pityAfterMisses: Math.max(1, Math.floor(Number(fairness.pityAfterMisses ?? 8) || 8)),
+  }
+}
+
+function normalizeRandomPreviousPayload(previous = {}) {
+  return {
+    selectedItemIds: Array.isArray(previous.selectedItemIds) ? previous.selectedItemIds : [],
+    selectedUniqueKeys: Array.isArray(previous.selectedUniqueKeys) ? previous.selectedUniqueKeys : [],
+  }
+}
+
+async function loadRandomItemStats(conn, itemIds) {
+  const stats = {}
+  const trackedIds = new Set(itemIds.map((id) => String(id)))
+  if (!trackedIds.size) return stats
+
+  const [rows] = await conn.query(`
+    SELECT id, result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+    FROM generation_history
+    WHERE result_payload IS NOT NULL AND deleted_at IS NULL
+    ORDER BY id DESC
+    LIMIT 200
+  `)
+
+  for (const id of trackedIds) {
+    stats[id] = { hitCount: 0, missRounds: rows.length }
+  }
+
+  rows.forEach((row, round) => {
+    const payload = parseJsonObject(row.result_payload)
+    const sequence = Array.isArray(payload?.sequence) ? [...new Set(payload.sequence.map((id) => String(id)))] : []
+    sequence.forEach((id) => {
+      if (!trackedIds.has(id)) return
+      const current = stats[id]
+      current.hitCount += 1
+      if (current.lastHitRound === undefined) {
+        current.lastHitRound = round
+        current.missRounds = round
+        current.lastHitAt = row.created_at
+      }
+    })
+  })
+
+  return stats
+}
+
 function optionalLabel(value) {
   const label = `${value ?? ''}`.trim().slice(0, 120)
   return label || null
@@ -1794,6 +2244,396 @@ function parseJsonObject(value) {
 function jsonText(value) {
   if (value === undefined || value === null) return null
   return JSON.stringify(value)
+}
+
+function actorLabel(req, payload = {}) {
+  const explicit = optionalLabel(payload.actorLabel)
+  if (explicit) return explicit
+  if (!req) return 'system'
+  return `browser:${accessClientKey(req)}`.slice(0, 120)
+}
+
+function newOperationKey(action) {
+  return `${action}-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}`.slice(0, 80)
+}
+
+async function writeOperationJournal(conn, entry) {
+  const operationKey = entry.operationKey ?? newOperationKey(entry.action ?? 'operation')
+  await conn.execute(
+    `INSERT INTO operation_journal
+      (operation_key, action, target_type, actor_label, reversible, status, summary, payload_json, before_json, after_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      operationKey,
+      `${entry.action ?? 'operation'}`.slice(0, 60),
+      `${entry.targetType ?? 'system'}`.slice(0, 40),
+      optionalLabel(entry.actorLabel),
+      entry.reversible === false ? 0 : 1,
+      entry.status ?? 'active',
+      optionalLabel(entry.summary),
+      jsonText(entry.payload),
+      jsonText(entry.before),
+      jsonText(entry.after),
+    ],
+  )
+  return operationKey
+}
+
+async function writeDataVersion(conn, targetType, targetId, action, before, after, operationKey, actor) {
+  await conn.execute(
+    `INSERT INTO data_versions
+      (target_type, target_id, action, operation_key, actor_label, before_json, after_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      `${targetType}`.slice(0, 40),
+      Number(targetId),
+      `${action}`.slice(0, 60),
+      operationKey ?? null,
+      optionalLabel(actor),
+      jsonText(before),
+      jsonText(after),
+    ],
+  )
+}
+
+function deletedAtSelect(alias = '') {
+  const prefix = alias ? `${alias}.` : ''
+  return `DATE_FORMAT(${prefix}deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at`
+}
+
+function uniquePositiveIds(ids) {
+  return [...new Set((ids ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+}
+
+async function loadMaterialSnapshots(conn, ids) {
+  const itemIds = uniquePositiveIds(ids)
+  if (!itemIds.length) return []
+  const placeholders = itemIds.map(() => '?').join(',')
+  const [itemRows] = await conn.query(
+    `SELECT
+       i.id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.tags_json,
+       i.enabled, i.weight, i.content_hash, i.source_meta_json, i.import_session_id,
+       i.client_request_id, i.client_request_hash, i.client_request_index,
+       ${deletedAtSelect('i')},
+       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM material_items i
+     LEFT JOIN material_groups g ON g.id = i.group_id
+     WHERE i.id IN (${placeholders})
+     ORDER BY i.id ASC`,
+    itemIds,
+  )
+  const [assetRows] = await conn.query(
+    `SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order,
+       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+     FROM material_assets
+     WHERE item_id IN (${placeholders})
+     ORDER BY item_id ASC, sort_order ASC, id ASC`,
+    itemIds,
+  )
+  const assetsByItem = new Map()
+  for (const row of assetRows) {
+    const itemId = Number(row.item_id)
+    const current = assetsByItem.get(itemId) ?? []
+    current.push({
+      id: Number(row.id),
+      itemId,
+      assetType: row.asset_type,
+      fileName: row.file_name,
+      filePath: row.file_path,
+      mimeType: row.mime_type,
+      fileSize: Number(row.file_size ?? 0),
+      contentHash: row.content_hash,
+      sortOrder: Number(row.sort_order ?? 0),
+      createdAt: row.created_at,
+    })
+    assetsByItem.set(itemId, current)
+  }
+  return itemRows.map((row) => ({
+    id: Number(row.id),
+    groupId: Number(row.group_id),
+    groupName: row.group_name,
+    itemType: row.item_type || 'text',
+    title: row.title,
+    value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
+    enabled: Number(row.enabled) !== 0,
+    weight: Number(row.weight ?? 1),
+    contentHash: row.content_hash,
+    sourceMeta: parseJsonObject(row.source_meta_json),
+    importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
+    clientRequestId: row.client_request_id,
+    clientRequestHash: row.client_request_hash,
+    clientRequestIndex: row.client_request_index === null ? null : Number(row.client_request_index),
+    deletedAt: row.deleted_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    assets: assetsByItem.get(Number(row.id)) ?? [],
+  }))
+}
+
+async function loadQuoteSnapshots(conn, ids) {
+  const quoteIds = uniquePositiveIds(ids)
+  if (!quoteIds.length) return []
+  const [rows] = await conn.query(
+    `SELECT q.id, q.group_id, g.name AS group_name, q.value, q.tags_json, q.enabled, q.weight, q.pinned,
+       ${deletedAtSelect('q')},
+       DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM quote_items q
+     LEFT JOIN quote_groups g ON g.id = q.group_id
+     WHERE q.id IN (${quoteIds.map(() => '?').join(',')})
+     ORDER BY q.id ASC`,
+    quoteIds,
+  )
+  return rows.map((row) => ({
+    id: Number(row.id),
+    groupId: Number(row.group_id),
+    groupName: row.group_name,
+    value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
+    enabled: Number(row.enabled) !== 0,
+    weight: Number(row.weight ?? 1),
+    pinned: Number(row.pinned ?? 0) !== 0,
+    deletedAt: row.deleted_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }))
+}
+
+async function loadHistorySnapshots(conn, ids) {
+  const historyIds = uniquePositiveIds(ids)
+  if (!historyIds.length) return []
+  const [rows] = await conn.query(
+    `SELECT h.id, h.group_id, g.name AS group_name, h.source_label, h.count_requested,
+       h.allow_repeat, h.output_format, h.include_index, h.result, h.result_payload,
+       h.rule_snapshot, h.favorite, ${deletedAtSelect('h')},
+       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+     FROM generation_history h
+     LEFT JOIN material_groups g ON g.id = h.group_id
+     WHERE h.id IN (${historyIds.map(() => '?').join(',')})
+     ORDER BY h.id ASC`,
+    historyIds,
+  )
+  return rows.map((row) => ({
+    id: Number(row.id),
+    groupId: row.group_id === null ? null : Number(row.group_id),
+    groupName: row.group_name,
+    sourceLabel: row.source_label,
+    countRequested: Number(row.count_requested ?? 0),
+    allowRepeat: Number(row.allow_repeat) !== 0,
+    outputFormat: row.output_format,
+    includeIndex: Number(row.include_index) !== 0,
+    favorite: Number(row.favorite ?? 0) !== 0,
+    ruleSnapshot: parseJsonObject(row.rule_snapshot),
+    resultPayload: parseJsonObject(row.result_payload),
+    resultLength: `${row.result ?? ''}`.length,
+    deletedAt: row.deleted_at,
+    createdAt: row.created_at,
+  }))
+}
+
+async function softDeleteRows(conn, table, ids, actor, extraWhere = '', extraParams = []) {
+  const rowIds = uniquePositiveIds(ids)
+  if (!rowIds.length) return 0
+  const placeholders = rowIds.map(() => '?').join(',')
+  const [result] = await conn.query(
+    `UPDATE ${table}
+     SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?
+     WHERE id IN (${placeholders}) AND deleted_at IS NULL ${extraWhere}`,
+    [optionalLabel(actor), ...rowIds, ...extraParams],
+  )
+  return Number(result.affectedRows ?? 0)
+}
+
+async function restoreRows(conn, table, ids) {
+  const rowIds = uniquePositiveIds(ids)
+  if (!rowIds.length) return 0
+  const [result] = await conn.query(
+    `UPDATE ${table}
+     SET deleted_at = NULL, deleted_by = NULL
+     WHERE id IN (${rowIds.map(() => '?').join(',')})`,
+    rowIds,
+  )
+  return Number(result.affectedRows ?? 0)
+}
+
+async function loadRecycleBin(conn, limit = 80) {
+  const safeLimit = Math.min(200, Math.max(1, Math.floor(Number(limit) || 80)))
+  const [rows] = await conn.query(
+    `
+    SELECT * FROM (
+      SELECT 'material_group' AS target_type, g.id AS target_id, g.name AS label,
+        CONCAT(COUNT(i.id), ' 条素材') AS summary, g.deleted_by,
+        DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+      FROM material_groups g
+      LEFT JOIN material_items i ON i.group_id = g.id
+      WHERE g.deleted_at IS NOT NULL
+      GROUP BY g.id, g.name, g.deleted_by, g.deleted_at
+      UNION ALL
+      SELECT 'material_item' AS target_type, i.id AS target_id,
+        COALESCE(i.title, SUBSTRING(i.value, 1, 80), '素材') AS label,
+        g.name AS summary, i.deleted_by,
+        DATE_FORMAT(i.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+      FROM material_items i
+      LEFT JOIN material_groups g ON g.id = i.group_id
+      WHERE i.deleted_at IS NOT NULL
+      UNION ALL
+      SELECT 'quote_group' AS target_type, g.id AS target_id, g.name AS label,
+        CONCAT(COUNT(i.id), ' 条语录') AS summary, g.deleted_by,
+        DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+      FROM quote_groups g
+      LEFT JOIN quote_items i ON i.group_id = g.id
+      WHERE g.deleted_at IS NOT NULL
+      GROUP BY g.id, g.name, g.deleted_by, g.deleted_at
+      UNION ALL
+      SELECT 'quote_item' AS target_type, q.id AS target_id, SUBSTRING(q.value, 1, 80) AS label,
+        g.name AS summary, q.deleted_by,
+        DATE_FORMAT(q.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+      FROM quote_items q
+      LEFT JOIN quote_groups g ON g.id = q.group_id
+      WHERE q.deleted_at IS NOT NULL
+      UNION ALL
+      SELECT 'history' AS target_type, h.id AS target_id,
+        COALESCE(h.source_label, g.name, '历史记录') AS label,
+        CONCAT(h.count_requested, ' 条 · ', DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s')) AS summary,
+        h.deleted_by,
+        DATE_FORMAT(h.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+      FROM generation_history h
+      LEFT JOIN material_groups g ON g.id = h.group_id
+      WHERE h.deleted_at IS NOT NULL
+    ) recycle_entries
+    ORDER BY deleted_at DESC
+    LIMIT ?
+    `,
+    [safeLimit],
+  )
+  return rows.map((row) => ({
+    targetType: row.target_type,
+    targetId: Number(row.target_id),
+    label: row.label ?? '',
+    summary: row.summary ?? '',
+    deletedBy: row.deleted_by ?? null,
+    deletedAt: row.deleted_at,
+  }))
+}
+
+async function restoreRecycleEntry(conn, targetType, targetId) {
+  const id = Number(targetId)
+  if (!id) throw new Error('回收站条目不存在')
+  if (targetType === 'material_group') return restoreRows(conn, 'material_groups', [id])
+  if (targetType === 'material_item') {
+    const [rows] = await conn.execute('SELECT group_id FROM material_items WHERE id = ?', [id])
+    if (rows[0]?.group_id) await restoreRows(conn, 'material_groups', [Number(rows[0].group_id)])
+    return restoreRows(conn, 'material_items', [id])
+  }
+  if (targetType === 'quote_group') return restoreRows(conn, 'quote_groups', [id])
+  if (targetType === 'quote_item') {
+    const [rows] = await conn.execute('SELECT group_id FROM quote_items WHERE id = ?', [id])
+    if (rows[0]?.group_id) await restoreRows(conn, 'quote_groups', [Number(rows[0].group_id)])
+    return restoreRows(conn, 'quote_items', [id])
+  }
+  if (targetType === 'history') return restoreRows(conn, 'generation_history', [id])
+  throw new Error('不支持的回收站类型')
+}
+
+async function loadOperationJournal(conn, limit = 30) {
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 30)))
+  const [rows] = await conn.execute(
+    `SELECT id, operation_key, action, target_type, actor_label, reversible, status, summary,
+       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(undone_at, '%Y-%m-%d %H:%i:%s') AS undone_at
+     FROM operation_journal
+     ORDER BY created_at DESC, id DESC
+     LIMIT ?`,
+    [safeLimit],
+  )
+  return rows.map((row) => ({
+    id: Number(row.id),
+    operationKey: row.operation_key,
+    action: row.action,
+    targetType: row.target_type,
+    actorLabel: row.actor_label,
+    reversible: Number(row.reversible) !== 0,
+    status: row.status,
+    summary: row.summary,
+    createdAt: row.created_at,
+    undoneAt: row.undone_at,
+  }))
+}
+
+async function undoOperation(conn, operationId, actor) {
+  const [rows] = await conn.execute('SELECT * FROM operation_journal WHERE id = ? LIMIT 1', [operationId])
+  const operation = rows[0]
+  if (!operation) throw new Error('操作记录不存在')
+  if (Number(operation.reversible) === 0) throw new Error('该操作不支持撤销')
+  if (operation.status !== 'active') throw new Error('该操作已经处理过')
+  const before = parseJsonObject(operation.before_json) ?? {}
+  const after = parseJsonObject(operation.after_json) ?? {}
+
+  if (operation.action === 'restore_backup') {
+    if (!before.backup) throw new Error('恢复前快照缺失，无法回滚')
+    const defaultGroupId = await restoreBackupData(conn, before.backup)
+    await conn.execute(
+      "UPDATE operation_journal SET status = 'undone', undone_at = CURRENT_TIMESTAMP WHERE id = ?",
+      [operationId],
+    )
+    await writeOperationJournal(conn, {
+      action: 'undo_restore_backup',
+      targetType: 'backup',
+      actorLabel: actor,
+      reversible: false,
+      summary: '已回滚备份恢复',
+      payload: { operationId },
+    })
+    return { defaultGroupId, message: '已回滚备份恢复' }
+  }
+
+  await conn.beginTransaction()
+  try {
+    let message = '操作已撤销'
+    if (['add_items', 'add_complex_items', 'commit_import_session'].includes(operation.action)) {
+      const count = await softDeleteRows(conn, 'material_items', after.itemIds ?? [], actor)
+      message = `已撤销新增素材 ${count} 条`
+    } else if (operation.action === 'add_quotes') {
+      const count = await softDeleteRows(conn, 'quote_items', after.itemIds ?? [], actor)
+      message = `已撤销新增语录 ${count} 条`
+    } else if (['delete_item', 'batch_delete_items', 'clear_group_items', 'rollback_import_session'].includes(operation.action)) {
+      const count = await restoreRows(conn, 'material_items', before.itemIds ?? [])
+      message = `已恢复素材 ${count} 条`
+    } else if (operation.action === 'delete_group') {
+      const count = await restoreRows(conn, 'material_groups', before.groupIds ?? [])
+      message = `已恢复素材库 ${count} 个`
+    } else if (operation.action === 'delete_quote_group') {
+      const count = await restoreRows(conn, 'quote_groups', before.groupIds ?? [])
+      message = `已恢复语录库 ${count} 个`
+    } else if (operation.action === 'delete_quote') {
+      const count = await restoreRows(conn, 'quote_items', before.itemIds ?? [])
+      message = `已恢复语录 ${count} 条`
+    } else if (['delete_history', 'clear_history'].includes(operation.action)) {
+      const count = await restoreRows(conn, 'generation_history', before.historyIds ?? [])
+      message = `已恢复历史 ${count} 条`
+    } else {
+      throw new Error('该操作暂无撤销实现')
+    }
+    await conn.execute(
+      "UPDATE operation_journal SET status = 'undone', undone_at = CURRENT_TIMESTAMP WHERE id = ?",
+      [operationId],
+    )
+    await writeOperationJournal(conn, {
+      action: `undo_${operation.action}`,
+      targetType: operation.target_type,
+      actorLabel: actor,
+      reversible: false,
+      summary: message,
+      payload: { operationId },
+    })
+    await conn.commit()
+    return { defaultGroupId: null, message }
+  } catch (error) {
+    await conn.rollback()
+    throw error
+  }
 }
 
 function normalizeImportStatus(value, fallback = 'pending') {
@@ -2261,10 +3101,16 @@ async function loadTagStats(conn) {
   const [rows] = await conn.query(`
     SELECT
       t.name,
-      SUM(CASE WHEN it.target_type = 'material' THEN 1 ELSE 0 END) AS material_count,
-      SUM(CASE WHEN it.target_type = 'quote' THEN 1 ELSE 0 END) AS quote_count
+      SUM(CASE WHEN it.target_type = 'material' AND mi.id IS NOT NULL THEN 1 ELSE 0 END) AS material_count,
+      SUM(CASE WHEN it.target_type = 'quote' AND qi.id IS NOT NULL THEN 1 ELSE 0 END) AS quote_count
     FROM tags t
     LEFT JOIN item_tags it ON it.tag_id = t.id
+    LEFT JOIN material_items mi ON mi.id = it.item_id AND it.target_type = 'material' AND mi.deleted_at IS NULL
+    LEFT JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
+    LEFT JOIN quote_items qi ON qi.id = it.item_id AND it.target_type = 'quote' AND qi.deleted_at IS NULL
+    LEFT JOIN quote_groups qg ON qg.id = qi.group_id AND qg.deleted_at IS NULL
+    WHERE (it.target_type = 'material' AND mg.id IS NOT NULL)
+       OR (it.target_type = 'quote' AND qg.id IS NOT NULL)
     GROUP BY t.id, t.name
     HAVING material_count > 0 OR quote_count > 0
     ORDER BY material_count + quote_count DESC, t.name ASC
@@ -2422,10 +3268,27 @@ function resolveMaterialAssetPath(filePath) {
 }
 
 async function materialAssetDataUrl(filePath, mimeType) {
+  const cacheKey = `${mimeType}:${filePath}`
+  const cached = assetDataUrlCache.get(cacheKey)
+  if (cached !== undefined) {
+    assetDataUrlCache.delete(cacheKey)
+    assetDataUrlCache.set(cacheKey, cached)
+    return cached
+  }
+
   try {
     const content = await readFile(resolveMaterialAssetPath(filePath))
-    return `data:${mimeType};base64,${content.toString('base64')}`
+    const dataUrl = `data:${mimeType};base64,${content.toString('base64')}`
+    assetDataUrlCache.set(cacheKey, dataUrl)
+    while (assetDataUrlCache.size > ASSET_DATA_URL_CACHE_LIMIT) {
+      assetDataUrlCache.delete(assetDataUrlCache.keys().next().value)
+    }
+    return dataUrl
   } catch {
+    assetDataUrlCache.set(cacheKey, null)
+    while (assetDataUrlCache.size > ASSET_DATA_URL_CACHE_LIMIT) {
+      assetDataUrlCache.delete(assetDataUrlCache.keys().next().value)
+    }
     return null
   }
 }
@@ -2550,14 +3413,29 @@ async function removeUnreferencedMaterialFiles(conn, filePaths) {
 
 function normalizeResultMeta(meta) {
   if (!meta || typeof meta !== 'object') return undefined
+  const diagnostics = {}
+  if (meta.diagnostics && typeof meta.diagnostics === 'object') {
+    for (const [key, value] of Object.entries(meta.diagnostics)) {
+      if (Number.isFinite(Number(value))) diagnostics[key] = Number(value)
+    }
+  }
   return {
     algorithm: optionalLabel(meta.algorithm) ?? undefined,
     generatedAt: optionalLabel(meta.generatedAt) ?? undefined,
+    engine: optionalLabel(meta.engine) ?? undefined,
+    rng: optionalLabel(meta.rng) ?? undefined,
     allowRepeat: typeof meta.allowRepeat === 'boolean' ? meta.allowRepeat : undefined,
     mixedMode: typeof meta.mixedMode === 'boolean' ? meta.mixedMode : undefined,
+    weightMode: optionalLabel(meta.weightMode) ?? undefined,
+    fairnessMode: optionalLabel(meta.fairnessMode) ?? undefined,
+    excludeScope: optionalLabel(meta.excludeScope) ?? undefined,
     candidateCount: Number.isFinite(Number(meta.candidateCount)) ? Number(meta.candidateCount) : undefined,
     uniqueCandidateCount: Number.isFinite(Number(meta.uniqueCandidateCount)) ? Number(meta.uniqueCandidateCount) : undefined,
     sourceGroupCount: Number.isFinite(Number(meta.sourceGroupCount)) ? Number(meta.sourceGroupCount) : undefined,
+    seed: optionalLabel(meta.seed) ?? undefined,
+    excludePreviousResult: typeof meta.excludePreviousResult === 'boolean' ? meta.excludePreviousResult : undefined,
+    poolHash: optionalLabel(meta.poolHash) ?? undefined,
+    ...(Object.keys(diagnostics).length ? { diagnostics } : {}),
   }
 }
 
@@ -2569,7 +3447,7 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
   const [itemRows] = await conn.query(
     `SELECT id, group_id, item_type, title, value
      FROM material_items
-     WHERE id IN (${placeholders})`,
+     WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
     uniqueIds,
   )
   if (itemRows.length !== uniqueIds.length) {
@@ -2786,7 +3664,7 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
     INNER JOIN generation_history h ON h.id = r.history_id
     LEFT JOIN material_groups g ON g.id = h.group_id
     LEFT JOIN memory_review_logs l ON l.review_id = r.id AND l.undone = 0
-    WHERE p.enabled = 1 ${whereSql}
+    WHERE p.enabled = 1 AND h.deleted_at IS NULL ${whereSql}
     ${orderSql}
     ${limitSql}
   `
@@ -2831,7 +3709,7 @@ async function createMemoryPlanForHistory(conn, historyId, desiredRetention = 0.
     `INSERT IGNORE INTO memory_plans
       (history_id, desired_retention, due_at, algorithm_version)
      SELECT ?, ?, DATE_ADD(created_at, INTERVAL 10 MINUTE), ?
-     FROM generation_history WHERE id = ?`,
+     FROM generation_history WHERE id = ? AND deleted_at IS NULL`,
     [historyId, normalizeDesiredRetention(desiredRetention), MEMORY_ALGORITHM_VERSION, historyId],
   )
   const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE history_id = ?', [
@@ -2856,7 +3734,7 @@ async function backfillMemoryPlans(conn) {
     SELECT h.id
     FROM generation_history h
     LEFT JOIN memory_plans p ON p.history_id = h.id
-    WHERE p.id IS NULL
+    WHERE p.id IS NULL AND h.deleted_at IS NULL
     ORDER BY h.created_at ASC, h.id ASC
   `)
 
@@ -2902,15 +3780,15 @@ async function loadMemoryData(conn, settings) {
 
   const [[totals]] = await conn.query(`
     SELECT
-      (SELECT COUNT(*) FROM memory_plans WHERE enabled = 1) AS total_plans,
-      (SELECT COUNT(*) FROM memory_review_logs WHERE undone = 0) AS total_reviews,
-      (SELECT COUNT(*) FROM memory_review_logs WHERE undone = 0) AS reviewed_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed')) AS pending_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()) AS due_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE()) AS overdue_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id WHERE p.enabled = 1 AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE()) AS today_due_count,
-      (SELECT COUNT(*) FROM memory_plans WHERE enabled = 1 AND lapse_count >= 5) AS leech_count,
-      (SELECT COALESCE(ROUND(100 * AVG(rating <> 'again')), 0) FROM memory_review_logs WHERE undone = 0) AS recall_rate,
+      (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL) AS total_plans,
+      (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS total_reviews,
+      (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS reviewed_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed')) AS pending_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()) AS due_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE()) AS overdue_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE()) AS today_due_count,
+      (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND p.lapse_count >= 5) AS leech_count,
+      (SELECT COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS recall_rate,
       DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS notification_date,
       NOW() >= STR_TO_DATE(CONCAT(CURDATE(), ' ', ?), '%Y-%m-%d %H:%i') AS after_notify_time
   `, [notifyTime])
@@ -2923,7 +3801,9 @@ async function loadMemoryData(conn, settings) {
       SELECT r.plan_id, DATE(COALESCE(r.postponed_until, r.due_at)) AS day_date
       FROM memory_reviews r
       INNER JOIN memory_plans p ON p.id = r.plan_id
+      INNER JOIN generation_history h ON h.id = r.history_id
       WHERE p.enabled = 1
+        AND h.deleted_at IS NULL
         AND r.status IN ('pending', 'postponed')
         AND DATE(COALESCE(r.postponed_until, r.due_at)) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 29 DAY)
     ) AS due_days
@@ -3105,6 +3985,146 @@ async function imageStorageStatus() {
   }
 }
 
+async function scanDiskFiles(rootDir) {
+  const files = []
+  async function walk(dir) {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        await walk(fullPath)
+      } else if (entry.isFile()) {
+        const fileStat = await stat(fullPath).catch(() => null)
+        if (!fileStat) continue
+        files.push({
+          path: path.relative(dataDir, fullPath).split(path.sep).join(path.posix.sep),
+          sizeBytes: fileStat.size,
+          modifiedAt: fileStat.mtime.toISOString(),
+        })
+      }
+    }
+  }
+  await walk(rootDir)
+  return files
+}
+
+async function runMediaConsistencyCheck(conn) {
+  const [referenceRows] = await conn.query(`
+    SELECT file_path, MAX(file_size) AS file_size, COUNT(*) AS reference_count
+    FROM (
+      SELECT file_path, file_size FROM material_assets
+      UNION ALL
+      SELECT file_path, file_size FROM generation_history_assets
+    ) refs
+    GROUP BY file_path
+  `)
+  const references = new Map(
+    referenceRows.map((row) => [
+      row.file_path,
+      {
+        filePath: row.file_path,
+        fileSize: Number(row.file_size ?? 0),
+        referenceCount: Number(row.reference_count ?? 0),
+      },
+    ]),
+  )
+  const diskFiles = await scanDiskFiles(materialUploadDir)
+  const diskByPath = new Map(diskFiles.map((file) => [file.path, file]))
+  const missingFiles = []
+  const sizeMismatches = []
+  for (const reference of references.values()) {
+    const diskFile = diskByPath.get(reference.filePath)
+    if (!diskFile) {
+      missingFiles.push(reference)
+      continue
+    }
+    if (reference.fileSize && diskFile.sizeBytes !== reference.fileSize) {
+      sizeMismatches.push({
+        ...reference,
+        diskSize: diskFile.sizeBytes,
+      })
+    }
+  }
+  const orphanFiles = diskFiles
+    .filter((file) => !references.has(file.path))
+    .map((file) => ({
+      filePath: file.path,
+      fileSize: file.sizeBytes,
+      modifiedAt: file.modifiedAt,
+    }))
+  const status = missingFiles.length || orphanFiles.length || sizeMismatches.length ? 'warning' : 'ok'
+  const report = {
+    status,
+    referencedFileCount: references.size,
+    checkedFileCount: diskFiles.length,
+    missingCount: missingFiles.length,
+    orphanCount: orphanFiles.length,
+    sizeMismatchCount: sizeMismatches.length,
+    missingFiles: missingFiles.slice(0, 200),
+    orphanFiles: orphanFiles.slice(0, 200),
+    sizeMismatches: sizeMismatches.slice(0, 200),
+    checkedAt: new Date().toISOString(),
+  }
+  await conn.execute(
+    `INSERT INTO media_consistency_reports
+      (status, referenced_file_count, checked_file_count, missing_count, orphan_count, report_json)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      report.status,
+      report.referencedFileCount,
+      report.checkedFileCount,
+      report.missingCount,
+      report.orphanCount,
+      JSON.stringify(report),
+    ],
+  )
+  return report
+}
+
+async function latestMediaConsistencyReport() {
+  let conn
+  try {
+    conn = await mysqlConn(await readDbConfig())
+    await runSchemaMigrations(conn)
+    const [rows] = await conn.query(`
+      SELECT status, referenced_file_count, checked_file_count, missing_count, orphan_count, report_json,
+        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+      FROM media_consistency_reports
+      ORDER BY id DESC
+      LIMIT 1
+    `)
+    if (!rows.length) {
+      return {
+        ok: true,
+        status: 'pending',
+        referencedFileCount: 0,
+        checkedFileCount: 0,
+        missingCount: 0,
+        orphanCount: 0,
+        sizeMismatchCount: 0,
+        createdAt: null,
+      }
+    }
+    const parsed = parseJsonObject(rows[0].report_json) ?? {}
+    return {
+      ok: rows[0].status === 'ok',
+      status: rows[0].status,
+      referencedFileCount: Number(rows[0].referenced_file_count ?? 0),
+      checkedFileCount: Number(rows[0].checked_file_count ?? 0),
+      missingCount: Number(rows[0].missing_count ?? 0),
+      orphanCount: Number(rows[0].orphan_count ?? 0),
+      sizeMismatchCount: Number(parsed.sizeMismatchCount ?? 0),
+      createdAt: rows[0].created_at,
+      missingFiles: Array.isArray(parsed.missingFiles) ? parsed.missingFiles.slice(0, 20) : [],
+      orphanFiles: Array.isArray(parsed.orphanFiles) ? parsed.orphanFiles.slice(0, 20) : [],
+    }
+  } catch (error) {
+    return { ok: false, status: 'error', message: errorMessage(error), referencedFileCount: 0, checkedFileCount: 0, missingCount: 0, orphanCount: 0 }
+  } finally {
+    await conn?.end()
+  }
+}
+
 async function displayObservationStatus() {
   let conn
   try {
@@ -3189,6 +4209,13 @@ function buildOpsAlerts(status) {
       alerts.push({ code: 'backup_stale', level: 'warning', message: `最近备份已超过 ${OPS_BACKUP_MAX_AGE_HOURS} 小时` })
     }
   }
+  if (status.mediaConsistency && status.mediaConsistency.status !== 'pending' && !status.mediaConsistency.ok) {
+    alerts.push({
+      code: 'media_inconsistent',
+      level: 'warning',
+      message: `媒体巡检异常：缺失 ${status.mediaConsistency.missingCount ?? 0}，孤儿 ${status.mediaConsistency.orphanCount ?? 0}`,
+    })
+  }
   return alerts
 }
 
@@ -3224,7 +4251,7 @@ async function notifyOpsAlerts(status) {
 }
 
 async function opsStatus() {
-  const [database, disk, backup, backupFiles, restoreDrills, alertHistory, imageStorage, displayObservations] = await Promise.all([
+  const [database, disk, backup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations] = await Promise.all([
     databaseHealth(),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
@@ -3232,6 +4259,7 @@ async function opsStatus() {
     readRestoreDrills(),
     readAlertHistory(),
     imageStorageStatus(),
+    latestMediaConsistencyReport(),
     displayObservationStatus(),
   ])
   const status = {
@@ -3247,6 +4275,7 @@ async function opsStatus() {
     restoreDrills,
     alertHistory,
     imageStorage,
+    mediaConsistency,
     displayObservations,
     logs: {
       accessLogPath,
@@ -3460,10 +4489,18 @@ async function createBackupData(conn, options = {}) {
   const [backupSizeRows] = await conn.query(`
     SELECT COALESCE(SUM(file_size), 0) AS total_bytes
     FROM (
-      SELECT file_path, MAX(file_size) AS file_size FROM (
-        SELECT file_path, file_size FROM material_assets
+      SELECT file_path, MAX(file_size) AS file_size
+      FROM (
+        SELECT a.file_path, a.file_size
+        FROM material_assets a
+        INNER JOIN material_items i ON i.id = a.item_id
+        INNER JOIN material_groups g ON g.id = i.group_id
+        WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
         UNION ALL
-        SELECT file_path, file_size FROM generation_history_assets
+        SELECT a.file_path, a.file_size
+        FROM generation_history_assets a
+        INNER JOIN generation_history h ON h.id = a.history_id
+        WHERE h.deleted_at IS NULL
       ) asset_files
       GROUP BY file_path
     ) unique_files
@@ -3472,14 +4509,21 @@ async function createBackupData(conn, options = {}) {
   if (estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
     throw new Error('图片数据超过 500MB，请分批导出素材或先清理不需要的图片')
   }
-  const [groupRows] = await conn.query('SELECT id, name, display_config_json FROM material_groups ORDER BY id ASC')
+  const [groupRows] = await conn.query('SELECT id, name, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
   const [itemRows] = await conn.query(
-    'SELECT id, group_id, item_type, title, value, tags_json, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC',
+    `SELECT i.id, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight, i.content_hash
+     FROM material_items i
+     INNER JOIN material_groups g ON g.id = i.group_id
+     WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+     ORDER BY i.group_id ASC, i.id ASC`,
   )
   const [assetRows] = await conn.query(
-    `SELECT item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order
-     FROM material_assets
-     ORDER BY item_id ASC, sort_order ASC, id ASC`,
+    `SELECT a.item_id, a.file_name, a.file_path, a.mime_type, a.file_size, a.content_hash, a.sort_order
+     FROM material_assets a
+     INNER JOIN material_items i ON i.id = a.item_id
+     INNER JOIN material_groups g ON g.id = i.group_id
+     WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+     ORDER BY a.item_id ASC, a.sort_order ASC, a.id ASC`,
   )
   const [historyRows] = await conn.query(`
     SELECT
@@ -3497,49 +4541,65 @@ async function createBackupData(conn, options = {}) {
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history h
     LEFT JOIN material_groups g ON g.id = h.group_id
+    WHERE h.deleted_at IS NULL
     ORDER BY h.created_at ASC, h.id ASC
   `)
   const [historyAssetRows] = await conn.query(`
-    SELECT id, history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order
-    FROM generation_history_assets
-    ORDER BY history_id ASC, source_item_id ASC, sort_order ASC, id ASC
+    SELECT a.id, a.history_id, a.source_item_id, a.file_name, a.file_path, a.mime_type, a.file_size, a.sort_order
+    FROM generation_history_assets a
+    INNER JOIN generation_history h ON h.id = a.history_id
+    WHERE h.deleted_at IS NULL
+    ORDER BY a.history_id ASC, a.source_item_id ASC, a.sort_order ASC, a.id ASC
   `)
   const [quoteGroupRows] = await conn.query(
-    'SELECT id, name FROM quote_groups ORDER BY id ASC',
+    'SELECT id, name FROM quote_groups WHERE deleted_at IS NULL ORDER BY id ASC',
   )
   const [quoteItemRows] = await conn.query(
-    'SELECT group_id, value, tags_json, enabled, weight, pinned FROM quote_items ORDER BY group_id ASC, id ASC',
+    `SELECT q.group_id, q.value, q.tags_json, q.enabled, q.weight, q.pinned
+     FROM quote_items q
+     INNER JOIN quote_groups g ON g.id = q.group_id
+     WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
+     ORDER BY q.group_id ASC, q.id ASC`,
   )
   const [memoryPlanRows] = await conn.query(`
-    SELECT id, history_id, enabled, state, difficulty, stability_days, desired_retention,
+    SELECT p.id, p.history_id, p.enabled, p.state, p.difficulty, p.stability_days, p.desired_retention,
       review_count, lapse_count,
-      DATE_FORMAT(last_reviewed_at, '%Y-%m-%d %H:%i:%s') AS last_reviewed_at,
-      DATE_FORMAT(due_at, '%Y-%m-%d %H:%i:%s') AS due_at,
-      algorithm_version,
-      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-    FROM memory_plans ORDER BY id ASC
+      DATE_FORMAT(p.last_reviewed_at, '%Y-%m-%d %H:%i:%s') AS last_reviewed_at,
+      DATE_FORMAT(p.due_at, '%Y-%m-%d %H:%i:%s') AS due_at,
+      p.algorithm_version,
+      DATE_FORMAT(p.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(p.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM memory_plans p
+    INNER JOIN generation_history h ON h.id = p.history_id
+    WHERE h.deleted_at IS NULL
+    ORDER BY p.id ASC
   `)
   const [memoryReviewRows] = await conn.query(`
-    SELECT id, plan_id, history_id, stage, interval_minutes, interval_label,
-      DATE_FORMAT(due_at, '%Y-%m-%d %H:%i:%s') AS due_at,
-      status,
-      DATE_FORMAT(reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at,
-      DATE_FORMAT(postponed_until, '%Y-%m-%d %H:%i:%s') AS postponed_until,
-      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-    FROM memory_reviews ORDER BY id ASC
+    SELECT r.id, r.plan_id, r.history_id, r.stage, r.interval_minutes, r.interval_label,
+      DATE_FORMAT(r.due_at, '%Y-%m-%d %H:%i:%s') AS due_at,
+      r.status,
+      DATE_FORMAT(r.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at,
+      DATE_FORMAT(r.postponed_until, '%Y-%m-%d %H:%i:%s') AS postponed_until,
+      DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(r.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM memory_reviews r
+    INNER JOIN generation_history h ON h.id = r.history_id
+    WHERE h.deleted_at IS NULL
+    ORDER BY r.id ASC
   `)
   const [memoryLogRows] = await conn.query(`
-    SELECT id, request_id, plan_id, review_id, next_review_id, history_id, rating,
-      elapsed_days, previous_state, previous_difficulty, previous_stability_days,
-      previous_review_count, previous_lapse_count,
-      DATE_FORMAT(previous_due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at,
-      next_state, next_difficulty, next_stability_days,
-      DATE_FORMAT(next_due_at, '%Y-%m-%d %H:%i:%s') AS next_due_at,
-      undone,
-      DATE_FORMAT(reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at
-    FROM memory_review_logs ORDER BY id ASC
+    SELECT l.id, l.request_id, l.plan_id, l.review_id, l.next_review_id, l.history_id, l.rating,
+      l.elapsed_days, l.previous_state, l.previous_difficulty, l.previous_stability_days,
+      l.previous_review_count, l.previous_lapse_count,
+      DATE_FORMAT(l.previous_due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at,
+      l.next_state, l.next_difficulty, l.next_stability_days,
+      DATE_FORMAT(l.next_due_at, '%Y-%m-%d %H:%i:%s') AS next_due_at,
+      l.undone,
+      DATE_FORMAT(l.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at
+    FROM memory_review_logs l
+    INNER JOIN generation_history h ON h.id = l.history_id
+    WHERE h.deleted_at IS NULL
+    ORDER BY l.id ASC
   `)
   const presets = await loadPresets(conn)
 
@@ -4222,7 +5282,103 @@ const commands = {
   },
 
   async load_app_data(payload) {
-    return appData(payload.groupId ?? null)
+    return appData(payload.groupId ?? null, {
+      materialQuery: payload.materialQuery,
+      historyQuery: payload.historyQuery,
+    })
+  },
+
+  async load_recycle_bin(payload) {
+    return withConfiguredConn((conn) => loadRecycleBin(conn, payload.limit))
+  },
+
+  async restore_recycle_entry(payload, req) {
+    const targetType = `${payload.targetType ?? ''}`.trim()
+    const targetId = Number(payload.targetId)
+    return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
+      await conn.beginTransaction()
+      try {
+        const restoredCount = await restoreRecycleEntry(conn, targetType, targetId)
+        if (!restoredCount) throw new Error('回收站条目不存在或已恢复')
+        await writeOperationJournal(conn, {
+          action: 'restore_recycle_entry',
+          targetType,
+          actorLabel: actor,
+          reversible: false,
+          summary: `恢复回收站条目：${targetType}#${targetId}`,
+          payload: { targetType, targetId },
+        })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
+      return {
+        message: '已从回收站恢复',
+        data: await appData(payload.groupId ?? null),
+      }
+    })
+  },
+
+  async load_operation_journal(payload) {
+    return withConfiguredConn((conn) => loadOperationJournal(conn, payload.limit))
+  },
+
+  async undo_operation(payload, req) {
+    const operationId = Number(payload.operationId)
+    if (!operationId) throw new Error('操作记录不存在')
+    return withConfiguredConn(async (conn) => {
+      const result = await undoOperation(conn, operationId, actorLabel(req, payload))
+      return {
+        message: result.message,
+        data: await appData(payload.groupId ?? result.defaultGroupId ?? null),
+      }
+    })
+  },
+
+  async load_material_versions(payload) {
+    const targetType = `${payload.targetType ?? 'material_item'}`.trim().slice(0, 40)
+    const targetId = Number(payload.targetId)
+    const limit = Math.min(80, Math.max(1, Number(payload.limit) || 30))
+    if (!targetId) throw new Error('版本记录目标不存在')
+    return withConfiguredConn(async (conn) => {
+      const [rows] = await conn.execute(
+        `SELECT id, target_type, target_id, action, operation_key, actor_label, before_json, after_json,
+           DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+         FROM data_versions
+         WHERE target_type = ? AND target_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT ?`,
+        [targetType, targetId, limit],
+      )
+      return rows.map((row) => ({
+        id: Number(row.id),
+        targetType: row.target_type,
+        targetId: Number(row.target_id),
+        action: row.action,
+        operationKey: row.operation_key,
+        actorLabel: row.actor_label,
+        before: parseJsonObject(row.before_json),
+        after: parseJsonObject(row.after_json),
+        createdAt: row.created_at,
+      }))
+    })
+  },
+
+  async run_media_consistency_check(payload, req) {
+    return withConfiguredConn(async (conn) => {
+      const report = await runMediaConsistencyCheck(conn)
+      await writeOperationJournal(conn, {
+        action: 'run_media_consistency_check',
+        targetType: 'media',
+        actorLabel: actorLabel(req, payload),
+        reversible: false,
+        summary: `媒体巡检：缺失 ${report.missingCount}，孤儿 ${report.orphanCount}`,
+        after: report,
+      })
+      return report
+    })
   },
 
   async check_import_capacity(payload) {
@@ -4632,13 +5788,14 @@ const commands = {
     })
   },
 
-  async commit_import_session(payload) {
+  async commit_import_session(payload, req) {
     const sessionId = Number(payload.sessionId)
     const requestedClientIds = Array.isArray(payload.clientItemIds)
       ? payload.clientItemIds.map((id) => `${id}`.trim().slice(0, 120)).filter(Boolean)
       : []
     if (!sessionId) throw new Error('导入任务不存在')
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       const session = await loadImportSession(conn, sessionId)
       const requestId = normalizeClientRequestId(
         payload.requestId ?? `${session.sessionKey}-commit`,
@@ -4687,7 +5844,7 @@ const commands = {
       const seenByGroup = new Map()
       for (const groupId of targetGroupIds) {
         const [hashRows] = await conn.execute(
-          'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL',
+          'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
           [groupId],
         )
         seenByGroup.set(groupId, new Set(hashRows.map((row) => row.content_hash)))
@@ -4884,6 +6041,16 @@ const commands = {
           skippedCount: skippedItems.length,
           failedCount: failedItems.length,
         })
+        if (savedItems.length) {
+          await writeOperationJournal(conn, {
+            action: 'commit_import_session',
+            targetType: 'material_item',
+            actorLabel: actor,
+            summary: `导入保存 ${savedItems.length} 条素材`,
+            payload: { sessionId, sessionKey: session.sessionKey },
+            after: { itemIds: savedItems.map((item) => item.materialItemId).filter(Boolean) },
+          })
+        }
         await conn.commit()
         committed = true
         for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
@@ -5046,10 +6213,11 @@ const commands = {
     })
   },
 
-  async rollback_import_session(payload) {
+  async rollback_import_session(payload, req) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       const session = await loadImportSession(conn, sessionId)
       const [itemRows] = await conn.execute(
         'SELECT material_item_id FROM import_items WHERE session_id = ? AND material_item_id IS NOT NULL',
@@ -5058,18 +6226,17 @@ const commands = {
       const ids = [...new Set(itemRows.map((row) => Number(row.material_item_id)).filter(Boolean))]
       let deletedCount = 0
       if (ids.length) {
-        const placeholders = ids.map(() => '?').join(',')
-        const [assets] = await conn.query(
-          `SELECT a.file_path
-           FROM material_assets a
-           INNER JOIN material_items i ON i.id = a.item_id
-           WHERE i.id IN (${placeholders})`,
-          ids,
-        )
-        const [result] = await conn.query(`DELETE FROM material_items WHERE id IN (${placeholders})`, ids)
-        await conn.query(`DELETE FROM item_tags WHERE target_type = 'material' AND item_id IN (${placeholders})`, ids)
-        await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
-        deletedCount = Number(result.affectedRows ?? 0)
+        const before = await loadMaterialSnapshots(conn, ids)
+        deletedCount = await softDeleteRows(conn, 'material_items', ids, actor)
+        await writeOperationJournal(conn, {
+          action: 'rollback_import_session',
+          targetType: 'material_item',
+          actorLabel: actor,
+          summary: `撤回导入 ${deletedCount} 条素材`,
+          payload: { sessionId, sessionKey: session.sessionKey },
+          before: { itemIds: ids, items: before },
+          after: { deletedAt: new Date().toISOString() },
+        })
       }
       await conn.execute(
         "UPDATE import_items SET status = 'rolled_back' WHERE session_id = ? AND material_item_id IS NOT NULL",
@@ -5090,6 +6257,10 @@ const commands = {
 
   async load_history(payload) {
     return withConfiguredConn((conn) => loadHistory(conn, payload))
+  },
+
+  async load_history_page(payload) {
+    return withConfiguredConn((conn) => loadHistoryPage(conn, payload))
   },
 
   async initialize_database(payload) {
@@ -5186,40 +6357,51 @@ const commands = {
     })
   },
 
-  async delete_group(payload) {
+  async delete_group(payload, req) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
-      const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM material_groups')
+      const actor = actorLabel(req, payload)
+      const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL')
       if (Number(countRows[0]?.count ?? 0) <= 1) throw new Error('至少需要保留一个素材库')
       const [fallbackRows] = await conn.execute(
-        'SELECT id FROM material_groups WHERE id <> ? ORDER BY id LIMIT 1',
+        'SELECT id FROM material_groups WHERE id <> ? AND deleted_at IS NULL ORDER BY id LIMIT 1',
         [id],
       )
       const fallbackGroupId = fallbackRows[0]?.id ? Number(fallbackRows[0].id) : null
-      const [assets] = await conn.execute(
-        `SELECT a.file_path
-         FROM material_assets a
-         INNER JOIN material_items i ON i.id = a.item_id
-         WHERE i.group_id = ?`,
+      const [groupRows] = await conn.execute(
+        'SELECT id, name FROM material_groups WHERE id = ? AND deleted_at IS NULL',
         [id],
       )
-      const [result] = await conn.execute('DELETE FROM material_groups WHERE id = ?', [id])
-      if (result.affectedRows === 0) throw new Error('素材库不存在')
-      await conn.execute(
-        `DELETE FROM item_tags
-         WHERE target_type = 'material'
-           AND item_id NOT IN (SELECT id FROM material_items)`,
-      )
-      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
-      const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
-      if (Number(settings.defaultGroupId) === id) {
-        await saveSettingsToDb(conn, {
-          ...settings,
-          defaultGroupId: fallbackGroupId,
+      if (!groupRows.length) throw new Error('素材库不存在')
+      await conn.beginTransaction()
+      try {
+        const [result] = await conn.execute(
+          'UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ? AND deleted_at IS NULL',
+          [actor, id],
+        )
+        if (result.affectedRows === 0) throw new Error('素材库不存在')
+        const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
+        if (Number(settings.defaultGroupId) === id) {
+          await saveSettingsToDb(conn, {
+            ...settings,
+            defaultGroupId: fallbackGroupId,
+          })
+        }
+        await writeOperationJournal(conn, {
+          action: 'delete_group',
+          targetType: 'material_group',
+          actorLabel: actor,
+          summary: `删除素材库：${groupRows[0].name}`,
+          before: { groupIds: [id], groups: groupRows },
+          after: { deletedAt: new Date().toISOString() },
         })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
       }
       return {
-        message: '素材库已删除',
+        message: '素材库已移入回收站',
         data: await appData(fallbackGroupId),
       }
     })
@@ -5249,37 +6431,57 @@ const commands = {
     })
   },
 
-  async delete_quote_group(payload) {
+  async delete_quote_group(payload, req) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
-      const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM quote_groups')
+      const actor = actorLabel(req, payload)
+      const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM quote_groups WHERE deleted_at IS NULL')
       if (Number(countRows[0]?.count ?? 0) <= 1) throw new Error('至少需要保留一个语录库')
-      const [result] = await conn.execute('DELETE FROM quote_groups WHERE id = ?', [id])
-      if (result.affectedRows === 0) throw new Error('语录库不存在')
-      await conn.execute(
-        `DELETE FROM item_tags
-         WHERE target_type = 'quote'
-           AND item_id NOT IN (SELECT id FROM quote_items)`,
+      const [groupRows] = await conn.execute(
+        'SELECT id, name FROM quote_groups WHERE id = ? AND deleted_at IS NULL',
+        [id],
       )
+      if (!groupRows.length) throw new Error('语录库不存在')
+      await conn.beginTransaction()
+      try {
+        const [result] = await conn.execute(
+          'UPDATE quote_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ? AND deleted_at IS NULL',
+          [actor, id],
+        )
+        if (result.affectedRows === 0) throw new Error('语录库不存在')
+        await writeOperationJournal(conn, {
+          action: 'delete_quote_group',
+          targetType: 'quote_group',
+          actorLabel: actor,
+          summary: `删除语录库：${groupRows[0].name}`,
+          before: { groupIds: [id], groups: groupRows },
+          after: { deletedAt: new Date().toISOString() },
+        })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
       return {
-        message: '语录库已删除',
+        message: '语录库已移入回收站',
         data: await appData(payload.materialGroupId ?? null),
       }
     })
   },
 
-  async add_quotes(payload) {
+  async add_quotes(payload, req) {
     const groupId = Number(payload.groupId)
     const lines = parseLines(payload.rawText)
     if (!lines.length) throw new Error('没有可保存的语录')
 
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
 
       let values = lines
       if (payload.autoDeduplicate) {
         const [existingRows] = await conn.execute(
-          'SELECT value FROM quote_items WHERE group_id = ?',
+          'SELECT value FROM quote_items WHERE group_id = ? AND deleted_at IS NULL',
           [groupId],
         )
         const seen = new Set(existingRows.map((row) => row.value))
@@ -5299,10 +6501,22 @@ const commands = {
         }
       }
 
-      await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
+      const [result] = await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
         values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
       ])
+      const firstId = Number(result.insertId ?? 0)
+      const insertedIds = firstId
+        ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
+        : []
       await syncQuoteGroupTags(conn, groupId)
+      await writeOperationJournal(conn, {
+        action: 'add_quotes',
+        targetType: 'quote_item',
+        actorLabel: actor,
+        summary: `新增 ${values.length} 条语录`,
+        payload: { groupId },
+        after: { itemIds: insertedIds },
+      })
 
       return {
         message: `已新增 ${values.length} 条语录`,
@@ -5311,19 +6525,30 @@ const commands = {
     })
   },
 
-  async update_quote(payload) {
+  async update_quote(payload, req) {
     const id = Number(payload.id)
     const value = nonEmptyName(payload.value, '语录内容')
     const enabled = payload.enabled ? 1 : 0
     const weight = normalizedWeight(payload.weight ?? 1)
     const pinned = payload.pinned ? 1 : 0
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       await quoteGroupId(conn, id)
-      await conn.execute(
-        'UPDATE quote_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ? WHERE id = ?',
-        [value, JSON.stringify(extractTags(value)), enabled, weight, pinned, id],
-      )
-      await syncItemTags(conn, 'quote', id, extractTags(value))
+      const before = await loadQuoteSnapshots(conn, [id])
+      await conn.beginTransaction()
+      try {
+        await conn.execute(
+          'UPDATE quote_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ? WHERE id = ? AND deleted_at IS NULL',
+          [value, JSON.stringify(extractTags(value)), enabled, weight, pinned, id],
+        )
+        await syncItemTags(conn, 'quote', id, extractTags(value))
+        const after = await loadQuoteSnapshots(conn, [id])
+        await writeDataVersion(conn, 'quote_item', id, 'update_quote', before[0] ?? null, after[0] ?? null, null, actor)
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
       return {
         message: '语录已更新',
         data: await appData(payload.materialGroupId ?? null),
@@ -5331,31 +6556,49 @@ const commands = {
     })
   },
 
-  async delete_quote(payload) {
+  async delete_quote(payload, req) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       await quoteGroupId(conn, id)
-      await conn.execute('DELETE FROM quote_items WHERE id = ?', [id])
-      await conn.execute('DELETE FROM item_tags WHERE target_type = ? AND item_id = ?', ['quote', id])
+      const before = await loadQuoteSnapshots(conn, [id])
+      await conn.beginTransaction()
+      try {
+        const count = await softDeleteRows(conn, 'quote_items', [id], actor)
+        if (!count) throw new Error('语录不存在')
+        await writeOperationJournal(conn, {
+          action: 'delete_quote',
+          targetType: 'quote_item',
+          actorLabel: actor,
+          summary: '删除语录',
+          before: { itemIds: [id], items: before },
+          after: { deletedAt: new Date().toISOString() },
+        })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
       return {
-        message: '语录已删除',
+        message: '语录已移入回收站',
         data: await appData(payload.materialGroupId ?? null),
       }
     })
   },
 
-  async add_items(payload) {
+  async add_items(payload, req) {
     const groupId = Number(payload.groupId)
     const lines = parseLines(payload.rawText)
     if (!lines.length) throw new Error('没有可保存的素材')
 
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
 
       let values = lines
       if (payload.autoDeduplicate) {
         const [existingRows] = await conn.execute(
-          "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text'",
+          "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL",
           [groupId],
         )
         const seen = new Set(existingRows.map((row) => row.value))
@@ -5375,15 +6618,27 @@ const commands = {
         }
       }
 
-      await conn.query(
+      const [result] = await conn.query(
         "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
         [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
       )
+      const firstId = Number(result.insertId ?? 0)
+      const insertedIds = firstId
+        ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
+        : []
       await conn.query(
         "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
         [groupId],
       )
       await syncMaterialGroupTags(conn, groupId)
+      await writeOperationJournal(conn, {
+        action: 'add_items',
+        targetType: 'material_item',
+        actorLabel: actor,
+        summary: `新增 ${values.length} 条素材`,
+        payload: { groupId },
+        after: { itemIds: insertedIds },
+      })
 
       return {
         message: `已新增 ${values.length} 条素材`,
@@ -5392,7 +6647,7 @@ const commands = {
     })
   },
 
-  async add_complex_items(payload) {
+  async add_complex_items(payload, req) {
     const groupId = Number(payload.groupId)
     const entries = Array.isArray(payload.entries) ? payload.entries : []
     const requestId = normalizeClientRequestId(payload.requestId)
@@ -5402,9 +6657,10 @@ const commands = {
     }
 
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
       const [existingRows] = await conn.execute(
-        'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL',
+        'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
         [groupId],
       )
       const seen = new Set(existingRows.map((row) => row.content_hash))
@@ -5533,6 +6789,14 @@ const commands = {
             )
           }
         }
+        await writeOperationJournal(conn, {
+          action: 'add_complex_items',
+          targetType: 'material_item',
+          actorLabel: actor,
+          summary: `新增 ${insertedIds.length} 条复杂素材`,
+          payload: { groupId, requestId: requestId || null },
+          after: { itemIds: insertedIds },
+        })
         await conn.commit()
         await syncMaterialGroupTags(conn, groupId)
         return {
@@ -5551,8 +6815,7 @@ const commands = {
   async get_material_detail(payload) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
-      const groupId = await itemGroupId(conn, id)
-      const item = (await loadItems(conn, groupId)).find((entry) => entry.id === id)
+      const item = await loadMaterialItem(conn, id)
       if (!item) throw new Error('素材不存在')
       const [rows] = await conn.execute(
         `SELECT id, item_id, file_name, file_path, mime_type, file_size, sort_order
@@ -5576,7 +6839,7 @@ const commands = {
     })
   },
 
-  async update_complex_item(payload) {
+  async update_complex_item(payload, req) {
     const id = Number(payload.id)
     const text = `${payload.text ?? ''}`.trim()
     const enabled = payload.enabled ? 1 : 0
@@ -5587,7 +6850,9 @@ const commands = {
       : []
 
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       const groupId = await itemGroupId(conn, id)
+      const before = await loadMaterialSnapshots(conn, [id])
       const [existingAssets] = await conn.execute(
         `SELECT id, file_name, file_path, mime_type, file_size, content_hash, sort_order
          FROM material_assets
@@ -5618,7 +6883,7 @@ const commands = {
       const contentHash = sha256(JSON.stringify({ text, imageHashes }))
       if (payload.autoDeduplicate !== false) {
         const [duplicates] = await conn.execute(
-          'SELECT id FROM material_items WHERE group_id = ? AND content_hash = ? AND id <> ? LIMIT 1',
+          'SELECT id FROM material_items WHERE group_id = ? AND content_hash = ? AND id <> ? AND deleted_at IS NULL LIMIT 1',
           [groupId, contentHash, id],
         )
         if (duplicates.length) throw new Error('当前素材库已存在相同内容')
@@ -5674,10 +6939,12 @@ const commands = {
         await conn.execute(
           `UPDATE material_items
            SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = ?
-           WHERE id = ?`,
+           WHERE id = ? AND deleted_at IS NULL`,
           [itemType, title, value, JSON.stringify(extractTags(title, value)), enabled, weight, contentHash, id],
         )
         await syncItemTags(conn, 'material', id, extractTags(title, value))
+        const after = await loadMaterialSnapshots(conn, [id])
+        await writeDataVersion(conn, 'material_item', id, 'update_complex_item', before[0] ?? null, after[0] ?? null, null, actor)
         await conn.commit()
       } catch (error) {
         await conn.rollback()
@@ -5697,18 +6964,57 @@ const commands = {
     return withConfiguredConn((conn) => loadItemsForGroups(conn, payload.groupIds))
   },
 
-  async update_item(payload) {
+  async load_material_page(payload) {
+    return withConfiguredConn((conn) => loadMaterialPage(conn, payload))
+  },
+
+  async generate_random_selection(payload) {
+    const rule = normalizeRandomRulePayload(payload.rule)
+    const requestedGroupIds = Array.isArray(payload.groupIds)
+      ? [...new Set(payload.groupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+      : []
+    const requestedGroupId = Number(payload.groupId)
+
+    return withConfiguredConn(async (conn) => {
+      let items
+      if (requestedGroupIds.length) {
+        items = await loadItemsForGroups(conn, requestedGroupIds)
+      } else {
+        const settings = await loadSettings(conn)
+        const groupId = Number.isFinite(requestedGroupId) && requestedGroupId > 0
+          ? requestedGroupId
+          : settings.defaultGroupId
+        items = await loadItems(conn, groupId)
+      }
+      const previous = normalizeRandomPreviousPayload(payload.previous)
+      previous.statsByItemId = await loadRandomItemStats(conn, items.map((item) => item.id))
+      return generateRandomSelection(rule, materialRandomCandidates(items), previous)
+    })
+  },
+
+  async update_item(payload, req) {
     const id = Number(payload.id)
     const value = nonEmptyName(payload.value, '素材内容')
     const enabled = payload.enabled ? 1 : 0
     const weight = normalizedWeight(payload.weight ?? 1)
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       const groupId = await itemGroupId(conn, id)
-      await conn.execute(
-        "UPDATE material_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ?",
-        [value, JSON.stringify(extractTags(value)), enabled, weight, value, id],
-      )
-      await syncItemTags(conn, 'material', id, extractTags(value))
+      const before = await loadMaterialSnapshots(conn, [id])
+      await conn.beginTransaction()
+      try {
+        await conn.execute(
+          "UPDATE material_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ? AND deleted_at IS NULL",
+          [value, JSON.stringify(extractTags(value)), enabled, weight, value, id],
+        )
+        await syncItemTags(conn, 'material', id, extractTags(value))
+        const after = await loadMaterialSnapshots(conn, [id])
+        await writeDataVersion(conn, 'material_item', id, 'update_item', before[0] ?? null, after[0] ?? null, null, actor)
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
       return {
         message: '素材已更新',
         data: await appData(groupId),
@@ -5716,19 +7022,32 @@ const commands = {
     })
   },
 
-  async delete_item(payload) {
+  async delete_item(payload, req) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       const groupId = await itemGroupId(conn, id)
-      const [assets] = await conn.execute(
-        'SELECT file_path FROM material_assets WHERE item_id = ?',
-        [id],
-      )
-      await conn.execute('DELETE FROM material_items WHERE id = ?', [id])
-      await conn.execute('DELETE FROM item_tags WHERE target_type = ? AND item_id = ?', ['material', id])
-      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
+      const before = await loadMaterialSnapshots(conn, [id])
+      await conn.beginTransaction()
+      try {
+        const count = await softDeleteRows(conn, 'material_items', [id], actor)
+        if (!count) throw new Error('素材不存在')
+        await writeOperationJournal(conn, {
+          action: 'delete_item',
+          targetType: 'material_item',
+          actorLabel: actor,
+          summary: '删除素材',
+          before: { itemIds: [id], items: before },
+          after: { deletedAt: new Date().toISOString() },
+        })
+        await writeDataVersion(conn, 'material_item', id, 'delete_item', before[0] ?? null, { deleted: true }, null, actor)
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
       return {
-        message: '素材已删除',
+        message: '素材已移入回收站',
         data: await appData(groupId),
       }
     })
@@ -5742,7 +7061,7 @@ const commands = {
       const groupId = Number(payload.groupId)
       const hasGroupId = Number.isFinite(groupId) && groupId > 0
       const [result] = await conn.query(
-        `UPDATE material_items SET enabled = ? WHERE id IN (${placeholders})${hasGroupId ? ' AND group_id = ?' : ''}`,
+        `UPDATE material_items SET enabled = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
         hasGroupId
           ? [payload.enabled ? 1 : 0, ...ids, groupId]
           : [payload.enabled ? 1 : 0, ...ids],
@@ -5754,38 +7073,48 @@ const commands = {
     })
   },
 
-  async batch_delete_items(payload) {
-    const ids = [...new Set((payload.ids ?? []).map(Number).filter((id) => id > 0))]
+  async batch_delete_items(payload, req) {
+    const ids = uniquePositiveIds(payload.ids)
     if (!ids.length) throw new Error('请先选择素材')
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       const placeholders = ids.map(() => '?').join(',')
       const groupId = Number(payload.groupId)
       const hasGroupId = Number.isFinite(groupId) && groupId > 0
-      const [assets] = await conn.query(
-        `SELECT a.file_path
-         FROM material_assets a
-         INNER JOIN material_items i ON i.id = a.item_id
-         WHERE i.id IN (${placeholders})${hasGroupId ? ' AND i.group_id = ?' : ''}`,
-        hasGroupId ? [...ids, groupId] : ids,
-      )
-      const [result] = await conn.query(
-        `DELETE FROM material_items WHERE id IN (${placeholders})${hasGroupId ? ' AND group_id = ?' : ''}`,
-        hasGroupId ? [...ids, groupId] : ids,
-      )
-      await conn.query(
-        `DELETE FROM item_tags WHERE target_type = 'material' AND item_id IN (${placeholders})`,
-        ids,
-      )
-      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
-      return {
-        message: `已删除 ${Number(result.affectedRows ?? 0)} 条素材`,
-        data: await appData(payload.groupId ?? null),
+      const before = await loadMaterialSnapshots(conn, ids)
+      await conn.beginTransaction()
+      try {
+        const [result] = await conn.query(
+          `UPDATE material_items
+           SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?
+           WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
+          hasGroupId ? [actor, ...ids, groupId] : [actor, ...ids],
+        )
+        const deletedIds = before
+          .filter((item) => ids.includes(item.id) && (!hasGroupId || item.groupId === groupId))
+          .map((item) => item.id)
+        await writeOperationJournal(conn, {
+          action: 'batch_delete_items',
+          targetType: 'material_item',
+          actorLabel: actor,
+          summary: `批量删除 ${Number(result.affectedRows ?? 0)} 条素材`,
+          before: { itemIds: deletedIds, items: before },
+          after: { deletedAt: new Date().toISOString() },
+        })
+        await conn.commit()
+        return {
+          message: `已移入回收站 ${Number(result.affectedRows ?? 0)} 条素材`,
+          data: await appData(payload.groupId ?? null),
+        }
+      } catch (error) {
+        await conn.rollback()
+        throw error
       }
     })
   },
 
   async move_items(payload) {
-    const ids = [...new Set((payload.ids ?? []).map(Number).filter((id) => id > 0))]
+    const ids = uniquePositiveIds(payload.ids)
     const targetGroupId = Number(payload.targetGroupId)
     if (!ids.length) throw new Error('请先选择素材')
     return withConfiguredConn(async (conn) => {
@@ -5794,7 +7123,7 @@ const commands = {
       const groupId = Number(payload.groupId)
       const hasGroupId = Number.isFinite(groupId) && groupId > 0
       const [result] = await conn.query(
-        `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders})${hasGroupId ? ' AND group_id = ?' : ''}`,
+        `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
         hasGroupId ? [targetGroupId, ...ids, groupId] : [targetGroupId, ...ids],
       )
       return {
@@ -5804,26 +7133,36 @@ const commands = {
     })
   },
 
-  async clear_group_items(payload) {
+  async clear_group_items(payload, req) {
     const groupId = Number(payload.groupId)
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
-      const [assets] = await conn.execute(
-        `SELECT a.file_path
-         FROM material_assets a
-         INNER JOIN material_items i ON i.id = a.item_id
-         WHERE i.group_id = ?`,
+      const [itemRows] = await conn.execute(
+        'SELECT id FROM material_items WHERE group_id = ? AND deleted_at IS NULL ORDER BY id ASC',
         [groupId],
       )
-      await conn.execute('DELETE FROM material_items WHERE group_id = ?', [groupId])
-      await conn.execute(
-        `DELETE FROM item_tags
-         WHERE target_type = 'material'
-           AND item_id NOT IN (SELECT id FROM material_items)`,
-      )
-      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
+      const itemIds = itemRows.map((row) => Number(row.id)).filter(Boolean)
+      const before = await loadMaterialSnapshots(conn, itemIds)
+      await conn.beginTransaction()
+      try {
+        const count = await softDeleteRows(conn, 'material_items', itemIds, actor)
+        await writeOperationJournal(conn, {
+          action: 'clear_group_items',
+          targetType: 'material_item',
+          actorLabel: actor,
+          summary: `清空素材库 ${count} 条素材`,
+          payload: { groupId },
+          before: { itemIds, items: before },
+          after: { deletedAt: new Date().toISOString() },
+        })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
       return {
-        message: '素材已清空',
+        message: '素材已移入回收站',
         data: await appData(groupId),
       }
     })
@@ -5941,7 +7280,7 @@ const commands = {
   async load_history_result(payload) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
-      const [rows] = await conn.execute('SELECT result FROM generation_history WHERE id = ?', [id])
+      const [rows] = await conn.execute('SELECT result FROM generation_history WHERE id = ? AND deleted_at IS NULL', [id])
       if (!rows.length) throw new Error('历史记录不存在')
       return rows[0].result
     })
@@ -5951,7 +7290,7 @@ const commands = {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
       const [rows] = await conn.execute(
-        'SELECT result, result_payload FROM generation_history WHERE id = ?',
+        'SELECT result, result_payload FROM generation_history WHERE id = ? AND deleted_at IS NULL',
         [id],
       )
       if (!rows.length) throw new Error('历史记录不存在')
@@ -5994,7 +7333,7 @@ const commands = {
     const favorite = payload.favorite ? 1 : 0
     return withConfiguredConn(async (conn) => {
       const [result] = await conn.execute(
-        'UPDATE generation_history SET favorite = ? WHERE id = ?',
+        'UPDATE generation_history SET favorite = ? WHERE id = ? AND deleted_at IS NULL',
         [favorite, id],
       )
       if (result.affectedRows === 0) throw new Error('历史记录不存在')
@@ -6253,37 +7592,66 @@ const commands = {
     })
   },
 
-  async delete_history(payload) {
+  async delete_history(payload, req) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
-      const [assets] = await conn.execute(
-        'SELECT file_path FROM generation_history_assets WHERE history_id = ?',
-        [id],
-      )
-      const [result] = await conn.execute('DELETE FROM generation_history WHERE id = ?', [id])
-      if (result.affectedRows === 0) throw new Error('历史记录不存在')
-      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
+      const actor = actorLabel(req, payload)
+      const before = await loadHistorySnapshots(conn, [id])
+      await conn.beginTransaction()
+      try {
+        const count = await softDeleteRows(conn, 'generation_history', [id], actor)
+        if (!count) throw new Error('历史记录不存在')
+        await writeOperationJournal(conn, {
+          action: 'delete_history',
+          targetType: 'history',
+          actorLabel: actor,
+          summary: '删除历史记录',
+          before: { historyIds: [id], history: before },
+          after: { deletedAt: new Date().toISOString() },
+        })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
       return appData(payload.groupId ?? null)
     })
   },
 
-  async clear_history(payload) {
+  async clear_history(payload, req) {
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
       const where = historyWhereClause(payload)
-      const [assets] = await conn.query(`
-        SELECT a.file_path
-        FROM generation_history_assets a
-        INNER JOIN generation_history h ON h.id = a.history_id
-        LEFT JOIN material_groups g ON g.id = h.group_id
-        ${where.sql}
-      `, where.params)
-      await conn.query(`
-        DELETE h
+      const [historyRows] = await conn.query(`
+        SELECT h.id
         FROM generation_history h
         LEFT JOIN material_groups g ON g.id = h.group_id
         ${where.sql}
       `, where.params)
-      await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
+      const historyIds = historyRows.map((row) => Number(row.id)).filter(Boolean)
+      const before = await loadHistorySnapshots(conn, historyIds)
+      await conn.beginTransaction()
+      try {
+        await conn.query(`
+          UPDATE generation_history h
+          LEFT JOIN material_groups g ON g.id = h.group_id
+          SET h.deleted_at = CURRENT_TIMESTAMP, h.deleted_by = ?
+          ${where.sql}
+        `, [actor, ...where.params])
+        await writeOperationJournal(conn, {
+          action: 'clear_history',
+          targetType: 'history',
+          actorLabel: actor,
+          summary: `清空历史 ${historyIds.length} 条`,
+          payload: normalizeHistoryQuery(payload),
+          before: { historyIds, history: before },
+          after: { deletedAt: new Date().toISOString() },
+        })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
       return appData(payload.groupId ?? null)
     })
   },
@@ -6301,9 +7669,20 @@ const commands = {
     })
   },
 
-  async restore_backup(payload) {
+  async restore_backup(payload, req) {
     return withConfiguredConn(async (conn) => {
+      const actor = actorLabel(req, payload)
+      const before = await createBackupData(conn)
       const defaultGroupId = await restoreBackupData(conn, payload.backup)
+      await writeOperationJournal(conn, {
+        action: 'restore_backup',
+        targetType: 'backup',
+        actorLabel: actor,
+        summary: '恢复 JSON 备份',
+        payload: { version: payload.backup?.version ?? null },
+        before: { backup: before },
+        after: { restoredAt: new Date().toISOString(), version: payload.backup?.version ?? null },
+      })
       return {
         message: '备份已恢复',
         data: await appData(defaultGroupId),
@@ -6406,7 +7785,7 @@ async function nextQueuedImportBatch(sessionId, limit = 80) {
 
 async function commitQueuedImportSession(session) {
   while (true) {
-    const batch = await nextQueuedImportBatch(session.id)
+    const batch = await nextQueuedImportBatch(session.id, IMPORT_QUEUE_BATCH_LIMIT)
     if (!batch?.clientItemIds.length) return
     const result = await commands.commit_import_session({
       sessionId: session.id,
@@ -6629,7 +8008,17 @@ const server = http.createServer(async (req, res) => {
       }
       const body = await readRawBody(req, MAX_ZIP_RESTORE_BYTES)
       const result = await withConfiguredConn(async (conn) => {
+        const before = await createBackupData(conn)
         const defaultGroupId = await restoreBackupZip(conn, body)
+        await writeOperationJournal(conn, {
+          action: 'restore_backup',
+          targetType: 'backup',
+          actorLabel: actorLabel(req),
+          summary: '恢复 ZIP 备份',
+          payload: { source: 'zip' },
+          before: { backup: before },
+          after: { restoredAt: new Date().toISOString(), source: 'zip' },
+        })
         return {
           message: '完整备份已恢复',
           data: await appData(defaultGroupId),

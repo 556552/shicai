@@ -21,7 +21,8 @@ const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
 const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
 const IMPORT_STAGING_TTL_SECS: u64 = 7 * 24 * 60 * 60;
-const IMPORT_QUEUE_STALE_SECS: u64 = 120;
+const IMPORT_QUEUE_STALE_SECS: u64 = 30 * 60;
+const IMPORT_QUEUE_BATCH_LIMIT: u64 = 30;
 const DISPLAY_CONFIG_VERSION: u64 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -651,11 +652,20 @@ struct HistoryMediaItem {
 struct HistoryPayloadMeta {
     algorithm: Option<String>,
     generated_at: Option<String>,
+    engine: Option<String>,
+    rng: Option<String>,
     allow_repeat: Option<bool>,
     mixed_mode: Option<bool>,
+    weight_mode: Option<String>,
+    fairness_mode: Option<String>,
+    exclude_scope: Option<String>,
     candidate_count: Option<u64>,
     unique_candidate_count: Option<u64>,
     source_group_count: Option<u64>,
+    seed: Option<String>,
+    exclude_previous_result: Option<bool>,
+    pool_hash: Option<String>,
+    diagnostics: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2000,6 +2010,14 @@ fn add_column_if_missing(conn: &mut PooledConn, table: &str, definition: &str) -
     }
 }
 
+fn add_index_if_missing(conn: &mut PooledConn, table: &str, definition: &str) -> AppResult<()> {
+    match conn.query_drop(format!("ALTER TABLE {table} ADD {definition}")) {
+        Ok(()) => Ok(()),
+        Err(mysql::Error::MySqlError(err)) if err.code == 1061 => Ok(()),
+        Err(err) => Err(format!("无法更新 {table} 索引：{err}")),
+    }
+}
+
 fn drop_index_if_exists(conn: &mut PooledConn, table: &str, index: &str) -> AppResult<()> {
     match conn.query_drop(format!("ALTER TABLE {table} DROP INDEX {index}")) {
         Ok(()) => Ok(()),
@@ -2679,6 +2697,10 @@ const IMPORT_STAGING_SCHEMA_VERSION: u64 = 8;
 const IMPORT_STAGING_SCHEMA_NAME: &str = "import_staging_assets";
 const IMPORT_QUEUE_SCHEMA_VERSION: u64 = 9;
 const IMPORT_QUEUE_SCHEMA_NAME: &str = "import_queue_controls";
+const DATA_GOVERNANCE_SCHEMA_VERSION: u64 = 10;
+const DATA_GOVERNANCE_SCHEMA_NAME: &str = "data_governance";
+const SCALE_PERFORMANCE_SCHEMA_VERSION: u64 = 11;
+const SCALE_PERFORMANCE_SCHEMA_NAME: &str = "scale_performance_indexes";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -2813,6 +2835,126 @@ fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+fn add_data_governance_schema(conn: &mut PooledConn) -> AppResult<()> {
+    for table in [
+        "material_groups",
+        "material_items",
+        "quote_groups",
+        "quote_items",
+        "generation_history",
+    ] {
+        add_column_if_missing(conn, table, "deleted_at TIMESTAMP NULL")?;
+        add_column_if_missing(conn, table, "deleted_by VARCHAR(120) NULL")?;
+        add_index_if_missing(conn, table, &format!("KEY idx_{table}_deleted_at (deleted_at)"))?;
+    }
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS operation_journal (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            operation_key VARCHAR(80) NOT NULL,
+            action VARCHAR(60) NOT NULL,
+            target_type VARCHAR(40) NOT NULL,
+            actor_label VARCHAR(120) NULL,
+            reversible TINYINT(1) NOT NULL DEFAULT 1,
+            status VARCHAR(20) NOT NULL DEFAULT 'active',
+            summary VARCHAR(240) NULL,
+            payload_json LONGTEXT NULL,
+            before_json LONGTEXT NULL,
+            after_json LONGTEXT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            undone_at TIMESTAMP NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_operation_key (operation_key),
+            KEY idx_operation_status (status, created_at),
+            KEY idx_operation_action (action, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建操作日志表：{err}"))?;
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS data_versions (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            target_type VARCHAR(40) NOT NULL,
+            target_id BIGINT UNSIGNED NOT NULL,
+            action VARCHAR(60) NOT NULL,
+            operation_key VARCHAR(80) NULL,
+            actor_label VARCHAR(120) NULL,
+            before_json LONGTEXT NULL,
+            after_json LONGTEXT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_data_versions_target (target_type, target_id, created_at),
+            KEY idx_data_versions_operation (operation_key)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建数据版本表：{err}"))?;
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS media_consistency_reports (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            status VARCHAR(20) NOT NULL,
+            referenced_file_count INT UNSIGNED NOT NULL DEFAULT 0,
+            checked_file_count INT UNSIGNED NOT NULL DEFAULT 0,
+            missing_count INT UNSIGNED NOT NULL DEFAULT 0,
+            orphan_count INT UNSIGNED NOT NULL DEFAULT 0,
+            report_json LONGTEXT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_media_reports_created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建媒体一致性报告表：{err}"))
+}
+
+fn add_scale_performance_indexes(conn: &mut PooledConn) -> AppResult<()> {
+    add_index_if_missing(
+        conn,
+        "material_items",
+        "KEY idx_material_items_group_updated (group_id, updated_at, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "material_items",
+        "KEY idx_material_items_group_created (group_id, created_at, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "material_items",
+        "KEY idx_material_items_group_weight (group_id, weight, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "material_items",
+        "KEY idx_material_items_group_type_enabled (group_id, item_type, enabled, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "generation_history",
+        "KEY idx_generation_history_group_created (group_id, created_at, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "generation_history",
+        "KEY idx_generation_history_favorite_created (favorite, created_at, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "generation_history",
+        "KEY idx_generation_history_count_created (count_requested, created_at, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "item_tags",
+        "KEY idx_item_tags_type_tag_item (target_type, tag_id, item_id)",
+    )
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -2873,6 +3015,22 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             IMPORT_QUEUE_SCHEMA_VERSION,
             IMPORT_QUEUE_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, DATA_GOVERNANCE_SCHEMA_VERSION)? {
+        add_data_governance_schema(conn)?;
+        record_schema_migration(
+            conn,
+            DATA_GOVERNANCE_SCHEMA_VERSION,
+            DATA_GOVERNANCE_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, SCALE_PERFORMANCE_SCHEMA_VERSION)? {
+        add_scale_performance_indexes(conn)?;
+        record_schema_migration(
+            conn,
+            SCALE_PERFORMANCE_SCHEMA_VERSION,
+            SCALE_PERFORMANCE_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -6237,7 +6395,7 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
 
 fn commit_queued_import_session(app: AppHandle, session: ImportSession) -> AppResult<()> {
     loop {
-        let Some((latest, client_item_ids)) = next_queued_import_batch(&app, session.id, 80)? else {
+        let Some((latest, client_item_ids)) = next_queued_import_batch(&app, session.id, IMPORT_QUEUE_BATCH_LIMIT)? else {
             return Ok(());
         };
         let result = commit_import_session(

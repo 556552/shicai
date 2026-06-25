@@ -20,6 +20,13 @@ export type ResultPayloadMeta = {
   sourceGroupCount?: number
   seed?: string
   excludePreviousResult?: boolean
+  engine?: 'client' | 'server'
+  rng?: 'crypto' | 'seeded'
+  weightMode?: string
+  fairnessMode?: string
+  excludeScope?: string
+  poolHash?: string
+  diagnostics?: Record<string, number>
 }
 
 export type MediaHistoryItem = {

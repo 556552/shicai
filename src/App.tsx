@@ -44,7 +44,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { readSheet } from 'read-excel-file/browser'
 import './App.css'
 import { DocumentImportDialog } from './DocumentImportDialog'
 import {
@@ -59,34 +58,30 @@ import {
   saveAccessToken,
 } from './backend'
 import {
-  DEFAULT_SMART_SEPARATOR_OPTIONS,
-  smartInsertSeparators,
   type DocumentImportDraft,
   type DocumentSaveResult,
-  type SmartSeparatorMode,
-  type SmartSeparatorResult,
 } from './documentImport'
 import {
   buildImportPreviewRows,
-  importAcceptedCount,
-  importPreviewCounts,
   mergeTaggedText,
-  type ImportConflictStrategy,
-  type ImportPreviewRow,
   type ImportPreviewState,
   type ImportTarget,
 } from './importPreview'
 import {
-  aggregateWeightedItems as aggregateWeightedMaterials,
   createSeededRandom,
-  createWeightedSampler,
   formatResult,
   parseResultForFullscreen,
   type ExtendedOutputFormat,
   weightedPick,
-  weightedSampleWithoutRepeat,
-  type WeightedValue,
 } from './random'
+import {
+  generateRandomSelection,
+  inspectRandomSelectionPool,
+  type RandomExcludeScope,
+  type RandomFairnessMode,
+  type RandomSelectionResult,
+  type RandomSelectionRule,
+} from './randomEngine'
 import {
   ImagePreviewViewer,
   LoadMoreButton,
@@ -101,7 +96,6 @@ import {
   displayCopyText,
   displayModeLabel,
   normalizeDisplayConfig,
-  type DisplayFieldMapping,
   type DisplayItem,
   type MaterialGroupDisplayConfig,
   type ResultDisplayMode,
@@ -109,662 +103,232 @@ import {
 import type {
   ImageViewerState,
   MaterialAsset,
-  MediaHistoryItem,
   MediaHistoryPayload,
   PreviewImage,
   ResultDensity,
   ResultPayloadMeta,
 } from './resultTypes'
+import {
+  BrandTitle,
+  COMPACT_RESULT_PAGE_SIZE,
+  ConfirmDialog,
+  DEFAULT_DB_CONFIG,
+  DEFAULT_TEMPLATE,
+  DISPLAY_DIAGNOSTICS_KEY,
+  HISTORY_FAVORITES_KEY,
+  IMPORT_CLEANUP_SCOPES,
+  IMPORT_FILE_ACCEPT,
+  IMPORT_PRIORITY_OPTIONS,
+  ImportPreviewDialog,
+  MAX_COMPLEX_BATCH_BYTES,
+  MAX_COMPLEX_MATERIAL_ITEMS,
+  MAX_GENERATION_COUNT,
+  MEDIA_RESULT_PAGE_SIZE,
+  MEMORY_NOTICE_KEY,
+  MEMORY_REVIEW_PAGE_SIZE,
+  OUTPUT_FORMATS,
+  RANDOM_EXCLUDE_SCOPES,
+  RANDOM_FAIRNESS_MODES,
+  SAMPLE_TEXT,
+  SmartSeparatorPreviewDialog,
+  appendStoredDisplayFeedback,
+  complexDraftBatches,
+  complexDraftTitle,
+  complexDraftTooltip,
+  copyTextWithTemporaryTextarea,
+  createSmartSeparatorPreview,
+  dateStamp,
+  displayFieldSourceDetail,
+  editableDisplayConfig,
+  enrichImportItemsWithWorker,
+  errorMessage,
+  estimateComplexDrafts,
+  focusableElements,
+  formatFieldMappings,
+  formatFileSize,
+  formatQuoteSaveNotice,
+  formatSaveNotice,
+  formatTextStats,
+  historyFavorite,
+  historySourceName,
+  imageFileExtension,
+  importClientItemId,
+  importItemPageNumber,
+  importItemStatusCounts,
+  importItemStatusLabel,
+  importPriorityLabel,
+  importReportFilterMatches,
+  importResultMessage,
+  importSessionReportCsv,
+  importSessionReportPayload,
+  importSessionWithFallbackItems,
+  importSourceName,
+  importStorageWarning,
+  importTaskStatusLabel,
+  importedValuesFromBinary,
+  isComplexMaterial,
+  matchesMaterialType,
+  matchesWeight,
+  materialDetailCacheKey,
+  materialImagePayloads,
+  materialListPreview,
+  materialListTooltip,
+  materialPayloadFromItem,
+  materialRandomCandidates,
+  materialTags,
+  materialTypeLabel,
+  materialValuePreview,
+  materialsTextForGroup,
+  memoryRatingLabel,
+  memorySourceName,
+  moveArrayItem,
+  nextMemoryNotifyDateTime,
+  normalizeImportedText,
+  normalizeSmartSeparatorSettings,
+  normalizeTagInput,
+  normalizedImportPriority,
+  normalizedWeight,
+  optimizedImageUpload,
+  parseFieldMappings,
+  parseMaterialLines,
+  previewImagesFromAssets,
+  quoteTags,
+  randomId,
+  readSmartSeparatorSettings,
+  readStoredBoolean,
+  readStoredNumberSet,
+  rememberMaterialDetail,
+  resultPayloadFromSelections,
+  smartSeparatorNotice,
+  splitDisplayConfigList,
+  timeValue,
+  uniqueTags,
+  updateDisplayFieldSourceDetail,
+  upsertImportSession,
+  validateDisplayConfigDraft,
+  validateMaterialImages,
+  writeSmartSeparatorSettings,
+  writeStoredBoolean,
+  writeStoredNumberSet,
+} from './modules'
 
-type DbConfig = {
-  host: string
-  port: number
-  user: string
-  password: string
-  database: string
+import type {
+  AccessState,
+  AccessStatus,
+  AccessVerification,
+  AppData,
+  AppSettings,
+  BackupData,
+  ComplexMaterialDraft,
+  ComplexSaveDraft,
+  ConfirmAction,
+  ConnectionStatus,
+  DbConfig,
+  GenerationHistory,
+  GenerationPreset,
+  GenerationRuleSnapshot,
+  HistoryQueryPayload,
+  HistoryResultDetail,
+  HistorySortMode,
+  ImportCleanupScope,
+  ImportReportFilter,
+  ImportResult,
+  ImportSessionStatus,
+  ImportTaskItem,
+  ImportTaskSession,
+  LastSave,
+  MaterialDetail,
+  MaterialDetailViewer,
+  MaterialGroup,
+  MaterialQueryPayload,
+  MaterialInputMode,
+  MaterialItem,
+  MaterialSortMode,
+  MaterialStatusFilter,
+  MaterialTypeFilter,
+  MaterialWeightFilter,
+  MediaConsistencyReport,
+  MemoryRating,
+  MemoryReview,
+  MobileView,
+  MutationResult,
+  OperationJournalEntry,
+  PagedResult,
+  PwaInstallPromptEvent,
+  QuoteGroup,
+  QuoteItem,
+  RecycleEntry,
+  QuoteSortMode,
+  QuoteStatusFilter,
+  ResultSource,
+  RightTab,
+  SaveGenerationHistoryResult,
+  ServerOpsStatus,
+  SmartSeparatorPreviewState,
+  SmartSeparatorSettings,
+  UploadProgress,
+} from './modules'
+
+const IMPORT_REPORT_VIRTUAL_THRESHOLD = 350
+const IMPORT_REPORT_ROW_HEIGHT = 92
+const IMPORT_REPORT_OVERSCAN = 8
+const MATERIAL_PAGE_SIZE = 200
+const HISTORY_PAGE_SIZE = 100
+const MATERIAL_VIRTUAL_THRESHOLD = 600
+const HISTORY_VIRTUAL_THRESHOLD = 300
+const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
+const HISTORY_VIRTUAL_ROW_HEIGHT = 190
+
+function recycleTypeLabel(targetType: string) {
+  if (targetType === 'material_group') return '素材库'
+  if (targetType === 'material_item') return '素材'
+  if (targetType === 'quote_group') return '语录库'
+  if (targetType === 'quote_item') return '语录'
+  if (targetType === 'history') return '历史'
+  return targetType
 }
 
-type ConnectionStatus = {
-  ok: boolean
-  message: string
+function useVirtualFixedWindow(total: number, threshold: number, rowHeight: number, overscan: number) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
+  const enabled = total > threshold
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !enabled) {
+      setRange({ start: 0, end: total, before: 0, after: 0 })
+      return
+    }
+    const update = () => {
+      const start = Math.max(0, Math.floor(container.scrollTop / rowHeight) - overscan)
+      const visible = Math.ceil(container.clientHeight / rowHeight) + overscan * 2
+      const end = Math.min(total, start + visible)
+      setRange({
+        start,
+        end,
+        before: start * rowHeight,
+        after: Math.max(0, (total - end) * rowHeight),
+      })
+    }
+    update()
+    container.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      container.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [enabled, overscan, rowHeight, total])
+
+  return { enabled, containerRef, ...range }
 }
-
-type AppSettings = {
-  defaultGroupId: number | null
-  defaultAllowRepeat: boolean
-  defaultOutputFormat: ExtendedOutputFormat
-  autoDeduplicate: boolean
-  includeIndex: boolean
-  resultDisplayMode: ResultDisplayMode
-  resultDensity: ResultDensity
-  theme: string
-  language: string
-  memoryEnabled: boolean
-  memoryAutoAddHistory: boolean
-  memoryNotifyTime: string
-  memoryMaxDailyReviews: number
-  memoryDesiredRetention: number
-}
-
-type SmartSeparatorSettings = {
-  separator: string
-  minChars: number
-  maxChars: number
-  smartMode: SmartSeparatorMode
-}
-
-type SmartSeparatorPreviewState = {
-  sourceText: string
-  settings: SmartSeparatorSettings
-  result: SmartSeparatorResult
-}
-
-type MaterialGroup = {
-  id: number
-  name: string
-  displayConfig: MaterialGroupDisplayConfig
-  createdAt: string
-  updatedAt: string
-  itemCount: number
-}
-
-type MaterialItem = {
-  id: number
-  groupId: number
-  itemType: MediaHistoryItem['itemType']
-  title: string | null
-  value: string
-  tags?: string[]
-  enabled: boolean
-  weight: number
-  contentHash: string | null
-  assetCount: number
-  createdAt: string
-  updatedAt: string
-}
-
-type MaterialDetail = {
-  item: MaterialItem
-  assets: MaterialAsset[]
-}
-
-type MaterialDetailViewer = MaterialDetail & {
-  loading: boolean
-  errorMessage?: string
-}
-
-type QuoteGroup = {
-  id: number
-  name: string
-  createdAt: string
-  updatedAt: string
-  itemCount: number
-}
-
-type QuoteItem = {
-  id: number
-  groupId: number
-  value: string
-  tags?: string[]
-  enabled: boolean
-  weight: number
-  pinned: boolean
-  createdAt: string
-  updatedAt: string
-}
-
-type TagStat = {
-  name: string
-  materialCount: number
-  quoteCount: number
-}
-
-type GenerationHistory = {
-  id: number
-  groupId: number | null
-  groupName: string | null
-  sourceLabel: string | null
-  countRequested: number
-  allowRepeat: boolean
-  outputFormat: ExtendedOutputFormat
-  includeIndex: boolean
-  favorite?: boolean
-  ruleSnapshot?: GenerationRuleSnapshot | null
-  hasMedia: boolean
-  resultPreview: string
-  resultLength: number
-  createdAt: string
-}
-
-type HistoryResultDetail = {
-  text: string
-  payload: MediaHistoryPayload | null
-  assets: MaterialAsset[]
-}
-
-type SaveGenerationHistoryResult = {
-  historyId: number
-  data: AppData
-}
-
-type GenerationRuleSnapshot = {
-  countRequested: number
-  allowRepeat: boolean
-  includeIndex: boolean
-  outputFormat: ExtendedOutputFormat
-  outputTemplate: string
-  useMixedGroups: boolean
-  groupRatios: Record<number, number>
-  randomSeed: string
-  excludePreviousResult: boolean
-  activeMixedGroupIds: number[]
-  groupId: number | null
-  sourceLabel: string | null
-}
-
-type ServerOpsStatus = {
-  ok: boolean
-  service: string
-  startedAt: string
-  time: string
-  uptimeSeconds: number
-  database: {
-    ok: boolean
-    latencyMs?: number
-    host?: string
-    database?: string
-    message?: string
-  }
-  disk: {
-    ok: boolean
-    freeBytes?: number
-    totalBytes?: number
-    usedPercent?: number
-    message?: string
-  }
-  backup: {
-    kind: string
-    successfulAt: string
-    assetBytes: number
-    warningCount: number
-  } | null
-  backupFiles?: Array<{
-    name: string
-    path: string
-    sizeBytes: number
-    modifiedAt: string
-    hasChecksum: boolean
-  }>
-  restoreDrills?: string[]
-  alertHistory?: Array<{
-    time: string
-    ok: boolean
-    statusCode: number
-    alerts: string[]
-  }>
-  imageStorage?: {
-    ok: boolean
-    fileCount: number
-    totalBytes: number
-    message?: string
-  }
-  displayObservations?: {
-    ok: boolean
-    totalCount: number
-    feedbackCount: number
-    expandCount?: number
-    lowQualityCount: number
-    averageScore: number
-    message?: string
-    topRiskFlags: Array<{ flag: string; count: number }>
-    recent: Array<{
-      eventType: string
-      itemKey: string | null
-      kind: string | null
-      preferredMode: string | null
-      qualityScore: number
-      riskFlags: string[]
-      createdAt: string
-    }>
-  }
-  alerts?: Array<{
-    code: string
-    level: string
-    message: string
-  }>
-  logs: {
-    accessLogPath: string
-    errorLogPath: string
-    auditLogPath?: string
-  }
-}
-
-type GenerationPreset = {
-  id: number
-  name: string
-  countRequested: number
-  allowRepeat: boolean
-  outputFormat: ExtendedOutputFormat
-  outputTemplate: string
-  includeIndex: boolean
-  createdAt: string
-  updatedAt: string
-}
-
-type MemorySummary = {
-  totalPlans: number
-  totalReviews: number
-  reviewedCount: number
-  pendingCount: number
-  dueCount: number
-  overdueCount: number
-  todayDueCount: number
-  leechCount: number
-  recallRate: number
-  completionRate: number
-  shouldNotify: boolean
-  notificationDate: string
-  notificationText: string
-}
-
-type MemoryReview = {
-  id: number
-  planId: number
-  historyId: number
-  stage: number
-  intervalMinutes: number
-  intervalLabel: string
-  dueAt: string
-  status: 'pending' | 'reviewed' | 'skipped' | 'postponed'
-  reviewedAt: string | null
-  postponedUntil: string | null
-  effectiveDueAt: string
-  groupId: number | null
-  groupName: string | null
-  sourceLabel: string | null
-  countRequested: number
-  outputFormat: ExtendedOutputFormat
-  includeIndex: boolean
-  memoryState: 'learning' | 'review' | 'relearning'
-  difficulty: number
-  stabilityDays: number
-  desiredRetention: number
-  reviewCount: number
-  lapseCount: number
-  algorithmVersion: string
-  retrievability: number
-  rating: MemoryRating | null
-  resultPreview: string
-  resultLength: number
-  historyCreatedAt: string
-}
-
-type MemoryDayCount = {
-  date: string
-  count: number
-}
-
-type MemoryData = {
-  summary: MemorySummary
-  dueReviews: MemoryReview[]
-  upcomingReviews: MemoryReview[]
-  dayCounts: MemoryDayCount[]
-}
-
-type AppData = {
-  dbConfig: DbConfig
-  status: ConnectionStatus
-  settings: AppSettings
-  groups: MaterialGroup[]
-  activeGroupId: number | null
-  items: MaterialItem[]
-  history: GenerationHistory[]
-  presets: GenerationPreset[]
-  quoteGroups: QuoteGroup[]
-  quoteItems: QuoteItem[]
-  tagStats?: TagStat[]
-  memory: MemoryData
-}
-
-type MutationResult = {
-  message: string
-  data: AppData
-}
-
-type ImportCapacityResult = {
-  ok: boolean
-  freeBytes: number
-  totalBytes: number
-  stagingBytes: number
-  requiredBytes: number
-  watermarkBytes: number
-  warning: string
-}
-
-type ImportSessionStatus =
-  | 'pending'
-  | 'preparing'
-  | 'queued'
-  | 'running'
-  | 'paused'
-  | 'cancelled'
-  | 'failed'
-  | 'completed'
-  | 'rolled_back'
-
-type ImportItemStatus =
-  | 'draft'
-  | 'rendered'
-  | 'compressed'
-  | 'uploaded'
-  | 'saved'
-  | 'skipped'
-  | 'failed'
-  | 'rolled_back'
-
-type ImportTaskItem = {
-  id: number
-  sessionId: number
-  clientItemId: string
-  targetGroupId: number | null
-  status: ImportItemStatus
-  itemType: string
-  title: string
-  textPreview: string
-  tags: string[]
-  sourceMeta: Record<string, unknown> | null
-  materialItemId: number | null
-  stagingFilePath: string
-  errorMessage: string
-  retryCount: number
-  sortOrder: number
-  updatedAt: string
-}
-
-type ImportTaskSession = {
-  id: number
-  sessionKey: string
-  targetGroupId: number | null
-  targetGroupName: string | null
-  status: ImportSessionStatus
-  sourceType: string
-  sourceFileName: string
-  sourceFileSize: number
-  sourceFileHash: string
-  config: Record<string, unknown> | null
-  targetPolicy: Record<string, unknown> | null
-  priority: number
-  lockedBy: string | null
-  lockedAt: string | null
-  heartbeatAt: string | null
-  nextRetryAt: string | null
-  retryCount: number
-  totalCount: number
-  preparedCount: number
-  uploadedCount: number
-  savedCount: number
-  skippedCount: number
-  failedCount: number
-  estimatedBytes: number
-  checkpoint: Record<string, unknown> | null
-  errorMessage: string
-  startedAt: string | null
-  completedAt: string | null
-  deletedAt: string | null
-  createdAt: string
-  updatedAt: string
-  items: ImportTaskItem[]
-}
-
-type ImportReportFilter = 'all' | ImportItemStatus | 'pending'
-type ImportCleanupScope = 'finished' | 'failed' | 'all'
-
-type LastSave = {
-  groupId: number
-  itemIds: number[]
-  values: string[]
-}
-
-type MaterialInputMode = 'lines' | 'complex'
-
-type ComplexMaterialDraft = {
-  id: string
-  title: string
-  text: string
-  images: File[]
-  tags?: string[]
-  sourceLabel?: string
-  pageNumber?: number
-  targetGroupId?: number
-}
-
-type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber' | 'targetGroupId'>
-
-type ComplexMaterialPayload = {
-  title: string
-  text: string
-  tags?: string[]
-  images: Array<{
-    fileName: string
-    mimeType: string
-    dataBase64: string
-  }>
-}
-
-type ResultSource = {
-  historyId: number | null
-  label: string
-}
-
-type MaterialStatusFilter = 'all' | 'enabled' | 'disabled'
-type MaterialTypeFilter = 'all' | MediaHistoryItem['itemType'] | 'multiline'
-type MaterialWeightFilter = 'all' | 'zero' | 'positive' | 'heavy'
-type MaterialSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'type_asc'
-type HistorySortMode = 'newest' | 'oldest' | 'count_desc' | 'length_desc'
-type HistoryQueryPayload = {
-  groupId: number | null
-  selectedGroupId: number | null
-  groupFilter: string
-  searchTerm: string
-  date: string
-  favoriteOnly: boolean
-  sortMode: HistorySortMode
-}
-type QuoteStatusFilter = 'all' | 'enabled' | 'disabled' | 'pinned'
-type QuoteSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'pinned_first'
-type PwaInstallPromptEvent = Event & {
-  prompt: () => Promise<void>
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
-}
-type UploadProgress = {
-  done: number
-  total: number
-  label: string
-  phase?: string
-  cancelable?: boolean
-}
-type ImportResult = {
-  fileName: string
-  content: string
-}
-
-type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
-type MobileView = 'groups' | 'materials' | RightTab
-type AccessState = 'checking' | 'locked' | 'unlocked'
-type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
-
-type ConfirmAction = {
-  eyebrow: string
-  title: string
-  description: string
-  confirmText: string
-  danger?: boolean
-  onConfirm: () => Promise<void> | void
-}
-
-function previewImagesFromAssets(assets: MaterialAsset[]): PreviewImage[] {
-  return assets
-    .filter((asset): asset is MaterialAsset & { dataUrl: string } => Boolean(asset.dataUrl))
-    .map((asset) => ({
-      src: asset.dataUrl,
-      fileName: asset.fileName,
-      fileSize: asset.fileSize,
-    }))
-}
-
-type AccessStatus = {
-  required: boolean
-  authenticated: boolean
-}
-
-type AccessVerification = {
-  token: string
-  message: string
-}
-
-type BackupAssetData = {
-  fileName: string
-  mimeType: string
-  fileSize?: number
-  contentHash?: string | null
-  sortOrder?: number
-  assetPath?: string
-  dataBase64?: string
-}
-
-type BackupData = {
-  version: number
-  exportedAt: string
-  assetBytes?: number
-  warnings?: string[]
-  defaultGroupName: string | null
-  settings: AppSettings
-  groups: Array<{
-    name: string
-    items: Array<{
-      backupId?: string
-      itemType?: string
-      title?: string | null
-      value?: string
-      enabled?: boolean
-      weight?: number
-      contentHash?: string | null
-      assets?: BackupAssetData[]
-    }>
-  }>
-  quoteGroups?: Array<{
-    name: string
-    items?: Array<{
-      value: string
-      enabled?: boolean
-      weight?: number
-      pinned?: boolean
-    }>
-  }>
-  history: Array<{
-    backupId?: string
-    groupName: string | null
-    sourceLabel?: string | null
-    countRequested: number
-    allowRepeat: boolean
-    outputFormat: ExtendedOutputFormat
-    outputTemplate?: string
-    includeIndex: boolean
-    result: string
-    resultItemKeys?: string[]
-    media?: {
-      sequence: string[]
-      items: Array<{
-        sourceKey: string
-        itemType: string
-        title?: string | null
-        text?: string
-        assets?: BackupAssetData[]
-      }>
-    } | null
-    createdAt: string
-  }>
-  presets?: GenerationPreset[]
-  memoryPlans?: Array<Record<string, unknown>>
-  memoryReviews?: Array<Record<string, unknown>>
-  memoryReviewLogs?: Array<Record<string, unknown>>
-}
-
-const DEFAULT_DB_CONFIG: DbConfig = {
-  host: '127.0.0.1',
-  port: 3306,
-  user: 'root',
-  password: '',
-  database: 'random_token_studio',
-}
-
-const OUTPUT_FORMATS: Array<{ value: ExtendedOutputFormat; label: string }> = [
-  { value: 'lines', label: '逐行' },
-  { value: 'comma', label: '逗号' },
-  { value: 'space', label: '空格' },
-  { value: 'tab', label: '制表符' },
-  { value: 'table', label: '表格' },
-  { value: 'template', label: '模板' },
-]
-
-const SAMPLE_TEXT = [
-  '1',
-  '2',
-  '3',
-  '1.1',
-  '1.2',
-  '1.3.1',
-  '第一',
-  '第二',
-  '第三',
-  '第三点一',
-  'first',
-  'second',
-].join('\n')
-
-const MAX_GENERATION_COUNT = 10000
-const MAX_COMPLEX_MATERIAL_ITEMS = 2500
-const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
-const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
-const MEDIA_RESULT_PAGE_SIZE = 100
-const COMPACT_RESULT_PAGE_SIZE = 200
-const MATERIAL_DETAIL_CACHE_LIMIT = 80
-const DEFAULT_TEMPLATE = '{序号}. {内容}'
-const MEMORY_REVIEW_PAGE_SIZE = 300
-const IMPORT_PRIORITY_OPTIONS = [
-  { value: 0, label: '普通' },
-  { value: 10, label: '高' },
-  { value: 50, label: '紧急' },
-]
-const IMPORT_CLEANUP_SCOPES: Record<ImportCleanupScope, { label: string; statuses: ImportSessionStatus[] }> = {
-  finished: { label: '已结束', statuses: ['completed', 'cancelled', 'rolled_back'] },
-  failed: { label: '失败任务', statuses: ['failed'] },
-  all: { label: '全部非活动', statuses: ['completed', 'cancelled', 'failed', 'rolled_back'] },
-}
-const IMPORT_PENDING_ITEM_STATUSES = new Set<ImportItemStatus>(['draft', 'rendered', 'compressed', 'uploaded'])
-const MEMORY_NOTICE_KEY = 'random-token-studio-memory-notice-date'
-const HISTORY_FAVORITES_KEY = 'random-token-studio-history-favorites'
-const DISPLAY_DIAGNOSTICS_KEY = 'random-token-studio-display-diagnostics'
-const DISPLAY_FEEDBACK_KEY = 'random-token-studio-display-feedback'
-const SMART_SEPARATOR_SETTINGS_KEY = 'random-token-studio-smart-separator-settings'
-const IMPORT_FILE_ACCEPT =
-  '.txt,.csv,.tsv,.json,.xlsx,text/plain,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const IMAGE_OPTIMIZE_MIN_BYTES = 10 * 1024
-const IMAGE_OPTIMIZE_MAX_DIMENSION = 1920
-const IMAGE_OPTIMIZE_QUALITY = 0.86
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'textarea:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',')
 
 function App() {
   const [data, setData] = useState<AppData | null>(null)
   const [dbConfig, setDbConfig] = useState<DbConfig>(DEFAULT_DB_CONFIG)
   const [opsStatus, setOpsStatus] = useState<ServerOpsStatus | null>(null)
+  const [recycleBin, setRecycleBin] = useState<RecycleEntry[]>([])
+  const [operationJournal, setOperationJournal] = useState<OperationJournalEntry[]>([])
+  const [mediaConsistencyReport, setMediaConsistencyReport] = useState<MediaConsistencyReport | null>(null)
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null)
   const [newGroupName, setNewGroupName] = useState('')
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
@@ -816,11 +380,14 @@ function App() {
   const [materialDetailViewer, setMaterialDetailViewer] = useState<MaterialDetailViewer | null>(null)
   const [materialDetailExpandedKeys, setMaterialDetailExpandedKeys] = useState<Set<string>>(() => new Set())
   const [searchTerm, setSearchTerm] = useState('')
+  const [materialSearchQuery, setMaterialSearchQuery] = useState('')
   const [materialStatusFilter, setMaterialStatusFilter] = useState<MaterialStatusFilter>('all')
   const [materialTypeFilter, setMaterialTypeFilter] = useState<MaterialTypeFilter>('all')
   const [materialWeightFilter, setMaterialWeightFilter] = useState<MaterialWeightFilter>('all')
   const [materialTagFilter, setMaterialTagFilter] = useState('')
   const [materialSortMode, setMaterialSortMode] = useState<MaterialSortMode>('updated_desc')
+  const [materialPageLoading, setMaterialPageLoading] = useState(false)
+  const [materialReloadKey, setMaterialReloadKey] = useState(0)
   const [editingItemId, setEditingItemId] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [editingWeight, setEditingWeight] = useState(1)
@@ -838,8 +405,11 @@ function App() {
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
   const [randomSeed, setRandomSeed] = useState('')
+  const [randomFairnessMode, setRandomFairnessMode] = useState<RandomFairnessMode>('off')
   const [excludePreviousResult, setExcludePreviousResult] = useState(false)
+  const [randomExcludeScope, setRandomExcludeScope] = useState<RandomExcludeScope>('itemId')
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
+  const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
   const [resultText, setResultText] = useState('')
   const [resultCount, setResultCount] = useState(0)
   const [resultDisplayFormat, setResultDisplayFormat] = useState<ExtendedOutputFormat>('lines')
@@ -857,10 +427,13 @@ function App() {
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
   const [historySearchTerm, setHistorySearchTerm] = useState('')
+  const [historySearchQuery, setHistorySearchQuery] = useState('')
   const [historyGroupFilter, setHistoryGroupFilter] = useState('current')
   const [historyDateFilter, setHistoryDateFilter] = useState('')
   const [historyFavoriteOnly, setHistoryFavoriteOnly] = useState(false)
   const [historySortMode, setHistorySortMode] = useState<HistorySortMode>('newest')
+  const [historyPageLoading, setHistoryPageLoading] = useState(false)
+  const [historyReloadKey, setHistoryReloadKey] = useState(0)
   const [favoriteHistoryIds, setFavoriteHistoryIds] = useState<Set<number>>(() =>
     readStoredNumberSet(HISTORY_FAVORITES_KEY),
   )
@@ -959,9 +532,11 @@ function App() {
 
   const applyData = useCallback((next: AppData) => {
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
-    const nextBulkInput = materialsTextForGroup(next.items, next.activeGroupId)
+    const pagedMaterials = Boolean(next.materialPage)
+    const nextBulkInput = pagedMaterials ? bulkInputSnapshotRef.current : materialsTextForGroup(next.items, next.activeGroupId)
     bulkInputGroupRef.current = next.activeGroupId
     setBulkInput((current) => {
+      if (pagedMaterials) return current
       if (!groupChanged && current !== bulkInputSnapshotRef.current && current !== SAMPLE_TEXT) {
         return current
       }
@@ -1000,6 +575,8 @@ function App() {
       }
       return next.quoteGroups[0]?.id ?? null
     })
+    setMaterialReloadKey((value) => value + 1)
+    setHistoryReloadKey((value) => value + 1)
   }, [])
 
   const loadDataForGroup = useCallback(async (groupId: number | null) => {
@@ -1041,6 +618,16 @@ function App() {
     }, 0)
     return () => window.clearTimeout(timer)
   }, [accessState, loadDataForGroup])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMaterialSearchQuery(searchTerm), 250)
+    return () => window.clearTimeout(timer)
+  }, [searchTerm])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHistorySearchQuery(historySearchTerm), 250)
+    return () => window.clearTimeout(timer)
+  }, [historySearchTerm])
 
   useEffect(() => {
     if (!browserMode) return
@@ -1184,11 +771,20 @@ function App() {
     if (!browserMode || accessState !== 'unlocked') return
     const timer = window.setTimeout(() => {
       loadOpsStatusFromBrowser<ServerOpsStatus>()
-        .then(setOpsStatus)
+        .then(async (status) => {
+          setOpsStatus(status)
+          if (!data?.status.ok) return
+          const [recycleEntries, operations] = await Promise.all([
+            callBackend<RecycleEntry[]>('load_recycle_bin', { limit: 12 }),
+            callBackend<OperationJournalEntry[]>('load_operation_journal', { limit: 12 }),
+          ])
+          setRecycleBin(recycleEntries)
+          setOperationJournal(operations)
+        })
         .catch(() => undefined)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [accessState, browserMode])
+  }, [accessState, browserMode, data?.status.ok])
 
   useEffect(() => {
     const hasConfirmDialog = Boolean(
@@ -1321,26 +917,49 @@ function App() {
       focusTarget?.focus()
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [materialDetailViewer?.item.id])
+  }, [materialDetailViewer])
+
+  const materialQueryPayload = useMemo<MaterialQueryPayload>(() => ({
+    groupId: selectedGroupId,
+    searchTerm: materialSearchQuery,
+    statusFilter: materialStatusFilter,
+    typeFilter: materialTypeFilter,
+    weightFilter: materialWeightFilter,
+    tagFilter: materialTagFilter,
+    sortMode: materialSortMode,
+    limit: MATERIAL_PAGE_SIZE,
+    offset: 0,
+  }), [
+    materialSortMode,
+    materialStatusFilter,
+    materialTagFilter,
+    materialTypeFilter,
+    materialWeightFilter,
+    materialSearchQuery,
+    selectedGroupId,
+  ])
 
   const historyQueryPayload = useMemo<HistoryQueryPayload>(() => ({
     groupId: selectedGroupId,
     selectedGroupId,
     groupFilter: historyGroupFilter,
-    searchTerm: historySearchTerm,
+    searchTerm: historySearchQuery,
     date: historyDateFilter,
     favoriteOnly: historyFavoriteOnly,
     sortMode: historySortMode,
+    limit: HISTORY_PAGE_SIZE,
+    offset: 0,
   }), [
     historyDateFilter,
     historyFavoriteOnly,
     historyGroupFilter,
-    historySearchTerm,
+    historySearchQuery,
     historySortMode,
     selectedGroupId,
   ])
 
   const selectedHistory = useMemo(() => {
+    if (data?.historyPage) return data.history
     const date = historyDateFilter.trim()
     const entries = data?.history ?? []
     return entries
@@ -1367,6 +986,7 @@ function App() {
       })
   }, [
     data?.history,
+    data?.historyPage,
     favoriteHistoryIds,
     historyDateFilter,
     historyFavoriteOnly,
@@ -1381,11 +1001,14 @@ function App() {
   }, [data, selectedGroupId])
 
   const materialTagOptions = useMemo(
-    () => uniqueTags(currentItems.flatMap(materialTags)),
-    [currentItems],
+    () => data?.tagStats?.length
+      ? uniqueTags(data.tagStats.filter((tag) => tag.materialCount > 0).map((tag) => tag.name))
+      : uniqueTags(currentItems.flatMap(materialTags)),
+    [currentItems, data?.tagStats],
   )
 
   const filteredItems = useMemo(() => {
+    if (data?.materialPage) return currentItems
     const keyword = searchTerm.trim().toLowerCase()
     return currentItems
       .filter((item) => {
@@ -1412,6 +1035,7 @@ function App() {
       })
   }, [
     currentItems,
+    data?.materialPage,
     materialSortMode,
     materialStatusFilter,
     materialTagFilter,
@@ -1420,15 +1044,49 @@ function App() {
     searchTerm,
   ])
 
+  const materialVirtual = useVirtualFixedWindow(
+    filteredItems.length,
+    MATERIAL_VIRTUAL_THRESHOLD,
+    MATERIAL_VIRTUAL_ROW_HEIGHT,
+    IMPORT_REPORT_OVERSCAN,
+  )
+  const visibleMaterialItems = filteredItems.slice(materialVirtual.start, materialVirtual.end)
+
+  const historyVirtual = useVirtualFixedWindow(
+    selectedHistory.length,
+    HISTORY_VIRTUAL_THRESHOLD,
+    HISTORY_VIRTUAL_ROW_HEIGHT,
+    IMPORT_REPORT_OVERSCAN,
+  )
+  const visibleHistoryItems = selectedHistory.slice(historyVirtual.start, historyVirtual.end)
+
   const enabledItems = useMemo(
     () => currentItems.filter((item) => item.enabled),
     [currentItems],
   )
 
   const availableUniqueValueCount = useMemo(
-    () => aggregateWeightedMaterials(buildWeightedPool(enabledItems)).length,
-    [enabledItems],
+    () =>
+      inspectRandomSelectionPool(
+        {
+          count: 1,
+          allowRepeat: false,
+          weightMode: 'item',
+          excludePrevious: excludePreviousResult,
+          excludeScope: randomExcludeScope,
+        },
+        materialRandomCandidates(enabledItems),
+        {
+          selectedItemIds: [...lastGeneratedItemIds],
+          selectedUniqueKeys: [...lastGeneratedUniqueKeys],
+        },
+      ).uniqueCandidateCount,
+    [enabledItems, excludePreviousResult, lastGeneratedItemIds, lastGeneratedUniqueKeys, randomExcludeScope],
   )
+  const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
+  const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
+  const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
+  const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
 
   const activeMixedGroupIds = useMemo(() => {
     if (!data) return []
@@ -1568,6 +1226,13 @@ function App() {
     () => importReportSession?.items.filter((item) => importReportFilterMatches(item, importReportFilter)) ?? [],
     [importReportFilter, importReportSession],
   )
+  const importReportVirtual = useVirtualFixedWindow(
+    importReportItems.length,
+    IMPORT_REPORT_VIRTUAL_THRESHOLD,
+    IMPORT_REPORT_ROW_HEIGHT,
+    IMPORT_REPORT_OVERSCAN,
+  )
+  const visibleImportReportItems = importReportItems.slice(importReportVirtual.start, importReportVirtual.end)
   const importReportCounts = useMemo(
     () => importItemStatusCounts(importReportSession?.items ?? []),
     [importReportSession],
@@ -1718,20 +1383,147 @@ function App() {
   }, [refreshImportSessions, statusOk])
 
   useEffect(() => {
-    if (!statusOk || rightTab !== 'history') return
+    if (!browserMode || !statusOk || selectedGroupId === null) return
     let cancelled = false
-    callBackend<GenerationHistory[]>('load_history', historyQueryPayload)
-      .then((history) => {
-        if (cancelled) return
-        setData((current) => current ? { ...current, history } : current)
-      })
-      .catch((error) => {
-        if (!cancelled) setNotice(errorMessage(error))
-      })
+    const timer = window.setTimeout(() => {
+      if (cancelled) return
+      setMaterialPageLoading(true)
+      callBackend<PagedResult<MaterialItem>>('load_material_page', materialQueryPayload)
+        .then((page) => {
+          if (cancelled) return
+          setData((current) => {
+            if (!current || current.activeGroupId !== selectedGroupId) return current
+            return {
+              ...current,
+              items: [
+                ...current.items.filter((item) => item.groupId !== selectedGroupId),
+                ...page.items,
+              ],
+              materialPage: {
+                total: page.total,
+                limit: page.limit,
+                offset: page.offset,
+                hasMore: page.hasMore,
+              },
+            }
+          })
+          setSelectedItemIds(new Set())
+        })
+        .catch((error) => {
+          if (!cancelled) setNotice(errorMessage(error))
+        })
+        .finally(() => {
+          if (!cancelled) setMaterialPageLoading(false)
+        })
+    }, 0)
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
-  }, [historyQueryPayload, rightTab, statusOk])
+  }, [browserMode, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
+
+  useEffect(() => {
+    if (!statusOk || rightTab !== 'history') return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      if (cancelled) return
+      setHistoryPageLoading(true)
+      const request = browserMode
+        ? callBackend<PagedResult<GenerationHistory>>('load_history_page', historyQueryPayload)
+        : callBackend<GenerationHistory[]>('load_history', historyQueryPayload)
+      request
+        .then((history) => {
+          if (cancelled) return
+          setData((current) => {
+            if (!current) return current
+            if (Array.isArray(history)) return { ...current, history, historyPage: undefined }
+            return {
+              ...current,
+              history: history.items,
+              historyPage: {
+                total: history.total,
+                limit: history.limit,
+                offset: history.offset,
+                hasMore: history.hasMore,
+              },
+            }
+          })
+        })
+        .catch((error) => {
+          if (!cancelled) setNotice(errorMessage(error))
+        })
+        .finally(() => {
+          if (!cancelled) setHistoryPageLoading(false)
+        })
+    }, 0)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [browserMode, historyQueryPayload, historyReloadKey, rightTab, statusOk])
+
+  async function loadMoreMaterials() {
+    if (!browserMode || !data?.materialPage || !data.materialPage.hasMore || selectedGroupId === null) return
+    setMaterialPageLoading(true)
+    try {
+      const page = await callBackend<PagedResult<MaterialItem>>('load_material_page', {
+        ...materialQueryPayload,
+        offset: data.materialPage.offset + currentItems.length,
+      })
+      setData((current) => {
+        if (!current || current.activeGroupId !== selectedGroupId) return current
+        const existing = current.items.filter((item) => item.groupId === selectedGroupId)
+        const seen = new Set(existing.map((item) => item.id))
+        const merged = [...existing, ...page.items.filter((item) => !seen.has(item.id))]
+        return {
+          ...current,
+          items: [
+            ...current.items.filter((item) => item.groupId !== selectedGroupId),
+            ...merged,
+          ],
+          materialPage: {
+            total: page.total,
+            limit: page.limit,
+            offset: data.materialPage?.offset ?? 0,
+            hasMore: page.hasMore,
+          },
+        }
+      })
+    } catch (error) {
+      setNotice(errorMessage(error))
+    } finally {
+      setMaterialPageLoading(false)
+    }
+  }
+
+  async function loadMoreHistory() {
+    if (!browserMode || !data?.historyPage || !data.historyPage.hasMore) return
+    setHistoryPageLoading(true)
+    try {
+      const page = await callBackend<PagedResult<GenerationHistory>>('load_history_page', {
+        ...historyQueryPayload,
+        offset: data.historyPage.offset + selectedHistory.length,
+      })
+      setData((current) => {
+        if (!current) return current
+        const seen = new Set(current.history.map((entry) => entry.id))
+        return {
+          ...current,
+          history: [...current.history, ...page.items.filter((entry) => !seen.has(entry.id))],
+          historyPage: {
+            total: page.total,
+            limit: page.limit,
+            offset: data.historyPage?.offset ?? 0,
+            hasMore: page.hasMore,
+          },
+        }
+      })
+    } catch (error) {
+      setNotice(errorMessage(error))
+    } finally {
+      setHistoryPageLoading(false)
+    }
+  }
 
   const hasStructuredResult = Boolean(resultMediaPayload)
   const resultDisplayTotal = resultMediaPayload?.sequence.length ?? fallbackResultItems.length
@@ -1783,6 +1575,13 @@ function App() {
   }
 
   function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
+    const historyUniqueKeys = detail.payload?.sequence
+      .map((id) => {
+        const item = detail.payload?.items[String(id)]
+        const text = item?.text.trim()
+        return item && text ? `${item.itemType}:${text}` : ''
+      })
+      .filter(Boolean) ?? []
     setExpandedResultKeys(new Set())
     setResultText(detail.text)
     setResultCount(detail.payload?.sequence.length ?? entry.countRequested)
@@ -1792,6 +1591,7 @@ function App() {
     setResultMediaAssets(detail.payload ? detail.assets : [])
     setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
     setLastGeneratedItemIds(new Set(detail.payload?.sequence ?? []))
+    setLastGeneratedUniqueKeys(new Set(historyUniqueKeys))
     setResultSource({
       historyId: entry.id,
       label: `历史记录：${historySourceName(entry)} · ${entry.createdAt}`,
@@ -1826,7 +1626,60 @@ function App() {
     await runAction(async () => {
       const status = await loadOpsStatusFromBrowser<ServerOpsStatus>()
       setOpsStatus(status)
+      await loadGovernanceData()
       setNotice(status.ok ? '服务器状态正常' : '服务器状态需要检查')
+    })
+  }
+
+  async function loadGovernanceData() {
+    if (!browserMode || !statusOk) return
+    const [recycleEntries, operations] = await Promise.all([
+      callBackend<RecycleEntry[]>('load_recycle_bin', { limit: 12 }),
+      callBackend<OperationJournalEntry[]>('load_operation_journal', { limit: 12 }),
+    ])
+    setRecycleBin(recycleEntries)
+    setOperationJournal(operations)
+  }
+
+  async function refreshGovernanceData() {
+    await runAction(async () => {
+      await loadGovernanceData()
+      setNotice('数据治理状态已刷新')
+    })
+  }
+
+  async function restoreRecycleEntry(entry: RecycleEntry) {
+    await runAction(async () => {
+      const result = await callBackend<MutationResult>('restore_recycle_entry', {
+        targetType: entry.targetType,
+        targetId: entry.targetId,
+        groupId: selectedGroupId,
+      })
+      applyData(result.data)
+      await loadGovernanceData()
+      setNotice(result.message)
+    })
+  }
+
+  async function undoOperationEntry(entry: OperationJournalEntry) {
+    await runAction(async () => {
+      const result = await callBackend<MutationResult>('undo_operation', {
+        operationId: entry.id,
+        groupId: selectedGroupId,
+      })
+      applyData(result.data)
+      await loadGovernanceData()
+      setNotice(result.message)
+    })
+  }
+
+  async function runMediaConsistencyCheck() {
+    await runAction(async () => {
+      const report = await callBackend<MediaConsistencyReport>('run_media_consistency_check')
+      setMediaConsistencyReport(report)
+      const status = await loadOpsStatusFromBrowser<ServerOpsStatus>()
+      setOpsStatus(status)
+      setNotice(`媒体巡检完成：缺失 ${report.missingCount}，孤儿 ${report.orphanCount}`)
     })
   }
 
@@ -2529,7 +2382,7 @@ function App() {
     let savedCount = 0
     let failedMessage = ''
     let cancelled = false
-    let skippedCount = 0
+    const skippedCount = 0
     let queued = false
     let importTask: Awaited<ReturnType<typeof createImportTaskForDrafts>> | null = null
     let activeImportSession: ImportTaskSession | null = null
@@ -2636,7 +2489,7 @@ function App() {
     }
     void refreshImportSessions()
     if (failedMessage) return { ok: false, savedCount, failedMessage }
-    return { ok: queued && !cancelled, savedCount: queued ? drafts.length : savedCount, cancelled }
+    return { ok: queued && !cancelled, savedCount: queued ? drafts.length : savedCount, queuedCount: queued ? drafts.length : undefined, cancelled }
   }
 
   async function saveComplexMaterials() {
@@ -3100,58 +2953,66 @@ function App() {
     }
 
     await runAction(async () => {
-      let sourceItems = enabledItems
       const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
+      const seed = randomSeed.trim()
+      const randomRule: RandomSelectionRule = {
+        count,
+        allowRepeat,
+        seed: seed || undefined,
+        weightMode: useMixedGroups ? 'groupRatio' : 'item',
+        groupRatios: useMixedGroups ? groupRatios : undefined,
+        excludePrevious: excludePreviousResult,
+        excludeScope: randomExcludeScope,
+        fairness: randomFairnessMode === 'off'
+          ? { enabled: false, mode: 'off' }
+          : { enabled: true, mode: randomFairnessMode },
+      }
+      const previousRandomState = {
+        selectedItemIds: [...lastGeneratedItemIds],
+        selectedUniqueKeys: [...lastGeneratedUniqueKeys],
+      }
 
       if (useMixedGroups) {
         if (activeMixedGroupIds.length === 0) {
           setNotice('请至少设置一个素材库比例')
           return
         }
-        sourceItems = await callBackend<MaterialItem[]>('load_items_for_groups', {
-          groupIds: activeMixedGroupIds,
-        })
       }
 
-      const weightedPool = buildWeightedPool(sourceItems, useMixedGroups ? groupRatios : undefined)
-      if (weightedPool.length === 0) {
-        setNotice(useMixedGroups ? '混合素材库没有可用素材' : '当前素材库没有可用素材')
-        return
+      let randomResult: RandomSelectionResult<MaterialItem> | null = null
+      if (isBrowserRuntime() && statusOk) {
+        randomResult = await callBackend<RandomSelectionResult<MaterialItem>>('generate_random_selection', {
+          groupId: historyGroupId,
+          groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
+          rule: { ...randomRule, engine: 'server' },
+          previous: previousRandomState,
+        }).catch(() => null)
       }
 
-      const filteredWeightedPool = excludePreviousResult
-        ? weightedPool.filter((entry) => !lastGeneratedItemIds.has(entry.item.id))
-        : weightedPool
-      if (!filteredWeightedPool.length) {
-        setNotice('排除上次结果后没有可用素材')
-        return
+      if (!randomResult) {
+        let sourceItems = enabledItems
+        if (useMixedGroups || (isBrowserRuntime() && statusOk && selectedGroupId !== null)) {
+          sourceItems = await callBackend<MaterialItem[]>('load_items_for_groups', {
+            groupIds: useMixedGroups ? activeMixedGroupIds : [selectedGroupId],
+          })
+        }
+        try {
+          randomResult = generateRandomSelection(
+            { ...randomRule, engine: 'client' },
+            materialRandomCandidates(sourceItems),
+            previousRandomState,
+          )
+        } catch (error) {
+          setNotice(errorMessage(error))
+          return
+        }
       }
 
-      const uniqueWeightedItems = aggregateWeightedMaterials(filteredWeightedPool)
-      if (!allowRepeat && count > uniqueWeightedItems.length) {
-        setNotice(`不重复模式最多生成 ${uniqueWeightedItems.length} 条`)
-        return
-      }
-
-      const seed = randomSeed.trim()
-      const random = seed ? createSeededRandom(seed) : undefined
-      const weightedSampler = createWeightedSampler(filteredWeightedPool, random)
-      const selections = allowRepeat
-        ? Array.from({ length: count }, () => weightedSampler.pick())
-        : weightedSampleWithoutRepeat(uniqueWeightedItems, count, random)
+      const selections = randomResult.selections
       const values = selections.map((selection) => selection.value)
-      const resultItemIds = selections.map((selection) => selection.item.id)
-      const resultMeta: ResultPayloadMeta = {
-        algorithm: 'weighted-v2',
-        generatedAt: new Date().toISOString(),
-        allowRepeat,
-        mixedMode: useMixedGroups,
-        candidateCount: filteredWeightedPool.length,
-        uniqueCandidateCount: uniqueWeightedItems.length,
-        sourceGroupCount: useMixedGroups ? activeMixedGroupIds.length : 1,
-        seed: seed || undefined,
-        excludePreviousResult,
-      }
+      const resultItemIds = selections.map((selection) => Number(selection.item.id))
+      const resultUniqueKeys = selections.map((selection) => selection.uniqueKey)
+      const resultMeta: ResultPayloadMeta = randomResult.meta
       const ruleSnapshot: GenerationRuleSnapshot = {
         countRequested: count,
         allowRepeat,
@@ -3161,7 +3022,9 @@ function App() {
         useMixedGroups,
         groupRatios,
         randomSeed: seed,
+        randomFairnessMode,
         excludePreviousResult,
+        randomExcludeScope,
         activeMixedGroupIds,
         groupId: historyGroupId,
         sourceLabel: useMixedGroups ? '混合素材库' : null,
@@ -3179,6 +3042,7 @@ function App() {
       setResultMediaAssets([])
       setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
       setLastGeneratedItemIds(new Set(resultItemIds))
+      setLastGeneratedUniqueKeys(new Set(resultUniqueKeys))
       setResultSource({
         historyId: null,
         label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
@@ -3454,7 +3318,9 @@ function App() {
     setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
     setUseMixedGroups(snapshot?.useMixedGroups ?? Boolean(entry.sourceLabel))
     setRandomSeed(snapshot?.randomSeed ?? '')
+    setRandomFairnessMode(snapshot?.randomFairnessMode ?? 'off')
     setExcludePreviousResult(snapshot?.excludePreviousResult ?? false)
+    setRandomExcludeScope(snapshot?.randomExcludeScope ?? 'itemId')
     if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
     if (snapshot?.activeMixedGroupIds?.length) {
       setSelectedMixedGroupIds(
@@ -4366,8 +4232,8 @@ function App() {
               <strong>{selectedGroup?.name ?? '未连接'}</strong>
             </div>
             <div className="stat-strip">
-              <span>{currentItems.length} 条</span>
-              <span>{enabledItems.length} 可用</span>
+              <span>{materialTotalCount} 条</span>
+              <span>{materialLoadedCount} 已载入</span>
             </div>
           </div>
 
@@ -4826,11 +4692,12 @@ function App() {
             </div>
           ) : null}
 
-          <div className="material-list">
+          <div className={materialVirtual.enabled ? 'material-list virtualized' : 'material-list'} ref={materialVirtual.containerRef}>
+            {materialVirtual.before ? <div className="list-virtual-spacer" style={{ height: materialVirtual.before }} /> : null}
             {filteredItems.length === 0 ? (
               <div className="empty-state">暂无素材</div>
             ) : (
-              filteredItems.map((item) => (
+              visibleMaterialItems.map((item) => (
                 <div className={item.enabled ? 'material-row' : 'material-row muted'} key={item.id}>
                   <label className="select-box" title="选择素材">
                     <input
@@ -4939,6 +4806,14 @@ function App() {
                 </div>
               ))
             )}
+            {materialVirtual.after ? <div className="list-virtual-spacer" style={{ height: materialVirtual.after }} /> : null}
+            {data?.materialPage?.hasMore ? (
+              <button className="load-more-button" onClick={loadMoreMaterials} disabled={materialPageLoading}>
+                {materialPageLoading
+                  ? '加载中'
+                  : `继续加载 ${Math.min(MATERIAL_PAGE_SIZE, Math.max(0, data.materialPage.total - currentItems.length))} 条`}
+              </button>
+            ) : null}
           </div>
         </section>
 
@@ -5081,8 +4956,35 @@ function App() {
                   />
                   <span>排除上次结果</span>
                 </label>
+                <label>
+                  <span>排除范围</span>
+                  <select
+                    value={randomExcludeScope}
+                    disabled={!excludePreviousResult}
+                    onChange={(event) => setRandomExcludeScope(event.target.value as RandomExcludeScope)}
+                  >
+                    {RANDOM_EXCLUDE_SCOPES.map((scope) => (
+                      <option value={scope.value} key={scope.value}>
+                        {scope.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>随机策略</span>
+                  <select
+                    value={randomFairnessMode}
+                    onChange={(event) => setRandomFairnessMode(event.target.value as RandomFairnessMode)}
+                  >
+                    {RANDOM_FAIRNESS_MODES.map((mode) => (
+                      <option value={mode.value} key={mode.value}>
+                        {mode.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <small>
-                  当前候选 {useMixedGroups ? '按素材库比例计算' : `${enabledItems.length} 条`}；固定种子可复现同一规则下的生成结果。
+                  当前候选 {useMixedGroups ? '按素材库比例计算' : `${selectedGroupEnabledCount} 条`}；固定种子可复现同一规则下的生成结果。
                 </small>
               </div>
 
@@ -5559,7 +5461,7 @@ function App() {
                 disabled={
                   !statusOk ||
                   busy ||
-                  (useMixedGroups ? activeMixedGroupIds.length === 0 : enabledItems.length === 0)
+                  (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
                 }
               >
                 <Play size={20} fill="currentColor" />
@@ -5568,7 +5470,9 @@ function App() {
               <p className="helper-text">
                 {useMixedGroups
                   ? `混合素材库 ${activeMixedGroupIds.length} 个`
-                  : `可用素材 ${enabledItems.length} 条，去重后 ${availableUniqueValueCount} 条`}
+                  : data?.materialPage
+                    ? `可用素材 ${selectedGroupEnabledCount} 条，已载入 ${materialLoadedCount} 条`
+                    : `可用素材 ${enabledItems.length} 条，去重后 ${availableUniqueValueCount} 条`}
               </p>
 
               <div className="result-header">
@@ -5778,9 +5682,17 @@ function App() {
                     <span className="eyebrow">服务器运维</span>
                     <strong>{opsStatus?.ok ? '运行正常' : '状态待检查'}</strong>
                   </div>
-                  <button className="icon-button" title="刷新服务器状态" onClick={refreshOpsStatus} disabled={busy}>
-                    <RefreshCw size={17} />
-                  </button>
+                  <div className="button-row">
+                    <button className="icon-button" title="刷新服务器状态" onClick={refreshOpsStatus} disabled={busy}>
+                      <RefreshCw size={17} />
+                    </button>
+                    <button className="text-button" onClick={refreshGovernanceData} disabled={busy || !statusOk}>
+                      <span>刷新治理</span>
+                    </button>
+                    <button className="text-button" onClick={runMediaConsistencyCheck} disabled={busy || !statusOk}>
+                      <span>媒体巡检</span>
+                    </button>
+                  </div>
                 </div>
                 {opsStatus ? (
                   <>
@@ -5833,6 +5745,20 @@ function App() {
                           </em>
                         </div>
                         <div>
+                          <span>媒体巡检</span>
+                          <strong>
+                            {opsStatus.mediaConsistency?.status === 'pending'
+                              ? '未执行'
+                              : opsStatus.mediaConsistency?.ok
+                                ? '一致'
+                                : '异常'}
+                          </strong>
+                          <em>
+                            缺失 {opsStatus.mediaConsistency?.missingCount ?? 0} · 孤儿{' '}
+                            {opsStatus.mediaConsistency?.orphanCount ?? 0}
+                          </em>
+                        </div>
+                        <div>
                           <span>展示质量</span>
                           <strong>{opsStatus.displayObservations?.averageScore ?? 0} 分</strong>
                           <em>
@@ -5840,7 +5766,40 @@ function App() {
                               ? `7 天 ${opsStatus.displayObservations.totalCount} 次 · 反馈 ${opsStatus.displayObservations.feedbackCount} 次`
                               : opsStatus.displayObservations?.message ?? '暂无数据'}
                           </em>
+	                        </div>
+	                      </div>
+                      <div className="ops-list">
+                        <div className="button-row">
+                          <strong>数据治理</strong>
+                          <button className="text-button" onClick={refreshGovernanceData} disabled={busy}>
+                            <RefreshCw size={15} />
+                            <span>刷新治理</span>
+                          </button>
+                          <button className="text-button" onClick={runMediaConsistencyCheck} disabled={busy}>
+                            <Search size={15} />
+                            <span>媒体巡检</span>
+                          </button>
                         </div>
+                        <span>回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条</span>
+                        {mediaConsistencyReport ? (
+                          <span>
+                            媒体巡检 {mediaConsistencyReport.status} · 缺失 {mediaConsistencyReport.missingCount} · 孤儿 {mediaConsistencyReport.orphanCount} · 尺寸异常 {mediaConsistencyReport.sizeMismatchCount}
+                          </span>
+                        ) : null}
+                        {recycleBin.slice(0, 3).map((entry) => (
+                          <span key={`${entry.targetType}:${entry.targetId}`}>
+                            回收：{entry.label} · {entry.deletedAt.slice(0, 16)}
+                            <button className="text-button inline" onClick={() => void restoreRecycleEntry(entry)} disabled={busy}>恢复</button>
+                          </span>
+                        ))}
+                        {operationJournal.slice(0, 3).map((entry) => (
+                          <span key={entry.id}>
+                            操作：{entry.action} · {entry.summary ?? entry.targetType} · {entry.createdAt.slice(0, 16)}
+                            {entry.reversible && entry.status === 'active' ? (
+                              <button className="text-button inline" onClick={() => void undoOperationEntry(entry)} disabled={busy}>撤销</button>
+                            ) : null}
+                          </span>
+                        ))}
                       </div>
                       {opsStatus.displayObservations?.ok && opsStatus.displayObservations.totalCount ? (
                         <div className="ops-list display-observation-list">
@@ -5863,6 +5822,65 @@ function App() {
                           ))}
                         </div>
                       ) : null}
+                      {browserMode ? (
+                        <div className="ops-list">
+                          <strong>数据保护</strong>
+                          <div className="button-row">
+                            <button className="text-button" onClick={refreshGovernanceData} disabled={!statusOk || busy}>
+                              <RefreshCw size={17} />
+                              <span>刷新治理状态</span>
+                            </button>
+                            <button className="text-button" onClick={runMediaConsistencyCheck} disabled={!statusOk || busy}>
+                              <Search size={17} />
+                              <span>媒体巡检</span>
+                            </button>
+                          </div>
+                          {mediaConsistencyReport ? (
+                            <span>
+                              本次巡检：缺失 {mediaConsistencyReport.missingCount} · 孤儿{' '}
+                              {mediaConsistencyReport.orphanCount} · 大小异常{' '}
+                              {mediaConsistencyReport.sizeMismatchCount}
+                            </span>
+                          ) : null}
+                          {operationJournal.length ? (
+                            operationJournal.slice(0, 5).map((entry) => (
+                              <span key={entry.id}>
+                                {entry.createdAt.slice(0, 16)} · {entry.summary ?? entry.action} ·{' '}
+                                {entry.status === 'active' && entry.reversible ? (
+                                  <button
+                                    className="text-button compact"
+                                    onClick={() => undoOperationEntry(entry)}
+                                    disabled={busy}
+                                  >
+                                    <Undo2 size={14} />
+                                    <span>撤销</span>
+                                  </button>
+                                ) : entry.status === 'undone' ? '已撤销' : '不可撤销'}
+                              </span>
+                            ))
+                          ) : (
+                            <span>暂无操作记录</span>
+                          )}
+                          {recycleBin.length ? (
+                            recycleBin.slice(0, 5).map((entry) => (
+                              <span key={`${entry.targetType}:${entry.targetId}`}>
+                                {entry.deletedAt.slice(0, 16)} · {recycleTypeLabel(entry.targetType)} ·{' '}
+                                {entry.label || `#${entry.targetId}`} · {entry.summary}
+                                <button
+                                  className="text-button compact"
+                                  onClick={() => restoreRecycleEntry(entry)}
+                                  disabled={busy}
+                                >
+                                  <Undo2 size={14} />
+                                  <span>恢复</span>
+                                </button>
+                              </span>
+                            ))
+                          ) : (
+                            <span>回收站为空</span>
+                          )}
+                        </div>
+                      ) : null}
                       {opsStatus.backupFiles?.length ? (
                         <div className="ops-list">
                           <strong>最近备份文件</strong>
@@ -5882,18 +5900,57 @@ function App() {
                           ))}
                       </div>
                     ) : null}
-                    {opsStatus.alertHistory?.length ? (
-                      <div className="ops-list">
-                        <strong>告警发送记录</strong>
+	                    {opsStatus.alertHistory?.length ? (
+	                      <div className="ops-list">
+	                        <strong>告警发送记录</strong>
                         {opsStatus.alertHistory.slice(0, 5).map((entry) => (
                           <span key={`${entry.time}:${entry.alerts.join(',')}`}>
                             {entry.time.slice(0, 16)} · {entry.ok ? '发送成功' : '发送失败'} ·{' '}
                             {entry.alerts.join(', ') || '无告警'}
                           </span>
                         ))}
-                      </div>
-                    ) : null}
-                  </>
+	                      </div>
+	                    ) : null}
+	                    {mediaConsistencyReport ? (
+	                      <div className="ops-list">
+	                        <strong>最近媒体巡检结果</strong>
+	                        <span>
+	                          已检查 {mediaConsistencyReport.checkedFileCount} 个文件 · 引用{' '}
+	                          {mediaConsistencyReport.referencedFileCount} 个 · 缺失 {mediaConsistencyReport.missingCount} ·
+	                          孤儿 {mediaConsistencyReport.orphanCount}
+	                        </span>
+	                        {mediaConsistencyReport.checkedAt ? <span>{mediaConsistencyReport.checkedAt.slice(0, 16)}</span> : null}
+	                      </div>
+	                    ) : null}
+	                    {recycleBin.length ? (
+	                      <div className="ops-list">
+	                        <strong>最近回收站</strong>
+	                        {recycleBin.slice(0, 5).map((entry) => (
+	                          <span key={`${entry.targetType}:${entry.targetId}`}>
+	                            {entry.deletedAt.slice(0, 16)} · {entry.label} · {entry.summary}
+	                            <button className="text-button compact" onClick={() => restoreRecycleEntry(entry)} disabled={busy}>
+	                              恢复
+	                            </button>
+	                          </span>
+	                        ))}
+	                      </div>
+	                    ) : null}
+	                    {operationJournal.length ? (
+	                      <div className="ops-list">
+	                        <strong>最近操作审计</strong>
+	                        {operationJournal.slice(0, 5).map((entry) => (
+	                          <span key={entry.id}>
+	                            {entry.createdAt.slice(0, 16)} · {entry.action} · {entry.summary ?? entry.operationKey}
+	                            {entry.reversible && entry.status === 'active' ? (
+	                              <button className="text-button compact" onClick={() => undoOperationEntry(entry)} disabled={busy}>
+	                                撤销
+	                              </button>
+	                            ) : null}
+	                          </span>
+	                        ))}
+	                      </div>
+	                    ) : null}
+	                  </>
                 ) : (
                   <div className="empty-state">点击刷新读取服务器状态</div>
                 )}
@@ -5904,7 +5961,7 @@ function App() {
           {rightTab === 'history' ? (
             <div className="tab-page history-page">
               <div className="history-tools">
-                <strong>{selectedHistory.length} 条历史</strong>
+                <strong>{data?.historyPage ? `${data.historyPage.total} 条历史` : `${selectedHistory.length} 条历史`}</strong>
                 <label className="search-box">
                   <Search size={17} />
                   <input
@@ -5971,9 +6028,10 @@ function App() {
                   <Trash2 size={18} />
                 </button>
               </div>
-              <div className="history-list">
+              <div className={historyVirtual.enabled ? 'history-list virtualized' : 'history-list'} ref={historyVirtual.containerRef}>
+                {historyVirtual.before ? <div className="list-virtual-spacer" style={{ height: historyVirtual.before }} /> : null}
                 {selectedHistory.length ? (
-                  selectedHistory.map((entry) => (
+                  visibleHistoryItems.map((entry) => (
                     <article className="history-row" key={entry.id}>
                       <div>
                         <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
@@ -6035,6 +6093,14 @@ function App() {
                 ) : (
                   <div className="empty-state">当前素材库暂无历史</div>
                 )}
+                {historyVirtual.after ? <div className="list-virtual-spacer" style={{ height: historyVirtual.after }} /> : null}
+                {data?.historyPage?.hasMore ? (
+                  <button className="load-more-button" onClick={loadMoreHistory} disabled={historyPageLoading}>
+                    {historyPageLoading
+                      ? '加载中'
+                      : `继续加载 ${Math.min(HISTORY_PAGE_SIZE, Math.max(0, data.historyPage.total - selectedHistory.length))} 条`}
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -6510,8 +6576,12 @@ function App() {
                 {importReportSession.heartbeatAt ? ` · 心跳 ${importReportSession.heartbeatAt}` : ''}
               </small>
             </div>
-            <div className="import-report-list">
-              {importReportItems.length ? importReportItems.map((item) => (
+            <div
+              className={importReportVirtual.enabled ? 'import-report-list virtualized' : 'import-report-list'}
+              ref={importReportVirtual.containerRef}
+            >
+              {importReportVirtual.before ? <div className="import-report-spacer" style={{ height: importReportVirtual.before }} /> : null}
+              {importReportItems.length ? visibleImportReportItems.map((item) => (
                 <article className={`import-report-item ${item.status}`} key={item.id}>
                   <div>
                     <strong>{item.title || item.clientItemId}</strong>
@@ -6533,6 +6603,7 @@ function App() {
               )) : (
                 <div className="empty-state">暂无匹配明细</div>
               )}
+              {importReportVirtual.after ? <div className="import-report-spacer" style={{ height: importReportVirtual.after }} /> : null}
             </div>
           </div>
         </section>
@@ -7501,1520 +7572,5 @@ function App() {
   )
 }
 
-function BrandTitle() {
-  return (
-    <h1 className="brand-title">
-      <span>蓍蔡</span>
-      <small>shī cài</small>
-    </h1>
-  )
-}
-
-function SmartSeparatorPreviewDialog({
-  preview,
-  onApply,
-  onCancel,
-  onChange,
-  onSaveSettings,
-}: {
-  preview: SmartSeparatorPreviewState
-  onApply: () => void
-  onCancel: () => void
-  onChange: (partial: Partial<SmartSeparatorSettings>) => void
-  onSaveSettings: (settings: SmartSeparatorSettings) => void
-}) {
-  const { result, settings } = preview
-  const previewBlocks = result.blockDetails.slice(0, 80)
-
-  return (
-    <section className="confirm-overlay smart-separator-overlay" role="dialog" aria-modal="true" aria-label="智能分隔预览">
-      <div className="confirm-dialog smart-separator-dialog">
-        <header className="smart-separator-header">
-          <div>
-            <span className="eyebrow">智能分隔预览</span>
-            <strong>{result.blockCount} 条文本块</strong>
-            <small>
-              新增 {result.insertedCount} 个分隔符 · 置信度 {smartSeparatorConfidenceLabel(result.confidence)}
-            </small>
-          </div>
-          <button className="icon-button" title="关闭" onClick={onCancel}>
-            <X size={18} />
-          </button>
-        </header>
-
-        <div className="smart-separator-controls">
-          <label>
-            <span>拆分模式</span>
-            <select
-              value={settings.smartMode}
-              onChange={(event) => onChange({ smartMode: event.target.value as SmartSeparatorMode })}
-            >
-              <option value="conservative">{smartSeparatorModeLabel('conservative')}</option>
-              <option value="balanced">{smartSeparatorModeLabel('balanced')}</option>
-              <option value="aggressive">{smartSeparatorModeLabel('aggressive')}</option>
-            </select>
-          </label>
-          <label>
-            <span>分隔符</span>
-            <input
-              value={settings.separator}
-              onChange={(event) => onChange({ separator: event.target.value })}
-            />
-          </label>
-          <label>
-            <span>最小字数</span>
-            <input
-              type="number"
-              min={0}
-              value={settings.minChars}
-              onChange={(event) => onChange({ minChars: Number(event.target.value) })}
-            />
-          </label>
-          <label>
-            <span>最大字数</span>
-            <input
-              type="number"
-              min={80}
-              value={settings.maxChars}
-              onChange={(event) => onChange({ maxChars: Number(event.target.value) })}
-            />
-          </label>
-        </div>
-
-        {result.warning ? <div className={`smart-separator-warning ${result.confidence}`}>{result.warning}</div> : null}
-
-        <div className="smart-separator-list">
-          {previewBlocks.map((block, index) => (
-            <article key={`${index}-${block.text.slice(0, 24)}`}>
-              <span>{index + 1}</span>
-              <div>
-                <em>{block.reasonLabel} · {smartSeparatorConfidenceLabel(block.confidence)} · {block.score} 分</em>
-                <p>{block.text}</p>
-              </div>
-            </article>
-          ))}
-          {result.blockDetails.length > previewBlocks.length ? (
-            <div className="import-preview-more">仅预览前 {previewBlocks.length} 条，其余会按同一规则处理。</div>
-          ) : null}
-        </div>
-
-        <div className="button-row stretch">
-          <button className="text-button" onClick={onCancel}>
-            <X size={17} />
-            <span>取消</span>
-          </button>
-          <button className="text-button" onClick={() => onSaveSettings(settings)}>
-            <Save size={17} />
-            <span>保存配置</span>
-          </button>
-          <button className="text-button primary" onClick={onApply} disabled={!result.blockCount}>
-            <Check size={17} />
-            <span>应用分隔</span>
-          </button>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function ConfirmDialog({
-  eyebrow,
-  title,
-  description,
-  confirmText,
-  danger = false,
-  busy = false,
-  onCancel,
-  onConfirm,
-}: {
-  eyebrow: string
-  title: string
-  description: string
-  confirmText: string
-  danger?: boolean
-  busy?: boolean
-  onCancel: () => void
-  onConfirm: () => void
-}) {
-  return (
-    <section className="confirm-overlay" role="dialog" aria-modal="true">
-      <div className="confirm-dialog">
-        <div>
-          <span className="eyebrow">{eyebrow}</span>
-          <strong>{title}</strong>
-          <p>{description}</p>
-        </div>
-        <div className="button-row stretch">
-          <button className="text-button" onClick={onCancel} disabled={busy}>
-            <X size={17} />
-            <span>取消</span>
-          </button>
-          <button
-            className={danger ? 'text-button danger-text' : 'text-button primary'}
-            onClick={onConfirm}
-            disabled={busy}
-          >
-            {danger ? <Trash2 size={17} /> : <Check size={17} />}
-            <span>{confirmText}</span>
-          </button>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function ImportPreviewDialog({
-  preview,
-  busy,
-  onCancel,
-  onStrategyChange,
-  onConfirm,
-}: {
-  preview: ImportPreviewState
-  busy: boolean
-  onCancel: () => void
-  onStrategyChange: (strategy: ImportConflictStrategy) => void
-  onConfirm: () => void
-}) {
-  const counts = importPreviewCounts(preview.rows)
-  const acceptedCount = importAcceptedCount(preview, counts)
-  return (
-    <section className="confirm-overlay" role="dialog" aria-modal="true">
-      <div className="confirm-dialog import-preview-dialog">
-        <div>
-          <span className="eyebrow">{preview.target === 'materials' ? '素材导入预览' : '语录导入预览'}</span>
-          <strong>{preview.fileName}</strong>
-          <p>
-            共 {preview.rows.length} 条；新增 {counts.newCount} 条，已存在 {counts.existingCount}{' '}
-            条，文件内重复 {counts.duplicateCount} 条。
-          </p>
-        </div>
-
-        <label className="template-box">
-          <span>冲突处理</span>
-          <select
-            value={preview.strategy}
-            onChange={(event) => onStrategyChange(event.target.value as ImportConflictStrategy)}
-          >
-            <option value="skip">跳过已存在和文件内重复</option>
-            <option value="keep">保留重复并直接导入</option>
-            <option value="merge">合并已有项标签</option>
-            <option value="replace">覆盖已有项文本</option>
-          </select>
-        </label>
-
-        <div className="import-preview-list">
-          {preview.rows.slice(0, 80).map((row, index) => (
-            <div className={`import-preview-row ${row.status}`} key={`${row.value}:${index}`}>
-              <span>{importRowStatusLabel(row.status)}</span>
-              <strong>{row.value}</strong>
-            </div>
-          ))}
-          {preview.rows.length > 80 ? (
-            <div className="import-preview-more">仅预览前 80 条，其余会按同一规则处理。</div>
-          ) : null}
-        </div>
-
-        <div className="button-row stretch">
-          <button className="text-button" onClick={onCancel} disabled={busy}>
-            <X size={17} />
-            <span>取消</span>
-          </button>
-          <button className="text-button primary" onClick={onConfirm} disabled={busy || acceptedCount === 0}>
-            <Check size={17} />
-            <span>确认处理 {acceptedCount} 条</span>
-          </button>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function readStoredNumberSet(key: string) {
-  if (typeof window === 'undefined') return new Set<number>()
-  try {
-    const values = JSON.parse(window.localStorage.getItem(key) ?? '[]')
-    if (!Array.isArray(values)) return new Set<number>()
-    return new Set(values.map(Number).filter((value) => Number.isFinite(value)))
-  } catch {
-    return new Set<number>()
-  }
-}
-
-function writeStoredNumberSet(key: string, values: Set<number>) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(key, JSON.stringify([...values]))
-}
-
-function readStoredBoolean(key: string, fallback: boolean) {
-  if (typeof window === 'undefined') return fallback
-  return window.localStorage.getItem(key) === 'true' ? true : fallback
-}
-
-function writeStoredBoolean(key: string, value: boolean) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(key, value ? 'true' : 'false')
-}
-
-function readSmartSeparatorSettings(): SmartSeparatorSettings {
-  if (typeof window === 'undefined') return normalizeSmartSeparatorSettings({})
-  try {
-    const raw = JSON.parse(window.localStorage.getItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
-    return normalizeSmartSeparatorSettings(raw && typeof raw === 'object' ? raw : {})
-  } catch {
-    return normalizeSmartSeparatorSettings({})
-  }
-}
-
-function writeSmartSeparatorSettings(settings: SmartSeparatorSettings) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(SMART_SEPARATOR_SETTINGS_KEY, JSON.stringify(normalizeSmartSeparatorSettings(settings)))
-}
-
-function createSmartSeparatorPreview(sourceText: string, settings: SmartSeparatorSettings): SmartSeparatorPreviewState {
-  const normalized = normalizeSmartSeparatorSettings(settings)
-  return {
-    sourceText,
-    settings: normalized,
-    result: smartInsertSeparators(sourceText, normalized),
-  }
-}
-
-function normalizeSmartSeparatorSettings(source: Partial<SmartSeparatorSettings>): SmartSeparatorSettings {
-  const maxChars = clampIntegerValue(
-    Number(source.maxChars ?? DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars),
-    80,
-    50000,
-    DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars,
-  )
-  const minChars = clampIntegerValue(
-    Number(source.minChars ?? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars),
-    0,
-    10000,
-    DEFAULT_SMART_SEPARATOR_OPTIONS.minChars,
-  )
-  const smartMode = source.smartMode === 'conservative' ||
-    source.smartMode === 'balanced' ||
-    source.smartMode === 'aggressive'
-    ? source.smartMode
-    : DEFAULT_SMART_SEPARATOR_OPTIONS.smartMode
-
-  return {
-    separator: `${source.separator ?? DEFAULT_SMART_SEPARATOR_OPTIONS.separator}`.trim() || DEFAULT_SMART_SEPARATOR_OPTIONS.separator,
-    minChars: Math.min(minChars, maxChars),
-    maxChars,
-    smartMode,
-  }
-}
-
-function smartSeparatorModeLabel(mode: SmartSeparatorMode) {
-  if (mode === 'conservative') return '保守'
-  if (mode === 'aggressive') return '激进'
-  return '均衡'
-}
-
-function smartSeparatorConfidenceLabel(confidence: SmartSeparatorResult['confidence']) {
-  if (confidence === 'high') return '高'
-  if (confidence === 'medium') return '中'
-  return '低'
-}
-
-function smartSeparatorNotice(result: SmartSeparatorResult, overflow: boolean) {
-  const base = result.blockCount < 2
-    ? '未识别到需要加入分隔符的位置'
-    : result.insertedCount
-      ? `已智能加入 ${result.insertedCount} 个分隔符，预计 ${result.blockCount} 条文本块`
-      : `已识别 ${result.blockCount} 条文本块，分隔符已整理`
-  const overflowText = overflow ? `，超过一次最多 ${MAX_COMPLEX_MATERIAL_ITEMS} 条` : ''
-  const warningText = result.warning ? `；${result.warning}` : ''
-  return `${base}${overflowText}${warningText}`
-}
-
-function clampIntegerValue(value: number, min: number, max: number, fallback: number) {
-  if (!Number.isFinite(value)) return fallback
-  return Math.min(max, Math.max(min, Math.round(value)))
-}
-
-function appendStoredDisplayFeedback(payload: Record<string, unknown>) {
-  if (typeof window === 'undefined') return
-  try {
-    const current = JSON.parse(window.localStorage.getItem(DISPLAY_FEEDBACK_KEY) ?? '[]')
-    const values = Array.isArray(current) ? current : []
-    values.unshift(payload)
-    window.localStorage.setItem(DISPLAY_FEEDBACK_KEY, JSON.stringify(values.slice(0, 200)))
-  } catch {
-    window.localStorage.setItem(DISPLAY_FEEDBACK_KEY, JSON.stringify([payload]))
-  }
-}
-
-function historyFavorite(entry: GenerationHistory, localFavorites: Set<number>) {
-  return Boolean(entry.favorite) || localFavorites.has(entry.id)
-}
-
-function moveArrayItem<T>(items: T[], fromIndex: number, toIndex: number) {
-  if (toIndex < 0 || toIndex >= items.length || fromIndex === toIndex) return items
-  const next = [...items]
-  const [item] = next.splice(fromIndex, 1)
-  next.splice(toIndex, 0, item)
-  return next
-}
-
-function timeValue(value: string) {
-  const timestamp = Date.parse(value.replace(' ', 'T'))
-  return Number.isFinite(timestamp) ? timestamp : 0
-}
-
-function uniqueTags(tags: string[]) {
-  return [...new Set(tags.filter(Boolean))].sort((left, right) =>
-    left.localeCompare(right, 'zh-Hans-CN'),
-  )
-}
-
-function taggedWords(...parts: Array<string | null | undefined>) {
-  const text = parts.filter(Boolean).join('\n')
-  const tags: string[] = []
-  const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
-  let match = pattern.exec(text)
-  while (match) {
-    tags.push(match[2].toLowerCase())
-    match = pattern.exec(text)
-  }
-  return uniqueTags(tags)
-}
-
-function normalizeTagInput(value: string) {
-  const tag = value.trim().replace(/^#+/, '').toLowerCase()
-  return /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$/.test(tag) ? tag : ''
-}
-
-function splitDisplayConfigList(value: string) {
-  return value
-    .split(/[\n,，、;；|]/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
-type DisplayConfigIssue = {
-  level: 'warning' | 'error'
-  message: string
-}
-
-function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): DisplayConfigIssue[] {
-  const issues: DisplayConfigIssue[] = []
-  const mappings = config.fieldMappings ?? []
-  const labels = [...(config.fieldLabels ?? []), ...mappings.map((mapping) => mapping.label)].filter(Boolean)
-  const duplicateIndexes = repeatedValues(mappings.map((mapping) => String(mapping.index)))
-  const duplicateLabels = repeatedValues(labels)
-  const templates = [config.templates?.title, config.templates?.summary, config.templates?.copy].filter(Boolean) as string[]
-  const placeholders = templates.flatMap(templatePlaceholders)
-  const knownPlaceholders = new Set(['index', 'title', 'rawText', 'kind', '序号', '标题', '原文', '类型', ...labels])
-  const fieldSource = config.fieldSource ?? {}
-
-  if (config.defaultMode === 'raw' && (mappings.length || templates.length || (config.fieldLabels ?? []).length)) {
-    issues.push({ level: 'warning', message: '默认原文模式会弱化字段映射和模板效果，只有复制模板仍会生效。' })
-  }
-  if (config.defaultMode === 'table' && !mappings.length && !(config.fieldLabels ?? []).length) {
-    issues.push({ level: 'warning', message: '表格模式建议配置字段标签或字段映射，否则只能按自动分列兜底。' })
-  }
-  if (duplicateIndexes.length) {
-    issues.push({ level: 'warning', message: `字段映射存在重复列：${duplicateIndexes.join('、')}。` })
-  }
-  if (duplicateLabels.length) {
-    issues.push({ level: 'warning', message: `字段标签重复：${duplicateLabels.join('、')}。` })
-  }
-  const unknownPlaceholders = uniqueValues(placeholders.filter((name) => !knownPlaceholders.has(name)))
-  if (unknownPlaceholders.length) {
-    issues.push({ level: 'warning', message: `模板占位符未匹配字段：${unknownPlaceholders.join('、')}。` })
-  }
-  if (config.algorithmVariant === 'next' && config.featureFlags?.safeRenderer === false) {
-    issues.push({ level: 'warning', message: '灰度算法建议保持安全渲染兜底开启，便于单条异常时回退原文。' })
-  }
-  if (fieldSource.type === 'regex' && !fieldSource.pattern?.trim()) {
-    issues.push({ level: 'warning', message: '正则字段来源需要填写捕获表达式，否则会退回自动识别。' })
-  }
-  if (fieldSource.type === 'separator' && fieldSource.separator === 'custom' && !fieldSource.customSeparator?.trim()) {
-    issues.push({ level: 'warning', message: '自定义分隔符为空时会退回自动分隔。' })
-  }
-  if (config.forceRawWhenLowConfidence === false && config.defaultMode !== 'raw') {
-    issues.push({ level: 'warning', message: '低置信度原文兜底关闭后，复杂内容可能需要手动查看原文。' })
-  }
-  return issues
-}
-
-function templatePlaceholders(template: string) {
-  const names: string[] = []
-  const pattern = /\{\{\s*([^{}\s]+)\s*\}\}/g
-  let match = pattern.exec(template)
-  while (match) {
-    names.push(match[1])
-    match = pattern.exec(template)
-  }
-  return names
-}
-
-function repeatedValues(values: string[]) {
-  const counts = new Map<string, number>()
-  values.map((value) => value.trim()).filter(Boolean).forEach((value) => {
-    counts.set(value, (counts.get(value) ?? 0) + 1)
-  })
-  return [...counts.entries()].filter(([, count]) => count > 1).map(([value]) => value)
-}
-
-function uniqueValues(values: string[]) {
-  return [...new Set(values)]
-}
-
-function parseFieldMappings(value: string): DisplayFieldMapping[] {
-  const mappings: DisplayFieldMapping[] = []
-  for (const entry of value.split(/[\n,，、;；|]/)) {
-    const parts = entry.trim().split(/[:：=]/).map((part) => part.trim()).filter(Boolean)
-    if (parts.length < 2) continue
-    const index = Number(parts[0])
-    if (!Number.isInteger(index)) continue
-    const visible = parts[3] === 'hide' ? false : undefined
-    const maxLines = Number(parts[4])
-    mappings.push({
-      index,
-      label: parts[1],
-      role: displayFieldRole(parts[2]),
-      sourceKey: parts[3] && parts[3] !== 'hide' ? parts[3] : undefined,
-      visible,
-      maxLines: Number.isInteger(maxLines) && maxLines > 0 ? maxLines : undefined,
-    })
-    if (mappings.length >= 24) break
-  }
-  return mappings
-}
-
-function formatFieldMappings(value: MaterialGroupDisplayConfig['fieldMappings']) {
-  return (value ?? []).map((mapping) => [
-    mapping.index,
-    mapping.label,
-    mapping.role,
-    mapping.visible === false ? 'hide' : mapping.sourceKey,
-    mapping.maxLines,
-  ].filter((item) => item !== undefined && item !== '').join(':')).join('，')
-}
-
-function displayFieldRole(value: string | undefined): DisplayFieldMapping['role'] {
-  return value === 'id' ||
-    value === 'title' ||
-    value === 'module' ||
-    value === 'action' ||
-    value === 'object' ||
-    value === 'result' ||
-    value === 'note'
-    ? value
-    : undefined
-}
-
-function displayFieldSourceDetail(config: MaterialGroupDisplayConfig) {
-  const source = config.fieldSource ?? {}
-  return source.type === 'regex' ? source.pattern ?? '' : source.customSeparator ?? ''
-}
-
-function updateDisplayFieldSourceDetail(config: MaterialGroupDisplayConfig, value: string): MaterialGroupDisplayConfig {
-  const editable = editableDisplayConfig(config)
-  const type = editable.fieldSource?.type ?? 'auto'
-  return {
-    ...editable,
-    fieldSource: {
-      ...editable.fieldSource,
-      pattern: type === 'regex' ? value : editable.fieldSource?.pattern ?? '',
-      customSeparator: type === 'regex' ? editable.fieldSource?.customSeparator ?? '' : value,
-    },
-  }
-}
-
-function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undefined): MaterialGroupDisplayConfig {
-  const base = normalizeDisplayConfig({
-    version: config?.version,
-    presetId: config?.presetId,
-    defaultMode: config?.defaultMode,
-    preferReaderForLongText: config?.preferReaderForLongText,
-    forceRawWhenLowConfidence: config?.forceRawWhenLowConfidence,
-    actionWords: [],
-    resultWords: [],
-    fieldLabels: [],
-    fieldMappings: [],
-    fieldSource: config?.fieldSource,
-    templates: config?.templates,
-    reader: config?.reader,
-    featureFlags: config?.featureFlags,
-  })
-  return {
-    version: base.version,
-    presetId: base.presetId,
-    defaultMode: base.defaultMode,
-    preferReaderForLongText: base.preferReaderForLongText,
-    forceRawWhenLowConfidence: base.forceRawWhenLowConfidence,
-    actionWords: displayConfigStringList(config?.actionWords, 80),
-    resultWords: displayConfigStringList(config?.resultWords, 80),
-    fieldLabels: displayConfigStringList(config?.fieldLabels, 12),
-    fieldMappings: normalizeEditableFieldMappings(config?.fieldMappings),
-    fieldSource: base.fieldSource,
-    templates: {
-      title: config?.templates?.title ?? '',
-      summary: config?.templates?.summary ?? '',
-      copy: config?.templates?.copy ?? '',
-    },
-    reader: {
-      fontScale: base.reader.fontScale,
-      lineHeight: base.reader.lineHeight,
-      highlightKeywords: displayConfigStringList(config?.reader?.highlightKeywords, 24),
-      showOutline: Boolean(config?.reader?.showOutline),
-    },
-    featureFlags: {
-      diagnostics: Boolean(config?.featureFlags?.diagnostics),
-      visualScoring: config?.featureFlags?.visualScoring !== false,
-      worker: config?.featureFlags?.worker !== false,
-      safeRenderer: config?.featureFlags?.safeRenderer !== false,
-    },
-    algorithmVariant: config?.algorithmVariant === 'next' ? 'next' : 'stable',
-  }
-}
-
-function displayConfigStringList(value: unknown, limit: number) {
-  if (!Array.isArray(value)) return []
-  return value
-    .map((item) => `${item ?? ''}`.trim())
-    .filter(Boolean)
-    .slice(0, limit)
-}
-
-function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapping[] {
-  if (!Array.isArray(value)) return []
-  const mappings: DisplayFieldMapping[] = []
-  for (const mapping of value) {
-    const source = mapping && typeof mapping === 'object' ? mapping as DisplayFieldMapping : null
-    if (!source) continue
-    const index = Number(source.index)
-    const label = `${source.label ?? ''}`.trim()
-    if (!Number.isInteger(index) || index < 0 || !label) continue
-    mappings.push({
-      index,
-      label,
-      role: source.role,
-      sourceKey: `${source.sourceKey ?? ''}`.trim() || undefined,
-      visible: source.visible !== false,
-      maxLines: Number.isInteger(Number(source.maxLines)) && Number(source.maxLines) > 0
-        ? Number(source.maxLines)
-        : undefined,
-    })
-    if (mappings.length >= 24) break
-  }
-  return mappings
-}
-
-function materialTags(item: Pick<MaterialItem, 'title' | 'value' | 'tags'>) {
-  return uniqueTags([...(item.tags ?? []), ...taggedWords(item.title, item.value)])
-}
-
-function quoteTags(item: Pick<QuoteItem, 'value' | 'tags'>) {
-  return uniqueTags([...(item.tags ?? []), ...taggedWords(item.value)])
-}
-
-function matchesMaterialType(item: MaterialItem, filter: MaterialTypeFilter) {
-  if (filter === 'all') return true
-  if (filter === 'multiline') return item.itemType === 'text' && /\r|\n/.test(item.value)
-  return item.itemType === filter
-}
-
-function matchesWeight(weight: number, filter: MaterialWeightFilter) {
-  const value = normalizedWeight(weight)
-  if (filter === 'zero') return value === 0
-  if (filter === 'positive') return value > 0
-  if (filter === 'heavy') return value >= 2
-  return true
-}
-
-function normalizeImportedText(content: string, fileName: string) {
-  const trimmed = content.trim()
-  const looksLikeJson = /\.json$/i.test(fileName) || /^[{[]/.test(trimmed)
-  if (!trimmed || !looksLikeJson) return content
-  try {
-    const values = importedTextValues(JSON.parse(trimmed))
-    return values.length ? values.join('\n') : content
-  } catch {
-    return content
-  }
-}
-
-async function importedValuesFromBinary(imported: {
-  fileName: string
-  content: ArrayBuffer
-  type: string
-}) {
-  if (/\.xlsx$/i.test(imported.fileName)) {
-    const file = new File([imported.content], imported.fileName, {
-      type:
-        imported.type ||
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    })
-    const rows = await readSheet(file)
-    return rows
-      .map((row) => row.map(importCellValue).filter(Boolean).join('\t').trim())
-      .filter(Boolean)
-  }
-
-  const content = new TextDecoder('utf-8').decode(imported.content)
-  return parseMaterialLines(normalizeImportedText(content, imported.fileName))
-}
-
-function importCellValue(value: unknown) {
-  if (value === null || value === undefined) return ''
-  if (value instanceof Date) return value.toISOString().slice(0, 10)
-  return `${value}`.trim()
-}
-
-function importResultMessage(
-  preview: ImportPreviewState,
-  insertedCount: number,
-  updatedCount: number,
-  fallback: string,
-) {
-  if (preview.strategy === 'merge' || preview.strategy === 'replace') {
-    return `导入完成：新增 ${insertedCount} 条，更新 ${updatedCount} 条`
-  }
-  return fallback
-}
-
-function importRowStatusLabel(status: ImportPreviewRow['status']) {
-  if (status === 'existing') return '已存在'
-  if (status === 'duplicate') return '重复'
-  return '新增'
-}
-
-function importedTextValues(value: unknown): string[] {
-  if (typeof value === 'string') return value.trim() ? [value.trim()] : []
-  if (Array.isArray(value)) return value.flatMap(importedTextValues)
-  if (!value || typeof value !== 'object') return []
-
-  const record = value as Record<string, unknown>
-  const direct = ['value', 'text', 'quote', 'content', 'title']
-    .map((key) => record[key])
-    .find((entry) => typeof entry === 'string' && entry.trim())
-  if (typeof direct === 'string') return [direct.trim()]
-
-  const nestedKeys = ['items', 'materials', 'quotes', 'groups', 'data']
-  return nestedKeys.flatMap((key) => importedTextValues(record[key]))
-}
-
-function randomId() {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID()
-  }
-
-  if (globalThis.crypto?.getRandomValues) {
-    const bytes = new Uint8Array(16)
-    globalThis.crypto.getRandomValues(bytes)
-    bytes[6] = (bytes[6] & 0x0f) | 0x40
-    bytes[8] = (bytes[8] & 0x3f) | 0x80
-    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(
-      16,
-      20,
-    )}-${hex.slice(20)}`
-  }
-
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
-}
-
-type WeightedMaterial = WeightedValue & {
-  item: MaterialItem
-  uniqueKey: string
-}
-
-function resultPayloadFromSelections(
-  selections: WeightedMaterial[],
-  meta?: ResultPayloadMeta,
-): MediaHistoryPayload {
-  const items: Record<string, MediaHistoryItem> = {}
-  const sequence = selections.map((selection) => {
-    const item = selection.item
-    const itemId = item.id
-    if (!items[String(itemId)]) {
-      items[String(itemId)] = {
-        itemId,
-        groupId: item.groupId,
-        itemType: item.itemType,
-        title: item.title,
-        text: item.itemType === 'image' || item.itemType === 'gallery' ? '' : item.value,
-        assetIds: [],
-      }
-    }
-    return itemId
-  })
-
-  return {
-    version: 2,
-    sequence,
-    items,
-    meta,
-  }
-}
-
-function materialPayloadFromItem(item: MaterialItem, assets: MaterialAsset[]): MediaHistoryPayload {
-  return {
-    version: 2,
-    sequence: [item.id],
-    items: {
-      [String(item.id)]: {
-        itemId: item.id,
-        groupId: item.groupId,
-        itemType: item.itemType,
-        title: item.title,
-        text: item.itemType === 'image' || item.itemType === 'gallery' ? '' : item.value,
-        assetIds: assets.map((asset) => asset.id),
-      },
-    },
-  }
-}
-
-function materialDetailCacheKey(item: Pick<MaterialItem, 'id' | 'updatedAt' | 'assetCount' | 'contentHash'>) {
-  return [item.id, item.updatedAt, item.assetCount, item.contentHash ?? ''].join(':')
-}
-
-function rememberMaterialDetail(cache: Map<string, MaterialDetail>, key: string, detail: MaterialDetail) {
-  cache.delete(key)
-  cache.set(key, detail)
-  while (cache.size > MATERIAL_DETAIL_CACHE_LIMIT) {
-    const oldestKey = cache.keys().next().value
-    if (!oldestKey) break
-    cache.delete(oldestKey)
-  }
-}
-
-function focusableElements(root: HTMLElement) {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-    .filter((element) =>
-      !element.hasAttribute('disabled') &&
-      element.getAttribute('aria-hidden') !== 'true' &&
-      element.tabIndex !== -1 &&
-      element.offsetParent !== null,
-    )
-}
-
-function normalizedWeight(value: unknown) {
-  const weight = Number(value)
-  if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(weight * 1000) / 1000
-}
-
-function buildWeightedPool(items: MaterialItem[], groupRatios?: Record<number, number>) {
-  const candidates = items
-    .filter((item) => item.enabled)
-    .map((item) => ({
-      value: item.value,
-      weight: normalizedWeight(item.weight),
-      groupRatio: normalizedWeight(groupRatios?.[item.groupId] ?? 1),
-      item,
-      uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
-    }))
-    .filter((item) => item.value.trim() && item.weight > 0 && item.groupRatio > 0)
-
-  if (!groupRatios) {
-    return candidates.map((candidate) => ({
-      value: candidate.value,
-      weight: candidate.weight,
-      item: candidate.item,
-      uniqueKey: candidate.uniqueKey,
-    }))
-  }
-
-  const groupWeightTotals = new Map<number, number>()
-  candidates.forEach((candidate) => {
-    groupWeightTotals.set(
-      candidate.item.groupId,
-      (groupWeightTotals.get(candidate.item.groupId) ?? 0) + candidate.weight,
-    )
-  })
-
-  return candidates
-    .map(({ groupRatio, ...candidate }) => {
-      const groupWeightTotal = groupWeightTotals.get(candidate.item.groupId) ?? 0
-      return {
-        ...candidate,
-        weight: groupWeightTotal > 0 ? (candidate.weight / groupWeightTotal) * groupRatio : 0,
-      }
-    })
-    .filter((item) => item.weight > 0)
-}
-
-function materialsTextForGroup(items: MaterialItem[], groupId: number | null) {
-  if (groupId === null) return ''
-  return items
-    .filter((item) => item.groupId === groupId && item.itemType === 'text')
-    .slice()
-    .reverse()
-    .map((item) => item.value)
-    .join('\n')
-}
-
-function materialTypeLabel(item: Pick<MaterialItem, 'itemType' | 'value'>) {
-  if (item.itemType === 'image') return '单图素材'
-  if (item.itemType === 'gallery') return '多图素材'
-  if (item.itemType === 'mixed') return '图文素材'
-  return item.value.includes('\n') ? '多行文本' : '文本'
-}
-
-function isComplexMaterial(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  return item.itemType !== 'text' || Boolean(item.title) || /\r|\n/.test(item.value)
-}
-
-function materialListPreview(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  const value = item.value.trim()
-  if (value) return value
-  return item.title?.trim() || materialTypeLabel(item)
-}
-
-function materialListTooltip(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  return [item.title?.trim(), item.value.trim()].filter(Boolean).join('\n\n') || materialTypeLabel(item)
-}
-
-function materialValuePreview(value: string) {
-  return (
-    value
-      .split(/\r\n|\r|\n/)
-      .map((line) => line.trim())
-      .find(Boolean) ?? '未命名素材'
-  )
-}
-
-function complexDraftTitle(draft: ComplexMaterialDraft) {
-  if (draft.text) return materialValuePreview(draft.text).slice(0, 80)
-  if (draft.images.length === 1) return draft.images[0].name
-  if (draft.images.length > 1) return `图片组 ${draft.images.length} 张`
-  return '未命名素材'
-}
-
-function complexDraftTooltip(draft: ComplexMaterialDraft) {
-  return [
-    draft.title.trim(),
-    draft.text.trim(),
-    ...draft.images.map((image) => image.name),
-  ].filter(Boolean).join('\n\n')
-}
-
-function formatFileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function formatTextStats(text: string) {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
-  const lineCount = normalized ? normalized.split('\n').length : 0
-  return `${lineCount} 行 / ${text.length} 字符`
-}
-
-function imageFileExtension(mimeType: string) {
-  if (mimeType === 'image/jpeg') return '.jpg'
-  if (mimeType === 'image/png') return '.png'
-  if (mimeType === 'image/webp') return '.webp'
-  if (mimeType === 'image/gif') return '.gif'
-  return '.png'
-}
-
-function fileToDataUrl(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(`${reader.result ?? ''}`)
-    reader.onerror = () => reject(new Error(`无法读取图片：${file.name}`))
-    reader.readAsDataURL(file)
-  })
-}
-
-function blobToDataUrl(blob: Blob) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(`${reader.result ?? ''}`)
-    reader.onerror = () => reject(new Error('无法读取优化后的图片'))
-    reader.readAsDataURL(blob)
-  })
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality?: number) {
-  return new Promise<Blob | null>((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), mimeType, quality)
-  })
-}
-
-function replaceImageExtension(fileName: string, mimeType: string) {
-  const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/jpeg' ? 'jpg' : 'webp'
-  const baseName = fileName.replace(/\.[^.]+$/, '')
-  return `${baseName || 'image'}.${extension}`
-}
-
-async function loadImageElement(file: File) {
-  const url = URL.createObjectURL(file)
-  try {
-    return await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image()
-      image.onload = () => resolve(image)
-      image.onerror = () => reject(new Error(`无法优化图片：${file.name}`))
-      image.src = url
-    })
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
-  }
-}
-
-function canvasHasTransparency(canvas: HTMLCanvasElement) {
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) return false
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
-  for (let index = 3; index < data.length; index += 4) {
-    if (data[index] < 255) return true
-  }
-  return false
-}
-
-async function optimizeImageWithWorker(file: File) {
-  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
-    return null
-  }
-  try {
-    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
-    const result = await new Promise<{ blob: Blob; fileName: string; mimeType: string }>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('图片压缩超时'))
-      }, 45_000)
-      worker.onmessage = (event: MessageEvent<{ type: string; blob?: Blob; fileName?: string; mimeType?: string; message?: string }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        if (event.data.type === 'error') {
-          reject(new Error(event.data.message || '图片压缩失败'))
-          return
-        }
-        if (event.data.type !== 'optimizedImage' || !event.data.blob) {
-          reject(new Error('图片压缩返回异常'))
-          return
-        }
-        resolve({
-          blob: event.data.blob,
-          fileName: event.data.fileName ?? file.name,
-          mimeType: event.data.mimeType ?? event.data.blob.type,
-        })
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error ?? new Error(event.message))
-      }
-      worker.postMessage({
-        type: 'optimizeImage',
-        file,
-        maxDimension: IMAGE_OPTIMIZE_MAX_DIMENSION,
-        minBytes: IMAGE_OPTIMIZE_MIN_BYTES,
-        quality: IMAGE_OPTIMIZE_QUALITY,
-      })
-    })
-    return {
-      fileName: result.fileName,
-      mimeType: result.mimeType,
-      dataBase64: await blobToDataUrl(result.blob),
-    }
-  } catch {
-    return null
-  }
-}
-
-async function optimizedImageUpload(file: File): Promise<ComplexMaterialPayload['images'][number]> {
-  if (file.type === 'image/gif' || file.size < IMAGE_OPTIMIZE_MIN_BYTES) {
-    return {
-      fileName: file.name,
-      mimeType: file.type,
-      dataBase64: await fileToDataUrl(file),
-    }
-  }
-
-  try {
-    const workerResult = await optimizeImageWithWorker(file)
-    if (workerResult) return workerResult
-
-    const image = await loadImageElement(file)
-    const scale = Math.min(
-      1,
-      IMAGE_OPTIMIZE_MAX_DIMENSION / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height),
-    )
-    const width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale))
-    const height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale))
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('当前浏览器不支持图片优化')
-    context.drawImage(image, 0, 0, width, height)
-
-    // 有透明通道的图片保持 PNG，避免丢失透明背景；其他图片优先尝试 WebP。
-    const targetMimeType =
-      file.type === 'image/png' && canvasHasTransparency(canvas) ? 'image/png' : 'image/webp'
-    const optimizedBlob = await canvasToBlob(canvas, targetMimeType, IMAGE_OPTIMIZE_QUALITY)
-    if (!optimizedBlob || optimizedBlob.size >= file.size) {
-      return {
-        fileName: file.name,
-        mimeType: file.type,
-        dataBase64: await fileToDataUrl(file),
-      }
-    }
-
-    const mimeType = optimizedBlob.type || targetMimeType
-    return {
-      fileName: replaceImageExtension(file.name, mimeType),
-      mimeType,
-      dataBase64: await blobToDataUrl(optimizedBlob),
-    }
-  } catch {
-    return {
-      fileName: file.name,
-      mimeType: file.type,
-      dataBase64: await fileToDataUrl(file),
-    }
-  }
-}
-
-function validateMaterialImages(files: File[]) {
-  const accepted: File[] = []
-  const rejected: string[] = []
-  for (const file of files) {
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
-      rejected.push(`${file.name}（格式不支持）`)
-    } else if (file.size > 10 * 1024 * 1024) {
-      rejected.push(`${file.name}（超过 10MB）`)
-    } else {
-      accepted.push(file)
-    }
-  }
-  return {
-    accepted,
-    warning: rejected.length ? `已跳过：${formatValuePreview(rejected, 4)}` : '',
-  }
-}
-
-async function materialImagePayloads(
-  files: File[],
-  onProgress?: (done: number, total: number, label: string) => void,
-  isCancelled?: () => boolean,
-): Promise<ComplexMaterialPayload['images']> {
-  const images: ComplexMaterialPayload['images'] = []
-  for (const [index, file] of files.entries()) {
-    if (isCancelled?.()) break
-    images.push(await optimizedImageUpload(file))
-    onProgress?.(index + 1, files.length, file.name)
-  }
-  return images
-}
-
-function complexDraftBatches<T extends Pick<ComplexMaterialDraft, 'text' | 'images'>>(drafts: T[]) {
-  const batches: T[][] = []
-  let current: T[] = []
-  let currentBytes = 0
-  let currentImageItems = 0
-
-  for (const draft of drafts) {
-    const imageBytes = draft.images.reduce((sum, file) => sum + file.size, 0)
-    const estimatedBytes = imageBytes * 1.35 + draft.text.length * 4
-    const imageItemCount = draft.images.length ? 1 : 0
-    const maxItems = imageItemCount ? MAX_COMPLEX_IMAGE_BATCH_ITEMS : MAX_COMPLEX_MATERIAL_ITEMS
-    const shouldFlush =
-      current.length > 0 &&
-      (current.length >= maxItems ||
-        currentBytes + estimatedBytes > MAX_COMPLEX_BATCH_BYTES ||
-        currentImageItems + imageItemCount > MAX_COMPLEX_IMAGE_BATCH_ITEMS)
-    if (shouldFlush) {
-      batches.push(current)
-      current = []
-      currentBytes = 0
-      currentImageItems = 0
-    }
-    current.push(draft)
-    currentBytes += estimatedBytes
-    currentImageItems += imageItemCount
-  }
-  if (current.length) batches.push(current)
-  return batches
-}
-
-function estimateComplexDrafts(drafts: ComplexSaveDraft[]) {
-  const imageBytes = drafts.reduce(
-    (sum, draft) => sum + draft.images.reduce((total, file) => total + file.size, 0),
-    0,
-  )
-  const textBytes = drafts.reduce((sum, draft) => sum + draft.text.length * 4 + draft.title.length * 2, 0)
-  return {
-    imageBytes,
-    requestBytes: Math.round(imageBytes * 1.35 + textBytes),
-  }
-}
-
-async function importStorageWarning(drafts: ComplexSaveDraft[]) {
-  const estimate = estimateComplexDrafts(drafts)
-  try {
-    const status = await callBackend<ImportCapacityResult>('check_import_capacity', {
-      estimatedBytes: estimate.requestBytes,
-    })
-    if (status && status.ok === false) {
-      return status.warning || `后端可用空间不足，预计需要 ${formatFileSize(status.requiredBytes)}`
-    }
-  } catch {
-    // 容量接口不可用时保留原有浏览器侧检查，避免阻断旧服务端。
-  }
-  if (!estimate.imageBytes || !navigator.storage?.estimate) return ''
-  try {
-    const storage = await navigator.storage.estimate()
-    const quota = storage.quota ?? 0
-    const usage = storage.usage ?? 0
-    if (!quota) return ''
-    const remaining = Math.max(0, quota - usage)
-    const required = Math.ceil(estimate.imageBytes * 1.8)
-    if (remaining < required) {
-      return `当前浏览器可用空间不足，预计需要 ${formatFileSize(required)}，剩余约 ${formatFileSize(remaining)}，请分批导入或清理空间`
-    }
-  } catch {
-    return ''
-  }
-  return ''
-}
-
-function importSourceName(drafts: ComplexSaveDraft[]) {
-  const source = drafts.find((draft) => draft.sourceLabel)?.sourceLabel
-  if (source) return source.split(' · ')[0].trim() || '文档导入'
-  if (drafts.some((draft) => draft.images.length)) return '图片文档导入'
-  return '文本导入'
-}
-
-function importClientItemId(index: number) {
-  return `item-${String(index + 1).padStart(5, '0')}`
-}
-
-async function enrichImportItemsWithWorker<T extends Record<string, unknown>>(drafts: ComplexSaveDraft[], items: T[]) {
-  if (typeof Worker === 'undefined' || !globalThis.crypto?.subtle) return items
-  try {
-    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
-    const result = await new Promise<Array<{ contentHash: string; originalSize: number }>>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('导入分析超时'))
-      }, 30_000)
-      worker.onmessage = (event: MessageEvent<{ type: string; items: Array<{ contentHash: string; originalSize: number }> }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        resolve(event.data.items)
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error ?? new Error(event.message))
-      }
-      worker.postMessage({
-        type: 'analyzeDrafts',
-        drafts: drafts.map((draft) => ({
-          text: draft.text,
-          images: draft.images,
-        })),
-      })
-    })
-    return items.map((item, index) => ({
-      ...item,
-      contentHash: result[index]?.contentHash ?? item.contentHash,
-      originalSize: result[index]?.originalSize ?? item.originalSize,
-    }))
-  } catch {
-    return items
-  }
-}
-
-function importSessionReportPayload(session: ImportTaskSession, items = session.items) {
-  return {
-    id: session.id,
-    sessionKey: session.sessionKey,
-    status: session.status,
-    sourceFileName: session.sourceFileName,
-    sourceFileSize: session.sourceFileSize,
-    sourceFileHash: session.sourceFileHash,
-    targetGroupId: session.targetGroupId,
-    targetGroupName: session.targetGroupName,
-    priority: session.priority,
-    retryCount: session.retryCount,
-    lockedBy: session.lockedBy,
-    lockedAt: session.lockedAt,
-    heartbeatAt: session.heartbeatAt,
-    nextRetryAt: session.nextRetryAt,
-    totalCount: session.totalCount,
-    preparedCount: session.preparedCount,
-    uploadedCount: session.uploadedCount,
-    savedCount: session.savedCount,
-    skippedCount: session.skippedCount,
-    failedCount: session.failedCount,
-    estimatedBytes: session.estimatedBytes,
-    errorMessage: session.errorMessage,
-    checkpoint: session.checkpoint,
-    config: session.config,
-    targetPolicy: session.targetPolicy,
-    startedAt: session.startedAt,
-    completedAt: session.completedAt,
-    createdAt: session.createdAt,
-    updatedAt: session.updatedAt,
-    items: items.map((item) => ({
-      id: item.id,
-      clientItemId: item.clientItemId,
-      status: item.status,
-      itemType: item.itemType,
-      title: item.title,
-      targetGroupId: item.targetGroupId,
-      materialItemId: item.materialItemId,
-      retryCount: item.retryCount,
-      errorMessage: item.errorMessage,
-      sourceMeta: item.sourceMeta,
-      textPreview: item.textPreview.slice(0, 500),
-      stagingFilePath: item.stagingFilePath,
-      updatedAt: item.updatedAt,
-    })),
-  }
-}
-
-function importSessionReportCsv(session: ImportTaskSession, items: ImportTaskItem[]) {
-  const rows = [
-    [
-      'sessionId',
-      'sessionKey',
-      'sourceFileName',
-      'clientItemId',
-      'status',
-      'itemType',
-      'title',
-      'targetGroupId',
-      'materialItemId',
-      'retryCount',
-      'errorMessage',
-      'pageNumber',
-      'updatedAt',
-      'textPreview',
-    ],
-    ...items.map((item) => [
-      session.id,
-      session.sessionKey,
-      session.sourceFileName,
-      item.clientItemId,
-      importItemStatusLabel(item.status),
-      item.itemType,
-      item.title,
-      item.targetGroupId ?? '',
-      item.materialItemId ?? '',
-      item.retryCount,
-      item.errorMessage,
-      importItemPageNumber(item.sourceMeta),
-      item.updatedAt,
-      item.textPreview.slice(0, 500),
-    ]),
-  ]
-  return rows.map((row) => row.map(csvCell).join(',')).join('\n')
-}
-
-function csvCell(value: unknown) {
-  const text = `${value ?? ''}`.replace(/\r\n|\r|\n/g, ' ')
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
-function importTaskStatusLabel(status: ImportSessionStatus) {
-  const labels: Record<ImportSessionStatus, string> = {
-    pending: '等待中',
-    preparing: '准备中',
-    queued: '排队中',
-    running: '进行中',
-    paused: '已暂停',
-    cancelled: '已取消',
-    failed: '失败',
-    completed: '已完成',
-    rolled_back: '已撤回',
-  }
-  return labels[status] ?? status
-}
-
-function importItemStatusLabel(status: ImportItemStatus) {
-  const labels: Record<ImportItemStatus, string> = {
-    draft: '待准备',
-    rendered: '已渲染',
-    compressed: '已压缩',
-    uploaded: '已暂存',
-    saved: '已保存',
-    skipped: '已跳过',
-    failed: '失败',
-    rolled_back: '已撤回',
-  }
-  return labels[status] ?? status
-}
-
-function importReportFilterMatches(item: ImportTaskItem, filter: ImportReportFilter) {
-  if (filter === 'all') return true
-  if (filter === 'pending') return IMPORT_PENDING_ITEM_STATUSES.has(item.status)
-  return item.status === filter
-}
-
-function importItemStatusCounts(items: ImportTaskItem[]) {
-  const counts: Record<ImportItemStatus | 'pending', number> = {
-    draft: 0,
-    rendered: 0,
-    compressed: 0,
-    uploaded: 0,
-    saved: 0,
-    skipped: 0,
-    failed: 0,
-    rolled_back: 0,
-    pending: 0,
-  }
-  for (const item of items) {
-    counts[item.status] += 1
-    if (IMPORT_PENDING_ITEM_STATUSES.has(item.status)) counts.pending += 1
-  }
-  return counts
-}
-
-function importSessionWithFallbackItems(
-  session: ImportTaskSession,
-  fallback?: ImportTaskSession | null,
-) {
-  const maybeItems = (session as ImportTaskSession & { items?: ImportTaskItem[] }).items
-  return {
-    ...session,
-    items: Array.isArray(maybeItems) ? maybeItems : fallback?.items ?? [],
-  }
-}
-
-function upsertImportSession(current: ImportTaskSession[], session: ImportTaskSession) {
-  const existing = current.find((item) => item.id === session.id)
-  const updated = importSessionWithFallbackItems(session, existing)
-  return [updated, ...current.filter((item) => item.id !== session.id)].slice(0, 30)
-}
-
-function normalizedImportPriority(priority: number) {
-  const value = Number.isFinite(priority) ? priority : 0
-  return IMPORT_PRIORITY_OPTIONS.reduce((closest, option) =>
-    Math.abs(option.value - value) < Math.abs(closest.value - value) ? option : closest,
-  ).value
-}
-
-function importPriorityLabel(priority: number) {
-  const normalized = normalizedImportPriority(priority)
-  return IMPORT_PRIORITY_OPTIONS.find((option) => option.value === normalized)?.label ?? '普通'
-}
-
-function importItemPageNumber(sourceMeta: Record<string, unknown> | null) {
-  const value = sourceMeta?.pageNumber
-  if (typeof value === 'number' || typeof value === 'string') return value
-  return ''
-}
-
-function parseMaterialLines(rawText: string) {
-  return rawText
-    .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-}
-
-function formatSaveNotice(addedCount: number, duplicateValues: string[]) {
-  const parts: string[] = []
-  if (addedCount > 0) {
-    parts.push(`已新增 ${addedCount} 条素材`)
-  }
-  if (duplicateValues.length) {
-    parts.push(`已跳过重复 ${duplicateValues.length} 条：${formatValuePreview(duplicateValues)}`)
-  }
-  return parts.join('；') || '没有新增素材'
-}
-
-function formatQuoteSaveNotice(addedCount: number, duplicateValues: string[]) {
-  const parts: string[] = []
-  if (addedCount > 0) {
-    parts.push(`已新增 ${addedCount} 条语录`)
-  }
-  if (duplicateValues.length) {
-    parts.push(`已跳过重复 ${duplicateValues.length} 条：${formatValuePreview(duplicateValues)}`)
-  }
-  return parts.join('；') || '没有新增语录'
-}
-
-function formatValuePreview(values: string[], limit = 8) {
-  const preview = values.slice(0, limit).join('、')
-  if (values.length <= limit) return preview
-  return `${preview} 等 ${values.length} 条`
-}
-
-function historySourceName(entry: GenerationHistory) {
-  return entry.sourceLabel ?? entry.groupName ?? '未知来源'
-}
-
-function memorySourceName(review: MemoryReview) {
-  return review.sourceLabel ?? review.groupName ?? '未知来源'
-}
-
-function memoryRatingLabel(rating: MemoryRating) {
-  return {
-    again: '忘记',
-    hard: '困难',
-    good: '记得',
-    easy: '熟练',
-  }[rating]
-}
-
-function nextMemoryNotifyDateTime(notifyTime = '19:00') {
-  const [hour, minute] = /^\d{2}:\d{2}$/.test(notifyTime)
-    ? notifyTime.split(':').map(Number)
-    : [19, 0]
-  const date = new Date()
-  date.setDate(date.getDate() + 1)
-  date.setHours(hour, minute, 0, 0)
-  const pad = (value: number) => value.toString().padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:00`
-}
-
-function copyTextWithTemporaryTextarea(text: string) {
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', 'true')
-  textarea.style.position = 'fixed'
-  textarea.style.left = '-9999px'
-  textarea.style.top = '0'
-  document.body.appendChild(textarea)
-  textarea.focus()
-  textarea.select()
-
-  try {
-    document.execCommand('copy')
-  } finally {
-    document.body.removeChild(textarea)
-  }
-}
-
-function dateStamp() {
-  const date = new Date()
-  const pad = (value: number) => value.toString().padStart(2, '0')
-  return [
-    date.getFullYear(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-    '-',
-    pad(date.getHours()),
-    pad(date.getMinutes()),
-    pad(date.getSeconds()),
-  ].join('')
-}
-
-function errorMessage(error: unknown) {
-  const message = typeof error === 'string' ? error : error instanceof Error ? error.message : ''
-  if (/登录已过期|请先输入手机访问密码/.test(message)) return '登录已过期，请重新输入访问密码'
-  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Access denied|ER_ACCESS_DENIED_ERROR|connect/i.test(message)) {
-    return '数据库连接失败，请检查 MySQL 地址、账号、密码和服务器网络'
-  }
-  if (/请求内容过大|too large|payload/i.test(message)) {
-    return '文件或备份过大，请分批处理或先清理图片后重试'
-  }
-  if (/Failed to fetch|NetworkError|Load failed/i.test(message)) {
-    return '无法连接服务器，请检查网络后重试'
-  }
-  return message || '操作失败'
-}
 
 export default App
