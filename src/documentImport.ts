@@ -69,6 +69,7 @@ export type DocumentImportDraft = {
 export type DocumentSaveResult = {
   ok: boolean
   savedCount: number
+  queuedCount?: number
   cancelled?: boolean
   failedMessage?: string
 }

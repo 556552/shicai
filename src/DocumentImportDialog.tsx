@@ -136,6 +136,11 @@ type PdfPageImage = {
   height: number
 }
 
+type PdfTextPage = {
+  pageNumber: number
+  text: string
+}
+
 type CropRect = {
   x: number
   y: number
@@ -148,6 +153,7 @@ type PdfState = {
   fileSize: number
   pageCount: number
   textContent: string
+  extractedTextPages: number
 }
 
 type ImportReport = {
@@ -157,6 +163,7 @@ type ImportReport = {
   targetGroup: string
   totalCount: number
   savedCount: number
+  queuedCount?: number
   failedCount: number
   cancelled: boolean
   failedMessage?: string
@@ -182,6 +189,9 @@ type DocumentImportPreset = {
 
 const PDF_RENDER_SCALE = 1.55
 const PDF_INITIAL_RENDER_LIMIT = 6
+const PDF_INITIAL_TEXT_EXTRACT_LIMIT = 80
+const PDF_TEXT_RANGE_EXTRACT_LIMIT_DESKTOP = 120
+const PDF_TEXT_RANGE_EXTRACT_LIMIT_MOBILE = 40
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
@@ -249,6 +259,7 @@ export function DocumentImportDialog({
   const pdfDocumentRef = useRef<PdfDocumentLike | null>(null)
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
+  const documentJobRef = useRef(0)
   const ocrJobRef = useRef(0)
   const orderCounterRef = useRef(0)
 
@@ -289,6 +300,7 @@ export function DocumentImportDialog({
       }
     : null
   const pdfRenderLimit = isSmallScreen() ? MAX_RENDER_PAGES_MOBILE : MAX_RENDER_PAGES_DESKTOP
+  const pdfTextRangeLimit = isSmallScreen() ? PDF_TEXT_RANGE_EXTRACT_LIMIT_MOBILE : PDF_TEXT_RANGE_EXTRACT_LIMIT_DESKTOP
   const estimatedRenderedSlices = pdfPages.reduce(
     (sum, page) => sum + Math.ceil(page.height / Math.max(MIN_CROP_SIZE, autoSliceHeight || DEFAULT_AUTO_SLICE_HEIGHT)),
     0,
@@ -315,22 +327,25 @@ export function DocumentImportDialog({
 
   async function loadDocumentFile() {
     setLoading(true)
+    let jobId = 0
     try {
       const imported = await pickBinaryFileFromBrowser(DOCUMENT_IMPORT_ACCEPT)
       if (!imported) return
       resetImportState()
+      jobId = startDocumentJob()
       setFileName(imported.fileName)
       setFileSize(imported.content.byteLength)
       if (/\.pdf$/i.test(imported.fileName) || imported.type === 'application/pdf') {
-        await loadPdfFile(imported.fileName, imported.content)
+        await loadPdfFile(imported.fileName, imported.content, jobId)
         return
       }
       if (isSupportedImageImport(imported.fileName, imported.type)) {
-        await loadImageFile(imported.fileName, imported.content, imported.type)
+        await loadImageFile(imported.fileName, imported.content, imported.type, jobId)
         return
       }
 
       const content = new TextDecoder('utf-8').decode(imported.content)
+      if (!isCurrentDocumentJob(jobId)) return
       const sourceType = documentSourceType(imported.fileName)
       const nextOptions = { ...splitOptions, sourceType }
       setSplitOptions(nextOptions)
@@ -341,12 +356,12 @@ export function DocumentImportDialog({
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
-      setLoading(false)
+      if (!jobId || isCurrentDocumentJob(jobId)) setLoading(false)
     }
   }
 
-  async function loadImageFile(name: string, content: ArrayBuffer, mimeType: string) {
-    const jobId = startOcrJob()
+  async function loadImageFile(name: string, content: ArrayBuffer, mimeType: string, documentJobId: number) {
+    const ocrJobId = startOcrJob()
     const file = new File([content], name, {
       type: normalizedImageMimeType(name, mimeType),
       lastModified: Date.now(),
@@ -357,46 +372,55 @@ export function DocumentImportDialog({
     setStatusText(`已读取图片 ${name}，正在 OCR 识别`)
     try {
       const result = await recognizeImageFile(file)
-      if (!isCurrentOcrJob(jobId)) return
+      if (!isCurrentDocumentJob(documentJobId)) return
+      if (!isCurrentOcrJob(ocrJobId)) return
       setItems([applyOcrResult(item, result)])
       setStatusText(ocrStatusMessage([result]))
     } catch (error) {
-      if (!isCurrentOcrJob(jobId)) return
+      if (!isCurrentDocumentJob(documentJobId)) return
+      if (!isCurrentOcrJob(ocrJobId)) return
       setItems([applyOcrError(item, error)])
       setStatusText(errorMessage(error))
     }
   }
 
-  async function loadPdfFile(name: string, content: ArrayBuffer) {
+  async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number) {
     const pdf = await loadPdfDocument(content)
-    pdfDocumentRef.current = pdf
-    const pageTexts = await extractPdfText(pdf)
-    const joinedText = pageTexts.join('\n\f\n')
-    const textOptions: DocumentSplitOptions = {
-      ...splitOptions,
-      mode: 'page',
-      sourceType: 'pdf-text',
+    if (!isCurrentDocumentJob(jobId)) {
+      await pdf.destroy?.()
+      return
     }
+    pdfDocumentRef.current = pdf
     const pageCount = pdf.numPages
+    const initialTextEnd = Math.min(pageCount, PDF_INITIAL_TEXT_EXTRACT_LIMIT)
     setPdfState({
       fileName: name,
       fileSize: content.byteLength,
       pageCount,
-      textContent: joinedText,
+      textContent: '',
+      extractedTextPages: 0,
     })
-    setSplitOptions(textOptions)
-    setTextContent(joinedText)
     setPageStart(1)
     const initialLimit = Math.min(PDF_INITIAL_RENDER_LIMIT, pdfRenderLimit, pageCount)
     setPageEnd(initialLimit)
+    setStatusText(`正在提取 PDF 前 ${initialTextEnd} 页文本并渲染前 ${initialLimit} 页`)
 
-    const textBlocks = splitDocumentText(joinedText, name, textOptions)
-    replaceItems(textBlocksToItems(textBlocks))
-    const pages = await renderPdfPages(pdf, name, 1, initialLimit)
+    const pageTexts = await extractPdfText(pdf, 1, initialTextEnd, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+      setStatusText(`正在提取 PDF 文本 ${pageNumber}/${initialTextEnd} 页`)
+    })
+    if (!isCurrentDocumentJob(jobId)) return
+    const textBlocks = applyPdfTextPreview(name, pageCount, pageTexts)
+    const pages = await renderPdfPages(pdf, name, 1, initialLimit, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+      setStatusText(`正在渲染 PDF 第 ${pageNumber}/${initialLimit} 页`)
+    })
+    if (!isCurrentDocumentJob(jobId)) {
+      revokePdfPages(pages)
+      return
+    }
     replacePdfPages(pages)
     setStatusText(
       textBlocks.length
-        ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`
+        ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片${pageCount > initialTextEnd || pageCount > initialLimit ? '，大文件建议分批处理' : ''}`
         : `PDF 未读取到可用文本，已渲染前 ${pages.length} 页图片，可直接切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`,
     )
   }
@@ -416,10 +440,38 @@ export function DocumentImportDialog({
       : `已按当前规则拆分为 ${blocks.length} 块`)
   }
 
+  function applyPdfTextPreview(name: string, pageCount: number, pageTexts: PdfTextPage[]) {
+    const joinedText = pdfTextPagesToContent(pageTexts)
+    const textOptions: DocumentSplitOptions = {
+      ...splitOptions,
+      mode: 'page',
+      sourceType: 'pdf-text',
+    }
+    setSplitOptions(textOptions)
+    setTextContent(joinedText)
+    setPdfState((current) => current
+      ? {
+          ...current,
+          textContent: joinedText,
+          extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
+        }
+      : {
+          fileName: name,
+          fileSize,
+          pageCount,
+          textContent: joinedText,
+          extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
+        })
+    const textBlocks = splitDocumentText(joinedText, name, textOptions)
+    replaceItems(textBlocksToItems(textBlocks))
+    return textBlocks
+  }
+
   async function renderCurrentPdfRange() {
     const pdf = pdfDocumentRef.current
     const state = pdfState
     if (!pdf || !state) return
+    const jobId = startDocumentJob()
     const start = clampPage(pageStart, state.pageCount)
     const end = clampPage(pageEnd, state.pageCount)
     const from = Math.min(start, end)
@@ -432,7 +484,13 @@ export function DocumentImportDialog({
     try {
       resetPageUrls()
       setPdfPages([])
-      const pages = await renderPdfPages(pdf, state.fileName, from, to)
+      const pages = await renderPdfPages(pdf, state.fileName, from, to, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+        setStatusText(`正在渲染 PDF 第 ${pageNumber}/${to} 页`)
+      })
+      if (!isCurrentDocumentJob(jobId)) {
+        revokePdfPages(pages)
+        return
+      }
       replacePdfPages(pages)
       setStatusText(`已渲染第 ${from}-${to} 页，共 ${pages.length} 页`)
     } catch (error) {
@@ -440,6 +498,39 @@ export function DocumentImportDialog({
       onNotice(errorMessage(error))
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function extractCurrentPdfTextRange() {
+    const pdf = pdfDocumentRef.current
+    const state = pdfState
+    if (!pdf || !state) return
+    const jobId = startDocumentJob()
+    const start = clampPage(pageStart, state.pageCount)
+    const end = clampPage(pageEnd, state.pageCount)
+    const from = Math.min(start, end)
+    const requestedTo = Math.max(start, end)
+    const to = Math.min(requestedTo, from + pdfTextRangeLimit - 1)
+    if (requestedTo > to) {
+      setStatusText(`一次最多提取 ${pdfTextRangeLimit} 页文本，已自动截取第 ${from}-${to} 页`)
+    }
+    setLoading(true)
+    try {
+      const pageTexts = await extractPdfText(pdf, from, to, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+        setStatusText(`正在提取 PDF 文本第 ${pageNumber}/${to} 页`)
+      })
+      if (!isCurrentDocumentJob(jobId)) return
+      const blocks = applyPdfTextPreview(state.fileName, state.pageCount, pageTexts)
+      setStatusText(
+        blocks.length
+          ? `已提取第 ${from}-${to} 页文本，共 ${blocks.length} 块；可继续调整拆分规则`
+          : `第 ${from}-${to} 页未提取到可用文本，可使用图片切片或 OCR`,
+      )
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
     }
   }
 
@@ -798,6 +889,7 @@ export function DocumentImportDialog({
       setStatusText('保存未完成，请先确认目标素材库可用')
       return
     }
+    const acceptedCount = result.queuedCount ?? result.savedCount
     const report = {
       id: randomId(),
       fileName: fileName || pdfState?.fileName || '导入文档',
@@ -805,26 +897,29 @@ export function DocumentImportDialog({
       targetGroup: groupName ?? '',
       totalCount: drafts.length,
       savedCount: result.savedCount,
-      failedCount: Math.max(0, drafts.length - result.savedCount),
+      queuedCount: result.queuedCount,
+      failedCount: Math.max(0, drafts.length - acceptedCount),
       cancelled: Boolean(result.cancelled),
       failedMessage: result.failedMessage,
       createdAt: new Date().toISOString(),
     }
     writeImportReport(report)
     setLastReport(report)
-    if (result.savedCount > 0) {
-      const savedItems = selectedItems.slice(0, result.savedCount)
+    if (acceptedCount > 0) {
+      const savedItems = selectedItems.slice(0, acceptedCount)
       const savedIds = new Set(savedItems.map((item) => item.id))
       revokePreviewItems(savedItems)
       setItems((current) => current.filter((item) => !savedIds.has(item.id)))
     }
     if (result.ok) {
-      setStatusText(`已保存 ${result.savedCount} 条，并记录导入报告`)
+      setStatusText(result.queuedCount
+        ? `已暂存 ${result.queuedCount} 条并提交后台导入队列，最终结果可在导入报告查看`
+        : `已保存 ${result.savedCount} 条，并记录导入报告`)
       return
     }
     setStatusText(result.cancelled
-      ? `已取消，已保存 ${result.savedCount} 条，剩余内容保留在预览中`
-      : `保存中断，已保存 ${result.savedCount} 条，剩余内容保留在预览中`)
+      ? `已取消，已处理 ${acceptedCount} 条，剩余内容保留在预览中`
+      : `保存中断，已处理 ${acceptedCount} 条，剩余内容保留在预览中`)
   }
 
   function saveCurrentPreset() {
@@ -897,6 +992,7 @@ export function DocumentImportDialog({
   }
 
   function resetImportState() {
+    startDocumentJob()
     startOcrJob()
     resetTrackedUrls()
     void pdfDocumentRef.current?.destroy?.()
@@ -1047,16 +1143,18 @@ export function DocumentImportDialog({
     for (let y = 0; y < page.height; y += sliceHeight) {
       const height = Math.min(sliceHeight, page.height - y)
       if (height < MIN_CROP_SIZE) continue
+      const baseRect = { x: 0, y, width: page.width, height }
       const rect = trimBlankMargins
-        ? await trimImageRect(page.previewUrl, { x: 0, y, width: page.width, height })
-        : { x: 0, y, width: page.width, height }
-      if (skipBlankSlices && await isBlankImageRect(page.previewUrl, rect)) continue
+        ? await trimImageFileRect(page.file, page.previewUrl, baseRect)
+        : baseRect
+      if (skipBlankSlices && await isBlankImageFileRect(page.file, page.previewUrl, rect)) continue
       next.push(await cropPageToPreviewItem(
         page,
         rect,
         `切片 ${sliceIndex}`,
       ))
       sliceIndex += 1
+      if (sliceIndex % 6 === 0) await yieldToBrowser()
     }
     return next
   }
@@ -1082,6 +1180,12 @@ export function DocumentImportDialog({
     pageUrlsRef.current = []
   }
 
+  function revokePdfPages(pages: PdfPageImage[]) {
+    const urls = new Set(pages.map((page) => page.previewUrl))
+    urls.forEach((url) => URL.revokeObjectURL(url))
+    pageUrlsRef.current = pageUrlsRef.current.filter((url) => !urls.has(url))
+  }
+
   function resetItemUrls() {
     itemUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
     itemUrlsRef.current = []
@@ -1104,6 +1208,15 @@ export function DocumentImportDialog({
     const urls = new Set(targetItems.map((item) => item.previewUrl).filter(Boolean) as string[])
     urls.forEach((url) => URL.revokeObjectURL(url))
     itemUrlsRef.current = itemUrlsRef.current.filter((url) => !urls.has(url))
+  }
+
+  function startDocumentJob() {
+    documentJobRef.current += 1
+    return documentJobRef.current
+  }
+
+  function isCurrentDocumentJob(jobId: number) {
+    return documentJobRef.current === jobId
   }
 
   function startOcrJob() {
@@ -1518,7 +1631,7 @@ export function DocumentImportDialog({
             <div className="document-import-section-head">
               <div>
                 <strong>PDF 图片切片</strong>
-	                <small>{pdfState ? `${pdfState.pageCount} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
+	                <small>{pdfState ? `${pdfState.pageCount} 页 · 已提取文本 ${pdfState.extractedTextPages} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
                 <button className="text-button" onClick={ocrRenderedPages} disabled={loading || !pdfPages.length}>
@@ -1558,6 +1671,10 @@ export function DocumentImportDialog({
               <button className="text-button" onClick={renderCurrentPdfRange} disabled={!pdfState || loading}>
                 <RefreshCw size={17} />
                 <span>渲染页码</span>
+              </button>
+              <button className="text-button" onClick={extractCurrentPdfTextRange} disabled={!pdfState || loading}>
+                <FileText size={17} />
+                <span>提取文本</span>
               </button>
             </div>
 
@@ -1734,7 +1851,7 @@ export function DocumentImportDialog({
         <footer className="document-import-footer">
           <span>
             {loading ? '正在处理文档...' : statusText}
-            {lastReport ? ` · 最近保存 ${lastReport.savedCount}/${lastReport.totalCount}` : ''}
+            {lastReport ? ` · 最近${lastReport.queuedCount ? '提交' : '保存'} ${(lastReport.queuedCount ?? lastReport.savedCount)}/${lastReport.totalCount}` : ''}
           </span>
           <div className="button-row">
 	            <button className="text-button danger-text" onClick={removeSelectedItems} disabled={loading || !selectedItems.length}>
@@ -1766,11 +1883,16 @@ export function DocumentImportDialog({
     name: string,
     fromPage: number,
     toPage: number,
+    shouldContinue: () => boolean = () => true,
+    onProgress?: (pageNumber: number) => void,
   ) {
     const pages: PdfPageImage[] = []
     for (let pageNumber = fromPage; pageNumber <= toPage; pageNumber += 1) {
+      if (!shouldContinue()) break
+      onProgress?.(pageNumber)
       const page = await renderPdfPageImage(pdf, name, pageNumber)
       pages.push(page)
+      if (pageNumber % 2 === 0) await yieldToBrowser()
     }
     return pages
   }
@@ -1809,9 +1931,17 @@ async function loadPdfDocument(content: ArrayBuffer) {
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
 }
 
-async function extractPdfText(pdf: PdfDocumentLike) {
-  const pages: string[] = []
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+async function extractPdfText(
+  pdf: PdfDocumentLike,
+  fromPage = 1,
+  toPage = pdf.numPages,
+  shouldContinue: () => boolean = () => true,
+  onProgress?: (pageNumber: number) => void,
+) {
+  const pages: PdfTextPage[] = []
+  for (let pageNumber = fromPage; pageNumber <= toPage; pageNumber += 1) {
+    if (!shouldContinue()) break
+    onProgress?.(pageNumber)
     const page = await pdf.getPage(pageNumber)
     const content = await page.getTextContent()
     const text = content.items
@@ -1820,9 +1950,23 @@ async function extractPdfText(pdf: PdfDocumentLike) {
       .replace(/\s+\n/g, '\n')
       .replace(/[ \t]{2,}/g, ' ')
       .trim()
-    pages.push(text)
+    pages.push({ pageNumber, text })
+    if (pageNumber % 4 === 0) await yieldToBrowser()
   }
   return pages
+}
+
+function pdfTextPagesToContent(pageTexts: PdfTextPage[]) {
+  const maxPage = Math.max(0, ...pageTexts.map((page) => page.pageNumber))
+  const pages = Array.from({ length: maxPage }, () => '')
+  for (const page of pageTexts) {
+    if (page.pageNumber >= 1) pages[page.pageNumber - 1] = page.text
+  }
+  return pages.join('\n\f\n')
+}
+
+function yieldToBrowser() {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
 }
 
 function pdfTextItemValue(item: unknown) {
@@ -1970,6 +2114,61 @@ async function cropImageFileWithWorker(
   }
 }
 
+async function trimImageFileRect(file: File, fallbackUrl: string, rect: CropRect) {
+  const workerResult = await analyzeImageRectWithWorker(file, rect, true)
+  return workerResult?.trimRect ?? trimImageRect(fallbackUrl, rect)
+}
+
+async function isBlankImageFileRect(file: File, fallbackUrl: string, rect: CropRect) {
+  const workerResult = await analyzeImageRectWithWorker(file, rect, false)
+  const stats = workerResult ?? await imageRectStats(fallbackUrl, rect)
+  return stats.darkRatio < 0.006
+}
+
+async function analyzeImageRectWithWorker(file: File, rect: CropRect, trim: boolean) {
+  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+    return null
+  }
+  try {
+    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
+    return await new Promise<{ darkRatio: number; trimRect: CropRect }>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        worker.terminate()
+        reject(new Error('图片采样超时'))
+      }, 30_000)
+      worker.onmessage = (event: MessageEvent<{ type: string; darkRatio?: number; trimRect?: CropRect; message?: string }>) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        if (event.data.type === 'error') {
+          reject(new Error(event.data.message || '图片采样失败'))
+          return
+        }
+        if (event.data.type !== 'imageRectAnalysis' || typeof event.data.darkRatio !== 'number' || !event.data.trimRect) {
+          reject(new Error('图片采样返回异常'))
+          return
+        }
+        resolve({
+          darkRatio: event.data.darkRatio,
+          trimRect: event.data.trimRect,
+        })
+      }
+      worker.onerror = (event) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        reject(event.error ?? new Error(event.message))
+      }
+      worker.postMessage({
+        type: 'analyzeImageRect',
+        file,
+        rect,
+        trim,
+      })
+    })
+  } catch {
+    return null
+  }
+}
+
 function loadImage(sourceUrl: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
@@ -1977,11 +2176,6 @@ function loadImage(sourceUrl: string) {
     image.onerror = () => reject(new Error('无法读取裁剪图片'))
     image.src = sourceUrl
   })
-}
-
-async function isBlankImageRect(sourceUrl: string, rect: CropRect) {
-  const stats = await imageRectStats(sourceUrl, rect)
-  return stats.darkRatio < 0.006
 }
 
 async function trimImageRect(sourceUrl: string, rect: CropRect) {

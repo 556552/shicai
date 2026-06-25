@@ -30,7 +30,19 @@ type CropImageRequest = {
   quality: number
 }
 
-type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequest
+type AnalyzeImageRectRequest = {
+  type: 'analyzeImageRect'
+  file: File
+  rect: {
+    x: number
+    y: number
+    width: number
+    height: number
+  }
+  trim: boolean
+}
+
+type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequest | AnalyzeImageRectRequest
 
 async function sha256Hex(value: string | ArrayBuffer) {
   const input = typeof value === 'string' ? new TextEncoder().encode(value) : value
@@ -64,6 +76,10 @@ async function handleRequest(request: ImportWorkerRequest) {
     }
     if (request.type === 'cropImage') {
       await cropImage(request)
+      return
+    }
+    if (request.type === 'analyzeImageRect') {
+      await analyzeImageRect(request)
     }
   } catch (error) {
     self.postMessage({
@@ -165,6 +181,50 @@ async function cropImage(request: CropImageRequest) {
   }
 }
 
+async function analyzeImageRect(request: AnalyzeImageRectRequest) {
+  const bitmap = await createImageBitmap(request.file)
+  try {
+    const rect = normalizeCropRect(request.rect, bitmap.width, bitmap.height)
+    const sampleWidth = Math.min(request.trim ? 260 : 120, rect.width)
+    const sampleHeight = Math.min(request.trim ? 260 : 120, rect.height)
+    const canvas = new OffscreenCanvas(sampleWidth, sampleHeight)
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) throw new Error('当前环境不支持 Worker 图片采样')
+    context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, sampleWidth, sampleHeight)
+    const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
+    let dark = 0
+    let minX = sampleWidth
+    let minY = sampleHeight
+    let maxX = 0
+    let maxY = 0
+    for (let y = 0; y < sampleHeight; y += 1) {
+      for (let x = 0; x < sampleWidth; x += 1) {
+        const offset = (y * sampleWidth + x) * 4
+        const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
+        if (gray < 245) {
+          dark += 1
+          if (request.trim) {
+            minX = Math.min(minX, x)
+            minY = Math.min(minY, y)
+            maxX = Math.max(maxX, x)
+            maxY = Math.max(maxY, y)
+          }
+        }
+      }
+    }
+    const darkRatio = dark / Math.max(1, sampleWidth * sampleHeight)
+    self.postMessage({
+      type: 'imageRectAnalysis',
+      darkRatio,
+      trimRect: request.trim && minX <= maxX && minY <= maxY
+        ? scaledTrimRect(rect, sampleWidth, sampleHeight, minX, minY, maxX, maxY)
+        : rect,
+    })
+  } finally {
+    bitmap.close()
+  }
+}
+
 function canvasHasTransparency(canvas: OffscreenCanvas) {
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) return false
@@ -185,6 +245,30 @@ function normalizeCropRect(
   const width = clampNumber(Math.round(rect.width), 1, imageWidth - x)
   const height = clampNumber(Math.round(rect.height), 1, imageHeight - y)
   return { x, y, width, height }
+}
+
+function scaledTrimRect(
+  rect: ReturnType<typeof normalizeCropRect>,
+  sampleWidth: number,
+  sampleHeight: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+) {
+  const pad = 8
+  const scaleX = rect.width / sampleWidth
+  const scaleY = rect.height / sampleHeight
+  const left = clampNumber(Math.round(rect.x + (minX - pad) * scaleX), rect.x, rect.x + rect.width - 1)
+  const top = clampNumber(Math.round(rect.y + (minY - pad) * scaleY), rect.y, rect.y + rect.height - 1)
+  const right = clampNumber(Math.round(rect.x + (maxX + 1 + pad) * scaleX), left + 1, rect.x + rect.width)
+  const bottom = clampNumber(Math.round(rect.y + (maxY + 1 + pad) * scaleY), top + 1, rect.y + rect.height)
+  return {
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+  }
 }
 
 function clampNumber(value: number, min: number, max: number) {
