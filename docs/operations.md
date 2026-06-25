@@ -160,12 +160,14 @@ docker image prune -f
 - `9 import_queue_controls`：为导入队列增加优先级、锁和心跳控制。
 - `10 data_governance`：增加回收站软删除字段、操作日志、数据版本和媒体巡检报告。
 - `11 scale_performance_indexes`：为分页列表和历史筛选补充索引。
+- `12 random_item_stats`：记录素材随机命中次数、未中轮数和最近命中历史，用于公平策略。
 - `6 display_observations`：创建展示观测表，记录复制、展开和低质量反馈。
 - `7 import_task_schema`：创建导入任务、导入明细、暂存附件和导入审计表。
 - `8 import_staging_assets`：为素材补充导入来源字段和暂存来源索引。
 - `9 import_queue_controls`：为导入任务补充优先级、锁、心跳、暂停、取消和重试字段。
 - `10 data_governance`：补充软删除字段、操作日志、数据版本和媒体一致性报告表。
 - `11 scale_performance_indexes`：为素材、历史和标签高频查询补充组合索引。
+- `12 random_item_stats`：为随机公平策略补充持久化命中和未中统计表。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。
 

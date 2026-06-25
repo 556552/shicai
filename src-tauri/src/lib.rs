@@ -1971,6 +1971,100 @@ fn create_history_media_snapshot(
     .map_err(|err| format!("无法保存历史媒体快照：{err}"))
 }
 
+fn random_stats_group_ids(
+    group_id: Option<u64>,
+    rule_snapshot: Option<&serde_json::Value>,
+) -> Vec<u64> {
+    if rule_snapshot
+        .and_then(|value| value.get("useMixedGroups"))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+    {
+        if let Some(values) = rule_snapshot
+            .and_then(|value| value.get("activeMixedGroupIds"))
+            .and_then(|value| value.as_array())
+        {
+            return values
+                .iter()
+                .filter_map(|value| value.as_u64())
+                .filter(|id| *id > 0)
+                .collect::<HashSet<_>>()
+                .into_iter()
+                .collect();
+        }
+    }
+    group_id.filter(|id| *id > 0).into_iter().collect()
+}
+
+fn sync_random_item_stats(
+    conn: &mut PooledConn,
+    history_id: u64,
+    result_item_ids: &[u64],
+    rule_snapshot: Option<&serde_json::Value>,
+    group_id: Option<u64>,
+) -> AppResult<()> {
+    let selected_ids = result_item_ids
+        .iter()
+        .copied()
+        .filter(|id| *id > 0)
+        .collect::<Vec<_>>();
+    let selected_set = selected_ids.iter().copied().collect::<HashSet<_>>();
+    let group_ids = random_stats_group_ids(group_id, rule_snapshot);
+    let mut candidate_ids = selected_set.clone();
+
+    if !group_ids.is_empty() {
+        let rows: Vec<u64> = conn
+            .query(format!(
+                "SELECT id FROM material_items WHERE group_id IN ({}) AND enabled = 1 AND deleted_at IS NULL",
+                id_list(&group_ids),
+            ))
+            .map_err(|err| format!("无法读取随机候选统计：{err}"))?;
+        candidate_ids.extend(rows.into_iter().filter(|id| *id > 0));
+    }
+
+    for item_id in candidate_ids.iter().filter(|id| !selected_set.contains(id)) {
+        conn.exec_drop(
+            r#"
+            INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds)
+            SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 0, 1
+            FROM material_items
+            WHERE id = :item_id
+            ON DUPLICATE KEY UPDATE
+                group_id = VALUES(group_id),
+                unique_key = VALUES(unique_key),
+                miss_rounds = miss_rounds + 1,
+                updated_at = CURRENT_TIMESTAMP
+            "#,
+            params! { "item_id" => *item_id },
+        )
+        .map_err(|err| format!("无法更新随机未中统计：{err}"))?;
+    }
+
+    for item_id in selected_ids {
+        conn.exec_drop(
+            r#"
+            INSERT INTO random_item_stats
+                (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_history_id, last_hit_at)
+            SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 1, 0, :history_id, CURRENT_TIMESTAMP
+            FROM material_items
+            WHERE id = :item_id
+            ON DUPLICATE KEY UPDATE
+                group_id = VALUES(group_id),
+                unique_key = VALUES(unique_key),
+                hit_count = hit_count + 1,
+                miss_rounds = 0,
+                last_hit_history_id = VALUES(last_hit_history_id),
+                last_hit_at = VALUES(last_hit_at),
+                updated_at = CURRENT_TIMESTAMP
+            "#,
+            params! { "history_id" => history_id, "item_id" => item_id },
+        )
+        .map_err(|err| format!("无法更新随机命中统计：{err}"))?;
+    }
+
+    Ok(())
+}
+
 fn mysql_opts(config: &DbConfig, include_database: bool) -> OptsBuilder {
     let mut builder = OptsBuilder::new()
         .ip_or_hostname(Some(config.host.trim().to_string()))
@@ -2419,6 +2513,8 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     )
     .map_err(|err| format!("无法创建历史媒体表：{err}"))?;
 
+    create_random_stats_schema(conn)?;
+
     conn.query_drop(
         r#"
         CREATE TABLE IF NOT EXISTS app_settings (
@@ -2701,6 +2797,8 @@ const DATA_GOVERNANCE_SCHEMA_VERSION: u64 = 10;
 const DATA_GOVERNANCE_SCHEMA_NAME: &str = "data_governance";
 const SCALE_PERFORMANCE_SCHEMA_VERSION: u64 = 11;
 const SCALE_PERFORMANCE_SCHEMA_NAME: &str = "scale_performance_indexes";
+const RANDOM_ITEM_STATS_SCHEMA_VERSION: u64 = 12;
+const RANDOM_ITEM_STATS_SCHEMA_NAME: &str = "random_item_stats";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -2955,6 +3053,36 @@ fn add_scale_performance_indexes(conn: &mut PooledConn) -> AppResult<()> {
     )
 }
 
+fn create_random_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS random_item_stats (
+            item_id BIGINT UNSIGNED NOT NULL,
+            group_id BIGINT UNSIGNED NULL,
+            unique_key VARCHAR(191) NULL,
+            hit_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            miss_rounds INT UNSIGNED NOT NULL DEFAULT 0,
+            last_hit_history_id BIGINT UNSIGNED NULL,
+            last_hit_at TIMESTAMP NULL,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (item_id),
+            KEY idx_random_item_stats_group (group_id),
+            KEY idx_random_item_stats_unique_key (unique_key),
+            KEY idx_random_item_stats_last_hit (last_hit_history_id),
+            CONSTRAINT fk_random_item_stats_item
+                FOREIGN KEY (item_id)
+                REFERENCES material_items(id)
+                ON DELETE CASCADE,
+            CONSTRAINT fk_random_item_stats_history
+                FOREIGN KEY (last_hit_history_id)
+                REFERENCES generation_history(id)
+                ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建随机统计表：{err}"))
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -3031,6 +3159,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             SCALE_PERFORMANCE_SCHEMA_VERSION,
             SCALE_PERFORMANCE_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, RANDOM_ITEM_STATS_SCHEMA_VERSION)? {
+        create_random_stats_schema(conn)?;
+        record_schema_migration(
+            conn,
+            RANDOM_ITEM_STATS_SCHEMA_VERSION,
+            RANDOM_ITEM_STATS_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -7953,6 +8089,8 @@ fn save_generation_history(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let source_label = optional_label(source_label);
+    let stats_item_ids = result_item_ids.clone();
+    let rule_snapshot_json = rule_snapshot.as_ref().map(|value| value.to_string());
     conn.query_drop("START TRANSACTION")
         .map_err(|err| format!("无法开始保存历史记录：{err}"))?;
     let save_result: AppResult<u64> = (|| {
@@ -7971,7 +8109,7 @@ fn save_generation_history(
                 "output_format" => output_format,
                 "include_index" => if include_index { 1 } else { 0 },
                 "result" => result,
-                "rule_snapshot" => rule_snapshot.map(|value| value.to_string()),
+                "rule_snapshot" => rule_snapshot_json,
             },
         )
         .map_err(|err| format!("无法保存历史记录：{err}"))?;
@@ -7985,6 +8123,13 @@ fn save_generation_history(
             )
             .map_err(|err| format!("无法保存历史媒体：{err}"))?;
         }
+        sync_random_item_stats(
+            &mut conn,
+            history_id,
+            &stats_item_ids,
+            rule_snapshot.as_ref(),
+            group_id,
+        )?;
         let settings = load_settings(&mut conn)?;
         if settings.memory_enabled && settings.memory_auto_add_history {
             create_memory_plan_for_history(

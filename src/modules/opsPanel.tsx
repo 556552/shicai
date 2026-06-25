@@ -1,0 +1,362 @@
+import { Download, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
+import {
+  formatFileSize,
+  type MediaConsistencyReport,
+  type OperationJournalEntry,
+  type RecycleEntry,
+  type ServerOpsStatus,
+} from './appSupport'
+
+export type OpsGovernancePanelProps = {
+  statusOk: boolean
+  busy: boolean
+  browserMode: boolean
+  opsStatus: ServerOpsStatus | null
+  recycleBin: RecycleEntry[]
+  operationJournal: OperationJournalEntry[]
+  mediaConsistencyReport: MediaConsistencyReport | null
+  onExportBackup: () => void | Promise<void>
+  onImportBackup: () => void | Promise<void>
+  onRefreshOpsStatus: () => void | Promise<void>
+  onRefreshGovernance: () => void | Promise<void>
+  onRunMediaConsistencyCheck: () => void | Promise<void>
+  onRestoreRecycleEntry: (entry: RecycleEntry) => void | Promise<void>
+  onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
+}
+
+function recycleTypeLabel(targetType: string) {
+  if (targetType === 'material_group') return '素材库'
+  if (targetType === 'material_item') return '素材'
+  if (targetType === 'quote_group') return '语录库'
+  if (targetType === 'quote_item') return '语录'
+  if (targetType === 'history') return '历史'
+  return targetType
+}
+
+export function OpsGovernancePanel({
+  statusOk,
+  busy,
+  browserMode,
+  opsStatus,
+  recycleBin,
+  operationJournal,
+  mediaConsistencyReport,
+  onExportBackup,
+  onImportBackup,
+  onRefreshOpsStatus,
+  onRefreshGovernance,
+  onRunMediaConsistencyCheck,
+  onRestoreRecycleEntry,
+  onUndoOperationEntry,
+}: OpsGovernancePanelProps) {
+  return (
+    <>
+      <div className="backup-panel">
+        <div>
+          <strong>备份 / 恢复</strong>
+          <span>导出或恢复全部素材库、图片素材、历史、规则和设置。</span>
+        </div>
+        <div className="button-row stretch">
+          <button className="text-button" onClick={onExportBackup} disabled={!statusOk || busy}>
+            <Download size={17} />
+            <span>导出备份</span>
+          </button>
+          <button className="text-button" onClick={onImportBackup} disabled={!statusOk || busy}>
+            <Upload size={17} />
+            <span>导入恢复</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="ops-panel">
+        <div className="memory-section-head">
+          <div>
+            <span className="eyebrow">服务器运维</span>
+            <strong>{opsStatus?.ok ? '运行正常' : '状态待检查'}</strong>
+          </div>
+          <div className="button-row">
+            <button className="icon-button" title="刷新服务器状态" onClick={onRefreshOpsStatus} disabled={busy}>
+              <RefreshCw size={17} />
+            </button>
+            <button className="text-button" onClick={onRefreshGovernance} disabled={busy || !statusOk}>
+              <span>刷新治理</span>
+            </button>
+            <button className="text-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
+              <span>媒体巡检</span>
+            </button>
+          </div>
+        </div>
+        {opsStatus ? (
+          <>
+            {opsStatus.alerts?.length ? (
+              <div className="ops-alert-list">
+                {opsStatus.alerts.map((alert) => (
+                  <span key={alert.code}>{alert.message}</span>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="ops-grid">
+              <div>
+                <span>数据库</span>
+                <strong>{opsStatus.database.ok ? '正常' : '异常'}</strong>
+                <em>
+                  {opsStatus.database.ok
+                    ? `${opsStatus.database.latencyMs ?? 0} ms`
+                    : opsStatus.database.message ?? '连接失败'}
+                </em>
+              </div>
+              <div>
+                <span>磁盘</span>
+                <strong>{opsStatus.disk.ok ? '正常' : '空间不足'}</strong>
+                <em>
+                  剩余 {formatFileSize(opsStatus.disk.freeBytes ?? 0)} · 已用{' '}
+                  {opsStatus.disk.usedPercent ?? 0}%
+                </em>
+              </div>
+              <div>
+                <span>最近备份</span>
+                <strong>{opsStatus.backup?.successfulAt ?? '暂无记录'}</strong>
+                <em>
+                  {opsStatus.backup
+                    ? `${opsStatus.backup.kind} · 图片 ${formatFileSize(opsStatus.backup.assetBytes)}`
+                    : '请先执行一次备份'}
+                </em>
+              </div>
+              <div>
+                <span>日志</span>
+                <strong>access.log / error.log / audit.log</strong>
+                <em>请求 ID 可对应错误提示和操作审计</em>
+              </div>
+              <div>
+                <span>图片存储</span>
+                <strong>{formatFileSize(opsStatus.imageStorage?.totalBytes ?? 0)}</strong>
+                <em>
+                  {opsStatus.imageStorage?.ok
+                    ? `${opsStatus.imageStorage.fileCount} 个去重文件`
+                    : opsStatus.imageStorage?.message ?? '未读取'}
+                </em>
+              </div>
+              <div>
+                <span>媒体巡检</span>
+                <strong>
+                  {opsStatus.mediaConsistency?.status === 'pending'
+                    ? '未执行'
+                    : opsStatus.mediaConsistency?.ok
+                      ? '一致'
+                      : '异常'}
+                </strong>
+                <em>
+                  缺失 {opsStatus.mediaConsistency?.missingCount ?? 0} · 孤儿{' '}
+                  {opsStatus.mediaConsistency?.orphanCount ?? 0}
+                </em>
+              </div>
+              <div>
+                <span>展示质量</span>
+                <strong>{opsStatus.displayObservations?.averageScore ?? 0} 分</strong>
+                <em>
+                  {opsStatus.displayObservations?.ok
+                    ? `7 天 ${opsStatus.displayObservations.totalCount} 次 · 反馈 ${opsStatus.displayObservations.feedbackCount} 次`
+                    : opsStatus.displayObservations?.message ?? '暂无数据'}
+                </em>
+              </div>
+            </div>
+
+            <div className="ops-list">
+              <div className="button-row">
+                <strong>数据治理</strong>
+                <button className="text-button" onClick={onRefreshGovernance} disabled={busy}>
+                  <RefreshCw size={15} />
+                  <span>刷新治理</span>
+                </button>
+                <button className="text-button" onClick={onRunMediaConsistencyCheck} disabled={busy}>
+                  <Search size={15} />
+                  <span>媒体巡检</span>
+                </button>
+              </div>
+              <span>回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条</span>
+              {mediaConsistencyReport ? (
+                <span>
+                  媒体巡检 {mediaConsistencyReport.status} · 缺失 {mediaConsistencyReport.missingCount} · 孤儿{' '}
+                  {mediaConsistencyReport.orphanCount} · 尺寸异常 {mediaConsistencyReport.sizeMismatchCount}
+                </span>
+              ) : null}
+              {recycleBin.slice(0, 3).map((entry) => (
+                <span key={`${entry.targetType}:${entry.targetId}`}>
+                  回收：{entry.label} · {entry.deletedAt.slice(0, 16)}
+                  <button className="text-button inline" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>恢复</button>
+                </span>
+              ))}
+              {operationJournal.slice(0, 3).map((entry) => (
+                <span key={entry.id}>
+                  操作：{entry.action} · {entry.summary ?? entry.targetType} · {entry.createdAt.slice(0, 16)}
+                  {entry.reversible && entry.status === 'active' ? (
+                    <button className="text-button inline" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>撤销</button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+
+            {opsStatus.displayObservations?.ok && opsStatus.displayObservations.totalCount ? (
+              <div className="ops-list display-observation-list">
+                <strong>展示问题反馈</strong>
+                <span>
+                  低分 {opsStatus.displayObservations.lowQualityCount} 次 · 展开原文{' '}
+                  {opsStatus.displayObservations.expandCount ?? 0} 次
+                </span>
+                {opsStatus.displayObservations.topRiskFlags.length ? (
+                  <span>
+                    风险原因：
+                    {opsStatus.displayObservations.topRiskFlags.map((item) => `${item.flag} ×${item.count}`).join('，')}
+                  </span>
+                ) : null}
+                {opsStatus.displayObservations.recent.slice(0, 3).map((entry) => (
+                  <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
+                    {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} ·{' '}
+                    {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {browserMode ? (
+              <div className="ops-list">
+                <strong>数据保护</strong>
+                <div className="button-row">
+                  <button className="text-button" onClick={onRefreshGovernance} disabled={!statusOk || busy}>
+                    <RefreshCw size={17} />
+                    <span>刷新治理状态</span>
+                  </button>
+                  <button className="text-button" onClick={onRunMediaConsistencyCheck} disabled={!statusOk || busy}>
+                    <Search size={17} />
+                    <span>媒体巡检</span>
+                  </button>
+                </div>
+                {mediaConsistencyReport ? (
+                  <span>
+                    本次巡检：缺失 {mediaConsistencyReport.missingCount} · 孤儿{' '}
+                    {mediaConsistencyReport.orphanCount} · 大小异常 {mediaConsistencyReport.sizeMismatchCount}
+                  </span>
+                ) : null}
+                {operationJournal.length ? (
+                  operationJournal.slice(0, 5).map((entry) => (
+                    <span key={entry.id}>
+                      {entry.createdAt.slice(0, 16)} · {entry.summary ?? entry.action} ·{' '}
+                      {entry.status === 'active' && entry.reversible ? (
+                        <button
+                          className="text-button compact"
+                          onClick={() => void onUndoOperationEntry(entry)}
+                          disabled={busy}
+                        >
+                          <Undo2 size={14} />
+                          <span>撤销</span>
+                        </button>
+                      ) : entry.status === 'undone' ? '已撤销' : '不可撤销'}
+                    </span>
+                  ))
+                ) : (
+                  <span>暂无操作记录</span>
+                )}
+                {recycleBin.length ? (
+                  recycleBin.slice(0, 5).map((entry) => (
+                    <span key={`${entry.targetType}:${entry.targetId}`}>
+                      {entry.deletedAt.slice(0, 16)} · {recycleTypeLabel(entry.targetType)} ·{' '}
+                      {entry.label || `#${entry.targetId}`} · {entry.summary}
+                      <button
+                        className="text-button compact"
+                        onClick={() => void onRestoreRecycleEntry(entry)}
+                        disabled={busy}
+                      >
+                        <Undo2 size={14} />
+                        <span>恢复</span>
+                      </button>
+                    </span>
+                  ))
+                ) : (
+                  <span>回收站为空</span>
+                )}
+              </div>
+            ) : null}
+
+            {opsStatus.backupFiles?.length ? (
+              <div className="ops-list">
+                <strong>最近备份文件</strong>
+                {opsStatus.backupFiles.slice(0, 5).map((file) => (
+                  <span key={file.path}>
+                    {file.name} · {formatFileSize(file.sizeBytes)} ·{' '}
+                    {file.hasChecksum ? '已校验' : '缺少校验'} · {file.modifiedAt.slice(0, 16)}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {opsStatus.restoreDrills?.length ? (
+              <div className="ops-list">
+                <strong>恢复预检查记录</strong>
+                {opsStatus.restoreDrills.slice(0, 5).map((entry) => (
+                  <span key={entry}>{entry}</span>
+                ))}
+              </div>
+            ) : null}
+
+            {opsStatus.alertHistory?.length ? (
+              <div className="ops-list">
+                <strong>告警发送记录</strong>
+                {opsStatus.alertHistory.slice(0, 5).map((entry) => (
+                  <span key={`${entry.time}:${entry.alerts.join(',')}`}>
+                    {entry.time.slice(0, 16)} · {entry.ok ? '发送成功' : '发送失败'} ·{' '}
+                    {entry.alerts.join(', ') || '无告警'}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {mediaConsistencyReport ? (
+              <div className="ops-list">
+                <strong>最近媒体巡检结果</strong>
+                <span>
+                  已检查 {mediaConsistencyReport.checkedFileCount} 个文件 · 引用{' '}
+                  {mediaConsistencyReport.referencedFileCount} 个 · 缺失 {mediaConsistencyReport.missingCount} · 孤儿{' '}
+                  {mediaConsistencyReport.orphanCount}
+                </span>
+                {mediaConsistencyReport.checkedAt ? <span>{mediaConsistencyReport.checkedAt.slice(0, 16)}</span> : null}
+              </div>
+            ) : null}
+
+            {recycleBin.length ? (
+              <div className="ops-list">
+                <strong>最近回收站</strong>
+                {recycleBin.slice(0, 5).map((entry) => (
+                  <span key={`${entry.targetType}:${entry.targetId}`}>
+                    {entry.deletedAt.slice(0, 16)} · {entry.label} · {entry.summary}
+                    <button className="text-button compact" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>
+                      恢复
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {operationJournal.length ? (
+              <div className="ops-list">
+                <strong>最近操作审计</strong>
+                {operationJournal.slice(0, 5).map((entry) => (
+                  <span key={entry.id}>
+                    {entry.createdAt.slice(0, 16)} · {entry.action} · {entry.summary ?? entry.operationKey}
+                    {entry.reversible && entry.status === 'active' ? (
+                      <button className="text-button compact" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>
+                        撤销
+                      </button>
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="empty-state">点击刷新读取服务器状态</div>
+        )}
+      </div>
+    </>
+  )
+}

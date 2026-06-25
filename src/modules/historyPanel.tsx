@@ -1,0 +1,210 @@
+import { Copy, Download, Maximize2, Pin, Search, Settings, Trash2 } from 'lucide-react'
+import type { RefObject } from 'react'
+import {
+  historyFavorite,
+  type GenerationHistory,
+  type HistorySortMode,
+  type MaterialGroup,
+} from './appSupport'
+
+export type HistoryPanelVirtualWindow = {
+  enabled: boolean
+  before: number
+  after: number
+  containerRef: RefObject<HTMLDivElement | null>
+}
+
+export type HistoryPanelProps = {
+  groups: MaterialGroup[]
+  histories: GenerationHistory[]
+  visibleHistories: GenerationHistory[]
+  favoriteHistoryIds: Set<number>
+  virtualWindow: HistoryPanelVirtualWindow
+  totalCount?: number
+  searchTerm: string
+  groupFilter: string
+  dateFilter: string
+  sortMode: HistorySortMode
+  favoriteOnly: boolean
+  hasMore: boolean
+  loadingMore: boolean
+  nextPageSize: number
+  onSearchTermChange: (value: string) => void
+  onGroupFilterChange: (value: string) => void
+  onDateFilterChange: (value: string) => void
+  onSortModeChange: (value: HistorySortMode) => void
+  onFavoriteOnlyChange: (value: boolean) => void
+  onExportFiltered: () => void
+  onClearHistory: () => void
+  onToggleFavorite: (entry: GenerationHistory) => void | Promise<void>
+  onApplyRule: (entry: GenerationHistory) => void | Promise<void>
+  onOpenHistory: (entry: GenerationHistory) => void | Promise<void>
+  onCopyHistory: (entry: GenerationHistory) => void | Promise<void>
+  onExportHistory: (entry: GenerationHistory) => void | Promise<void>
+  onDeleteHistory: (entry: GenerationHistory) => void | Promise<void>
+  onLoadMore: () => void | Promise<void>
+}
+
+export function HistoryPanel({
+  groups,
+  histories,
+  visibleHistories,
+  favoriteHistoryIds,
+  virtualWindow,
+  totalCount,
+  searchTerm,
+  groupFilter,
+  dateFilter,
+  sortMode,
+  favoriteOnly,
+  hasMore,
+  loadingMore,
+  nextPageSize,
+  onSearchTermChange,
+  onGroupFilterChange,
+  onDateFilterChange,
+  onSortModeChange,
+  onFavoriteOnlyChange,
+  onExportFiltered,
+  onClearHistory,
+  onToggleFavorite,
+  onApplyRule,
+  onOpenHistory,
+  onCopyHistory,
+  onExportHistory,
+  onDeleteHistory,
+  onLoadMore,
+}: HistoryPanelProps) {
+  const {
+    enabled: virtualEnabled,
+    before: virtualBefore,
+    after: virtualAfter,
+    containerRef: historyContainerRef,
+  } = virtualWindow
+
+  return (
+    <div className="tab-page history-page">
+      <div className="history-tools">
+        <strong>{totalCount === undefined ? `${histories.length} 条历史` : `${totalCount} 条历史`}</strong>
+        <label className="search-box">
+          <Search size={17} />
+          <input
+            value={searchTerm}
+            onChange={(event) => onSearchTermChange(event.target.value)}
+            placeholder="搜索历史"
+          />
+        </label>
+        <select
+          className="filter-select"
+          value={groupFilter}
+          onChange={(event) => onGroupFilterChange(event.target.value)}
+          title="历史来源"
+        >
+          <option value="current">当前素材库</option>
+          <option value="all">全部来源</option>
+          <option value="mixed">混合素材库</option>
+          {groups.map((group) => (
+            <option value={`group:${group.id}`} key={group.id}>
+              {group.name}
+            </option>
+          ))}
+        </select>
+        <input
+          className="filter-select"
+          type="date"
+          value={dateFilter}
+          onChange={(event) => onDateFilterChange(event.target.value)}
+          title="按日期筛选"
+        />
+        <select
+          className="filter-select"
+          value={sortMode}
+          onChange={(event) => onSortModeChange(event.target.value as HistorySortMode)}
+          title="历史排序"
+        >
+          <option value="newest">最新优先</option>
+          <option value="oldest">最早优先</option>
+          <option value="count_desc">数量最多</option>
+          <option value="length_desc">内容最长</option>
+        </select>
+        <label className="toggle compact-toggle">
+          <input
+            type="checkbox"
+            checked={favoriteOnly}
+            onChange={(event) => onFavoriteOnlyChange(event.target.checked)}
+          />
+          <span>收藏</span>
+        </label>
+        <button
+          className="icon-button"
+          title="导出当前筛选历史"
+          onClick={onExportFiltered}
+          disabled={!histories.length}
+        >
+          <Download size={18} />
+        </button>
+        <button
+          className="icon-button danger"
+          title="清空历史"
+          onClick={onClearHistory}
+          disabled={!histories.length}
+        >
+          <Trash2 size={18} />
+        </button>
+      </div>
+      <div className={virtualEnabled ? 'history-list virtualized' : 'history-list'} ref={historyContainerRef}>
+        {virtualBefore ? <div className="list-virtual-spacer" style={{ height: virtualBefore }} /> : null}
+        {histories.length ? (
+          visibleHistories.map((entry) => {
+            const isFavorite = historyFavorite(entry, favoriteHistoryIds)
+            return (
+              <article className="history-row" key={entry.id}>
+                <div>
+                  <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
+                  <span>
+                    {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
+                    {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
+                    {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符
+                  </span>
+                </div>
+                <pre>{entry.resultPreview}</pre>
+                <div className="button-row">
+                  <button
+                    className={isFavorite ? 'icon-button primary' : 'icon-button'}
+                    title={isFavorite ? '取消收藏' : '收藏历史'}
+                    onClick={() => void onToggleFavorite(entry)}
+                  >
+                    <Pin size={17} />
+                  </button>
+                  <button className="icon-button" title="应用这次历史的生成规则" onClick={() => void onApplyRule(entry)}>
+                    <Settings size={17} />
+                  </button>
+                  <button className="icon-button" title="查看完整结果" onClick={() => void onOpenHistory(entry)}>
+                    <Maximize2 size={17} />
+                  </button>
+                  <button className="icon-button" title="复制" onClick={() => void onCopyHistory(entry)}>
+                    <Copy size={17} />
+                  </button>
+                  <button className="icon-button" title="导出" onClick={() => void onExportHistory(entry)}>
+                    <Download size={17} />
+                  </button>
+                  <button className="icon-button danger" title="删除" onClick={() => void onDeleteHistory(entry)}>
+                    <Trash2 size={17} />
+                  </button>
+                </div>
+              </article>
+            )
+          })
+        ) : (
+          <div className="empty-state">当前素材库暂无历史</div>
+        )}
+        {virtualAfter ? <div className="list-virtual-spacer" style={{ height: virtualAfter }} /> : null}
+        {hasMore ? (
+          <button className="load-more-button" onClick={onLoadMore} disabled={loadingMore}>
+            {loadingMore ? '加载中' : `继续加载 ${nextPageSize} 条`}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}

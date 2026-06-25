@@ -15,6 +15,8 @@ const MAX_MATERIAL_PAGE_SIZE = 500
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
 const ASSET_DATA_URL_CACHE_LIMIT = 300
+const MAX_THUMBNAIL_BYTES = 1024 * 1024
+const MEDIA_CACHE_SECONDS = 30 * 24 * 60 * 60
 const PORT = Number(process.env.MOBILE_PORT ?? 4174)
 const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -629,11 +631,15 @@ async function createSchema(conn) {
       mime_type VARCHAR(120) NOT NULL,
       file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
       content_hash CHAR(64) NULL,
+      thumbnail_path VARCHAR(512) NULL,
+      thumbnail_mime_type VARCHAR(120) NULL,
+      thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
       sort_order INT UNSIGNED NOT NULL DEFAULT 0,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_material_assets_item_id (item_id),
       KEY idx_material_assets_content_hash (content_hash),
+      KEY idx_material_assets_thumbnail_path (thumbnail_path(191)),
       CONSTRAINT fk_material_assets_item
         FOREIGN KEY (item_id)
         REFERENCES material_items(id)
@@ -740,6 +746,9 @@ async function createSchema(conn) {
       file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
       content_hash CHAR(64) NULL,
       staging_file_path VARCHAR(512) NOT NULL,
+      thumbnail_staging_file_path VARCHAR(512) NULL,
+      thumbnail_mime_type VARCHAR(120) NULL,
+      thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
       image_width INT UNSIGNED NULL,
       image_height INT UNSIGNED NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -844,17 +853,23 @@ async function createSchema(conn) {
       file_path VARCHAR(512) NOT NULL,
       mime_type VARCHAR(120) NOT NULL,
       file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      thumbnail_path VARCHAR(512) NULL,
+      thumbnail_mime_type VARCHAR(120) NULL,
+      thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
       sort_order INT UNSIGNED NOT NULL DEFAULT 0,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_generation_history_assets_history_id (history_id),
       KEY idx_generation_history_assets_file_path (file_path(191)),
+      KEY idx_generation_history_assets_thumbnail_path (thumbnail_path(191)),
       CONSTRAINT fk_generation_history_assets_history
         FOREIGN KEY (history_id)
         REFERENCES generation_history(id)
         ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
+
+  await createRandomStatsSchema(conn)
 
   await conn.query(`
     CREATE TABLE IF NOT EXISTS app_settings (
@@ -1267,6 +1282,33 @@ async function addScalePerformanceIndexes(conn) {
   await addIndex('ALTER TABLE item_tags ADD KEY idx_item_tags_type_tag_item (target_type, tag_id, item_id)')
 }
 
+async function createRandomStatsSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS random_item_stats (
+      item_id BIGINT UNSIGNED NOT NULL,
+      group_id BIGINT UNSIGNED NULL,
+      unique_key VARCHAR(191) NULL,
+      hit_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      miss_rounds INT UNSIGNED NOT NULL DEFAULT 0,
+      last_hit_history_id BIGINT UNSIGNED NULL,
+      last_hit_at TIMESTAMP NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (item_id),
+      KEY idx_random_item_stats_group (group_id),
+      KEY idx_random_item_stats_unique_key (unique_key),
+      KEY idx_random_item_stats_last_hit (last_hit_history_id),
+      CONSTRAINT fk_random_item_stats_item
+        FOREIGN KEY (item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_random_item_stats_history
+        FOREIGN KEY (last_hit_history_id)
+        REFERENCES generation_history(id)
+        ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1322,6 +1364,11 @@ const SCHEMA_MIGRATIONS = [
     version: 11,
     name: 'scale_performance_indexes',
     up: addScalePerformanceIndexes,
+  },
+  {
+    version: 12,
+    name: 'random_item_stats',
+    up: createRandomStatsSchema,
   },
 ]
 
@@ -2196,6 +2243,44 @@ async function loadRandomItemStats(conn, itemIds) {
   const trackedIds = new Set(itemIds.map((id) => String(id)))
   if (!trackedIds.size) return stats
 
+  for (const id of trackedIds) {
+    stats[id] = { hitCount: 0, missRounds: 0 }
+  }
+
+  try {
+    const placeholders = [...trackedIds].map(() => '?').join(',')
+    const [rows] = await conn.query(
+      `SELECT item_id, hit_count, miss_rounds, last_hit_history_id,
+        DATE_FORMAT(last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at
+       FROM random_item_stats
+       WHERE item_id IN (${placeholders})`,
+      [...trackedIds],
+    )
+    for (const row of rows) {
+      const id = String(row.item_id)
+      stats[id] = {
+        hitCount: Number(row.hit_count ?? 0),
+        missRounds: Number(row.miss_rounds ?? 0),
+        lastHitRound: row.last_hit_history_id ? Number(row.miss_rounds ?? 0) : undefined,
+        lastHitAt: row.last_hit_at ?? undefined,
+      }
+      trackedIds.delete(id)
+    }
+  } catch (error) {
+    if (error?.code !== 'ER_NO_SUCH_TABLE') throw error
+  }
+
+  if (trackedIds.size) {
+    Object.assign(stats, await loadRecentRandomItemStatsFromHistory(conn, [...trackedIds]))
+  }
+  return stats
+}
+
+async function loadRecentRandomItemStatsFromHistory(conn, itemIds) {
+  const stats = {}
+  const trackedIds = new Set(itemIds.map((id) => String(id)))
+  if (!trackedIds.size) return stats
+
   const [rows] = await conn.query(`
     SELECT id, result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history
@@ -2224,6 +2309,67 @@ async function loadRandomItemStats(conn, itemIds) {
   })
 
   return stats
+}
+
+function randomStatsGroupIds(groupId, ruleSnapshot) {
+  if (ruleSnapshot?.useMixedGroups && Array.isArray(ruleSnapshot.activeMixedGroupIds)) {
+    return [...new Set(ruleSnapshot.activeMixedGroupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+  }
+  const id = Number(groupId)
+  return Number.isFinite(id) && id > 0 ? [id] : []
+}
+
+async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot, groupId) {
+  const selectedIds = resultItemIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+  const selectedSet = new Set(selectedIds)
+  const groupIds = randomStatsGroupIds(groupId, ruleSnapshot)
+  let candidateIds = [...selectedSet]
+
+  if (groupIds.length) {
+    const placeholders = groupIds.map(() => '?').join(',')
+    const [rows] = await conn.query(
+      `SELECT id FROM material_items
+       WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL`,
+      groupIds,
+    )
+    candidateIds = [...new Set([...candidateIds, ...rows.map((row) => Number(row.id)).filter((id) => Number.isFinite(id))])]
+  }
+
+  const missedIds = candidateIds.filter((id) => !selectedSet.has(id))
+  if (missedIds.length) {
+    const placeholders = missedIds.map(() => '?').join(',')
+    await conn.query(
+      `INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds)
+       SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 0, 1
+       FROM material_items
+       WHERE id IN (${placeholders})
+       ON DUPLICATE KEY UPDATE
+         group_id = VALUES(group_id),
+         unique_key = VALUES(unique_key),
+         miss_rounds = miss_rounds + 1,
+         updated_at = CURRENT_TIMESTAMP`,
+      missedIds,
+    )
+  }
+
+  for (const itemId of selectedIds) {
+    await conn.execute(
+      `INSERT INTO random_item_stats
+        (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_history_id, last_hit_at)
+       SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 1, 0, ?, CURRENT_TIMESTAMP
+       FROM material_items
+       WHERE id = ?
+       ON DUPLICATE KEY UPDATE
+         group_id = VALUES(group_id),
+         unique_key = VALUES(unique_key),
+         hit_count = hit_count + 1,
+         miss_rounds = 0,
+         last_hit_history_id = VALUES(last_hit_history_id),
+         last_hit_at = VALUES(last_hit_at),
+         updated_at = CURRENT_TIMESTAMP`,
+      [historyId, itemId],
+    )
+  }
 }
 
 function optionalLabel(value) {
@@ -7209,6 +7355,13 @@ const commands = {
             [resultPayload, historyId],
           )
         }
+        await syncRandomItemStats(
+          conn,
+          historyId,
+          payload.resultItemIds ?? [],
+          payload.ruleSnapshot,
+          payload.groupId ?? null,
+        )
         const settings = await loadSettings(conn)
         if (settings.memoryEnabled && settings.memoryAutoAddHistory) {
           await createMemoryPlanForHistory(

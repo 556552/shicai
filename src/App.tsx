@@ -78,6 +78,7 @@ import {
   inspectRandomSelectionPool,
   type RandomExcludeScope,
   type RandomFairnessMode,
+  type RandomFairnessRule,
   type RandomSelectionResult,
   type RandomSelectionRule,
 } from './randomEngine'
@@ -115,6 +116,7 @@ import {
   DEFAULT_TEMPLATE,
   DISPLAY_DIAGNOSTICS_KEY,
   HISTORY_FAVORITES_KEY,
+  HistoryPanel,
   IMPORT_CLEANUP_SCOPES,
   IMPORT_FILE_ACCEPT,
   ImportPreviewDialog,
@@ -125,6 +127,7 @@ import {
   MEDIA_RESULT_PAGE_SIZE,
   MEMORY_NOTICE_KEY,
   MEMORY_REVIEW_PAGE_SIZE,
+  OpsGovernancePanel,
   OUTPUT_FORMATS,
   RANDOM_EXCLUDE_SCOPES,
   RANDOM_FAIRNESS_MODES,
@@ -277,15 +280,6 @@ const HISTORY_VIRTUAL_THRESHOLD = 300
 const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
 const HISTORY_VIRTUAL_ROW_HEIGHT = 190
 
-function recycleTypeLabel(targetType: string) {
-  if (targetType === 'material_group') return '素材库'
-  if (targetType === 'material_item') return '素材'
-  if (targetType === 'quote_group') return '语录库'
-  if (targetType === 'quote_item') return '语录'
-  if (targetType === 'history') return '历史'
-  return targetType
-}
-
 function useVirtualFixedWindow(total: number, threshold: number, rowHeight: number, overscan: number) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
@@ -404,6 +398,11 @@ function App() {
   const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
   const [randomSeed, setRandomSeed] = useState('')
   const [randomFairnessMode, setRandomFairnessMode] = useState<RandomFairnessMode>('off')
+  const [randomCooldownRounds, setRandomCooldownRounds] = useState(1)
+  const [randomRecentPenalty, setRandomRecentPenalty] = useState(0.5)
+  const [randomPityAfterMisses, setRandomPityAfterMisses] = useState(8)
+  const [randomLongMissedBoost, setRandomLongMissedBoost] = useState(0.2)
+  const [randomMaxBoost, setRandomMaxBoost] = useState(3)
   const [excludePreviousResult, setExcludePreviousResult] = useState(false)
   const [randomExcludeScope, setRandomExcludeScope] = useState<RandomExcludeScope>('itemId')
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
@@ -1063,6 +1062,27 @@ function App() {
     [currentItems],
   )
 
+  const randomFairnessRule = useMemo<RandomFairnessRule>(() => (
+    randomFairnessMode === 'off'
+      ? { enabled: false, mode: 'off' }
+      : {
+          enabled: true,
+          mode: randomFairnessMode,
+          cooldownRounds: randomCooldownRounds,
+          recentPenalty: randomRecentPenalty,
+          pityAfterMisses: randomPityAfterMisses,
+          longMissedBoost: randomLongMissedBoost,
+          maxBoost: randomMaxBoost,
+        }
+  ), [
+    randomCooldownRounds,
+    randomFairnessMode,
+    randomLongMissedBoost,
+    randomMaxBoost,
+    randomPityAfterMisses,
+    randomRecentPenalty,
+  ])
+
   const availableUniqueValueCount = useMemo(
     () =>
       inspectRandomSelectionPool(
@@ -1072,6 +1092,7 @@ function App() {
           weightMode: 'item',
           excludePrevious: excludePreviousResult,
           excludeScope: randomExcludeScope,
+          fairness: randomFairnessRule,
         },
         materialRandomCandidates(enabledItems),
         {
@@ -1079,7 +1100,14 @@ function App() {
           selectedUniqueKeys: [...lastGeneratedUniqueKeys],
         },
       ).uniqueCandidateCount,
-    [enabledItems, excludePreviousResult, lastGeneratedItemIds, lastGeneratedUniqueKeys, randomExcludeScope],
+    [
+      enabledItems,
+      excludePreviousResult,
+      lastGeneratedItemIds,
+      lastGeneratedUniqueKeys,
+      randomExcludeScope,
+      randomFairnessRule,
+    ],
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
   const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
@@ -2961,9 +2989,7 @@ function App() {
         groupRatios: useMixedGroups ? groupRatios : undefined,
         excludePrevious: excludePreviousResult,
         excludeScope: randomExcludeScope,
-        fairness: randomFairnessMode === 'off'
-          ? { enabled: false, mode: 'off' }
-          : { enabled: true, mode: randomFairnessMode },
+        fairness: randomFairnessRule,
       }
       const previousRandomState = {
         selectedItemIds: [...lastGeneratedItemIds],
@@ -3021,6 +3047,7 @@ function App() {
         groupRatios,
         randomSeed: seed,
         randomFairnessMode,
+        randomFairnessConfig: randomFairnessRule,
         excludePreviousResult,
         randomExcludeScope,
         activeMixedGroupIds,
@@ -3316,7 +3343,12 @@ function App() {
     setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
     setUseMixedGroups(snapshot?.useMixedGroups ?? Boolean(entry.sourceLabel))
     setRandomSeed(snapshot?.randomSeed ?? '')
-    setRandomFairnessMode(snapshot?.randomFairnessMode ?? 'off')
+    setRandomFairnessMode(snapshot?.randomFairnessMode ?? snapshot?.randomFairnessConfig?.mode ?? 'off')
+    setRandomCooldownRounds(snapshot?.randomFairnessConfig?.cooldownRounds ?? 1)
+    setRandomRecentPenalty(snapshot?.randomFairnessConfig?.recentPenalty ?? 0.5)
+    setRandomPityAfterMisses(snapshot?.randomFairnessConfig?.pityAfterMisses ?? 8)
+    setRandomLongMissedBoost(snapshot?.randomFairnessConfig?.longMissedBoost ?? 0.2)
+    setRandomMaxBoost(snapshot?.randomFairnessConfig?.maxBoost ?? 3)
     setExcludePreviousResult(snapshot?.excludePreviousResult ?? false)
     setRandomExcludeScope(snapshot?.randomExcludeScope ?? 'itemId')
     if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
@@ -4904,6 +4936,67 @@ function App() {
                     ))}
                   </select>
                 </label>
+                {randomFairnessMode === 'cooldown' || randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
+                  <label>
+                    <span>冷却轮数</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={randomCooldownRounds}
+                      onChange={(event) => setRandomCooldownRounds(Number(event.target.value))}
+                    />
+                  </label>
+                ) : null}
+                {randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
+                  <label>
+                    <span>近期降权</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={0.95}
+                      step={0.05}
+                      value={randomRecentPenalty}
+                      onChange={(event) => setRandomRecentPenalty(Number(event.target.value))}
+                    />
+                  </label>
+                ) : null}
+                {randomFairnessMode === 'pity' || randomFairnessMode === 'balanced' ? (
+                  <>
+                    <label>
+                      <span>保底轮数</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={randomPityAfterMisses}
+                        onChange={(event) => setRandomPityAfterMisses(Number(event.target.value))}
+                      />
+                    </label>
+                    <label>
+                      <span>未中提升</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={10}
+                        step={0.1}
+                        value={randomLongMissedBoost}
+                        onChange={(event) => setRandomLongMissedBoost(Number(event.target.value))}
+                      />
+                    </label>
+                    <label>
+                      <span>提升上限</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        step={0.5}
+                        value={randomMaxBoost}
+                        onChange={(event) => setRandomMaxBoost(Number(event.target.value))}
+                      />
+                    </label>
+                  </>
+                ) : null}
                 <small>
                   当前候选 {useMixedGroups ? '按素材库比例计算' : `${selectedGroupEnabledCount} 条`}；固定种子可复现同一规则下的生成结果。
                 </small>
@@ -5580,450 +5673,56 @@ function App() {
                 </div>
               ) : null}
 
-              <div className="backup-panel">
-                <div>
-                  <strong>备份 / 恢复</strong>
-                  <span>导出或恢复全部素材库、图片素材、历史、规则和设置。</span>
-                </div>
-                <div className="button-row stretch">
-                  <button className="text-button" onClick={exportBackup} disabled={!statusOk || busy}>
-                    <Download size={17} />
-                    <span>导出备份</span>
-                  </button>
-                  <button className="text-button" onClick={importBackup} disabled={!statusOk || busy}>
-                    <Upload size={17} />
-                    <span>导入恢复</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="ops-panel">
-                <div className="memory-section-head">
-                  <div>
-                    <span className="eyebrow">服务器运维</span>
-                    <strong>{opsStatus?.ok ? '运行正常' : '状态待检查'}</strong>
-                  </div>
-                  <div className="button-row">
-                    <button className="icon-button" title="刷新服务器状态" onClick={refreshOpsStatus} disabled={busy}>
-                      <RefreshCw size={17} />
-                    </button>
-                    <button className="text-button" onClick={refreshGovernanceData} disabled={busy || !statusOk}>
-                      <span>刷新治理</span>
-                    </button>
-                    <button className="text-button" onClick={runMediaConsistencyCheck} disabled={busy || !statusOk}>
-                      <span>媒体巡检</span>
-                    </button>
-                  </div>
-                </div>
-                {opsStatus ? (
-                  <>
-                    {opsStatus.alerts?.length ? (
-                      <div className="ops-alert-list">
-                        {opsStatus.alerts.map((alert) => (
-                          <span key={alert.code}>{alert.message}</span>
-                        ))}
-                      </div>
-                    ) : null}
-                      <div className="ops-grid">
-                      <div>
-                        <span>数据库</span>
-                        <strong>{opsStatus.database.ok ? '正常' : '异常'}</strong>
-                        <em>
-                          {opsStatus.database.ok
-                            ? `${opsStatus.database.latencyMs ?? 0} ms`
-                            : opsStatus.database.message ?? '连接失败'}
-                        </em>
-                      </div>
-                      <div>
-                        <span>磁盘</span>
-                        <strong>{opsStatus.disk.ok ? '正常' : '空间不足'}</strong>
-                        <em>
-                          剩余 {formatFileSize(opsStatus.disk.freeBytes ?? 0)} · 已用{' '}
-                          {opsStatus.disk.usedPercent ?? 0}%
-                        </em>
-                      </div>
-                      <div>
-                        <span>最近备份</span>
-                        <strong>{opsStatus.backup?.successfulAt ?? '暂无记录'}</strong>
-                        <em>
-                          {opsStatus.backup
-                            ? `${opsStatus.backup.kind} · 图片 ${formatFileSize(opsStatus.backup.assetBytes)}`
-                            : '请先执行一次备份'}
-                        </em>
-                      </div>
-                      <div>
-                        <span>日志</span>
-                        <strong>access.log / error.log / audit.log</strong>
-                        <em>请求 ID 可对应错误提示和操作审计</em>
-                      </div>
-                        <div>
-                          <span>图片存储</span>
-                          <strong>{formatFileSize(opsStatus.imageStorage?.totalBytes ?? 0)}</strong>
-                          <em>
-                            {opsStatus.imageStorage?.ok
-                              ? `${opsStatus.imageStorage.fileCount} 个去重文件`
-                              : opsStatus.imageStorage?.message ?? '未读取'}
-                          </em>
-                        </div>
-                        <div>
-                          <span>媒体巡检</span>
-                          <strong>
-                            {opsStatus.mediaConsistency?.status === 'pending'
-                              ? '未执行'
-                              : opsStatus.mediaConsistency?.ok
-                                ? '一致'
-                                : '异常'}
-                          </strong>
-                          <em>
-                            缺失 {opsStatus.mediaConsistency?.missingCount ?? 0} · 孤儿{' '}
-                            {opsStatus.mediaConsistency?.orphanCount ?? 0}
-                          </em>
-                        </div>
-                        <div>
-                          <span>展示质量</span>
-                          <strong>{opsStatus.displayObservations?.averageScore ?? 0} 分</strong>
-                          <em>
-                            {opsStatus.displayObservations?.ok
-                              ? `7 天 ${opsStatus.displayObservations.totalCount} 次 · 反馈 ${opsStatus.displayObservations.feedbackCount} 次`
-                              : opsStatus.displayObservations?.message ?? '暂无数据'}
-                          </em>
-	                        </div>
-	                      </div>
-                      <div className="ops-list">
-                        <div className="button-row">
-                          <strong>数据治理</strong>
-                          <button className="text-button" onClick={refreshGovernanceData} disabled={busy}>
-                            <RefreshCw size={15} />
-                            <span>刷新治理</span>
-                          </button>
-                          <button className="text-button" onClick={runMediaConsistencyCheck} disabled={busy}>
-                            <Search size={15} />
-                            <span>媒体巡检</span>
-                          </button>
-                        </div>
-                        <span>回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条</span>
-                        {mediaConsistencyReport ? (
-                          <span>
-                            媒体巡检 {mediaConsistencyReport.status} · 缺失 {mediaConsistencyReport.missingCount} · 孤儿 {mediaConsistencyReport.orphanCount} · 尺寸异常 {mediaConsistencyReport.sizeMismatchCount}
-                          </span>
-                        ) : null}
-                        {recycleBin.slice(0, 3).map((entry) => (
-                          <span key={`${entry.targetType}:${entry.targetId}`}>
-                            回收：{entry.label} · {entry.deletedAt.slice(0, 16)}
-                            <button className="text-button inline" onClick={() => void restoreRecycleEntry(entry)} disabled={busy}>恢复</button>
-                          </span>
-                        ))}
-                        {operationJournal.slice(0, 3).map((entry) => (
-                          <span key={entry.id}>
-                            操作：{entry.action} · {entry.summary ?? entry.targetType} · {entry.createdAt.slice(0, 16)}
-                            {entry.reversible && entry.status === 'active' ? (
-                              <button className="text-button inline" onClick={() => void undoOperationEntry(entry)} disabled={busy}>撤销</button>
-                            ) : null}
-                          </span>
-                        ))}
-                      </div>
-                      {opsStatus.displayObservations?.ok && opsStatus.displayObservations.totalCount ? (
-                        <div className="ops-list display-observation-list">
-                          <strong>展示问题反馈</strong>
-                          <span>
-                            低分 {opsStatus.displayObservations.lowQualityCount} 次 · 展开原文{' '}
-                            {opsStatus.displayObservations.expandCount ?? 0} 次
-                          </span>
-                          {opsStatus.displayObservations.topRiskFlags.length ? (
-                            <span>
-                              风险原因：
-                              {opsStatus.displayObservations.topRiskFlags.map((item) => `${item.flag} ×${item.count}`).join('，')}
-                            </span>
-                          ) : null}
-                          {opsStatus.displayObservations.recent.slice(0, 3).map((entry) => (
-                            <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
-                              {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} ·{' '}
-                              {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                      {browserMode ? (
-                        <div className="ops-list">
-                          <strong>数据保护</strong>
-                          <div className="button-row">
-                            <button className="text-button" onClick={refreshGovernanceData} disabled={!statusOk || busy}>
-                              <RefreshCw size={17} />
-                              <span>刷新治理状态</span>
-                            </button>
-                            <button className="text-button" onClick={runMediaConsistencyCheck} disabled={!statusOk || busy}>
-                              <Search size={17} />
-                              <span>媒体巡检</span>
-                            </button>
-                          </div>
-                          {mediaConsistencyReport ? (
-                            <span>
-                              本次巡检：缺失 {mediaConsistencyReport.missingCount} · 孤儿{' '}
-                              {mediaConsistencyReport.orphanCount} · 大小异常{' '}
-                              {mediaConsistencyReport.sizeMismatchCount}
-                            </span>
-                          ) : null}
-                          {operationJournal.length ? (
-                            operationJournal.slice(0, 5).map((entry) => (
-                              <span key={entry.id}>
-                                {entry.createdAt.slice(0, 16)} · {entry.summary ?? entry.action} ·{' '}
-                                {entry.status === 'active' && entry.reversible ? (
-                                  <button
-                                    className="text-button compact"
-                                    onClick={() => undoOperationEntry(entry)}
-                                    disabled={busy}
-                                  >
-                                    <Undo2 size={14} />
-                                    <span>撤销</span>
-                                  </button>
-                                ) : entry.status === 'undone' ? '已撤销' : '不可撤销'}
-                              </span>
-                            ))
-                          ) : (
-                            <span>暂无操作记录</span>
-                          )}
-                          {recycleBin.length ? (
-                            recycleBin.slice(0, 5).map((entry) => (
-                              <span key={`${entry.targetType}:${entry.targetId}`}>
-                                {entry.deletedAt.slice(0, 16)} · {recycleTypeLabel(entry.targetType)} ·{' '}
-                                {entry.label || `#${entry.targetId}`} · {entry.summary}
-                                <button
-                                  className="text-button compact"
-                                  onClick={() => restoreRecycleEntry(entry)}
-                                  disabled={busy}
-                                >
-                                  <Undo2 size={14} />
-                                  <span>恢复</span>
-                                </button>
-                              </span>
-                            ))
-                          ) : (
-                            <span>回收站为空</span>
-                          )}
-                        </div>
-                      ) : null}
-                      {opsStatus.backupFiles?.length ? (
-                        <div className="ops-list">
-                          <strong>最近备份文件</strong>
-                          {opsStatus.backupFiles.slice(0, 5).map((file) => (
-                            <span key={file.path}>
-                              {file.name} · {formatFileSize(file.sizeBytes)} ·{' '}
-                              {file.hasChecksum ? '已校验' : '缺少校验'} · {file.modifiedAt.slice(0, 16)}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                      {opsStatus.restoreDrills?.length ? (
-                        <div className="ops-list">
-                          <strong>恢复预检查记录</strong>
-                          {opsStatus.restoreDrills.slice(0, 5).map((entry) => (
-                            <span key={entry}>{entry}</span>
-                          ))}
-                      </div>
-                    ) : null}
-	                    {opsStatus.alertHistory?.length ? (
-	                      <div className="ops-list">
-	                        <strong>告警发送记录</strong>
-                        {opsStatus.alertHistory.slice(0, 5).map((entry) => (
-                          <span key={`${entry.time}:${entry.alerts.join(',')}`}>
-                            {entry.time.slice(0, 16)} · {entry.ok ? '发送成功' : '发送失败'} ·{' '}
-                            {entry.alerts.join(', ') || '无告警'}
-                          </span>
-                        ))}
-	                      </div>
-	                    ) : null}
-	                    {mediaConsistencyReport ? (
-	                      <div className="ops-list">
-	                        <strong>最近媒体巡检结果</strong>
-	                        <span>
-	                          已检查 {mediaConsistencyReport.checkedFileCount} 个文件 · 引用{' '}
-	                          {mediaConsistencyReport.referencedFileCount} 个 · 缺失 {mediaConsistencyReport.missingCount} ·
-	                          孤儿 {mediaConsistencyReport.orphanCount}
-	                        </span>
-	                        {mediaConsistencyReport.checkedAt ? <span>{mediaConsistencyReport.checkedAt.slice(0, 16)}</span> : null}
-	                      </div>
-	                    ) : null}
-	                    {recycleBin.length ? (
-	                      <div className="ops-list">
-	                        <strong>最近回收站</strong>
-	                        {recycleBin.slice(0, 5).map((entry) => (
-	                          <span key={`${entry.targetType}:${entry.targetId}`}>
-	                            {entry.deletedAt.slice(0, 16)} · {entry.label} · {entry.summary}
-	                            <button className="text-button compact" onClick={() => restoreRecycleEntry(entry)} disabled={busy}>
-	                              恢复
-	                            </button>
-	                          </span>
-	                        ))}
-	                      </div>
-	                    ) : null}
-	                    {operationJournal.length ? (
-	                      <div className="ops-list">
-	                        <strong>最近操作审计</strong>
-	                        {operationJournal.slice(0, 5).map((entry) => (
-	                          <span key={entry.id}>
-	                            {entry.createdAt.slice(0, 16)} · {entry.action} · {entry.summary ?? entry.operationKey}
-	                            {entry.reversible && entry.status === 'active' ? (
-	                              <button className="text-button compact" onClick={() => undoOperationEntry(entry)} disabled={busy}>
-	                                撤销
-	                              </button>
-	                            ) : null}
-	                          </span>
-	                        ))}
-	                      </div>
-	                    ) : null}
-	                  </>
-                ) : (
-                  <div className="empty-state">点击刷新读取服务器状态</div>
-                )}
-              </div>
+              <OpsGovernancePanel
+                statusOk={statusOk}
+                busy={busy}
+                browserMode={browserMode}
+                opsStatus={opsStatus}
+                recycleBin={recycleBin}
+                operationJournal={operationJournal}
+                mediaConsistencyReport={mediaConsistencyReport}
+                onExportBackup={exportBackup}
+                onImportBackup={importBackup}
+                onRefreshOpsStatus={refreshOpsStatus}
+                onRefreshGovernance={refreshGovernanceData}
+                onRunMediaConsistencyCheck={runMediaConsistencyCheck}
+                onRestoreRecycleEntry={restoreRecycleEntry}
+                onUndoOperationEntry={undoOperationEntry}
+              />
             </div>
           ) : null}
 
           {rightTab === 'history' ? (
-            <div className="tab-page history-page">
-              <div className="history-tools">
-                <strong>{data?.historyPage ? `${data.historyPage.total} 条历史` : `${selectedHistory.length} 条历史`}</strong>
-                <label className="search-box">
-                  <Search size={17} />
-                  <input
-                    value={historySearchTerm}
-                    onChange={(event) => setHistorySearchTerm(event.target.value)}
-                    placeholder="搜索历史"
-                  />
-                </label>
-                <select
-                  className="filter-select"
-                  value={historyGroupFilter}
-                  onChange={(event) => setHistoryGroupFilter(event.target.value)}
-                  title="历史来源"
-                >
-                  <option value="current">当前素材库</option>
-                  <option value="all">全部来源</option>
-                  <option value="mixed">混合素材库</option>
-                  {data?.groups.map((group) => (
-                    <option value={`group:${group.id}`} key={group.id}>
-                      {group.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  className="filter-select"
-                  type="date"
-                  value={historyDateFilter}
-                  onChange={(event) => setHistoryDateFilter(event.target.value)}
-                  title="按日期筛选"
-                />
-                <select
-                  className="filter-select"
-                  value={historySortMode}
-                  onChange={(event) => setHistorySortMode(event.target.value as HistorySortMode)}
-                  title="历史排序"
-                >
-                  <option value="newest">最新优先</option>
-                  <option value="oldest">最早优先</option>
-                  <option value="count_desc">数量最多</option>
-                  <option value="length_desc">内容最长</option>
-                </select>
-                <label className="toggle compact-toggle">
-                  <input
-                    type="checkbox"
-                    checked={historyFavoriteOnly}
-                    onChange={(event) => setHistoryFavoriteOnly(event.target.checked)}
-                  />
-                  <span>收藏</span>
-                </label>
-                <button
-                  className="icon-button"
-                  title="导出当前筛选历史"
-                  onClick={exportFilteredHistory}
-                  disabled={!selectedHistory.length}
-                >
-                  <Download size={18} />
-                </button>
-                <button
-                  className="icon-button danger"
-                  title="清空历史"
-                  onClick={requestClearHistory}
-                  disabled={!selectedHistory.length}
-                >
-                  <Trash2 size={18} />
-                </button>
-              </div>
-              <div className={historyVirtual.enabled ? 'history-list virtualized' : 'history-list'} ref={historyVirtual.containerRef}>
-                {historyVirtual.before ? <div className="list-virtual-spacer" style={{ height: historyVirtual.before }} /> : null}
-                {selectedHistory.length ? (
-                  visibleHistoryItems.map((entry) => (
-                    <article className="history-row" key={entry.id}>
-                      <div>
-                        <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
-                        <span>
-                          {entry.createdAt} · {entry.countRequested} 条 ·{' '}
-                          {entry.allowRepeat ? '可重复' : '不重复'}
-                          {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
-                          {Math.min(entry.resultLength, entry.resultPreview.length)} /{' '}
-                          {entry.resultLength} 字符
-                        </span>
-                      </div>
-                      <pre>{entry.resultPreview}</pre>
-                      <div className="button-row">
-                        <button
-                          className={historyFavorite(entry, favoriteHistoryIds) ? 'icon-button primary' : 'icon-button'}
-                          title={historyFavorite(entry, favoriteHistoryIds) ? '取消收藏' : '收藏历史'}
-                          onClick={() => void toggleHistoryFavorite(entry)}
-                        >
-                          <Pin size={17} />
-                        </button>
-                        <button
-                          className="icon-button"
-                          title="应用这次历史的生成规则"
-                          onClick={() => void applyHistoryRule(entry)}
-                        >
-                          <Settings size={17} />
-                        </button>
-                        <button
-                          className="icon-button"
-                          title="查看完整结果"
-                          onClick={() => openHistory(entry)}
-                        >
-                          <Maximize2 size={17} />
-                        </button>
-                        <button
-                          className="icon-button"
-                          title="复制"
-                          onClick={() => copyHistory(entry)}
-                        >
-                          <Copy size={17} />
-                        </button>
-                        <button
-                          className="icon-button"
-                          title="导出"
-                          onClick={() => exportHistory(entry)}
-                        >
-                          <Download size={17} />
-                        </button>
-                        <button
-                          className="icon-button danger"
-                          title="删除"
-                          onClick={() => requestDeleteHistory(entry)}
-                        >
-                          <Trash2 size={17} />
-                        </button>
-                      </div>
-                    </article>
-                  ))
-                ) : (
-                  <div className="empty-state">当前素材库暂无历史</div>
-                )}
-                {historyVirtual.after ? <div className="list-virtual-spacer" style={{ height: historyVirtual.after }} /> : null}
-                {data?.historyPage?.hasMore ? (
-                  <button className="load-more-button" onClick={loadMoreHistory} disabled={historyPageLoading}>
-                    {historyPageLoading
-                      ? '加载中'
-                      : `继续加载 ${Math.min(HISTORY_PAGE_SIZE, Math.max(0, data.historyPage.total - selectedHistory.length))} 条`}
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            <HistoryPanel
+              groups={data?.groups ?? []}
+              histories={selectedHistory}
+              visibleHistories={visibleHistoryItems}
+              favoriteHistoryIds={favoriteHistoryIds}
+              virtualWindow={historyVirtual}
+              totalCount={data?.historyPage?.total}
+              searchTerm={historySearchTerm}
+              groupFilter={historyGroupFilter}
+              dateFilter={historyDateFilter}
+              sortMode={historySortMode}
+              favoriteOnly={historyFavoriteOnly}
+              hasMore={Boolean(data?.historyPage?.hasMore)}
+              loadingMore={historyPageLoading}
+              nextPageSize={Math.min(HISTORY_PAGE_SIZE, Math.max(0, (data?.historyPage?.total ?? 0) - selectedHistory.length))}
+              onSearchTermChange={setHistorySearchTerm}
+              onGroupFilterChange={setHistoryGroupFilter}
+              onDateFilterChange={setHistoryDateFilter}
+              onSortModeChange={setHistorySortMode}
+              onFavoriteOnlyChange={setHistoryFavoriteOnly}
+              onExportFiltered={exportFilteredHistory}
+              onClearHistory={requestClearHistory}
+              onToggleFavorite={toggleHistoryFavorite}
+              onApplyRule={applyHistoryRule}
+              onOpenHistory={openHistory}
+              onCopyHistory={copyHistory}
+              onExportHistory={exportHistory}
+              onDeleteHistory={requestDeleteHistory}
+              onLoadMore={loadMoreHistory}
+            />
           ) : null}
 
           {rightTab === 'memory' ? (

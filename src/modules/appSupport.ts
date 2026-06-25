@@ -11,7 +11,13 @@ import {
   type ImportPreviewState,
 } from '../importPreview'
 import type { ExtendedOutputFormat } from '../random'
-import type { RandomCandidate, RandomExcludeScope, RandomFairnessMode, RandomSelection } from '../randomEngine'
+import type {
+  RandomCandidate,
+  RandomExcludeScope,
+  RandomFairnessMode,
+  RandomFairnessRule,
+  RandomSelection,
+} from '../randomEngine'
 import {
   normalizeDisplayConfig,
   type DisplayFieldMapping,
@@ -169,6 +175,7 @@ export type GenerationRuleSnapshot = {
   groupRatios: Record<number, number>
   randomSeed: string
   randomFairnessMode?: RandomFairnessMode
+  randomFairnessConfig?: RandomFairnessRule
   excludePreviousResult: boolean
   randomExcludeScope?: RandomExcludeScope
   activeMixedGroupIds: number[]
