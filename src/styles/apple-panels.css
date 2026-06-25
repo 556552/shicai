@@ -186,6 +186,23 @@
   color: var(--apple-text-tertiary);
 }
 
+.empty-state,
+.text-result-empty {
+  margin: 10px;
+  border: 1px dashed var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent),
+    var(--apple-surface-secondary);
+}
+
+.material-list .empty-state,
+.history-list .empty-state,
+.memory-review-list .empty-state,
+.quote-item-list .empty-state {
+  min-height: 180px;
+}
+
 @media (prefers-color-scheme: dark) {
   .status-ok {
     color: #7ee09a;

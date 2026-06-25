@@ -694,6 +694,41 @@ function App() {
   }, [browserMode, loadDataForGroup, selectedGroupId])
 
   useEffect(() => {
+    const syncButtonLabels = (root: ParentNode = document) => {
+      root.querySelectorAll<HTMLButtonElement>('button[title]:not([aria-label])').forEach((button) => {
+        const title = button.getAttribute('title')?.trim()
+        if (title) button.setAttribute('aria-label', title)
+      })
+    }
+
+    syncButtonLabels()
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        if (mutation.type === 'attributes') {
+          const target = mutation.target
+          if (target instanceof HTMLButtonElement) {
+            const title = target.getAttribute('title')?.trim()
+            if (title && !target.getAttribute('aria-label')) target.setAttribute('aria-label', title)
+          }
+          return
+        }
+        mutation.addedNodes.forEach((node) => {
+          if (node instanceof HTMLElement) syncButtonLabels(node)
+        })
+      })
+    })
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['title'],
+    })
+
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
     if (complexDraftGroupRef.current === selectedGroupId) return
     complexDraftGroupRef.current = selectedGroupId
     setComplexTitle('')
@@ -4192,7 +4227,7 @@ function App() {
 
   if (browserMode && accessState !== 'unlocked') {
     return (
-      <main className="app-shell access-shell">
+      <main className="app-shell access-shell" aria-busy={busy || accessState === 'checking'}>
         <div className="access-poem-stage" aria-label="蓍蔡题诗">
           <p className="access-poem-line">六合茫茫皆一算，乾坤往往总三爻。</p>
           <p className="access-poem-line">残灯卦影侵罗幕，宿雨蓍香冷画桥。</p>
@@ -4230,18 +4265,18 @@ function App() {
             </>
           ) : null}
 
-          {notice ? <div className="access-notice">{notice}</div> : null}
+          {notice ? <div className="access-notice" role="status" aria-live="polite">{notice}</div> : null}
         </section>
       </main>
     )
   }
 
   return (
-    <main className={`app-shell mobile-view-${mobileView}`}>
+    <main className={`app-shell mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`} aria-busy={!data || busy}>
       <header className="topbar">
         <div>
           <BrandTitle />
-          <div className={statusOk ? 'status status-ok' : 'status status-bad'}>
+          <div className={statusOk ? 'status status-ok' : 'status status-bad'} role="status" aria-live="polite">
             <Database size={15} />
             <span>{data?.status.message ?? '正在读取配置'}</span>
           </div>
@@ -4326,7 +4361,7 @@ function App() {
       </header>
 
       {!isOnline ? (
-        <div className="connection-banner offline">
+        <div className="connection-banner offline" role="status" aria-live="polite">
           <span>网络已断开，当前只能浏览已缓存页面；恢复网络后会自动重试刷新。</span>
           <button className="text-button" onClick={refreshData} disabled={busy}>
             <RefreshCw size={17} />
@@ -4336,7 +4371,7 @@ function App() {
       ) : null}
 
       {uploadProgress ? (
-        <div className="upload-progress" role="status">
+        <div className="upload-progress" role="status" aria-live="polite">
           <span>
             {uploadProgress.phase ?? '正在处理图片'} {uploadProgress.done} / {uploadProgress.total}
             {uploadProgress.label ? `：${uploadProgress.label}` : ''}
@@ -4372,7 +4407,7 @@ function App() {
       />
 
       {notice ? (
-        <div className="notice">
+        <div className="notice" role="status" aria-live="polite">
           <span>{notice}</span>
           <button className="icon-button quiet" title="关闭" onClick={() => setNotice('')}>
             <X size={16} />

@@ -14,6 +14,36 @@ select:focus-visible,
   -webkit-tap-highlight-color: transparent;
 }
 
+.app-loading .panel {
+  position: relative;
+}
+
+.app-loading .panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(110deg, transparent 0 32%, rgba(255, 255, 255, 0.36) 44%, transparent 56% 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent);
+  transform: translateX(-120%);
+  animation: apple-loading-sheen 1.8s var(--apple-ease) infinite;
+}
+
+.app-busy button:not(:disabled),
+.app-busy select:not(:disabled),
+.app-busy input:not(:disabled),
+.app-busy textarea:not(:disabled) {
+  cursor: progress;
+}
+
+@keyframes apple-loading-sheen {
+  to {
+    transform: translateX(120%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
