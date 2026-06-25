@@ -1,10 +1,13 @@
 ARG NODE_IMAGE=node:22-bookworm-slim
 FROM ${NODE_IMAGE} AS build
+ARG NPM_REGISTRY=
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci
+RUN npm_registry_arg=""; \
+  if [ -n "$NPM_REGISTRY" ]; then npm_registry_arg="--registry=$NPM_REGISTRY"; fi; \
+  npm ci $npm_registry_arg --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
 
 COPY . .
 RUN npm run build

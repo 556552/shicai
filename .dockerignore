@@ -2,6 +2,9 @@ node_modules
 dist
 src-tauri/target
 server-data
+test-results
+playwright-report
+coverage
 .git
 .DS_Store
 *.log

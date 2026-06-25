@@ -11,6 +11,8 @@ COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
 CLEANUP_DOCKER_IMAGES="${CLEANUP_DOCKER_IMAGES:-1}"
 ROLLBACK_IMAGE_KEEP="${ROLLBACK_IMAGE_KEEP:-2}"
+DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-0}"
+NPM_REGISTRY="${NPM_REGISTRY:-}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 STAGING_DIR="${REMOTE_ROOT}/deploy-${TIMESTAMP}"
 ROLLBACK_DIR="${REMOTE_ROOT}/app.prev-${TIMESTAMP}"
@@ -65,6 +67,9 @@ COPYFILE_DISABLE=1 tar \
   --exclude='./dist' \
   --exclude='./src-tauri/target' \
   --exclude='./server-data' \
+  --exclude='./test-results' \
+  --exclude='./playwright-report' \
+  --exclude='./coverage' \
   --exclude='./.DS_Store' \
   --exclude='./._*' \
   --exclude='*.log' \
@@ -73,7 +78,7 @@ COPYFILE_DISABLE=1 tar \
 
 echo "staging 构建验证"
 remote "if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then docker tag '${APP_IMAGE}' '${ROLLBACK_IMAGE}'; fi"
-remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null; compose -p '${COMPOSE_PROJECT}' build app"
+remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; NPM_REGISTRY='${NPM_REGISTRY}' compose -p '${COMPOSE_PROJECT}' config >/dev/null; NPM_REGISTRY='${NPM_REGISTRY}' DOCKER_BUILDKIT='${DOCKER_BUILDKIT}' compose -p '${COMPOSE_PROJECT}' build app"
 
 if [[ "${SKIP_BACKUP:-0}" != "1" ]]; then
   echo "生成发布前完整备份"

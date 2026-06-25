@@ -130,6 +130,8 @@ npm run deploy:cloud
 - `SKIP_BACKUP=1`：跳过发布前完整备份，仅用于明确知道不需要备份的场景。
 - `CLEANUP_DOCKER_IMAGES=0`：跳过发布成功后的 Docker 镜像清理。
 - `ROLLBACK_IMAGE_KEEP`：发布成功后保留的 `app_app:rollback-*` 镜像数量，默认 `2`。
+- `DOCKER_BUILDKIT`：远端构建开关，默认 `0`，避免缺少 buildx 时 Compose v2 的 BuildKit 构建异常变慢。
+- `NPM_REGISTRY`：远端 Docker 构建时传给 `npm ci` 的 registry，可在网络较慢时设置为内网或镜像源。
 
 部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`，首次部署时使用本地 `.env` 初始化、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理 dangling images 并只保留最近的 rollback 镜像。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
 

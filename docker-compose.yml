@@ -21,10 +21,12 @@ services:
       retries: 12
 
   app:
+    image: ${APP_IMAGE:-app_app}
     build:
       context: .
       args:
         NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
     restart: unless-stopped
     depends_on:
       db:
