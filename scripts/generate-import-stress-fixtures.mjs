@@ -15,6 +15,14 @@ const DEFAULTS = {
   dryRun: false,
 }
 
+const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
+  let value = index
+  for (let bit = 0; bit < 8; bit += 1) {
+    value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+  }
+  return value >>> 0
+})
+
 const options = parseArgs(process.argv.slice(2))
 
 if (options.dryRun) {
@@ -168,14 +176,6 @@ function crc32(buffer) {
   }
   return (crc ^ 0xffffffff) >>> 0
 }
-
-const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
-  let value = index
-  for (let bit = 0; bit < 8; bit += 1) {
-    value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
-  }
-  return value >>> 0
-})
 
 function writePdf(filePath, config) {
   const [width, height] = config.pageSize
