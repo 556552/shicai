@@ -10,6 +10,7 @@ export {
   isComplexMaterial,
   matchesMaterialType,
   matchesWeight,
+  materialAssetImageSrc,
   materialDetailCacheKey,
   materialImagePayloads,
   materialListPreview,

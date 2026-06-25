@@ -210,6 +210,7 @@ export function MediaResultGrid({
     const display = displayItems[sourceIndex] ?? buildPendingDisplayItem(source.displayInput)
     let itemImageIndex = 0
     const imageIndexes = source.assetSlots.map((asset) => {
+      if (!asset) return -1
       const src = materialAssetImageSrc(asset, 'full')
       if (!src) return -1
       const imageIndex = resultImages.length
