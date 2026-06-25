@@ -82,6 +82,22 @@ export type RandomSelectionDiagnostics = {
   uniqueCandidateCount: number
 }
 
+export type RandomPoolSnapshotItem = {
+  id: number | string
+  groupId: number | null
+  uniqueKey: string
+  baseWeight: number
+  effectiveWeight: number
+  fairnessMultiplier: number
+}
+
+export type RandomPoolSnapshot = {
+  sampleSize: number
+  truncatedCount: number
+  totalEffectiveWeight: number
+  items: RandomPoolSnapshotItem[]
+}
+
 export type RandomSelectionMeta = {
   algorithm: string
   generatedAt: string
@@ -98,6 +114,7 @@ export type RandomSelectionMeta = {
   seed?: string
   excludePreviousResult?: boolean
   poolHash: string
+  poolSnapshot: RandomPoolSnapshot
   diagnostics: RandomSelectionDiagnostics
 }
 
@@ -151,6 +168,7 @@ export function inspectRandomSelectionPool<T>(
     candidateCount: prepared.pool.length,
     uniqueCandidateCount: prepared.uniquePool.length,
     poolHash: fingerprintPool(prepared.pool),
+    poolSnapshot: snapshotPool(prepared.pool),
   }
 }
 
@@ -192,6 +210,7 @@ export function generateRandomSelection<T>(
     seed: normalizedRule.seed || undefined,
     excludePreviousResult: normalizedRule.excludePrevious || undefined,
     poolHash: fingerprintPool(prepared.pool),
+    poolSnapshot: snapshotPool(prepared.pool),
     diagnostics,
   }
 
@@ -450,6 +469,23 @@ function fingerprintPool<T>(pool: PreparedCandidate<T>[]) {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
+function snapshotPool<T>(pool: PreparedCandidate<T>[], limit = 200): RandomPoolSnapshot {
+  const items = pool.slice(0, limit).map((item) => ({
+    id: item.id,
+    groupId: item.groupId,
+    uniqueKey: item.uniqueKey,
+    baseWeight: roundSnapshotNumber(item.baseWeight),
+    effectiveWeight: roundSnapshotNumber(item.effectiveWeight),
+    fairnessMultiplier: roundSnapshotNumber(item.fairnessMultiplier),
+  }))
+  return {
+    sampleSize: items.length,
+    truncatedCount: Math.max(0, pool.length - items.length),
+    totalEffectiveWeight: roundSnapshotNumber(pool.reduce((sum, item) => sum + item.effectiveWeight, 0)),
+    items,
+  }
+}
+
 function toStringSet(values: Array<number | string> | Set<number | string> | string[] | Set<string> | undefined) {
   return new Set([...(values ?? [])].map((value) => String(value)))
 }
@@ -457,4 +493,8 @@ function toStringSet(values: Array<number | string> | Set<number | string> | str
 function clamp(value: number, min: number, max: number) {
   if (!Number.isFinite(value)) return min
   return Math.min(max, Math.max(min, value))
+}
+
+function roundSnapshotNumber(value: number) {
+  return Math.round(value * 1_000_000) / 1_000_000
 }
