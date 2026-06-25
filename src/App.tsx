@@ -1286,11 +1286,13 @@ function App() {
   const runningImportSessions = filteredImportSessions.filter((session) =>
     activeImportStatuses.includes(session.status),
   )
-  const recentImportSessions = filteredImportSessions.filter((session) => !activeImportStatuses.includes(session.status)).slice(0, 5)
-  const visibleImportSessions = [
-    ...runningImportSessions.slice(0, 3),
-    ...recentImportSessions,
-  ]
+  const recentImportSessions = filteredImportSessions.filter((session) => !activeImportStatuses.includes(session.status))
+  const visibleImportSessions = importTaskSearch.trim()
+    ? filteredImportSessions
+    : [
+        ...runningImportSessions.slice(0, 3),
+        ...recentImportSessions.slice(0, 5),
+      ]
   const importReportItems = useMemo(
     () => importReportSession?.items
       .filter((item) => importReportFilterMatches(item, importReportFilter))
