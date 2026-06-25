@@ -59,6 +59,7 @@ npm run check:backend-parity
 - `ACCESS_ALLOWED_IPS`：可选访问 IP 白名单，逗号分隔；配置后非白名单 IP 会被拒绝。
 - `TRUST_PROXY_HEADERS`：是否信任 `X-Forwarded-*` 请求头，默认关闭；仅在可信反向代理会覆盖这些头时设置为 `1`。
 - `ACCESS_MAX_FAILURES` / `ACCESS_FAILURE_WINDOW_MS`：访问密码错误限流，默认 10 分钟内最多 8 次。
+- `ACCESS_TOKEN_TTL_MS`：浏览器访问 token 和 cookie 有效期，默认 7 天。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。

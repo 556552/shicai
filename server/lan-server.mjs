@@ -69,6 +69,7 @@ const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
   .filter(Boolean)
 const ACCESS_FAILURE_WINDOW_MS = Number(process.env.ACCESS_FAILURE_WINDOW_MS ?? 10 * 60 * 1000)
 const ACCESS_MAX_FAILURES = Number(process.env.ACCESS_MAX_FAILURES ?? 8)
+const ACCESS_TOKEN_TTL_MS = Number(process.env.ACCESS_TOKEN_TTL_MS ?? 7 * 24 * 60 * 60 * 1000)
 const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
 const OPS_ALERT_MIN_INTERVAL_MS = Number(process.env.OPS_ALERT_MIN_INTERVAL_MS ?? 60 * 60 * 1000)
 const OPS_BACKUP_MAX_AGE_HOURS = Number(process.env.OPS_BACKUP_MAX_AGE_HOURS ?? 48)
@@ -243,7 +244,7 @@ function verifyAccessPassword(password) {
 
 function issueAccessToken() {
   const token = randomBytes(32).toString('hex')
-  sessionTokens.set(token, Date.now() + 7 * 24 * 60 * 60 * 1000)
+  sessionTokens.set(token, Date.now() + ACCESS_TOKEN_TTL_MS)
   return token
 }
 
