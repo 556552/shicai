@@ -212,6 +212,11 @@
   font-size: 12px;
 }
 
+.import-task-panel-head .compact-search {
+  flex: 0 1 260px;
+  min-width: 180px;
+}
+
 .import-cleanup-select,
 .import-priority-select {
   width: auto;
@@ -346,6 +351,11 @@
 .import-report-tools .filter-select {
   width: min(180px, 48vw);
   height: 34px;
+}
+
+.import-report-tools .search-box {
+  flex: 1 1 260px;
+  min-width: 220px;
 }
 
 .import-report-tools small {
@@ -4925,8 +4935,10 @@ select:focus {
   }
 
   .import-task-panel-head .icon-button,
-  .import-task-panel-head .filter-select {
+  .import-task-panel-head .filter-select,
+  .import-task-panel-head .compact-search {
     width: 100%;
+    min-width: 0;
   }
 
   .import-report-tools {
@@ -4936,6 +4948,11 @@ select:focus {
 
   .import-report-tools .filter-select {
     width: 100%;
+  }
+
+  .import-report-tools .search-box {
+    width: 100%;
+    min-width: 0;
   }
 
   .smart-separator-controls {

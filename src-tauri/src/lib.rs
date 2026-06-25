@@ -4718,6 +4718,7 @@ fn generate_random_selection(
 ) -> AppResult<RandomSelectionResponse> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
     let requested_group_ids = group_ids.unwrap_or_default();
     let items = if requested_group_ids.iter().any(|id| *id > 0) {
         load_items_for_group_ids(&mut conn, requested_group_ids)?
