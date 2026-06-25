@@ -1471,6 +1471,7 @@ function App() {
   }, [currentQuoteId, enabledQuoteItems])
 
   const statusOk = data?.status.ok ?? false
+  const statusMessage = data?.status.message ?? '正在读取配置'
   const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
   const filteredImportSessions = importSessions.filter((session) => importTaskSearchMatches(session, importTaskSearch))
   const runningImportSessions = filteredImportSessions.filter((session) =>
@@ -1757,7 +1758,7 @@ function App() {
           materialPage: {
             total: page.total,
             limit: page.limit,
-            offset: data.materialPage?.offset ?? 0,
+            offset: page.offset,
             hasMore: page.hasMore,
           },
         }
@@ -1786,7 +1787,7 @@ function App() {
           historyPage: {
             total: page.total,
             limit: page.limit,
-            offset: data.historyPage?.offset ?? 0,
+            offset: page.offset,
             hasMore: page.hasMore,
           },
         }
@@ -4428,9 +4429,9 @@ function App() {
       <AppToolbar>
         <div>
           <BrandTitle />
-          <div className={statusOk ? 'status status-ok' : 'status status-bad'} role={statusOk ? 'status' : 'alert'} aria-live="polite">
+          <div className={statusOk ? 'status status-ok' : 'status status-bad'} role={statusOk ? 'status' : liveRegionRole(statusMessage)} aria-live="polite">
             <Database size={15} />
-            <span>{data?.status.message ?? '正在读取配置'}</span>
+            <span>{statusMessage}</span>
           </div>
         </div>
         <section className="quote-widget" aria-label="随机语录">
@@ -6729,7 +6730,17 @@ function App() {
                     <div
                       className={group.id === selectedQuoteGroupId ? 'quote-group-row active' : 'quote-group-row'}
                       key={group.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={group.id === selectedQuoteGroupId}
                       onClick={() => {
+                        setSelectedQuoteGroupId(group.id)
+                        setCurrentQuoteId(null)
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return
+                        if (event.key !== 'Enter' && event.key !== ' ') return
+                        event.preventDefault()
                         setSelectedQuoteGroupId(group.id)
                         setCurrentQuoteId(null)
                       }}

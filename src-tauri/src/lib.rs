@@ -6672,10 +6672,49 @@ fn list_import_sessions(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let limit = limit.unwrap_or(30).clamp(1, 100);
-    let search = search_term.unwrap_or_default().trim().to_lowercase();
+    let search = search_term
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase()
+        .chars()
+        .take(120)
+        .collect::<String>();
+    let mut search_sql = String::new();
+    let mut query_params: Vec<Value> = Vec::new();
+    if !search.is_empty() {
+        let keyword = history_like_pattern(&search);
+        search_sql = r#"
+            AND (
+                CAST(s.id AS CHAR) LIKE ? ESCAPE '\\'
+                OR LOWER(s.session_key) LIKE ? ESCAPE '\\'
+                OR LOWER(s.status) LIKE ? ESCAPE '\\'
+                OR LOWER(COALESCE(s.source_file_name, '')) LIKE ? ESCAPE '\\'
+                OR LOWER(COALESCE(s.source_file_hash, '')) LIKE ? ESCAPE '\\'
+                OR LOWER(COALESCE(g.name, '')) LIKE ? ESCAPE '\\'
+                OR EXISTS (
+                    SELECT 1
+                    FROM import_items ii
+                    WHERE ii.session_id = s.id
+                      AND (
+                        LOWER(ii.client_item_id) LIKE ? ESCAPE '\\'
+                        OR LOWER(ii.status) LIKE ? ESCAPE '\\'
+                        OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\'
+                        OR LOWER(COALESCE(ii.text_preview, '')) LIKE ? ESCAPE '\\'
+                        OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\'
+                        OR CAST(COALESCE(ii.material_item_id, 0) AS CHAR) LIKE ? ESCAPE '\\'
+                      )
+                )
+            )
+        "#.to_string();
+        for _ in 0..12 {
+            query_params.push(Value::from(keyword.clone()));
+        }
+    }
+    query_params.push(Value::from(limit));
     let rows: Vec<Row> = conn
         .exec(
-            r#"
+            format!(
+                r#"
             SELECT
                 s.*,
                 g.name AS target_group_name,
@@ -6690,75 +6729,44 @@ fn list_import_sessions(
             FROM import_sessions s
             LEFT JOIN material_groups g ON g.id = s.target_group_id
             WHERE s.deleted_at IS NULL
+            {search_sql}
             ORDER BY s.updated_at DESC, s.id DESC
-            LIMIT :limit
-            "#,
-            params! { "limit" => limit },
+            LIMIT ?
+            "#
+            ),
+            Params::Positional(query_params),
         )
         .map_err(|err| format!("无法读取导入任务：{err}"))?;
     let sessions = rows.into_iter().map(import_session_from_row).collect::<Vec<_>>();
-    let mut result = Vec::new();
-    for session in sessions {
-        let item_rows: Vec<Row> = conn
-            .exec(
-                r#"
+    if sessions.is_empty() {
+        return Ok(Vec::new());
+    }
+    let session_ids = sessions.iter().map(|session| session.id).collect::<Vec<_>>();
+    let item_rows: Vec<Row> = conn
+        .query(format!(
+            r#"
                 SELECT
                     *,
                     DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
                     DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
                 FROM import_items
-                WHERE session_id = :session_id
-                ORDER BY sort_order ASC, id ASC
+                WHERE session_id IN ({})
+                ORDER BY session_id ASC, sort_order ASC, id ASC
                 "#,
-                params! { "session_id" => session.id },
-            )
-            .map_err(|err| format!("无法读取导入明细：{err}"))?;
-        let entry = ImportSessionWithItems {
+            id_list(&session_ids),
+        ))
+        .map_err(|err| format!("无法读取导入明细：{err}"))?;
+    let mut items_by_session: HashMap<u64, Vec<ImportItem>> = HashMap::new();
+    for item in item_rows.into_iter().map(import_item_from_row) {
+        items_by_session.entry(item.session_id).or_default().push(item);
+    }
+    Ok(sessions
+        .into_iter()
+        .map(|session| ImportSessionWithItems {
+            items: items_by_session.remove(&session.id).unwrap_or_default(),
             session,
-            items: item_rows.into_iter().map(import_item_from_row).collect(),
-        };
-        if search.is_empty() || import_session_matches_search(&entry, &search) {
-            result.push(entry);
-        }
-    }
-    Ok(result)
-}
-
-fn import_session_matches_search(entry: &ImportSessionWithItems, search: &str) -> bool {
-    let session = &entry.session;
-    let mut parts = vec![
-        session.id.to_string(),
-        session.session_key.clone(),
-        session.status.clone(),
-        session.source_type.clone(),
-        session.source_file_name.clone(),
-        session.source_file_hash.clone(),
-        session.target_group_id.map(|id| id.to_string()).unwrap_or_default(),
-        session.target_group_name.clone().unwrap_or_default(),
-        session.error_message.clone(),
-    ];
-    for item in entry.items.iter().take(80) {
-        parts.extend([
-            item.id.to_string(),
-            item.client_item_id.clone(),
-            item.status.clone(),
-            item.item_type.clone(),
-            item.title.clone(),
-            item.text_preview.clone(),
-            item.tags.join(" "),
-            item.target_group_id.map(|id| id.to_string()).unwrap_or_default(),
-            item.material_item_id.map(|id| id.to_string()).unwrap_or_default(),
-            item.staging_file_path.clone(),
-            item.error_message.clone(),
-            item.retry_count.to_string(),
-            item.sort_order.to_string(),
-            item.source_meta
-                .as_ref()
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
-        ]);
-    }
-    parts.join(" ").to_lowercase().contains(search)
+        })
+        .collect())
 }
 
 #[tauri::command]

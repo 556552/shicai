@@ -22,7 +22,7 @@ export function AmbientArtwork({
 }: AmbientArtworkProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
-  useAmbientArtworkCanvas(canvasRef, visual, active)
+  useAmbientArtworkCanvas(canvasRef, visual, active, variant)
 
   const classes = [
     'ambient-artwork',
@@ -55,6 +55,7 @@ function useAmbientArtworkCanvas(
   canvasRef: MutableRefObject<HTMLCanvasElement | null>,
   visual: AmbientVisual,
   active: boolean,
+  variant: AmbientArtworkVariant,
 ) {
   useEffect(() => {
     const canvas = canvasRef.current
@@ -65,6 +66,7 @@ function useAmbientArtworkCanvas(
     let disposed = false
     const seed = hashString(visual.key)
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const shouldAnimate = variant !== 'tile' && !reduceMotion
     const colors = [
       canvasColor(visual.palette.primary, '#ff375f'),
       canvasColor(visual.palette.secondary, '#0a84ff'),
@@ -88,7 +90,7 @@ function useAmbientArtworkCanvas(
       resize()
       const width = canvas.clientWidth || 1
       const height = canvas.clientHeight || 1
-      const t = reduceMotion ? 0 : time / 1000
+      const t = shouldAnimate ? time / 1000 : 0
       const pulse = active ? 1.18 : 1
 
       const base = context.createLinearGradient(0, 0, width, height)
@@ -131,10 +133,13 @@ function useAmbientArtworkCanvas(
       }
       context.globalAlpha = 1
 
-      if (!reduceMotion) frame = window.requestAnimationFrame(draw)
+      if (shouldAnimate) frame = window.requestAnimationFrame(draw)
     }
 
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => resize())
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (shouldAnimate) resize()
+      else draw(0)
+    })
     observer?.observe(canvas)
     draw(0)
 
@@ -146,6 +151,7 @@ function useAmbientArtworkCanvas(
   }, [
     active,
     canvasRef,
+    variant,
     visual.key,
     visual.palette.accent,
     visual.palette.primary,

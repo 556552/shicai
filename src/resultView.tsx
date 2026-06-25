@@ -863,6 +863,51 @@ class DisplayCardBoundary extends Component<
   }
 }
 
+function ResultImageThumb({
+  asset,
+  imageIndex,
+  resultImages,
+  src,
+  onOpenImage,
+}: {
+  asset: MaterialAsset
+  imageIndex: number
+  resultImages: PreviewImage[]
+  src: string
+  onOpenImage?: (images: PreviewImage[], index: number) => void
+}) {
+  const [failedSrc, setFailedSrc] = useState('')
+
+  if (failedSrc === src) {
+    return (
+      <div className="material-image-missing" title={asset.fileName}>
+        图片文件缺失
+      </div>
+    )
+  }
+
+  return (
+    <button
+      className="media-result-image-button"
+      type="button"
+      title={asset.fileName}
+      onClick={() => {
+        if (imageIndex >= 0) onOpenImage?.(resultImages, imageIndex)
+      }}
+      disabled={imageIndex < 0}
+    >
+      <img
+        src={src}
+        alt={asset.fileName}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailedSrc(src)}
+      />
+      <span>{asset.fileName}</span>
+    </button>
+  )
+}
+
 function ResultImages({
   assetSlots,
   imageIndexes,
@@ -880,21 +925,14 @@ function ResultImages({
         assetSlots.map((asset, assetIndex) => {
           const src = materialAssetImageSrc(asset, 'thumbnail')
           return src && asset ? (
-            <button
-              className="media-result-image-button"
-              type="button"
+            <ResultImageThumb
+              asset={asset}
+              imageIndex={imageIndexes[assetIndex]}
+              resultImages={resultImages}
+              src={src}
               key={asset.id}
-              title={asset.fileName}
-              onClick={() => onOpenImage?.(resultImages, Math.max(0, imageIndexes[assetIndex]))}
-            >
-              <img
-                src={src}
-                alt={asset.fileName}
-                loading="lazy"
-                decoding="async"
-              />
-              <span>{asset.fileName}</span>
-            </button>
+              onOpenImage={onOpenImage}
+            />
           ) : (
             <div className="material-image-missing" key={`missing-${assetIndex}`}>
               图片缺失

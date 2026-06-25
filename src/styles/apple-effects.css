@@ -277,6 +277,11 @@
   box-shadow: 0 10px 26px color-mix(in srgb, var(--ambient-primary-solid, #ff375f), transparent 78%);
 }
 
+.ambient-artwork-tile .ambient-artwork-media::before,
+.ambient-artwork-tile .ambient-artwork-media::after {
+  display: none;
+}
+
 .ambient-artwork-strip .ambient-artwork-media {
   width: 112px;
   min-width: 112px;
@@ -518,7 +523,7 @@
     animation: ambient-field-drift 18s var(--apple-ease) infinite alternate;
   }
 
-  .ambient-artwork-media::before {
+  .ambient-artwork:not(.ambient-artwork-tile) .ambient-artwork-media::before {
     animation: ambient-artwork-sheen 8s var(--apple-ease) infinite alternate;
   }
 
