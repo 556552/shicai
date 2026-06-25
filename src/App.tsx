@@ -254,6 +254,7 @@ import {
   writeStoredBoolean,
   writeStoredNumberSet,
 } from './modules'
+import { liveRegionRole } from './modules/a11yStatus'
 
 import type {
   AccessState,
@@ -337,6 +338,24 @@ function readAmbientShaderPreference() {
   if (stored === 'true') return true
   if (stored === 'false') return false
   return true
+}
+
+function listenToAmbientShaderFallbackChange(listener: () => void) {
+  if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return () => undefined
+  const queries = [
+    window.matchMedia('(max-width: 780px)'),
+    window.matchMedia('(pointer: coarse)'),
+    window.matchMedia('(prefers-reduced-motion: reduce)'),
+  ]
+  const cleanup = queries.map((query) => {
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', listener)
+      return () => query.removeEventListener('change', listener)
+    }
+    query.addListener(listener)
+    return () => query.removeListener(listener)
+  })
+  return () => cleanup.forEach((dispose) => dispose())
 }
 
 function useVirtualFixedWindow(total: number, threshold: number, rowHeight: number, overscan: number) {
@@ -534,6 +553,7 @@ function App() {
   const complexTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
+  const quoteInputRef = useRef<HTMLTextAreaElement | null>(null)
   const saveCancelRequestedRef = useRef(false)
   const confirmDialogKeyboardRef = useRef({
     confirm: () => {},
@@ -775,106 +795,131 @@ function App() {
     setComplexEditorItem(null)
   }, [selectedGroupId])
 
-  useEffect(() => {
-    if (!isResultFullscreen && !activeMemoryReview && !complexEditorItem && !imageViewer) return
-
-    const previousOverflow = document.body.style.overflow
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsResultFullscreen(false)
-        setActiveMemoryReview(null)
-        setMemoryReviewText('')
-        setMemoryReviewDetail(null)
-        setMemoryAnswerVisible(false)
-        setMemoryStudyError('')
-        setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
-        setComplexEditorItem(null)
-        setImageViewer(null)
-      }
+  const closeTopDialog = useCallback((root: HTMLElement) => {
+    if (root.classList.contains('document-import-overlay')) {
+      setDocumentImportOpen(false)
+      return
     }
-
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', handleKeyDown)
-
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', handleKeyDown)
+    if (root.classList.contains('import-report-overlay')) {
+      setImportReportSession(null)
+      return
     }
-  }, [activeMemoryReview, complexEditorItem, imageViewer, isResultFullscreen])
-
-  useEffect(() => {
-    const overlaySelectors = [
-      '.confirm-overlay',
-      '.document-import-overlay',
-      '.import-report-overlay',
-      '.material-detail-overlay',
-      '.material-editor-overlay',
-      '.quote-manager-overlay',
-      '.memory-study-overlay',
-      '.image-viewer-overlay',
-      '.result-fullscreen',
-    ]
-    const roots = overlaySelectors.flatMap((selector) =>
-      Array.from(document.querySelectorAll<HTMLElement>(selector)),
-    )
-    const root = roots.sort((left, right) => {
-      const leftIndex = Number(window.getComputedStyle(left).zIndex) || 0
-      const rightIndex = Number(window.getComputedStyle(right).zIndex) || 0
-      return leftIndex - rightIndex
-    }).at(-1) ?? null
-    if (!root) return
-
-    const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const focusables = focusableElements(root)
-    window.setTimeout(() => {
-      const target = focusables[0]
-      if (target && document.contains(target)) {
-        target.focus({ preventScroll: true })
+    if (root.classList.contains('material-detail-overlay')) {
+      const trigger = materialDetailTriggerRef.current
+      setMaterialDetailViewer(null)
+      setMaterialDetailExpandedKeys(new Set())
+      materialDetailTriggerRef.current = null
+      if (trigger?.isConnected) {
+        window.requestAnimationFrame(() => trigger.focus({ preventScroll: true }))
       }
-    }, 0)
-
-    const handleDialogTab = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return
-      const currentFocusables = focusableElements(root)
-      if (!currentFocusables.length) {
-        event.preventDefault()
-        return
-      }
-      const first = currentFocusables[0]
-      const last = currentFocusables[currentFocusables.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus({ preventScroll: true })
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus({ preventScroll: true })
-      }
+      return
     }
-
-    document.addEventListener('keydown', handleDialogTab, true)
-    return () => {
-      document.removeEventListener('keydown', handleDialogTab, true)
-      if (previousActive && document.contains(previousActive)) {
-        previousActive.focus({ preventScroll: true })
-      }
+    if (root.classList.contains('material-editor-overlay')) {
+      setComplexEditorItem(null)
+      setComplexEditorAssets([])
+      setComplexEditorNewImages([])
+      setComplexEditorTitle('')
+      setComplexEditorText('')
+      setComplexEditorEnabled(true)
+      setComplexEditorWeight(1)
+      setComplexEditorLoading(false)
+      setIsDraggingEditorImages(false)
+      return
+    }
+    if (root.classList.contains('quote-manager-overlay')) {
+      setQuoteManagerOpen(false)
+      return
+    }
+    if (root.classList.contains('memory-study-overlay')) {
+      setActiveMemoryReview(null)
+      setMemoryReviewText('')
+      setMemoryReviewDetail(null)
+      setMemoryAnswerVisible(false)
+      setMemoryStudyError('')
+      setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
+      return
+    }
+    if (root.classList.contains('image-viewer-overlay')) {
+      setImageViewer(null)
+      return
+    }
+    if (root.classList.contains('result-fullscreen')) {
+      setIsResultFullscreen(false)
+      return
+    }
+    if (!root.classList.contains('confirm-overlay')) return
+    if (root.classList.contains('smart-separator-overlay')) {
+      setSmartSeparatorPreview(null)
+      return
+    }
+    if (root.querySelector('.import-preview-dialog')) {
+      setImportPreview(null)
+      return
+    }
+    if (root.querySelector('.memory-timeline-dialog')) {
+      setMemoryTimeline([])
+      setMemoryTimelineTitle('')
+      return
+    }
+    if (confirmAction) {
+      setConfirmAction(null)
+      return
+    }
+    if (pendingDeleteGroup) {
+      setPendingDeleteGroup(null)
+      return
+    }
+    if (pendingBatchDeleteIds.length) {
+      setPendingBatchDeleteIds([])
+      return
+    }
+    if (pendingClearGroup) {
+      setPendingClearGroup(null)
     }
   }, [
-    activeMemoryReview,
-    complexEditorItem,
     confirmAction,
-    documentImportOpen,
-    imageViewer,
-    importPreview,
-    importReportSession,
-    isResultFullscreen,
-    materialDetailViewer,
-    memoryTimeline.length,
     pendingBatchDeleteIds.length,
     pendingClearGroup,
     pendingDeleteGroup,
-    quoteManagerOpen,
-    smartSeparatorPreview,
   ])
+
+  useDialogA11y({
+    active: Boolean(
+      activeMemoryReview ||
+        complexEditorItem ||
+        confirmAction ||
+        documentImportOpen ||
+        imageViewer ||
+        importPreview ||
+        importReportSession ||
+        isResultFullscreen ||
+        materialDetailViewer ||
+        memoryTimeline.length ||
+        pendingBatchDeleteIds.length ||
+        pendingClearGroup ||
+        pendingDeleteGroup ||
+        quoteManagerOpen ||
+        smartSeparatorPreview,
+    ),
+    activeKey: [
+      activeMemoryReview?.id ?? '',
+      complexEditorItem?.id ?? '',
+      confirmAction?.title ?? '',
+      documentImportOpen,
+      imageViewer?.index ?? '',
+      importPreview?.fileName ?? '',
+      importReportSession?.id ?? '',
+      isResultFullscreen,
+      materialDetailViewer?.item.id ?? '',
+      memoryTimeline.length,
+      pendingBatchDeleteIds.length,
+      pendingClearGroup?.id ?? '',
+      pendingDeleteGroup?.id ?? '',
+      quoteManagerOpen,
+      smartSeparatorPreview?.result.blockCount ?? '',
+    ].join('|'),
+    onEscape: closeTopDialog,
+  })
 
   useEffect(() => {
     if (!data?.status.ok || selectedGroupId === null || data.activeGroupId !== selectedGroupId) return
@@ -1822,16 +1867,9 @@ function App() {
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return
-    const queries = [
-      window.matchMedia('(max-width: 780px)'),
-      window.matchMedia('(pointer: coarse)'),
-      window.matchMedia('(prefers-reduced-motion: reduce)'),
-    ]
     const update = () => setAmbientShaderViewportFallback(shouldUseAmbientShaderFallback())
-    queries.forEach((query) => query.addEventListener('change', update))
-    return () => {
-      queries.forEach((query) => query.removeEventListener('change', update))
-    }
+    update()
+    return listenToAmbientShaderFallbackChange(update)
   }, [])
 
   function loadMoreResults() {
@@ -4375,7 +4413,7 @@ function App() {
             </>
           ) : null}
 
-          {notice ? <div className="access-notice" role="status" aria-live="polite">{notice}</div> : null}
+          {notice ? <div className="access-notice" role={liveRegionRole(notice)} aria-live="polite">{notice}</div> : null}
         </section>
       </AppShell>
     )
@@ -4390,7 +4428,7 @@ function App() {
       <AppToolbar>
         <div>
           <BrandTitle />
-          <div className={statusOk ? 'status status-ok' : 'status status-bad'} role="status" aria-live="polite">
+          <div className={statusOk ? 'status status-ok' : 'status status-bad'} role={statusOk ? 'status' : 'alert'} aria-live="polite">
             <Database size={15} />
             <span>{data?.status.message ?? '正在读取配置'}</span>
           </div>
@@ -4475,7 +4513,7 @@ function App() {
       </AppToolbar>
 
       {!isOnline ? (
-        <div className="connection-banner offline" role="status" aria-live="polite">
+        <div className="connection-banner offline" role="alert" aria-live="polite">
           <span>网络已断开，当前只能浏览已缓存页面；恢复网络后会自动重试刷新。</span>
           <button className="text-button" onClick={refreshData} disabled={busy}>
             <RefreshCw size={17} />
@@ -4521,7 +4559,7 @@ function App() {
       />
 
       {notice ? (
-        <div className="notice" role="status" aria-live="polite">
+        <div className="notice" role={liveRegionRole(notice)} aria-live="polite">
           <span>{notice}</span>
           <button className="icon-button quiet" title="关闭" onClick={() => setNotice('')}>
             <X size={16} />
@@ -4919,7 +4957,33 @@ function App() {
           <div className={materialVirtual.enabled ? 'material-list virtualized' : 'material-list'} ref={materialVirtual.containerRef}>
             {materialVirtual.before ? <div className="list-virtual-spacer" style={{ height: materialVirtual.before }} /> : null}
             {filteredItems.length === 0 ? (
-              <div className="empty-state">暂无素材</div>
+              <NativeEmptyState
+                className="empty-state"
+                icon={<Layers size={22} />}
+                title="当前列表没有素材"
+                description={currentItems.length ? '可以清空搜索或筛选条件查看当前素材库的全部内容。' : '可以粘贴文本、拖拽图片，或导入 Markdown / PDF 批量拆分。'}
+                action={currentItems.length ? (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => {
+                      setSearchTerm('')
+                      setMaterialStatusFilter('all')
+                      setMaterialTypeFilter('all')
+                      setMaterialWeightFilter('all')
+                      setMaterialTagFilter('')
+                    }}
+                  >
+                    <RefreshCw size={16} />
+                    <span>重置筛选</span>
+                  </button>
+                ) : (
+                  <button className="text-button primary" type="button" onClick={() => setMaterialInputMode('complex')}>
+                    <FileText size={16} />
+                    <span>导入文档</span>
+                  </button>
+                )}
+              />
             ) : (
               visibleMaterialItems.map((item) => (
                 <div className={item.enabled ? 'material-row' : 'material-row muted'} key={item.id}>
@@ -5678,6 +5742,21 @@ function App() {
                       onCopyDisplay={copyDisplayItem}
                       onToggleExpanded={toggleResultExpanded}
                       emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
+                      emptyAction={(
+                        <button
+                          className="text-button primary"
+                          type="button"
+                          onClick={generate}
+                          disabled={
+                            !statusOk ||
+                            busy ||
+                            (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+                          }
+                        >
+                          <Play size={16} fill="currentColor" />
+                          <span>立即生成</span>
+                        </button>
+                      )}
                     />
                     <LoadMoreButton
                       hiddenCount={hiddenResultCount}
@@ -5937,7 +6016,18 @@ function App() {
                       </article>
                     ))
                   ) : (
-                    <div className="empty-state">暂无到期复习</div>
+                    <NativeEmptyState
+                      className="empty-state"
+                      icon={<Brain size={22} />}
+                      title="当前没有到期复习"
+                      description="可以刷新数据，或把旧历史加入记忆后等待系统安排下一次复习。"
+                      action={(
+                        <button className="text-button" type="button" onClick={refreshData} disabled={busy}>
+                          <RefreshCw size={16} />
+                          <span>刷新复习</span>
+                        </button>
+                      )}
+                    />
                   )}
                 </div>
               </section>
@@ -6090,7 +6180,14 @@ function App() {
       ) : null}
 
       {importReportSession ? (
-        <section className="import-report-overlay" role="dialog" aria-modal="true" aria-label="导入报告">
+        <section
+          className="import-report-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="导入报告"
+          aria-busy={busy}
+          data-dialog-busy={busy ? 'true' : undefined}
+        >
           <div className="import-report-dialog">
             <header className="import-report-header">
               <div>
@@ -6132,7 +6229,7 @@ function App() {
               {importReportSession.completedAt ? <span>完成 {importReportSession.completedAt}</span> : null}
               {importReportSession.nextRetryAt ? <span>下次重试 {importReportSession.nextRetryAt}</span> : null}
             </div>
-            {importReportSession.errorMessage ? <div className="notice compact">{importReportSession.errorMessage}</div> : null}
+            {importReportSession.errorMessage ? <div className="notice compact" role="alert">{importReportSession.errorMessage}</div> : null}
             <div className="import-report-tools">
               <label className="search-box">
                 <Search size={17} />
@@ -6186,10 +6283,28 @@ function App() {
                       <span>重试此项</span>
                     </button>
                   ) : null}
-                  {item.errorMessage ? <p>{item.errorMessage}</p> : item.textPreview ? <p>{item.textPreview}</p> : null}
+                  {item.errorMessage ? <p role="alert">{item.errorMessage}</p> : item.textPreview ? <p>{item.textPreview}</p> : null}
                 </article>
               )) : (
-                <div className="empty-state">暂无匹配明细</div>
+                <NativeEmptyState
+                  className="empty-state"
+                  icon={<Search size={22} />}
+                  title="没有匹配的导入明细"
+                  description="可以清空搜索或切换为全部状态查看完整报告。"
+                  action={(
+                    <button
+                      className="text-button"
+                      type="button"
+                      onClick={() => {
+                        setImportReportSearch('')
+                        setImportReportFilter('all')
+                      }}
+                    >
+                      <RefreshCw size={16} />
+                      <span>重置筛选</span>
+                    </button>
+                  )}
+                />
               )}
               {importReportVirtual.after ? <div className="import-report-spacer" style={{ height: importReportVirtual.after }} /> : null}
             </div>
@@ -6203,6 +6318,8 @@ function App() {
           role="dialog"
           aria-modal="true"
           aria-label="素材详情"
+          aria-busy={materialDetailViewer.loading}
+          data-dialog-busy={materialDetailViewer.loading ? 'true' : undefined}
           onClick={(event) => {
             if (event.target === event.currentTarget) closeMaterialDetailViewer()
           }}
@@ -6259,7 +6376,7 @@ function App() {
                 </div>
               ) : null}
               {materialDetailViewer.loading ? (
-                <div className="empty-state">正在读取素材详情...</div>
+                <div className="empty-state" role="status" aria-live="polite">正在读取素材详情...</div>
               ) : materialDetailPayload ? (
                 <MediaResultGrid
                   payload={materialDetailPayload}
@@ -6288,6 +6405,8 @@ function App() {
           role="dialog"
           aria-modal="true"
           aria-label="编辑复杂素材"
+          aria-busy={busy || complexEditorLoading}
+          data-dialog-busy={busy || complexEditorLoading ? 'true' : undefined}
           onPaste={handleComplexEditorPaste}
         >
           <div className="material-editor-dialog">
@@ -6488,7 +6607,18 @@ function App() {
                     ))}
                   </div>
                 ) : (
-                  <div className="empty-state material-image-empty">当前没有图片</div>
+                  <NativeEmptyState
+                    className="empty-state material-image-empty"
+                    icon={<ImagePlus size={22} />}
+                    title="当前没有图片"
+                    description="可以拖拽图片、粘贴图片，或从设备选择图片加入这条素材。"
+                    action={(
+                      <button className="text-button" type="button" onClick={() => complexEditorImageInputRef.current?.click()}>
+                        <Upload size={16} />
+                        <span>选择图片</span>
+                      </button>
+                    )}
+                  />
                 )}
 
                 <div
@@ -6550,7 +6680,14 @@ function App() {
       ) : null}
 
       {quoteManagerOpen ? (
-        <section className="quote-manager-overlay" role="dialog" aria-modal="true" aria-label="随机语录管理">
+        <section
+          className="quote-manager-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="随机语录管理"
+          aria-busy={busy}
+          data-dialog-busy={busy ? 'true' : undefined}
+        >
           <div className="quote-manager">
             <header className="quote-manager-header">
               <div>
@@ -6685,6 +6822,7 @@ function App() {
                 </div>
 
                 <textarea
+                  ref={quoteInputRef}
                   className="quote-input"
                   value={quoteInput}
                   onChange={(event) => setQuoteInput(event.target.value)}
@@ -6881,7 +7019,31 @@ function App() {
                       </article>
                     ))
                   ) : (
-                    <div className="empty-state">暂无语录</div>
+                    <NativeEmptyState
+                      className="empty-state"
+                      icon={<Quote size={22} />}
+                      title="当前没有匹配语录"
+                      description={quoteItemsForGroup.length ? '可以重置搜索和筛选条件查看全部语录。' : '可以在上方输入语录内容后保存到当前语录库。'}
+                      action={quoteItemsForGroup.length ? (
+                        <button
+                          className="text-button"
+                          type="button"
+                          onClick={() => {
+                            setQuoteSearchTerm('')
+                            setQuoteStatusFilter('all')
+                            setQuoteTagFilter('')
+                          }}
+                        >
+                          <RefreshCw size={16} />
+                          <span>重置筛选</span>
+                        </button>
+                      ) : (
+                        <button className="text-button primary" type="button" onClick={() => quoteInputRef.current?.focus()}>
+                          <Plus size={16} />
+                          <span>添加语录</span>
+                        </button>
+                      )}
+                    />
                   )}
                 </div>
               </section>
@@ -6983,6 +7145,8 @@ function App() {
           role="dialog"
           aria-modal="true"
           aria-label="主动回忆"
+          aria-busy={busy}
+          data-dialog-busy={busy ? 'true' : undefined}
         >
           <div className="memory-study-panel">
             <header className="memory-study-header">
@@ -7093,7 +7257,7 @@ function App() {
                     ) : fallbackMemoryReviewItems.length > visibleMemoryReviewItems.length ? (
                       <small>已先显示 {visibleMemoryReviewItems.length} / {fallbackMemoryReviewItems.length} 条</small>
                     ) : null}
-                    {memoryStudyError ? <em>{memoryStudyError}</em> : null}
+                    {memoryStudyError ? <em role="alert">{memoryStudyError}</em> : null}
                   </div>
                   <div className="memory-rating-buttons">
                     <button className="memory-rating again" onClick={() => rateMemoryReview('again')} disabled={busy}>

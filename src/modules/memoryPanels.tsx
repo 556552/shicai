@@ -5,6 +5,11 @@ import {
   type MemoryReview,
   type MemorySummary,
 } from './appSupport'
+import { NativeEmptyState } from '../ui/native'
+
+function scrollMemoryPageToTop() {
+  document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 export type MemorySettingsPanelProps = {
   settings: AppSettings | null
@@ -126,7 +131,18 @@ export function MemoryLeechPanel({ reviews, onLoadTimeline }: MemoryLeechPanelPr
             </button>
           ))
         ) : (
-          <div className="empty-state">暂无难记项</div>
+          <NativeEmptyState
+            className="empty-state"
+            icon={<Brain size={22} />}
+            title="暂时没有难记项"
+            description="出现多次忘记的内容后，会自动进入这里集中复习。"
+            action={(
+              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+                <Clock3 size={16} />
+                <span>回到今日复习</span>
+              </button>
+            )}
+          />
         )}
       </div>
     </section>
@@ -216,7 +232,18 @@ export function MemoryFuturePanel({ dayCounts, maxCount }: MemoryFuturePanelProp
             </div>
           ))
         ) : (
-          <div className="empty-state">暂无未来复习任务</div>
+          <NativeEmptyState
+            className="empty-state"
+            icon={<BarChart3 size={22} />}
+            title="未来 30 天暂无计划"
+            description="完成生成或复习反馈后，系统会自动安排后续间隔。"
+            action={(
+              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+                <Clock3 size={16} />
+                <span>回到今日复习</span>
+              </button>
+            )}
+          />
         )}
       </div>
     </section>
@@ -252,7 +279,18 @@ export function MemoryUpcomingPanel({ reviews, onLoadTimeline }: MemoryUpcomingP
             </button>
           ))
         ) : (
-          <div className="empty-state">暂无即将到期任务</div>
+          <NativeEmptyState
+            className="empty-state"
+            icon={<Clock3 size={22} />}
+            title="暂无即将到期任务"
+            description="新的复习任务会按记忆率和反馈结果自动进入这里。"
+            action={(
+              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+                <Brain size={16} />
+                <span>查看今日复习</span>
+              </button>
+            )}
+          />
         )}
       </div>
     </section>

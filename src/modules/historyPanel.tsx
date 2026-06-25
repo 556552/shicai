@@ -1,5 +1,5 @@
-import { Copy, Download, Maximize2, Pin, Search, Settings, Trash2 } from 'lucide-react'
-import type { RefObject } from 'react'
+import { Copy, Download, Maximize2, Pin, RefreshCw, Search, Settings, Trash2 } from 'lucide-react'
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import {
   historyFavorite,
   type GenerationHistory,
@@ -8,6 +8,7 @@ import {
 } from './appSupport'
 import { AmbientArtwork } from './AmbientArtwork'
 import { buildHistoryAmbientVisual } from './visualIdentity'
+import { NativeEmptyState } from '../ui/native'
 
 export type HistoryPanelVirtualWindow = {
   enabled: boolean
@@ -83,6 +84,13 @@ export function HistoryPanel({
     after: virtualAfter,
     containerRef: historyContainerRef,
   } = virtualWindow
+
+  function openHistoryFromKeyboard(event: ReactKeyboardEvent<HTMLElement>, entry: GenerationHistory) {
+    if (event.target !== event.currentTarget) return
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    void onOpenHistory(entry)
+  }
 
   return (
     <div className="tab-page history-page">
@@ -162,7 +170,12 @@ export function HistoryPanel({
             const visual = buildHistoryAmbientVisual(entry)
 
             return (
-              <article className={isFavorite ? 'history-row ambient-history-row favorite' : 'history-row ambient-history-row'} key={entry.id}>
+              <article
+                className={isFavorite ? 'history-row ambient-history-row favorite' : 'history-row ambient-history-row'}
+                key={entry.id}
+                tabIndex={0}
+                onKeyDown={(event) => openHistoryFromKeyboard(event, entry)}
+              >
                 <AmbientArtwork visual={visual} variant="strip" showMeta={false} active={isFavorite} />
                 <div className="history-row-main">
                   <div>
@@ -203,7 +216,27 @@ export function HistoryPanel({
             )
           })
         ) : (
-          <div className="empty-state">当前素材库暂无历史</div>
+          <NativeEmptyState
+            className="empty-state"
+            icon={<Search size={22} />}
+            title="没有匹配的历史"
+            description={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? '可以重置筛选条件查看完整历史。' : '生成结果后，这里会保留可复用的历史记录。'}
+            action={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? (
+              <button
+                className="text-button"
+                type="button"
+                onClick={() => {
+                  onSearchTermChange('')
+                  onDateFilterChange('')
+                  onFavoriteOnlyChange(false)
+                  onGroupFilterChange('current')
+                }}
+              >
+                <RefreshCw size={16} />
+                <span>重置筛选</span>
+              </button>
+            ) : null}
+          />
         )}
         {virtualAfter ? <div className="list-virtual-spacer" style={{ height: virtualAfter }} /> : null}
         {hasMore ? (

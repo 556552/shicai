@@ -39,7 +39,7 @@ import type {
   ImageViewerState,
   ResultDensity,
 } from './resultTypes'
-import { NativeButton, NativeSegmentedControl, NativeSelectField } from './ui/native'
+import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSelectField } from './ui/native'
 
 const DISPLAY_CACHE_LIMIT = 1600
 const VIRTUAL_RESULT_THRESHOLD = 500
@@ -292,6 +292,7 @@ export function TextResultPreview({
   displayConfig = null,
   expandedKeys = new Set<string>(),
   emptyText = '暂无结果',
+  emptyAction,
   fullscreen = false,
   showDiagnostics = false,
   onFeedback,
@@ -304,6 +305,7 @@ export function TextResultPreview({
   displayMode?: ResultDisplayMode
   displayConfig?: MaterialGroupDisplayConfig | null
   expandedKeys?: Set<string>
+  emptyAction?: ReactNode
   emptyText?: string
   fullscreen?: boolean
   showDiagnostics?: boolean
@@ -368,7 +370,7 @@ export function TextResultPreview({
           {virtualAfter ? <div className="result-virtual-spacer" style={{ height: virtualAfter }} /> : null}
         </div>
       ) : (
-        <div className="text-result-empty">{emptyText}</div>
+        <NativeEmptyState className="text-result-empty" title="还没有结果" description={emptyText} action={emptyAction} />
       )}
     </div>
   )

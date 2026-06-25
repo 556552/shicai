@@ -1,0 +1,137 @@
+import { useEffect } from 'react'
+import { focusableElements } from './appSupport'
+
+export const DEFAULT_DIALOG_ROOT_SELECTORS = [
+  '.confirm-overlay',
+  '.document-import-overlay',
+  '.import-report-overlay',
+  '.material-detail-overlay',
+  '.material-editor-overlay',
+  '.quote-manager-overlay',
+  '.memory-study-overlay',
+  '.image-viewer-overlay',
+  '.result-fullscreen',
+  '.native-dialog-overlay',
+  '.native-sheet-overlay',
+]
+
+export type DialogA11yOptions = {
+  active: boolean
+  activeKey: string
+  onEscape?: (root: HTMLElement) => void
+  rootSelectors?: string[]
+}
+
+export function useDialogA11y({
+  active,
+  activeKey,
+  onEscape,
+  rootSelectors = DEFAULT_DIALOG_ROOT_SELECTORS,
+}: DialogA11yOptions) {
+  const selectorsKey = rootSelectors.join(',')
+
+  useEffect(() => {
+    if (!active) return
+
+    const root = findTopDialogRoot(rootSelectors)
+    if (!root) return
+
+    const restoreSiblings = isolateDialogBackground(root)
+    const previousOverflow = document.body.style.overflow
+    const previousTabIndex = root.getAttribute('tabindex')
+    const hadTabIndex = root.hasAttribute('tabindex')
+    const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null
+
+    root.setAttribute('tabindex', previousTabIndex ?? '-1')
+    document.body.style.overflow = 'hidden'
+
+    window.setTimeout(() => {
+      if (!document.contains(root)) return
+      const target = focusableElements(root)[0] ?? root
+      target.focus({ preventScroll: true })
+    }, 0)
+
+    const handleDialogKeyDown = (event: KeyboardEvent) => {
+      if (!document.contains(root)) return
+
+      if (event.key === 'Escape' && !event.isComposing) {
+        if (root.dataset.dialogBusy === 'true') return
+        event.preventDefault()
+        event.stopPropagation()
+        onEscape?.(root)
+        return
+      }
+
+      if (event.key !== 'Tab') return
+      const currentFocusables = focusableElements(root)
+      if (!currentFocusables.length) {
+        event.preventDefault()
+        root.focus({ preventScroll: true })
+        return
+      }
+
+      const first = currentFocusables[0]
+      const last = currentFocusables[currentFocusables.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus({ preventScroll: true })
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus({ preventScroll: true })
+      }
+    }
+
+    document.addEventListener('keydown', handleDialogKeyDown, true)
+
+    return () => {
+      document.removeEventListener('keydown', handleDialogKeyDown, true)
+      document.body.style.overflow = previousOverflow
+      if (hadTabIndex) root.setAttribute('tabindex', previousTabIndex ?? '')
+      else root.removeAttribute('tabindex')
+      restoreSiblings()
+      if (previousActive && document.contains(previousActive) && !previousActive.closest('[inert]')) {
+        previousActive.focus({ preventScroll: true })
+      }
+    }
+  }, [active, activeKey, onEscape, rootSelectors, selectorsKey])
+}
+
+function findTopDialogRoot(rootSelectors: string[]) {
+  const roots = rootSelectors.flatMap((selector) =>
+    Array.from(document.querySelectorAll<HTMLElement>(selector)),
+  )
+  return roots.sort((left, right) => {
+    const leftIndex = Number(window.getComputedStyle(left).zIndex) || 0
+    const rightIndex = Number(window.getComputedStyle(right).zIndex) || 0
+    if (leftIndex !== rightIndex) return leftIndex - rightIndex
+    return left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  }).at(-1) ?? null
+}
+
+function isolateDialogBackground(root: HTMLElement) {
+  const parent = root.parentElement
+  if (!parent) return () => undefined
+
+  const siblings = Array.from(parent.children).filter(
+    (element): element is HTMLElement => element instanceof HTMLElement && element !== root,
+  )
+  const records = siblings.map((element) => ({
+    ariaHidden: element.getAttribute('aria-hidden'),
+    element,
+    hadAriaHidden: element.hasAttribute('aria-hidden'),
+    hadInert: element.hasAttribute('inert'),
+  }))
+
+  for (const { element } of records) {
+    element.setAttribute('aria-hidden', 'true')
+    element.setAttribute('inert', '')
+  }
+
+  return () => {
+    for (const record of records) {
+      if (record.hadAriaHidden) record.element.setAttribute('aria-hidden', record.ariaHidden ?? '')
+      else record.element.removeAttribute('aria-hidden')
+      if (!record.hadInert) record.element.removeAttribute('inert')
+    }
+  }
+}

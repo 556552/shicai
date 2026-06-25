@@ -49,7 +49,8 @@ import {
   normalizeLocalOcrEndpoint,
   summarizeDocumentOcrQuality,
 } from './documentOcr'
-import { NativeButton } from './ui/native'
+import { NativeButton, NativeEmptyState } from './ui/native'
+import { liveRegionRole } from './modules/a11yStatus'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -1588,7 +1589,14 @@ export function DocumentImportDialog({
   }
 
   return (
-    <section className="document-import-overlay" role="dialog" aria-modal="true" aria-label="文档导入拆分">
+    <section
+      className="document-import-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="文档导入拆分"
+      aria-busy={loading}
+      data-dialog-busy={loading ? 'true' : undefined}
+    >
       <div className="document-import-dialog">
         <header className="document-import-header">
           <div>
@@ -1831,7 +1839,23 @@ export function DocumentImportDialog({
 	                  </article>
 	                )
 	              }) : (
-	                <div className="empty-state">导入文档后会在这里预览拆分结果</div>
+	                <NativeEmptyState
+	                  className="empty-state"
+	                  icon={<FileText size={24} />}
+	                  title="还没有拆分结果"
+	                  description="选择 Markdown、文本、PDF 或图片后，这里会显示可保存的素材块。"
+	                  action={(
+	                    <NativeButton
+	                      className="text-button primary"
+	                      disabled={disabled || loading}
+	                      leadingIcon={<Upload size={17} />}
+	                      onClick={loadDocumentFile}
+	                      variant="primary"
+	                    >
+	                      选择文档
+	                    </NativeButton>
+	                  )}
+	                />
 	              )}
 	              {virtualPreview.after ? <div className="document-virtual-spacer" style={{ height: virtualPreview.after }} /> : null}
 	            </div>
@@ -2276,7 +2300,7 @@ export function DocumentImportDialog({
         </div>
 
         <footer className="document-import-footer">
-          <span>
+          <span role={liveRegionRole(loading ? '正在处理文档...' : statusText)} aria-live={loading ? 'polite' : undefined}>
             {loading ? '正在处理文档...' : statusText}
             {lastReport ? ` · 最近${lastReport.queuedCount ? '提交' : '保存'} ${(lastReport.queuedCount ?? lastReport.savedCount)}/${lastReport.totalCount}` : ''}
           </span>

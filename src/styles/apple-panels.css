@@ -122,14 +122,37 @@
 .quote-group-row.active,
 .material-row:focus-within,
 .history-row:focus-within,
+.history-row:focus-visible,
 .material-row:hover,
 .history-row:hover,
+.quote-item-row:hover,
+.quote-item-row:focus-within,
+.memory-review-row:hover,
+.memory-review-row:focus-within,
+.document-preview-item:hover,
+.document-preview-item:focus-within,
+.import-report-item:hover,
+.import-report-item:focus-within,
 .import-task-item:hover {
   background: var(--apple-control);
 }
 
+.material-row:focus-within,
+.quote-item-row:focus-within,
+.history-row:focus-within,
+.history-row:focus-visible,
+.memory-review-row:focus-within,
+.document-preview-item:focus-within,
+.import-report-item:focus-within,
+.import-task-item:focus-within {
+  border-color: rgba(250, 36, 60, 0.38);
+  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.1);
+  outline: none;
+}
+
 .group-row.active,
-.quote-group-row.active {
+.quote-group-row.active,
+.document-preview-item.selected {
   color: var(--apple-accent);
   background: var(--apple-red-soft);
 }

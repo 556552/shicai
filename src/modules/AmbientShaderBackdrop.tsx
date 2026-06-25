@@ -105,11 +105,18 @@ export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdr
 
     const positionBuffer = gl.createBuffer()
     if (!positionBuffer) {
+      gl.deleteProgram(program)
       setReady(false)
       return
     }
 
     const positionLocation = gl.getAttribLocation(program, 'a_position')
+    if (positionLocation < 0) {
+      gl.deleteBuffer(positionBuffer)
+      gl.deleteProgram(program)
+      setReady(false)
+      return
+    }
     const uniforms = {
       resolution: gl.getUniformLocation(program, 'u_resolution'),
       time: gl.getUniformLocation(program, 'u_time'),
@@ -201,16 +208,26 @@ export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdr
 function createProgram(gl: WebGLRenderingContext, vertexSource: string, fragmentSource: string) {
   const vertexShader = createShader(gl, gl.VERTEX_SHADER, vertexSource)
   const fragmentShader = createShader(gl, gl.FRAGMENT_SHADER, fragmentSource)
-  if (!vertexShader || !fragmentShader) return null
+  if (!vertexShader || !fragmentShader) {
+    if (vertexShader) gl.deleteShader(vertexShader)
+    if (fragmentShader) gl.deleteShader(fragmentShader)
+    return null
+  }
 
   const program = gl.createProgram()
-  if (!program) return null
+  if (!program) {
+    gl.deleteShader(vertexShader)
+    gl.deleteShader(fragmentShader)
+    return null
+  }
   gl.attachShader(program, vertexShader)
   gl.attachShader(program, fragmentShader)
   gl.linkProgram(program)
   gl.deleteShader(vertexShader)
   gl.deleteShader(fragmentShader)
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return program
+  gl.deleteProgram(program)
+  return null
 }
 
 function createShader(gl: WebGLRenderingContext, type: number, source: string) {

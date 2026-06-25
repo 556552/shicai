@@ -8,6 +8,7 @@ import {
   type ImportCleanupScope,
   type ImportTaskSession,
 } from './appSupport'
+import { NativeEmptyState } from '../ui/native'
 
 export type ImportTaskPanelProps = {
   sessions: ImportTaskSession[]
@@ -98,7 +99,7 @@ export function ImportTaskPanel({
                 {session.retryCount ? ` · 重试 ${session.retryCount}` : ''}
                 {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
               </small>
-              {session.errorMessage ? <small>{session.errorMessage}</small> : null}
+              {session.errorMessage ? <small role="alert">{session.errorMessage}</small> : null}
               <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
             </div>
             <div className="button-row">
@@ -150,7 +151,24 @@ export function ImportTaskPanel({
             </div>
           </article>
         )) : (
-          <div className="empty-state">没有匹配的导入任务</div>
+          <NativeEmptyState
+            className="empty-state"
+            icon={<Search size={20} />}
+            title="没有匹配的导入任务"
+            description="可以清空搜索条件，或刷新后台任务状态。"
+            action={(
+              <div className="button-row">
+                <button className="text-button" type="button" onClick={() => onSearchTermChange('')} disabled={busy || !searchTerm.trim()}>
+                  <X size={15} />
+                  <span>清空搜索</span>
+                </button>
+                <button className="text-button" type="button" onClick={onRefresh} disabled={busy}>
+                  <RefreshCw size={15} />
+                  <span>刷新任务</span>
+                </button>
+              </div>
+            )}
+          />
         )}
       </div>
     </section>
