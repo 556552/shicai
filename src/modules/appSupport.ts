@@ -22,6 +22,7 @@ import type {
   RandomFairnessMode,
   RandomFairnessRule,
   RandomSelection,
+  RandomWeightMode,
 } from '../randomEngine'
 import {
   normalizeDisplayConfig,
@@ -101,6 +102,8 @@ export type MaterialItem = {
   enabled: boolean
   weight: number
   contentHash: string | null
+  sourceMeta?: Record<string, unknown> | null
+  importSessionId?: number | null
   assetCount: number
   createdAt: string
   updatedAt: string
@@ -179,6 +182,7 @@ export type GenerationRuleSnapshot = {
   useMixedGroups: boolean
   groupRatios: Record<number, number>
   randomSeed: string
+  randomWeightMode?: RandomWeightMode
   randomFairnessMode?: RandomFairnessMode
   randomFairnessConfig?: RandomFairnessRule
   excludePreviousResult: boolean
@@ -276,6 +280,36 @@ export type ServerOpsStatus = {
     errorLogPath: string
     auditLogPath?: string
   }
+}
+
+export type RandomStatsRow = {
+  itemId: number
+  groupId: number
+  itemType: MediaHistoryItem['itemType']
+  title: string | null
+  value: string
+  enabled: boolean
+  weight: number
+  uniqueKey: string
+  hitCount: number
+  missRounds: number
+  lastHitHistoryId: number | null
+  lastHitAt: string | null
+  updatedAt: string | null
+}
+
+export type RandomStatsMutationResult = {
+  deletedCount: number
+  message: string
+}
+
+export type RandomSimulationRow = {
+  itemId: number | string
+  value: string
+  hits: number
+  rate: number
+  expectedRate: number
+  deviation: number
 }
 
 export type RecycleEntry = {
@@ -410,9 +444,11 @@ export type ImportCapacityResult = {
   ok: boolean
   freeBytes: number
   totalBytes: number
+  materialBytes?: number
   stagingBytes: number
   requiredBytes: number
   watermarkBytes: number
+  quotaBytes?: number
   warning: string
 }
 
@@ -726,6 +762,11 @@ export const RANDOM_FAIRNESS_MODES: Array<{ value: RandomFairnessMode; label: st
   { value: 'decay', label: '近期降权' },
   { value: 'pity', label: '长期保底' },
   { value: 'balanced', label: '均衡' },
+]
+
+export const RANDOM_WEIGHT_MODES: Array<{ value: RandomWeightMode; label: string }> = [
+  { value: 'item', label: '按素材权重' },
+  { value: 'equal', label: '等概率' },
 ]
 
 export const RANDOM_EXCLUDE_SCOPES: Array<{ value: RandomExcludeScope; label: string }> = [
@@ -1911,6 +1952,39 @@ export function importReportFilterMatches(item: ImportTaskItem, filter: ImportRe
   return item.status === filter
 }
 
+export function importTaskSearchMatches(session: ImportTaskSession, term: string) {
+  const keyword = normalizeSearchTerm(term)
+  if (!keyword) return true
+  const source = [
+    session.id,
+    session.sessionKey,
+    session.status,
+    session.sourceType,
+    session.sourceFileName,
+    session.sourceFileHash,
+    session.targetGroupId,
+    session.targetGroupName,
+    session.errorMessage,
+    JSON.stringify(session.config ?? {}),
+    JSON.stringify(session.targetPolicy ?? {}),
+    ...session.items.slice(0, 80).flatMap(importTaskItemSearchParts),
+  ].join(' ')
+  return source.toLowerCase().includes(keyword)
+}
+
+export function importReportSearchMatches(item: ImportTaskItem, term: string) {
+  const keyword = normalizeSearchTerm(term)
+  if (!keyword) return true
+  return importTaskItemSearchParts(item).join(' ').toLowerCase().includes(keyword)
+}
+
+export function materialSourceSearchText(item: MaterialItem) {
+  return [
+    item.importSessionId,
+    JSON.stringify(item.sourceMeta ?? {}),
+  ].filter((value) => value !== undefined && value !== null).join(' ')
+}
+
 export function importItemStatusCounts(items: ImportTaskItem[]) {
   const counts: Record<ImportItemStatus | 'pending', number> = {
     draft: 0,
@@ -1991,6 +2065,30 @@ function importItemOcrLike(sourceMeta: Record<string, unknown> | null): Document
     ocrEngine: typeof value.engine === 'string' ? value.engine : undefined,
     ocrMessage: typeof value.message === 'string' ? value.message : undefined,
   }
+}
+
+function normalizeSearchTerm(term: string) {
+  return term.trim().toLowerCase()
+}
+
+function importTaskItemSearchParts(item: ImportTaskItem) {
+  return [
+    item.id,
+    item.sessionId,
+    item.clientItemId,
+    item.status,
+    item.itemType,
+    item.title,
+    item.textPreview,
+    item.tags.join(' '),
+    item.targetGroupId,
+    item.materialItemId,
+    item.stagingFilePath,
+    item.errorMessage,
+    item.retryCount,
+    item.sortOrder,
+    JSON.stringify(item.sourceMeta ?? {}),
+  ].filter((value) => value !== undefined && value !== null)
 }
 
 export function parseMaterialLines(rawText: string) {

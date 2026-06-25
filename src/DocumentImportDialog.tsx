@@ -41,10 +41,12 @@ import {
 } from './documentImport'
 import {
   DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
+  DEFAULT_DOCUMENT_OCR_TIMEOUT_MS,
   assessPdfTextLayer,
   documentOcrQualitySummaryText,
   documentOcrSourceMeta,
   isDocumentOcrReviewNeeded,
+  normalizeLocalOcrEndpoint,
   summarizeDocumentOcrQuality,
 } from './documentOcr'
 
@@ -102,6 +104,11 @@ type OcrProviderResult = string | Partial<OcrResult>
 type OcrProvider = {
   name?: string
   recognize: (file: File, options: { languages: string[] }) => Promise<OcrProviderResult>
+}
+
+type OcrRecognizeOptions = {
+  languages: string[]
+  endpoint?: string
 }
 
 type TextDetectorLike = {
@@ -209,9 +216,15 @@ const PDF_INITIAL_TEXT_EXTRACT_LIMIT = 80
 const PDF_TEXT_RANGE_EXTRACT_LIMIT_DESKTOP = 120
 const PDF_TEXT_RANGE_EXTRACT_LIMIT_MOBILE = 40
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
+const SMART_SLICE_BAND_HEIGHT = 18
+const SMART_SLICE_BLANK_DARK_RATIO = 0.012
+const SMART_SLICE_BLANK_GAP = 72
+const SMART_SLICE_MIN_CONTENT_HEIGHT = 96
+const SMART_SLICE_PADDING = 18
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
 const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
+const OCR_SETTINGS_KEY = 'random-token-studio-document-ocr-settings'
 const MAX_DOCUMENT_IMPORT_ITEMS = 2500
 const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
@@ -255,6 +268,7 @@ export function DocumentImportDialog({
   const [imageOutputFormat, setImageOutputFormat] = useState<ImageOutputFormat>('image/webp')
   const [imageQuality, setImageQuality] = useState(0.9)
   const [ocrLanguageHint, setOcrLanguageHint] = useState(DEFAULT_OCR_LANGUAGE_HINT)
+  const [ocrEndpoint, setOcrEndpoint] = useState(() => readStoredOcrEndpoint())
   const [skipBlankSlices, setSkipBlankSlices] = useState(true)
   const [trimBlankMargins, setTrimBlankMargins] = useState(true)
   const [titleTemplate, setTitleTemplate] = useState('{文件名}-第{页码}页-{类型}{序号}')
@@ -338,6 +352,7 @@ export function DocumentImportDialog({
         textLength: pdfState.textContent.length,
       })
     : null
+  const ocrEndpointLabel = useMemo(() => ocrEndpointStatusText(ocrEndpoint), [ocrEndpoint])
 
   useEffect(
     () => () => {
@@ -359,6 +374,10 @@ export function DocumentImportDialog({
     }, 0)
     return () => window.clearTimeout(timer)
   }, [selectedGroupId, targetGroups])
+
+  useEffect(() => {
+    writeStoredOcrEndpoint(ocrEndpoint)
+  }, [ocrEndpoint])
 
   async function loadDocumentFile() {
     setLoading(true)
@@ -729,6 +748,56 @@ export function DocumentImportDialog({
     } finally {
       setLoading(false)
     }
+  }
+
+  async function smartSliceActivePage() {
+    const targets = activePage ? [activePage] : pdfPages
+    if (!targets.length) {
+      setStatusText('请先渲染 PDF 页面')
+      return
+    }
+    setLoading(true)
+    try {
+      const next = await smartSlicePages(targets)
+      appendPreviewItems(next, `已按空白间隔切出 ${next.length} 块`)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function smartSliceRenderedPages() {
+    if (!pdfPages.length) {
+      setStatusText('请先渲染 PDF 页面')
+      return
+    }
+    setLoading(true)
+    try {
+      const next = await smartSlicePages(pdfPages)
+      appendPreviewItems(next, `已批量按空白间隔切出 ${next.length} 块`)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function smartSlicePages(pages: PdfPageImage[]) {
+    const next: DocumentPreviewItem[] = []
+    for (const [pageIndex, page] of pages.entries()) {
+      setStatusText(`正在智能切片第 ${pageIndex + 1}/${pages.length} 页`)
+      const pageItems = await slicePageByWhitespace(page)
+      if (pageItems.length) {
+        next.push(...pageItems)
+      } else {
+        next.push(...await slicePageByHeight(page, autoSliceHeight))
+      }
+      await yieldToBrowser()
+    }
+    return next
   }
 
   function mergeSelectedImages() {
@@ -1231,6 +1300,7 @@ export function DocumentImportDialog({
       pageNumber: page.pageNumber,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
       previewUrl: previewUrlForFile(page.file),
+      sourceMeta: pdfPageSourceMeta(page, 'page'),
     }
   }
 
@@ -1243,6 +1313,7 @@ export function DocumentImportDialog({
       ocrConfidenceSource: 'unknown',
       ocrEngine: 'pending',
       ocrMessage: '等待识别',
+      sourceMeta: pdfPageSourceMeta(page, 'ocr_page'),
     }
   }
 
@@ -1262,10 +1333,20 @@ export function DocumentImportDialog({
       ocrConfidenceSource: 'unknown',
       ocrEngine: 'pending',
       ocrMessage: '等待识别',
+      sourceMeta: {
+        sourceType: 'image',
+        fileName: name,
+        sliceMode: 'image_ocr',
+      },
     }
   }
 
-  async function cropPageToPreviewItem(page: PdfPageImage, rect: CropRect, suffix: string) {
+  async function cropPageToPreviewItem(
+    page: PdfPageImage,
+    rect: CropRect,
+    suffix: string,
+    sourceMeta: Record<string, unknown> = {},
+  ) {
     const file = await cropImageFileFromPage(
       page.file,
       page.previewUrl,
@@ -1286,6 +1367,24 @@ export function DocumentImportDialog({
       pageNumber: page.pageNumber,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
       previewUrl: previewUrlForFile(file),
+      sourceMeta: {
+        sourceType: 'pdf',
+        fileName: pdfState?.fileName ?? fileName,
+        pageNumber: page.pageNumber,
+        cropRect: roundCropRect(rect),
+        pageSize: { width: Math.round(page.width), height: Math.round(page.height) },
+        ...sourceMeta,
+      },
+    }
+  }
+
+  function pdfPageSourceMeta(page: PdfPageImage, sliceMode: string) {
+    return {
+      sourceType: 'pdf',
+      fileName: pdfState?.fileName ?? fileName,
+      pageNumber: page.pageNumber,
+      pageSize: { width: Math.round(page.width), height: Math.round(page.height) },
+      sliceMode,
     }
   }
 
@@ -1305,11 +1404,81 @@ export function DocumentImportDialog({
         page,
         rect,
         `切片 ${sliceIndex}`,
+        {
+          sliceMode: 'fixed_height',
+          sliceIndex,
+          sliceHeight,
+        },
       ))
       sliceIndex += 1
       if (sliceIndex % 6 === 0) await yieldToBrowser()
     }
     return next
+  }
+
+  async function slicePageByWhitespace(page: PdfPageImage) {
+    const rects = await detectWhitespaceSliceRects(page)
+    const next: DocumentPreviewItem[] = []
+    for (const [index, baseRect] of rects.entries()) {
+      const rect = trimBlankMargins
+        ? await trimImageFileRect(page.file, page.previewUrl, baseRect)
+        : baseRect
+      if (skipBlankSlices && await isBlankImageFileRect(page.file, page.previewUrl, rect)) continue
+      next.push(await cropPageToPreviewItem(
+        page,
+        rect,
+        `智能切片 ${index + 1}`,
+        {
+          sliceMode: 'whitespace',
+          sliceIndex: index + 1,
+          detectedRect: roundCropRect(baseRect),
+        },
+      ))
+      if ((index + 1) % 6 === 0) await yieldToBrowser()
+    }
+    return next
+  }
+
+  async function detectWhitespaceSliceRects(page: PdfPageImage) {
+    const bandHeight = Math.max(10, Math.min(SMART_SLICE_BAND_HEIGHT, Math.round(page.height / 100) || SMART_SLICE_BAND_HEIGHT))
+    const ranges: Array<{ start: number; end: number }> = []
+    let contentStart: number | null = null
+    let lastContentEnd = 0
+    let blankRun = 0
+
+    for (let y = 0; y < page.height; y += bandHeight) {
+      const height = Math.min(bandHeight, page.height - y)
+      const rect = { x: 0, y, width: page.width, height }
+      const stats = await imageRectAnalysis(page.file, page.previewUrl, rect, false)
+      if (stats.darkRatio >= SMART_SLICE_BLANK_DARK_RATIO) {
+        contentStart ??= y
+        lastContentEnd = y + height
+        blankRun = 0
+      } else if (contentStart !== null) {
+        blankRun += height
+        if (blankRun >= SMART_SLICE_BLANK_GAP && lastContentEnd - contentStart >= SMART_SLICE_MIN_CONTENT_HEIGHT) {
+          ranges.push({ start: contentStart, end: lastContentEnd })
+          contentStart = null
+          blankRun = 0
+        }
+      }
+      if (Math.floor(y / bandHeight) % 18 === 0) await yieldToBrowser()
+    }
+
+    if (contentStart !== null && lastContentEnd - contentStart >= SMART_SLICE_MIN_CONTENT_HEIGHT) {
+      ranges.push({ start: contentStart, end: lastContentEnd })
+    }
+
+    return mergeNearbySliceRects(ranges.map((range) => {
+      const y = clampNumber(range.start - SMART_SLICE_PADDING, 0, page.height)
+      const bottom = clampNumber(range.end + SMART_SLICE_PADDING, y + MIN_CROP_SIZE, page.height)
+      return {
+        x: 0,
+        y: Math.round(y),
+        width: Math.round(page.width),
+        height: Math.round(bottom - y),
+      }
+    }), page.height)
   }
 
   function previewUrlForFile(file: File) {
@@ -1395,7 +1564,10 @@ export function DocumentImportDialog({
   }
 
   async function recognizeImageFile(file: File) {
-    return recognizeImageText(file, ocrLanguages())
+    return recognizeImageText(file, {
+      languages: ocrLanguages(),
+      endpoint: ocrEndpoint,
+    })
   }
 
   function updateOcrPreviewItem(itemId: string, result: OcrResult) {
@@ -1521,6 +1693,15 @@ export function DocumentImportDialog({
               value={ocrLanguageHint}
               onChange={(event) => setOcrLanguageHint(event.target.value)}
               placeholder="zh-Hans,en"
+              disabled={loading}
+            />
+          </label>
+          <label className="wide" title={ocrEndpointLabel}>
+            <span>本地 OCR 地址</span>
+            <input
+              value={ocrEndpoint}
+              onChange={(event) => setOcrEndpoint(event.target.value)}
+              placeholder="http://127.0.0.1:8866/ocr"
               disabled={loading}
             />
           </label>
@@ -2045,6 +2226,14 @@ export function DocumentImportDialog({
                     <ListPlus size={17} />
                     <span>切已渲染页</span>
                   </button>
+                  <button className="text-button" onClick={smartSliceActivePage} disabled={loading || !activePage}>
+                    <ListPlus size={17} />
+                    <span>智能切当前页</span>
+                  </button>
+                  <button className="text-button" onClick={smartSliceRenderedPages} disabled={loading || !pdfPages.length}>
+                    <ListPlus size={17} />
+                    <span>智能切已渲染页</span>
+                  </button>
                   <button className="text-button" onClick={mergeSelectedImages} disabled={loading || selectedImageItems.length < 2}>
                     <ImagePlus size={17} />
                     <span>合并选中</span>
@@ -2229,6 +2418,32 @@ function scaleCropRect(rect: CropRect, sourcePage: PdfPageImage, targetPage: Pdf
   }
 }
 
+function roundCropRect(rect: CropRect): CropRect {
+  return {
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+  }
+}
+
+function mergeNearbySliceRects(rects: CropRect[], pageHeight: number) {
+  const sorted = rects
+    .filter((rect) => rect.height >= MIN_CROP_SIZE)
+    .sort((left, right) => left.y - right.y)
+  const merged: CropRect[] = []
+  for (const rect of sorted) {
+    const last = merged.at(-1)
+    if (last && rect.y - (last.y + last.height) <= SMART_SLICE_BLANK_GAP / 2) {
+      const bottom = Math.min(pageHeight, Math.max(last.y + last.height, rect.y + rect.height))
+      last.height = Math.round(bottom - last.y)
+      continue
+    }
+    merged.push({ ...rect })
+  }
+  return merged
+}
+
 async function cropImageFile(
   sourceUrl: string,
   rect: CropRect,
@@ -2332,9 +2547,13 @@ async function trimImageFileRect(file: File, fallbackUrl: string, rect: CropRect
 }
 
 async function isBlankImageFileRect(file: File, fallbackUrl: string, rect: CropRect) {
-  const workerResult = await analyzeImageRectWithWorker(file, rect, false)
-  const stats = workerResult ?? await imageRectStats(fallbackUrl, rect)
+  const stats = await imageRectAnalysis(file, fallbackUrl, rect, false)
   return stats.darkRatio < 0.006
+}
+
+async function imageRectAnalysis(file: File, fallbackUrl: string, rect: CropRect, trim: boolean) {
+  const workerResult = await analyzeImageRectWithWorker(file, rect, trim)
+  return workerResult ?? await imageRectStats(fallbackUrl, rect)
 }
 
 async function analyzeImageRectWithWorker(file: File, rect: CropRect, trim: boolean) {
@@ -2495,7 +2714,7 @@ function smartImportStatus(blockCount: number, result: SmartSeparatorResult) {
 }
 
 function ocrQualityRecommendationText(recommendation: ReturnType<typeof summarizeDocumentOcrQuality>['recommendation']) {
-  if (recommendation === 'configure-provider') return '当前环境没有可用 OCR 引擎，请接入本地、云端或自定义 HTTP OCR provider 后重试。'
+  if (recommendation === 'configure-provider') return '当前环境没有可用 OCR 引擎，请接入本地运行时、本机命令桥接或内网 HTTP OCR provider 后重试。'
   if (recommendation === 'retry') return '存在 OCR 失败项，建议批量重试；仍失败的内容可人工录入后确认。'
   if (recommendation === 'review') return '存在低置信度或等待项，请人工校对后再保存为正式素材。'
   return 'OCR 结果已达到保存条件，报告会随导入任务一并保存。'
@@ -2626,13 +2845,16 @@ function isSmallScreen() {
 
 class UnsupportedOcrError extends Error {
   constructor() {
-    super('当前环境没有可用 OCR 引擎，请接入 OCR provider 或使用支持 TextDetector 的浏览器后重试')
+    super('当前环境没有可用 OCR 引擎，请接入本地 OCR provider 或使用支持 TextDetector 的浏览器后重试')
   }
 }
 
-async function recognizeImageText(file: File, languages: string[]): Promise<OcrResult> {
-  const provider = externalOcrProvider()
-  if (provider) return normalizeProviderOcrResult(await provider.recognize(file, { languages }), provider.name ?? 'external-ocr')
+async function recognizeImageText(file: File, options: OcrRecognizeOptions): Promise<OcrResult> {
+  const provider = localRuntimeOcrProvider()
+  if (provider) return normalizeProviderOcrResult(await provider.recognize(file, { languages: options.languages }), provider.name ?? 'local-runtime-ocr')
+
+  const endpoint = configuredLocalOcrEndpoint(options.endpoint)
+  if (endpoint) return recognizeViaLocalHttp(file, endpoint, options.languages)
 
   const detector = browserTextDetector()
   if (!detector || typeof createImageBitmap !== 'function') throw new UnsupportedOcrError()
@@ -2656,13 +2878,92 @@ async function recognizeImageText(file: File, languages: string[]): Promise<OcrR
   }
 }
 
-function externalOcrProvider() {
+async function recognizeViaLocalHttp(file: File, endpoint: string, languages: string[]): Promise<OcrResult> {
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), DEFAULT_DOCUMENT_OCR_TIMEOUT_MS)
+  try {
+    const formData = new FormData()
+    formData.append('file', file, file.name || 'ocr-image')
+    formData.append('languages', languages.join(','))
+    formData.append('localOnly', 'true')
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    })
+    if (!response.ok) throw new Error(`本地 OCR 返回 ${response.status}`)
+    const contentType = response.headers.get('content-type') ?? ''
+    const payload = contentType.includes('application/json') ? await response.json() : await response.text()
+    return normalizeProviderOcrResult(normalizeLocalHttpOcrPayload(payload), 'local-http-ocr')
+  } finally {
+    window.clearTimeout(timeout)
+  }
+}
+
+function localRuntimeOcrProvider() {
   const host = globalThis as {
+    randomTokenStudioLocalOcr?: OcrProvider
     randomTokenStudioOcr?: OcrProvider
     randomTokenStudioOcrProvider?: OcrProvider
   }
-  const candidate = host.randomTokenStudioOcr ?? host.randomTokenStudioOcrProvider
+  const candidate = host.randomTokenStudioLocalOcr ?? host.randomTokenStudioOcr ?? host.randomTokenStudioOcrProvider
   return typeof candidate?.recognize === 'function' ? candidate : null
+}
+
+function readStoredOcrEndpoint() {
+  try {
+    const saved = window.localStorage.getItem(OCR_SETTINGS_KEY)
+    if (!saved) return ''
+    const parsed = JSON.parse(saved) as { endpoint?: unknown }
+    return typeof parsed.endpoint === 'string' ? parsed.endpoint : ''
+  } catch {
+    return ''
+  }
+}
+
+function writeStoredOcrEndpoint(endpoint: string) {
+  const value = endpoint.trim()
+  if (!value) {
+    window.localStorage.removeItem(OCR_SETTINGS_KEY)
+    return
+  }
+  window.localStorage.setItem(OCR_SETTINGS_KEY, JSON.stringify({ endpoint: value }))
+}
+
+function ocrEndpointStatusText(endpoint: string) {
+  const value = endpoint.trim()
+  if (!value) return '未配置本地 OCR 地址'
+  return normalizeLocalOcrEndpoint(value)
+    ? '本地 OCR 地址仅在当前设备或内网使用'
+    : '地址无效：仅允许 localhost、127.0.0.1、内网 IP 或 .local'
+}
+
+function configuredLocalOcrEndpoint(value: unknown) {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  if (!raw) return ''
+  const endpoint = normalizeLocalOcrEndpoint(raw)
+  if (!endpoint) throw new Error('本地 OCR 地址只允许 localhost、127.0.0.1、内网 IP 或 .local 地址')
+  return endpoint
+}
+
+function normalizeLocalHttpOcrPayload(payload: unknown): OcrProviderResult {
+  if (typeof payload === 'string') return payload
+  if (!payload || typeof payload !== 'object') return ''
+  const value = payload as Record<string, unknown>
+  const nested = value.result ?? value.data ?? value.payload
+  if (nested && nested !== payload) return normalizeLocalHttpOcrPayload(nested)
+  const text = typeof value.text === 'string'
+    ? value.text
+    : typeof value.fullText === 'string'
+      ? value.fullText
+      : textFromOcrLines(value.lines ?? value.blocks ?? value.items)
+  return {
+    text,
+    confidence: normalizeConfidence(value.confidence ?? value.score),
+    confidenceSource: typeof value.confidence === 'number' || typeof value.score === 'number' ? 'engine' : 'estimated',
+    engine: typeof value.engine === 'string' ? value.engine : 'local-http-ocr',
+    message: typeof value.message === 'string' ? value.message : undefined,
+  }
 }
 
 function browserTextDetector() {
@@ -2690,6 +2991,23 @@ function normalizeProviderOcrResult(value: OcrProviderResult, fallbackEngine: st
     engine: value.engine ?? fallbackEngine,
     message: value.message,
   }
+}
+
+function textFromOcrLines(value: unknown) {
+  if (!Array.isArray(value)) return ''
+  return value
+    .map((entry) => {
+      if (typeof entry === 'string') return entry
+      if (!entry || typeof entry !== 'object') return ''
+      const line = entry as Record<string, unknown>
+      return typeof line.text === 'string'
+        ? line.text
+        : typeof line.rawValue === 'string'
+          ? line.rawValue
+          : ''
+    })
+    .filter(Boolean)
+    .join('\n')
 }
 
 function applyOcrResult(item: DocumentPreviewItem, result: OcrResult): DocumentPreviewItem {

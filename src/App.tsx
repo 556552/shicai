@@ -1,6 +1,4 @@
 import {
-  BarChart3,
-  Bell,
   BookOpen,
   Brain,
   CalendarDays,
@@ -60,7 +58,10 @@ import {
   type DocumentImportDraft,
   type DocumentSaveResult,
 } from './documentImport'
-import { documentOcrQualitySummaryText } from './documentOcr'
+import {
+  createDocumentOcrJobPlan,
+  documentOcrQualitySummaryText,
+} from './documentOcr'
 import {
   buildImportPreviewRows,
   mergeTaggedText,
@@ -82,6 +83,7 @@ import {
   type RandomFairnessRule,
   type RandomSelectionResult,
   type RandomSelectionRule,
+  type RandomWeightMode,
 } from './randomEngine'
 import {
   ImagePreviewViewer,
@@ -134,6 +136,8 @@ import {
   MixedGroupsPanel,
   OpsGovernancePanel,
   RandomRulePanel,
+  RandomSimulationPanel,
+  RandomStatsPanel,
   SAMPLE_TEXT,
   SmartSeparatorPreviewDialog,
   appendStoredDisplayFeedback,
@@ -142,6 +146,7 @@ import {
   complexDraftTooltip,
   copyTextWithTemporaryTextarea,
   createSmartSeparatorPreview,
+  csvCell,
   dateStamp,
   displayFieldSourceDetail,
   editableDisplayConfig,
@@ -164,6 +169,7 @@ import {
   importItemStatusLabel,
   importPriorityLabel,
   importReportFilterMatches,
+  importReportSearchMatches,
   importResultMessage,
   importSessionReportCsv,
   importSessionOcrQuality,
@@ -171,6 +177,7 @@ import {
   importSessionWithFallbackItems,
   importSourceName,
   importStorageWarning,
+  importTaskSearchMatches,
   importTaskStatusLabel,
   importedValuesFromBinary,
   isComplexMaterial,
@@ -181,14 +188,23 @@ import {
   materialImagePayloads,
   materialListPreview,
   materialListTooltip,
+  MaterialGroupPanel,
   materialPayloadFromItem,
   materialRandomCandidates,
+  materialSourceSearchText,
   materialTags,
+  MaterialToolsPanel,
   materialTypeLabel,
   materialValuePreview,
   materialsTextForGroup,
   memoryRatingLabel,
+  MemoryCurveCard,
+  MemoryFuturePanel,
+  MemoryLeechPanel,
+  MemorySettingsPanel,
   memorySourceName,
+  MemorySummaryGrid,
+  MemoryUpcomingPanel,
   moveArrayItem,
   nextMemoryNotifyDateTime,
   normalizeImportedText,
@@ -264,6 +280,9 @@ import type {
   PwaInstallPromptEvent,
   QuoteGroup,
   QuoteItem,
+  RandomSimulationRow,
+  RandomStatsMutationResult,
+  RandomStatsRow,
   RecycleEntry,
   QuoteSortMode,
   QuoteStatusFilter,
@@ -403,6 +422,7 @@ function App() {
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
   const [randomSeed, setRandomSeed] = useState('')
+  const [randomWeightMode, setRandomWeightMode] = useState<RandomWeightMode>('item')
   const [randomFairnessMode, setRandomFairnessMode] = useState<RandomFairnessMode>('off')
   const [randomCooldownRounds, setRandomCooldownRounds] = useState(1)
   const [randomRecentPenalty, setRandomRecentPenalty] = useState(0.5)
@@ -411,6 +431,10 @@ function App() {
   const [randomMaxBoost, setRandomMaxBoost] = useState(3)
   const [excludePreviousResult, setExcludePreviousResult] = useState(false)
   const [randomExcludeScope, setRandomExcludeScope] = useState<RandomExcludeScope>('itemId')
+  const [randomStatsRows, setRandomStatsRows] = useState<RandomStatsRow[]>([])
+  const [randomStatsLoading, setRandomStatsLoading] = useState(false)
+  const [randomSimulationRows, setRandomSimulationRows] = useState<RandomSimulationRow[]>([])
+  const [randomSimulationRunning, setRandomSimulationRunning] = useState(false)
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
   const [resultText, setResultText] = useState('')
@@ -457,8 +481,10 @@ function App() {
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null)
   const [importSessions, setImportSessions] = useState<ImportTaskSession[]>([])
+  const [importTaskSearch, setImportTaskSearch] = useState('')
   const [importReportSession, setImportReportSession] = useState<ImportTaskSession | null>(null)
   const [importReportFilter, setImportReportFilter] = useState<ImportReportFilter>('all')
+  const [importReportSearch, setImportReportSearch] = useState('')
   const [importCleanupScope, setImportCleanupScope] = useState<ImportCleanupScope>('finished')
   const [activeMemoryReview, setActiveMemoryReview] = useState<MemoryReview | null>(null)
   const [memoryReviewText, setMemoryReviewText] = useState('')
@@ -1025,6 +1051,7 @@ function App() {
         return (
           item.value.toLowerCase().includes(keyword) ||
           item.title?.toLowerCase().includes(keyword) ||
+          materialSourceSearchText(item).toLowerCase().includes(keyword) ||
           materialTypeLabel(item).toLowerCase().includes(keyword) ||
           tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
         )
@@ -1095,7 +1122,8 @@ function App() {
         {
           count: 1,
           allowRepeat: false,
-          weightMode: 'item',
+          weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
+          groupRatios: useMixedGroups ? groupRatios : undefined,
           excludePrevious: excludePreviousResult,
           excludeScope: randomExcludeScope,
           fairness: randomFairnessRule,
@@ -1109,10 +1137,13 @@ function App() {
     [
       enabledItems,
       excludePreviousResult,
+      groupRatios,
       lastGeneratedItemIds,
       lastGeneratedUniqueKeys,
       randomExcludeScope,
       randomFairnessRule,
+      randomWeightMode,
+      useMixedGroups,
     ],
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
@@ -1251,17 +1282,20 @@ function App() {
 
   const statusOk = data?.status.ok ?? false
   const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
-  const runningImportSessions = importSessions.filter((session) =>
+  const filteredImportSessions = importSessions.filter((session) => importTaskSearchMatches(session, importTaskSearch))
+  const runningImportSessions = filteredImportSessions.filter((session) =>
     activeImportStatuses.includes(session.status),
   )
-  const recentImportSessions = importSessions.filter((session) => !activeImportStatuses.includes(session.status)).slice(0, 5)
+  const recentImportSessions = filteredImportSessions.filter((session) => !activeImportStatuses.includes(session.status)).slice(0, 5)
   const visibleImportSessions = [
     ...runningImportSessions.slice(0, 3),
     ...recentImportSessions,
   ]
   const importReportItems = useMemo(
-    () => importReportSession?.items.filter((item) => importReportFilterMatches(item, importReportFilter)) ?? [],
-    [importReportFilter, importReportSession],
+    () => importReportSession?.items
+      .filter((item) => importReportFilterMatches(item, importReportFilter))
+      .filter((item) => importReportSearchMatches(item, importReportSearch)) ?? [],
+    [importReportFilter, importReportSearch, importReportSession],
   )
   const importReportVirtual = useVirtualFixedWindow(
     importReportItems.length,
@@ -1282,7 +1316,10 @@ function App() {
   const refreshImportSessions = useCallback(async () => {
     if (!statusOk) return
     try {
-      const sessions = await callBackend<ImportTaskSession[]>('list_import_sessions', { limit: 30 })
+      const sessions = await callBackend<ImportTaskSession[]>('list_import_sessions', {
+        limit: importTaskSearch.trim() ? 100 : 30,
+        searchTerm: importTaskSearch,
+      })
       setImportSessions(sessions)
       setImportReportSession((current) =>
         current ? sessions.find((session) => session.id === current.id) ?? null : null,
@@ -1290,7 +1327,7 @@ function App() {
     } catch (error) {
       setNotice(errorMessage(error))
     }
-  }, [statusOk])
+  }, [importTaskSearch, statusOk])
 
   async function rollbackImportSession(session: ImportTaskSession) {
     await runAction(async () => {
@@ -1424,7 +1461,13 @@ function App() {
   }, [refreshImportSessions, statusOk])
 
   useEffect(() => {
-    if (!browserMode || !statusOk || selectedGroupId === null) return
+    if (!statusOk) return
+    const timer = window.setInterval(() => void refreshImportSessions(), 5000)
+    return () => window.clearInterval(timer)
+  }, [refreshImportSessions, statusOk])
+
+  useEffect(() => {
+    if (!statusOk || selectedGroupId === null) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       if (cancelled) return
@@ -1461,7 +1504,7 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [browserMode, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
+  }, [materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
 
   useEffect(() => {
     if (!statusOk || rightTab !== 'history') return
@@ -1469,15 +1512,12 @@ function App() {
     const timer = window.setTimeout(() => {
       if (cancelled) return
       setHistoryPageLoading(true)
-      const request = browserMode
-        ? callBackend<PagedResult<GenerationHistory>>('load_history_page', historyQueryPayload)
-        : callBackend<GenerationHistory[]>('load_history', historyQueryPayload)
+      const request = callBackend<PagedResult<GenerationHistory>>('load_history_page', historyQueryPayload)
       request
         .then((history) => {
           if (cancelled) return
           setData((current) => {
             if (!current) return current
-            if (Array.isArray(history)) return { ...current, history, historyPage: undefined }
             return {
               ...current,
               history: history.items,
@@ -1501,10 +1541,10 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [browserMode, historyQueryPayload, historyReloadKey, rightTab, statusOk])
+  }, [historyQueryPayload, historyReloadKey, rightTab, statusOk])
 
   async function loadMoreMaterials() {
-    if (!browserMode || !data?.materialPage || !data.materialPage.hasMore || selectedGroupId === null) return
+    if (!data?.materialPage || !data.materialPage.hasMore || selectedGroupId === null) return
     setMaterialPageLoading(true)
     try {
       const page = await callBackend<PagedResult<MaterialItem>>('load_material_page', {
@@ -1538,7 +1578,7 @@ function App() {
   }
 
   async function loadMoreHistory() {
-    if (!browserMode || !data?.historyPage || !data.historyPage.hasMore) return
+    if (!data?.historyPage || !data.historyPage.hasMore) return
     setHistoryPageLoading(true)
     try {
       const page = await callBackend<PagedResult<GenerationHistory>>('load_history_page', {
@@ -2304,6 +2344,17 @@ function App() {
     const sourceFileName = importSourceName(drafts)
     const estimated = estimateComplexDrafts(drafts)
     const hasPerItemTarget = drafts.some((draft) => draft.targetGroupId && draft.targetGroupId !== activeGroupId)
+    const ocrJobPlan = createDocumentOcrJobPlan(
+      drafts.map((draft, index) => ({
+        clientItemId: importClientItemId(index),
+        text: draft.text,
+        images: draft.images,
+        pageNumber: draft.pageNumber,
+        sourceMeta: draft.sourceMeta,
+      })),
+      undefined,
+      { jobId: `${sessionKey}-ocr` },
+    )
     const session = await callBackend<ImportTaskSession>('create_import_session', {
       sessionKey,
       targetGroupId: activeGroupId,
@@ -2316,11 +2367,21 @@ function App() {
         maxItems: MAX_COMPLEX_MATERIAL_ITEMS,
         maxBatchBytes: MAX_COMPLEX_BATCH_BYTES,
         source: 'complex_material_save',
+        ocr: ocrJobPlan,
       },
       targetPolicy: { mode: hasPerItemTarget ? 'per_item' : 'single', fallbackGroupId: activeGroupId },
       totalCount: drafts.length,
       estimatedBytes: estimated.requestBytes,
-      checkpoint: { savedCount: 0, batchIndex: 0 },
+      checkpoint: {
+        savedCount: 0,
+        batchIndex: 0,
+        ocr: {
+          jobId: ocrJobPlan.jobId,
+          totalTasks: ocrJobPlan.totalTasks,
+          reviewTasks: ocrJobPlan.reviewTasks,
+          retryableTasks: ocrJobPlan.retryableTasks,
+        },
+      },
     })
     const items = drafts.map((draft, index) => ({
       clientItemId: importClientItemId(index),
@@ -3004,7 +3065,7 @@ function App() {
         count,
         allowRepeat,
         seed: seed || undefined,
-        weightMode: useMixedGroups ? 'groupRatio' : 'item',
+        weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
         groupRatios: useMixedGroups ? groupRatios : undefined,
         excludePrevious: excludePreviousResult,
         excludeScope: randomExcludeScope,
@@ -3023,7 +3084,7 @@ function App() {
       }
 
       let randomResult: RandomSelectionResult<MaterialItem> | null = null
-      if (isBrowserRuntime() && statusOk) {
+      if (statusOk) {
         randomResult = await callBackend<RandomSelectionResult<MaterialItem>>('generate_random_selection', {
           groupId: historyGroupId,
           groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
@@ -3065,6 +3126,7 @@ function App() {
         useMixedGroups,
         groupRatios,
         randomSeed: seed,
+        randomWeightMode,
         randomFairnessMode,
         randomFairnessConfig: randomFairnessRule,
         excludePreviousResult,
@@ -3154,6 +3216,187 @@ function App() {
         setNotice(`已导出：${exportedPath}`)
       }
     })
+  }
+
+  function randomStatsCsv(rows: RandomStatsRow[]) {
+    const csvRows = [
+      ['素材ID', '素材库ID', '类型', '标题', '内容', '启用', '权重', '唯一键', '命中次数', '未中轮数', '最近历史ID', '最近命中', '更新时间'],
+      ...rows.map((row) => [
+        row.itemId,
+        row.groupId,
+        row.itemType,
+        row.title ?? '',
+        row.value,
+        row.enabled ? '是' : '否',
+        row.weight,
+        row.uniqueKey,
+        row.hitCount,
+        row.missRounds,
+        row.lastHitHistoryId ?? '',
+        row.lastHitAt ?? '',
+        row.updatedAt ?? '',
+      ]),
+    ]
+    return csvRows.map((row) => row.map(csvCell).join(',')).join('\n')
+  }
+
+  async function loadRandomStats() {
+    if (!statusOk) {
+      setNotice('请先连接数据库')
+      return
+    }
+    setRandomStatsLoading(true)
+    try {
+      const rows = await callBackend<RandomStatsRow[]>('load_random_stats', {
+        groupId: selectedGroupId ?? undefined,
+      })
+      setRandomStatsRows(rows)
+      setNotice(`已刷新随机统计：${rows.length} 条`)
+    } catch (error) {
+      setNotice(errorMessage(error))
+    } finally {
+      setRandomStatsLoading(false)
+    }
+  }
+
+  async function exportRandomStats() {
+    if (!randomStatsRows.length) {
+      setNotice('没有可导出的随机统计')
+      return
+    }
+    const fileName = `random-stats-${selectedGroupId ?? 'all'}-${dateStamp()}.csv`
+    const content = randomStatsCsv(randomStatsRows)
+    if (browserMode) {
+      const exportedName = downloadTextFileFromBrowser(fileName, content)
+      setNotice(`已下载：${exportedName}`)
+      return
+    }
+
+    await runAction(async () => {
+      const exportedPath = await callBackend<string | null>('export_text_file', {
+        fileName,
+        content,
+      })
+      if (exportedPath) setNotice(`已导出：${exportedPath}`)
+    })
+  }
+
+  function requestClearRandomStats(scope: 'current' | 'all') {
+    if (scope === 'current' && selectedGroupId === null) {
+      setNotice('请先选择素材库')
+      return
+    }
+    requestConfirm({
+      eyebrow: '清空随机统计',
+      title: scope === 'current' ? selectedGroup?.name ?? '当前素材库' : '全部素材库',
+      description: '确认清空命中次数和未中轮数？素材、历史记录和当前结果不会被删除。',
+      confirmText: '确认清空',
+      danger: true,
+      onConfirm: async () => {
+        await runAction(async () => {
+          const result = await callBackend<RandomStatsMutationResult>('clear_random_stats', {
+            groupId: scope === 'current' ? selectedGroupId : undefined,
+          })
+          const rows = await callBackend<RandomStatsRow[]>('load_random_stats', {
+            groupId: selectedGroupId ?? undefined,
+          })
+          setRandomStatsRows(rows)
+          setNotice(`${result.message}：${result.deletedCount} 条`)
+        })
+      },
+    })
+  }
+
+  async function loadRandomSimulationItems() {
+    if (useMixedGroups) {
+      if (!statusOk) throw new Error('请先连接数据库')
+      if (!activeMixedGroupIds.length) throw new Error('请至少设置一个素材库比例')
+      return callBackend<MaterialItem[]>('load_items_for_groups', { groupIds: activeMixedGroupIds })
+    }
+    if (statusOk && selectedGroupId !== null) {
+      return callBackend<MaterialItem[]>('load_items_for_groups', { groupIds: [selectedGroupId] })
+    }
+    return enabledItems
+  }
+
+  async function runRandomSimulation(iterations: number) {
+    if (randomSimulationRunning) return
+    setRandomSimulationRunning(true)
+    try {
+      const sourceItems = await loadRandomSimulationItems()
+      const candidates = materialRandomCandidates(sourceItems)
+      const seed = randomSeed.trim()
+      const rule: RandomSelectionRule = {
+        count: 1,
+        allowRepeat,
+        seed: seed || undefined,
+        weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
+        groupRatios: useMixedGroups ? groupRatios : undefined,
+        excludePrevious: excludePreviousResult,
+        excludeScope: randomExcludeScope,
+        fairness: randomFairnessRule,
+      }
+      const statsRows = statusOk
+        ? await callBackend<RandomStatsRow[]>('load_random_stats', {
+            groupId: useMixedGroups ? undefined : selectedGroupId ?? undefined,
+          }).catch(() => randomStatsRows)
+        : randomStatsRows
+      const statsByItemId = Object.fromEntries(
+        statsRows.map((row) => [
+          String(row.itemId),
+          {
+            hitCount: row.hitCount,
+            missRounds: row.missRounds,
+            lastHitRound: row.lastHitHistoryId ? row.missRounds : undefined,
+            lastHitAt: row.lastHitAt ?? undefined,
+          },
+        ]),
+      )
+      const previousRandomState = {
+        selectedItemIds: [...lastGeneratedItemIds],
+        selectedUniqueKeys: [...lastGeneratedUniqueKeys],
+        statsByItemId,
+      }
+      const inspected = inspectRandomSelectionPool(rule, candidates, previousRandomState, candidates.length)
+      const expectedByItemId = new Map<string, number>()
+      const totalEffectiveWeight = inspected.poolSnapshot.totalEffectiveWeight || 0
+      inspected.poolSnapshot.items.forEach((item) => {
+        expectedByItemId.set(String(item.id), totalEffectiveWeight > 0 ? item.effectiveWeight / totalEffectiveWeight : 0)
+      })
+      const hits = new Map<string, { itemId: number | string; value: string; hits: number }>()
+      for (let index = 0; index < iterations; index += 1) {
+        const result = generateRandomSelection(
+          { ...rule, seed: seed ? `${seed}:simulation:${index}` : `simulation:${Date.now()}:${index}` },
+          candidates,
+          previousRandomState,
+        )
+        result.selections.forEach((selection) => {
+          const id = String(selection.id)
+          const current = hits.get(id) ?? { itemId: selection.id, value: selection.value, hits: 0 }
+          current.hits += 1
+          hits.set(id, current)
+        })
+      }
+      const totalHits = [...hits.values()].reduce((sum, row) => sum + row.hits, 0) || 1
+      const rows = [...hits.values()]
+        .map((row) => {
+          const rate = row.hits / totalHits
+          const expectedRate = expectedByItemId.get(String(row.itemId)) ?? 0
+          return {
+            ...row,
+            rate,
+            expectedRate,
+            deviation: Math.abs(rate - expectedRate),
+          }
+        })
+        .sort((left, right) => right.deviation - left.deviation || right.hits - left.hits)
+      setRandomSimulationRows(rows)
+      setNotice(`已完成 ${iterations.toLocaleString()} 次随机模拟`)
+    } catch (error) {
+      setNotice(errorMessage(error))
+    } finally {
+      setRandomSimulationRunning(false)
+    }
   }
 
   async function deleteHistory(id: number) {
@@ -3362,6 +3605,7 @@ function App() {
     setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
     setUseMixedGroups(snapshot?.useMixedGroups ?? Boolean(entry.sourceLabel))
     setRandomSeed(snapshot?.randomSeed ?? '')
+    setRandomWeightMode(snapshot?.randomWeightMode ?? 'item')
     setRandomFairnessMode(snapshot?.randomFairnessMode ?? snapshot?.randomFairnessConfig?.mode ?? 'off')
     setRandomCooldownRounds(snapshot?.randomFairnessConfig?.cooldownRounds ?? 1)
     setRandomRecentPenalty(snapshot?.randomFairnessConfig?.recentPenalty ?? 0.5)
@@ -4034,8 +4278,10 @@ function App() {
         sessions={visibleImportSessions}
         runningCount={runningImportSessions.length}
         recentCount={recentImportSessions.length}
+        searchTerm={importTaskSearch}
         cleanupScope={importCleanupScope}
         busy={busy}
+        onSearchTermChange={setImportTaskSearch}
         onCleanupScopeChange={setImportCleanupScope}
         onCleanup={cleanupImportSessions}
         onRefresh={() => void refreshImportSessions()}
@@ -4103,99 +4349,26 @@ function App() {
       </nav>
 
       <section className="workspace">
-        <aside className="panel group-panel">
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">素材库</span>
-              <strong>{data?.groups.length ?? 0}</strong>
-            </div>
-            <Layers size={18} />
-          </div>
-
-          <div className="group-create">
-            <input
-              value={newGroupName}
-              onChange={(event) => setNewGroupName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') createGroup()
-              }}
-              placeholder="新素材库"
-              disabled={!statusOk || busy}
-            />
-            <button className="icon-button primary" title="新增素材库" onClick={createGroup}>
-              <Plus size={18} />
-            </button>
-          </div>
-
-          <div className="group-list">
-            {data?.groups.map((group) => (
-              <div
-                className={group.id === selectedGroupId ? 'group-row active' : 'group-row'}
-                key={group.id}
-              >
-                {renamingGroupId === group.id ? (
-                  <input
-                    className="inline-input"
-                    value={renameValue}
-                    onChange={(event) => setRenameValue(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') renameGroup()
-                      if (event.key === 'Escape') setRenamingGroupId(null)
-                    }}
-                    autoFocus
-                  />
-                ) : (
-                  <button
-                    className="group-main"
-                    onClick={() => selectGroup(group.id)}
-                    disabled={busy}
-                  >
-                    <span>{group.name}</span>
-                    <small>{group.itemCount}</small>
-                  </button>
-                )}
-
-                <div className="row-actions">
-                  {renamingGroupId === group.id ? (
-                    <>
-                      <button className="icon-button compact" title="保存" onClick={renameGroup}>
-                        <Check size={15} />
-                      </button>
-                      <button
-                        className="icon-button compact"
-                        title="取消"
-                        onClick={() => setRenamingGroupId(null)}
-                      >
-                        <X size={15} />
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className="icon-button compact"
-                        title="重命名"
-                        onClick={() => {
-                          setRenamingGroupId(group.id)
-                          setRenameValue(group.name)
-                        }}
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        className="icon-button compact danger"
-                        title="删除"
-                        disabled={busy}
-                        onClick={() => setPendingDeleteGroup(group)}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </aside>
+        <MaterialGroupPanel
+          groups={data?.groups ?? []}
+          selectedGroupId={selectedGroupId}
+          newGroupName={newGroupName}
+          renamingGroupId={renamingGroupId}
+          renameValue={renameValue}
+          statusOk={statusOk}
+          busy={busy}
+          onNewGroupNameChange={setNewGroupName}
+          onCreateGroup={createGroup}
+          onSelectGroup={selectGroup}
+          onStartRename={(group) => {
+            setRenamingGroupId(group.id)
+            setRenameValue(group.name)
+          }}
+          onRenameValueChange={setRenameValue}
+          onRenameGroup={renameGroup}
+          onCancelRename={() => setRenamingGroupId(null)}
+          onRequestDeleteGroup={setPendingDeleteGroup}
+        />
 
         <section className="panel material-panel">
           <div className="panel-heading">
@@ -4515,154 +4688,39 @@ function App() {
             )}
           </div>
 
-          <div className="list-tools">
-            <label className="search-box">
-              <Search size={17} />
-              <input
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="搜索素材"
-              />
-            </label>
-            <select
-              className="filter-select"
-              value={materialStatusFilter}
-              onChange={(event) => setMaterialStatusFilter(event.target.value as MaterialStatusFilter)}
-              title="启用状态"
-            >
-              <option value="all">全部状态</option>
-              <option value="enabled">仅启用</option>
-              <option value="disabled">仅停用</option>
-            </select>
-            <select
-              className="filter-select"
-              value={materialTypeFilter}
-              onChange={(event) => setMaterialTypeFilter(event.target.value as MaterialTypeFilter)}
-              title="素材类型"
-            >
-              <option value="all">全部类型</option>
-              <option value="text">文本</option>
-              <option value="multiline">多行文本</option>
-              <option value="image">单图</option>
-              <option value="gallery">多图</option>
-              <option value="mixed">图文</option>
-            </select>
-            <select
-              className="filter-select"
-              value={materialWeightFilter}
-              onChange={(event) => setMaterialWeightFilter(event.target.value as MaterialWeightFilter)}
-              title="权重筛选"
-            >
-              <option value="all">全部权重</option>
-              <option value="zero">权重 0</option>
-              <option value="positive">权重大于 0</option>
-              <option value="heavy">权重 ≥ 2</option>
-            </select>
-            <select
-              className="filter-select"
-              value={materialTagFilter}
-              onChange={(event) => setMaterialTagFilter(event.target.value)}
-              title="标签筛选"
-            >
-              <option value="">全部标签</option>
-              {materialTagOptions.map((tag) => (
-                <option value={tag} key={tag}>
-                  #{tag}
-                </option>
-              ))}
-            </select>
-            <select
-              className="filter-select"
-              value={materialSortMode}
-              onChange={(event) => setMaterialSortMode(event.target.value as MaterialSortMode)}
-              title="排序"
-            >
-              <option value="updated_desc">最近更新</option>
-              <option value="created_desc">最近添加</option>
-              <option value="weight_desc">权重高到低</option>
-              <option value="weight_asc">权重低到高</option>
-              <option value="type_asc">按类型</option>
-            </select>
-            <button
-              className="text-button"
-              onClick={selectAllFilteredItems}
-              disabled={!filteredItems.length}
-            >
-              <Check size={17} />
-              <span>全选</span>
-            </button>
-            <button
-              className="icon-button danger"
-              title={selectedItemIds.size ? `删除已选 ${selectedItemIds.size} 条素材` : '清空当前素材库'}
-              onClick={requestClearGroupItems}
-              disabled={!statusOk || busy || currentItems.length === 0}
-            >
-              <Trash2 size={18} />
-            </button>
-          </div>
-
-          {selectedItemIds.size ? (
-            <div className="batch-tools">
-              <strong>已选 {selectedItemIds.size} 条</strong>
-              <div className="button-row">
-                <button className="text-button" onClick={() => batchUpdateItems(true)} disabled={busy}>
-                  <Check size={17} />
-                  <span>启用</span>
-                </button>
-                <button className="text-button" onClick={() => batchUpdateItems(false)} disabled={busy}>
-                  <X size={17} />
-                  <span>停用</span>
-                </button>
-                <select
-                  value={moveTargetGroupId ?? ''}
-                  onChange={(event) => setMoveTargetGroupId(Number(event.target.value) || null)}
-                >
-                  <option value="">移动到</option>
-                  {data?.groups
-                    .filter((group) => group.id !== selectedGroupId)
-                    .map((group) => (
-                      <option value={group.id} key={group.id}>
-                        {group.name}
-                      </option>
-                    ))}
-                </select>
-                <button
-                  className="text-button"
-                  onClick={moveSelectedItems}
-                  disabled={moveTargetGroupId === null || busy}
-                >
-                  <Layers size={17} />
-                  <span>移动</span>
-                </button>
-                <input
-                  className="inline-input tag-input"
-                  value={batchTagValue}
-                  onChange={(event) => setBatchTagValue(event.target.value)}
-                  placeholder="标签"
-                  title="给已选文本素材批量打标签"
-                />
-                <button
-                  className="text-button"
-                  onClick={tagSelectedItems}
-                  disabled={!batchTagValue.trim() || busy}
-                >
-                  <Plus size={17} />
-                  <span>打标签</span>
-                </button>
-                <button
-                  className="text-button danger-text"
-                  onClick={requestBatchDeleteItems}
-                  disabled={busy}
-                >
-                  <Trash2 size={17} />
-                  <span>删除</span>
-                </button>
-                <button className="icon-button" title="取消选择" onClick={() => setSelectedItemIds(new Set())}>
-                  <X size={17} />
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <MaterialToolsPanel
+            groups={data?.groups ?? []}
+            selectedGroupId={selectedGroupId}
+            selectedCount={selectedItemIds.size}
+            currentItemCount={currentItems.length}
+            filteredItemCount={filteredItems.length}
+            statusOk={statusOk}
+            busy={busy}
+            searchTerm={searchTerm}
+            materialStatusFilter={materialStatusFilter}
+            materialTypeFilter={materialTypeFilter}
+            materialWeightFilter={materialWeightFilter}
+            materialTagFilter={materialTagFilter}
+            materialTagOptions={materialTagOptions}
+            materialSortMode={materialSortMode}
+            moveTargetGroupId={moveTargetGroupId}
+            batchTagValue={batchTagValue}
+            onSearchTermChange={setSearchTerm}
+            onStatusFilterChange={setMaterialStatusFilter}
+            onTypeFilterChange={setMaterialTypeFilter}
+            onWeightFilterChange={setMaterialWeightFilter}
+            onTagFilterChange={setMaterialTagFilter}
+            onSortModeChange={setMaterialSortMode}
+            onSelectAllFiltered={selectAllFilteredItems}
+            onRequestClearGroupItems={requestClearGroupItems}
+            onBatchUpdateItems={batchUpdateItems}
+            onMoveTargetGroupChange={setMoveTargetGroupId}
+            onMoveSelectedItems={moveSelectedItems}
+            onBatchTagValueChange={setBatchTagValue}
+            onTagSelectedItems={tagSelectedItems}
+            onRequestBatchDeleteItems={requestBatchDeleteItems}
+            onClearSelectedItems={() => setSelectedItemIds(new Set())}
+          />
 
           <div className={materialVirtual.enabled ? 'material-list virtualized' : 'material-list'} ref={materialVirtual.containerRef}>
             {materialVirtual.before ? <div className="list-virtual-spacer" style={{ height: materialVirtual.before }} /> : null}
@@ -4854,6 +4912,8 @@ function App() {
 
               <RandomRulePanel
                 randomSeed={randomSeed}
+                randomWeightMode={randomWeightMode}
+                useMixedGroups={useMixedGroups}
                 excludePreviousResult={excludePreviousResult}
                 randomExcludeScope={randomExcludeScope}
                 randomFairnessMode={randomFairnessMode}
@@ -4862,8 +4922,9 @@ function App() {
                 randomPityAfterMisses={randomPityAfterMisses}
                 randomLongMissedBoost={randomLongMissedBoost}
                 randomMaxBoost={randomMaxBoost}
-                candidateText={`当前候选 ${useMixedGroups ? '按素材库比例计算' : `${selectedGroupEnabledCount} 条`}；固定种子可复现同一规则下的生成结果。`}
+                candidateText={`当前候选 ${useMixedGroups ? '按素材库比例计算' : `${availableUniqueValueCount} 条可不重复抽取`}；固定种子可复现同一规则下的生成结果。`}
                 onRandomSeedChange={setRandomSeed}
+                onRandomWeightModeChange={setRandomWeightMode}
                 onExcludePreviousResultChange={setExcludePreviousResult}
                 onRandomExcludeScopeChange={setRandomExcludeScope}
                 onRandomFairnessModeChange={setRandomFairnessMode}
@@ -5304,6 +5365,23 @@ function App() {
                 }}
               />
 
+              <RandomStatsPanel
+                rows={randomStatsRows}
+                loading={randomStatsLoading}
+                disabled={!statusOk || busy}
+                onLoad={loadRandomStats}
+                onClearCurrent={() => requestClearRandomStats('current')}
+                onClearAll={() => requestClearRandomStats('all')}
+                onExport={exportRandomStats}
+              />
+
+              <RandomSimulationPanel
+                rows={randomSimulationRows}
+                running={randomSimulationRunning}
+                disabled={busy || (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)}
+                onRun={runRandomSimulation}
+              />
+
               <button
                 className="generate-button"
                 onClick={generate}
@@ -5558,157 +5636,19 @@ function App() {
 
           {rightTab === 'memory' ? (
             <div className="tab-page memory-page">
-              <section className="memory-settings">
-                <div>
-                  <span className="eyebrow">个人记忆</span>
-                  <strong>主动回忆，自适应间隔，19 点汇总</strong>
-                </div>
-                <div className="memory-setting-grid">
-                  <label className="toggle">
-                    <input
-                      type="checkbox"
-                      checked={data?.settings.memoryEnabled ?? true}
-                      onChange={(event) => persistSettings({ memoryEnabled: event.target.checked })}
-                    />
-                    <span>启用记忆</span>
-                  </label>
-                  <label className="toggle">
-                    <input
-                      type="checkbox"
-                      checked={data?.settings.memoryAutoAddHistory ?? true}
-                      onChange={(event) =>
-                        persistSettings({ memoryAutoAddHistory: event.target.checked })
-                      }
-                    />
-                    <span>生成后自动加入</span>
-                  </label>
-                  <label>
-                    <span>汇总时间</span>
-                    <input
-                      type="time"
-                      value={data?.settings.memoryNotifyTime ?? '19:00'}
-                      onChange={(event) => persistSettings({ memoryNotifyTime: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    <span>每日展示上限</span>
-                    <input
-                      type="number"
-                      min={10}
-                      max={500}
-                      value={data?.settings.memoryMaxDailyReviews ?? 50}
-                      onChange={(event) =>
-                        persistSettings({ memoryMaxDailyReviews: Number(event.target.value) })
-                      }
-                    />
-                  </label>
-                  <label>
-                    <span>目标记忆率</span>
-                    <select
-                      value={data?.settings.memoryDesiredRetention ?? 0.9}
-                      onChange={(event) =>
-                        persistSettings({ memoryDesiredRetention: Number(event.target.value) })
-                      }
-                    >
-                      <option value={0.85}>轻松 85%</option>
-                      <option value={0.9}>均衡 90%</option>
-                      <option value={0.93}>强化 93%</option>
-                      <option value={0.95}>高强度 95%</option>
-                    </select>
-                  </label>
-                </div>
-                <div className="button-row">
-                  <button className="text-button" onClick={requestMemoryNotificationPermission}>
-                    <Bell size={17} />
-                    <span>开启浏览器通知</span>
-                  </button>
-                  <button className="text-button" onClick={backfillMemory} disabled={!statusOk || busy}>
-                    <Clock3 size={17} />
-                    <span>旧历史加入记忆</span>
-                  </button>
-                  <button className="text-button" onClick={undoLastMemoryReview} disabled={!statusOk || busy}>
-                    <Undo2 size={17} />
-                    <span>撤销最近反馈</span>
-                  </button>
-                </div>
-              </section>
+              <MemorySettingsPanel
+                settings={data?.settings ?? null}
+                statusOk={statusOk}
+                busy={busy}
+                onPersistSettings={persistSettings}
+                onRequestNotificationPermission={requestMemoryNotificationPermission}
+                onBackfillMemory={backfillMemory}
+                onUndoLastReview={undoLastMemoryReview}
+              />
 
-              <section className="memory-section">
-                <div className="memory-section-head">
-                  <div>
-                    <span className="eyebrow">难记项专项</span>
-                    <strong>{leechReviews.length} 条需要重点复习</strong>
-                  </div>
-                  <Brain size={18} />
-                </div>
-                <div className="memory-upcoming-list">
-                  {leechReviews.length ? (
-                    leechReviews.map((review) => (
-                      <button
-                        className="memory-upcoming-row"
-                        key={review.id}
-                        onClick={() => loadMemoryTimeline(review)}
-                      >
-                        <span>{review.effectiveDueAt}</span>
-                        <strong>{memorySourceName(review)}</strong>
-                        <em>忘记 {review.lapseCount} 次</em>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="empty-state">暂无难记项</div>
-                  )}
-                </div>
-              </section>
-
-              <section className="memory-summary-grid">
-                <div className="memory-stat">
-                  <span>待复习</span>
-                  <strong>{memorySummary?.dueCount ?? 0}</strong>
-                </div>
-                <div className="memory-stat">
-                  <span>逾期</span>
-                  <strong>{memorySummary?.overdueCount ?? 0}</strong>
-                </div>
-                <div className="memory-stat">
-                  <span>计划</span>
-                  <strong>{memorySummary?.totalPlans ?? 0}</strong>
-                </div>
-                <div className="memory-stat">
-                  <span>实际记得</span>
-                  <strong>{memorySummary?.recallRate ?? 0}%</strong>
-                </div>
-                <div className="memory-stat">
-                  <span>难记项</span>
-                  <strong>{memorySummary?.leechCount ?? 0}</strong>
-                </div>
-                <div className="memory-stat">
-                  <span>已反馈</span>
-                  <strong>{memorySummary?.reviewedCount ?? 0}</strong>
-                </div>
-              </section>
-
-              <section className="memory-curve-card">
-                <div className="memory-section-head">
-                  <div>
-                    <span className="eyebrow">自适应记忆曲线</span>
-                    <strong>反馈越准确，下一次间隔越适合个人</strong>
-                  </div>
-                  <Bell size={18} />
-                </div>
-                <svg className="memory-curve" viewBox="0 0 320 120" role="img">
-                  <path d="M18 22 C 62 46, 72 86, 96 94 C 126 74, 135 54, 154 34 C 184 58, 196 88, 220 96 C 252 76, 272 50, 302 26" />
-                  {[18, 96, 154, 220, 302].map((x, index) => (
-                    <circle cx={x} cy={[22, 94, 34, 96, 26][index]} r="4" key={x} />
-                  ))}
-                </svg>
-                <div className="memory-intervals">
-                  {['新学习', '10分钟', '困难 30分', '记得 1天', '熟练 3天', '动态增长'].map(
-                    (label) => (
-                      <span key={label}>{label}</span>
-                    ),
-                  )}
-                </div>
-              </section>
+              <MemoryLeechPanel reviews={leechReviews} onLoadTimeline={loadMemoryTimeline} />
+              <MemorySummaryGrid summary={memorySummary} />
+              <MemoryCurveCard />
 
               <section className="memory-section">
                 <div className="memory-section-head">
@@ -5802,57 +5742,15 @@ function App() {
                 </div>
               </section>
 
-              <section className="memory-section">
-                <div className="memory-section-head">
-                  <div>
-                    <span className="eyebrow">未来 30 天</span>
-                    <strong>复习数量</strong>
-                  </div>
-                  <BarChart3 size={18} />
-                </div>
-                <div className="memory-bars">
-                  {data?.memory.dayCounts.length ? (
-                    data.memory.dayCounts.map((day) => (
-                      <div className="memory-bar-row" key={day.date}>
-                        <span>{day.date.slice(5)}</span>
-                        <div>
-                          <i style={{ width: `${Math.max(6, (day.count / maxMemoryDayCount) * 100)}%` }} />
-                        </div>
-                        <strong>{day.count}</strong>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="empty-state">暂无未来复习任务</div>
-                  )}
-                </div>
-              </section>
+              <MemoryFuturePanel
+                dayCounts={data?.memory.dayCounts ?? []}
+                maxCount={maxMemoryDayCount}
+              />
 
-              <section className="memory-section">
-                <div className="memory-section-head">
-                  <div>
-                    <span className="eyebrow">即将到期</span>
-                    <strong>{data?.memory.upcomingReviews.length ?? 0} 条</strong>
-                  </div>
-                  <Clock3 size={18} />
-                </div>
-                <div className="memory-upcoming-list">
-                  {data?.memory.upcomingReviews.length ? (
-                    data.memory.upcomingReviews.map((review) => (
-                      <button
-                        className="memory-upcoming-row"
-                        key={review.id}
-                        onClick={() => loadMemoryTimeline(review)}
-                      >
-                        <span>{review.effectiveDueAt}</span>
-                        <strong>{memorySourceName(review)}</strong>
-                        <em>预计记忆 {Math.round(review.retrievability)}%</em>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="empty-state">暂无即将到期任务</div>
-                  )}
-                </div>
-              </section>
+              <MemoryUpcomingPanel
+                reviews={data?.memory.upcomingReviews ?? []}
+                onLoadTimeline={loadMemoryTimeline}
+              />
 
             </div>
           ) : null}
@@ -6009,6 +5907,14 @@ function App() {
             </div>
             {importReportSession.errorMessage ? <div className="notice compact">{importReportSession.errorMessage}</div> : null}
             <div className="import-report-tools">
+              <label className="search-box">
+                <Search size={17} />
+                <input
+                  value={importReportSearch}
+                  onChange={(event) => setImportReportSearch(event.target.value)}
+                  placeholder="搜索来源、页码、错误或标题"
+                />
+              </label>
               <select
                 className="filter-select"
                 value={importReportFilter}
@@ -6040,6 +5946,8 @@ function App() {
                     <small>
                       {importItemStatusLabel(item.status)} · {item.itemType}
                       {item.targetGroupId ? ` · 库 ${item.targetGroupId}` : ''}
+                      {item.materialItemId ? ` · 素材 ${item.materialItemId}` : ''}
+                      {typeof item.sourceMeta?.sourceLabel === 'string' ? ` · ${item.sourceMeta.sourceLabel}` : ''}
                       {importItemPageNumber(item.sourceMeta) ? ` · 第 ${importItemPageNumber(item.sourceMeta)} 页` : ''}
                       {importItemOcrLabel(item.sourceMeta) ? ` · ${importItemOcrLabel(item.sourceMeta)}` : ''}
                       {item.retryCount ? ` · 重试 ${item.retryCount}` : ''}

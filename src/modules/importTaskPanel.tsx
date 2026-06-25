@@ -1,4 +1,4 @@
-import { FileText, Pause, RefreshCw, Trash2, X } from 'lucide-react'
+import { FileText, Pause, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import {
   IMPORT_CLEANUP_SCOPES,
   IMPORT_PRIORITY_OPTIONS,
@@ -13,8 +13,10 @@ export type ImportTaskPanelProps = {
   sessions: ImportTaskSession[]
   runningCount: number
   recentCount: number
+  searchTerm: string
   cleanupScope: ImportCleanupScope
   busy: boolean
+  onSearchTermChange: (value: string) => void
   onCleanupScopeChange: (scope: ImportCleanupScope) => void
   onCleanup: () => void
   onRefresh: () => void
@@ -31,8 +33,10 @@ export function ImportTaskPanel({
   sessions,
   runningCount,
   recentCount,
+  searchTerm,
   cleanupScope,
   busy,
+  onSearchTermChange,
   onCleanupScopeChange,
   onCleanup,
   onRefresh,
@@ -44,13 +48,22 @@ export function ImportTaskPanel({
   onOpenReport,
   onRollback,
 }: ImportTaskPanelProps) {
-  if (!sessions.length) return null
+  if (!sessions.length && !searchTerm.trim()) return null
 
   return (
     <section className="import-task-panel" aria-label="导入任务中心">
       <div className="import-task-panel-head">
         <strong>导入任务</strong>
         <small>活动 {runningCount} · 最近 {recentCount}</small>
+        <label className="search-box compact-search">
+          <Search size={15} />
+          <input
+            value={searchTerm}
+            onChange={(event) => onSearchTermChange(event.target.value)}
+            placeholder="搜索任务、来源、页码"
+            disabled={busy}
+          />
+        </label>
         <select
           className="filter-select import-cleanup-select"
           value={cleanupScope}
@@ -70,7 +83,7 @@ export function ImportTaskPanel({
         </button>
       </div>
       <div className="import-task-list">
-        {sessions.map((session) => (
+        {sessions.length ? sessions.map((session) => (
           <article className="import-task-item" key={session.id}>
             <div>
               <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
@@ -136,7 +149,9 @@ export function ImportTaskPanel({
               ) : null}
             </div>
           </article>
-        ))}
+        )) : (
+          <div className="empty-state">没有匹配的导入任务</div>
+        )}
       </div>
     </section>
   )

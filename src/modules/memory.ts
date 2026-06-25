@@ -5,7 +5,23 @@ export {
   memorySourceName,
   nextMemoryNotifyDateTime,
 } from './appSupport'
+export {
+  MemoryCurveCard,
+  MemoryFuturePanel,
+  MemoryLeechPanel,
+  MemorySettingsPanel,
+  MemorySummaryGrid,
+  MemoryUpcomingPanel,
+} from './memoryPanels'
 export type {
+  MemoryFuturePanelProps,
+  MemoryLeechPanelProps,
+  MemorySettingsPanelProps,
+  MemoryUpcomingPanelProps,
+} from './memoryPanels'
+export type {
+  MemoryData,
   MemoryRating,
   MemoryReview,
+  MemorySummary,
 } from './appSupport'

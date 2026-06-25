@@ -73,6 +73,7 @@ const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 30
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const IMPORT_DISK_WATERMARK_BYTES = Number(process.env.IMPORT_DISK_WATERMARK_BYTES ?? 512 * 1024 * 1024)
+const IMPORT_LIBRARY_QUOTA_BYTES = Math.max(0, Number(process.env.IMPORT_LIBRARY_QUOTA_BYTES ?? 0) || 0)
 const IMPORT_STAGING_TTL_MS = Number(process.env.IMPORT_STAGING_TTL_MS ?? 7 * 24 * 60 * 60 * 1000)
 const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
@@ -170,6 +171,7 @@ const READ_COMMANDS = new Set([
   'load_operation_journal',
   'load_recycle_bin',
   'generate_random_selection',
+  'load_random_stats',
   'load_memory_timeline',
   'test_connection',
 ])
@@ -1639,6 +1641,8 @@ function mapMaterialItem(row) {
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
     contentHash: row.content_hash,
+    sourceMeta: parseJsonObject(row.source_meta_json),
+    importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
     assetCount: Number(row.asset_count ?? 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -1659,6 +1663,8 @@ async function loadItems(conn, groupId) {
       enabled,
       weight,
       content_hash,
+      source_meta_json,
+      import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -1688,6 +1694,8 @@ async function loadItemsForGroups(conn, groupIds) {
       enabled,
       weight,
       content_hash,
+      source_meta_json,
+      import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -1767,6 +1775,8 @@ function materialWhereClause(filters = {}) {
       LOWER(i.value) LIKE ? ESCAPE '\\\\'
       OR LOWER(COALESCE(i.title, '')) LIKE ? ESCAPE '\\\\'
       OR LOWER(i.item_type) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+      OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
       OR EXISTS (
         SELECT 1
         FROM item_tags it
@@ -1774,7 +1784,7 @@ function materialWhereClause(filters = {}) {
         WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\\\'
       )
     )`)
-    params.push(keyword, keyword, keyword, tagKeyword)
+    params.push(keyword, keyword, keyword, keyword, keyword, tagKeyword)
   }
 
   return {
@@ -1805,6 +1815,8 @@ async function loadMaterialPage(conn, filters = {}) {
       i.enabled,
       i.weight,
       i.content_hash,
+      i.source_meta_json,
+      i.import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -1831,6 +1843,8 @@ async function loadMaterialItem(conn, id) {
       i.enabled,
       i.weight,
       i.content_hash,
+      i.source_meta_json,
+      i.import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -2339,6 +2353,73 @@ async function loadRecentRandomItemStatsFromHistory(conn, itemIds) {
   })
 
   return stats
+}
+
+async function loadRandomStatsRows(conn, payload = {}) {
+  const groupId = Number(payload.groupId)
+  const params = []
+  const groupClause = Number.isFinite(groupId) && groupId > 0 ? 'AND i.group_id = ?' : ''
+  if (groupClause) params.push(groupId)
+  const [rows] = await conn.query(
+    `
+    SELECT
+      i.id AS item_id,
+      i.group_id,
+      i.item_type,
+      i.title,
+      i.value,
+      i.enabled,
+      i.weight,
+      COALESCE(s.unique_key, COALESCE(NULLIF(i.content_hash, ''), CONCAT(i.item_type, ':', i.value))) AS unique_key,
+      COALESCE(s.hit_count, 0) AS hit_count,
+      COALESCE(s.miss_rounds, 0) AS miss_rounds,
+      s.last_hit_history_id,
+      DATE_FORMAT(s.last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at,
+      DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM material_items i
+    LEFT JOIN random_item_stats s ON s.item_id = i.id
+    WHERE i.deleted_at IS NULL ${groupClause}
+    ORDER BY hit_count DESC, miss_rounds DESC, i.id DESC
+    LIMIT 1000
+    `,
+    params,
+  )
+  return rows.map((row) => ({
+    itemId: Number(row.item_id),
+    groupId: Number(row.group_id),
+    itemType: row.item_type || 'text',
+    title: row.title,
+    value: row.value,
+    enabled: Number(row.enabled) !== 0,
+    weight: Number(row.weight ?? 1),
+    uniqueKey: row.unique_key || '',
+    hitCount: Number(row.hit_count ?? 0),
+    missRounds: Number(row.miss_rounds ?? 0),
+    lastHitHistoryId: row.last_hit_history_id ? Number(row.last_hit_history_id) : null,
+    lastHitAt: row.last_hit_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  }))
+}
+
+async function clearRandomStatsRows(conn, payload = {}) {
+  const groupId = Number(payload.groupId)
+  if (Number.isFinite(groupId) && groupId > 0) {
+    const [result] = await conn.execute(
+      `DELETE s FROM random_item_stats s
+       INNER JOIN material_items i ON i.id = s.item_id
+       WHERE i.group_id = ?`,
+      [groupId],
+    )
+    return {
+      deletedCount: Number(result?.affectedRows ?? 0),
+      message: '已清空当前素材库随机统计',
+    }
+  }
+  const [result] = await conn.execute('DELETE FROM random_item_stats')
+  return {
+    deletedCount: Number(result?.affectedRows ?? 0),
+    message: '已清空全部随机统计',
+  }
 }
 
 function randomStatsGroupIds(groupId, ruleSnapshot) {
@@ -3180,6 +3261,17 @@ function importSourceTags(sourceMeta) {
   if (sourceLabel.endsWith('.md') || sourceLabel.endsWith('.markdown')) tags.push('来源_md')
   const pageNumber = Number(sourceMeta?.pageNumber)
   if (Number.isFinite(pageNumber) && pageNumber > 0) tags.push(`第${pageNumber}页`)
+  const ocr = sourceMeta?.ocr && typeof sourceMeta.ocr === 'object' ? sourceMeta.ocr : null
+  if (ocr) {
+    tags.push('来源_ocr')
+    const status = `${ocr.status ?? ''}`
+    if (status === 'failed') tags.push('OCR失败')
+    if (status === 'unsupported') tags.push('OCR不可用')
+    if (ocr.needsReview) tags.push('OCR待校对')
+    if (ocr.reviewed) tags.push('OCR人工确认')
+    const confidence = Number(ocr.confidence)
+    if (Number.isFinite(confidence)) tags.push(`OCR置信度${Math.round(Math.max(0, Math.min(1, confidence)) * 100)}`)
+  }
   return tags
 }
 
@@ -3686,19 +3778,27 @@ async function importStorageStatus(requiredBytes = 0) {
   const stats = await statfs(dataDir)
   const freeBytes = Number(stats.bavail) * Number(stats.bsize)
   const totalBytes = Number(stats.blocks) * Number(stats.bsize)
+  const materialBytes = await directorySize(materialUploadDir)
   const stagingBytes = await directorySize(importStagingDir)
   const required = Math.ceil(Number(requiredBytes) || 0)
-  const ok = freeBytes - required > IMPORT_DISK_WATERMARK_BYTES
+  const diskOk = freeBytes - required > IMPORT_DISK_WATERMARK_BYTES
+  const quotaOk = !IMPORT_LIBRARY_QUOTA_BYTES || materialBytes + stagingBytes + required <= IMPORT_LIBRARY_QUOTA_BYTES
+  const ok = diskOk && quotaOk
+  const warning = !diskOk
+    ? `磁盘剩余空间不足，预计需要 ${formatBytes(required)}，需保留 ${formatBytes(IMPORT_DISK_WATERMARK_BYTES)} 安全水位`
+    : quotaOk
+      ? ''
+      : `素材库配额不足，当前素材 ${formatBytes(materialBytes)}、暂存 ${formatBytes(stagingBytes)}，本次预计 ${formatBytes(required)}，配额 ${formatBytes(IMPORT_LIBRARY_QUOTA_BYTES)}`
   return {
     ok,
     freeBytes,
     totalBytes,
+    materialBytes,
     stagingBytes,
     requiredBytes: required,
     watermarkBytes: IMPORT_DISK_WATERMARK_BYTES,
-    warning: ok
-      ? ''
-      : `磁盘剩余空间不足，预计需要 ${formatBytes(required)}，需保留 ${formatBytes(IMPORT_DISK_WATERMARK_BYTES)} 安全水位`,
+    quotaBytes: IMPORT_LIBRARY_QUOTA_BYTES,
+    warning,
   }
 }
 
@@ -3754,7 +3854,31 @@ function normalizeResultMeta(meta) {
     seed: optionalLabel(meta.seed) ?? undefined,
     excludePreviousResult: typeof meta.excludePreviousResult === 'boolean' ? meta.excludePreviousResult : undefined,
     poolHash: optionalLabel(meta.poolHash) ?? undefined,
+    poolSnapshot: normalizeRandomPoolSnapshot(meta.poolSnapshot),
     ...(Object.keys(diagnostics).length ? { diagnostics } : {}),
+  }
+}
+
+function normalizeRandomPoolSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return undefined
+  const items = Array.isArray(snapshot.items)
+    ? snapshot.items.slice(0, 200).map((item) => ({
+        id: typeof item?.id === 'number' ? item.id : optionalLabel(item?.id) ?? '',
+        groupId: Number.isFinite(Number(item?.groupId)) ? Number(item.groupId) : null,
+        uniqueKey: optionalLabel(item?.uniqueKey) ?? '',
+        baseWeight: Number.isFinite(Number(item?.baseWeight)) ? Number(item.baseWeight) : 0,
+        effectiveWeight: Number.isFinite(Number(item?.effectiveWeight)) ? Number(item.effectiveWeight) : 0,
+        fairnessMultiplier: Number.isFinite(Number(item?.fairnessMultiplier)) ? Number(item.fairnessMultiplier) : 1,
+      })).filter((item) => item.uniqueKey)
+    : []
+  if (!items.length) return undefined
+  return {
+    sampleSize: Number.isFinite(Number(snapshot.sampleSize)) ? Number(snapshot.sampleSize) : items.length,
+    truncatedCount: Number.isFinite(Number(snapshot.truncatedCount)) ? Number(snapshot.truncatedCount) : 0,
+    totalEffectiveWeight: Number.isFinite(Number(snapshot.totalEffectiveWeight))
+      ? Number(snapshot.totalEffectiveWeight)
+      : items.reduce((sum, item) => sum + item.effectiveWeight, 0),
+    items,
   }
 }
 
@@ -5697,7 +5821,35 @@ const commands = {
 
   async list_import_sessions(payload) {
     const limit = Math.min(100, Math.max(1, Number(payload.limit) || 30))
+    const searchTerm = `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120)
     return withConfiguredConn(async (conn) => {
+      const params = []
+      let searchSql = ''
+      if (searchTerm) {
+        const keyword = historyLikePattern(searchTerm)
+        searchSql = ` AND (
+          CAST(s.id AS CHAR) LIKE ? ESCAPE '\\\\'
+          OR LOWER(s.session_key) LIKE ? ESCAPE '\\\\'
+          OR LOWER(s.status) LIKE ? ESCAPE '\\\\'
+          OR LOWER(COALESCE(s.source_file_name, '')) LIKE ? ESCAPE '\\\\'
+          OR LOWER(COALESCE(s.source_file_hash, '')) LIKE ? ESCAPE '\\\\'
+          OR LOWER(COALESCE(g.name, '')) LIKE ? ESCAPE '\\\\'
+          OR EXISTS (
+            SELECT 1
+            FROM import_items ii
+            WHERE ii.session_id = s.id
+              AND (
+                LOWER(ii.client_item_id) LIKE ? ESCAPE '\\\\'
+                OR LOWER(ii.status) LIKE ? ESCAPE '\\\\'
+                OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\\\'
+                OR LOWER(COALESCE(ii.text_preview, '')) LIKE ? ESCAPE '\\\\'
+                OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+                OR CAST(COALESCE(ii.material_item_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
+              )
+          )
+        )`
+        params.push(keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword)
+      }
       const [sessionRows] = await conn.execute(
         `SELECT
            s.*,
@@ -5713,9 +5865,10 @@ const commands = {
          FROM import_sessions s
          LEFT JOIN material_groups g ON g.id = s.target_group_id
          WHERE s.deleted_at IS NULL
+           ${searchSql}
          ORDER BY s.updated_at DESC, s.id DESC
          LIMIT ?`,
-        [limit],
+        [...params, limit],
       )
       const sessions = sessionRows.map(importSessionFromRow)
       if (!sessions.length) return []
@@ -7293,6 +7446,14 @@ const commands = {
     })
   },
 
+  async load_random_stats(payload) {
+    return withConfiguredConn((conn) => loadRandomStatsRows(conn, payload))
+  },
+
+  async clear_random_stats(payload) {
+    return withConfiguredConn((conn) => clearRandomStatsRows(conn, payload))
+  },
+
   async update_item(payload, req) {
     const id = Number(payload.id)
     const value = nonEmptyName(payload.value, '素材内容')
@@ -8428,7 +8589,10 @@ const server = http.createServer(async (req, res) => {
 })
 
 accessConfig = await readAccessConfig()
+void cleanupExpiredImportStaging()
+void runImportQueueOnce()
 setInterval(() => void runImportQueueOnce(), 3000)
+setInterval(() => void cleanupExpiredImportStaging(), 60 * 60 * 1000)
 
 server.listen(PORT, HOST, () => {
   console.log('蓍蔡手机服务已启动')

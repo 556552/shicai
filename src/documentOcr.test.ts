@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   assessPdfTextLayer,
+  createDocumentOcrJobPlan,
   documentOcrQualitySummaryText,
   documentOcrSourceMeta,
   isDocumentOcrReviewNeeded,
+  normalizeLocalOcrEndpoint,
   normalizeOcrProviderConfigs,
   selectOcrProvider,
   summarizeDocumentOcrQuality,
@@ -13,11 +15,19 @@ describe('document OCR helpers', () => {
   it('normalizes and prioritizes OCR providers', () => {
     const providers = normalizeOcrProviderConfigs([
       { id: 'browser', name: 'Browser', type: 'browser', priority: 10 },
-      { id: 'cloud', name: 'Cloud', type: 'http', priority: 100, endpoint: 'https://ocr.example.test' },
+      { id: 'paddle', name: 'PaddleOCR', type: 'local-command', priority: 100 },
+      { id: 'legacy-http', name: 'LAN HTTP', type: 'http', priority: 80, endpoint: 'http://127.0.0.1:8866/ocr' },
     ])
 
-    expect(providers.map((provider) => provider.id)).toEqual(['cloud', 'browser'])
-    expect(selectOcrProvider(providers)?.id).toBe('cloud')
+    expect(providers.map((provider) => provider.id)).toEqual(['paddle', 'legacy-http', 'browser'])
+    expect(providers[1]).toMatchObject({ type: 'lan-http', endpoint: 'http://127.0.0.1:8866/ocr' })
+    expect(selectOcrProvider(providers)?.id).toBe('paddle')
+  })
+
+  it('only accepts localhost or LAN OCR endpoints', () => {
+    expect(normalizeLocalOcrEndpoint('http://localhost:8866/ocr')).toBe('http://localhost:8866/ocr')
+    expect(normalizeLocalOcrEndpoint('http://192.168.1.8:8866/ocr')).toBe('http://192.168.1.8:8866/ocr')
+    expect(normalizeLocalOcrEndpoint('https://203.0.113.10/ocr')).toBe('')
   })
 
   it('classifies scanned and mixed PDFs from text layer coverage', () => {
@@ -48,8 +58,8 @@ describe('document OCR helpers', () => {
 
   it('summarizes OCR quality and source metadata', () => {
     const items = [
-      { ocrStatus: 'recognized', ocrConfidence: 0.91, ocrEngine: 'cloud' },
-      { ocrStatus: 'recognized', ocrConfidence: 0.5, ocrEngine: 'cloud' },
+      { ocrStatus: 'recognized', ocrConfidence: 0.91, ocrEngine: 'local-http-ocr' },
+      { ocrStatus: 'recognized', ocrConfidence: 0.5, ocrEngine: 'local-http-ocr' },
       { ocrStatus: 'unsupported', ocrEngine: 'unavailable' },
       { ocrStatus: 'recognized', ocrEngine: 'manual-review', ocrMessage: '已人工确认' },
     ]
@@ -70,10 +80,48 @@ describe('document OCR helpers', () => {
         status: 'recognized',
         confidence: 0.5,
         needsReview: true,
+        localOnly: true,
+        providerType: 'lan-http',
         textLength: 4,
         imageCount: 1,
         pageNumber: 2,
       },
     })
+  })
+
+  it('builds a serializable local OCR job plan for the import queue', () => {
+    const plan = createDocumentOcrJobPlan(
+      [
+        { clientItemId: 'item-1', images: [{}], pageNumber: 1 },
+        {
+          clientItemId: 'item-2',
+          images: [{}],
+          sourceMeta: {
+            ocr: {
+              status: 'recognized',
+              confidence: 0.42,
+              engine: 'local-http-ocr',
+              message: '低置信度',
+              pageNumber: 2,
+            },
+          },
+        },
+        { clientItemId: 'item-3', text: '纯文本' },
+      ],
+      [{ id: 'lan-http', type: 'lan-http', endpoint: 'http://127.0.0.1:8866/ocr', priority: 10, maxRetries: 3 }],
+      { jobId: 'ocr-job', createdAt: '2026-06-25T00:00:00.000Z' },
+    )
+
+    expect(plan).toMatchObject({
+      jobId: 'ocr-job',
+      localOnly: true,
+      providerId: 'lan-http',
+      providerType: 'lan-http',
+      totalTasks: 2,
+      reviewTasks: 1,
+      retryableTasks: 1,
+    })
+    expect(plan.tasks.map((task) => task.status)).toEqual(['pending', 'low_confidence'])
+    expect(JSON.parse(JSON.stringify(plan))).toMatchObject({ totalTasks: 2 })
   })
 })

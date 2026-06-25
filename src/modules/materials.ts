@@ -16,6 +16,7 @@ export {
   materialListPreview,
   materialListTooltip,
   materialPayloadFromItem,
+  materialSourceSearchText,
   materialTags,
   materialTypeLabel,
   materialValuePreview,
@@ -25,6 +26,8 @@ export {
   rememberMaterialDetail,
   validateMaterialImages,
 } from './appSupport'
+export { MaterialGroupPanel, MaterialToolsPanel } from './materialPanels'
+export type { MaterialGroupPanelProps, MaterialToolsPanelProps } from './materialPanels'
 export type {
   ComplexMaterialDraft,
   ComplexSaveDraft,

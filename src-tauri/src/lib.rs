@@ -13,6 +13,10 @@ use tauri::{AppHandle, Manager};
 
 type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
+const DEFAULT_MATERIAL_PAGE_SIZE: u64 = 200;
+const MAX_MATERIAL_PAGE_SIZE: u64 = 500;
+const DEFAULT_HISTORY_PAGE_SIZE: u64 = 100;
+const MAX_HISTORY_PAGE_SIZE: u64 = 300;
 const MEMORY_ALGORITHM_VERSION: &str = "personal-dsr-v1";
 const MEMORY_FORGETTING_FACTOR: f64 = 0.234_567_901_2;
 const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
@@ -20,6 +24,7 @@ const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
 const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
+const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
 const IMPORT_STAGING_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const IMPORT_QUEUE_STALE_SECS: u64 = 30 * 60;
 const IMPORT_QUEUE_BATCH_LIMIT: u64 = 30;
@@ -255,6 +260,7 @@ struct MaterialGroup {
     created_at: String,
     updated_at: String,
     item_count: u64,
+    enabled_count: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -269,9 +275,36 @@ struct MaterialItem {
     enabled: bool,
     weight: f64,
     content_hash: Option<String>,
+    source_meta: Option<serde_json::Value>,
+    import_session_id: Option<u64>,
     asset_count: u64,
     created_at: String,
     updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RandomStatsRow {
+    item_id: u64,
+    group_id: u64,
+    item_type: String,
+    title: Option<String>,
+    value: String,
+    enabled: bool,
+    weight: f64,
+    unique_key: String,
+    hit_count: u64,
+    miss_rounds: u64,
+    last_hit_history_id: Option<u64>,
+    last_hit_at: Option<String>,
+    updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClearRandomStatsResult {
+    deleted_count: u64,
+    message: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -435,10 +468,44 @@ struct AppData {
     active_group_id: Option<u64>,
     items: Vec<MaterialItem>,
     history: Vec<GenerationHistory>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    material_page: Option<PageMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history_page: Option<PageMeta>,
     presets: Vec<GenerationPreset>,
     quote_groups: Vec<QuoteGroup>,
     quote_items: Vec<QuoteItem>,
     memory: MemoryData,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PageMeta {
+    total: u64,
+    limit: u64,
+    offset: u64,
+    has_more: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PagedResult<T> {
+    items: Vec<T>,
+    total: u64,
+    limit: u64,
+    offset: u64,
+    has_more: bool,
+}
+
+impl<T> PagedResult<T> {
+    fn meta(&self) -> PageMeta {
+        PageMeta {
+            total: self.total,
+            limit: self.limit,
+            offset: self.offset,
+            has_more: self.has_more,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -606,6 +673,19 @@ struct ComplexMaterialEntry {
     images: Vec<MaterialImageUpload>,
 }
 
+#[derive(Debug, Clone)]
+struct MaterialQuery {
+    group_id: Option<u64>,
+    search_term: String,
+    status_filter: String,
+    type_filter: String,
+    weight_filter: String,
+    tag_filter: String,
+    sort_mode: String,
+    limit: u64,
+    offset: u64,
+}
+
 #[derive(Debug, Clone, Default)]
 struct HistoryQuery {
     group_filter: String,
@@ -614,6 +694,8 @@ struct HistoryQuery {
     date: String,
     favorite_only: bool,
     sort_mode: String,
+    limit: u64,
+    offset: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -665,6 +747,7 @@ struct HistoryPayloadMeta {
     seed: Option<String>,
     exclude_previous_result: Option<bool>,
     pool_hash: Option<String>,
+    pool_snapshot: Option<serde_json::Value>,
     diagnostics: Option<serde_json::Value>,
 }
 
@@ -676,6 +759,161 @@ struct HistoryMediaPayload {
     items: HashMap<String, HistoryMediaItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     meta: Option<HistoryPayloadMeta>,
+}
+
+const RANDOM_ENGINE_VERSION: &str = "weighted-v3";
+const RANDOM_POOL_SNAPSHOT_LIMIT: usize = 200;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+struct RandomRulePayload {
+    count: Option<u64>,
+    allow_repeat: bool,
+    seed: Option<String>,
+    weight_mode: String,
+    group_ratios: HashMap<String, f64>,
+    exclude_previous: bool,
+    exclude_scope: String,
+    fairness: RandomFairnessPayload,
+}
+
+impl Default for RandomRulePayload {
+    fn default() -> Self {
+        Self {
+            count: Some(1),
+            allow_repeat: false,
+            seed: None,
+            weight_mode: "item".to_string(),
+            group_ratios: HashMap::new(),
+            exclude_previous: false,
+            exclude_scope: "itemId".to_string(),
+            fairness: RandomFairnessPayload::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+struct RandomFairnessPayload {
+    enabled: bool,
+    mode: String,
+    cooldown_rounds: Option<u64>,
+    recent_penalty: Option<f64>,
+    long_missed_boost: Option<f64>,
+    max_boost: Option<f64>,
+    pity_after_misses: Option<u64>,
+}
+
+impl Default for RandomFairnessPayload {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            mode: "off".to_string(),
+            cooldown_rounds: Some(1),
+            recent_penalty: Some(0.5),
+            long_missed_boost: Some(0.2),
+            max_boost: Some(3.0),
+            pity_after_misses: Some(8),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+struct RandomPreviousPayload {
+    selected_item_ids: Vec<serde_json::Value>,
+    selected_unique_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+struct NormalizedRandomRule {
+    count: usize,
+    allow_repeat: bool,
+    seed: Option<String>,
+    weight_mode: String,
+    group_ratios: HashMap<u64, f64>,
+    exclude_previous: bool,
+    exclude_scope: String,
+    fairness: NormalizedRandomFairness,
+}
+
+#[derive(Debug, Clone)]
+struct NormalizedRandomFairness {
+    enabled: bool,
+    mode: String,
+    cooldown_rounds: u64,
+    recent_penalty: f64,
+    long_missed_boost: f64,
+    max_boost: f64,
+    pity_after_misses: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+struct RandomItemStat {
+    miss_rounds: u64,
+    last_hit_round: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RandomSelectionDiagnostics {
+    input_count: u64,
+    disabled_count: u64,
+    empty_value_count: u64,
+    zero_weight_count: u64,
+    group_ratio_excluded_count: u64,
+    previous_excluded_count: u64,
+    fairness_excluded_count: u64,
+    effective_candidate_count: u64,
+    unique_candidate_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RandomSelectionItem {
+    id: u64,
+    group_id: Option<u64>,
+    value: String,
+    weight: f64,
+    unique_key: String,
+    item: MaterialItem,
+    base_weight: f64,
+    effective_weight: f64,
+    fairness_multiplier: f64,
+    order: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RandomPoolSnapshotItem {
+    id: u64,
+    group_id: Option<u64>,
+    unique_key: String,
+    base_weight: f64,
+    effective_weight: f64,
+    fairness_multiplier: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RandomPoolSnapshot {
+    sample_size: usize,
+    truncated_count: usize,
+    total_effective_weight: f64,
+    items: Vec<RandomPoolSnapshotItem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RandomSelectionResponse {
+    selections: Vec<RandomSelectionItem>,
+    values: Vec<String>,
+    item_ids: Vec<u64>,
+    meta: serde_json::Value,
+    diagnostics: RandomSelectionDiagnostics,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1631,29 +1869,54 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
+fn import_library_quota_bytes() -> u64 {
+    std::env::var(IMPORT_LIBRARY_QUOTA_ENV)
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
 fn import_storage_status(app: &AppHandle, required_bytes: u64) -> AppResult<serde_json::Value> {
     let data_dir = app_config_dir(app)?;
     fs::create_dir_all(&data_dir).map_err(|err| format!("无法创建数据目录：{err}"))?;
+    let material_bytes = directory_size(&material_upload_dir(app)?);
     let staging_bytes = directory_size(&import_staging_dir(app)?);
     let free_bytes = disk_available_bytes(&data_dir).unwrap_or(0);
-    let ok = free_bytes == 0
+    let disk_ok = free_bytes == 0
         || free_bytes.saturating_sub(required_bytes) > IMPORT_DISK_WATERMARK_BYTES;
-    let warning = if ok {
-        String::new()
-    } else {
+    let quota_bytes = import_library_quota_bytes();
+    let quota_ok = quota_bytes == 0
+        || material_bytes
+            .saturating_add(staging_bytes)
+            .saturating_add(required_bytes)
+            <= quota_bytes;
+    let ok = disk_ok && quota_ok;
+    let warning = if !disk_ok {
         format!(
             "磁盘剩余空间不足，预计需要 {}，需保留 {} 安全水位",
             format_bytes(required_bytes),
             format_bytes(IMPORT_DISK_WATERMARK_BYTES)
         )
+    } else if !quota_ok {
+        format!(
+            "素材库配额不足，当前素材 {}、暂存 {}，本次预计 {}，配额 {}",
+            format_bytes(material_bytes),
+            format_bytes(staging_bytes),
+            format_bytes(required_bytes),
+            format_bytes(quota_bytes)
+        )
+    } else {
+        String::new()
     };
     Ok(serde_json::json!({
         "ok": ok,
         "freeBytes": free_bytes,
         "totalBytes": 0,
+        "materialBytes": material_bytes,
         "stagingBytes": staging_bytes,
         "requiredBytes": required_bytes,
         "watermarkBytes": IMPORT_DISK_WATERMARK_BYTES,
+        "quotaBytes": quota_bytes,
         "warning": warning,
     }))
 }
@@ -1688,6 +1951,40 @@ fn import_source_tags(source_meta: &Option<serde_json::Value>) -> Vec<String> {
     {
         if page > 0 {
             tags.push(format!("第{page}页"));
+        }
+    }
+    if let Some(ocr) = source_meta
+        .as_ref()
+        .and_then(|value| value.get("ocr"))
+        .and_then(serde_json::Value::as_object)
+    {
+        tags.push("来源_ocr".to_string());
+        match ocr
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+        {
+            "failed" => tags.push("OCR失败".to_string()),
+            "unsupported" => tags.push("OCR不可用".to_string()),
+            _ => {}
+        }
+        if ocr
+            .get("needsReview")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+        {
+            tags.push("OCR待校对".to_string());
+        }
+        if ocr
+            .get("reviewed")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+        {
+            tags.push("OCR人工确认".to_string());
+        }
+        if let Some(confidence) = ocr.get("confidence").and_then(serde_json::Value::as_f64) {
+            let normalized = confidence.clamp(0.0, 1.0);
+            tags.push(format!("OCR置信度{}", (normalized * 100.0).round()));
         }
     }
     tags
@@ -3584,19 +3881,22 @@ fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
             g.display_config_json,
             DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
-            COUNT(i.id) AS item_count
+            COUNT(i.id) AS item_count,
+            SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END) AS enabled_count
         FROM material_groups g
-        LEFT JOIN material_items i ON i.group_id = g.id
+        LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+        WHERE g.deleted_at IS NULL
         GROUP BY g.id, g.name, g.display_config_json, g.created_at, g.updated_at
         ORDER BY g.id ASC
         "#,
-        |(id, name, display_config_json, created_at, updated_at, item_count)| MaterialGroup {
+        |(id, name, display_config_json, created_at, updated_at, item_count, enabled_count)| MaterialGroup {
             id,
             name,
             display_config: parse_group_display_config(display_config_json),
             created_at,
             updated_at,
             item_count,
+            enabled_count,
         },
     )
     .map_err(|err| format!("无法读取素材库：{err}"))
@@ -3605,7 +3905,7 @@ fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
 fn group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
     let count = conn
         .exec_first::<u64, _, _>(
-            "SELECT COUNT(*) FROM material_groups WHERE id = :id",
+            "SELECT COUNT(*) FROM material_groups WHERE id = :id AND deleted_at IS NULL",
             params! { "id" => group_id },
         )
         .map_err(|err| format!("无法读取素材库：{err}"))?
@@ -3774,7 +4074,7 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
         return Ok(Vec::new());
     };
 
-    conn.exec_map(
+    conn.exec_map::<Row, _, _, _, _>(
         r#"
         SELECT
             id,
@@ -3786,60 +4086,25 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
             enabled,
             weight,
             content_hash,
+            source_meta_json,
+            import_session_id,
             (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
         FROM material_items
-        WHERE group_id = :group_id
+        WHERE group_id = :group_id AND deleted_at IS NULL
         ORDER BY id DESC
         "#,
         params! { "group_id" => group_id },
-        |(
-            id,
-            group_id,
-            item_type,
-            title,
-            value,
-            tags_json,
-            enabled,
-            weight,
-            content_hash,
-            asset_count,
-            created_at,
-            updated_at,
-        ): (
-            u64,
-            u64,
-            String,
-            Option<String>,
-            String,
-            Option<String>,
-            u8,
-            f64,
-            Option<String>,
-            u64,
-            String,
-            String,
-        )| MaterialItem {
-            id,
-            group_id,
-            item_type,
-            title,
-            value,
-            tags: parse_json_string_array(tags_json),
-            enabled: enabled != 0,
-            weight,
-            content_hash,
-            asset_count,
-            created_at,
-            updated_at,
-        },
+        material_item_from_row,
     )
     .map_err(|err| format!("无法读取素材：{err}"))
 }
 
-#[tauri::command]
-fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<MaterialItem>> {
+fn load_items_for_group_ids(
+    conn: &mut PooledConn,
+    group_ids: impl IntoIterator<Item = u64>,
+) -> AppResult<Vec<MaterialItem>> {
     let ids: Vec<u64> = group_ids
         .into_iter()
         .filter(|id| *id > 0)
@@ -3850,8 +4115,6 @@ fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<M
         return Ok(Vec::new());
     }
 
-    let config = read_db_config(&app);
-    let mut conn = mysql_conn(&config)?;
     let id_list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
     let sql = format!(
         r#"
@@ -3865,59 +4128,953 @@ fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<M
             enabled,
             weight,
             content_hash,
+            source_meta_json,
+            import_session_id,
             (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
         FROM material_items
-        WHERE group_id IN ({id_list}) AND enabled = 1
+        WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
+            AND EXISTS (
+                SELECT 1 FROM material_groups g
+                WHERE g.id = material_items.group_id AND g.deleted_at IS NULL
+            )
         ORDER BY group_id ASC, id DESC
         "#
     );
 
-    conn.query_map(
+    conn.query_map::<Row, _, _, _>(
         sql,
-        |(
-            id,
-            group_id,
-            item_type,
-            title,
-            value,
-            tags_json,
-            enabled,
-            weight,
-            content_hash,
-            asset_count,
-            created_at,
-            updated_at,
-        ): (
-            u64,
-            u64,
-            String,
-            Option<String>,
-            String,
-            Option<String>,
-            u8,
-            f64,
-            Option<String>,
-            u64,
-            String,
-            String,
-        )| MaterialItem {
-            id,
-            group_id,
-            item_type,
-            title,
-            value,
-            tags: parse_json_string_array(tags_json),
-            enabled: enabled != 0,
-            weight,
-            content_hash,
-            asset_count,
-            created_at,
-            updated_at,
-        },
+        material_item_from_row,
     )
     .map_err(|err| format!("无法读取混合素材：{err}"))
+}
+
+#[tauri::command]
+fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<MaterialItem>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    load_items_for_group_ids(&mut conn, group_ids)
+}
+
+fn normalize_random_rule_payload(rule: RandomRulePayload) -> NormalizedRandomRule {
+    let mode = match rule.weight_mode.as_str() {
+        "groupRatio" | "equal" => rule.weight_mode,
+        _ => "item".to_string(),
+    };
+    let exclude_scope = match rule.exclude_scope.as_str() {
+        "uniqueKey" | "both" => rule.exclude_scope,
+        _ => "itemId".to_string(),
+    };
+    let group_ratios = rule
+        .group_ratios
+        .into_iter()
+        .filter_map(|(id, ratio)| {
+            let id = id.parse::<u64>().ok()?;
+            (id > 0).then_some((id, normalized_weight(ratio)))
+        })
+        .collect::<HashMap<_, _>>();
+
+    NormalizedRandomRule {
+        count: rule
+            .count
+            .unwrap_or(1)
+            .clamp(1, MAX_GENERATION_COUNT) as usize,
+        allow_repeat: rule.allow_repeat,
+        seed: optional_label(rule.seed),
+        weight_mode: mode,
+        group_ratios,
+        exclude_previous: rule.exclude_previous,
+        exclude_scope,
+        fairness: normalize_random_fairness_payload(rule.fairness),
+    }
+}
+
+fn normalize_random_fairness_payload(fairness: RandomFairnessPayload) -> NormalizedRandomFairness {
+    let mode = match fairness.mode.as_str() {
+        "cooldown" | "decay" | "pity" | "balanced" => fairness.mode,
+        _ => "off".to_string(),
+    };
+    NormalizedRandomFairness {
+        enabled: fairness.enabled && mode != "off",
+        mode,
+        cooldown_rounds: fairness.cooldown_rounds.unwrap_or(1),
+        recent_penalty: fairness.recent_penalty.unwrap_or(0.5).clamp(0.0, 0.95),
+        long_missed_boost: fairness.long_missed_boost.unwrap_or(0.2).max(0.0),
+        max_boost: fairness.max_boost.unwrap_or(3.0).max(1.0),
+        pity_after_misses: fairness.pity_after_misses.unwrap_or(8).max(1),
+    }
+}
+
+fn random_value_label(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(text) => {
+            let value = text.trim();
+            (!value.is_empty()).then(|| value.to_string())
+        }
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        serde_json::Value::Bool(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+fn random_previous_item_ids(previous: &RandomPreviousPayload) -> HashSet<String> {
+    previous
+        .selected_item_ids
+        .iter()
+        .filter_map(random_value_label)
+        .collect()
+}
+
+fn random_previous_unique_keys(previous: &RandomPreviousPayload) -> HashSet<String> {
+    previous
+        .selected_unique_keys
+        .iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
+fn random_item_unique_key(item: &MaterialItem) -> String {
+    item.content_hash
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("{}:{}", item.item_type, item.value))
+}
+
+fn random_group_weight_totals(items: &[MaterialItem], rule: &NormalizedRandomRule) -> HashMap<u64, f64> {
+    let mut totals = HashMap::new();
+    if rule.weight_mode != "groupRatio" {
+        return totals;
+    }
+    for item in items {
+        if !item.enabled || item.value.trim().is_empty() {
+            continue;
+        }
+        let group_ratio = normalized_weight(*rule.group_ratios.get(&item.group_id).unwrap_or(&1.0));
+        let weight = normalized_weight(item.weight);
+        if group_ratio <= 0.0 || weight <= 0.0 {
+            continue;
+        }
+        *totals.entry(item.group_id).or_insert(0.0) += weight;
+    }
+    totals
+}
+
+fn random_base_candidate_weight(
+    item: &MaterialItem,
+    rule: &NormalizedRandomRule,
+    group_totals: &HashMap<u64, f64>,
+) -> f64 {
+    let weight = if rule.weight_mode == "equal" {
+        1.0
+    } else {
+        normalized_weight(item.weight)
+    };
+    if weight <= 0.0 {
+        return 0.0;
+    }
+    if rule.weight_mode != "groupRatio" {
+        return weight;
+    }
+    let group_ratio = normalized_weight(*rule.group_ratios.get(&item.group_id).unwrap_or(&1.0));
+    let group_total = *group_totals.get(&item.group_id).unwrap_or(&0.0);
+    if group_total > 0.0 {
+        (weight / group_total) * group_ratio
+    } else {
+        0.0
+    }
+}
+
+fn random_fairness_multiplier(
+    item: &MaterialItem,
+    unique_key: &str,
+    rule: &NormalizedRandomFairness,
+    stats_by_item_id: &HashMap<String, RandomItemStat>,
+    previous_item_ids: &HashSet<String>,
+    previous_unique_keys: &HashSet<String>,
+) -> f64 {
+    if !rule.enabled {
+        return 1.0;
+    }
+    let item_id = item.id.to_string();
+    let stats = stats_by_item_id.get(&item_id);
+    let recent = previous_item_ids.contains(&item_id)
+        || previous_unique_keys.contains(unique_key)
+        || stats
+            .and_then(|value| value.last_hit_round)
+            .map(|round| round < rule.cooldown_rounds)
+            .unwrap_or(false);
+    let mut multiplier = 1.0;
+
+    if matches!(rule.mode.as_str(), "cooldown" | "balanced") && recent {
+        return 0.0;
+    }
+    if matches!(rule.mode.as_str(), "decay" | "balanced") && recent {
+        multiplier *= 1.0 - rule.recent_penalty;
+    }
+    if matches!(rule.mode.as_str(), "pity" | "balanced") {
+        let miss_rounds = stats.map(|value| value.miss_rounds).unwrap_or(0);
+        if miss_rounds >= rule.pity_after_misses {
+            let boost = 1.0
+                + (miss_rounds - rule.pity_after_misses + 1) as f64 * rule.long_missed_boost;
+            multiplier *= rule.max_boost.min(boost);
+        }
+    }
+
+    multiplier
+}
+
+fn random_previous_excluded(
+    candidate: &RandomSelectionItem,
+    rule: &NormalizedRandomRule,
+    previous_item_ids: &HashSet<String>,
+    previous_unique_keys: &HashSet<String>,
+) -> bool {
+    if !rule.exclude_previous {
+        return false;
+    }
+    let item_id = candidate.id.to_string();
+    match rule.exclude_scope.as_str() {
+        "uniqueKey" => previous_unique_keys.contains(&candidate.unique_key),
+        "both" => previous_item_ids.contains(&item_id) || previous_unique_keys.contains(&candidate.unique_key),
+        _ => previous_item_ids.contains(&item_id),
+    }
+}
+
+fn prepare_random_pool(
+    rule: &NormalizedRandomRule,
+    items: Vec<MaterialItem>,
+    previous: &RandomPreviousPayload,
+    stats_by_item_id: &HashMap<String, RandomItemStat>,
+) -> (Vec<RandomSelectionItem>, Vec<RandomSelectionItem>, RandomSelectionDiagnostics) {
+    let previous_item_ids = random_previous_item_ids(previous);
+    let previous_unique_keys = random_previous_unique_keys(previous);
+    let group_totals = random_group_weight_totals(&items, rule);
+    let mut diagnostics = RandomSelectionDiagnostics {
+        input_count: items.len() as u64,
+        ..RandomSelectionDiagnostics::default()
+    };
+    let mut pool = Vec::new();
+
+    for (order, item) in items.into_iter().enumerate() {
+        if !item.enabled {
+            diagnostics.disabled_count += 1;
+            continue;
+        }
+        if item.value.trim().is_empty() {
+            diagnostics.empty_value_count += 1;
+            continue;
+        }
+
+        let base_weight = random_base_candidate_weight(&item, rule, &group_totals);
+        let group_ratio = normalized_weight(*rule.group_ratios.get(&item.group_id).unwrap_or(&1.0));
+        let unique_key = random_item_unique_key(&item);
+        let fairness_multiplier = random_fairness_multiplier(
+            &item,
+            &unique_key,
+            &rule.fairness,
+            stats_by_item_id,
+            &previous_item_ids,
+            &previous_unique_keys,
+        );
+        let effective_weight = if rule.weight_mode == "equal" {
+            fairness_multiplier
+        } else {
+            base_weight * fairness_multiplier
+        };
+        let candidate = RandomSelectionItem {
+            id: item.id,
+            group_id: Some(item.group_id),
+            value: item.value.clone(),
+            weight: effective_weight,
+            unique_key,
+            item,
+            base_weight,
+            effective_weight,
+            fairness_multiplier,
+            order,
+        };
+
+        if group_ratio <= 0.0 {
+            diagnostics.group_ratio_excluded_count += 1;
+            continue;
+        }
+        if candidate.base_weight <= 0.0 {
+            diagnostics.zero_weight_count += 1;
+            continue;
+        }
+        if random_previous_excluded(&candidate, rule, &previous_item_ids, &previous_unique_keys) {
+            diagnostics.previous_excluded_count += 1;
+            continue;
+        }
+        if candidate.effective_weight <= 0.0 {
+            diagnostics.fairness_excluded_count += 1;
+            continue;
+        }
+
+        pool.push(candidate);
+    }
+
+    pool.sort_by(|left, right| {
+        left.group_id
+            .unwrap_or(0)
+            .cmp(&right.group_id.unwrap_or(0))
+            .then_with(|| left.unique_key.cmp(&right.unique_key))
+            .then_with(|| left.id.to_string().cmp(&right.id.to_string()))
+            .then_with(|| left.order.cmp(&right.order))
+    });
+    let unique_pool = aggregate_random_unique_candidates(&pool);
+    diagnostics.effective_candidate_count = pool.len() as u64;
+    diagnostics.unique_candidate_count = unique_pool.len() as u64;
+    (pool, unique_pool, diagnostics)
+}
+
+fn aggregate_random_unique_candidates(pool: &[RandomSelectionItem]) -> Vec<RandomSelectionItem> {
+    let mut indexes: HashMap<String, usize> = HashMap::new();
+    let mut values: Vec<RandomSelectionItem> = Vec::new();
+    for item in pool {
+        if let Some(index) = indexes.get(&item.unique_key).copied() {
+            values[index].weight += item.weight;
+            values[index].effective_weight += item.effective_weight;
+            continue;
+        }
+        indexes.insert(item.unique_key.clone(), values.len());
+        values.push(item.clone());
+    }
+    values
+}
+
+struct RandomNumberSource {
+    state: u32,
+}
+
+impl RandomNumberSource {
+    fn new(seed: Option<&str>) -> Self {
+        let state = seed.map(hash_random_seed).unwrap_or_else(system_random_seed);
+        Self { state }
+    }
+
+    fn next_f64(&mut self) -> f64 {
+        self.state = self.state.wrapping_add(0x6d2b79f5);
+        let mut value = (self.state ^ (self.state >> 15)).wrapping_mul(1 | self.state);
+        value ^= value.wrapping_add((value ^ (value >> 7)).wrapping_mul(61 | value));
+        ((value ^ (value >> 14)) as f64) / 4_294_967_296.0
+    }
+}
+
+fn hash_random_seed(seed: &str) -> u32 {
+    let mut hash = 0x811c9dc5_u32;
+    for value in seed.encode_utf16() {
+        hash ^= u32::from(value);
+        hash = hash.wrapping_mul(0x01000193);
+    }
+    if hash == 0 {
+        0x9e3779b9
+    } else {
+        hash
+    }
+}
+
+fn system_random_seed() -> u32 {
+    let duration = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_else(|_| Duration::from_secs(0));
+    let nanos = duration.as_nanos();
+    ((nanos >> 32) as u32) ^ (nanos as u32) ^ 0x9e3779b9
+}
+
+fn pick_random_with_repeat(
+    pool: &[RandomSelectionItem],
+    count: usize,
+    random: &mut RandomNumberSource,
+) -> AppResult<Vec<RandomSelectionItem>> {
+    let mut cumulative_weights = Vec::with_capacity(pool.len());
+    let mut total_weight = 0.0;
+    for item in pool {
+        total_weight += item.weight.max(0.0);
+        cumulative_weights.push(total_weight);
+    }
+    if pool.is_empty() || total_weight <= 0.0 {
+        return Err("当前随机策略没有可用素材".to_string());
+    }
+
+    let mut selections = Vec::with_capacity(count);
+    for _ in 0..count {
+        let cursor = random.next_f64() * total_weight;
+        let mut left = 0usize;
+        let mut right = cumulative_weights.len() - 1;
+        while left < right {
+            let middle = (left + right) / 2;
+            if cursor < cumulative_weights[middle] {
+                right = middle;
+            } else {
+                left = middle + 1;
+            }
+        }
+        selections.push(pool[left].clone());
+    }
+    Ok(selections)
+}
+
+fn weighted_random_sample_without_repeat(
+    pool: &[RandomSelectionItem],
+    count: usize,
+    random: &mut RandomNumberSource,
+) -> Vec<RandomSelectionItem> {
+    let mut scored = pool
+        .iter()
+        .filter(|item| item.weight > 0.0)
+        .enumerate()
+        .map(|(order, item)| {
+            let cursor = random.next_f64().max(f64::MIN_POSITIVE);
+            (-cursor.ln() / item.weight, order, item.clone())
+        })
+        .collect::<Vec<_>>();
+    scored.sort_by(|left, right| {
+        left.0
+            .partial_cmp(&right.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| left.1.cmp(&right.1))
+    });
+    scored
+        .into_iter()
+        .take(count)
+        .map(|(_, _, item)| item)
+        .collect()
+}
+
+fn random_pool_hash(pool: &[RandomSelectionItem]) -> String {
+    let mut hash = 0x811c9dc5_u32;
+    for item in pool {
+        let token = format!(
+            "{}|{}|{}|{:.8};",
+            item.id,
+            item.group_id.map(|id| id.to_string()).unwrap_or_default(),
+            item.unique_key,
+            item.weight
+        );
+        for value in token.encode_utf16() {
+            hash ^= u32::from(value);
+            hash = hash.wrapping_mul(0x01000193);
+        }
+    }
+    format!("{:08x}", hash)
+}
+
+fn round_random_snapshot_number(value: f64) -> f64 {
+    (value * 1_000_000.0).round() / 1_000_000.0
+}
+
+fn random_pool_snapshot(pool: &[RandomSelectionItem]) -> RandomPoolSnapshot {
+    let items = pool
+        .iter()
+        .take(RANDOM_POOL_SNAPSHOT_LIMIT)
+        .map(|item| RandomPoolSnapshotItem {
+            id: item.id,
+            group_id: item.group_id,
+            unique_key: item.unique_key.clone(),
+            base_weight: round_random_snapshot_number(item.base_weight),
+            effective_weight: round_random_snapshot_number(item.effective_weight),
+            fairness_multiplier: round_random_snapshot_number(item.fairness_multiplier),
+        })
+        .collect::<Vec<_>>();
+    RandomPoolSnapshot {
+        sample_size: items.len(),
+        truncated_count: pool.len().saturating_sub(items.len()),
+        total_effective_weight: round_random_snapshot_number(
+            pool.iter().map(|item| item.effective_weight).sum(),
+        ),
+        items,
+    }
+}
+
+fn load_random_item_stats(
+    conn: &mut PooledConn,
+    item_ids: &[u64],
+) -> AppResult<HashMap<String, RandomItemStat>> {
+    let ids = unique_ids(item_ids.to_vec());
+    let mut stats = ids
+        .iter()
+        .map(|id| (id.to_string(), RandomItemStat::default()))
+        .collect::<HashMap<_, _>>();
+    if ids.is_empty() {
+        return Ok(stats);
+    }
+
+    let rows: Vec<Row> = conn
+        .query(format!(
+            r#"
+            SELECT
+                item_id,
+                miss_rounds,
+                last_hit_history_id
+            FROM random_item_stats
+            WHERE item_id IN ({})
+            "#,
+            id_list(&ids),
+        ))
+        .map_err(|err| format!("无法读取随机统计：{err}"))?;
+    for row in rows {
+        let item_id = row.get::<u64, _>("item_id").unwrap_or_default();
+        let miss_rounds = row.get::<u64, _>("miss_rounds").unwrap_or_default();
+        let last_hit_history_id = row.get::<Option<u64>, _>("last_hit_history_id").flatten();
+        stats.insert(
+            item_id.to_string(),
+            RandomItemStat {
+                miss_rounds,
+                last_hit_round: last_hit_history_id.map(|_| miss_rounds),
+            },
+        );
+    }
+    Ok(stats)
+}
+
+fn generate_random_selection_core(
+    conn: &mut PooledConn,
+    rule: RandomRulePayload,
+    previous: RandomPreviousPayload,
+    items: Vec<MaterialItem>,
+) -> AppResult<RandomSelectionResponse> {
+    let rule = normalize_random_rule_payload(rule);
+    let stats_by_item_id = load_random_item_stats(conn, &items.iter().map(|item| item.id).collect::<Vec<_>>())?;
+    let (pool, unique_pool, diagnostics) = prepare_random_pool(&rule, items, &previous, &stats_by_item_id);
+    if pool.is_empty() {
+        return Err("没有可随机抽取的素材".to_string());
+    }
+    let draw_pool = if rule.allow_repeat { &pool } else { &unique_pool };
+    if draw_pool.is_empty() {
+        return Err("当前随机策略没有可用素材".to_string());
+    }
+    if !rule.allow_repeat && rule.count > draw_pool.len() {
+        return Err(format!("不重复模式最多生成 {} 条", draw_pool.len()));
+    }
+
+    let mut random = RandomNumberSource::new(rule.seed.as_deref());
+    let selections = if rule.allow_repeat {
+        pick_random_with_repeat(draw_pool, rule.count, &mut random)?
+    } else {
+        weighted_random_sample_without_repeat(draw_pool, rule.count, &mut random)
+    };
+    let values = selections.iter().map(|item| item.value.clone()).collect::<Vec<_>>();
+    let item_ids = selections.iter().map(|item| item.id).collect::<Vec<_>>();
+    let source_group_count = pool
+        .iter()
+        .filter_map(|item| item.group_id)
+        .collect::<HashSet<_>>()
+        .len()
+        .max(1);
+    let generated_at = conn
+        .query_first::<String, _>("SELECT DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%dT%H:%i:%sZ')")
+        .map_err(|err| format!("无法读取随机时间：{err}"))?
+        .unwrap_or_else(|| "1970-01-01T00:00:00Z".to_string());
+    let result_diagnostics = diagnostics.clone();
+    let seed = rule.seed.clone();
+    let weight_mode = rule.weight_mode.clone();
+    let exclude_scope = rule.exclude_scope.clone();
+    let fairness_mode = if rule.fairness.enabled {
+        rule.fairness.mode.clone()
+    } else {
+        "off".to_string()
+    };
+    let meta = serde_json::json!({
+        "algorithm": RANDOM_ENGINE_VERSION,
+        "generatedAt": generated_at,
+        "engine": "server",
+        "rng": if seed.is_some() { "seeded" } else { "crypto" },
+        "allowRepeat": rule.allow_repeat,
+        "weightMode": weight_mode,
+        "fairnessMode": fairness_mode,
+        "excludeScope": exclude_scope,
+        "mixedMode": rule.weight_mode == "groupRatio",
+        "candidateCount": pool.len(),
+        "uniqueCandidateCount": unique_pool.len(),
+        "sourceGroupCount": source_group_count,
+        "seed": seed,
+        "excludePreviousResult": rule.exclude_previous.then_some(true),
+        "poolHash": random_pool_hash(&pool),
+        "poolSnapshot": random_pool_snapshot(&pool),
+        "diagnostics": diagnostics,
+    });
+
+    Ok(RandomSelectionResponse {
+        selections,
+        values,
+        item_ids,
+        meta,
+        diagnostics: result_diagnostics,
+    })
+}
+
+#[tauri::command]
+fn generate_random_selection(
+    app: AppHandle,
+    group_id: Option<u64>,
+    group_ids: Option<Vec<u64>>,
+    rule: Option<RandomRulePayload>,
+    previous: Option<RandomPreviousPayload>,
+) -> AppResult<RandomSelectionResponse> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let requested_group_ids = group_ids.unwrap_or_default();
+    let items = if requested_group_ids.iter().any(|id| *id > 0) {
+        load_items_for_group_ids(&mut conn, requested_group_ids)?
+    } else {
+        let settings = load_settings(&mut conn)?;
+        let active_group_id = group_id.or(settings.default_group_id);
+        load_items(&mut conn, active_group_id)?
+    };
+    generate_random_selection_core(
+        &mut conn,
+        rule.unwrap_or_default(),
+        previous.unwrap_or_default(),
+        items,
+    )
+}
+
+fn load_random_stats_rows(
+    conn: &mut PooledConn,
+    group_id: Option<u64>,
+) -> AppResult<Vec<RandomStatsRow>> {
+    let group_clause = if group_id.filter(|id| *id > 0).is_some() {
+        "AND i.group_id = :group_id"
+    } else {
+        ""
+    };
+    let query = format!(
+        r#"
+                SELECT
+                    i.id AS item_id,
+                    i.group_id,
+                    i.item_type,
+                    i.title,
+                    i.value,
+                    i.enabled,
+                    i.weight,
+                    COALESCE(s.unique_key, COALESCE(NULLIF(i.content_hash, ''), CONCAT(i.item_type, ':', i.value))) AS unique_key,
+                    COALESCE(s.hit_count, 0) AS hit_count,
+                    COALESCE(s.miss_rounds, 0) AS miss_rounds,
+                    s.last_hit_history_id,
+                    DATE_FORMAT(s.last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at,
+                    DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+                FROM material_items i
+                LEFT JOIN random_item_stats s ON s.item_id = i.id
+                WHERE i.deleted_at IS NULL {group_clause}
+                ORDER BY hit_count DESC, miss_rounds DESC, i.id DESC
+                LIMIT 1000
+                "#
+    );
+    let query_params = if group_clause.is_empty() {
+        Params::Empty
+    } else {
+        params! { "group_id" => group_id.unwrap_or_default() }
+    };
+    let rows: Vec<Row> = conn
+        .exec(query, query_params)
+        .map_err(|err| format!("无法读取随机统计：{err}"))?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| RandomStatsRow {
+            item_id: row.get("item_id").unwrap_or_default(),
+            group_id: row.get("group_id").unwrap_or_default(),
+            item_type: row.get("item_type").unwrap_or_else(|| "text".to_string()),
+            title: row.get("title").unwrap_or_default(),
+            value: row.get("value").unwrap_or_default(),
+            enabled: row.get::<u8, _>("enabled").unwrap_or(1) != 0,
+            weight: row.get("weight").unwrap_or(1.0),
+            unique_key: row.get("unique_key").unwrap_or_default(),
+            hit_count: row.get("hit_count").unwrap_or_default(),
+            miss_rounds: row.get("miss_rounds").unwrap_or_default(),
+            last_hit_history_id: row.get::<Option<u64>, _>("last_hit_history_id").flatten(),
+            last_hit_at: row.get::<Option<String>, _>("last_hit_at").flatten(),
+            updated_at: row.get::<Option<String>, _>("updated_at").flatten(),
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn load_random_stats(app: AppHandle, group_id: Option<u64>) -> AppResult<Vec<RandomStatsRow>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    load_random_stats_rows(&mut conn, group_id)
+}
+
+#[tauri::command]
+fn clear_random_stats(app: AppHandle, group_id: Option<u64>) -> AppResult<ClearRandomStatsResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    if let Some(group_id) = group_id.filter(|id| *id > 0) {
+        conn.exec_drop(
+            r#"
+            DELETE s FROM random_item_stats s
+            INNER JOIN material_items i ON i.id = s.item_id
+            WHERE i.group_id = :group_id
+            "#,
+            params! { "group_id" => group_id },
+        )
+        .map_err(|err| format!("无法清空随机统计：{err}"))?;
+        return Ok(ClearRandomStatsResult {
+            deleted_count: conn.affected_rows(),
+            message: "已清空当前素材库随机统计".to_string(),
+        });
+    }
+
+    conn.exec_drop("DELETE FROM random_item_stats", ())
+        .map_err(|err| format!("无法清空随机统计：{err}"))?;
+    Ok(ClearRandomStatsResult {
+        deleted_count: conn.affected_rows(),
+        message: "已清空全部随机统计".to_string(),
+    })
+}
+
+fn page_limit(value: Option<u64>, fallback: u64, max: u64) -> u64 {
+    match value {
+        Some(limit) if limit > 0 => limit.min(max),
+        _ => fallback,
+    }
+}
+
+fn page_offset(value: Option<u64>) -> u64 {
+    value.unwrap_or_default()
+}
+
+fn paged_result<T>(items: Vec<T>, total: u64, limit: u64, offset: u64) -> PagedResult<T> {
+    let loaded = u64::try_from(items.len()).unwrap_or_default();
+    PagedResult {
+        items,
+        total,
+        limit,
+        offset,
+        has_more: offset.saturating_add(loaded) < total,
+    }
+}
+
+fn material_item_from_row(mut row: Row) -> MaterialItem {
+    MaterialItem {
+        id: row.take("id").unwrap_or_default(),
+        group_id: row.take("group_id").unwrap_or_default(),
+        item_type: row.take("item_type").unwrap_or_else(|| "text".to_string()),
+        title: row.take("title"),
+        value: row.take("value").unwrap_or_default(),
+        tags: parse_json_string_array(row.take("tags_json")),
+        enabled: row.take::<u8, _>("enabled").unwrap_or_default() != 0,
+        weight: row.take("weight").unwrap_or(1.0),
+        content_hash: row.take("content_hash"),
+        source_meta: parse_json_object_value(row.take("source_meta_json")),
+        import_session_id: row.take("import_session_id"),
+        asset_count: row.take("asset_count").unwrap_or_default(),
+        created_at: row.take("created_at").unwrap_or_default(),
+        updated_at: row.take("updated_at").unwrap_or_default(),
+    }
+}
+
+fn normalize_material_query(
+    group_id: Option<u64>,
+    search_term: Option<String>,
+    status_filter: Option<String>,
+    type_filter: Option<String>,
+    weight_filter: Option<String>,
+    tag_filter: Option<String>,
+    sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> MaterialQuery {
+    let status_filter = match status_filter.unwrap_or_else(|| "all".to_string()).as_str() {
+        "enabled" => "enabled",
+        "disabled" => "disabled",
+        _ => "all",
+    }
+    .to_string();
+    let type_filter = match type_filter.unwrap_or_else(|| "all".to_string()).as_str() {
+        "text" => "text",
+        "multiline" => "multiline",
+        "image" => "image",
+        "gallery" => "gallery",
+        "mixed" => "mixed",
+        _ => "all",
+    }
+    .to_string();
+    let weight_filter = match weight_filter.unwrap_or_else(|| "all".to_string()).as_str() {
+        "zero" => "zero",
+        "positive" => "positive",
+        "heavy" => "heavy",
+        _ => "all",
+    }
+    .to_string();
+    let sort_mode = match sort_mode.unwrap_or_else(|| "updated_desc".to_string()).as_str() {
+        "created_desc" => "created_desc",
+        "weight_desc" => "weight_desc",
+        "weight_asc" => "weight_asc",
+        "type_asc" => "type_asc",
+        _ => "updated_desc",
+    }
+    .to_string();
+
+    MaterialQuery {
+        group_id: group_id.filter(|id| *id > 0),
+        search_term: search_term
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase()
+            .chars()
+            .take(120)
+            .collect(),
+        status_filter,
+        type_filter,
+        weight_filter,
+        tag_filter: tag_filter
+            .unwrap_or_default()
+            .trim()
+            .trim_start_matches('#')
+            .to_lowercase()
+            .chars()
+            .take(64)
+            .collect(),
+        sort_mode,
+        limit: page_limit(limit, DEFAULT_MATERIAL_PAGE_SIZE, MAX_MATERIAL_PAGE_SIZE),
+        offset: page_offset(offset),
+    }
+}
+
+fn material_order_by(sort_mode: &str) -> &'static str {
+    match sort_mode {
+        "created_desc" => "i.created_at DESC, i.id DESC",
+        "weight_desc" => "i.weight DESC, i.updated_at DESC, i.id DESC",
+        "weight_asc" => "i.weight ASC, i.updated_at DESC, i.id DESC",
+        "type_asc" => "i.item_type ASC, i.updated_at DESC, i.id DESC",
+        _ => "i.updated_at DESC, i.id DESC",
+    }
+}
+
+fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
+    let mut conditions = vec![
+        "i.deleted_at IS NULL".to_string(),
+        "EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL)".to_string(),
+    ];
+    let mut params = Vec::new();
+
+    if let Some(group_id) = query.group_id {
+        conditions.push("i.group_id = ?".to_string());
+        params.push(Value::from(group_id));
+    } else {
+        conditions.push("1 = 0".to_string());
+    }
+    if query.status_filter == "enabled" {
+        conditions.push("i.enabled = 1".to_string());
+    } else if query.status_filter == "disabled" {
+        conditions.push("i.enabled = 0".to_string());
+    }
+    if query.type_filter == "multiline" {
+        conditions.push("(i.item_type = 'text' AND (i.value LIKE ? OR i.value LIKE ?))".to_string());
+        params.push(Value::from("%\n%"));
+        params.push(Value::from("%\r%"));
+    } else if query.type_filter != "all" {
+        conditions.push("i.item_type = ?".to_string());
+        params.push(Value::from(query.type_filter.clone()));
+    }
+    if query.weight_filter == "zero" {
+        conditions.push("i.weight = 0".to_string());
+    } else if query.weight_filter == "positive" {
+        conditions.push("i.weight > 0".to_string());
+    } else if query.weight_filter == "heavy" {
+        conditions.push("i.weight >= 2".to_string());
+    }
+    if !query.tag_filter.is_empty() {
+        conditions.push(
+            r#"
+            EXISTS (
+                SELECT 1
+                FROM item_tags it
+                INNER JOIN tags t ON t.id = it.tag_id
+                WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name = ?
+            )
+            "#.to_string(),
+        );
+        params.push(Value::from(query.tag_filter.clone()));
+    }
+    if !query.search_term.is_empty() {
+        let keyword = history_like_pattern(&query.search_term);
+        let tag_keyword = history_like_pattern(query.search_term.trim_start_matches('#'));
+        conditions.push(
+            r#"
+            (
+                LOWER(i.value) LIKE ? ESCAPE '\\'
+                OR LOWER(COALESCE(i.title, '')) LIKE ? ESCAPE '\\'
+                OR LOWER(i.item_type) LIKE ? ESCAPE '\\'
+                OR LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\'
+                OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\'
+                OR EXISTS (
+                    SELECT 1
+                    FROM item_tags it
+                    INNER JOIN tags t ON t.id = it.tag_id
+                    WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\'
+                )
+            )
+            "#.to_string(),
+        );
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword));
+        params.push(Value::from(tag_keyword));
+    }
+
+    (format!("WHERE {}", conditions.join(" AND ")), params)
+}
+
+fn load_material_page_rows(conn: &mut PooledConn, query: &MaterialQuery) -> AppResult<PagedResult<MaterialItem>> {
+    let (where_sql, params) = material_where_clause(query);
+    let total = conn
+        .exec_first::<u64, _, _>(
+            format!("SELECT COUNT(*) FROM material_items i {where_sql}"),
+            Params::Positional(params.clone()),
+        )
+        .map_err(|err| format!("无法统计素材：{err}"))?
+        .unwrap_or_default();
+    let mut page_params = params;
+    page_params.push(Value::from(query.limit));
+    page_params.push(Value::from(query.offset));
+    let rows: Vec<Row> = conn
+        .exec(
+            format!(
+                r#"
+                SELECT
+                    i.id,
+                    i.group_id,
+                    i.item_type,
+                    i.title,
+                    i.value,
+                    i.tags_json,
+                    i.enabled,
+                    i.weight,
+                    i.content_hash,
+                    i.source_meta_json,
+                    i.import_session_id,
+                    (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+                    DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                    DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+                FROM material_items i
+                {where_sql}
+                ORDER BY {}
+                LIMIT ? OFFSET ?
+                "#,
+                material_order_by(&query.sort_mode)
+            ),
+            Params::Positional(page_params),
+        )
+        .map_err(|err| format!("无法读取素材分页：{err}"))?;
+    Ok(paged_result(
+        rows.into_iter().map(material_item_from_row).collect(),
+        total,
+        query.limit,
+        query.offset,
+    ))
 }
 
 fn normalize_history_query(
@@ -3927,6 +5084,8 @@ fn normalize_history_query(
     date: Option<String>,
     favorite_only: Option<bool>,
     sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
 ) -> HistoryQuery {
     let normalized_date = date.unwrap_or_default().trim().to_string();
     HistoryQuery {
@@ -3950,6 +5109,8 @@ fn normalize_history_query(
         },
         favorite_only: favorite_only.unwrap_or(false),
         sort_mode: sort_mode.unwrap_or_else(|| "newest".to_string()),
+        limit: page_limit(limit, DEFAULT_HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE),
+        offset: page_offset(offset),
     }
 }
 
@@ -3966,7 +5127,7 @@ fn history_like_pattern(value: &str) -> String {
 }
 
 fn history_where_clause(query: &HistoryQuery) -> (String, Vec<Value>) {
-    let mut conditions = Vec::new();
+    let mut conditions = vec!["h.deleted_at IS NULL".to_string()];
     let mut params = Vec::new();
 
     if query.group_filter == "current" {
@@ -4002,11 +5163,7 @@ fn history_where_clause(query: &HistoryQuery) -> (String, Vec<Value>) {
         params.push(Value::from(keyword));
     }
 
-    if conditions.is_empty() {
-        (String::new(), params)
-    } else {
-        (format!("WHERE {}", conditions.join(" AND ")), params)
-    }
+    (format!("WHERE {}", conditions.join(" AND ")), params)
 }
 
 fn history_order_by(sort_mode: &str) -> &'static str {
@@ -4076,6 +5233,85 @@ fn load_history_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<V
             }
         })
         .collect())
+}
+
+fn load_history_page_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<PagedResult<GenerationHistory>> {
+    let (where_sql, params) = history_where_clause(query);
+    let total = conn
+        .exec_first::<u64, _, _>(
+            format!(
+                r#"
+                SELECT COUNT(*)
+                FROM generation_history h
+                LEFT JOIN material_groups g ON g.id = h.group_id
+                {where_sql}
+                "#
+            ),
+            Params::Positional(params.clone()),
+        )
+        .map_err(|err| format!("无法统计历史记录：{err}"))?
+        .unwrap_or_default();
+    let mut page_params = params;
+    page_params.push(Value::from(query.limit));
+    page_params.push(Value::from(query.offset));
+    let sql = format!(
+        r#"
+        SELECT
+            h.id,
+            h.group_id,
+            g.name,
+            h.source_label,
+            h.count_requested,
+            h.allow_repeat,
+            h.output_format,
+            h.include_index,
+            h.favorite,
+            h.rule_snapshot,
+            EXISTS (
+                SELECT 1 FROM generation_history_assets a WHERE a.history_id = h.id
+            ) AS has_media,
+            CASE
+                WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
+                ELSE h.result
+            END AS result_preview,
+            CHAR_LENGTH(h.result) AS result_length,
+            DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+        FROM generation_history h
+        LEFT JOIN material_groups g ON g.id = h.group_id
+        {where_sql}
+        ORDER BY {}
+        LIMIT ? OFFSET ?
+        "#,
+        history_order_by(&query.sort_mode)
+    );
+    let rows: Vec<Row> = conn
+        .exec(sql, Params::Positional(page_params))
+        .map_err(|err| format!("无法读取历史分页：{err}"))?;
+
+    let items = rows
+        .into_iter()
+        .map(|mut row| {
+            let rule_snapshot: Option<String> = row.take("rule_snapshot");
+            GenerationHistory {
+                id: row.take("id").unwrap_or_default(),
+                group_id: row.take("group_id"),
+                group_name: row.take("name"),
+                source_label: row.take("source_label"),
+                count_requested: row.take("count_requested").unwrap_or_default(),
+                allow_repeat: row.take::<u8, _>("allow_repeat").unwrap_or_default() != 0,
+                output_format: row.take("output_format").unwrap_or_default(),
+                include_index: row.take::<u8, _>("include_index").unwrap_or_default() != 0,
+                favorite: row.take::<u8, _>("favorite").unwrap_or_default() != 0,
+                rule_snapshot: rule_snapshot
+                    .and_then(|value| serde_json::from_str::<serde_json::Value>(&value).ok()),
+                has_media: row.take::<u8, _>("has_media").unwrap_or_default() != 0,
+                result_preview: row.take("result_preview").unwrap_or_default(),
+                result_length: row.take("result_length").unwrap_or_default(),
+                created_at: row.take("created_at").unwrap_or_default(),
+            }
+        })
+        .collect();
+    Ok(paged_result(items, total, query.limit, query.offset))
 }
 
 fn load_presets(conn: &mut PooledConn) -> AppResult<Vec<GenerationPreset>> {
@@ -4518,8 +5754,26 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
     let settings = load_settings(&mut conn)?;
     let active_group_id = resolve_active_group_id(&mut conn, requested_group_id, &settings)?;
     let groups = load_groups(&mut conn)?;
-    let items = load_items(&mut conn, active_group_id)?;
-    let history = load_history_rows(&mut conn, &HistoryQuery::default())?;
+    let material_page = load_material_page_rows(
+        &mut conn,
+        &normalize_material_query(
+            active_group_id,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
+    )?;
+    let history_page = load_history_page_rows(
+        &mut conn,
+        &normalize_history_query(None, None, None, None, None, None, None, None),
+    )?;
+    let items = material_page.items.clone();
+    let history = history_page.items.clone();
     let presets = load_presets(&mut conn)?;
     let quote_groups = load_quote_groups(&mut conn)?;
     let quote_items = load_quote_items(&mut conn)?;
@@ -4536,6 +5790,8 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
         active_group_id,
         items,
         history,
+        material_page: Some(material_page.meta()),
+        history_page: Some(history_page.meta()),
         presets,
         quote_groups,
         quote_items,
@@ -4558,6 +5814,8 @@ fn app_data(app: &AppHandle, requested_group_id: Option<u64>) -> AppData {
             active_group_id: None,
             items: Vec::new(),
             history: Vec::new(),
+            material_page: None,
+            history_page: None,
             presets: Vec::new(),
             quote_groups: Vec::new(),
             quote_items: Vec::new(),
@@ -5405,10 +6663,15 @@ fn check_import_capacity(app: AppHandle, estimated_bytes: Option<u64>, required_
 }
 
 #[tauri::command]
-fn list_import_sessions(app: AppHandle, limit: Option<u64>) -> AppResult<Vec<ImportSessionWithItems>> {
+fn list_import_sessions(
+    app: AppHandle,
+    limit: Option<u64>,
+    search_term: Option<String>,
+) -> AppResult<Vec<ImportSessionWithItems>> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let limit = limit.unwrap_or(30).clamp(1, 100);
+    let search = search_term.unwrap_or_default().trim().to_lowercase();
     let rows: Vec<Row> = conn
         .exec(
             r#"
@@ -5449,12 +6712,52 @@ fn list_import_sessions(app: AppHandle, limit: Option<u64>) -> AppResult<Vec<Imp
                 params! { "session_id" => session.id },
             )
             .map_err(|err| format!("无法读取导入明细：{err}"))?;
-        result.push(ImportSessionWithItems {
+        let entry = ImportSessionWithItems {
             session,
             items: item_rows.into_iter().map(import_item_from_row).collect(),
-        });
+        };
+        if search.is_empty() || import_session_matches_search(&entry, &search) {
+            result.push(entry);
+        }
     }
     Ok(result)
+}
+
+fn import_session_matches_search(entry: &ImportSessionWithItems, search: &str) -> bool {
+    let session = &entry.session;
+    let mut parts = vec![
+        session.id.to_string(),
+        session.session_key.clone(),
+        session.status.clone(),
+        session.source_type.clone(),
+        session.source_file_name.clone(),
+        session.source_file_hash.clone(),
+        session.target_group_id.map(|id| id.to_string()).unwrap_or_default(),
+        session.target_group_name.clone().unwrap_or_default(),
+        session.error_message.clone(),
+    ];
+    for item in entry.items.iter().take(80) {
+        parts.extend([
+            item.id.to_string(),
+            item.client_item_id.clone(),
+            item.status.clone(),
+            item.item_type.clone(),
+            item.title.clone(),
+            item.text_preview.clone(),
+            item.tags.join(" "),
+            item.target_group_id.map(|id| id.to_string()).unwrap_or_default(),
+            item.material_item_id.map(|id| id.to_string()).unwrap_or_default(),
+            item.staging_file_path.clone(),
+            item.error_message.clone(),
+            item.retry_count.to_string(),
+            item.sort_order.to_string(),
+            item.source_meta
+                .as_ref()
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
+        ]);
+    }
+    parts.join(" ").to_lowercase().contains(search)
 }
 
 #[tauri::command]
@@ -6919,8 +8222,66 @@ fn load_history(
         date,
         favorite_only,
         sort_mode,
+        None,
+        None,
     );
     load_history_rows(&mut conn, &query)
+}
+
+#[tauri::command]
+fn load_history_page(
+    app: AppHandle,
+    group_filter: Option<String>,
+    selected_group_id: Option<u64>,
+    search_term: Option<String>,
+    date: Option<String>,
+    favorite_only: Option<bool>,
+    sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> AppResult<PagedResult<GenerationHistory>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let query = normalize_history_query(
+        group_filter,
+        selected_group_id,
+        search_term,
+        date,
+        favorite_only,
+        sort_mode,
+        limit,
+        offset,
+    );
+    load_history_page_rows(&mut conn, &query)
+}
+
+#[tauri::command]
+fn load_material_page(
+    app: AppHandle,
+    group_id: Option<u64>,
+    search_term: Option<String>,
+    status_filter: Option<String>,
+    type_filter: Option<String>,
+    weight_filter: Option<String>,
+    tag_filter: Option<String>,
+    sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> AppResult<PagedResult<MaterialItem>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let query = normalize_material_query(
+        group_id,
+        search_term,
+        status_filter,
+        type_filter,
+        weight_filter,
+        tag_filter,
+        sort_mode,
+        limit,
+        offset,
+    );
+    load_material_page_rows(&mut conn, &query)
 }
 
 #[tauri::command]
@@ -8770,6 +10131,8 @@ fn clear_history(
         date,
         favorite_only,
         sort_mode,
+        None,
+        None,
     );
     let (where_sql, params) = history_where_clause(&query);
     let file_paths: Vec<String> = conn
@@ -8889,6 +10252,8 @@ pub fn run() {
             update_import_items,
             rollback_import_session,
             load_history,
+            load_history_page,
+            load_material_page,
             initialize_database,
             test_connection,
             save_app_settings,
@@ -8904,6 +10269,9 @@ pub fn run() {
             update_quote,
             delete_quote,
             load_items_for_groups,
+            generate_random_selection,
+            load_random_stats,
+            clear_random_stats,
             add_items,
             add_complex_items,
             get_material_detail,

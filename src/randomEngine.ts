@@ -161,6 +161,7 @@ export function inspectRandomSelectionPool<T>(
   rule: RandomSelectionRule,
   candidates: RandomCandidate<T>[],
   previous: RandomPreviousState = {},
+  snapshotLimit = 200,
 ) {
   const prepared = prepareRandomPool(rule, candidates, previous)
   return {
@@ -168,7 +169,7 @@ export function inspectRandomSelectionPool<T>(
     candidateCount: prepared.pool.length,
     uniqueCandidateCount: prepared.uniquePool.length,
     poolHash: fingerprintPool(prepared.pool),
-    poolSnapshot: snapshotPool(prepared.pool),
+    poolSnapshot: snapshotPool(prepared.pool, snapshotLimit),
   }
 }
 

@@ -35,6 +35,7 @@ export function generateRandomSelection(rule, candidates, previous = {}) {
     seed: normalizedRule.seed || undefined,
     excludePreviousResult: normalizedRule.excludePrevious || undefined,
     poolHash: fingerprintPool(prepared.pool),
+    poolSnapshot: snapshotPool(prepared.pool),
     diagnostics: prepared.diagnostics,
   }
 
@@ -329,6 +330,23 @@ function fingerprintPool(pool) {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
+function snapshotPool(pool, limit = 200) {
+  const items = pool.slice(0, limit).map((item) => ({
+    id: item.id,
+    groupId: item.groupId,
+    uniqueKey: item.uniqueKey,
+    baseWeight: roundSnapshotNumber(item.baseWeight),
+    effectiveWeight: roundSnapshotNumber(item.effectiveWeight),
+    fairnessMultiplier: roundSnapshotNumber(item.fairnessMultiplier),
+  }))
+  return {
+    sampleSize: items.length,
+    truncatedCount: Math.max(0, pool.length - items.length),
+    totalEffectiveWeight: roundSnapshotNumber(pool.reduce((sum, item) => sum + item.effectiveWeight, 0)),
+    items,
+  }
+}
+
 function toStringSet(values) {
   return new Set([...(values ?? [])].map((value) => String(value)))
 }
@@ -336,4 +354,8 @@ function toStringSet(values) {
 function clamp(value, min, max) {
   if (!Number.isFinite(value)) return min
   return Math.min(max, Math.max(min, value))
+}
+
+function roundSnapshotNumber(value) {
+  return Math.round(value * 1_000_000) / 1_000_000
 }

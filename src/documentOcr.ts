@@ -1,6 +1,7 @@
 export type DocumentOcrStatus = 'pending' | 'recognized' | 'failed' | 'unsupported' | 'reviewed'
 export type DocumentOcrConfidenceSource = 'engine' | 'estimated' | 'unknown'
-export type DocumentOcrProviderType = 'browser' | 'external' | 'http' | 'local' | 'manual'
+export type DocumentOcrProviderType = 'browser' | 'runtime' | 'lan-http' | 'local-command' | 'manual'
+export type DocumentOcrTaskStatus = DocumentOcrStatus | 'queued' | 'running' | 'low_confidence' | 'skipped'
 
 export type DocumentOcrProviderConfig = {
   id: string
@@ -15,7 +16,13 @@ export type DocumentOcrProviderConfig = {
   endpoint?: string
 }
 
+export type DocumentOcrProviderConfigDraft = Partial<Omit<DocumentOcrProviderConfig, 'type'>> & {
+  type?: DocumentOcrProviderType | 'external' | 'http' | 'local' | string
+}
+
 export type DocumentOcrItemLike = {
+  id?: string | number
+  clientItemId?: string
   text?: string
   images?: unknown[]
   pageNumber?: number
@@ -24,6 +31,7 @@ export type DocumentOcrItemLike = {
   ocrConfidenceSource?: DocumentOcrConfidenceSource
   ocrEngine?: string
   ocrMessage?: string
+  sourceMeta?: Record<string, unknown> | null
 }
 
 export type DocumentOcrQualitySummary = {
@@ -48,15 +56,48 @@ export type PdfTextLayerAssessment = {
   reason: string
 }
 
+export type DocumentOcrJobTask = {
+  taskId: string
+  clientItemId: string
+  pageNumber: number | null
+  status: DocumentOcrTaskStatus
+  confidence: number | null
+  needsReview: boolean
+  retryable: boolean
+  providerId: string
+  providerType: DocumentOcrProviderType
+  engine: string
+  retryCount: number
+  maxRetries: number
+  message: string
+}
+
+export type DocumentOcrJobPlan = {
+  jobId: string
+  localOnly: true
+  providerId: string
+  providerType: DocumentOcrProviderType
+  languages: string[]
+  minConfidence: number
+  timeoutMs: number
+  maxRetries: number
+  totalTasks: number
+  queuedTasks: number
+  reviewTasks: number
+  retryableTasks: number
+  tasks: DocumentOcrJobTask[]
+  createdAt: string
+}
+
 export const DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE = 0.72
 export const DEFAULT_DOCUMENT_OCR_TIMEOUT_MS = 45_000
 export const DEFAULT_DOCUMENT_OCR_MAX_RETRIES = 2
 
 export const DEFAULT_DOCUMENT_OCR_PROVIDERS: DocumentOcrProviderConfig[] = [
   {
-    id: 'external',
-    name: '外部 OCR Provider',
-    type: 'external',
+    id: 'local-runtime',
+    name: '本地运行时 OCR Provider',
+    type: 'runtime',
     enabled: true,
     priority: 100,
     languages: ['zh-Hans', 'en'],
@@ -78,26 +119,69 @@ export const DEFAULT_DOCUMENT_OCR_PROVIDERS: DocumentOcrProviderConfig[] = [
 ]
 
 export function normalizeOcrProviderConfigs(
-  configs: Partial<DocumentOcrProviderConfig>[] = DEFAULT_DOCUMENT_OCR_PROVIDERS,
+  configs: DocumentOcrProviderConfigDraft[] = DEFAULT_DOCUMENT_OCR_PROVIDERS,
 ) {
   return configs
-    .map((config, index): DocumentOcrProviderConfig => ({
-      id: normalizeProviderId(config.id, index),
-      name: `${config.name ?? config.id ?? `OCR Provider ${index + 1}`}`.slice(0, 80),
-      type: normalizeProviderType(config.type),
-      enabled: config.enabled !== false,
-      priority: clampInteger(Number(config.priority ?? 0), 0, 1000, 0),
-      languages: normalizeLanguages(config.languages),
-      minConfidence: clampNumber(Number(config.minConfidence ?? DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE), 0, 1),
-      timeoutMs: clampInteger(Number(config.timeoutMs ?? DEFAULT_DOCUMENT_OCR_TIMEOUT_MS), 1000, 10 * 60_000, DEFAULT_DOCUMENT_OCR_TIMEOUT_MS),
-      maxRetries: clampInteger(Number(config.maxRetries ?? DEFAULT_DOCUMENT_OCR_MAX_RETRIES), 0, 10, DEFAULT_DOCUMENT_OCR_MAX_RETRIES),
-      endpoint: typeof config.endpoint === 'string' && config.endpoint.trim() ? config.endpoint.trim() : undefined,
-    }))
+    .map((config, index): DocumentOcrProviderConfig => {
+      const type = normalizeProviderType(config.type)
+      return {
+        id: normalizeProviderId(config.id, index),
+        name: `${config.name ?? config.id ?? `OCR Provider ${index + 1}`}`.slice(0, 80),
+        type,
+        enabled: config.enabled !== false,
+        priority: clampInteger(Number(config.priority ?? 0), 0, 1000, 0),
+        languages: normalizeLanguages(config.languages),
+        minConfidence: clampNumber(Number(config.minConfidence ?? DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE), 0, 1),
+        timeoutMs: clampInteger(Number(config.timeoutMs ?? DEFAULT_DOCUMENT_OCR_TIMEOUT_MS), 1000, 10 * 60_000, DEFAULT_DOCUMENT_OCR_TIMEOUT_MS),
+        maxRetries: clampInteger(Number(config.maxRetries ?? DEFAULT_DOCUMENT_OCR_MAX_RETRIES), 0, 10, DEFAULT_DOCUMENT_OCR_MAX_RETRIES),
+        endpoint: normalizeProviderEndpoint(config.endpoint, type),
+      }
+    })
     .sort((left, right) => right.priority - left.priority || left.name.localeCompare(right.name, 'zh-Hans-CN'))
 }
 
-export function selectOcrProvider(configs: Partial<DocumentOcrProviderConfig>[] = DEFAULT_DOCUMENT_OCR_PROVIDERS) {
+export function selectOcrProvider(configs: DocumentOcrProviderConfigDraft[] = DEFAULT_DOCUMENT_OCR_PROVIDERS) {
   return normalizeOcrProviderConfigs(configs).find((provider) => provider.enabled) ?? null
+}
+
+export function createDocumentOcrJobPlan(
+  items: DocumentOcrItemLike[],
+  configs: DocumentOcrProviderConfigDraft[] = DEFAULT_DOCUMENT_OCR_PROVIDERS,
+  options: { jobId?: string; createdAt?: string } = {},
+): DocumentOcrJobPlan {
+  const provider = selectOcrProvider(configs) ?? normalizeOcrProviderConfigs([{ enabled: false, type: 'manual' }])[0]
+  const tasks = items
+    .map((item, index) => documentOcrTaskForItem(item, index, provider))
+    .filter((task): task is DocumentOcrJobTask => Boolean(task))
+  return {
+    jobId: options.jobId ?? `ocr-${Math.random().toString(36).slice(2, 10)}`,
+    localOnly: true,
+    providerId: provider.id,
+    providerType: provider.type,
+    languages: provider.languages,
+    minConfidence: provider.minConfidence,
+    timeoutMs: provider.timeoutMs,
+    maxRetries: provider.maxRetries,
+    totalTasks: tasks.length,
+    queuedTasks: tasks.filter((task) => task.status === 'queued' || task.status === 'pending').length,
+    reviewTasks: tasks.filter((task) => task.needsReview).length,
+    retryableTasks: tasks.filter((task) => task.retryable).length,
+    tasks,
+    createdAt: options.createdAt ?? new Date().toISOString(),
+  }
+}
+
+export function normalizeLocalOcrEndpoint(value: unknown) {
+  const endpoint = typeof value === 'string' ? value.trim() : ''
+  if (!endpoint) return ''
+  try {
+    const url = new URL(endpoint)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return ''
+    if (!isLocalOcrHost(url.hostname)) return ''
+    return url.toString()
+  } catch {
+    return ''
+  }
 }
 
 export function isDocumentOcrReviewNeeded(
@@ -171,15 +255,19 @@ export function documentOcrQualitySummaryText(summary: DocumentOcrQualitySummary
 export function documentOcrSourceMeta(item: DocumentOcrItemLike) {
   if (!item.ocrStatus) return {}
   const confidence = normalizeOcrConfidence(item.ocrConfidence)
+  const status = normalizeOcrStatus(item.ocrStatus)
   return {
     ocr: {
-      status: normalizeOcrStatus(item.ocrStatus),
+      status,
       confidence,
       confidenceSource: item.ocrConfidenceSource ?? 'unknown',
       engine: item.ocrEngine ?? 'unknown',
       message: item.ocrMessage ?? '',
       reviewed: isManualReviewed(item),
       needsReview: isDocumentOcrReviewNeeded(item),
+      retryable: status === 'pending' || status === 'failed' || status === 'unsupported',
+      localOnly: true,
+      providerType: providerTypeFromEngine(item.ocrEngine),
       textLength: `${item.text ?? ''}`.trim().length,
       imageCount: item.images?.length ?? 0,
       pageNumber: item.pageNumber ?? null,
@@ -231,6 +319,53 @@ function documentOcrRecommendation(summary: DocumentOcrQualitySummary): Document
   return 'ready'
 }
 
+function documentOcrTaskForItem(
+  item: DocumentOcrItemLike,
+  index: number,
+  provider: DocumentOcrProviderConfig,
+): DocumentOcrJobTask | null {
+  const itemLike = documentOcrItemLike(item)
+  const hasImage = (item.images?.length ?? 0) > 0 || Number(item.sourceMeta?.ocr && typeof item.sourceMeta.ocr === 'object'
+    ? (item.sourceMeta.ocr as Record<string, unknown>).imageCount ?? 0
+    : 0) > 0
+  if (!hasImage && !itemLike.ocrStatus) return null
+  const status = itemLike.ocrStatus ? normalizeOcrStatus(itemLike.ocrStatus) : 'pending'
+  const confidence = normalizeOcrConfidence(itemLike.ocrConfidence)
+  const needsReview = isDocumentOcrReviewNeeded(itemLike, provider.minConfidence)
+  return {
+    taskId: `ocr-task-${normalizeProviderId(item.clientItemId ?? item.id ?? index + 1, index)}`,
+    clientItemId: `${item.clientItemId ?? item.id ?? index + 1}`,
+    pageNumber: typeof itemLike.pageNumber === 'number' ? itemLike.pageNumber : null,
+    status: confidence !== null && confidence < provider.minConfidence && status === 'recognized' ? 'low_confidence' : status,
+    confidence,
+    needsReview,
+    retryable: status === 'pending' || status === 'failed' || status === 'unsupported',
+    providerId: provider.id,
+    providerType: provider.type,
+    engine: itemLike.ocrEngine ?? provider.id,
+    retryCount: 0,
+    maxRetries: provider.maxRetries,
+    message: itemLike.ocrMessage ?? '',
+  }
+}
+
+function documentOcrItemLike(item: DocumentOcrItemLike): DocumentOcrItemLike {
+  const ocr = item.sourceMeta?.ocr
+  if (!ocr || typeof ocr !== 'object') return item
+  const value = ocr as Record<string, unknown>
+  return {
+    ...item,
+    pageNumber: typeof value.pageNumber === 'number' ? value.pageNumber : item.pageNumber,
+    ocrStatus: typeof value.status === 'string' ? value.status : item.ocrStatus,
+    ocrConfidence: typeof value.confidence === 'number' ? value.confidence : item.ocrConfidence,
+    ocrConfidenceSource: value.confidenceSource === 'engine' || value.confidenceSource === 'estimated' || value.confidenceSource === 'unknown'
+      ? value.confidenceSource
+      : item.ocrConfidenceSource,
+    ocrEngine: typeof value.engine === 'string' ? value.engine : item.ocrEngine,
+    ocrMessage: typeof value.message === 'string' ? value.message : item.ocrMessage,
+  }
+}
+
 function isManualReviewed(item: DocumentOcrItemLike) {
   const engine = item.ocrEngine ?? ''
   const message = item.ocrMessage ?? ''
@@ -254,9 +389,37 @@ function normalizeProviderId(id: unknown, index: number) {
 }
 
 function normalizeProviderType(type: unknown): DocumentOcrProviderType {
-  return type === 'browser' || type === 'external' || type === 'http' || type === 'local' || type === 'manual'
+  if (type === 'external') return 'runtime'
+  if (type === 'http') return 'lan-http'
+  if (type === 'local') return 'local-command'
+  return type === 'browser' || type === 'runtime' || type === 'lan-http' || type === 'local-command' || type === 'manual'
     ? type
-    : 'external'
+    : 'runtime'
+}
+
+function normalizeProviderEndpoint(endpoint: unknown, type: DocumentOcrProviderType) {
+  if (type !== 'lan-http') return undefined
+  const normalized = normalizeLocalOcrEndpoint(endpoint)
+  return normalized || undefined
+}
+
+function providerTypeFromEngine(engine: string | undefined): DocumentOcrProviderType {
+  const value = `${engine ?? ''}`.toLowerCase()
+  if (value.includes('text-detector') || value.includes('browser')) return 'browser'
+  if (value.includes('http') || value.includes('lan')) return 'lan-http'
+  if (value.includes('manual')) return 'manual'
+  return 'runtime'
+}
+
+function isLocalOcrHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (host === 'localhost' || host === '::1') return true
+  if (host.endsWith('.local')) return true
+  if (/^127(?:\.\d{1,3}){3}$/.test(host)) return true
+  const parts = host.split('.').map((part) => Number(part))
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
+  const [first, second] = parts
+  return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168)
 }
 
 function normalizeLanguages(languages: unknown) {

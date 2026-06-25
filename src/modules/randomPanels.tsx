@@ -1,13 +1,16 @@
-import { Save, Trash2 } from 'lucide-react'
+import { BarChart3, Download, RotateCcw, Save, Trash2 } from 'lucide-react'
 import type { ExtendedOutputFormat } from '../random'
-import type { RandomExcludeScope, RandomFairnessMode } from '../randomEngine'
+import type { RandomExcludeScope, RandomFairnessMode, RandomWeightMode } from '../randomEngine'
 import {
   MAX_GENERATION_COUNT,
   OUTPUT_FORMATS,
   RANDOM_EXCLUDE_SCOPES,
   RANDOM_FAIRNESS_MODES,
+  RANDOM_WEIGHT_MODES,
   type GenerationPreset,
   type MaterialGroup,
+  type RandomSimulationRow,
+  type RandomStatsRow,
 } from './appSupport'
 
 export type GenerationPresetPanelProps = {
@@ -141,6 +144,8 @@ export function GenerationBasicsPanel({
 
 export type RandomRulePanelProps = {
   randomSeed: string
+  randomWeightMode: RandomWeightMode
+  useMixedGroups: boolean
   excludePreviousResult: boolean
   randomExcludeScope: RandomExcludeScope
   randomFairnessMode: RandomFairnessMode
@@ -151,6 +156,7 @@ export type RandomRulePanelProps = {
   randomMaxBoost: number
   candidateText: string
   onRandomSeedChange: (value: string) => void
+  onRandomWeightModeChange: (value: RandomWeightMode) => void
   onExcludePreviousResultChange: (value: boolean) => void
   onRandomExcludeScopeChange: (value: RandomExcludeScope) => void
   onRandomFairnessModeChange: (value: RandomFairnessMode) => void
@@ -163,6 +169,8 @@ export type RandomRulePanelProps = {
 
 export function RandomRulePanel({
   randomSeed,
+  randomWeightMode,
+  useMixedGroups,
   excludePreviousResult,
   randomExcludeScope,
   randomFairnessMode,
@@ -173,6 +181,7 @@ export function RandomRulePanel({
   randomMaxBoost,
   candidateText,
   onRandomSeedChange,
+  onRandomWeightModeChange,
   onExcludePreviousResultChange,
   onRandomExcludeScopeChange,
   onRandomFairnessModeChange,
@@ -191,6 +200,21 @@ export function RandomRulePanel({
           onChange={(event) => onRandomSeedChange(event.target.value)}
           placeholder="留空则每次随机"
         />
+      </label>
+      <label>
+        <span>权重模式</span>
+        <select
+          value={useMixedGroups ? 'groupRatio' : randomWeightMode}
+          disabled={useMixedGroups}
+          onChange={(event) => onRandomWeightModeChange(event.target.value as RandomWeightMode)}
+        >
+          {useMixedGroups ? <option value="groupRatio">按素材库比例</option> : null}
+          {RANDOM_WEIGHT_MODES.map((mode) => (
+            <option value={mode.value} key={mode.value}>
+              {mode.label}
+            </option>
+          ))}
+        </select>
       </label>
       <label className="toggle">
         <input
@@ -289,6 +313,135 @@ export function RandomRulePanel({
         </>
       ) : null}
       <small>{candidateText}</small>
+    </div>
+  )
+}
+
+export type RandomStatsPanelProps = {
+  rows: RandomStatsRow[]
+  loading: boolean
+  disabled: boolean
+  onLoad: () => void | Promise<void>
+  onClearCurrent: () => void | Promise<void>
+  onClearAll: () => void | Promise<void>
+  onExport: () => void | Promise<void>
+}
+
+export function RandomStatsPanel({
+  rows,
+  loading,
+  disabled,
+  onLoad,
+  onClearCurrent,
+  onClearAll,
+  onExport,
+}: RandomStatsPanelProps) {
+  const totalHits = rows.reduce((sum, row) => sum + row.hitCount, 0)
+  const totalMisses = rows.reduce((sum, row) => sum + row.missRounds, 0)
+  const visibleRows = rows.slice(0, 10)
+
+  return (
+    <div className="random-diagnostic-panel">
+      <div className="random-diagnostic-head">
+        <div>
+          <strong>随机统计</strong>
+          <small>{rows.length ? `${rows.length} 条 · 命中 ${totalHits} · 未中轮数 ${totalMisses}` : '暂无统计'}</small>
+        </div>
+        <div className="button-row">
+          <button className="text-button" type="button" onClick={onLoad} disabled={disabled || loading}>
+            <RotateCcw size={16} />
+            <span>{loading ? '读取中' : '刷新'}</span>
+          </button>
+          <button className="text-button" type="button" onClick={onExport} disabled={disabled || !rows.length}>
+            <Download size={16} />
+            <span>导出</span>
+          </button>
+        </div>
+      </div>
+      {visibleRows.length ? (
+        <div className="random-table">
+          <div className="random-table-head">
+            <span>素材</span>
+            <span>命中</span>
+            <span>未中</span>
+            <span>最近</span>
+          </div>
+          {visibleRows.map((row) => (
+            <div className="random-table-row" key={row.itemId}>
+              <strong title={row.value}>{row.title || row.value}</strong>
+              <span>{row.hitCount}</span>
+              <span>{row.missRounds}</span>
+              <span>{row.lastHitAt || '-'}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div className="button-row stretch">
+        <button className="text-button danger-text" type="button" onClick={onClearCurrent} disabled={disabled || loading}>
+          <Trash2 size={16} />
+          <span>清空当前库</span>
+        </button>
+        <button className="text-button danger-text" type="button" onClick={onClearAll} disabled={disabled || loading}>
+          <Trash2 size={16} />
+          <span>清空全部</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export type RandomSimulationPanelProps = {
+  rows: RandomSimulationRow[]
+  running: boolean
+  disabled: boolean
+  onRun: (iterations: number) => void | Promise<void>
+}
+
+export function RandomSimulationPanel({
+  rows,
+  running,
+  disabled,
+  onRun,
+}: RandomSimulationPanelProps) {
+  const visibleRows = rows.slice(0, 10)
+  const totalHits = rows.reduce((sum, row) => sum + row.hits, 0)
+
+  return (
+    <div className="random-diagnostic-panel">
+      <div className="random-diagnostic-head">
+        <div>
+          <strong>算法模拟</strong>
+          <small>{rows.length ? `${totalHits} 次命中 · 展示偏差最高项` : '等待模拟'}</small>
+        </div>
+        <div className="button-row">
+          <button className="text-button" type="button" onClick={() => onRun(1000)} disabled={disabled || running}>
+            <BarChart3 size={16} />
+            <span>1,000</span>
+          </button>
+          <button className="text-button" type="button" onClick={() => onRun(10000)} disabled={disabled || running}>
+            <BarChart3 size={16} />
+            <span>{running ? '模拟中' : '10,000'}</span>
+          </button>
+        </div>
+      </div>
+      {visibleRows.length ? (
+        <div className="random-table simulation">
+          <div className="random-table-head">
+            <span>素材</span>
+            <span>命中率</span>
+            <span>期望</span>
+            <span>偏差</span>
+          </div>
+          {visibleRows.map((row) => (
+            <div className="random-table-row" key={row.itemId}>
+              <strong title={row.value}>{row.value}</strong>
+              <span>{(row.rate * 100).toFixed(2)}%</span>
+              <span>{(row.expectedRate * 100).toFixed(2)}%</span>
+              <span>{(row.deviation * 100).toFixed(2)}%</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }

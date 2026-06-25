@@ -35,6 +35,7 @@ const RETRYABLE_COMMANDS = new Set([
   'load_operation_journal',
   'load_recycle_bin',
   'generate_random_selection',
+  'load_random_stats',
   'load_memory_timeline',
   'test_connection',
 ])
