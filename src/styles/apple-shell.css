@@ -92,22 +92,43 @@ body,
 }
 
 .workspace {
-  grid-template-columns: minmax(240px, 0.78fr) minmax(500px, 1.72fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(232px, 280px) minmax(520px, 1fr) minmax(340px, 420px);
+  align-items: stretch;
   gap: 12px;
   padding: 12px 20px 20px;
+  min-height: calc(100dvh - 86px);
   background: transparent;
 }
 
 .group-panel {
+  border-color: transparent;
   background: var(--apple-sidebar);
+  box-shadow: inset -1px 0 0 var(--apple-separator);
 }
 
 .material-panel {
+  border-color: rgba(60, 60, 67, 0.12);
   background: var(--apple-surface);
 }
 
 .side-panel {
   background: rgba(255, 255, 255, 0.72);
+}
+
+.side-panel .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px;
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+}
+
+.group-panel .panel-heading,
+.side-panel .tabs {
+  flex: 0 0 auto;
 }
 
 .group-panel,

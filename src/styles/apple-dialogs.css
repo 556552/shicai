@@ -21,6 +21,11 @@
   background: var(--apple-surface);
 }
 
+.confirm-dialog,
+.import-preview-dialog {
+  border-color: var(--apple-separator);
+}
+
 .document-import-body,
 .quote-manager-body,
 .material-editor-body,
@@ -35,9 +40,23 @@
 .quote-manager-header,
 .material-editor-header,
 .material-detail-header {
+  border-color: var(--apple-separator);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   backdrop-filter: blur(20px) saturate(1.6);
+}
+
+.document-import-footer,
+.material-editor-footer,
+.memory-rating-bar {
+  border-top: 1px solid var(--apple-separator);
+}
+
+.document-import-toolbar,
+.quote-manager-header,
+.material-editor-header,
+.material-detail-header {
+  border-bottom: 1px solid var(--apple-separator);
 }
 
 .document-import-preview,
@@ -64,4 +83,12 @@
 .image-viewer-group-button,
 .memory-rating-bar {
   color: #f5f5f7;
+}
+
+.button-row .native-button {
+  flex: 0 0 auto;
+}
+
+.button-row.stretch .native-button {
+  flex: 1 1 0;
 }

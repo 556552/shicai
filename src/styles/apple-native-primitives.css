@@ -1,0 +1,176 @@
+.native-button {
+  min-width: 0;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: var(--apple-control);
+  font: inherit;
+  font-weight: 650;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 150ms var(--apple-ease),
+    border-color 150ms var(--apple-ease),
+    box-shadow 150ms var(--apple-ease),
+    color 150ms var(--apple-ease),
+    transform 150ms var(--apple-ease);
+}
+
+.native-button:hover:not(:disabled) {
+  background: var(--apple-control-hover);
+}
+
+.native-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.native-button-primary {
+  color: #ffffff;
+  background: var(--apple-accent);
+}
+
+.native-button-primary:hover:not(:disabled) {
+  background: var(--apple-accent-hover);
+}
+
+.native-button-secondary {
+  border-color: var(--apple-separator);
+  background: var(--apple-surface-secondary);
+}
+
+.native-button-danger {
+  color: var(--apple-accent-pressed);
+  border-color: rgba(250, 36, 60, 0.22);
+  background: var(--apple-red-soft);
+}
+
+.native-button:disabled,
+.native-segmented-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.native-button-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+
+.native-button-label,
+.native-segmented-option span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.native-segmented {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-control);
+}
+
+.native-segmented-option {
+  min-width: 0;
+  min-height: 34px;
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--apple-radius-control) - 1px);
+  color: var(--apple-text-secondary);
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 150ms var(--apple-ease),
+    box-shadow 150ms var(--apple-ease),
+    color 150ms var(--apple-ease),
+    transform 150ms var(--apple-ease);
+}
+
+.native-segmented-option:hover:not(:disabled) {
+  background: var(--apple-control-hover);
+}
+
+.native-segmented-option:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.native-segmented-option.active {
+  color: #ffffff;
+  background: var(--apple-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+}
+
+.native-select-field {
+  min-width: 0;
+  display: inline-flex;
+}
+
+.native-select-field label {
+  position: relative;
+  min-width: 0;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 32px 0 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--apple-surface-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.native-select-field label::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 5px);
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  pointer-events: none;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.68;
+}
+
+.native-select-field span {
+  flex: 0 0 auto;
+}
+
+.native-select {
+  min-width: 0;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  color: var(--apple-text);
+  background: transparent;
+  font: inherit;
+  appearance: none;
+}
+
+@media (pointer: coarse) {
+  .native-button,
+  .native-segmented-option,
+  .native-select-field label {
+    min-height: 44px;
+  }
+}

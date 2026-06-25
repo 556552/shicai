@@ -1,0 +1,183 @@
+:root {
+  --apple-motion-fast: 150ms;
+  --apple-motion-standard: 240ms;
+  --apple-motion-slow: 360ms;
+  --apple-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+* {
+  scrollbar-color: rgba(118, 118, 128, 0.36) transparent;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: rgba(118, 118, 128, 0.34);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(118, 118, 128, 0.52);
+  background-clip: padding-box;
+}
+
+button,
+input,
+select,
+textarea {
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+select,
+.mobile-nav-item,
+.material-display-button,
+.media-result-image-button,
+.image-viewer-thumb {
+  touch-action: manipulation;
+}
+
+.workspace,
+.panel,
+.result-box,
+.material-list,
+.group-list,
+.history-list,
+.document-import-body,
+.quote-manager-body,
+.material-detail-body,
+.memory-study-body {
+  overscroll-behavior: contain;
+}
+
+.topbar,
+.result-header,
+.document-import-toolbar,
+.document-import-footer,
+.result-fullscreen-header,
+.quote-manager-header,
+.material-editor-header,
+.material-detail-header,
+.memory-rating-bar {
+  will-change: backdrop-filter;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .document-import-dialog,
+  .import-report-dialog,
+  .material-detail-dialog,
+  .material-editor-dialog,
+  .quote-manager,
+  .memory-study-panel,
+  .result-fullscreen-panel {
+    animation: apple-sheet-enter var(--apple-motion-standard) var(--apple-spring) both;
+  }
+
+  .confirm-dialog,
+  .memory-timeline-dialog {
+    animation: apple-pop-enter var(--apple-motion-standard) var(--apple-spring) both;
+  }
+
+  .document-import-overlay,
+  .import-report-overlay,
+  .confirm-overlay,
+  .material-editor-overlay,
+  .material-detail-overlay,
+  .quote-manager-overlay,
+  .memory-study-overlay,
+  .result-fullscreen {
+    animation: apple-backdrop-enter var(--apple-motion-fast) var(--apple-ease) both;
+  }
+
+  .group-row,
+  .material-row,
+  .history-row,
+  .quote-item-row,
+  .memory-review-row,
+  .media-result-card,
+  .text-result-card,
+  .import-preview-row,
+  .import-report-item,
+  .smart-separator-list article {
+    transition:
+      background var(--apple-motion-fast) var(--apple-ease),
+      border-color var(--apple-motion-fast) var(--apple-ease),
+      box-shadow var(--apple-motion-fast) var(--apple-ease),
+      transform var(--apple-motion-fast) var(--apple-ease);
+  }
+
+  .group-row:hover,
+  .material-row:hover,
+  .history-row:hover,
+  .quote-item-row:hover,
+  .memory-review-row:hover,
+  .media-result-card:hover,
+  .text-result-card:hover,
+  .import-preview-row:hover,
+  .import-report-item:hover,
+  .smart-separator-list article:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.group-row.active,
+.material-row.active,
+.history-row.active,
+.quote-item-row.active,
+.memory-review-row.active {
+  box-shadow: inset 3px 0 0 var(--apple-accent);
+}
+
+@media (pointer: coarse) {
+  .text-button,
+  .icon-button,
+  .tab,
+  .compact-toggle,
+  .memory-show-more,
+  .load-more-button,
+  .material-input-tabs button,
+  .mobile-nav-item {
+    min-height: 44px;
+  }
+
+  .workspace,
+  .panel,
+  .document-import-body,
+  .result-fullscreen-body {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@keyframes apple-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes apple-pop-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+}
+
+@keyframes apple-sheet-enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+}

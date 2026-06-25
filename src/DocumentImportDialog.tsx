@@ -49,6 +49,7 @@ import {
   normalizeLocalOcrEndpoint,
   summarizeDocumentOcrQuality,
 } from './documentOcr'
+import { NativeButton } from './ui/native'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -1598,20 +1599,16 @@ export function DocumentImportDialog({
               {fileSize ? ` · ${formatFileSize(fileSize)}` : ''}
             </p>
           </div>
-          <button className="icon-button" title="关闭" onClick={closeDialog} disabled={loading}>
-            <X size={20} />
-          </button>
+          <NativeButton className="icon-button" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
         </header>
 
         <div className="document-import-toolbar">
-          <button className="text-button primary" onClick={loadDocumentFile} disabled={disabled || loading}>
-            <Upload size={17} />
-            <span>选择文档</span>
-          </button>
-          <button className="text-button" onClick={rebuildTextPreview} disabled={disabled || loading || !textContent.trim()}>
-            <ListPlus size={17} />
-            <span>重新拆分</span>
-          </button>
+          <NativeButton className="text-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
+            选择文档
+          </NativeButton>
+          <NativeButton className="text-button" disabled={disabled || loading || !textContent.trim()} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
+            重新拆分
+          </NativeButton>
           <label>
             <span>拆分方式</span>
             <select
@@ -1752,22 +1749,18 @@ export function DocumentImportDialog({
 	                placeholder="固定随机种子，可留空"
                 disabled={loading}
               />
-              <button className="icon-button" title="一键打乱" onClick={() => shuffleItems(false)} disabled={loading || items.length < 2}>
-                <Shuffle size={17} />
-              </button>
-	              <button className="icon-button" title="刷新重排" onClick={() => shuffleItems(true)} disabled={loading || items.length < 2}>
-	                <RefreshCw size={17} />
-	              </button>
-              <button
+              <NativeButton className="icon-button" disabled={loading || items.length < 2} leadingIcon={<Shuffle size={17} />} onClick={() => shuffleItems(false)} title="一键打乱" />
+	              <NativeButton className="icon-button" disabled={loading || items.length < 2} leadingIcon={<RefreshCw size={17} />} onClick={() => shuffleItems(true)} title="刷新重排" />
+              <NativeButton
                 className="text-button"
-                onClick={() => toggleFiltered(!filteredItems.every(({ item }) => item.selected))}
                 disabled={loading || !filteredItems.length}
+                onClick={() => toggleFiltered(!filteredItems.every(({ item }) => item.selected))}
               >
-                <span>筛选全选</span>
-              </button>
-              <button className="text-button" onClick={restoreOriginalOrder} disabled={loading || items.length < 2}>
-                <span>原顺序</span>
-              </button>
+                筛选全选
+              </NativeButton>
+              <NativeButton className="text-button" disabled={loading || items.length < 2} onClick={restoreOriginalOrder}>
+                原顺序
+              </NativeButton>
             </div>
 
             <div className="document-import-meta">
@@ -1784,17 +1777,15 @@ export function DocumentImportDialog({
               </div>
 
               <div className="button-row">
-                <button className="text-button" onClick={selectOcrReviewItems} disabled={loading || !ocrReviewItems.length}>
-                  <span>选中待校对</span>
-                </button>
-                <button className="text-button" onClick={retrySelectedOcr} disabled={loading || !selectedRetryableOcrItems.length}>
-                  <RefreshCw size={17} />
-                  <span>重试选中 OCR</span>
-                </button>
-                <button className="text-button" onClick={confirmSelectedOcrReview} disabled={loading || !selectedOcrReviewItems.length}>
-                  <Check size={17} />
-                  <span>确认选中校对</span>
-                </button>
+                <NativeButton className="text-button" disabled={loading || !ocrReviewItems.length} onClick={selectOcrReviewItems}>
+                  选中待校对
+                </NativeButton>
+                <NativeButton className="text-button" disabled={loading || !selectedRetryableOcrItems.length} leadingIcon={<RefreshCw size={17} />} onClick={retrySelectedOcr}>
+                  重试选中 OCR
+                </NativeButton>
+                <NativeButton className="text-button" disabled={loading || !selectedOcrReviewItems.length} leadingIcon={<Check size={17} />} onClick={confirmSelectedOcrReview}>
+                  确认选中校对
+                </NativeButton>
               </div>
 
               {activeSmartSplitPreview ? (
@@ -2027,14 +2018,12 @@ export function DocumentImportDialog({
 	                <small>{pdfState ? `${pdfState.pageCount} 页 · 已提取文本 ${pdfState.extractedTextPages} 页 · 预计切片 ${estimatedRenderedSlices}${pdfTextAssessment ? ` · ${pdfTextAssessment.reason}` : ''}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
-                <button className="text-button" onClick={ocrRenderedPages} disabled={loading || !pdfPages.length}>
-                  <FileText size={17} />
-                  <span>识别已渲染页</span>
-                </button>
-                <button className="text-button" onClick={addRenderedPagesToPreview} disabled={loading || !pdfPages.length}>
-                  <ImagePlus size={17} />
-                  <span>整页加入</span>
-                </button>
+                <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<FileText size={17} />} onClick={ocrRenderedPages}>
+                  识别已渲染页
+                </NativeButton>
+                <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
+                  整页加入
+                </NativeButton>
               </div>
             </div>
 
@@ -2061,14 +2050,12 @@ export function DocumentImportDialog({
                   disabled={!pdfState || loading}
                 />
               </label>
-              <button className="text-button" onClick={renderCurrentPdfRange} disabled={!pdfState || loading}>
-                <RefreshCw size={17} />
-                <span>渲染页码</span>
-              </button>
-              <button className="text-button" onClick={extractCurrentPdfTextRange} disabled={!pdfState || loading}>
-                <FileText size={17} />
-                <span>提取文本</span>
-              </button>
+              <NativeButton className="text-button" disabled={!pdfState || loading} leadingIcon={<RefreshCw size={17} />} onClick={renderCurrentPdfRange}>
+                渲染页码
+              </NativeButton>
+              <NativeButton className="text-button" disabled={!pdfState || loading} leadingIcon={<FileText size={17} />} onClick={extractCurrentPdfTextRange}>
+                提取文本
+              </NativeButton>
             </div>
 
             <div className="pdf-slice-actions">
@@ -2200,14 +2187,12 @@ export function DocumentImportDialog({
                 </div>
 
                 <div className="pdf-slice-actions">
-	                  <button className="text-button" onClick={addCurrentCrop} disabled={loading || !cropRect}>
-	                    <Check size={17} />
-	                    <span>加入裁剪</span>
-	                  </button>
-                  <button className="text-button" onClick={applyCurrentCropToRenderedPages} disabled={loading || !cropRect || !pdfPages.length}>
-                    <ImagePlus size={17} />
-                    <span>套用裁剪</span>
-                  </button>
+	                  <NativeButton className="text-button" disabled={loading || !cropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
+	                    加入裁剪
+	                  </NativeButton>
+                  <NativeButton className="text-button" disabled={loading || !cropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
+                    套用裁剪
+                  </NativeButton>
 	                  <label>
                     <span>切片高度</span>
                     <input
@@ -2218,26 +2203,21 @@ export function DocumentImportDialog({
                       disabled={loading}
                     />
                   </label>
-                  <button className="text-button" onClick={autoSliceActivePage} disabled={loading || !activePage}>
-                    <ListPlus size={17} />
-                    <span>切当前页</span>
-                  </button>
-                  <button className="text-button" onClick={autoSliceRenderedPages} disabled={loading || !pdfPages.length}>
-                    <ListPlus size={17} />
-                    <span>切已渲染页</span>
-                  </button>
-                  <button className="text-button" onClick={smartSliceActivePage} disabled={loading || !activePage}>
-                    <ListPlus size={17} />
-                    <span>智能切当前页</span>
-                  </button>
-                  <button className="text-button" onClick={smartSliceRenderedPages} disabled={loading || !pdfPages.length}>
-                    <ListPlus size={17} />
-                    <span>智能切已渲染页</span>
-                  </button>
-                  <button className="text-button" onClick={mergeSelectedImages} disabled={loading || selectedImageItems.length < 2}>
-                    <ImagePlus size={17} />
-                    <span>合并选中</span>
-                  </button>
+                  <NativeButton className="text-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={autoSliceActivePage}>
+                    切当前页
+                  </NativeButton>
+                  <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={autoSliceRenderedPages}>
+                    切已渲染页
+                  </NativeButton>
+                  <NativeButton className="text-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={smartSliceActivePage}>
+                    智能切当前页
+                  </NativeButton>
+                  <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={smartSliceRenderedPages}>
+                    智能切已渲染页
+                  </NativeButton>
+                  <NativeButton className="text-button" disabled={loading || selectedImageItems.length < 2} leadingIcon={<ImagePlus size={17} />} onClick={mergeSelectedImages}>
+                    合并选中
+                  </NativeButton>
                 </div>
               </>
             ) : (
@@ -2255,24 +2235,20 @@ export function DocumentImportDialog({
             {lastReport ? ` · 最近${lastReport.queuedCount ? '提交' : '保存'} ${(lastReport.queuedCount ?? lastReport.savedCount)}/${lastReport.totalCount}` : ''}
           </span>
           <div className="button-row">
-	            <button className="text-button danger-text" onClick={removeSelectedItems} disabled={loading || !selectedItems.length}>
-	              <Trash2 size={17} />
-	              <span>删除选中</span>
-	            </button>
+	            <NativeButton className="text-button danger-text" disabled={loading || !selectedItems.length} leadingIcon={<Trash2 size={17} />} onClick={removeSelectedItems} variant="danger">
+	              删除选中
+	            </NativeButton>
             {lastReport ? (
-              <button className="text-button" onClick={exportLastReport} disabled={loading}>
-                <Download size={17} />
-                <span>导出报告</span>
-              </button>
+              <NativeButton className="text-button" disabled={loading} leadingIcon={<Download size={17} />} onClick={exportLastReport}>
+                导出报告
+              </NativeButton>
             ) : null}
-	            <button className="text-button" onClick={addSelectedToDrafts} disabled={disabled || loading || !selectedItems.length}>
-              <ListPlus size={17} />
-              <span>加入待保存</span>
-            </button>
-            <button className="text-button primary" onClick={saveSelectedDirectly} disabled={disabled || loading || !selectedItems.length}>
-              <Save size={17} />
-              <span>直接保存</span>
-            </button>
+	            <NativeButton className="text-button" disabled={disabled || loading || !selectedItems.length} leadingIcon={<ListPlus size={17} />} onClick={addSelectedToDrafts}>
+              加入待保存
+            </NativeButton>
+            <NativeButton className="text-button primary" disabled={disabled || loading || !selectedItems.length} leadingIcon={<Save size={17} />} onClick={saveSelectedDirectly} variant="primary">
+              直接保存
+            </NativeButton>
           </div>
         </footer>
       </div>

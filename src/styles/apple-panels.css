@@ -42,6 +42,18 @@
   padding: 12px 14px;
 }
 
+.group-panel .panel-heading {
+  border-bottom-color: transparent;
+}
+
+.group-list,
+.material-list,
+.history-list,
+.quote-item-list,
+.memory-review-list {
+  padding: 8px;
+}
+
 .status,
 .notice,
 .schema-box,
@@ -80,14 +92,47 @@
 .memory-review-row,
 .import-task-item {
   border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-control);
   background: transparent;
 }
 
 .group-row.active,
 .quote-group-row.active,
+.material-row:focus-within,
+.history-row:focus-within,
 .material-row:hover,
 .history-row:hover,
 .import-task-item:hover {
+  background: var(--apple-control);
+}
+
+.group-row.active,
+.quote-group-row.active {
+  color: var(--apple-accent);
+  background: var(--apple-red-soft);
+}
+
+.group-row.active .group-main,
+.quote-group-row.active .group-main {
+  color: var(--apple-accent);
+}
+
+.group-main,
+.material-display-button {
+  border-radius: calc(var(--apple-radius-control) - 1px);
+}
+
+.list-tools,
+.batch-tools,
+.bulk-area,
+.toolbar,
+.history-tools {
+  border-color: var(--apple-separator);
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.filter-select {
+  border-color: transparent;
   background: var(--apple-control);
 }
 

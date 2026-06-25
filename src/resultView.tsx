@@ -39,6 +39,7 @@ import type {
   ImageViewerState,
   ResultDensity,
 } from './resultTypes'
+import { NativeButton, NativeSegmentedControl, NativeSelectField } from './ui/native'
 
 const DISPLAY_CACHE_LIMIT = 1600
 const VIRTUAL_RESULT_THRESHOLD = 500
@@ -55,23 +56,18 @@ export function ResultDensityToggle({
   onChange: (density: ResultDensity) => void
 }) {
   return (
-    <div className="result-density-toggle" role="group" aria-label="结果密度">
-      {([
-        ['comfortable', '舒适'],
-        ['standard', '标准'],
-        ['compact', '紧凑'],
-        ['presentation', '演示'],
-      ] as const).map(([value, label]) => (
-        <button
-          className={density === value ? 'active' : ''}
-          type="button"
-          onClick={() => onChange(value)}
-          key={value}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <NativeSegmentedControl
+      className="result-density-toggle"
+      label="结果密度"
+      onChange={onChange}
+      options={[
+        { value: 'comfortable', label: '舒适' },
+        { value: 'standard', label: '标准' },
+        { value: 'compact', label: '紧凑' },
+        { value: 'presentation', label: '演示' },
+      ]}
+      value={density}
+    />
   )
 }
 
@@ -83,18 +79,16 @@ export function ResultDisplayModeToggle({
   onChange: (mode: ResultDisplayMode) => void
 }) {
   return (
-    <div className="result-display-mode">
-      <label>
-        <span>展示</span>
-        <select value={mode} onChange={(event) => onChange(event.target.value as ResultDisplayMode)}>
-          {(['auto', 'card', 'list', 'table', 'raw'] as const).map((value) => (
-            <option value={value} key={value}>
-              {displayModeLabel(value)}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
+    <NativeSelectField
+      className="result-display-mode"
+      label="展示"
+      onChange={onChange}
+      options={(['auto', 'card', 'list', 'table', 'raw'] as const).map((value) => ({
+        value,
+        label: displayModeLabel(value),
+      }))}
+      value={mode}
+    />
   )
 }
 
@@ -110,9 +104,9 @@ export function LoadMoreButton({
   if (hiddenCount <= 0) return null
 
   return (
-    <button className="load-more-button" onClick={onLoad}>
+    <NativeButton className="load-more-button" onClick={onLoad} variant="secondary">
       继续加载 {Math.min(pageSize, hiddenCount)} 条
-    </button>
+    </NativeButton>
   )
 }
 
