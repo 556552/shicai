@@ -1,7 +1,17 @@
 export type DocumentSourceType = 'text' | 'markdown' | 'pdf-text' | 'pdf-ocr' | 'image-ocr'
+
 export type DocumentSplitMode = 'auto' | 'heading' | 'blank' | 'separator' | 'page' | 'fixed' | 'smart'
 export type SmartSeparatorMode = 'conservative' | 'balanced' | 'aggressive'
 export type SmartSeparatorConfidence = 'high' | 'medium' | 'low'
+export type SmartSeparatorBoundaryReason =
+  | 'start'
+  | 'existing-separator'
+  | 'markdown-heading'
+  | 'numbered-title'
+  | 'question-title'
+  | 'blank-structured'
+  | 'blank-aggressive'
+  | 'length-limit'
 
 export type DocumentSplitOptions = {
   mode: DocumentSplitMode
@@ -17,6 +27,7 @@ export type SmartSeparatorOptions = Partial<Pick<DocumentSplitOptions, 'separato
 export type SmartSeparatorResult = {
   text: string
   blocks: string[]
+  blockDetails: SmartSeparatorBlock[]
   blockCount: number
   insertedCount: number
   separator: string
@@ -24,6 +35,15 @@ export type SmartSeparatorResult = {
   confidence: SmartSeparatorConfidence
   warning: string
   shortBlockCount: number
+}
+
+export type SmartSeparatorBlock = {
+  text: string
+  reason: SmartSeparatorBoundaryReason
+  reasonLabel: string
+  score: number
+  confidence: SmartSeparatorConfidence
+  lineNumber: number
 }
 
 export type DocumentTextBlock = {
@@ -54,11 +74,18 @@ export type DocumentSaveResult = {
 }
 
 type RawDocumentBlock = Omit<DocumentTextBlock, 'id' | 'order'>
+type SmartBoundaryCandidate = Pick<SmartSeparatorBlock, 'reason' | 'score' | 'lineNumber'>
+type SmartTextPart = Pick<SmartSeparatorBlock, 'text' | 'reason' | 'score' | 'lineNumber'>
 
 const DEFAULT_MIN_CHARS = 20
 const DEFAULT_MAX_CHARS = 1600
 const DEFAULT_SMART_SEPARATOR_MIN_CHARS = 0
 const DEFAULT_SMART_SEPARATOR_MODE: SmartSeparatorMode = 'balanced'
+const SMART_MODE_THRESHOLDS: Record<SmartSeparatorMode, number> = {
+  conservative: 82,
+  balanced: 68,
+  aggressive: 45,
+}
 
 export const DOCUMENT_IMPORT_ACCEPT =
   '.txt,.md,.markdown,.pdf,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,application/pdf,image/png,image/jpeg,image/webp'
@@ -114,6 +141,7 @@ export function smartInsertSeparators(
     return {
       text: '',
       blocks: [],
+      blockDetails: [],
       blockCount: 0,
       insertedCount: 0,
       separator,
@@ -131,23 +159,22 @@ export function smartInsertSeparators(
     DEFAULT_SMART_SEPARATOR_MIN_CHARS,
   )
   const maxChars = clampInteger(Number(options.maxChars ?? DEFAULT_MAX_CHARS), 80, 50000, DEFAULT_MAX_CHARS)
-  const rawValues = splitSmartTextValues(normalized, separator, smartMode)
-  const rawBlocks = buildRawBlocks(rawValues.length ? rawValues : [normalized], '智能分隔', 'text')
-  const blocks = applyBlockSizeRules(rawBlocks, {
-    mode: 'fixed',
-    separator,
-    minChars,
-    maxChars,
-    smartMode,
-    sourceType: 'text',
-  }).map((block) => block.text)
+  const rawParts = splitSmartTextParts(normalized, separator, smartMode)
+  const blockDetails = applySmartBlockSizeRules(rawParts.length ? rawParts : [{
+    text: normalized,
+    reason: 'start',
+    score: 100,
+    lineNumber: 1,
+  }], minChars, maxChars)
+  const blocks = blockDetails.map((block) => block.text)
   const separatorCount = Math.max(0, blocks.length - 1)
   const insertedCount = Math.max(0, separatorCount - countExistingSeparatorLines(normalized, separator))
-  const analysis = analyzeSmartSeparatorResult(blocks, smartMode, insertedCount)
+  const analysis = analyzeSmartSeparatorResult(blockDetails, smartMode, insertedCount)
 
   return {
     text: blocks.join(`\n${separator}\n`),
     blocks,
+    blockDetails,
     blockCount: blocks.length,
     insertedCount,
     separator,
@@ -304,22 +331,39 @@ function splitBySmartText(
   options: DocumentSplitOptions,
 ): RawDocumentBlock[] {
   return buildRawBlocks(
-    splitSmartTextValues(text, options.separator, normalizeSmartMode(options.smartMode)),
+    splitSmartTextParts(text, options.separator, normalizeSmartMode(options.smartMode)).map((part) => part.text),
     sourceLabel,
     sourceType,
   )
 }
 
-function splitSmartTextValues(text: string, separator: string, mode: SmartSeparatorMode) {
+function splitSmartTextParts(text: string, separator: string, mode: SmartSeparatorMode): SmartTextPart[] {
   const lines = text.split('\n')
-  const blocks: string[] = []
+  const blocks: SmartTextPart[] = []
   let current: string[] = []
   let inFence = false
+  let currentStartLine = 1
+  let currentReason: SmartSeparatorBoundaryReason = 'start'
+  let currentScore = 100
 
   const flushCurrent = () => {
     const value = trimBlockLines(current)
-    if (value) blocks.push(value)
+    if (value) {
+      blocks.push({
+        text: value,
+        reason: currentReason,
+        score: currentScore,
+        lineNumber: currentStartLine,
+      })
+    }
     current = []
+  }
+
+  const startNextBlock = (candidate: SmartBoundaryCandidate, lineNumber: number) => {
+    flushCurrent()
+    currentReason = candidate.reason
+    currentScore = candidate.score
+    currentStartLine = lineNumber
   }
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -329,14 +373,21 @@ function splitSmartTextValues(text: string, separator: string, mode: SmartSepara
     const fenceLine = isFenceLine(trimmed)
 
     if (!insideFence && isSeparatorLine(trimmed, separator)) {
-      flushCurrent()
+      startNextBlock({
+        reason: 'existing-separator',
+        score: 100,
+        lineNumber: index + 1,
+      }, index + 2)
       continue
     }
 
     if (!insideFence && !trimmed) {
       const next = nextMeaningfulLine(lines, index + 1)
-      if (hasMeaningfulLine(current) && next && shouldSplitAtBlank(current, next.line, mode)) {
-        flushCurrent()
+      const candidate = hasMeaningfulLine(current) && next
+        ? blankBoundaryCandidate(current, next.line, next.index + 1, mode)
+        : null
+      if (candidate && next) {
+        startNextBlock(candidate, next.index + 1)
         index = next.index - 1
         continue
       }
@@ -344,10 +395,14 @@ function splitSmartTextValues(text: string, separator: string, mode: SmartSepara
       continue
     }
 
-    if (!insideFence && hasMeaningfulLine(current) && shouldSplitBeforeLine(trimmed)) {
-      flushCurrent()
+    const candidate = !insideFence && hasMeaningfulLine(current)
+      ? lineBoundaryCandidate(trimmed, index + 1, current, mode)
+      : null
+    if (candidate) {
+      startNextBlock(candidate, index + 1)
     }
 
+    if (!hasMeaningfulLine(current)) currentStartLine = index + 1
     current.push(line)
     if (fenceLine) inFence = !inFence
   }
@@ -356,20 +411,66 @@ function splitSmartTextValues(text: string, separator: string, mode: SmartSepara
   return blocks
 }
 
-function shouldSplitAtBlank(currentLines: string[], nextLine: string, mode: SmartSeparatorMode) {
-  if (mode === 'conservative') return false
+function blankBoundaryCandidate(
+  currentLines: string[],
+  nextLine: string,
+  lineNumber: number,
+  mode: SmartSeparatorMode,
+): SmartBoundaryCandidate | null {
   const trimmedNext = nextLine.trim()
-  if (!trimmedNext || isContinuationLine(trimmedNext) || isProtectedInlineLine(trimmedNext)) return false
-  if (mode === 'aggressive') return true
-  return hasEnoughContentForBlankSplit(currentLines) || shouldSplitBeforeLine(trimmedNext)
+  if (!trimmedNext || isContinuationLine(trimmedNext) || isProtectedInlineLine(trimmedNext)) return null
+  const direct = lineBoundaryCandidate(trimmedNext, lineNumber, currentLines, mode)
+  if (direct && direct.score >= SMART_MODE_THRESHOLDS[mode]) {
+    return {
+      ...direct,
+      reason: direct.reason === 'markdown-heading' ? direct.reason : 'blank-structured',
+      score: Math.max(direct.score - 4, SMART_MODE_THRESHOLDS[mode]),
+    }
+  }
+  if (mode === 'aggressive' && (hasEnoughContentForBlankSplit(currentLines) || isLikelyStandaloneTitle(trimmedNext))) {
+    return { reason: 'blank-aggressive', score: 52, lineNumber }
+  }
+  if (mode === 'balanced' && hasEnoughContentForBlankSplit(currentLines) && isLikelyStandaloneTitle(trimmedNext)) {
+    return { reason: 'blank-structured', score: 70, lineNumber }
+  }
+  return null
 }
 
-function shouldSplitBeforeLine(trimmedLine: string) {
-  if (!trimmedLine || isContinuationLine(trimmedLine)) return false
-  if (isProtectedInlineLine(trimmedLine) || isMarkdownTableLine(trimmedLine)) return false
-  return isMarkdownHeadingLine(trimmedLine) ||
-    isNumberedStartLine(trimmedLine) ||
-    isQuestionStartLine(trimmedLine)
+function lineBoundaryCandidate(
+  trimmedLine: string,
+  lineNumber: number,
+  currentLines: string[],
+  mode: SmartSeparatorMode,
+): SmartBoundaryCandidate | null {
+  if (!trimmedLine || isContinuationLine(trimmedLine)) return null
+  if (isProtectedInlineLine(trimmedLine) || isMarkdownTableLine(trimmedLine)) return null
+
+  const candidate = baseLineBoundaryCandidate(trimmedLine, lineNumber, currentLines)
+  if (!candidate || candidate.score < SMART_MODE_THRESHOLDS[mode]) return null
+  return candidate
+}
+
+function baseLineBoundaryCandidate(
+  trimmedLine: string,
+  lineNumber: number,
+  currentLines: string[],
+): SmartBoundaryCandidate | null {
+  if (isMarkdownHeadingLine(trimmedLine)) {
+    return { reason: 'markdown-heading', score: 92, lineNumber }
+  }
+  if (isQuestionStartLine(trimmedLine)) {
+    return { reason: 'question-title', score: 88, lineNumber }
+  }
+  if (isChineseSectionLine(trimmedLine) || isCircledNumberedLine(trimmedLine)) {
+    return { reason: 'numbered-title', score: 84, lineNumber }
+  }
+  if (isArabicNumberedLine(trimmedLine)) {
+    if (isLikelyOrderedListItem(trimmedLine, currentLines)) {
+      return { reason: 'numbered-title', score: 36, lineNumber }
+    }
+    return { reason: 'numbered-title', score: 78, lineNumber }
+  }
+  return null
 }
 
 function isSeparatorLine(trimmedLine: string, separator: string) {
@@ -389,8 +490,33 @@ function isMarkdownHeadingLine(trimmedLine: string) {
   return /^#{1,6}\s+\S/.test(trimmedLine)
 }
 
-function isNumberedStartLine(trimmedLine: string) {
-  return /^(?:\d{1,3}[.]\s+|\d{1,3}[、)]\s*|[（(]\d{1,3}[）)]\s*|[（(][一二三四五六七八九十百]+[）)]\s*|第\s*\d{1,3}\s*(?:题|问|条|节|章)|[一二三四五六七八九十百]+[、.．]\s*)\S/.test(trimmedLine)
+function isArabicNumberedLine(trimmedLine: string) {
+  return /^(?:\d{1,3}[.]\s+|\d{1,3}[、)]\s*|[（(]\d{1,3}[）)]\s*)\S/.test(trimmedLine)
+}
+
+function isChineseSectionLine(trimmedLine: string) {
+  return /^(?:[（(][零〇一二三四五六七八九十百千万两]+[）)]\s*|第\s*(?:\d{1,3}|[零〇一二三四五六七八九十百千万两]+)\s*(?:题|问|条|节|章)|[零〇一二三四五六七八九十百千万两]+[、.．]\s*)\S/.test(trimmedLine)
+}
+
+function isCircledNumberedLine(trimmedLine: string) {
+  return /^[①②③④⑤⑥⑦⑧⑨⑩]\s*\S/.test(trimmedLine)
+}
+
+function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
+  const content = trimmedLine
+    .replace(/^(?:\d{1,3}[.、)]|[（(]\d{1,3}[）)])\s*/, '')
+    .trim()
+  if (/^(?:第?\s*(?:\d{1,3}|[零〇一二三四五六七八九十百千万两]+)\s*(?:题|问)|题目|问题|材料|资料|案例|示例|Q\d*)/i.test(content)) {
+    return false
+  }
+  if (/[？?]$/.test(content)) return false
+
+  const previous = lastMeaningfulLine(currentLines)
+  if (!previous) return false
+  if (isArabicNumberedLine(previous) && !/[？?]$/.test(previous)) return true
+  if (/[:：]$/.test(previous)) return true
+  if (isLikelyStandaloneTitle(previous) && currentLines.filter((line) => line.trim()).length <= 2) return true
+  return content.length <= 36 && !/[。！？!?]$/.test(content)
 }
 
 function isQuestionStartLine(trimmedLine: string) {
@@ -412,12 +538,23 @@ function isMarkdownTableLine(trimmedLine: string) {
   return /^\|.+\|$/.test(trimmedLine) || /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(trimmedLine)
 }
 
+function isLikelyStandaloneTitle(trimmedLine: string) {
+  const plain = trimmedLine.replace(/^#{1,6}\s+/, '').trim()
+  return plain.length >= 2 &&
+    plain.length <= 32 &&
+    !/[。！？!?；;，,：:]$/.test(plain) &&
+    !/^\s*[-*+]\s+/.test(plain) &&
+    !isContinuationLine(plain) &&
+    !isProtectedInlineLine(plain) &&
+    !isMarkdownTableLine(plain)
+}
+
 function hasEnoughContentForBlankSplit(lines: string[]) {
   return trimBlockLines(lines).replace(/\s/g, '').length >= 24
 }
 
 function analyzeSmartSeparatorResult(
-  blocks: string[],
+  blocks: SmartSeparatorBlock[],
   mode: SmartSeparatorMode,
   insertedCount: number,
 ): Pick<SmartSeparatorResult, 'confidence' | 'warning' | 'shortBlockCount'> {
@@ -426,10 +563,14 @@ function analyzeSmartSeparatorResult(
     return { confidence: 'low', warning: '未识别到清晰分隔点，建议手动检查', shortBlockCount: 0 }
   }
 
-  const shortBlockCount = blocks.filter((block) => block.replace(/\s/g, '').length < 12).length
+  const shortBlockCount = blocks.filter((block) => block.text.replace(/\s/g, '').length < 12).length
   const shortRatio = shortBlockCount / blocks.length
+  const weakBoundaryCount = blocks.slice(1).filter((block) => block.score < SMART_MODE_THRESHOLDS.balanced).length
   if (shortRatio >= 0.35 || (mode === 'aggressive' && blocks.length >= 12 && shortRatio >= 0.25)) {
     return { confidence: 'low', warning: '拆分结果可能过碎，建议检查预览后再应用', shortBlockCount }
+  }
+  if (weakBoundaryCount >= Math.max(2, Math.floor(blocks.length * 0.4))) {
+    return { confidence: 'low', warning: '部分分隔点依据较弱，建议检查预览', shortBlockCount }
   }
   if (insertedCount === 0) {
     return { confidence: 'medium', warning: '文本中已有分隔符，已按当前规则整理', shortBlockCount }
@@ -438,6 +579,67 @@ function analyzeSmartSeparatorResult(
     return { confidence: 'medium', warning: '激进模式会拆出更多文本块，建议检查预览', shortBlockCount }
   }
   return { confidence: 'high', warning: '', shortBlockCount }
+}
+
+function applySmartBlockSizeRules(parts: SmartTextPart[], minChars: number, maxChars: number) {
+  const merged = mergeShortSmartParts(parts, minChars)
+  return merged.flatMap((part) => splitSmartPartToLimit(part, maxChars)).map((part) => ({
+    ...part,
+    reasonLabel: smartBoundaryReasonLabel(part.reason),
+    confidence: smartBlockConfidence(part.score),
+  }))
+}
+
+function mergeShortSmartParts(parts: SmartTextPart[], minChars: number) {
+  if (minChars <= 0 || parts.length < 2) return parts
+  const merged: SmartTextPart[] = []
+  let pending: SmartTextPart | null = null
+
+  for (const part of parts) {
+    if (!pending) {
+      pending = part
+      continue
+    }
+    if (pending.text.length < minChars || part.text.length < minChars) {
+      pending = {
+        ...pending,
+        text: `${pending.text}\n\n${part.text}`.trim(),
+        score: Math.min(pending.score, part.score),
+      }
+      continue
+    }
+    merged.push(pending)
+    pending = part
+  }
+  if (pending) merged.push(pending)
+  return merged
+}
+
+function splitSmartPartToLimit(part: SmartTextPart, maxChars: number): SmartTextPart[] {
+  if (part.text.length <= maxChars) return [part]
+  return splitTextToLimit(part.text, maxChars).map((text, index) => ({
+    ...part,
+    text,
+    reason: index === 0 ? part.reason : 'length-limit',
+    score: index === 0 ? part.score : 76,
+  }))
+}
+
+function smartBlockConfidence(score: number): SmartSeparatorConfidence {
+  if (score >= 82) return 'high'
+  if (score >= 62) return 'medium'
+  return 'low'
+}
+
+function smartBoundaryReasonLabel(reason: SmartSeparatorBoundaryReason) {
+  if (reason === 'existing-separator') return '已有分隔符'
+  if (reason === 'markdown-heading') return 'Markdown 标题'
+  if (reason === 'numbered-title') return '编号标题'
+  if (reason === 'question-title') return '题目/材料标题'
+  if (reason === 'blank-structured') return '空行与标题结构'
+  if (reason === 'blank-aggressive') return '激进空行拆分'
+  if (reason === 'length-limit') return '超过最大字数'
+  return '文本开始'
 }
 
 function nextMeaningfulLine(lines: string[], startIndex: number) {
@@ -449,6 +651,14 @@ function nextMeaningfulLine(lines: string[], startIndex: number) {
 
 function hasMeaningfulLine(lines: string[]) {
   return lines.some((line) => line.trim())
+}
+
+function lastMeaningfulLine(lines: string[]) {
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index].trim()
+    if (line) return line
+  }
+  return ''
 }
 
 function trimBlockLines(lines: string[]) {

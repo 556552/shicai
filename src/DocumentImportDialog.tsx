@@ -25,6 +25,7 @@ import {
 import { pickBinaryFileFromBrowser } from './backend'
 import {
   DEFAULT_DOCUMENT_SPLIT_OPTIONS,
+  DEFAULT_SMART_SEPARATOR_OPTIONS,
   DOCUMENT_IMPORT_ACCEPT,
   documentSourceType,
   shuffleDocumentItems,
@@ -652,10 +653,10 @@ export function DocumentImportDialog({
   }
 
   async function retryItemOcr(itemId: string) {
-    const jobId = startOcrJob()
     const item = items.find((entry) => entry.id === itemId)
     const file = item?.images[0]
     if (!item || !file) return
+    const jobId = startOcrJob()
     setItems((current) =>
       current.map((entry) =>
         entry.id === itemId
@@ -1091,9 +1092,11 @@ export function DocumentImportDialog({
     itemUrlsRef.current.forEach((url) => {
       if (!nextUrls.has(url)) URL.revokeObjectURL(url)
     })
+    const retainedUrls = itemUrlsRef.current.filter((url) => nextUrls.has(url))
+    const retainedUrlSet = new Set(retainedUrls)
     itemUrlsRef.current = [
-      ...itemUrlsRef.current.filter((url) => nextUrls.has(url)),
-      ...[...nextUrls].filter((url) => !itemUrlsRef.current.includes(url)),
+      ...retainedUrls,
+      ...[...nextUrls].filter((url) => !retainedUrlSet.has(url)),
     ]
   }
 
@@ -1179,6 +1182,9 @@ export function DocumentImportDialog({
                 setSplitOptions((current) => ({
                   ...current,
                   mode: event.target.value as DocumentSplitMode,
+                  minChars: event.target.value === 'smart' && current.mode !== 'smart' && current.minChars === DEFAULT_DOCUMENT_SPLIT_OPTIONS.minChars
+                    ? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars
+                    : current.minChars,
                 }))
               }
               disabled={loading}
@@ -1467,8 +1473,8 @@ export function DocumentImportDialog({
                           <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
                       </select>
-                      {item.ocrStatus ? (
-                        <button className="icon-button compact" title="重试 OCR" onClick={() => retryItemOcr(item.id)} disabled={loading || !item.images.length}>
+                      {item.images.length ? (
+                        <button className="icon-button compact" title={item.ocrStatus ? '重试 OCR' : 'OCR 识别'} onClick={() => retryItemOcr(item.id)} disabled={loading}>
                           <RefreshCw size={14} />
                         </button>
                       ) : null}
@@ -2220,7 +2226,11 @@ async function recognizeImageText(file: File, languages: string[]): Promise<OcrR
 }
 
 function externalOcrProvider() {
-  const candidate = (globalThis as { randomTokenStudioOcr?: OcrProvider }).randomTokenStudioOcr
+  const host = globalThis as {
+    randomTokenStudioOcr?: OcrProvider
+    randomTokenStudioOcrProvider?: OcrProvider
+  }
+  const candidate = host.randomTokenStudioOcr ?? host.randomTokenStudioOcrProvider
   return typeof candidate?.recognize === 'function' ? candidate : null
 }
 
@@ -2272,6 +2282,21 @@ function applyOcrError(item: DocumentPreviewItem, error: unknown): DocumentPrevi
     ocrConfidenceSource: 'unknown',
     ocrEngine: 'unavailable',
     ocrMessage: errorMessage(error),
+  }
+}
+
+function applyManualCorrection(item: DocumentPreviewItem, text: string): DocumentPreviewItem {
+  if (!item.ocrStatus) return { ...item, text }
+  const normalizedText = normalizeOcrText(text)
+  const hasText = normalizedText.trim().length > 0
+  return {
+    ...item,
+    text: normalizedText,
+    ocrStatus: hasText ? 'recognized' : item.ocrStatus,
+    ocrConfidence: hasText ? undefined : item.ocrConfidence,
+    ocrConfidenceSource: hasText ? 'unknown' : item.ocrConfidenceSource,
+    ocrEngine: hasText ? 'manual-correction' : item.ocrEngine,
+    ocrMessage: hasText ? '已人工校对' : item.ocrMessage,
   }
 }
 

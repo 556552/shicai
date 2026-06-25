@@ -76,6 +76,17 @@ describe('document import splitting', () => {
     expect(result.blocks[0]).toContain('B. Redis')
     expect(result.blocks[0]).toContain('答案：A')
     expect(result.text).toContain('\n---\n2. 第二题')
+    expect(result.blockDetails[1].reason).toBe('numbered-title')
+  })
+
+  it('smart does not split ordinary ordered steps', () => {
+    const result = smartInsertSeparators(
+      '操作步骤\n1. 打开页面\n2. 点击保存\n3. 检查提示',
+      { smartMode: 'aggressive' },
+    )
+
+    expect(result.blockCount).toBe(1)
+    expect(result.text).not.toContain('\n---\n')
   })
 
   it('smart keeps question and answer together across blank lines', () => {
@@ -130,6 +141,20 @@ describe('document import splitting', () => {
     expect(result.blocks[1]).toContain('工作安排')
   })
 
+  it('smart supports Chinese question numbers and circled numbers', () => {
+    const result = smartInsertSeparators(
+      '第十二题 说明原因\n答案：略\n① 第一项材料\n内容一\n② 第二项材料\n内容二',
+      { smartMode: 'conservative' },
+    )
+
+    expect(result.blockCount).toBe(3)
+    expect(result.blockDetails.map((block) => block.reason)).toEqual([
+      'start',
+      'numbered-title',
+      'numbered-title',
+    ])
+  })
+
   it('smart keeps copied pdf soft line breaks in one block', () => {
     const result = smartInsertSeparators(
       '这是一段从 PDF 复制出来的文字\n因为版式原因被拆成多行\n但这些行仍然属于同一条素材',
@@ -138,6 +163,15 @@ describe('document import splitting', () => {
 
     expect(result.blockCount).toBe(1)
     expect(result.confidence).toBe('low')
+  })
+
+  it('smart keeps natural prose paragraphs together in balanced mode', () => {
+    const result = smartInsertSeparators(
+      '第一段用于说明背景，文本比较长，但仍然属于同一条素材。\n\n第二段继续补充同一个素材的上下文，不应该因为自然段落被拆开。',
+      { smartMode: 'balanced' },
+    )
+
+    expect(result.blockCount).toBe(1)
   })
 
   it('smart protects tables urls dates and decimals from false splitting', () => {

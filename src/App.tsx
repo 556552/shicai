@@ -7524,7 +7524,7 @@ function SmartSeparatorPreviewDialog({
   onSaveSettings: (settings: SmartSeparatorSettings) => void
 }) {
   const { result, settings } = preview
-  const previewBlocks = result.blocks.slice(0, 80)
+  const previewBlocks = result.blockDetails.slice(0, 80)
 
   return (
     <section className="confirm-overlay smart-separator-overlay" role="dialog" aria-modal="true" aria-label="智能分隔预览">
@@ -7585,12 +7585,15 @@ function SmartSeparatorPreviewDialog({
 
         <div className="smart-separator-list">
           {previewBlocks.map((block, index) => (
-            <article key={`${index}-${block.slice(0, 24)}`}>
+            <article key={`${index}-${block.text.slice(0, 24)}`}>
               <span>{index + 1}</span>
-              <p>{block}</p>
+              <div>
+                <em>{block.reasonLabel} · {smartSeparatorConfidenceLabel(block.confidence)} · {block.score} 分</em>
+                <p>{block.text}</p>
+              </div>
             </article>
           ))}
-          {result.blocks.length > previewBlocks.length ? (
+          {result.blockDetails.length > previewBlocks.length ? (
             <div className="import-preview-more">仅预览前 {previewBlocks.length} 条，其余会按同一规则处理。</div>
           ) : null}
         </div>

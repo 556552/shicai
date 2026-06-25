@@ -3164,6 +3164,19 @@ select:focus {
   font-weight: 700;
 }
 
+.smart-separator-list article > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.smart-separator-list em {
+  color: #657481;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 650;
+}
+
 .smart-separator-list p {
   max-height: 110px;
   overflow: hidden;
