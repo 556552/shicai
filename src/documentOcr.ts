@@ -1,0 +1,276 @@
+export type DocumentOcrStatus = 'pending' | 'recognized' | 'failed' | 'unsupported' | 'reviewed'
+export type DocumentOcrConfidenceSource = 'engine' | 'estimated' | 'unknown'
+export type DocumentOcrProviderType = 'browser' | 'external' | 'http' | 'local' | 'manual'
+
+export type DocumentOcrProviderConfig = {
+  id: string
+  name: string
+  type: DocumentOcrProviderType
+  enabled: boolean
+  priority: number
+  languages: string[]
+  minConfidence: number
+  timeoutMs: number
+  maxRetries: number
+  endpoint?: string
+}
+
+export type DocumentOcrItemLike = {
+  text?: string
+  images?: unknown[]
+  pageNumber?: number
+  ocrStatus?: string
+  ocrConfidence?: number
+  ocrConfidenceSource?: DocumentOcrConfidenceSource
+  ocrEngine?: string
+  ocrMessage?: string
+}
+
+export type DocumentOcrQualitySummary = {
+  totalItems: number
+  ocrItems: number
+  pending: number
+  recognized: number
+  lowConfidence: number
+  failed: number
+  unsupported: number
+  reviewed: number
+  needsReview: number
+  averageConfidence: number | null
+  providerCounts: Record<string, number>
+  recommendation: 'ready' | 'review' | 'retry' | 'configure-provider'
+}
+
+export type PdfTextLayerAssessment = {
+  classification: 'text-layer' | 'mixed' | 'scanned'
+  shouldAutoOcr: boolean
+  textCoverage: number
+  reason: string
+}
+
+export const DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE = 0.72
+export const DEFAULT_DOCUMENT_OCR_TIMEOUT_MS = 45_000
+export const DEFAULT_DOCUMENT_OCR_MAX_RETRIES = 2
+
+export const DEFAULT_DOCUMENT_OCR_PROVIDERS: DocumentOcrProviderConfig[] = [
+  {
+    id: 'external',
+    name: '外部 OCR Provider',
+    type: 'external',
+    enabled: true,
+    priority: 100,
+    languages: ['zh-Hans', 'en'],
+    minConfidence: DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
+    timeoutMs: DEFAULT_DOCUMENT_OCR_TIMEOUT_MS,
+    maxRetries: DEFAULT_DOCUMENT_OCR_MAX_RETRIES,
+  },
+  {
+    id: 'browser-text-detector',
+    name: '浏览器 TextDetector',
+    type: 'browser',
+    enabled: true,
+    priority: 40,
+    languages: ['zh-Hans', 'en'],
+    minConfidence: DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
+    timeoutMs: DEFAULT_DOCUMENT_OCR_TIMEOUT_MS,
+    maxRetries: 1,
+  },
+]
+
+export function normalizeOcrProviderConfigs(
+  configs: Partial<DocumentOcrProviderConfig>[] = DEFAULT_DOCUMENT_OCR_PROVIDERS,
+) {
+  return configs
+    .map((config, index): DocumentOcrProviderConfig => ({
+      id: normalizeProviderId(config.id, index),
+      name: `${config.name ?? config.id ?? `OCR Provider ${index + 1}`}`.slice(0, 80),
+      type: normalizeProviderType(config.type),
+      enabled: config.enabled !== false,
+      priority: clampInteger(Number(config.priority ?? 0), 0, 1000, 0),
+      languages: normalizeLanguages(config.languages),
+      minConfidence: clampNumber(Number(config.minConfidence ?? DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE), 0, 1),
+      timeoutMs: clampInteger(Number(config.timeoutMs ?? DEFAULT_DOCUMENT_OCR_TIMEOUT_MS), 1000, 10 * 60_000, DEFAULT_DOCUMENT_OCR_TIMEOUT_MS),
+      maxRetries: clampInteger(Number(config.maxRetries ?? DEFAULT_DOCUMENT_OCR_MAX_RETRIES), 0, 10, DEFAULT_DOCUMENT_OCR_MAX_RETRIES),
+      endpoint: typeof config.endpoint === 'string' && config.endpoint.trim() ? config.endpoint.trim() : undefined,
+    }))
+    .sort((left, right) => right.priority - left.priority || left.name.localeCompare(right.name, 'zh-Hans-CN'))
+}
+
+export function selectOcrProvider(configs: Partial<DocumentOcrProviderConfig>[] = DEFAULT_DOCUMENT_OCR_PROVIDERS) {
+  return normalizeOcrProviderConfigs(configs).find((provider) => provider.enabled) ?? null
+}
+
+export function isDocumentOcrReviewNeeded(
+  item: DocumentOcrItemLike,
+  minConfidence = DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
+) {
+  if (!item.ocrStatus) return false
+  if (isManualReviewed(item)) return false
+  if (item.ocrStatus === 'failed' || item.ocrStatus === 'unsupported') return true
+  const confidence = normalizeOcrConfidence(item.ocrConfidence)
+  return confidence !== null && confidence < minConfidence
+}
+
+export function summarizeDocumentOcrQuality(
+  items: DocumentOcrItemLike[],
+  minConfidence = DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
+): DocumentOcrQualitySummary {
+  const summary: DocumentOcrQualitySummary = {
+    totalItems: items.length,
+    ocrItems: 0,
+    pending: 0,
+    recognized: 0,
+    lowConfidence: 0,
+    failed: 0,
+    unsupported: 0,
+    reviewed: 0,
+    needsReview: 0,
+    averageConfidence: null,
+    providerCounts: {},
+    recommendation: 'ready',
+  }
+  const confidences: number[] = []
+  for (const item of items) {
+    if (!item.ocrStatus) continue
+    summary.ocrItems += 1
+    const status = normalizeOcrStatus(item.ocrStatus)
+    if (status === 'pending') summary.pending += 1
+    if (status === 'recognized' || status === 'reviewed') summary.recognized += 1
+    if (status === 'failed') summary.failed += 1
+    if (status === 'unsupported') summary.unsupported += 1
+    if (isManualReviewed(item)) summary.reviewed += 1
+    const confidence = normalizeOcrConfidence(item.ocrConfidence)
+    if (confidence !== null) {
+      confidences.push(confidence)
+      if (confidence < minConfidence && !isManualReviewed(item)) summary.lowConfidence += 1
+    }
+    if (isDocumentOcrReviewNeeded(item, minConfidence)) summary.needsReview += 1
+    const engine = item.ocrEngine?.trim() || status
+    summary.providerCounts[engine] = (summary.providerCounts[engine] ?? 0) + 1
+  }
+  summary.averageConfidence = confidences.length
+    ? confidences.reduce((sum, value) => sum + value, 0) / confidences.length
+    : null
+  summary.recommendation = documentOcrRecommendation(summary)
+  return summary
+}
+
+export function documentOcrQualitySummaryText(summary: DocumentOcrQualitySummary) {
+  if (!summary.ocrItems) return '未进入 OCR'
+  const parts = [
+    `OCR ${summary.recognized}/${summary.ocrItems}`,
+    summary.averageConfidence === null ? '' : `平均 ${Math.round(summary.averageConfidence * 100)}%`,
+    summary.needsReview ? `待校对 ${summary.needsReview}` : '',
+    summary.failed ? `失败 ${summary.failed}` : '',
+    summary.unsupported ? `不可用 ${summary.unsupported}` : '',
+    summary.reviewed ? `人工确认 ${summary.reviewed}` : '',
+  ].filter(Boolean)
+  return parts.join(' · ')
+}
+
+export function documentOcrSourceMeta(item: DocumentOcrItemLike) {
+  if (!item.ocrStatus) return {}
+  const confidence = normalizeOcrConfidence(item.ocrConfidence)
+  return {
+    ocr: {
+      status: normalizeOcrStatus(item.ocrStatus),
+      confidence,
+      confidenceSource: item.ocrConfidenceSource ?? 'unknown',
+      engine: item.ocrEngine ?? 'unknown',
+      message: item.ocrMessage ?? '',
+      reviewed: isManualReviewed(item),
+      needsReview: isDocumentOcrReviewNeeded(item),
+      textLength: `${item.text ?? ''}`.trim().length,
+      imageCount: item.images?.length ?? 0,
+      pageNumber: item.pageNumber ?? null,
+    },
+  }
+}
+
+export function assessPdfTextLayer(input: {
+  pageCount: number
+  extractedTextPages: number
+  textLength: number
+  minTextCharsPerPage?: number
+}): PdfTextLayerAssessment {
+  const pageCount = Math.max(1, Math.round(input.pageCount || 1))
+  const extractedTextPages = Math.max(0, Math.min(pageCount, Math.round(input.extractedTextPages || 0)))
+  const textLength = Math.max(0, Math.round(input.textLength || 0))
+  const minTextCharsPerPage = Math.max(20, Math.round(input.minTextCharsPerPage ?? 60))
+  const textCoverage = extractedTextPages / pageCount
+  const expectedTextLength = Math.max(1, pageCount * minTextCharsPerPage)
+  if (!extractedTextPages || textLength < Math.min(expectedTextLength, minTextCharsPerPage)) {
+    return {
+      classification: 'scanned',
+      shouldAutoOcr: true,
+      textCoverage,
+      reason: 'PDF 文本层不足，按扫描件处理',
+    }
+  }
+  if (textCoverage < 0.6 || textLength < expectedTextLength * 0.45) {
+    return {
+      classification: 'mixed',
+      shouldAutoOcr: true,
+      textCoverage,
+      reason: 'PDF 文本层覆盖不完整，建议对渲染页补充 OCR',
+    }
+  }
+  return {
+    classification: 'text-layer',
+    shouldAutoOcr: false,
+    textCoverage,
+    reason: 'PDF 文本层可用，优先使用文本导入',
+  }
+}
+
+function documentOcrRecommendation(summary: DocumentOcrQualitySummary): DocumentOcrQualitySummary['recommendation'] {
+  if (!summary.ocrItems) return 'ready'
+  if (summary.unsupported) return 'configure-provider'
+  if (summary.failed) return 'retry'
+  if (summary.needsReview || summary.pending) return 'review'
+  return 'ready'
+}
+
+function isManualReviewed(item: DocumentOcrItemLike) {
+  const engine = item.ocrEngine ?? ''
+  const message = item.ocrMessage ?? ''
+  return item.ocrStatus === 'reviewed' || engine === 'manual-review' || engine === 'manual-correction' || /人工/.test(message)
+}
+
+function normalizeOcrStatus(status: string): DocumentOcrStatus {
+  if (status === 'pending' || status === 'recognized' || status === 'failed' || status === 'unsupported' || status === 'reviewed') {
+    return status
+  }
+  return 'pending'
+}
+
+function normalizeOcrConfidence(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  return clampNumber(value > 1 ? value / 100 : value, 0, 1)
+}
+
+function normalizeProviderId(id: unknown, index: number) {
+  return `${id ?? `ocr-provider-${index + 1}`}`.trim().replace(/[^\w-]+/g, '-').slice(0, 80) || `ocr-provider-${index + 1}`
+}
+
+function normalizeProviderType(type: unknown): DocumentOcrProviderType {
+  return type === 'browser' || type === 'external' || type === 'http' || type === 'local' || type === 'manual'
+    ? type
+    : 'external'
+}
+
+function normalizeLanguages(languages: unknown) {
+  const values = Array.isArray(languages) ? languages : ['zh-Hans', 'en']
+  const normalized = values.map((value) => `${value}`.trim()).filter(Boolean)
+  return normalized.length ? [...new Set(normalized)] : ['zh-Hans', 'en']
+}
+
+function clampNumber(value: number, min: number, max: number) {
+  if (!Number.isFinite(value)) return min
+  return Math.min(max, Math.max(min, value))
+}
+
+function clampInteger(value: number, min: number, max: number, fallback: number) {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.round(value)))
+}

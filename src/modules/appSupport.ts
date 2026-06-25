@@ -1,11 +1,16 @@
 import { readSheet } from 'read-excel-file/browser'
-import { callBackend } from '../backend'
+import { backendResourceUrl, callBackend } from '../backend'
 import {
   DEFAULT_SMART_SEPARATOR_OPTIONS,
   smartInsertSeparators,
   type SmartSeparatorMode,
   type SmartSeparatorResult,
 } from '../documentImport'
+import {
+  documentOcrQualitySummaryText,
+  summarizeDocumentOcrQuality,
+  type DocumentOcrItemLike,
+} from '../documentOcr'
 import {
   type ImportPreviewRow,
   type ImportPreviewState,
@@ -506,9 +511,10 @@ export type ComplexMaterialDraft = {
   sourceLabel?: string
   pageNumber?: number
   targetGroupId?: number
+  sourceMeta?: Record<string, unknown>
 }
 
-export type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber' | 'targetGroupId'>
+export type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber' | 'targetGroupId' | 'sourceMeta'>
 
 export type ComplexMaterialPayload = {
   title: string
@@ -518,6 +524,8 @@ export type ComplexMaterialPayload = {
     fileName: string
     mimeType: string
     dataBase64: string
+    thumbnailMimeType?: string
+    thumbnailDataBase64?: string
   }>
 }
 
@@ -596,12 +604,25 @@ export type ConfirmAction = {
 
 export function previewImagesFromAssets(assets: MaterialAsset[]): PreviewImage[] {
   return assets
-    .filter((asset): asset is MaterialAsset & { dataUrl: string } => Boolean(asset.dataUrl))
     .map((asset) => ({
-      src: asset.dataUrl,
+      asset,
+      src: materialAssetImageSrc(asset, 'full'),
+    }))
+    .filter((item) => Boolean(item.src))
+    .map(({ asset, src }) => ({
+      src,
       fileName: asset.fileName,
       fileSize: asset.fileSize,
     }))
+}
+
+export function materialAssetImageSrc(asset: MaterialAsset | null | undefined, preferred: 'full' | 'thumbnail' = 'full') {
+  if (!asset) return ''
+  const source =
+    preferred === 'thumbnail'
+      ? asset.thumbnailUrl || asset.url || asset.dataUrl
+      : asset.url || asset.dataUrl || asset.thumbnailUrl
+  return backendResourceUrl(source)
 }
 
 export type AccessStatus = {
@@ -758,6 +779,8 @@ export const IMPORT_FILE_ACCEPT =
 export const IMAGE_OPTIMIZE_MIN_BYTES = 10 * 1024
 export const IMAGE_OPTIMIZE_MAX_DIMENSION = 1920
 export const IMAGE_OPTIMIZE_QUALITY = 0.86
+export const IMAGE_THUMBNAIL_MAX_DIMENSION = 360
+export const IMAGE_THUMBNAIL_QUALITY = 0.72
 export const FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
@@ -1464,6 +1487,32 @@ export async function loadImageElement(file: File) {
   }
 }
 
+export async function imageThumbnailUpload(file: File) {
+  try {
+    const image = await loadImageElement(file)
+    const scale = Math.min(
+      1,
+      IMAGE_THUMBNAIL_MAX_DIMENSION / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height),
+    )
+    const width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale))
+    const height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return null
+    context.drawImage(image, 0, 0, width, height)
+    const blob = await canvasToBlob(canvas, 'image/webp', IMAGE_THUMBNAIL_QUALITY)
+    if (!blob || blob.size >= file.size) return null
+    return {
+      thumbnailMimeType: blob.type || 'image/webp',
+      thumbnailDataBase64: await blobToDataUrl(blob),
+    }
+  } catch {
+    return null
+  }
+}
+
 export function canvasHasTransparency(canvas: HTMLCanvasElement) {
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) return false
@@ -1526,17 +1575,19 @@ export async function optimizeImageWithWorker(file: File) {
 }
 
 export async function optimizedImageUpload(file: File): Promise<ComplexMaterialPayload['images'][number]> {
+  const thumbnail = await imageThumbnailUpload(file)
   if (file.type === 'image/gif' || file.size < IMAGE_OPTIMIZE_MIN_BYTES) {
     return {
       fileName: file.name,
       mimeType: file.type,
       dataBase64: await fileToDataUrl(file),
+      ...(thumbnail ?? {}),
     }
   }
 
   try {
     const workerResult = await optimizeImageWithWorker(file)
-    if (workerResult) return workerResult
+    if (workerResult) return { ...workerResult, ...(thumbnail ?? {}) }
 
     const image = await loadImageElement(file)
     const scale = Math.min(
@@ -1561,6 +1612,7 @@ export async function optimizedImageUpload(file: File): Promise<ComplexMaterialP
         fileName: file.name,
         mimeType: file.type,
         dataBase64: await fileToDataUrl(file),
+        ...(thumbnail ?? {}),
       }
     }
 
@@ -1569,12 +1621,14 @@ export async function optimizedImageUpload(file: File): Promise<ComplexMaterialP
       fileName: replaceImageExtension(file.name, mimeType),
       mimeType,
       dataBase64: await blobToDataUrl(optimizedBlob),
+      ...(thumbnail ?? {}),
     }
   } catch {
     return {
       fileName: file.name,
       mimeType: file.type,
       dataBase64: await fileToDataUrl(file),
+      ...(thumbnail ?? {}),
     }
   }
 }
@@ -1909,6 +1963,34 @@ export function importItemPageNumber(sourceMeta: Record<string, unknown> | null)
   const value = sourceMeta?.pageNumber
   if (typeof value === 'number' || typeof value === 'string') return value
   return ''
+}
+
+export function importItemOcrLabel(sourceMeta: Record<string, unknown> | null) {
+  const item = importItemOcrLike(sourceMeta)
+  if (!item.ocrStatus) return ''
+  return documentOcrQualitySummaryText(summarizeDocumentOcrQuality([item]))
+}
+
+export function importSessionOcrQuality(items: ImportTaskItem[]) {
+  return summarizeDocumentOcrQuality(items.map((item) => importItemOcrLike(item.sourceMeta)))
+}
+
+function importItemOcrLike(sourceMeta: Record<string, unknown> | null): DocumentOcrItemLike {
+  const ocr = sourceMeta?.ocr
+  if (!ocr || typeof ocr !== 'object') return {}
+  const value = ocr as Record<string, unknown>
+  return {
+    text: typeof sourceMeta?.text === 'string' ? sourceMeta.text : '',
+    images: Number(value.imageCount ?? 0) ? Array.from({ length: Number(value.imageCount) }) : [],
+    pageNumber: typeof value.pageNumber === 'number' ? value.pageNumber : undefined,
+    ocrStatus: typeof value.status === 'string' ? value.status : undefined,
+    ocrConfidence: typeof value.confidence === 'number' ? value.confidence : undefined,
+    ocrConfidenceSource: value.confidenceSource === 'engine' || value.confidenceSource === 'estimated' || value.confidenceSource === 'unknown'
+      ? value.confidenceSource
+      : 'unknown',
+    ocrEngine: typeof value.engine === 'string' ? value.engine : undefined,
+    ocrMessage: typeof value.message === 'string' ? value.message : undefined,
+  }
 }
 
 export function parseMaterialLines(rawText: string) {

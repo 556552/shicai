@@ -31,6 +31,7 @@ import {
   type ResultItemDisplayMode,
   type ResultDisplayMode,
 } from './displayEngine'
+import { materialAssetImageSrc } from './modules/appSupport'
 import type {
   MaterialAsset,
   MediaHistoryPayload,
@@ -177,11 +178,11 @@ export function MediaResultGrid({
       const payloadAssetSlots = item.assetIds.map((assetId) => assetMap.get(assetId) ?? null)
       const fallbackAssetSlots = assetsByItemId.get(itemId) ?? []
       const assetSlots =
-        payloadAssetSlots.length && payloadAssetSlots.some((asset) => asset?.dataUrl)
+        payloadAssetSlots.length && payloadAssetSlots.some((asset) => materialAssetImageSrc(asset))
           ? payloadAssetSlots
           : fallbackAssetSlots
       const itemAssets = assetSlots.filter((asset): asset is MaterialAsset => Boolean(asset))
-      const availableImageCount = assetSlots.filter((asset) => asset?.dataUrl).length
+      const availableImageCount = assetSlots.filter((asset) => materialAssetImageSrc(asset)).length
 
       return {
         itemId,
@@ -209,12 +210,13 @@ export function MediaResultGrid({
     const display = displayItems[sourceIndex] ?? buildPendingDisplayItem(source.displayInput)
     let itemImageIndex = 0
     const imageIndexes = source.assetSlots.map((asset) => {
-      if (!asset?.dataUrl) return -1
+      const src = materialAssetImageSrc(asset, 'full')
+      if (!src) return -1
       const imageIndex = resultImages.length
       const currentItemImageIndex = itemImageIndex
       itemImageIndex += 1
       resultImages.push({
-        src: asset.dataUrl,
+        src,
         fileName: asset.fileName,
         fileSize: asset.fileSize,
         caption: `${source.index + 1}. ${display.title || asset.fileName}`,
@@ -878,8 +880,9 @@ function ResultImages({
   return (
     <div className={`media-result-images count-${Math.min(assetSlots.length, 4)}`}>
       {assetSlots.length ? (
-        assetSlots.map((asset, assetIndex) =>
-          asset?.dataUrl ? (
+        assetSlots.map((asset, assetIndex) => {
+          const src = materialAssetImageSrc(asset, 'thumbnail')
+          return src && asset ? (
             <button
               className="media-result-image-button"
               type="button"
@@ -888,7 +891,7 @@ function ResultImages({
               onClick={() => onOpenImage?.(resultImages, Math.max(0, imageIndexes[assetIndex]))}
             >
               <img
-                src={asset.dataUrl}
+                src={src}
                 alt={asset.fileName}
                 loading="lazy"
                 decoding="async"
@@ -899,8 +902,8 @@ function ResultImages({
             <div className="material-image-missing" key={`missing-${assetIndex}`}>
               图片缺失
             </div>
-          ),
-        )
+          )
+        })
       ) : (
         <div className="material-image-missing">图片加载中</div>
       )}

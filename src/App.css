@@ -2818,6 +2818,41 @@ select:focus {
   color: #92400e;
 }
 
+.document-ocr-quality {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #cfe7d8;
+  border-radius: 8px;
+  background: #f6fdf8;
+}
+
+.document-ocr-quality.warning {
+  border-color: #f6d7a8;
+  background: #fffbeb;
+}
+
+.document-ocr-quality > div {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.document-ocr-quality strong {
+  color: #17212b;
+  font-size: 13px;
+}
+
+.document-ocr-quality small,
+.document-ocr-quality p {
+  margin: 0;
+  color: #657481;
+  font-size: 12px;
+}
+
 .document-smart-split-list {
   max-height: 172px;
   display: grid;

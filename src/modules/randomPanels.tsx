@@ -1,0 +1,386 @@
+import { Save, Trash2 } from 'lucide-react'
+import type { ExtendedOutputFormat } from '../random'
+import type { RandomExcludeScope, RandomFairnessMode } from '../randomEngine'
+import {
+  MAX_GENERATION_COUNT,
+  OUTPUT_FORMATS,
+  RANDOM_EXCLUDE_SCOPES,
+  RANDOM_FAIRNESS_MODES,
+  type GenerationPreset,
+  type MaterialGroup,
+} from './appSupport'
+
+export type GenerationPresetPanelProps = {
+  presets: GenerationPreset[]
+  selectedPresetId: number | null
+  selectedPreset: GenerationPreset | null
+  presetName: string
+  statusOk: boolean
+  busy: boolean
+  onPresetSelect: (presetId: number | null) => void
+  onPresetNameChange: (value: string) => void
+  onSavePreset: () => void | Promise<void>
+  onDeletePreset: () => void | Promise<void>
+}
+
+export function GenerationPresetPanel({
+  presets,
+  selectedPresetId,
+  selectedPreset,
+  presetName,
+  statusOk,
+  busy,
+  onPresetSelect,
+  onPresetNameChange,
+  onSavePreset,
+  onDeletePreset,
+}: GenerationPresetPanelProps) {
+  return (
+    <div className="preset-panel">
+      <label>
+        <span>规则预设</span>
+        <select
+          value={selectedPresetId ?? ''}
+          onChange={(event) => {
+            const value = event.target.value
+            onPresetSelect(value ? Number(value) : null)
+          }}
+        >
+          <option value="">选择预设</option>
+          {presets.map((preset) => (
+            <option value={preset.id} key={preset.id}>
+              {preset.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>预设名称</span>
+        <input
+          value={presetName}
+          onChange={(event) => onPresetNameChange(event.target.value)}
+          placeholder="例如：常用 100 条"
+        />
+      </label>
+      <div className="button-row stretch">
+        <button className="text-button" onClick={onSavePreset} disabled={!statusOk || busy}>
+          <Save size={17} />
+          <span>保存预设</span>
+        </button>
+        <button
+          className="text-button danger-text"
+          onClick={onDeletePreset}
+          disabled={!statusOk || busy || !selectedPreset}
+        >
+          <Trash2 size={17} />
+          <span>删除</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export type GenerationBasicsPanelProps = {
+  generationCount: number
+  outputFormat: ExtendedOutputFormat
+  outputTemplate: string
+  onGenerationCountChange: (value: number) => void
+  onOutputFormatChange: (value: ExtendedOutputFormat) => void
+  onOutputTemplateChange: (value: string) => void
+}
+
+export function GenerationBasicsPanel({
+  generationCount,
+  outputFormat,
+  outputTemplate,
+  onGenerationCountChange,
+  onOutputFormatChange,
+  onOutputTemplateChange,
+}: GenerationBasicsPanelProps) {
+  return (
+    <>
+      <div className="form-grid">
+        <label>
+          <span>生成数量</span>
+          <input
+            type="number"
+            min={1}
+            max={MAX_GENERATION_COUNT}
+            value={generationCount}
+            onChange={(event) => onGenerationCountChange(Number(event.target.value))}
+          />
+        </label>
+        <label>
+          <span>输出格式</span>
+          <select
+            value={outputFormat}
+            onChange={(event) => onOutputFormatChange(event.target.value as ExtendedOutputFormat)}
+          >
+            {OUTPUT_FORMATS.map((format) => (
+              <option value={format.value} key={format.value}>
+                {format.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {outputFormat === 'template' ? (
+        <label className="template-box">
+          <span>输出模板</span>
+          <input
+            value={outputTemplate}
+            onChange={(event) => onOutputTemplateChange(event.target.value)}
+            placeholder="{序号}. {内容}"
+          />
+        </label>
+      ) : null}
+    </>
+  )
+}
+
+export type RandomRulePanelProps = {
+  randomSeed: string
+  excludePreviousResult: boolean
+  randomExcludeScope: RandomExcludeScope
+  randomFairnessMode: RandomFairnessMode
+  randomCooldownRounds: number
+  randomRecentPenalty: number
+  randomPityAfterMisses: number
+  randomLongMissedBoost: number
+  randomMaxBoost: number
+  candidateText: string
+  onRandomSeedChange: (value: string) => void
+  onExcludePreviousResultChange: (value: boolean) => void
+  onRandomExcludeScopeChange: (value: RandomExcludeScope) => void
+  onRandomFairnessModeChange: (value: RandomFairnessMode) => void
+  onRandomCooldownRoundsChange: (value: number) => void
+  onRandomRecentPenaltyChange: (value: number) => void
+  onRandomPityAfterMissesChange: (value: number) => void
+  onRandomLongMissedBoostChange: (value: number) => void
+  onRandomMaxBoostChange: (value: number) => void
+}
+
+export function RandomRulePanel({
+  randomSeed,
+  excludePreviousResult,
+  randomExcludeScope,
+  randomFairnessMode,
+  randomCooldownRounds,
+  randomRecentPenalty,
+  randomPityAfterMisses,
+  randomLongMissedBoost,
+  randomMaxBoost,
+  candidateText,
+  onRandomSeedChange,
+  onExcludePreviousResultChange,
+  onRandomExcludeScopeChange,
+  onRandomFairnessModeChange,
+  onRandomCooldownRoundsChange,
+  onRandomRecentPenaltyChange,
+  onRandomPityAfterMissesChange,
+  onRandomLongMissedBoostChange,
+  onRandomMaxBoostChange,
+}: RandomRulePanelProps) {
+  return (
+    <div className="rule-panel">
+      <label>
+        <span>固定随机种子</span>
+        <input
+          value={randomSeed}
+          onChange={(event) => onRandomSeedChange(event.target.value)}
+          placeholder="留空则每次随机"
+        />
+      </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={excludePreviousResult}
+          onChange={(event) => onExcludePreviousResultChange(event.target.checked)}
+        />
+        <span>排除上次结果</span>
+      </label>
+      <label>
+        <span>排除范围</span>
+        <select
+          value={randomExcludeScope}
+          disabled={!excludePreviousResult}
+          onChange={(event) => onRandomExcludeScopeChange(event.target.value as RandomExcludeScope)}
+        >
+          {RANDOM_EXCLUDE_SCOPES.map((scope) => (
+            <option value={scope.value} key={scope.value}>
+              {scope.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>随机策略</span>
+        <select
+          value={randomFairnessMode}
+          onChange={(event) => onRandomFairnessModeChange(event.target.value as RandomFairnessMode)}
+        >
+          {RANDOM_FAIRNESS_MODES.map((mode) => (
+            <option value={mode.value} key={mode.value}>
+              {mode.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {randomFairnessMode === 'cooldown' || randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
+        <label>
+          <span>冷却轮数</span>
+          <input
+            type="number"
+            min={0}
+            max={50}
+            value={randomCooldownRounds}
+            onChange={(event) => onRandomCooldownRoundsChange(Number(event.target.value))}
+          />
+        </label>
+      ) : null}
+      {randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
+        <label>
+          <span>近期降权</span>
+          <input
+            type="number"
+            min={0}
+            max={0.95}
+            step={0.05}
+            value={randomRecentPenalty}
+            onChange={(event) => onRandomRecentPenaltyChange(Number(event.target.value))}
+          />
+        </label>
+      ) : null}
+      {randomFairnessMode === 'pity' || randomFairnessMode === 'balanced' ? (
+        <>
+          <label>
+            <span>保底轮数</span>
+            <input
+              type="number"
+              min={1}
+              max={200}
+              value={randomPityAfterMisses}
+              onChange={(event) => onRandomPityAfterMissesChange(Number(event.target.value))}
+            />
+          </label>
+          <label>
+            <span>未中提升</span>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              step={0.1}
+              value={randomLongMissedBoost}
+              onChange={(event) => onRandomLongMissedBoostChange(Number(event.target.value))}
+            />
+          </label>
+          <label>
+            <span>提升上限</span>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              step={0.5}
+              value={randomMaxBoost}
+              onChange={(event) => onRandomMaxBoostChange(Number(event.target.value))}
+            />
+          </label>
+        </>
+      ) : null}
+      <small>{candidateText}</small>
+    </div>
+  )
+}
+
+export type MixedGroupsPanelProps = {
+  groups: MaterialGroup[]
+  useMixedGroups: boolean
+  selectedMixedGroupIds: Set<number>
+  groupRatios: Record<number, number>
+  onUseMixedGroupsChange: (value: boolean) => void
+  onMixedGroupSelectionChange: (groupId: number, selected: boolean) => void
+  onGroupRatioChange: (groupId: number, ratio: number) => void
+}
+
+export function MixedGroupsPanel({
+  groups,
+  useMixedGroups,
+  selectedMixedGroupIds,
+  groupRatios,
+  onUseMixedGroupsChange,
+  onMixedGroupSelectionChange,
+  onGroupRatioChange,
+}: MixedGroupsPanelProps) {
+  return (
+    <div className="mix-panel">
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={useMixedGroups}
+          onChange={(event) => onUseMixedGroupsChange(event.target.checked)}
+        />
+        <span>多素材库混合</span>
+      </label>
+
+      {useMixedGroups ? (
+        <div className="mix-list">
+          {groups.map((group) => (
+            <label className="mix-row" key={group.id}>
+              <span>
+                <input
+                  type="checkbox"
+                  checked={selectedMixedGroupIds.has(group.id)}
+                  onChange={(event) => onMixedGroupSelectionChange(group.id, event.target.checked)}
+                />
+                {group.name}
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                value={groupRatios[group.id] ?? 1}
+                onChange={(event) => onGroupRatioChange(group.id, Number(event.target.value))}
+              />
+            </label>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export type GenerationOptionsPanelProps = {
+  allowRepeat: boolean
+  includeIndex: boolean
+  onAllowRepeatChange: (value: boolean) => void
+  onIncludeIndexChange: (value: boolean) => void
+}
+
+export function GenerationOptionsPanel({
+  allowRepeat,
+  includeIndex,
+  onAllowRepeatChange,
+  onIncludeIndexChange,
+}: GenerationOptionsPanelProps) {
+  return (
+    <div className="option-grid">
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={allowRepeat}
+          onChange={(event) => onAllowRepeatChange(event.target.checked)}
+        />
+        <span>允许重复</span>
+      </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={includeIndex}
+          onChange={(event) => onIncludeIndexChange(event.target.checked)}
+        />
+        <span>带序号</span>
+      </label>
+    </div>
+  )
+}

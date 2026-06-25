@@ -2827,7 +2827,7 @@ fn schema_migration_exists(conn: &mut PooledConn, version: u64) -> AppResult<boo
 
 fn record_schema_migration(conn: &mut PooledConn, version: u64, name: &str) -> AppResult<()> {
     conn.exec_drop(
-        "INSERT INTO schema_migrations (version, name) VALUES (:version, :name)",
+        "INSERT INTO schema_migrations (version, name) VALUES (:version, :name) ON DUPLICATE KEY UPDATE name = VALUES(name)",
         params! { "version" => version, "name" => name },
     )
     .map_err(|err| format!("无法写入数据库迁移记录：{err}"))

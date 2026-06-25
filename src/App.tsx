@@ -60,6 +60,7 @@ import {
   type DocumentImportDraft,
   type DocumentSaveResult,
 } from './documentImport'
+import { documentOcrQualitySummaryText } from './documentOcr'
 import {
   buildImportPreviewRows,
   mergeTaggedText,
@@ -115,6 +116,9 @@ import {
   DEFAULT_DB_CONFIG,
   DEFAULT_TEMPLATE,
   DISPLAY_DIAGNOSTICS_KEY,
+  GenerationBasicsPanel,
+  GenerationOptionsPanel,
+  GenerationPresetPanel,
   HISTORY_FAVORITES_KEY,
   HistoryPanel,
   IMPORT_CLEANUP_SCOPES,
@@ -127,10 +131,9 @@ import {
   MEDIA_RESULT_PAGE_SIZE,
   MEMORY_NOTICE_KEY,
   MEMORY_REVIEW_PAGE_SIZE,
+  MixedGroupsPanel,
   OpsGovernancePanel,
-  OUTPUT_FORMATS,
-  RANDOM_EXCLUDE_SCOPES,
-  RANDOM_FAIRNESS_MODES,
+  RandomRulePanel,
   SAMPLE_TEXT,
   SmartSeparatorPreviewDialog,
   appendStoredDisplayFeedback,
@@ -155,6 +158,7 @@ import {
   historySourceName,
   imageFileExtension,
   importClientItemId,
+  importItemOcrLabel,
   importItemPageNumber,
   importItemStatusCounts,
   importItemStatusLabel,
@@ -162,6 +166,7 @@ import {
   importReportFilterMatches,
   importResultMessage,
   importSessionReportCsv,
+  importSessionOcrQuality,
   importSessionReportPayload,
   importSessionWithFallbackItems,
   importSourceName,
@@ -172,6 +177,7 @@ import {
   matchesMaterialType,
   matchesWeight,
   materialDetailCacheKey,
+  materialAssetImageSrc,
   materialImagePayloads,
   materialListPreview,
   materialListTooltip,
@@ -1120,6 +1126,11 @@ function App() {
       .filter((group) => selectedMixedGroupIds.has(group.id) && normalizedWeight(groupRatios[group.id] ?? 1) > 0)
       .map((group) => group.id)
   }, [data, groupRatios, selectedMixedGroupIds])
+  const randomCandidateSummary = useMixedGroups
+    ? `混合素材库 ${activeMixedGroupIds.length} 个`
+    : data?.materialPage
+      ? `可用素材 ${selectedGroupEnabledCount} 条，已载入 ${materialLoadedCount} 条`
+      : `可用素材 ${enabledItems.length} 条，去重后 ${availableUniqueValueCount} 条`
 
   const selectedPreset = useMemo(
     () => data?.presets.find((preset) => preset.id === selectedPresetId) ?? null,
@@ -1261,6 +1272,10 @@ function App() {
   const visibleImportReportItems = importReportItems.slice(importReportVirtual.start, importReportVirtual.end)
   const importReportCounts = useMemo(
     () => importItemStatusCounts(importReportSession?.items ?? []),
+    [importReportSession],
+  )
+  const importReportOcrQuality = useMemo(
+    () => importSessionOcrQuality(importReportSession?.items ?? []),
     [importReportSession],
   )
 
@@ -2316,6 +2331,7 @@ function App() {
       textPreview: draft.text,
       tags: draft.tags ?? [],
       sourceMeta: {
+        ...(draft.sourceMeta ?? {}),
         sourceLabel: draft.sourceLabel ?? sourceFileName,
         pageNumber: draft.pageNumber ?? null,
         imageCount: draft.images.length,
@@ -2377,6 +2393,8 @@ function App() {
         fileName: image.fileName,
         mimeType: image.mimeType,
         dataBase64: image.dataBase64,
+        thumbnailMimeType: image.thumbnailMimeType,
+        thumbnailDataBase64: image.thumbnailDataBase64,
       })
       uploadedImages += 1
       setUploadProgress({
@@ -2564,6 +2582,7 @@ function App() {
         sourceLabel: draft.sourceLabel,
         pageNumber: draft.pageNumber,
         targetGroupId: draft.targetGroupId,
+        sourceMeta: draft.sourceMeta,
       })),
     ])
     setMaterialInputMode('complex')
@@ -4804,203 +4823,56 @@ function App() {
 
           {rightTab === 'generator' ? (
             <div className="tab-page generator-page">
-              <div className="preset-panel">
-                <label>
-                  <span>规则预设</span>
-                  <select
-                    value={selectedPresetId ?? ''}
-                    onChange={(event) => {
-                      const presetId = Number(event.target.value)
-                      const preset = data?.presets.find((item) => item.id === presetId)
-                      if (preset) {
-                        applyPreset(preset)
-                      } else {
-                        setSelectedPresetId(null)
-                      }
-                    }}
-                  >
-                    <option value="">选择预设</option>
-                    {data?.presets.map((preset) => (
-                      <option value={preset.id} key={preset.id}>
-                        {preset.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>预设名称</span>
-                  <input
-                    value={presetName}
-                    onChange={(event) => setPresetName(event.target.value)}
-                    placeholder="例如：常用 100 条"
-                  />
-                </label>
-                <div className="button-row stretch">
-                  <button className="text-button" onClick={savePreset} disabled={!statusOk || busy}>
-                    <Save size={17} />
-                    <span>保存预设</span>
-                  </button>
-                  <button
-                    className="text-button danger-text"
-                    onClick={requestDeletePreset}
-                    disabled={!statusOk || busy || !selectedPreset}
-                  >
-                    <Trash2 size={17} />
-                    <span>删除</span>
-                  </button>
-                </div>
-              </div>
+              <GenerationPresetPanel
+                presets={data?.presets ?? []}
+                selectedPresetId={selectedPresetId}
+                selectedPreset={selectedPreset}
+                presetName={presetName}
+                statusOk={statusOk}
+                busy={busy}
+                onPresetSelect={(presetId) => {
+                  const preset = data?.presets.find((item) => item.id === presetId)
+                  if (preset) applyPreset(preset)
+                  else setSelectedPresetId(null)
+                }}
+                onPresetNameChange={setPresetName}
+                onSavePreset={savePreset}
+                onDeletePreset={requestDeletePreset}
+              />
 
-              <div className="form-grid">
-                <label>
-                  <span>生成数量</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={MAX_GENERATION_COUNT}
-                    value={generationCount}
-                    onChange={(event) => setGenerationCount(Number(event.target.value))}
-                  />
-                </label>
-                <label>
-                  <span>输出格式</span>
-                  <select
-                    value={outputFormat}
-                    onChange={(event) => {
-                      const value = event.target.value as ExtendedOutputFormat
-                      setOutputFormat(value)
-                      persistSettings({ defaultOutputFormat: value })
-                    }}
-                  >
-                    {OUTPUT_FORMATS.map((format) => (
-                      <option value={format.value} key={format.value}>
-                        {format.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+              <GenerationBasicsPanel
+                generationCount={generationCount}
+                outputFormat={outputFormat}
+                outputTemplate={outputTemplate}
+                onGenerationCountChange={setGenerationCount}
+                onOutputFormatChange={(value) => {
+                  setOutputFormat(value)
+                  persistSettings({ defaultOutputFormat: value })
+                }}
+                onOutputTemplateChange={setOutputTemplate}
+              />
 
-              {outputFormat === 'template' ? (
-                <label className="template-box">
-                  <span>输出模板</span>
-                  <input
-                    value={outputTemplate}
-                    onChange={(event) => setOutputTemplate(event.target.value)}
-                    placeholder="{序号}. {内容}"
-                  />
-                </label>
-              ) : null}
-
-              <div className="rule-panel">
-                <label>
-                  <span>固定随机种子</span>
-                  <input
-                    value={randomSeed}
-                    onChange={(event) => setRandomSeed(event.target.value)}
-                    placeholder="留空则每次随机"
-                  />
-                </label>
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={excludePreviousResult}
-                    onChange={(event) => setExcludePreviousResult(event.target.checked)}
-                  />
-                  <span>排除上次结果</span>
-                </label>
-                <label>
-                  <span>排除范围</span>
-                  <select
-                    value={randomExcludeScope}
-                    disabled={!excludePreviousResult}
-                    onChange={(event) => setRandomExcludeScope(event.target.value as RandomExcludeScope)}
-                  >
-                    {RANDOM_EXCLUDE_SCOPES.map((scope) => (
-                      <option value={scope.value} key={scope.value}>
-                        {scope.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>随机策略</span>
-                  <select
-                    value={randomFairnessMode}
-                    onChange={(event) => setRandomFairnessMode(event.target.value as RandomFairnessMode)}
-                  >
-                    {RANDOM_FAIRNESS_MODES.map((mode) => (
-                      <option value={mode.value} key={mode.value}>
-                        {mode.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {randomFairnessMode === 'cooldown' || randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
-                  <label>
-                    <span>冷却轮数</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={50}
-                      value={randomCooldownRounds}
-                      onChange={(event) => setRandomCooldownRounds(Number(event.target.value))}
-                    />
-                  </label>
-                ) : null}
-                {randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
-                  <label>
-                    <span>近期降权</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={0.95}
-                      step={0.05}
-                      value={randomRecentPenalty}
-                      onChange={(event) => setRandomRecentPenalty(Number(event.target.value))}
-                    />
-                  </label>
-                ) : null}
-                {randomFairnessMode === 'pity' || randomFairnessMode === 'balanced' ? (
-                  <>
-                    <label>
-                      <span>保底轮数</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={200}
-                        value={randomPityAfterMisses}
-                        onChange={(event) => setRandomPityAfterMisses(Number(event.target.value))}
-                      />
-                    </label>
-                    <label>
-                      <span>未中提升</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={10}
-                        step={0.1}
-                        value={randomLongMissedBoost}
-                        onChange={(event) => setRandomLongMissedBoost(Number(event.target.value))}
-                      />
-                    </label>
-                    <label>
-                      <span>提升上限</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={20}
-                        step={0.5}
-                        value={randomMaxBoost}
-                        onChange={(event) => setRandomMaxBoost(Number(event.target.value))}
-                      />
-                    </label>
-                  </>
-                ) : null}
-                <small>
-                  当前候选 {useMixedGroups ? '按素材库比例计算' : `${selectedGroupEnabledCount} 条`}；固定种子可复现同一规则下的生成结果。
-                </small>
-              </div>
+              <RandomRulePanel
+                randomSeed={randomSeed}
+                excludePreviousResult={excludePreviousResult}
+                randomExcludeScope={randomExcludeScope}
+                randomFairnessMode={randomFairnessMode}
+                randomCooldownRounds={randomCooldownRounds}
+                randomRecentPenalty={randomRecentPenalty}
+                randomPityAfterMisses={randomPityAfterMisses}
+                randomLongMissedBoost={randomLongMissedBoost}
+                randomMaxBoost={randomMaxBoost}
+                candidateText={`当前候选 ${useMixedGroups ? '按素材库比例计算' : `${selectedGroupEnabledCount} 条`}；固定种子可复现同一规则下的生成结果。`}
+                onRandomSeedChange={setRandomSeed}
+                onExcludePreviousResultChange={setExcludePreviousResult}
+                onRandomExcludeScopeChange={setRandomExcludeScope}
+                onRandomFairnessModeChange={setRandomFairnessMode}
+                onRandomCooldownRoundsChange={setRandomCooldownRounds}
+                onRandomRecentPenaltyChange={setRandomRecentPenalty}
+                onRandomPityAfterMissesChange={setRandomPityAfterMisses}
+                onRandomLongMissedBoostChange={setRandomLongMissedBoost}
+                onRandomMaxBoostChange={setRandomMaxBoost}
+              />
 
               {selectedGroup && activeGroupDisplayConfig ? (
                 <div className="display-config-panel">
@@ -5397,77 +5269,40 @@ function App() {
                 </div>
               ) : null}
 
-              <div className="mix-panel">
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={useMixedGroups}
-                    onChange={(event) => setUseMixedGroups(event.target.checked)}
-                  />
-                  <span>多素材库混合</span>
-                </label>
+              <MixedGroupsPanel
+                groups={data?.groups ?? []}
+                useMixedGroups={useMixedGroups}
+                selectedMixedGroupIds={selectedMixedGroupIds}
+                groupRatios={groupRatios}
+                onUseMixedGroupsChange={setUseMixedGroups}
+                onMixedGroupSelectionChange={(groupId, selected) =>
+                  setSelectedMixedGroupIds((current) => {
+                    const next = new Set(current)
+                    if (selected) next.add(groupId)
+                    else next.delete(groupId)
+                    return next
+                  })
+                }
+                onGroupRatioChange={(groupId, ratio) =>
+                  setGroupRatios((current) => ({
+                    ...current,
+                    [groupId]: ratio,
+                  }))
+                }
+              />
 
-                {useMixedGroups ? (
-                  <div className="mix-list">
-                    {data?.groups.map((group) => (
-                      <label className="mix-row" key={group.id}>
-                        <span>
-                          <input
-                            type="checkbox"
-                            checked={selectedMixedGroupIds.has(group.id)}
-                            onChange={(event) =>
-                              setSelectedMixedGroupIds((current) => {
-                                const next = new Set(current)
-                                if (event.target.checked) next.add(group.id)
-                                else next.delete(group.id)
-                                return next
-                              })
-                            }
-                          />
-                          {group.name}
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.1}
-                          value={groupRatios[group.id] ?? 1}
-                          onChange={(event) =>
-                            setGroupRatios((current) => ({
-                              ...current,
-                              [group.id]: Number(event.target.value),
-                            }))
-                          }
-                        />
-                      </label>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="option-grid">
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={allowRepeat}
-                    onChange={(event) => {
-                      setAllowRepeat(event.target.checked)
-                      persistSettings({ defaultAllowRepeat: event.target.checked })
-                    }}
-                  />
-                  <span>允许重复</span>
-                </label>
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={includeIndex}
-                    onChange={(event) => {
-                      setIncludeIndex(event.target.checked)
-                      persistSettings({ includeIndex: event.target.checked })
-                    }}
-                  />
-                  <span>带序号</span>
-                </label>
-              </div>
+              <GenerationOptionsPanel
+                allowRepeat={allowRepeat}
+                includeIndex={includeIndex}
+                onAllowRepeatChange={(value) => {
+                  setAllowRepeat(value)
+                  persistSettings({ defaultAllowRepeat: value })
+                }}
+                onIncludeIndexChange={(value) => {
+                  setIncludeIndex(value)
+                  persistSettings({ includeIndex: value })
+                }}
+              />
 
               <button
                 className="generate-button"
@@ -5482,11 +5317,7 @@ function App() {
                 <span>生成</span>
               </button>
               <p className="helper-text">
-                {useMixedGroups
-                  ? `混合素材库 ${activeMixedGroupIds.length} 个`
-                  : data?.materialPage
-                    ? `可用素材 ${selectedGroupEnabledCount} 条，已载入 ${materialLoadedCount} 条`
-                    : `可用素材 ${enabledItems.length} 条，去重后 ${availableUniqueValueCount} 条`}
+                {randomCandidateSummary}
               </p>
 
               <div className="result-header">
@@ -6171,6 +6002,7 @@ function App() {
               <span>重试 {importReportSession.retryCount}</span>
               <span>预计 {formatFileSize(importReportSession.estimatedBytes)}</span>
               <span>素材库 {importReportSession.targetGroupName ?? importReportSession.targetGroupId ?? '未指定'}</span>
+              {importReportOcrQuality.ocrItems ? <span>{documentOcrQualitySummaryText(importReportOcrQuality)}</span> : null}
               {importReportSession.startedAt ? <span>开始 {importReportSession.startedAt}</span> : null}
               {importReportSession.completedAt ? <span>完成 {importReportSession.completedAt}</span> : null}
               {importReportSession.nextRetryAt ? <span>下次重试 {importReportSession.nextRetryAt}</span> : null}
@@ -6209,6 +6041,7 @@ function App() {
                       {importItemStatusLabel(item.status)} · {item.itemType}
                       {item.targetGroupId ? ` · 库 ${item.targetGroupId}` : ''}
                       {importItemPageNumber(item.sourceMeta) ? ` · 第 ${importItemPageNumber(item.sourceMeta)} 页` : ''}
+                      {importItemOcrLabel(item.sourceMeta) ? ` · ${importItemOcrLabel(item.sourceMeta)}` : ''}
                       {item.retryCount ? ` · 重试 ${item.retryCount}` : ''}
                     </small>
                   </div>
@@ -6403,18 +6236,22 @@ function App() {
                   <div className="empty-state">正在读取素材详情...</div>
                 ) : complexEditorAssets.length || complexEditorNewImages.length ? (
                   <div className="material-image-grid">
-                    {complexEditorAssets.map((asset, index) => (
+                    {complexEditorAssets.map((asset, index) => {
+                      const imageSrc = materialAssetImageSrc(asset, 'thumbnail')
+                      const fullSrc = materialAssetImageSrc(asset, 'full')
+                      const previewImages = previewImagesFromAssets(complexEditorAssets)
+                      return (
                       <figure className="material-image-tile" key={asset.id}>
-                        {asset.dataUrl ? (
+                        {imageSrc ? (
                           <img
-                            src={asset.dataUrl}
+                            src={imageSrc}
                             alt={asset.fileName}
                             loading="lazy"
                             decoding="async"
                             onClick={() =>
                               openImageViewer(
-                                previewImagesFromAssets(complexEditorAssets),
-                                previewImagesFromAssets(complexEditorAssets).findIndex((item) => item.src === asset.dataUrl),
+                                previewImages,
+                                previewImages.findIndex((item) => item.src === fullSrc),
                               )
                             }
                           />
@@ -6463,7 +6300,8 @@ function App() {
                           <Trash2 size={15} />
                         </button>
                       </figure>
-                    ))}
+                      )
+                    })}
                     {complexEditorNewImages.map((file, index) => (
                       <figure
                         className="material-image-tile material-image-new"

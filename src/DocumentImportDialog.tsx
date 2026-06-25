@@ -39,6 +39,14 @@ import {
   type SmartSeparatorMode,
   type SmartSeparatorResult,
 } from './documentImport'
+import {
+  DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
+  assessPdfTextLayer,
+  documentOcrQualitySummaryText,
+  documentOcrSourceMeta,
+  isDocumentOcrReviewNeeded,
+  summarizeDocumentOcrQuality,
+} from './documentOcr'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -75,6 +83,7 @@ type DocumentPreviewItem = {
   ocrConfidenceSource?: OcrConfidenceSource
   ocrEngine?: string
   ocrMessage?: string
+  sourceMeta?: Record<string, unknown>
 }
 
 type OcrStatus = 'pending' | 'recognized' | 'failed' | 'unsupported'
@@ -168,6 +177,7 @@ type ImportReport = {
   failedCount: number
   cancelled: boolean
   failedMessage?: string
+  ocrQuality?: ReturnType<typeof summarizeDocumentOcrQuality>
   createdAt: string
 }
 
@@ -211,7 +221,7 @@ const VIRTUAL_PREVIEW_THRESHOLD = 350
 const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
 const VIRTUAL_PREVIEW_OVERSCAN = 8
 const DEFAULT_OCR_LANGUAGE_HINT = 'zh-Hans,en'
-const LOW_OCR_CONFIDENCE = 0.72
+const LOW_OCR_CONFIDENCE = DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE
 
 export function DocumentImportDialog({
   disabled,
@@ -287,6 +297,7 @@ export function DocumentImportDialog({
   const ocrReviewItems = useMemo(() => items.filter(isOcrReviewNeeded), [items])
   const selectedOcrReviewItems = selectedItems.filter(isOcrReviewNeeded)
   const selectedRetryableOcrItems = selectedItems.filter((item) => item.images.length > 0 && (item.ocrStatus || isOcrReviewNeeded(item)))
+  const ocrQuality = useMemo(() => summarizeDocumentOcrQuality(items), [items])
   const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
   const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
   const filteredItems = useMemo(
@@ -320,6 +331,13 @@ export function DocumentImportDialog({
     ? smartSplitPreview.result
     : null
   const smartSplitPreviewBlocks = activeSmartSplitPreview?.blockDetails.slice(0, 12) ?? []
+  const pdfTextAssessment = pdfState
+    ? assessPdfTextLayer({
+        pageCount: pdfState.pageCount,
+        extractedTextPages: pdfState.extractedTextPages,
+        textLength: pdfState.textContent.length,
+      })
+    : null
 
   useEffect(
     () => () => {
@@ -437,9 +455,19 @@ export function DocumentImportDialog({
       return
     }
     replacePdfPages(pages)
+    const assessment = assessPdfTextLayer({
+      pageCount,
+      extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
+      textLength: pageTexts.reduce((sum, page) => sum + page.text.trim().length, 0),
+    })
+    if (assessment.shouldAutoOcr && pages.length) {
+      setStatusText(`${assessment.reason}，正在自动 OCR 已渲染的 ${pages.length} 页`)
+      await recognizePdfPageImages(pages, `已自动加入 ${pages.length} 个 OCR 校对块`)
+      return
+    }
     setStatusText(
       textBlocks.length
-        ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片${pageCount > initialTextEnd || pageCount > initialLimit ? '，大文件建议分批处理' : ''}`
+        ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片；${assessment.reason}${pageCount > initialTextEnd || pageCount > initialLimit ? '，大文件建议分批处理' : ''}`
         : `PDF 未读取到可用文本，已渲染前 ${pages.length} 页图片，可直接切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`,
     )
   }
@@ -585,9 +613,13 @@ export function DocumentImportDialog({
       setStatusText('请先渲染 PDF 页面')
       return
     }
+    await recognizePdfPageImages(pdfPages, `已加入 ${pdfPages.length} 个 OCR 校对块，开始识别`)
+  }
+
+  async function recognizePdfPageImages(pages: PdfPageImage[], message: string) {
     const jobId = startOcrJob()
-    const next = pdfPages.map((page) => pdfPageToOcrPreviewItem(page))
-    if (!appendPreviewItems(next, `已加入 ${next.length} 个 OCR 校对块，开始识别`)) return
+    const next = pages.map((page) => pdfPageToOcrPreviewItem(page))
+    if (!appendPreviewItems(next, message)) return
     setExpandedIds((current) => new Set([...current, ...next.map((item) => item.id)]))
     setLoading(true)
     const results: OcrResult[] = []
@@ -906,7 +938,19 @@ export function DocumentImportDialog({
       pageNumber: item.pageNumber,
       targetGroupId: itemTargetGroupId(item),
       tags: sourceTags(item),
+      sourceMeta: sourceMetaForItem(item),
     }))
+  }
+
+  function sourceMetaForItem(item: DocumentPreviewItem) {
+    return {
+      ...(item.sourceMeta ?? {}),
+      sourceLabel: item.sourceLabel,
+      pageNumber: item.pageNumber ?? null,
+      targetGroupId: itemTargetGroupId(item) ?? null,
+      imageCount: item.images.length,
+      ...documentOcrSourceMeta(item),
+    }
   }
 
   function itemTargetGroupId(item: DocumentPreviewItem) {
@@ -1007,6 +1051,7 @@ export function DocumentImportDialog({
       failedCount: Math.max(0, drafts.length - acceptedCount),
       cancelled: Boolean(result.cancelled),
       failedMessage: result.failedMessage,
+      ocrQuality,
       createdAt: new Date().toISOString(),
     }
     writeImportReport(report)
@@ -1551,8 +1596,10 @@ export function DocumentImportDialog({
                 <span>图片 {importEstimate.imageCount} 张 / {formatFileSize(importEstimate.imageBytes)}</span>
                 <span>预计请求 {formatFileSize(importEstimate.estimatedRequestBytes)} / {importEstimate.estimatedBatches} 批</span>
                 <span>OCR待校对 {ocrReviewItems.length} 条</span>
+                {ocrQuality.ocrItems ? <span>{documentOcrQualitySummaryText(ocrQuality)}</span> : null}
                 {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
                 {ocrReviewItems.length ? <b>请校对 OCR</b> : null}
+                {ocrQuality.recommendation === 'configure-provider' ? <b>需配置 OCR 引擎</b> : null}
               </div>
 
               <div className="button-row">
@@ -1596,6 +1643,15 @@ export function DocumentImportDialog({
                       <small>仅展示前 {smartSplitPreviewBlocks.length} 块，其余会按同一规则处理。</small>
                     ) : null}
                   </div>
+                </div>
+              ) : null}
+              {ocrQuality.ocrItems ? (
+                <div className={`document-ocr-quality ${ocrQuality.needsReview || ocrQuality.failed || ocrQuality.unsupported ? 'warning' : 'ready'}`}>
+                  <div>
+                    <strong>OCR 质量报告</strong>
+                    <small>{documentOcrQualitySummaryText(ocrQuality)}</small>
+                  </div>
+                  <p>{ocrQualityRecommendationText(ocrQuality.recommendation)}</p>
                 </div>
               ) : null}
             </div>
@@ -1787,7 +1843,7 @@ export function DocumentImportDialog({
             <div className="document-import-section-head">
               <div>
                 <strong>PDF 图片切片</strong>
-	                <small>{pdfState ? `${pdfState.pageCount} 页 · 已提取文本 ${pdfState.extractedTextPages} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
+	                <small>{pdfState ? `${pdfState.pageCount} 页 · 已提取文本 ${pdfState.extractedTextPages} 页 · 预计切片 ${estimatedRenderedSlices}${pdfTextAssessment ? ` · ${pdfTextAssessment.reason}` : ''}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
                 <button className="text-button" onClick={ocrRenderedPages} disabled={loading || !pdfPages.length}>
@@ -2438,6 +2494,13 @@ function smartImportStatus(blockCount: number, result: SmartSeparatorResult) {
   return `已智能分隔为 ${blockCount} 块，置信度 ${smartConfidenceLabel(result.confidence)}${result.warning ? `；${result.warning}` : ''}`
 }
 
+function ocrQualityRecommendationText(recommendation: ReturnType<typeof summarizeDocumentOcrQuality>['recommendation']) {
+  if (recommendation === 'configure-provider') return '当前环境没有可用 OCR 引擎，请接入本地、云端或自定义 HTTP OCR provider 后重试。'
+  if (recommendation === 'retry') return '存在 OCR 失败项，建议批量重试；仍失败的内容可人工录入后确认。'
+  if (recommendation === 'review') return '存在低置信度或等待项，请人工校对后再保存为正式素材。'
+  return 'OCR 结果已达到保存条件，报告会随导入任务一并保存。'
+}
+
 function smartSplitSignature(text: string, options: DocumentSplitOptions) {
   if (options.mode !== 'smart') return ''
   return JSON.stringify([
@@ -2712,9 +2775,7 @@ function ocrSummary(item: DocumentPreviewItem) {
 }
 
 function isOcrReviewNeeded(item: DocumentPreviewItem) {
-  if (!item.ocrStatus) return false
-  if (item.ocrStatus === 'failed' || item.ocrStatus === 'unsupported') return true
-  return item.ocrConfidence !== undefined && item.ocrConfidence < LOW_OCR_CONFIDENCE
+  return isDocumentOcrReviewNeeded(item, LOW_OCR_CONFIDENCE)
 }
 
 function formatOcrConfidence(value: number, source: OcrConfidenceSource = 'unknown') {

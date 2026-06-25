@@ -67,6 +67,7 @@ export type DocumentImportDraft = {
   pageNumber?: number
   targetGroupId?: number
   tags?: string[]
+  sourceMeta?: Record<string, unknown>
 }
 
 export type DocumentSaveResult = {

@@ -1422,7 +1422,7 @@ async function runSchemaMigrations(conn) {
     if (appliedVersions.has(migration.version)) continue
     await migration.up(conn)
     await conn.execute(
-      'INSERT INTO schema_migrations (version, name) VALUES (?, ?)',
+      'INSERT INTO schema_migrations (version, name) VALUES (?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name)',
       [migration.version, migration.name],
     )
   }
@@ -2500,7 +2500,8 @@ async function loadMaterialSnapshots(conn, ids) {
     itemIds,
   )
   const [assetRows] = await conn.query(
-    `SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order,
+    `SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+       thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order,
        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
      FROM material_assets
      WHERE item_id IN (${placeholders})
@@ -2520,6 +2521,9 @@ async function loadMaterialSnapshots(conn, ids) {
       mimeType: row.mime_type,
       fileSize: Number(row.file_size ?? 0),
       contentHash: row.content_hash,
+      thumbnailPath: row.thumbnail_path ?? null,
+      thumbnailMimeType: row.thumbnail_mime_type ?? null,
+      thumbnailSize: Number(row.thumbnail_size ?? 0),
       sortOrder: Number(row.sort_order ?? 0),
       createdAt: row.created_at,
     })
@@ -3547,6 +3551,59 @@ async function materialAssetDataUrl(filePath, mimeType) {
   }
 }
 
+function assetMediaVersion(row, variant) {
+  if (variant === 'thumbnail' && row.thumbnail_path) {
+    return `${row.thumbnail_size ?? 0}`
+  }
+  return `${row.content_hash ?? row.file_size ?? 0}`
+}
+
+function assetMediaPath(scope, row, variant) {
+  const version = encodeURIComponent(assetMediaVersion(row, variant))
+  return `/api/media/${scope}/${Number(row.id)}/${variant}?v=${version}`
+}
+
+function mediaAssetFromRow(row, scope) {
+  const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
+  return {
+    id: Number(row.id),
+    itemId: Number(row.item_id ?? row.source_item_id),
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    fileSize: Number(row.file_size),
+    sortOrder: Number(row.sort_order),
+    dataUrl: null,
+    url: assetMediaPath(scope, row, 'original'),
+    thumbnailUrl: assetMediaPath(scope, row, thumbnailVariant),
+  }
+}
+
+async function mediaAssetRow(conn, scope, id) {
+  if (scope === 'material') {
+    const [rows] = await conn.execute(
+      `SELECT id, file_path, mime_type, file_size, content_hash,
+         thumbnail_path, thumbnail_mime_type, thumbnail_size
+       FROM material_assets
+       WHERE id = ?
+       LIMIT 1`,
+      [id],
+    )
+    return rows[0] ?? null
+  }
+  if (scope === 'history') {
+    const [rows] = await conn.execute(
+      `SELECT id, file_path, mime_type, file_size, NULL AS content_hash,
+         thumbnail_path, thumbnail_mime_type, thumbnail_size
+       FROM generation_history_assets
+       WHERE id = ?
+       LIMIT 1`,
+      [id],
+    )
+    return rows[0] ?? null
+  }
+  return null
+}
+
 function resolveImportStagingPath(filePath) {
   const base = path.resolve(importStagingDir)
   const resolved = path.resolve(dataDir, filePath)
@@ -3716,7 +3773,8 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
     throw new Error('部分素材已发生变化，请重新生成')
   }
   const [assetRows] = await conn.query(
-    `SELECT item_id, file_name, file_path, mime_type, file_size, sort_order
+    `SELECT item_id, file_name, file_path, mime_type, file_size,
+       thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
      FROM material_assets
      WHERE item_id IN (${placeholders})
      ORDER BY item_id ASC, sort_order ASC, id ASC`,
@@ -3727,17 +3785,10 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
     const itemId = Number(row.item_id)
     const [insert] = await conn.execute(
       `INSERT INTO generation_history_assets
-        (history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        historyId,
-        itemId,
-        row.file_name,
-        row.file_path,
-        row.mime_type,
-        Number(row.file_size),
-        Number(row.sort_order),
-      ],
+        (history_id, source_item_id, file_name, file_path, mime_type, file_size,
+         thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      historyAssetInsertValues(historyId, itemId, row),
     )
     const current = assetsByItem.get(itemId) ?? []
     current.push(Number(insert.insertId))
@@ -4230,7 +4281,11 @@ async function imageStorageStatus() {
         SELECT file_path, MAX(file_size) AS file_size FROM (
           SELECT file_path, file_size FROM material_assets
           UNION ALL
+          SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM material_assets WHERE thumbnail_path IS NOT NULL
+          UNION ALL
           SELECT file_path, file_size FROM generation_history_assets
+          UNION ALL
+          SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
         ) image_files
         GROUP BY file_path
       ) unique_files
@@ -4276,7 +4331,11 @@ async function runMediaConsistencyCheck(conn) {
     FROM (
       SELECT file_path, file_size FROM material_assets
       UNION ALL
+      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM material_assets WHERE thumbnail_path IS NOT NULL
+      UNION ALL
       SELECT file_path, file_size FROM generation_history_assets
+      UNION ALL
+      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
     ) refs
     GROUP BY file_path
   `)
@@ -5126,7 +5185,11 @@ async function restoreBackupData(conn, backup, options = {}) {
   const [oldAssetRows] = await conn.query(`
     SELECT file_path FROM material_assets
     UNION
+    SELECT thumbnail_path AS file_path FROM material_assets WHERE thumbnail_path IS NOT NULL
+    UNION
     SELECT file_path FROM generation_history_assets
+    UNION
+    SELECT thumbnail_path AS file_path FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
   `)
   const oldFilePaths = oldAssetRows.map((row) => row.file_path)
   const writtenPaths = []
@@ -5210,21 +5273,13 @@ async function restoreBackupData(conn, backup, options = {}) {
             image,
             Number.isFinite(Number(asset.sortOrder)) ? Number(asset.sortOrder) : assetIndex,
           )
-          writtenPaths.push(savedAsset.filePath)
+          writtenPaths.push(...assetStoredPaths(savedAsset))
           await conn.execute(
             `INSERT INTO material_assets
-              (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-              savedAsset.itemId,
-              savedAsset.assetType,
-              savedAsset.fileName,
-              savedAsset.filePath,
-              savedAsset.mimeType,
-              savedAsset.fileSize,
-              savedAsset.contentHash,
-              savedAsset.sortOrder,
-            ],
+              (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+               thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            materialAssetInsertValues(savedAsset),
           )
         }
       }
@@ -5325,20 +5380,13 @@ async function restoreBackupData(conn, backup, options = {}) {
               image,
               Number.isFinite(Number(asset.sortOrder)) ? Number(asset.sortOrder) : assetIndex,
             )
-            writtenPaths.push(savedAsset.filePath)
+            writtenPaths.push(...assetStoredPaths(savedAsset))
             const [assetResult] = await conn.execute(
               `INSERT INTO generation_history_assets
-                (history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order)
-               VALUES (?, ?, ?, ?, ?, ?, ?)`,
-              [
-                historyId,
-                sourceItemId,
-                savedAsset.fileName,
-                savedAsset.filePath,
-                savedAsset.mimeType,
-                savedAsset.fileSize,
-                savedAsset.sortOrder,
-              ],
+                (history_id, source_item_id, file_name, file_path, mime_type, file_size,
+                 thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              historyAssetInsertValues(historyId, sourceItemId, savedAsset),
             )
             assetIds.push(Number(assetResult.insertId))
           }
@@ -6237,26 +6285,16 @@ const commands = {
             const assets = []
             for (const [index, image] of images.entries()) {
               const asset = await saveMaterialAsset(itemId, image, index)
-              writtenPaths.push(asset.filePath)
+              writtenPaths.push(...assetStoredPaths(asset))
               assets.push(asset)
             }
             if (assets.length) {
               await conn.query(
                 `INSERT INTO material_assets
-                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
+                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                   thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
                  VALUES ?`,
-                [
-                  assets.map((asset) => [
-                    asset.itemId,
-                    asset.assetType,
-                    asset.fileName,
-                    asset.filePath,
-                    asset.mimeType,
-                    asset.fileSize,
-                    asset.contentHash,
-                    asset.sortOrder,
-                  ]),
-                ],
+                [assets.map(materialAssetInsertValues)],
               )
             }
             await syncItemTags(conn, 'material', itemId, tags)
@@ -7027,6 +7065,7 @@ const commands = {
       }
 
       await conn.beginTransaction()
+      const writtenPaths = []
       try {
         const insertedIds = []
         for (const entry of normalizedEntries) {
@@ -7052,25 +7091,17 @@ const commands = {
 
           const assets = []
           for (const [index, image] of entry.images.entries()) {
-            assets.push(await saveMaterialAsset(itemId, image, index))
+            const asset = await saveMaterialAsset(itemId, image, index)
+            writtenPaths.push(...assetStoredPaths(asset))
+            assets.push(asset)
           }
           if (assets.length) {
             await conn.query(
               `INSERT INTO material_assets
-                (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
+                (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                 thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
                VALUES ?`,
-              [
-                assets.map((asset) => [
-                  asset.itemId,
-                  asset.assetType,
-                  asset.fileName,
-                  asset.filePath,
-                  asset.mimeType,
-                  asset.fileSize,
-                  asset.contentHash,
-                  asset.sortOrder,
-                ]),
-              ],
+              [assets.map(materialAssetInsertValues)],
             )
           }
         }
@@ -7092,6 +7123,7 @@ const commands = {
         }
       } catch (error) {
         await conn.rollback()
+        await removeMaterialFiles(writtenPaths)
         throw error
       }
     })
@@ -7103,23 +7135,14 @@ const commands = {
       const item = await loadMaterialItem(conn, id)
       if (!item) throw new Error('素材不存在')
       const [rows] = await conn.execute(
-        `SELECT id, item_id, file_name, file_path, mime_type, file_size, sort_order
+        `SELECT id, item_id, file_name, file_path, mime_type, file_size, content_hash,
+           thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
          FROM material_assets
          WHERE item_id = ?
          ORDER BY sort_order ASC, id ASC`,
         [id],
       )
-      const assets = await Promise.all(
-        rows.map(async (row) => ({
-          id: Number(row.id),
-          itemId: Number(row.item_id),
-          fileName: row.file_name,
-          mimeType: row.mime_type,
-          fileSize: Number(row.file_size),
-          sortOrder: Number(row.sort_order),
-          dataUrl: await materialAssetDataUrl(row.file_path, row.mime_type),
-        })),
-      )
+      const assets = rows.map((row) => mediaAssetFromRow(row, 'material'))
       return { item, assets }
     })
   },
@@ -7139,7 +7162,8 @@ const commands = {
       const groupId = await itemGroupId(conn, id)
       const before = await loadMaterialSnapshots(conn, [id])
       const [existingAssets] = await conn.execute(
-        `SELECT id, file_name, file_path, mime_type, file_size, content_hash, sort_order
+        `SELECT id, file_name, file_path, mime_type, file_size, content_hash,
+           thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
          FROM material_assets
          WHERE item_id = ?
          ORDER BY sort_order ASC, id ASC`,
@@ -7195,21 +7219,13 @@ const commands = {
 
         for (const image of newImages) {
           const asset = await saveMaterialAsset(id, image, sortOrder)
-          writtenPaths.push(asset.filePath)
+          writtenPaths.push(...assetStoredPaths(asset))
           await conn.execute(
             `INSERT INTO material_assets
-              (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-              asset.itemId,
-              asset.assetType,
-              asset.fileName,
-              asset.filePath,
-              asset.mimeType,
-              asset.fileSize,
-              asset.contentHash,
-              asset.sortOrder,
-            ],
+              (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+               thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            materialAssetInsertValues(asset),
           )
           sortOrder += 1
         }
@@ -7237,7 +7253,7 @@ const commands = {
         throw error
       }
 
-      await removeUnreferencedMaterialFiles(conn, removedAssets.map((asset) => asset.file_path))
+      await removeUnreferencedMaterialFiles(conn, removedAssets.flatMap(assetStoredPaths))
       return {
         message: '复杂素材已更新',
         data: await appData(groupId),
@@ -7595,23 +7611,14 @@ const commands = {
         }
       }
       const [assetRows] = await conn.execute(
-        `SELECT id, source_item_id, file_name, file_path, mime_type, file_size, sort_order
+        `SELECT id, source_item_id, file_name, file_path, mime_type, file_size,
+           thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
          FROM generation_history_assets
          WHERE history_id = ?
          ORDER BY source_item_id ASC, sort_order ASC, id ASC`,
         [id],
       )
-      const assets = await Promise.all(
-        assetRows.map(async (row) => ({
-          id: Number(row.id),
-          itemId: Number(row.source_item_id),
-          fileName: row.file_name,
-          mimeType: row.mime_type,
-          fileSize: Number(row.file_size),
-          sortOrder: Number(row.sort_order),
-          dataUrl: await materialAssetDataUrl(row.file_path, row.mime_type),
-        })),
-      )
+      const assets = assetRows.map((row) => mediaAssetFromRow(row, 'history'))
       return {
         text: rows[0].result,
         payload: resultPayload,
@@ -8137,6 +8144,60 @@ function sendBinary(res, statusCode, body, headers = {}) {
   res.end(body)
 }
 
+async function serveMediaAsset(req, res, url) {
+  const match = url.pathname.match(/^\/api\/media\/(material|history)\/(\d+)\/(original|thumbnail)$/)
+  if (!match) return false
+  const [, scope, idText, variant] = match
+  const id = Number(idText)
+  if (!id) {
+    sendJson(res, 404, { error: '图片不存在' })
+    return true
+  }
+
+  const row = await withConfiguredConn((conn) => mediaAssetRow(conn, scope, id))
+  if (!row) {
+    sendJson(res, 404, { error: '图片不存在' })
+    return true
+  }
+
+  const useThumbnail = variant === 'thumbnail' && row.thumbnail_path
+  const filePath = useThumbnail ? row.thumbnail_path : row.file_path
+  const mimeType = useThumbnail ? row.thumbnail_mime_type || row.mime_type : row.mime_type
+  const absolutePath = resolveMaterialAssetPath(filePath)
+  let fileStat
+  try {
+    fileStat = await stat(absolutePath)
+    if (!fileStat.isFile()) throw new Error('not a file')
+  } catch {
+    sendJson(res, 404, { error: '图片文件缺失' })
+    return true
+  }
+
+  const etag = `"${scope}-${id}-${variant}-${fileStat.size}-${Math.trunc(fileStat.mtimeMs)}"`
+  const headers = {
+    ...SECURITY_HEADERS,
+    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
+    'content-type': mimeType,
+    'content-length': String(fileStat.size),
+    'cache-control': `private, max-age=${MEDIA_CACHE_SECONDS}`,
+    etag,
+    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+  }
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers)
+    res.end()
+    return true
+  }
+  res.writeHead(200, headers)
+  if (req.method === 'HEAD') {
+    res.end()
+    return true
+  }
+  createReadStream(absolutePath).pipe(res)
+  return true
+}
+
 async function readJsonBody(req) {
   const chunks = []
   let size = 0
@@ -8244,6 +8305,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/media/')) {
+      if (accessConfig?.required && !verifyAccessToken(requestAccessToken(req))) {
+        sendJson(res, 401, { error: '请先输入手机访问密码' })
+        return
+      }
+      if (await serveMediaAsset(req, res, url)) return
+    }
+
     if (url.pathname === '/api/health' && req.method === 'GET') {
       const status = await opsStatus()
       void notifyOpsAlerts(status)

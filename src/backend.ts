@@ -96,6 +96,13 @@ export function isBrowserRuntime() {
   return !isTauriRuntime()
 }
 
+export function backendResourceUrl(path: string | null | undefined) {
+  if (!path) return ''
+  if (/^(data:|blob:|https?:|file:)/i.test(path)) return path
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return `${API_BASE}${normalized}`
+}
+
 export function savedAccessToken() {
   return accessToken
 }

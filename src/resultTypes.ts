@@ -8,6 +8,8 @@ export type MaterialAsset = {
   fileSize: number
   sortOrder: number
   dataUrl: string | null
+  url?: string | null
+  thumbnailUrl?: string | null
 }
 
 export type ResultPayloadMeta = {
