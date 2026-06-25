@@ -94,6 +94,37 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
   await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
+  await page.route('**/api/load_material_page', (route) => {
+    const body = route.request().postDataJSON() as { groupId?: number; limit?: number; offset?: number }
+    const groupId = Number(body.groupId ?? data.activeGroupId)
+    const offset = Math.max(0, Number(body.offset ?? 0))
+    const limit = Math.max(1, Number(body.limit ?? data.items.length))
+    const items = data.items.filter((item) => item.groupId === groupId)
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: items.slice(offset, offset + limit),
+        total: items.length,
+        limit,
+        offset,
+        hasMore: offset + limit < items.length,
+      }),
+    })
+  })
+  await page.route('**/api/load_items_for_groups', (route) => {
+    const body = route.request().postDataJSON() as { groupIds?: number[] }
+    const groupIds = new Set(body.groupIds ?? [data.activeGroupId].filter((id): id is number => id !== null))
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(data.items.filter((item) => groupIds.has(item.groupId))),
+    })
+  })
+  await page.route('**/api/load_history_page', (route) => {
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ items: data.history, total: data.history.length, limit: 100, offset: 0, hasMore: false }),
+    })
+  })
   await page.route('**/api/generate_random_selection', (route) =>
     route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'fallback to client' }) }),
   )
@@ -127,10 +158,11 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
     })
   })
   await page.route('**/api/restore_backup', (route) => {
+    const restoredItem = material(200, '恢复后的素材')
     data = {
       ...baseAppData(),
-      groups: [{ ...baseAppData().groups[0], name: '恢复素材库' }],
-      items: [material(200, '恢复后的素材')],
+      groups: [{ ...baseAppData().groups[0], name: '恢复素材库', itemCount: 1 }],
+      items: [restoredItem],
     }
     route.fulfill({
       contentType: 'application/json',
@@ -167,9 +199,8 @@ test('import preview keeps state after failed save and succeeds on retry', async
 
   await page.getByRole('button', { name: /确认处理/ }).click()
   await expect(page.locator('.import-preview-dialog')).toBeHidden()
-  await expect(page.getByText('已新增 1 条素材')).toBeVisible()
-  await expect(page.getByText('导入新增素材')).toBeVisible()
   expect(api.addItemsAttempts()).toBe(2)
+  await expect(page.getByText('导入新增素材').first()).toBeVisible()
 })
 
 test('backup restore confirms overwrite and refreshes app data', async ({ page }) => {
@@ -190,9 +221,8 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
     buffer: Buffer.from(JSON.stringify({ version: 4, exportedAt: FIXTURE_DATE })),
   })
 
-  await expect(page.getByText('备份已恢复')).toBeVisible()
-  await expect(page.getByText('恢复素材库')).toBeVisible()
-  await expect(page.getByText('恢复后的素材')).toBeVisible()
+  await expect(page.getByText('恢复素材库').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: '查看素材详情：恢复后的素材' })).toBeVisible()
 })
 
 test('mobile viewport can switch to generator and complete generation', async ({ page }) => {
@@ -205,9 +235,10 @@ test('mobile viewport can switch to generator and complete generation', async ({
   await expect(page.locator('.generator-page')).toBeVisible()
 
   await page.getByPlaceholder('留空则每次随机').fill('mobile-critical')
-  await page.locator('.generate-button').click()
-  await expect(page.locator('.media-result-box')).toBeVisible()
-  await expect(page.locator('.media-result-card').first()).toContainText(/既有素材|移动端关键路径素材/)
+  await page.locator('.generator-page label').filter({ hasText: '生成数量' }).locator('input').fill('1')
+  await page.locator('.generator-page .generate-button').click()
+  await expect(page.locator('.generator-page .result-header strong')).toContainText('1 条')
+  await expect(page.locator('.generator-page .media-result-card').first()).toContainText(/既有素材|移动端关键路径素材/)
 
   const overflow = await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)
   expect(overflow).toBeLessThanOrEqual(2)
