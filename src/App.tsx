@@ -19,6 +19,7 @@ import {
   Layers,
   ListPlus,
   Maximize2,
+  Pause,
   Pencil,
   Pin,
   Play,
@@ -58,9 +59,12 @@ import {
   saveAccessToken,
 } from './backend'
 import {
+  DEFAULT_SMART_SEPARATOR_OPTIONS,
   smartInsertSeparators,
   type DocumentImportDraft,
   type DocumentSaveResult,
+  type SmartSeparatorMode,
+  type SmartSeparatorResult,
 } from './documentImport'
 import {
   buildImportPreviewRows,
@@ -140,6 +144,19 @@ type AppSettings = {
   memoryNotifyTime: string
   memoryMaxDailyReviews: number
   memoryDesiredRetention: number
+}
+
+type SmartSeparatorSettings = {
+  separator: string
+  minChars: number
+  maxChars: number
+  smartMode: SmartSeparatorMode
+}
+
+type SmartSeparatorPreviewState = {
+  sourceText: string
+  settings: SmartSeparatorSettings
+  result: SmartSeparatorResult
 }
 
 type MaterialGroup = {
@@ -426,6 +443,7 @@ type ImportCapacityResult = {
 type ImportSessionStatus =
   | 'pending'
   | 'preparing'
+  | 'queued'
   | 'running'
   | 'paused'
   | 'cancelled'
@@ -501,9 +519,10 @@ type ComplexMaterialDraft = {
   tags?: string[]
   sourceLabel?: string
   pageNumber?: number
+  targetGroupId?: number
 }
 
-type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber'>
+type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber' | 'targetGroupId'>
 
 type ComplexMaterialPayload = {
   title: string
@@ -514,23 +533,6 @@ type ComplexMaterialPayload = {
     mimeType: string
     dataBase64: string
   }>
-}
-
-type ImportCommitItemResult = {
-  clientItemId: string
-  materialItemId?: number | null
-  status: ImportItemStatus
-  targetGroupId?: number | null
-  errorMessage?: string
-}
-
-type ImportCommitResult = MutationResult & {
-  savedItems: ImportCommitItemResult[]
-  skippedItems: ImportCommitItemResult[]
-  failedItems: ImportCommitItemResult[]
-  savedCount: number
-  skippedCount: number
-  failedCount: number
 }
 
 type ResultSource = {
@@ -708,7 +710,6 @@ const MAX_GENERATION_COUNT = 10000
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
 const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
-const COMPLEX_SAVE_TIMEOUT_MS = 120_000
 const MEDIA_RESULT_PAGE_SIZE = 100
 const COMPACT_RESULT_PAGE_SIZE = 200
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
@@ -717,6 +718,7 @@ const MEMORY_NOTICE_KEY = 'random-token-studio-memory-notice-date'
 const HISTORY_FAVORITES_KEY = 'random-token-studio-history-favorites'
 const DISPLAY_DIAGNOSTICS_KEY = 'random-token-studio-display-diagnostics'
 const DISPLAY_FEEDBACK_KEY = 'random-token-studio-display-feedback'
+const SMART_SEPARATOR_SETTINGS_KEY = 'random-token-studio-smart-separator-settings'
 const IMPORT_FILE_ACCEPT =
   '.txt,.csv,.tsv,.json,.xlsx,text/plain,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const IMAGE_OPTIMIZE_MIN_BYTES = 10 * 1024
@@ -766,7 +768,9 @@ function App() {
   const [bulkInput, setBulkInput] = useState(SAMPLE_TEXT)
   const [complexTitle, setComplexTitle] = useState('')
   const [complexText, setComplexText] = useState('')
-  const [complexSeparator, setComplexSeparator] = useState('---')
+  const [smartSeparatorSettings, setSmartSeparatorSettings] = useState<SmartSeparatorSettings>(() => readSmartSeparatorSettings())
+  const [complexSeparator, setComplexSeparator] = useState(() => smartSeparatorSettings.separator)
+  const [smartSeparatorPreview, setSmartSeparatorPreview] = useState<SmartSeparatorPreviewState | null>(null)
   const [complexImages, setComplexImages] = useState<File[]>([])
   const [complexDrafts, setComplexDrafts] = useState<ComplexMaterialDraft[]>([])
   const [documentImportOpen, setDocumentImportOpen] = useState(false)
@@ -849,6 +853,7 @@ function App() {
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null)
   const [importSessions, setImportSessions] = useState<ImportTaskSession[]>([])
+  const [importReportSession, setImportReportSession] = useState<ImportTaskSession | null>(null)
   const [activeMemoryReview, setActiveMemoryReview] = useState<MemoryReview | null>(null)
   const [memoryReviewText, setMemoryReviewText] = useState('')
   const [memoryReviewDetail, setMemoryReviewDetail] = useState<HistoryResultDetail | null>(null)
@@ -1520,9 +1525,15 @@ function App() {
   }, [currentQuoteId, enabledQuoteItems])
 
   const statusOk = data?.status.ok ?? false
+  const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
   const runningImportSessions = importSessions.filter((session) =>
-    ['pending', 'preparing', 'running', 'paused', 'failed', 'cancelled'].includes(session.status),
+    activeImportStatuses.includes(session.status),
   )
+  const recentImportSessions = importSessions.filter((session) => !activeImportStatuses.includes(session.status)).slice(0, 5)
+  const visibleImportSessions = [
+    ...runningImportSessions.slice(0, 3),
+    ...recentImportSessions,
+  ]
 
   const refreshImportSessions = useCallback(async () => {
     if (!statusOk) return
@@ -1550,7 +1561,66 @@ function App() {
       setNotice('导入任务缺少目标素材库，无法继续')
       return
     }
-    await commitExistingImportSession(session)
+    await enqueueImportSession(session)
+  }
+
+  async function enqueueImportSession(session: ImportTaskSession) {
+    await runAction(async () => {
+      await callBackend<ImportTaskSession>('enqueue_import_session', {
+        sessionId: session.id,
+      })
+      setNotice('导入任务已加入后台队列')
+      await refreshImportSessions()
+    })
+  }
+
+  async function pauseImportSession(session: ImportTaskSession) {
+    await runAction(async () => {
+      await callBackend<ImportTaskSession>('pause_import_session', {
+        sessionId: session.id,
+      })
+      setNotice('导入任务已暂停')
+      await refreshImportSessions()
+    })
+  }
+
+  async function cancelImportSession(session: ImportTaskSession) {
+    await runAction(async () => {
+      await callBackend<ImportTaskSession>('cancel_import_session', {
+        sessionId: session.id,
+      })
+      setNotice('导入任务已取消，已保存内容可撤回，未保存项仍保留记录')
+      await refreshImportSessions()
+    })
+  }
+
+  async function retryFailedImportSession(session: ImportTaskSession) {
+    await runAction(async () => {
+      await callBackend<ImportTaskSession>('retry_failed_import_items', {
+        sessionId: session.id,
+      })
+      setNotice('失败项已重新加入后台队列')
+      await refreshImportSessions()
+    })
+  }
+
+  async function retryImportItem(session: ImportTaskSession, item: ImportTaskItem) {
+    await runAction(async () => {
+      const updated = await callBackend<ImportTaskSession>('retry_import_item', {
+        sessionId: session.id,
+        itemId: item.id,
+      })
+      setImportReportSession(updated)
+      setNotice('该失败项已重新加入后台队列')
+      await refreshImportSessions()
+    })
+  }
+
+  function exportImportSessionReport(session: ImportTaskSession) {
+    const report = importSessionReportPayload(session)
+    const fileName = `import-report-${session.id}-${dateStamp()}.json`
+    downloadTextFileFromBrowser(fileName, JSON.stringify(report, null, 2))
+    setNotice(`已导出导入报告：${fileName}`)
   }
 
   useEffect(() => {
@@ -2136,20 +2206,39 @@ function App() {
       return
     }
 
-    const result = smartInsertSeparators(complexText, { separator: complexSeparator })
-    setComplexSeparator(result.separator)
-    setComplexText(result.text)
-    const overflowText = complexDrafts.length + result.blockCount > MAX_COMPLEX_MATERIAL_ITEMS
-      ? `，超过一次最多 ${MAX_COMPLEX_MATERIAL_ITEMS} 条`
-      : ''
+    const settings = normalizeSmartSeparatorSettings({
+      ...smartSeparatorSettings,
+      separator: complexSeparator,
+    })
+    setSmartSeparatorPreview(createSmartSeparatorPreview(complexText, settings))
+  }
 
-    if (result.blockCount < 2) {
-      setNotice('未识别到需要加入分隔符的位置')
-    } else if (result.insertedCount) {
-      setNotice(`已智能加入 ${result.insertedCount} 个分隔符，预计 ${result.blockCount} 条文本块${overflowText}`)
-    } else {
-      setNotice(`已识别 ${result.blockCount} 条文本块，分隔符已整理${overflowText}`)
-    }
+  function updateSmartSeparatorPreview(partial: Partial<SmartSeparatorSettings>) {
+    setSmartSeparatorPreview((current) => {
+      if (!current) return current
+      const settings = normalizeSmartSeparatorSettings({ ...current.settings, ...partial })
+      return createSmartSeparatorPreview(current.sourceText, settings)
+    })
+  }
+
+  function saveSmartSeparatorSettings(settings: SmartSeparatorSettings) {
+    const normalized = normalizeSmartSeparatorSettings(settings)
+    setSmartSeparatorSettings(normalized)
+    setComplexSeparator(normalized.separator)
+    writeSmartSeparatorSettings(normalized)
+    setNotice('已保存智能分隔配置')
+  }
+
+  function applySmartSeparatorPreview() {
+    const preview = smartSeparatorPreview
+    if (!preview) return
+    saveSmartSeparatorSettings(preview.settings)
+    setComplexText(preview.result.text)
+    setSmartSeparatorPreview(null)
+    setNotice(smartSeparatorNotice(
+      preview.result,
+      complexDrafts.length + preview.result.blockCount > MAX_COMPLEX_MATERIAL_ITEMS,
+    ))
     focusAfterStateUpdate(complexTextAreaRef.current)
   }
 
@@ -2225,20 +2314,11 @@ function App() {
     setComplexDrafts((current) => current.filter((draft) => draft.id !== draftId))
   }
 
-  function withTimeout<T>(promise: Promise<T>, timeoutMs: number) {
-    return new Promise<T>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject(new Error('保存超时，请分批重试')), timeoutMs)
-      promise
-        .then(resolve)
-        .catch(reject)
-        .finally(() => window.clearTimeout(timer))
-    })
-  }
-
   async function createImportTaskForDrafts(drafts: ComplexSaveDraft[], activeGroupId: number) {
     const sessionKey = `import-${randomId()}`
     const sourceFileName = importSourceName(drafts)
     const estimated = estimateComplexDrafts(drafts)
+    const hasPerItemTarget = drafts.some((draft) => draft.targetGroupId && draft.targetGroupId !== activeGroupId)
     const session = await callBackend<ImportTaskSession>('create_import_session', {
       sessionKey,
       targetGroupId: activeGroupId,
@@ -2252,14 +2332,14 @@ function App() {
         maxBatchBytes: MAX_COMPLEX_BATCH_BYTES,
         source: 'complex_material_save',
       },
-      targetPolicy: { mode: 'single', fallbackGroupId: activeGroupId },
+      targetPolicy: { mode: hasPerItemTarget ? 'per_item' : 'single', fallbackGroupId: activeGroupId },
       totalCount: drafts.length,
       estimatedBytes: estimated.requestBytes,
       checkpoint: { savedCount: 0, batchIndex: 0 },
     })
     const items = drafts.map((draft, index) => ({
       clientItemId: importClientItemId(index),
-      targetGroupId: activeGroupId,
+      targetGroupId: draft.targetGroupId ?? activeGroupId,
       status: draft.images.length ? 'compressed' : 'draft',
       itemType: draft.images.length ? (draft.text.trim() ? 'mixed' : 'image') : 'text',
       title: draft.title,
@@ -2269,6 +2349,7 @@ function App() {
         sourceLabel: draft.sourceLabel ?? sourceFileName,
         pageNumber: draft.pageNumber ?? null,
         imageCount: draft.images.length,
+        targetGroupId: draft.targetGroupId ?? activeGroupId,
       },
       originalSize: draft.images.reduce((sum, file) => sum + file.size, 0),
       compressedSize: draft.images.reduce((sum, file) => sum + file.size, 0),
@@ -2300,18 +2381,6 @@ function App() {
       setImportSessions((current) => [updated, ...current.filter((item) => item.id !== updated.id)].slice(0, 30))
     } catch {
       // 导入任务记录失败不能阻断素材保存。
-    }
-  }
-
-  async function safeUpdateImportItems(session: ImportTaskSession | null, items: Array<Record<string, unknown>>) {
-    if (!session || !items.length) return
-    try {
-      await callBackend('update_import_items', {
-        sessionId: session.id,
-        items,
-      })
-    } catch {
-      // 任务明细是恢复和审计辅助信息，写失败不影响主保存链路。
     }
   }
 
@@ -2351,64 +2420,6 @@ function App() {
     return uploadedImages
   }
 
-  async function commitImportBatch(
-    session: ImportTaskSession,
-    clientItemIds: string[],
-    activeGroupId: number,
-  ) {
-    return callBackend<ImportCommitResult>('commit_import_session', {
-      sessionId: session.id,
-      clientItemIds,
-      defaultGroupId: activeGroupId,
-      autoDeduplicate,
-      requestId: `${session.sessionKey}-commit`,
-    })
-  }
-
-  async function commitExistingImportSession(session: ImportTaskSession) {
-    const activeGroupId = session.targetGroupId
-    if (!activeGroupId) {
-      setNotice('导入任务缺少目标素材库，无法继续')
-      return
-    }
-    const pendingItems = session.items.filter((item) => !['saved', 'skipped', 'rolled_back'].includes(item.status))
-    if (!pendingItems.length) {
-      setNotice('没有需要继续保存的导入项')
-      return
-    }
-    await runAction(async () => {
-      let processed = session.savedCount + session.skippedCount
-      const failedMessages: string[] = []
-      const batches: ImportTaskItem[][] = []
-      for (let index = 0; index < pendingItems.length; index += MAX_COMPLEX_IMAGE_BATCH_ITEMS) {
-        batches.push(pendingItems.slice(index, index + MAX_COMPLEX_IMAGE_BATCH_ITEMS))
-      }
-      for (const [batchIndex, batch] of batches.entries()) {
-        if (saveCancelRequestedRef.current) break
-        setUploadProgress({
-          done: Math.min(session.totalCount, processed),
-          total: Math.max(1, session.totalCount),
-          label: `第 ${batchIndex + 1}/${batches.length} 批，${batch.length} 条`,
-          phase: '正在继续导入',
-          cancelable: true,
-        })
-        const result = await commitImportBatch(
-          session,
-          batch.map((item) => item.clientItemId),
-          activeGroupId,
-        )
-        applyData(result.data)
-        processed += result.savedItems.length + result.skippedItems.length
-        failedMessages.push(...result.failedItems.map((item) => item.errorMessage ?? '').filter(Boolean))
-        if (result.failedItems.length) break
-      }
-      await refreshImportSessions()
-      setNotice(failedMessages.length
-        ? `继续导入部分失败：${failedMessages[0]}`
-        : `已继续处理 ${processed - session.savedCount - session.skippedCount} 条导入项`)
-    })
-  }
-
   async function saveComplexDraftEntries(
     drafts: ComplexSaveDraft[],
     activeGroupId: number,
@@ -2428,8 +2439,7 @@ function App() {
     let failedMessage = ''
     let cancelled = false
     let skippedCount = 0
-    const insertedItemIds: number[] = []
-    const knownItemIds = new Set(data?.items.map((item) => item.id) ?? [])
+    let queued = false
     let importTask: Awaited<ReturnType<typeof createImportTaskForDrafts>> | null = null
     let activeImportSession: ImportTaskSession | null = null
     saveCancelRequestedRef.current = false
@@ -2438,7 +2448,6 @@ function App() {
       let processedItems = 0
       const totalImages = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
       const totalSteps = drafts.length + totalImages
-      let result: ImportCommitResult | null = null
       const batches = complexDraftBatches(drafts)
       try {
         importTask = await createImportTaskForDrafts(drafts, activeGroupId)
@@ -2497,109 +2506,46 @@ function App() {
           done: Math.min(totalSteps, processedItems + uploadedImages),
           total: totalSteps,
           label: `第 ${batchIndex + 1}/${batches.length} 批，${batch.length} 条`,
-          phase: '正在保存',
+          phase: '正在写入后台队列',
           cancelable: true,
         })
-        try {
-          const insertedBefore = insertedItemIds.length
-          const batchResult = await withTimeout(
-            commitImportBatch(importTask.session, batchClientIds, activeGroupId),
-            COMPLEX_SAVE_TIMEOUT_MS,
-          )
-          result = batchResult
-          savedCount += batchResult.savedItems.length + batchResult.skippedItems.length
-          skippedCount += batchResult.skippedItems.length
-          for (const item of batchResult.savedItems) {
-            const materialItemId = Number(item.materialItemId)
-            if (materialItemId && !knownItemIds.has(materialItemId)) {
-              knownItemIds.add(materialItemId)
-              insertedItemIds.push(materialItemId)
-            }
-          }
-          const insertedForBatch = insertedItemIds.slice(insertedBefore)
-          await safeUpdateImportSession(importTask?.session ?? null, {
-            status: 'running',
-            uploadedCount: processedItems,
-            savedCount: insertedItemIds.length,
-            skippedCount,
-            checkpoint: { batchIndex: batchIndex + 1, savedCount, skippedCount },
-          })
-          if (batchResult.failedItems.length) {
-            failedMessage = batchResult.failedItems[0]?.errorMessage || '部分导入项保存失败'
-            await safeUpdateImportSession(importTask?.session ?? null, {
-              status: 'failed',
-              savedCount: insertedItemIds.length,
-              skippedCount,
-              failedCount: batchResult.failedItems.length,
-              errorMessage: failedMessage,
-              checkpoint: { batchIndex, savedCount, skippedCount },
-            })
-            setNotice(`保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
-            break
-          }
-          if (!insertedForBatch.length && !batchResult.skippedItems.length) {
-            setNotice('当前批次没有新增素材')
-          }
-        } catch (error) {
-          failedMessage = errorMessage(error)
-          await safeUpdateImportItems(importTask?.session ?? null, batchClientIds.map((clientItemId) => ({
-            clientItemId,
-            status: 'failed',
-            errorMessage: failedMessage,
-            retryDelta: 1,
-          })))
-          await safeUpdateImportSession(importTask?.session ?? null, {
-            status: 'failed',
-            savedCount: insertedItemIds.length,
-            skippedCount,
-            failedCount: drafts.length - savedCount,
-            errorMessage: failedMessage,
-            checkpoint: { batchIndex, savedCount, skippedCount },
-          })
-          setNotice(`保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
-          break
-        }
+        await safeUpdateImportSession(importTask.session, {
+          status: 'preparing',
+          uploadedCount: processedItems,
+          checkpoint: { batchIndex: batchIndex + 1, stagedCount: processedItems },
+        })
         batchStartIndex += batch.length
       }
-      if (!result) {
-        if (cancelled) {
-          await safeUpdateImportSession(importTask?.session ?? null, {
-            status: 'cancelled',
-            savedCount: insertedItemIds.length,
-            skippedCount,
-            checkpoint: { savedCount, skippedCount },
-          })
-          setNotice(`已取消保存，已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
-        }
+      if (cancelled) {
+        await safeUpdateImportSession(importTask?.session ?? null, {
+          status: 'cancelled',
+          savedCount,
+          skippedCount,
+          checkpoint: { savedCount, skippedCount },
+        })
+        setNotice(`已取消暂存，已处理 ${processedItems} 条，剩余 ${drafts.length - processedItems} 条保留在当前列表`)
         return
       }
-      applyData(result.data)
-      if (insertedItemIds.length) {
-        setLastSave({
-          groupId: activeGroupId,
-          itemIds: insertedItemIds,
-          values: [],
-        })
-      }
-      setNotice(failedMessage
-        ? `保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`
-        : cancelled
-          ? `已取消保存，已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`
-          : successMessage ?? `已处理 ${savedCount} 条素材，新增 ${insertedItemIds.length} 条，跳过 ${skippedCount} 条`)
+      if (!importTask) return
+      await callBackend<ImportTaskSession>('enqueue_import_session', {
+        sessionId: importTask.session.id,
+      })
+      queued = true
+      savedCount = drafts.length
+      setNotice(successMessage ?? `已暂存 ${drafts.length} 条素材并提交后台导入队列`)
       setUploadProgress(null)
     })
-    if (activeImportSession && !failedMessage && !cancelled && savedCount === drafts.length) {
+    if (activeImportSession && queued) {
       await safeUpdateImportSession(activeImportSession, {
-        status: 'completed',
-        savedCount: insertedItemIds.length,
-        skippedCount,
-        failedCount: 0,
-        checkpoint: { savedCount, skippedCount },
+        status: 'queued',
+        preparedCount: drafts.length,
+        uploadedCount: drafts.length,
+        checkpoint: { queued: true, stagedCount: drafts.length },
       })
     }
     void refreshImportSessions()
     if (failedMessage) return { ok: false, savedCount, failedMessage }
-    return { ok: !cancelled && savedCount === drafts.length, savedCount, cancelled }
+    return { ok: queued && !cancelled, savedCount: queued ? drafts.length : savedCount, cancelled }
   }
 
   async function saveComplexMaterials() {
@@ -2647,6 +2593,7 @@ function App() {
         tags: draft.tags,
         sourceLabel: draft.sourceLabel,
         pageNumber: draft.pageNumber,
+        targetGroupId: draft.targetGroupId,
       })),
     ])
     setMaterialInputMode('complex')
@@ -4077,16 +4024,17 @@ function App() {
         </div>
       ) : null}
 
-      {runningImportSessions.length ? (
+      {visibleImportSessions.length ? (
         <section className="import-task-panel" aria-label="导入任务中心">
           <div className="import-task-panel-head">
             <strong>导入任务</strong>
+            <small>活动 {runningImportSessions.length} · 最近 {recentImportSessions.length}</small>
             <button className="icon-button compact" title="刷新任务" onClick={refreshImportSessions} disabled={busy}>
               <RefreshCw size={14} />
             </button>
           </div>
           <div className="import-task-list">
-            {runningImportSessions.slice(0, 3).map((session) => (
+            {visibleImportSessions.map((session) => (
               <article className="import-task-item" key={session.id}>
                 <div>
                   <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
@@ -4102,9 +4050,31 @@ function App() {
                   {session.status === 'failed' || session.status === 'cancelled' || session.status === 'paused' ? (
                     <button className="text-button" onClick={() => resumeImportSession(session)} disabled={busy}>
                       <RefreshCw size={15} />
-                      <span>继续</span>
+                      <span>后台运行</span>
                     </button>
                   ) : null}
+                  {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
+                    <button className="text-button" onClick={() => pauseImportSession(session)} disabled={busy}>
+                      <Pause size={15} />
+                      <span>暂停</span>
+                    </button>
+                  ) : null}
+                  {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
+                    <button className="text-button danger-text" onClick={() => cancelImportSession(session)} disabled={busy}>
+                      <X size={15} />
+                      <span>取消</span>
+                    </button>
+                  ) : null}
+                  {session.failedCount ? (
+                    <button className="text-button" onClick={() => retryFailedImportSession(session)} disabled={busy}>
+                      <RefreshCw size={15} />
+                      <span>重试失败</span>
+                    </button>
+                  ) : null}
+                  <button className="text-button" onClick={() => setImportReportSession(session)} disabled={busy}>
+                    <FileText size={15} />
+                    <span>报告</span>
+                  </button>
                   {session.savedCount ? (
                     <button className="text-button danger-text" onClick={() => rollbackImportSession(session)} disabled={busy}>
                       <Trash2 size={15} />
@@ -6345,6 +6315,77 @@ function App() {
         </section>
       ) : null}
 
+      {smartSeparatorPreview ? (
+        <SmartSeparatorPreviewDialog
+          preview={smartSeparatorPreview}
+          onApply={applySmartSeparatorPreview}
+          onCancel={() => setSmartSeparatorPreview(null)}
+          onChange={updateSmartSeparatorPreview}
+          onSaveSettings={saveSmartSeparatorSettings}
+        />
+      ) : null}
+
+      {importReportSession ? (
+        <section className="import-report-overlay" role="dialog" aria-modal="true" aria-label="导入报告">
+          <div className="import-report-dialog">
+            <header className="import-report-header">
+              <div>
+                <span className="eyebrow">导入报告</span>
+                <strong>{importReportSession.sourceFileName || `导入任务 ${importReportSession.id}`}</strong>
+                <small>
+                  {importTaskStatusLabel(importReportSession.status)} · 成功 {importReportSession.savedCount} · 跳过 {importReportSession.skippedCount} · 失败 {importReportSession.failedCount}
+                </small>
+              </div>
+              <div className="button-row">
+                {importReportSession.failedCount ? (
+                  <button className="text-button" onClick={() => retryFailedImportSession(importReportSession)} disabled={busy}>
+                    <RefreshCw size={17} />
+                    <span>重试失败</span>
+                  </button>
+                ) : null}
+                <button className="text-button" onClick={() => exportImportSessionReport(importReportSession)}>
+                  <Download size={17} />
+                  <span>导出</span>
+                </button>
+                <button className="icon-button" title="关闭" onClick={() => setImportReportSession(null)}>
+                  <X size={20} />
+                </button>
+              </div>
+            </header>
+            <div className="import-report-stats">
+              <span>总数 {importReportSession.totalCount}</span>
+              <span>已暂存 {importReportSession.uploadedCount}</span>
+              <span>预计 {formatFileSize(importReportSession.estimatedBytes)}</span>
+              <span>素材库 {importReportSession.targetGroupName ?? importReportSession.targetGroupId ?? '未指定'}</span>
+            </div>
+            {importReportSession.errorMessage ? <div className="notice compact">{importReportSession.errorMessage}</div> : null}
+            <div className="import-report-list">
+              {importReportSession.items.length ? importReportSession.items.map((item) => (
+                <article className={`import-report-item ${item.status}`} key={item.id}>
+                  <div>
+                    <strong>{item.title || item.clientItemId}</strong>
+                    <small>
+                      {item.status} · {item.itemType}
+                      {item.targetGroupId ? ` · 库 ${item.targetGroupId}` : ''}
+                      {importItemPageNumber(item.sourceMeta) ? ` · 第 ${importItemPageNumber(item.sourceMeta)} 页` : ''}
+                    </small>
+                  </div>
+                  {item.status === 'failed' ? (
+                    <button className="text-button" onClick={() => retryImportItem(importReportSession, item)} disabled={busy}>
+                      <RefreshCw size={15} />
+                      <span>重试此项</span>
+                    </button>
+                  ) : null}
+                  {item.errorMessage ? <p>{item.errorMessage}</p> : item.textPreview ? <p>{item.textPreview}</p> : null}
+                </article>
+              )) : (
+                <div className="empty-state">暂无导入明细</div>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {materialDetailViewer ? (
         <section
           className="material-detail-overlay"
@@ -7024,7 +7065,9 @@ function App() {
       {documentImportOpen ? (
         <DocumentImportDialog
           disabled={!statusOk || busy}
+          groups={data?.groups ?? []}
           groupName={selectedGroup?.name ?? null}
+          selectedGroupId={selectedGroupId}
           onAddDrafts={addDocumentDrafts}
           onClose={() => setDocumentImportOpen(false)}
           onNotice={setNotice}
@@ -7303,6 +7346,110 @@ function BrandTitle() {
   )
 }
 
+function SmartSeparatorPreviewDialog({
+  preview,
+  onApply,
+  onCancel,
+  onChange,
+  onSaveSettings,
+}: {
+  preview: SmartSeparatorPreviewState
+  onApply: () => void
+  onCancel: () => void
+  onChange: (partial: Partial<SmartSeparatorSettings>) => void
+  onSaveSettings: (settings: SmartSeparatorSettings) => void
+}) {
+  const { result, settings } = preview
+  const previewBlocks = result.blocks.slice(0, 80)
+
+  return (
+    <section className="confirm-overlay smart-separator-overlay" role="dialog" aria-modal="true" aria-label="智能分隔预览">
+      <div className="confirm-dialog smart-separator-dialog">
+        <header className="smart-separator-header">
+          <div>
+            <span className="eyebrow">智能分隔预览</span>
+            <strong>{result.blockCount} 条文本块</strong>
+            <small>
+              新增 {result.insertedCount} 个分隔符 · 置信度 {smartSeparatorConfidenceLabel(result.confidence)}
+            </small>
+          </div>
+          <button className="icon-button" title="关闭" onClick={onCancel}>
+            <X size={18} />
+          </button>
+        </header>
+
+        <div className="smart-separator-controls">
+          <label>
+            <span>拆分模式</span>
+            <select
+              value={settings.smartMode}
+              onChange={(event) => onChange({ smartMode: event.target.value as SmartSeparatorMode })}
+            >
+              <option value="conservative">{smartSeparatorModeLabel('conservative')}</option>
+              <option value="balanced">{smartSeparatorModeLabel('balanced')}</option>
+              <option value="aggressive">{smartSeparatorModeLabel('aggressive')}</option>
+            </select>
+          </label>
+          <label>
+            <span>分隔符</span>
+            <input
+              value={settings.separator}
+              onChange={(event) => onChange({ separator: event.target.value })}
+            />
+          </label>
+          <label>
+            <span>最小字数</span>
+            <input
+              type="number"
+              min={0}
+              value={settings.minChars}
+              onChange={(event) => onChange({ minChars: Number(event.target.value) })}
+            />
+          </label>
+          <label>
+            <span>最大字数</span>
+            <input
+              type="number"
+              min={80}
+              value={settings.maxChars}
+              onChange={(event) => onChange({ maxChars: Number(event.target.value) })}
+            />
+          </label>
+        </div>
+
+        {result.warning ? <div className={`smart-separator-warning ${result.confidence}`}>{result.warning}</div> : null}
+
+        <div className="smart-separator-list">
+          {previewBlocks.map((block, index) => (
+            <article key={`${index}-${block.slice(0, 24)}`}>
+              <span>{index + 1}</span>
+              <p>{block}</p>
+            </article>
+          ))}
+          {result.blocks.length > previewBlocks.length ? (
+            <div className="import-preview-more">仅预览前 {previewBlocks.length} 条，其余会按同一规则处理。</div>
+          ) : null}
+        </div>
+
+        <div className="button-row stretch">
+          <button className="text-button" onClick={onCancel}>
+            <X size={17} />
+            <span>取消</span>
+          </button>
+          <button className="text-button" onClick={() => onSaveSettings(settings)}>
+            <Save size={17} />
+            <span>保存配置</span>
+          </button>
+          <button className="text-button primary" onClick={onApply} disabled={!result.blockCount}>
+            <Check size={17} />
+            <span>应用分隔</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function ConfirmDialog({
   eyebrow,
   title,
@@ -7440,6 +7587,85 @@ function readStoredBoolean(key: string, fallback: boolean) {
 function writeStoredBoolean(key: string, value: boolean) {
   if (typeof window === 'undefined') return
   window.localStorage.setItem(key, value ? 'true' : 'false')
+}
+
+function readSmartSeparatorSettings(): SmartSeparatorSettings {
+  if (typeof window === 'undefined') return normalizeSmartSeparatorSettings({})
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
+    return normalizeSmartSeparatorSettings(raw && typeof raw === 'object' ? raw : {})
+  } catch {
+    return normalizeSmartSeparatorSettings({})
+  }
+}
+
+function writeSmartSeparatorSettings(settings: SmartSeparatorSettings) {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(SMART_SEPARATOR_SETTINGS_KEY, JSON.stringify(normalizeSmartSeparatorSettings(settings)))
+}
+
+function createSmartSeparatorPreview(sourceText: string, settings: SmartSeparatorSettings): SmartSeparatorPreviewState {
+  const normalized = normalizeSmartSeparatorSettings(settings)
+  return {
+    sourceText,
+    settings: normalized,
+    result: smartInsertSeparators(sourceText, normalized),
+  }
+}
+
+function normalizeSmartSeparatorSettings(source: Partial<SmartSeparatorSettings>): SmartSeparatorSettings {
+  const maxChars = clampIntegerValue(
+    Number(source.maxChars ?? DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars),
+    80,
+    50000,
+    DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars,
+  )
+  const minChars = clampIntegerValue(
+    Number(source.minChars ?? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars),
+    0,
+    10000,
+    DEFAULT_SMART_SEPARATOR_OPTIONS.minChars,
+  )
+  const smartMode = source.smartMode === 'conservative' ||
+    source.smartMode === 'balanced' ||
+    source.smartMode === 'aggressive'
+    ? source.smartMode
+    : DEFAULT_SMART_SEPARATOR_OPTIONS.smartMode
+
+  return {
+    separator: `${source.separator ?? DEFAULT_SMART_SEPARATOR_OPTIONS.separator}`.trim() || DEFAULT_SMART_SEPARATOR_OPTIONS.separator,
+    minChars: Math.min(minChars, maxChars),
+    maxChars,
+    smartMode,
+  }
+}
+
+function smartSeparatorModeLabel(mode: SmartSeparatorMode) {
+  if (mode === 'conservative') return '保守'
+  if (mode === 'aggressive') return '激进'
+  return '均衡'
+}
+
+function smartSeparatorConfidenceLabel(confidence: SmartSeparatorResult['confidence']) {
+  if (confidence === 'high') return '高'
+  if (confidence === 'medium') return '中'
+  return '低'
+}
+
+function smartSeparatorNotice(result: SmartSeparatorResult, overflow: boolean) {
+  const base = result.blockCount < 2
+    ? '未识别到需要加入分隔符的位置'
+    : result.insertedCount
+      ? `已智能加入 ${result.insertedCount} 个分隔符，预计 ${result.blockCount} 条文本块`
+      : `已识别 ${result.blockCount} 条文本块，分隔符已整理`
+  const overflowText = overflow ? `，超过一次最多 ${MAX_COMPLEX_MATERIAL_ITEMS} 条` : ''
+  const warningText = result.warning ? `；${result.warning}` : ''
+  return `${base}${overflowText}${warningText}`
+}
+
+function clampIntegerValue(value: number, min: number, max: number, fallback: number) {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.round(value)))
 }
 
 function appendStoredDisplayFeedback(payload: Record<string, unknown>) {
@@ -8067,6 +8293,57 @@ function canvasHasTransparency(canvas: HTMLCanvasElement) {
   return false
 }
 
+async function optimizeImageWithWorker(file: File) {
+  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+    return null
+  }
+  try {
+    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
+    const result = await new Promise<{ blob: Blob; fileName: string; mimeType: string }>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        worker.terminate()
+        reject(new Error('图片压缩超时'))
+      }, 45_000)
+      worker.onmessage = (event: MessageEvent<{ type: string; blob?: Blob; fileName?: string; mimeType?: string; message?: string }>) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        if (event.data.type === 'error') {
+          reject(new Error(event.data.message || '图片压缩失败'))
+          return
+        }
+        if (event.data.type !== 'optimizedImage' || !event.data.blob) {
+          reject(new Error('图片压缩返回异常'))
+          return
+        }
+        resolve({
+          blob: event.data.blob,
+          fileName: event.data.fileName ?? file.name,
+          mimeType: event.data.mimeType ?? event.data.blob.type,
+        })
+      }
+      worker.onerror = (event) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        reject(event.error ?? new Error(event.message))
+      }
+      worker.postMessage({
+        type: 'optimizeImage',
+        file,
+        maxDimension: IMAGE_OPTIMIZE_MAX_DIMENSION,
+        minBytes: IMAGE_OPTIMIZE_MIN_BYTES,
+        quality: IMAGE_OPTIMIZE_QUALITY,
+      })
+    })
+    return {
+      fileName: result.fileName,
+      mimeType: result.mimeType,
+      dataBase64: await blobToDataUrl(result.blob),
+    }
+  } catch {
+    return null
+  }
+}
+
 async function optimizedImageUpload(file: File): Promise<ComplexMaterialPayload['images'][number]> {
   if (file.type === 'image/gif' || file.size < IMAGE_OPTIMIZE_MIN_BYTES) {
     return {
@@ -8077,6 +8354,9 @@ async function optimizedImageUpload(file: File): Promise<ComplexMaterialPayload[
   }
 
   try {
+    const workerResult = await optimizeImageWithWorker(file)
+    if (workerResult) return workerResult
+
     const image = await loadImageElement(file)
     const scale = Math.min(
       1,
@@ -8269,10 +8549,48 @@ async function enrichImportItemsWithWorker<T extends Record<string, unknown>>(dr
   }
 }
 
+function importSessionReportPayload(session: ImportTaskSession) {
+  return {
+    id: session.id,
+    sessionKey: session.sessionKey,
+    status: session.status,
+    sourceFileName: session.sourceFileName,
+    sourceFileSize: session.sourceFileSize,
+    targetGroupId: session.targetGroupId,
+    targetGroupName: session.targetGroupName,
+    totalCount: session.totalCount,
+    preparedCount: session.preparedCount,
+    uploadedCount: session.uploadedCount,
+    savedCount: session.savedCount,
+    skippedCount: session.skippedCount,
+    failedCount: session.failedCount,
+    estimatedBytes: session.estimatedBytes,
+    errorMessage: session.errorMessage,
+    checkpoint: session.checkpoint,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
+    items: session.items.map((item) => ({
+      clientItemId: item.clientItemId,
+      status: item.status,
+      itemType: item.itemType,
+      title: item.title,
+      targetGroupId: item.targetGroupId,
+      materialItemId: item.materialItemId,
+      retryCount: item.retryCount,
+      errorMessage: item.errorMessage,
+      sourceMeta: item.sourceMeta,
+      textPreview: item.textPreview.slice(0, 500),
+      stagingFilePath: item.stagingFilePath,
+      updatedAt: item.updatedAt,
+    })),
+  }
+}
+
 function importTaskStatusLabel(status: ImportSessionStatus) {
   const labels: Record<ImportSessionStatus, string> = {
     pending: '等待中',
     preparing: '准备中',
+    queued: '排队中',
     running: '进行中',
     paused: '已暂停',
     cancelled: '已取消',
@@ -8281,6 +8599,12 @@ function importTaskStatusLabel(status: ImportSessionStatus) {
     rolled_back: '已撤回',
   }
   return labels[status] ?? status
+}
+
+function importItemPageNumber(sourceMeta: Record<string, unknown> | null) {
+  const value = sourceMeta?.pageNumber
+  if (typeof value === 'number' || typeof value === 'string') return value
+  return ''
 }
 
 function parseMaterialLines(rawText: string) {

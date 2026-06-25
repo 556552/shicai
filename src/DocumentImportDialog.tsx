@@ -28,21 +28,30 @@ import {
   DOCUMENT_IMPORT_ACCEPT,
   documentSourceType,
   shuffleDocumentItems,
+  smartInsertSeparators,
   splitDocumentText,
   type DocumentImportDraft,
   type DocumentSaveResult,
   type DocumentSplitMode,
   type DocumentSplitOptions,
   type DocumentTextBlock,
+  type SmartSeparatorMode,
 } from './documentImport'
 
 type DocumentImportDialogProps = {
   disabled: boolean
+  groups: DocumentTargetGroup[]
   groupName: string | null
+  selectedGroupId: number | null
   onAddDrafts: (drafts: DocumentImportDraft[]) => boolean
   onClose: () => void
   onNotice: (message: string) => void
   onSaveDrafts: (drafts: DocumentImportDraft[]) => Promise<DocumentSaveResult>
+}
+
+type DocumentTargetGroup = {
+  id: number
+  name: string
 }
 
 type PreviewItemKind = 'text' | 'image' | 'gallery'
@@ -57,7 +66,43 @@ type DocumentPreviewItem = {
   selected: boolean
   sourceLabel: string
   pageNumber?: number
+  targetGroupId?: number
   previewUrl?: string
+  ocrStatus?: OcrStatus
+  ocrConfidence?: number
+  ocrConfidenceSource?: OcrConfidenceSource
+  ocrEngine?: string
+  ocrMessage?: string
+}
+
+type OcrStatus = 'pending' | 'recognized' | 'failed' | 'unsupported'
+type OcrConfidenceSource = 'engine' | 'estimated' | 'unknown'
+
+type OcrResult = {
+  text: string
+  confidence: number | null
+  confidenceSource: OcrConfidenceSource
+  engine: string
+  message?: string
+}
+
+type OcrProviderResult = string | Partial<OcrResult>
+
+type OcrProvider = {
+  name?: string
+  recognize: (file: File, options: { languages: string[] }) => Promise<OcrProviderResult>
+}
+
+type TextDetectorLike = {
+  detect: (source: ImageBitmapSource) => Promise<TextDetectorResultLike[]>
+}
+
+type TextDetectorConstructor = new () => TextDetectorLike
+
+type TextDetectorResultLike = {
+  rawValue?: string
+  boundingBox?: DOMRectReadOnly
+  confidence?: number
 }
 
 type PdfViewportLike = {
@@ -148,10 +193,14 @@ const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
 const VIRTUAL_PREVIEW_THRESHOLD = 350
 const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
 const VIRTUAL_PREVIEW_OVERSCAN = 8
+const DEFAULT_OCR_LANGUAGE_HINT = 'zh-Hans,en'
+const LOW_OCR_CONFIDENCE = 0.72
 
 export function DocumentImportDialog({
   disabled,
+  groups,
   groupName,
+  selectedGroupId,
   onAddDrafts,
   onClose,
   onNotice,
@@ -178,6 +227,7 @@ export function DocumentImportDialog({
   const [renderScale, setRenderScale] = useState(PDF_RENDER_SCALE)
   const [imageOutputFormat, setImageOutputFormat] = useState<ImageOutputFormat>('image/webp')
   const [imageQuality, setImageQuality] = useState(0.9)
+  const [ocrLanguageHint, setOcrLanguageHint] = useState(DEFAULT_OCR_LANGUAGE_HINT)
   const [skipBlankSlices, setSkipBlankSlices] = useState(true)
   const [trimBlankMargins, setTrimBlankMargins] = useState(true)
   const [titleTemplate, setTitleTemplate] = useState('{文件名}-第{页码}页-{类型}{序号}')
@@ -185,8 +235,15 @@ export function DocumentImportDialog({
   const [selectedPreset, setSelectedPreset] = useState('')
   const [importPresets, setImportPresets] = useState<DocumentImportPreset[]>(() => readImportPresets())
   const [lastReport, setLastReport] = useState<ImportReport | null>(null)
+  const [defaultTargetGroupId, setDefaultTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
+  const [rangeStart, setRangeStart] = useState(1)
+  const [rangeEnd, setRangeEnd] = useState(1)
+  const [rangeTargetGroupId, setRangeTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
+  const [keywordRule, setKeywordRule] = useState('')
+  const [keywordTargetGroupId, setKeywordTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
+  const [selectedTargetGroupId, setSelectedTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
   const [loading, setLoading] = useState(false)
-  const [statusText, setStatusText] = useState('请选择 Markdown、文本或 PDF 文件')
+  const [statusText, setStatusText] = useState('请选择 Markdown、文本、PDF 或图片文件')
   const cropImageRef = useRef<HTMLImageElement | null>(null)
   const pdfDocumentRef = useRef<PdfDocumentLike | null>(null)
   const pageUrlsRef = useRef<string[]>([])
@@ -197,6 +254,15 @@ export function DocumentImportDialog({
     () => items.filter((item) => item.selected),
     [items],
   )
+  const targetGroups = useMemo(() => {
+    if (groups.length) return groups
+    return selectedGroupId ? [{ id: selectedGroupId, name: groupName ?? `素材库 ${selectedGroupId}` }] : []
+  }, [groupName, groups, selectedGroupId])
+  const targetGroupNames = useMemo(
+    () => new Map(targetGroups.map((group) => [group.id, group.name])),
+    [targetGroups],
+  )
+  const resolvedDefaultTargetGroupId = resolveTargetGroupId(defaultTargetGroupId, selectedGroupId, targetGroups)
   const selectedImageItems = selectedItems.filter((item) => item.images.length > 0)
   const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
   const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
@@ -236,6 +302,15 @@ export function DocumentImportDialog({
     [],
   )
 
+  useEffect(() => {
+    const fallback = selectedGroupId ?? targetGroups[0]?.id ?? ''
+    if (!fallback) return
+    setDefaultTargetGroupId((current) => current || fallback)
+    setRangeTargetGroupId((current) => current || fallback)
+    setKeywordTargetGroupId((current) => current || fallback)
+    setSelectedTargetGroupId((current) => current || fallback)
+  }, [selectedGroupId, targetGroups])
+
   async function loadDocumentFile() {
     setLoading(true)
     try {
@@ -246,6 +321,10 @@ export function DocumentImportDialog({
       setFileSize(imported.content.byteLength)
       if (/\.pdf$/i.test(imported.fileName) || imported.type === 'application/pdf') {
         await loadPdfFile(imported.fileName, imported.content)
+        return
+      }
+      if (isSupportedImageImport(imported.fileName, imported.type)) {
+        await loadImageFile(imported.fileName, imported.content, imported.type)
         return
       }
 
@@ -261,6 +340,25 @@ export function DocumentImportDialog({
       onNotice(errorMessage(error))
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function loadImageFile(name: string, content: ArrayBuffer, mimeType: string) {
+    const file = new File([content], name, {
+      type: normalizedImageMimeType(name, mimeType),
+      lastModified: Date.now(),
+    })
+    const item = imageFileToPreviewItem(file, name)
+    replaceItems([item])
+    setExpandedIds(new Set([item.id]))
+    setStatusText(`已读取图片 ${name}，正在 OCR 识别`)
+    try {
+      const result = await recognizeImageFile(file)
+      setItems([applyOcrResult(item, result)])
+      setStatusText(ocrStatusMessage([result]))
+    } catch (error) {
+      setItems([applyOcrError(item, error)])
+      setStatusText(errorMessage(error))
     }
   }
 
@@ -303,9 +401,14 @@ export function DocumentImportDialog({
       setStatusText('当前没有可拆分的文本内容')
       return
     }
+    const smartResult = splitOptions.mode === 'smart'
+      ? smartInsertSeparators(textContent, splitOptions)
+      : null
     const blocks = splitDocumentText(textContent, fileName || pdfState?.fileName || '导入文档', splitOptions)
     replaceItems(textBlocksToItems(blocks))
-    setStatusText(`已按当前规则拆分为 ${blocks.length} 块`)
+    setStatusText(smartResult
+      ? `已智能分隔为 ${blocks.length} 块，置信度 ${smartConfidenceLabel(smartResult.confidence)}${smartResult.warning ? `；${smartResult.warning}` : ''}`
+      : `已按当前规则拆分为 ${blocks.length} 块`)
   }
 
   async function renderCurrentPdfRange() {
@@ -342,6 +445,33 @@ export function DocumentImportDialog({
     }
     const next = pdfPages.map((page) => pageToPreviewItem(page))
     appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
+  }
+
+  async function ocrRenderedPages() {
+    if (!pdfPages.length) {
+      setStatusText('请先渲染 PDF 页面')
+      return
+    }
+    const next = pdfPages.map((page) => pdfPageToOcrPreviewItem(page))
+    if (!appendPreviewItems(next, `已加入 ${next.length} 个 OCR 校对块，开始识别`)) return
+    setExpandedIds((current) => new Set([...current, ...next.map((item) => item.id)]))
+    setLoading(true)
+    const results: OcrResult[] = []
+    try {
+      for (const [index, item] of next.entries()) {
+        setStatusText(`正在 OCR 第 ${index + 1}/${next.length} 页`)
+        try {
+          const result = await recognizeImageFile(item.images[0])
+          results.push(result)
+          updateOcrPreviewItem(item.id, result)
+        } catch (error) {
+          updateOcrPreviewItemError(item.id, error)
+        }
+      }
+      setStatusText(results.length ? ocrStatusMessage(results) : 'OCR 未识别到可用文本，请人工校对后再保存')
+    } finally {
+      setLoading(false)
+    }
   }
 
   async function addCurrentCrop() {
@@ -450,6 +580,7 @@ export function DocumentImportDialog({
       selected: true,
       sourceLabel: selectedImageItems.map((item) => item.sourceLabel).join(' / '),
       pageNumber: first.pageNumber,
+      targetGroupId: itemTargetGroupId(first),
       previewUrl,
     }
     const selectedIds = new Set(selectedImageItems.map((item) => item.id))
@@ -504,6 +635,38 @@ export function DocumentImportDialog({
     setItems((current) => current.filter((item) => item.id !== itemId))
   }
 
+  function updateItemText(itemId: string, text: string) {
+    setItems((current) =>
+      current.map((item) =>
+        item.id === itemId ? { ...item, text } : item,
+      ),
+    )
+  }
+
+  async function retryItemOcr(itemId: string) {
+    const item = items.find((entry) => entry.id === itemId)
+    const file = item?.images[0]
+    if (!item || !file) return
+    setItems((current) =>
+      current.map((entry) =>
+        entry.id === itemId
+          ? { ...entry, ocrStatus: 'pending', ocrMessage: '正在重新识别' }
+          : entry,
+      ),
+    )
+    setLoading(true)
+    try {
+      const result = await recognizeImageFile(file)
+      updateOcrPreviewItem(itemId, result)
+      setStatusText(ocrStatusMessage([result]))
+    } catch (error) {
+      updateOcrPreviewItemError(itemId, error)
+      setStatusText(errorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
   function moveItem(itemId: string, direction: -1 | 1) {
     setItems((current) => {
       const index = current.findIndex((item) => item.id === itemId)
@@ -532,8 +695,71 @@ export function DocumentImportDialog({
       images: item.images,
       sourceLabel: item.sourceLabel,
       pageNumber: item.pageNumber,
+      targetGroupId: itemTargetGroupId(item),
       tags: sourceTags(item),
     }))
+  }
+
+  function itemTargetGroupId(item: DocumentPreviewItem) {
+    return item.targetGroupId ?? resolvedDefaultTargetGroupId ?? undefined
+  }
+
+  function itemTargetGroupName(item: DocumentPreviewItem) {
+    const targetId = itemTargetGroupId(item)
+    if (!targetId) return '未指定素材库'
+    return targetGroupNames.get(targetId) ?? `素材库 ${targetId}`
+  }
+
+  function updateItemTarget(itemId: string, targetGroupId: number | '') {
+    setItems((current) =>
+      current.map((item) =>
+        item.id === itemId ? { ...item, targetGroupId: targetGroupId || undefined } : item,
+      ),
+    )
+  }
+
+  function applyTargetToSelected() {
+    const targetGroupId = numberOrEmpty(selectedTargetGroupId)
+    if (!selectedItems.length || !targetGroupId) return
+    const selectedIds = new Set(selectedItems.map((item) => item.id))
+    setItems((current) =>
+      current.map((item) =>
+        selectedIds.has(item.id) ? { ...item, targetGroupId } : item,
+      ),
+    )
+    setStatusText(`已将 ${selectedIds.size} 个选中块分发到 ${targetGroupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}`}`)
+  }
+
+  function applyTargetToPageRange() {
+    const targetGroupId = numberOrEmpty(rangeTargetGroupId)
+    if (!targetGroupId) return
+    const from = Math.max(1, Math.min(rangeStart, rangeEnd))
+    const to = Math.max(from, Math.max(rangeStart, rangeEnd))
+    const changed = items.filter((item) => item.pageNumber && item.pageNumber >= from && item.pageNumber <= to).length
+    setItems((current) =>
+      current.map((item) => {
+        if (!item.pageNumber || item.pageNumber < from || item.pageNumber > to) return item
+        return { ...item, targetGroupId }
+      }),
+    )
+    setStatusText(`已将第 ${from}-${to} 页的 ${changed} 个块分发到 ${targetGroupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}`}`)
+  }
+
+  function applyTargetByKeyword() {
+    const keyword = keywordRule.trim().toLowerCase()
+    const targetGroupId = numberOrEmpty(keywordTargetGroupId)
+    if (!keyword || !targetGroupId) return
+    const changed = items.filter((item) =>
+      `${item.title}\n${item.text}\n${item.sourceLabel}`.toLowerCase().includes(keyword),
+    ).length
+    setItems((current) =>
+      current.map((item) => {
+        const haystack = `${item.title}\n${item.text}\n${item.sourceLabel}`.toLowerCase()
+        if (!haystack.includes(keyword)) return item
+        return { ...item, targetGroupId }
+      }),
+    )
+    setStatusText(`已按关键词分发 ${changed} 个块到 ${targetGroupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}`}`)
   }
 
   async function addSelectedToDrafts() {
@@ -677,7 +903,7 @@ export function DocumentImportDialog({
     setActivePageId('')
     setCropRect(null)
     setDragStart(null)
-    setStatusText('请选择 Markdown、文本或 PDF 文件')
+    setStatusText('请选择 Markdown、文本、PDF 或图片文件')
   }
 
   function replaceItems(nextItems: DocumentPreviewItem[]) {
@@ -689,22 +915,23 @@ export function DocumentImportDialog({
   function appendPreviewItems(nextItems: DocumentPreviewItem[], message: string) {
     if (!nextItems.length) {
       setStatusText('没有可加入的切片')
-      return
+      return false
     }
     const nextBytes = nextItems.reduce((sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0), 0)
     const currentBytes = estimateImportItems(items).imageBytes
     if (items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS) {
       revokePreviewItems(nextItems)
       setStatusText(`预览最多保留 ${MAX_DOCUMENT_IMPORT_ITEMS} 块，请先保存或删除部分内容后继续`)
-      return
+      return false
     }
     if (currentBytes + nextBytes > MAX_PREVIEW_IMAGE_BYTES) {
       revokePreviewItems(nextItems)
       setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
-      return
+      return false
     }
     setItems((current) => [...current, ...nextItems])
     setStatusText(message)
+    return true
   }
 
   function replacePdfPages(nextPages: PdfPageImage[]) {
@@ -725,6 +952,7 @@ export function DocumentImportDialog({
       selected: true,
       sourceLabel: block.sourceLabel,
       pageNumber: block.pageNumber,
+      targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
     }))
   }
 
@@ -739,12 +967,45 @@ export function DocumentImportDialog({
       selected: true,
       sourceLabel: `${pdfState?.fileName ?? fileName} · 第 ${page.pageNumber} 页`,
       pageNumber: page.pageNumber,
+      targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
       previewUrl: previewUrlForFile(page.file),
     }
   }
 
+  function pdfPageToOcrPreviewItem(page: PdfPageImage): DocumentPreviewItem {
+    return {
+      ...pageToPreviewItem(page),
+      title: renderImportTitle(titleTemplate, pdfState?.fileName ?? fileName, page.pageNumber, 'OCR', page.pageNumber),
+      sourceLabel: `${pdfState?.fileName ?? fileName} · 第 ${page.pageNumber} 页 · OCR`,
+      ocrStatus: 'pending',
+      ocrConfidenceSource: 'unknown',
+      ocrEngine: 'pending',
+      ocrMessage: '等待识别',
+    }
+  }
+
+  function imageFileToPreviewItem(file: File, name: string): DocumentPreviewItem {
+    return {
+      id: randomId(),
+      order: nextOrder(),
+      kind: 'image',
+      title: renderImportTitle(titleTemplate, name, 1, 'OCR', nextOrderPreviewNumber(items.length)),
+      text: '',
+      images: [file],
+      selected: true,
+      sourceLabel: `${name} · OCR`,
+      targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
+      previewUrl: previewUrlForFile(file),
+      ocrStatus: 'pending',
+      ocrConfidenceSource: 'unknown',
+      ocrEngine: 'pending',
+      ocrMessage: '等待识别',
+    }
+  }
+
   async function cropPageToPreviewItem(page: PdfPageImage, rect: CropRect, suffix: string) {
-    const file = await cropImageFile(
+    const file = await cropImageFileFromPage(
+      page.file,
       page.previewUrl,
       rect,
       `${safeBaseName(pdfState?.fileName ?? fileName)}-p${padNumber(page.pageNumber)}-${safeFileName(suffix)}.webp`,
@@ -761,6 +1022,7 @@ export function DocumentImportDialog({
       selected: true,
       sourceLabel: `${pdfState?.fileName ?? fileName} · 第 ${page.pageNumber} 页`,
       pageNumber: page.pageNumber,
+      targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
       previewUrl: previewUrlForFile(file),
     }
   }
@@ -824,13 +1086,40 @@ export function DocumentImportDialog({
     return order
   }
 
+  function ocrLanguages() {
+    return ocrLanguageHint
+      .split(/[,\s，、]+/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+  }
+
+  async function recognizeImageFile(file: File) {
+    return recognizeImageText(file, ocrLanguages())
+  }
+
+  function updateOcrPreviewItem(itemId: string, result: OcrResult) {
+    setItems((current) =>
+      current.map((item) =>
+        item.id === itemId ? applyOcrResult(item, result) : item,
+      ),
+    )
+  }
+
+  function updateOcrPreviewItemError(itemId: string, error: unknown) {
+    setItems((current) =>
+      current.map((item) =>
+        item.id === itemId ? applyOcrError(item, error) : item,
+      ),
+    )
+  }
+
   return (
     <section className="document-import-overlay" role="dialog" aria-modal="true" aria-label="文档导入拆分">
       <div className="document-import-dialog">
         <header className="document-import-header">
           <div>
             <span className="eyebrow">文档导入拆分</span>
-            <strong>{fileName || 'Markdown / PDF 拆分成素材'}</strong>
+            <strong>{fileName || 'Markdown / PDF / 图片拆分成素材'}</strong>
             <p>
               {groupName ? `当前素材库：${groupName}` : '请先选择素材库'}
               {fileSize ? ` · ${formatFileSize(fileSize)}` : ''}
@@ -901,6 +1190,15 @@ export function DocumentImportDialog({
               onChange={(event) =>
                 setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
               }
+              disabled={loading}
+            />
+          </label>
+          <label>
+            <span>OCR 语言</span>
+            <input
+              value={ocrLanguageHint}
+              onChange={(event) => setOcrLanguageHint(event.target.value)}
+              placeholder="zh-Hans,en"
               disabled={loading}
             />
           </label>
@@ -977,6 +1275,95 @@ export function DocumentImportDialog({
               {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
             </div>
 
+            <div className="document-distribution-panel">
+              <label>
+                <span>默认目标库</span>
+                <select
+                  value={defaultTargetGroupId}
+                  onChange={(event) => setDefaultTargetGroupId(selectNumberValue(event.target.value))}
+                  disabled={loading || !targetGroups.length}
+                >
+                  {targetGroups.map((group) => (
+                    <option key={group.id} value={group.id}>{group.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>页码从</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={rangeStart}
+                  onChange={(event) => setRangeStart(Number(event.target.value))}
+                  disabled={loading}
+                />
+              </label>
+              <label>
+                <span>页码到</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={rangeEnd}
+                  onChange={(event) => setRangeEnd(Number(event.target.value))}
+                  disabled={loading}
+                />
+              </label>
+              <label>
+                <span>分发到</span>
+                <select
+                  value={rangeTargetGroupId}
+                  onChange={(event) => setRangeTargetGroupId(selectNumberValue(event.target.value))}
+                  disabled={loading || !targetGroups.length}
+                >
+                  {targetGroups.map((group) => (
+                    <option key={group.id} value={group.id}>{group.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button className="text-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
+                <span>按页码分发</span>
+              </button>
+              <label className="wide">
+                <span>标题/正文关键词</span>
+                <input
+                  value={keywordRule}
+                  onChange={(event) => setKeywordRule(event.target.value)}
+                  placeholder="例如：核心方法"
+                  disabled={loading}
+                />
+              </label>
+              <label>
+                <span>分发到</span>
+                <select
+                  value={keywordTargetGroupId}
+                  onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
+                  disabled={loading || !targetGroups.length}
+                >
+                  {targetGroups.map((group) => (
+                    <option key={group.id} value={group.id}>{group.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button className="text-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
+                <span>按关键词分发</span>
+              </button>
+              <label>
+                <span>选中分发到</span>
+                <select
+                  value={selectedTargetGroupId}
+                  onChange={(event) => setSelectedTargetGroupId(selectNumberValue(event.target.value))}
+                  disabled={loading || !targetGroups.length}
+                >
+                  {targetGroups.map((group) => (
+                    <option key={group.id} value={group.id}>{group.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button className="text-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
+                <span>应用选中</span>
+              </button>
+            </div>
+
 	            <div
                 className={virtualPreview.enabled ? 'document-preview-list virtualized' : 'document-preview-list'}
                 ref={virtualPreview.containerRef}
@@ -985,7 +1372,9 @@ export function DocumentImportDialog({
 	              {filteredItems.length ? visibleFilteredItems.map(({ item, index }) => {
 	                const expanded = expandedIds.has(item.id)
                   const duplicate = duplicateKeys.has(previewDuplicateKey(item))
-                  const warning = item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
+                  const warning = item.images.some((file) => file.size > 2 * 1024 * 1024) ||
+                    item.text.length > 4000 ||
+                    isOcrReviewNeeded(item)
 	                return (
                   <article className={item.selected ? 'document-preview-item selected' : 'document-preview-item'} key={item.id}>
                     <label className="document-preview-check">
@@ -1007,13 +1396,32 @@ export function DocumentImportDialog({
                         <strong>{item.title}</strong>
                       </button>
 	                      <small>
-	                        {item.kind === 'text' ? formatTextStats(item.text) : `${item.images.length} 张图片`}
+	                        {item.kind === 'text' ? formatTextStats(item.text) : imageItemStats(item)}
 	                        {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
+                        {` · ${itemTargetGroupName(item)}`}
+                        {ocrSummary(item)}
                         {duplicate ? ' · 疑似重复' : ''}
                         {warning ? ' · 需检查' : ''}
 	                      </small>
 	                    </div>
 	                    <div className="document-preview-actions">
+                      <select
+                        className="document-preview-target"
+                        title="目标素材库"
+                        value={item.targetGroupId ?? ''}
+                        onChange={(event) => updateItemTarget(item.id, selectNumberValue(event.target.value))}
+                        disabled={loading || !targetGroups.length}
+                      >
+                        <option value="">默认：{resolvedDefaultTargetGroupId ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}` : '未指定'}</option>
+                        {targetGroups.map((group) => (
+                          <option key={group.id} value={group.id}>{group.name}</option>
+                        ))}
+                      </select>
+                      {item.ocrStatus ? (
+                        <button className="icon-button compact" title="重试 OCR" onClick={() => retryItemOcr(item.id)} disabled={loading || !item.images.length}>
+                          <RefreshCw size={14} />
+                        </button>
+                      ) : null}
                       <button className="icon-button compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
                         <ArrowUp size={14} />
                       </button>
@@ -1026,7 +1434,18 @@ export function DocumentImportDialog({
                     </div>
                     {expanded ? (
                       <div className="document-preview-detail">
-                        {item.text ? <pre>{item.text}</pre> : null}
+                        {item.ocrStatus ? (
+                          <label className="document-ocr-editor">
+                            <span>OCR 校对文本</span>
+                            <textarea
+                              value={item.text}
+                              onChange={(event) => updateItemText(item.id, event.target.value)}
+                              placeholder="识别失败时可在这里人工录入文字"
+                              disabled={loading}
+                            />
+                          </label>
+                        ) : item.text ? <pre>{item.text}</pre> : null}
+                        {item.ocrMessage ? <span>{item.ocrMessage}</span> : null}
                         {item.images.length ? <span>{item.sourceLabel}</span> : null}
                       </div>
                     ) : null}
@@ -1045,10 +1464,16 @@ export function DocumentImportDialog({
                 <strong>PDF 图片切片</strong>
 	                <small>{pdfState ? `${pdfState.pageCount} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
 	              </div>
-              <button className="text-button" onClick={addRenderedPagesToPreview} disabled={loading || !pdfPages.length}>
-                <ImagePlus size={17} />
-                <span>整页加入</span>
-              </button>
+              <div className="button-row">
+                <button className="text-button" onClick={ocrRenderedPages} disabled={loading || !pdfPages.length}>
+                  <FileText size={17} />
+                  <span>识别已渲染页</span>
+                </button>
+                <button className="text-button" onClick={addRenderedPagesToPreview} disabled={loading || !pdfPages.length}>
+                  <ImagePlus size={17} />
+                  <span>整页加入</span>
+                </button>
+              </div>
             </div>
 
             <div className="pdf-range-row">
@@ -1244,7 +1669,7 @@ export function DocumentImportDialog({
             ) : (
               <div className="document-pdf-empty">
                 <ImagePlus size={30} />
-                <span>导入 PDF 后可渲染页面、整页加入、框选裁剪或按固定高度自动切片。</span>
+                <span>导入 PDF 后可渲染页面、OCR 识别、整页加入、框选裁剪或按固定高度自动切片。</span>
               </div>
             )}
           </section>
@@ -1420,6 +1845,75 @@ async function cropImageFile(
   return new File([blob], withImageExtension(fileName, blob.type), { type: blob.type })
 }
 
+async function cropImageFileFromPage(
+  sourceFile: File,
+  fallbackUrl: string,
+  rect: CropRect,
+  fileName: string,
+  mimeType: ImageOutputFormat,
+  quality: number,
+) {
+  const workerFile = await cropImageFileWithWorker(sourceFile, rect, fileName, mimeType, quality)
+  if (workerFile) return workerFile
+  return cropImageFile(fallbackUrl, rect, fileName, mimeType, quality)
+}
+
+async function cropImageFileWithWorker(
+  file: File,
+  rect: CropRect,
+  fileName: string,
+  mimeType: ImageOutputFormat,
+  quality: number,
+) {
+  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+    return null
+  }
+  try {
+    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
+    const result = await new Promise<{ blob: Blob; fileName: string; mimeType: string }>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        worker.terminate()
+        reject(new Error('图片裁剪超时'))
+      }, 45_000)
+      worker.onmessage = (event: MessageEvent<{ type: string; blob?: Blob; fileName?: string; mimeType?: string; message?: string }>) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        if (event.data.type === 'error') {
+          reject(new Error(event.data.message || '图片裁剪失败'))
+          return
+        }
+        if (event.data.type !== 'croppedImage' || !event.data.blob) {
+          reject(new Error('图片裁剪返回异常'))
+          return
+        }
+        resolve({
+          blob: event.data.blob,
+          fileName: event.data.fileName ?? fileName,
+          mimeType: event.data.mimeType ?? event.data.blob.type,
+        })
+      }
+      worker.onerror = (event) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        reject(event.error ?? new Error(event.message))
+      }
+      worker.postMessage({
+        type: 'cropImage',
+        file,
+        rect,
+        fileName,
+        mimeType,
+        quality,
+      })
+    })
+    return new File([result.blob], withImageExtension(result.fileName, result.mimeType), {
+      type: result.mimeType,
+    })
+  } catch {
+    return null
+  }
+}
+
 function loadImage(sourceUrl: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
@@ -1578,7 +2072,9 @@ function matchesPreviewFilter(
   if (filter === 'text') return item.kind === 'text'
   if (filter === 'image') return item.images.length > 0
   if (filter === 'duplicate') return duplicateKeys.has(previewDuplicateKey(item))
-  if (filter === 'warning') return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
+  if (filter === 'warning') {
+    return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000 || isOcrReviewNeeded(item)
+  }
   return true
 }
 
@@ -1635,6 +2131,204 @@ function isSmallScreen() {
   return typeof window !== 'undefined' && window.matchMedia('(max-width: 780px)').matches
 }
 
+class UnsupportedOcrError extends Error {
+  constructor() {
+    super('当前环境没有可用 OCR 引擎，请接入 OCR provider 或使用支持 TextDetector 的浏览器后重试')
+  }
+}
+
+async function recognizeImageText(file: File, languages: string[]): Promise<OcrResult> {
+  const provider = externalOcrProvider()
+  if (provider) return normalizeProviderOcrResult(await provider.recognize(file, { languages }), provider.name ?? 'external-ocr')
+
+  const detector = browserTextDetector()
+  if (!detector || typeof createImageBitmap !== 'function') throw new UnsupportedOcrError()
+
+  const bitmap = await createImageBitmap(file)
+  try {
+    const detections = await detector.detect(bitmap)
+    const sorted = [...detections].sort(compareTextDetectionPosition)
+    const text = normalizeOcrText(sorted.map((entry) => entry.rawValue ?? '').join('\n'))
+    const engineConfidence = averageConfidence(sorted.map((entry) => entry.confidence))
+    const confidence = engineConfidence ?? estimateOcrConfidence(text)
+    return {
+      text,
+      confidence,
+      confidenceSource: engineConfidence === null ? 'estimated' : 'engine',
+      engine: 'browser-text-detector',
+      message: text ? undefined : '未识别到文字，可手动校对录入',
+    }
+  } finally {
+    bitmap.close()
+  }
+}
+
+function externalOcrProvider() {
+  const candidate = (globalThis as { randomTokenStudioOcr?: OcrProvider }).randomTokenStudioOcr
+  return typeof candidate?.recognize === 'function' ? candidate : null
+}
+
+function browserTextDetector() {
+  const Detector = (globalThis as { TextDetector?: TextDetectorConstructor }).TextDetector
+  return Detector ? new Detector() : null
+}
+
+function normalizeProviderOcrResult(value: OcrProviderResult, fallbackEngine: string): OcrResult {
+  if (typeof value === 'string') {
+    const text = normalizeOcrText(value)
+    return {
+      text,
+      confidence: estimateOcrConfidence(text),
+      confidenceSource: 'estimated',
+      engine: fallbackEngine,
+      message: text ? undefined : '未识别到文字，可手动校对录入',
+    }
+  }
+  const text = normalizeOcrText(value.text ?? '')
+  const confidence = normalizeConfidence(value.confidence) ?? estimateOcrConfidence(text)
+  return {
+    text,
+    confidence,
+    confidenceSource: value.confidence === null || value.confidence === undefined ? 'estimated' : value.confidenceSource ?? 'engine',
+    engine: value.engine ?? fallbackEngine,
+    message: value.message,
+  }
+}
+
+function applyOcrResult(item: DocumentPreviewItem, result: OcrResult): DocumentPreviewItem {
+  const text = normalizeOcrText(result.text)
+  return {
+    ...item,
+    text,
+    ocrStatus: text ? 'recognized' : 'failed',
+    ocrConfidence: result.confidence ?? undefined,
+    ocrConfidenceSource: result.confidenceSource,
+    ocrEngine: result.engine,
+    ocrMessage: result.message ?? (text ? `OCR 引擎：${result.engine}` : '未识别到文字，可手动校对录入'),
+  }
+}
+
+function applyOcrError(item: DocumentPreviewItem, error: unknown): DocumentPreviewItem {
+  return {
+    ...item,
+    ocrStatus: error instanceof UnsupportedOcrError ? 'unsupported' : 'failed',
+    ocrConfidence: undefined,
+    ocrConfidenceSource: 'unknown',
+    ocrEngine: 'unavailable',
+    ocrMessage: errorMessage(error),
+  }
+}
+
+function ocrStatusMessage(results: OcrResult[]) {
+  const recognized = results.filter((result) => result.text.trim()).length
+  const lowConfidence = results.filter((result) =>
+    result.confidence !== null && result.confidence < LOW_OCR_CONFIDENCE,
+  ).length
+  const confidenceText = lowConfidence ? `，${lowConfidence} 条建议校对` : ''
+  return `OCR 已识别 ${recognized}/${results.length} 条${confidenceText}`
+}
+
+function imageItemStats(item: DocumentPreviewItem) {
+  const textStats = item.text.trim() ? ` · ${formatTextStats(item.text)}` : ''
+  return `${item.images.length} 张图片${textStats}`
+}
+
+function ocrSummary(item: DocumentPreviewItem) {
+  if (!item.ocrStatus) return ''
+  const labels: Record<OcrStatus, string> = {
+    pending: 'OCR 等待',
+    recognized: 'OCR 已识别',
+    failed: 'OCR 失败',
+    unsupported: 'OCR 不可用',
+  }
+  const confidence = item.ocrConfidence === undefined
+    ? ''
+    : ` · ${formatOcrConfidence(item.ocrConfidence, item.ocrConfidenceSource)}`
+  return ` · ${labels[item.ocrStatus]}${confidence}`
+}
+
+function isOcrReviewNeeded(item: DocumentPreviewItem) {
+  if (!item.ocrStatus) return false
+  if (item.ocrStatus === 'failed' || item.ocrStatus === 'unsupported') return true
+  return item.ocrConfidence !== undefined && item.ocrConfidence < LOW_OCR_CONFIDENCE
+}
+
+function formatOcrConfidence(value: number, source: OcrConfidenceSource = 'unknown') {
+  const label = source === 'estimated' ? '估算置信度' : source === 'engine' ? '置信度' : '置信度'
+  return `${label} ${Math.round(clampNumber(value, 0, 1) * 100)}%`
+}
+
+function compareTextDetectionPosition(left: TextDetectorResultLike, right: TextDetectorResultLike) {
+  const leftBox = left.boundingBox
+  const rightBox = right.boundingBox
+  if (!leftBox || !rightBox) return 0
+  return leftBox.top - rightBox.top || leftBox.left - rightBox.left
+}
+
+function averageConfidence(values: Array<number | undefined>) {
+  const valid = values
+    .map((value) => normalizeConfidence(value))
+    .filter((value): value is number => value !== null)
+  if (!valid.length) return null
+  return valid.reduce((sum, value) => sum + value, 0) / valid.length
+}
+
+function normalizeConfidence(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  return clampNumber(value > 1 ? value / 100 : value, 0, 1)
+}
+
+function estimateOcrConfidence(text: string) {
+  const compact = text.replace(/\s/g, '')
+  if (!compact) return 0
+  const suspicious = compact.match(/[�□■●○]/g)?.length ?? 0
+  const lengthScore = Math.min(0.2, compact.length / 500 * 0.2)
+  const suspiciousPenalty = Math.min(0.35, (suspicious / Math.max(1, compact.length)) * 2)
+  return clampNumber(0.62 + lengthScore - suspiciousPenalty, 0.4, 0.86)
+}
+
+function normalizeOcrText(text: string) {
+  return text
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n|\r/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+function isSupportedImageImport(fileName: string, mimeType: string) {
+  return isImageMimeType(mimeType) || /\.(?:png|jpe?g|webp)$/i.test(fileName)
+}
+
+function normalizedImageMimeType(fileName: string, mimeType: string) {
+  if (isImageMimeType(mimeType)) return mimeType
+  if (/\.png$/i.test(fileName)) return 'image/png'
+  if (/\.webp$/i.test(fileName)) return 'image/webp'
+  return 'image/jpeg'
+}
+
+function isImageMimeType(value: string) {
+  return value === 'image/png' || value === 'image/jpeg' || value === 'image/webp'
+}
+
+function resolveTargetGroupId(
+  value: number | '',
+  selectedGroupId: number | null,
+  groups: DocumentTargetGroup[],
+) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  return selectedGroupId ?? groups[0]?.id ?? null
+}
+
+function selectNumberValue(value: string): number | '' {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : ''
+}
+
+function numberOrEmpty(value: number | '') {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
 function safeBaseName(fileName: string) {
   return safeFileName((fileName || 'document').replace(/\.[^.]+$/, ''))
 }
@@ -1654,8 +2348,10 @@ function withImageExtension(fileName: string, mimeType: string) {
 }
 
 function sourceTags(item: DocumentPreviewItem) {
-  const tags = item.kind === 'text' ? ['来源_文档'] : ['来源_pdf']
+  const tags = item.ocrStatus ? ['来源_ocr'] : item.kind === 'text' ? ['来源_文档'] : ['来源_pdf']
   if (item.pageNumber) tags.push(`第${item.pageNumber}页`)
+  if (item.ocrConfidence !== undefined) tags.push(`OCR置信度${Math.round(item.ocrConfidence * 100)}`)
+  if (isOcrReviewNeeded(item)) tags.push('OCR待校对')
   return tags
 }
 

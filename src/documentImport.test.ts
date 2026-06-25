@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  documentSourceType,
   smartInsertSeparators,
   splitDocumentText,
   shuffleDocumentItems,
@@ -45,6 +46,11 @@ describe('document import splitting', () => {
 
     expect(blocks.map((block) => block.pageNumber)).toEqual([1, 2])
     expect(blocks[0].sourceLabel).toContain('第 1 页')
+  })
+
+  it('detects image files as OCR sources', () => {
+    expect(documentSourceType('scan.JPG')).toBe('image-ocr')
+    expect(documentSourceType('page.webp')).toBe('image-ocr')
   })
 
   it('splits long blocks at readable boundaries', () => {

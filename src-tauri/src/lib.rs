@@ -21,6 +21,7 @@ const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
 const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
 const IMPORT_STAGING_TTL_SECS: u64 = 7 * 24 * 60 * 60;
+const IMPORT_QUEUE_STALE_SECS: u64 = 120;
 const DISPLAY_CONFIG_VERSION: u64 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -460,6 +461,12 @@ struct ImportSession {
     source_file_hash: String,
     config: Option<serde_json::Value>,
     target_policy: Option<serde_json::Value>,
+    priority: u64,
+    locked_by: Option<String>,
+    locked_at: Option<String>,
+    heartbeat_at: Option<String>,
+    next_retry_at: Option<String>,
+    retry_count: u64,
     total_count: u64,
     prepared_count: u64,
     uploaded_count: u64,
@@ -1005,7 +1012,7 @@ fn json_text(value: Option<serde_json::Value>) -> Option<String> {
 fn normalize_import_status(value: Option<String>, fallback: &str) -> String {
     let status = value.unwrap_or_default();
     match status.as_str() {
-        "pending" | "preparing" | "running" | "paused" | "cancelled" | "failed"
+        "pending" | "preparing" | "queued" | "running" | "paused" | "cancelled" | "failed"
         | "completed" | "rolled_back" => status,
         _ => fallback.to_string(),
     }
@@ -1017,6 +1024,27 @@ fn normalize_import_item_status(value: Option<String>, fallback: &str) -> String
         "draft" | "rendered" | "compressed" | "uploaded" | "saved" | "skipped"
         | "failed" | "rolled_back" => status,
         _ => fallback.to_string(),
+    }
+}
+
+fn normalize_import_cleanup_statuses(value: Option<Vec<String>>) -> Vec<String> {
+    let allowed = ["completed", "cancelled", "failed", "rolled_back"];
+    let mut statuses = value
+        .unwrap_or_default()
+        .into_iter()
+        .map(|status| status.trim().to_string())
+        .filter(|status| allowed.contains(&status.as_str()))
+        .collect::<Vec<_>>();
+    statuses.sort();
+    statuses.dedup();
+    if statuses.is_empty() {
+        vec![
+            "cancelled".to_string(),
+            "completed".to_string(),
+            "rolled_back".to_string(),
+        ]
+    } else {
+        statuses
     }
 }
 
@@ -2156,6 +2184,14 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             source_file_hash CHAR(64) NULL,
             config_json LONGTEXT NULL,
             target_policy_json LONGTEXT NULL,
+            priority INT UNSIGNED NOT NULL DEFAULT 0,
+            locked_by VARCHAR(80) NULL,
+            locked_at TIMESTAMP NULL,
+            heartbeat_at TIMESTAMP NULL,
+            pause_requested TINYINT(1) NOT NULL DEFAULT 0,
+            cancel_requested TINYINT(1) NOT NULL DEFAULT 0,
+            next_retry_at TIMESTAMP NULL,
+            retry_count INT UNSIGNED NOT NULL DEFAULT 0,
             total_count INT UNSIGNED NOT NULL DEFAULT 0,
             prepared_count INT UNSIGNED NOT NULL DEFAULT 0,
             uploaded_count INT UNSIGNED NOT NULL DEFAULT 0,
@@ -2173,6 +2209,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             PRIMARY KEY (id),
             UNIQUE KEY uniq_import_sessions_key (session_key),
             KEY idx_import_sessions_status (status),
+            KEY idx_import_sessions_queue (status, priority, updated_at),
             KEY idx_import_sessions_target_group (target_group_id),
             KEY idx_import_sessions_created_at (created_at),
             CONSTRAINT fk_import_sessions_group
@@ -2640,6 +2677,8 @@ const IMPORT_TASK_SCHEMA_VERSION: u64 = 7;
 const IMPORT_TASK_SCHEMA_NAME: &str = "import_task_schema";
 const IMPORT_STAGING_SCHEMA_VERSION: u64 = 8;
 const IMPORT_STAGING_SCHEMA_NAME: &str = "import_staging_assets";
+const IMPORT_QUEUE_SCHEMA_VERSION: u64 = 9;
+const IMPORT_QUEUE_SCHEMA_NAME: &str = "import_queue_controls";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -2755,6 +2794,25 @@ fn add_import_staging_schema(conn: &mut PooledConn) -> AppResult<()> {
     create_schema(conn)
 }
 
+fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "import_sessions", "priority INT UNSIGNED NOT NULL DEFAULT 0")?;
+    add_column_if_missing(conn, "import_sessions", "locked_by VARCHAR(80) NULL")?;
+    add_column_if_missing(conn, "import_sessions", "locked_at TIMESTAMP NULL")?;
+    add_column_if_missing(conn, "import_sessions", "heartbeat_at TIMESTAMP NULL")?;
+    add_column_if_missing(conn, "import_sessions", "pause_requested TINYINT(1) NOT NULL DEFAULT 0")?;
+    add_column_if_missing(conn, "import_sessions", "cancel_requested TINYINT(1) NOT NULL DEFAULT 0")?;
+    add_column_if_missing(conn, "import_sessions", "next_retry_at TIMESTAMP NULL")?;
+    add_column_if_missing(conn, "import_sessions", "retry_count INT UNSIGNED NOT NULL DEFAULT 0")?;
+    match conn.query_drop(
+        "ALTER TABLE import_sessions ADD KEY idx_import_sessions_queue (status, priority, updated_at)",
+    ) {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
+        Err(err) => return Err(format!("无法更新导入队列索引：{err}")),
+    }
+    Ok(())
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -2807,6 +2865,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             IMPORT_STAGING_SCHEMA_VERSION,
             IMPORT_STAGING_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, IMPORT_QUEUE_SCHEMA_VERSION)? {
+        add_import_queue_schema(conn)?;
+        record_schema_migration(
+            conn,
+            IMPORT_QUEUE_SCHEMA_VERSION,
+            IMPORT_QUEUE_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -3210,6 +3276,12 @@ fn import_session_from_row(row: Row) -> ImportSession {
         source_file_hash: row_opt_string(&row, "source_file_hash").unwrap_or_default(),
         config: parse_json_object_value(row_opt_string(&row, "config_json")),
         target_policy: parse_json_object_value(row_opt_string(&row, "target_policy_json")),
+        priority: row.get("priority").unwrap_or_default(),
+        locked_by: row_opt_string(&row, "locked_by"),
+        locked_at: row_opt_string(&row, "locked_at"),
+        heartbeat_at: row_opt_string(&row, "heartbeat_at"),
+        next_retry_at: row_opt_string(&row, "next_retry_at"),
+        retry_count: row.get("retry_count").unwrap_or_default(),
         total_count: row.get("total_count").unwrap_or_default(),
         prepared_count: row.get("prepared_count").unwrap_or_default(),
         uploaded_count: row.get("uploaded_count").unwrap_or_default(),
@@ -3263,6 +3335,9 @@ fn load_import_session(conn: &mut PooledConn, session_id: u64) -> AppResult<Impo
             g.name AS target_group_name,
             DATE_FORMAT(s.started_at, '%Y-%m-%d %H:%i:%s') AS started_at,
             DATE_FORMAT(s.completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at,
+            DATE_FORMAT(s.locked_at, '%Y-%m-%d %H:%i:%s') AS locked_at,
+            DATE_FORMAT(s.heartbeat_at, '%Y-%m-%d %H:%i:%s') AS heartbeat_at,
+            DATE_FORMAT(s.next_retry_at, '%Y-%m-%d %H:%i:%s') AS next_retry_at,
             DATE_FORMAT(s.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
             DATE_FORMAT(s.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -4984,6 +5059,9 @@ fn list_import_sessions(app: AppHandle, limit: Option<u64>) -> AppResult<Vec<Imp
                 g.name AS target_group_name,
                 DATE_FORMAT(s.started_at, '%Y-%m-%d %H:%i:%s') AS started_at,
                 DATE_FORMAT(s.completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at,
+                DATE_FORMAT(s.locked_at, '%Y-%m-%d %H:%i:%s') AS locked_at,
+                DATE_FORMAT(s.heartbeat_at, '%Y-%m-%d %H:%i:%s') AS heartbeat_at,
+                DATE_FORMAT(s.next_retry_at, '%Y-%m-%d %H:%i:%s') AS next_retry_at,
                 DATE_FORMAT(s.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
                 DATE_FORMAT(s.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
                 DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -5289,6 +5367,286 @@ fn cleanup_import_session_staging(app: AppHandle, session_id: u64) -> AppResult<
     cleanup_expired_import_staging(&app);
     write_import_audit(&mut conn, session_id, "cleanup_staging", None, None, None, None)?;
     Ok(serde_json::json!({ "ok": true }))
+}
+
+#[tauri::command]
+fn cleanup_import_sessions(
+    app: AppHandle,
+    statuses: Option<Vec<String>>,
+    older_than_days: Option<u64>,
+    include_staging: Option<bool>,
+) -> AppResult<serde_json::Value> {
+    let statuses = normalize_import_cleanup_statuses(statuses);
+    let older_than_days = older_than_days.unwrap_or_default();
+    let include_staging = include_staging.unwrap_or(true);
+    let placeholders = vec!["?"; statuses.len()].join(",");
+    let mut where_sql = format!(
+        "deleted_at IS NULL AND status IN ({placeholders})"
+    );
+    let mut params = statuses
+        .iter()
+        .cloned()
+        .map(Value::from)
+        .collect::<Vec<_>>();
+    if older_than_days > 0 {
+        where_sql.push_str(" AND updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)");
+        params.push(Value::from(older_than_days));
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let query = format!("SELECT id FROM import_sessions WHERE {where_sql} ORDER BY updated_at ASC, id ASC");
+    let rows: Vec<Row> = conn
+        .exec(query, Params::Positional(params))
+        .map_err(|err| format!("无法读取可清理导入任务：{err}"))?;
+    let session_ids = rows
+        .into_iter()
+        .filter_map(|row| row.get::<u64, _>("id"))
+        .collect::<Vec<_>>();
+    if session_ids.is_empty() {
+        return Ok(serde_json::json!({
+            "deletedCount": 0,
+            "message": "没有可清理的导入任务",
+        }));
+    }
+    if include_staging {
+        for session_id in &session_ids {
+            remove_import_session_staging(&mut conn, &app, *session_id)?;
+        }
+    }
+    let update_placeholders = vec!["?"; session_ids.len()].join(",");
+    let update_params = session_ids.iter().copied().map(Value::from).collect::<Vec<_>>();
+    conn.exec_drop(
+        format!(
+            "UPDATE import_sessions SET deleted_at = CURRENT_TIMESTAMP, locked_by = NULL, locked_at = NULL, heartbeat_at = NULL WHERE id IN ({update_placeholders})"
+        ),
+        Params::Positional(update_params),
+    )
+    .map_err(|err| format!("无法清理导入任务：{err}"))?;
+    for session_id in &session_ids {
+        write_import_audit(
+            &mut conn,
+            *session_id,
+            "cleanup_session",
+            None,
+            None,
+            Some(serde_json::json!({
+                "statuses": statuses,
+                "olderThanDays": older_than_days,
+                "includeStaging": include_staging,
+            })),
+            None,
+        )?;
+    }
+    Ok(serde_json::json!({
+        "deletedCount": session_ids.len(),
+        "message": format!("已清理 {} 个导入任务", session_ids.len()),
+    }))
+}
+
+#[tauri::command]
+fn enqueue_import_session(app: AppHandle, session_id: u64, priority: Option<u64>) -> AppResult<ImportSession> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET status = 'queued',
+            priority = :priority,
+            pause_requested = 0,
+            cancel_requested = 0,
+            locked_by = NULL,
+            locked_at = NULL,
+            heartbeat_at = NULL,
+            error_message = NULL,
+            next_retry_at = NULL
+        WHERE id = :id AND status NOT IN ('completed', 'rolled_back')
+        "#,
+        params! { "id" => session_id, "priority" => priority.unwrap_or_default() },
+    )
+    .map_err(|err| format!("无法加入导入队列：{err}"))?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "enqueue",
+        Some(&current.status),
+        Some("queued"),
+        None,
+        None,
+    )?;
+    load_import_session(&mut conn, session_id)
+}
+
+#[tauri::command]
+fn update_import_session_priority(app: AppHandle, session_id: u64, priority: Option<u64>) -> AppResult<ImportSession> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    let priority = priority.unwrap_or_default();
+    conn.exec_drop(
+        "UPDATE import_sessions SET priority = :priority WHERE id = :id AND status NOT IN ('completed', 'rolled_back')",
+        params! { "id" => session_id, "priority" => priority },
+    )
+    .map_err(|err| format!("无法更新导入优先级：{err}"))?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "update_priority",
+        Some(&current.status),
+        Some(&current.status),
+        Some(serde_json::json!({ "priority": priority })),
+        None,
+    )?;
+    load_import_session(&mut conn, session_id)
+}
+
+#[tauri::command]
+fn pause_import_session(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    conn.exec_drop(
+        "UPDATE import_sessions SET status = 'paused', pause_requested = 1, locked_by = NULL, locked_at = NULL WHERE id = :id AND status NOT IN ('completed', 'rolled_back')",
+        params! { "id" => session_id },
+    )
+    .map_err(|err| format!("无法暂停导入任务：{err}"))?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "pause",
+        Some(&current.status),
+        Some("paused"),
+        None,
+        None,
+    )?;
+    load_import_session(&mut conn, session_id)
+}
+
+#[tauri::command]
+fn cancel_import_session(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET status = 'cancelled',
+            cancel_requested = 1,
+            locked_by = NULL,
+            locked_at = NULL,
+            completed_at = CURRENT_TIMESTAMP
+        WHERE id = :id AND status NOT IN ('completed', 'rolled_back')
+        "#,
+        params! { "id" => session_id },
+    )
+    .map_err(|err| format!("无法取消导入任务：{err}"))?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "cancel",
+        Some(&current.status),
+        Some("cancelled"),
+        None,
+        None,
+    )?;
+    load_import_session(&mut conn, session_id)
+}
+
+#[tauri::command]
+fn retry_failed_import_items(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    conn.exec_drop(
+        "UPDATE import_items SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END, error_message = NULL WHERE session_id = :session_id AND status = 'failed'",
+        params! { "session_id" => session_id },
+    )
+    .map_err(|err| format!("无法重置失败项：{err}"))?;
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET status = 'queued',
+            failed_count = 0,
+            error_message = NULL,
+            pause_requested = 0,
+            cancel_requested = 0,
+            retry_count = retry_count + 1,
+            next_retry_at = NULL,
+            completed_at = NULL
+        WHERE id = :id AND status NOT IN ('completed', 'rolled_back')
+        "#,
+        params! { "id" => session_id },
+    )
+    .map_err(|err| format!("无法重试导入任务：{err}"))?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "retry_failed",
+        Some(&current.status),
+        Some("queued"),
+        None,
+        None,
+    )?;
+    load_import_session(&mut conn, session_id)
+}
+
+#[tauri::command]
+fn retry_import_item(app: AppHandle, session_id: u64, item_id: u64) -> AppResult<ImportSession> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    conn.exec_drop(
+        r#"
+        UPDATE import_items
+        SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END,
+            error_message = NULL
+        WHERE session_id = :session_id AND id = :item_id AND status = 'failed'
+        "#,
+        params! { "session_id" => session_id, "item_id" => item_id },
+    )
+    .map_err(|err| format!("无法重置失败项：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return Err("该失败项已不存在或不需要重试".to_string());
+    }
+    let failed_count = conn
+        .exec_first::<Option<u64>, _, _>(
+            "SELECT COUNT(*) AS failed_count FROM import_items WHERE session_id = :session_id AND status = 'failed'",
+            params! { "session_id" => session_id },
+        )
+        .map_err(|err| format!("无法统计失败项：{err}"))?
+        .flatten()
+        .unwrap_or(0);
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET status = 'queued',
+            failed_count = :failed_count,
+            error_message = CASE WHEN :failed_count_for_error = 0 THEN NULL ELSE error_message END,
+            pause_requested = 0,
+            cancel_requested = 0,
+            retry_count = retry_count + 1,
+            next_retry_at = NULL,
+            completed_at = NULL
+        WHERE id = :id AND status NOT IN ('completed', 'rolled_back')
+        "#,
+        params! {
+            "id" => session_id,
+            "failed_count" => failed_count,
+            "failed_count_for_error" => failed_count,
+        },
+    )
+    .map_err(|err| format!("无法重试导入明细：{err}"))?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "retry_item",
+        Some(&current.status),
+        Some("queued"),
+        None,
+        None,
+    )?;
+    load_import_session(&mut conn, session_id)
 }
 
 #[tauri::command]
@@ -5734,6 +6092,153 @@ fn commit_import_session(
         "skippedCount": skipped_count,
         "failedCount": failed_count,
     }))
+}
+
+fn claim_queued_import_session(app: &AppHandle) -> AppResult<Option<ImportSession>> {
+    let config = read_db_config(app);
+    let mut conn = mysql_conn(&config)?;
+    let row: Option<Row> = conn
+        .exec_first(
+            r#"
+            SELECT
+                s.*,
+                g.name AS target_group_name,
+                DATE_FORMAT(s.started_at, '%Y-%m-%d %H:%i:%s') AS started_at,
+                DATE_FORMAT(s.completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at,
+                DATE_FORMAT(s.locked_at, '%Y-%m-%d %H:%i:%s') AS locked_at,
+                DATE_FORMAT(s.heartbeat_at, '%Y-%m-%d %H:%i:%s') AS heartbeat_at,
+                DATE_FORMAT(s.next_retry_at, '%Y-%m-%d %H:%i:%s') AS next_retry_at,
+                DATE_FORMAT(s.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
+                DATE_FORMAT(s.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM import_sessions s
+            LEFT JOIN material_groups g ON g.id = s.target_group_id
+            WHERE s.status = 'queued'
+                AND s.pause_requested = 0
+                AND s.cancel_requested = 0
+                AND (s.next_retry_at IS NULL OR s.next_retry_at <= CURRENT_TIMESTAMP)
+            ORDER BY s.priority DESC, s.updated_at ASC, s.id ASC
+            LIMIT 1
+            "#,
+            (),
+        )
+        .map_err(|err| format!("无法读取导入队列：{err}"))?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let session = import_session_from_row(row);
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET status = 'running',
+            locked_by = 'tauri',
+            locked_at = CURRENT_TIMESTAMP,
+            heartbeat_at = CURRENT_TIMESTAMP,
+            started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
+        WHERE id = :id AND status = 'queued'
+        "#,
+        params! { "id" => session.id },
+    )
+    .map_err(|err| format!("无法领取导入任务：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return Ok(None);
+    }
+    Ok(Some(session))
+}
+
+fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> AppResult<Option<(ImportSession, Vec<String>)>> {
+    let config = read_db_config(app);
+    let mut conn = mysql_conn(&config)?;
+    let session = load_import_session(&mut conn, session_id)?;
+    let controls: Option<Row> = conn
+        .exec_first(
+            "SELECT pause_requested, cancel_requested FROM import_sessions WHERE id = :id LIMIT 1",
+            params! { "id" => session_id },
+        )
+        .map_err(|err| format!("无法读取导入控制状态：{err}"))?;
+    let pause_requested = controls
+        .as_ref()
+        .and_then(|row| row.get::<u64, _>("pause_requested"))
+        .unwrap_or(0);
+    let cancel_requested = controls
+        .as_ref()
+        .and_then(|row| row.get::<u64, _>("cancel_requested"))
+        .unwrap_or(0);
+    if cancel_requested > 0 {
+        conn.exec_drop(
+            "UPDATE import_sessions SET status = 'cancelled', locked_by = NULL, locked_at = NULL, completed_at = CURRENT_TIMESTAMP WHERE id = :id",
+            params! { "id" => session_id },
+        )
+        .map_err(|err| format!("无法取消导入任务：{err}"))?;
+        return Ok(None);
+    }
+    if pause_requested > 0 {
+        conn.exec_drop(
+            "UPDATE import_sessions SET status = 'paused', locked_by = NULL, locked_at = NULL WHERE id = :id",
+            params! { "id" => session_id },
+        )
+        .map_err(|err| format!("无法暂停导入任务：{err}"))?;
+        return Ok(None);
+    }
+    let client_item_ids: Vec<String> = conn
+        .exec_map(
+            r#"
+            SELECT client_item_id
+            FROM import_items
+            WHERE session_id = :session_id
+                AND status NOT IN ('saved', 'skipped', 'rolled_back')
+            ORDER BY sort_order ASC, id ASC
+            LIMIT :limit
+            "#,
+            params! { "session_id" => session_id, "limit" => limit },
+            |client_item_id| client_item_id,
+        )
+        .map_err(|err| format!("无法读取导入批次：{err}"))?;
+    if client_item_ids.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some((session, client_item_ids)))
+    }
+}
+
+fn commit_queued_import_session(app: AppHandle, session: ImportSession) -> AppResult<()> {
+    loop {
+        let Some((latest, client_item_ids)) = next_queued_import_batch(&app, session.id, 80)? else {
+            return Ok(());
+        };
+        let result = commit_import_session(
+            app.clone(),
+            latest.id,
+            Some(client_item_ids),
+            Some(true),
+            latest.target_group_id,
+            Some(format!("{}-commit", latest.session_key)),
+        )?;
+        if result
+            .get("failedItems")
+            .and_then(serde_json::Value::as_array)
+            .map(|items| !items.is_empty())
+            .unwrap_or(false)
+        {
+            return Ok(());
+        }
+    }
+}
+
+fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
+    let Some(session) = claim_queued_import_session(&app)? else {
+        return Ok(());
+    };
+    commit_queued_import_session(app, session)
+}
+
+fn start_import_queue(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        if let Err(err) = run_import_queue_once(app.clone()) {
+            eprintln!("[import-queue] {err}");
+        }
+        std::thread::sleep(Duration::from_secs(3));
+    });
 }
 
 #[tauri::command]
@@ -7959,6 +8464,7 @@ pub fn run() {
                         .build(),
                 )?;
             }
+            start_import_queue(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -7969,6 +8475,11 @@ pub fn run() {
             stage_import_item_asset,
             get_import_item_asset,
             cleanup_import_session_staging,
+            enqueue_import_session,
+            pause_import_session,
+            cancel_import_session,
+            retry_failed_import_items,
+            retry_import_item,
             commit_import_session,
             upsert_import_items,
             update_import_session,
