@@ -184,6 +184,41 @@ describe('document import splitting', () => {
     expect(result.text).not.toContain('\n---\n')
   })
 
+  it('smart splits hierarchical numbered headings but keeps decimals inline', () => {
+    const result = smartInsertSeparators(
+      '1.1 总体要求\n内容一\n1.2 工作安排\n2026.06.25 记录\n1.5 倍增长保持稳定',
+      { smartMode: 'conservative' },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.blocks[1]).toContain('2026.06.25 记录')
+    expect(result.blocks[1]).toContain('1.5 倍增长保持稳定')
+    expect(result.blockDetails[1].reason).toBe('numbered-title')
+  })
+
+  it('smart supports roman numbered sections', () => {
+    const result = smartInsertSeparators(
+      'I. 背景\n内容一\nII. 方法\n内容二',
+      { smartMode: 'conservative' },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.blockDetails[1].reason).toBe('numbered-title')
+  })
+
+  it('smart keeps fullwidth choice options with their question', () => {
+    const result = smartInsertSeparators(
+      '1. 第一题\n（A）MySQL\n(B) Redis\nC) SQLite\n正确答案：A\n2．第二题\nA 文字\nB 图片\n答案：B',
+      { smartMode: 'balanced' },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.blocks[0]).toContain('（A）MySQL')
+    expect(result.blocks[0]).toContain('C) SQLite')
+    expect(result.blocks[1]).toContain('A 文字')
+    expect(result.blocks[1]).toContain('答案：B')
+  })
+
   it('document import supports smart split mode', () => {
     const blocks = splitDocumentText(
       '材料一：背景信息\n内容一\n材料二：处理方式\n内容二',

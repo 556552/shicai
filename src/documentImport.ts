@@ -443,7 +443,8 @@ function lineBoundaryCandidate(
   mode: SmartSeparatorMode,
 ): SmartBoundaryCandidate | null {
   if (!trimmedLine || isContinuationLine(trimmedLine)) return null
-  if (isProtectedInlineLine(trimmedLine) || isMarkdownTableLine(trimmedLine)) return null
+  if (isMarkdownTableLine(trimmedLine)) return null
+  if (isProtectedInlineLine(trimmedLine) && !isHierarchicalNumberedLine(trimmedLine)) return null
 
   const candidate = baseLineBoundaryCandidate(trimmedLine, lineNumber, currentLines)
   if (!candidate || candidate.score < SMART_MODE_THRESHOLDS[mode]) return null
@@ -462,6 +463,12 @@ function baseLineBoundaryCandidate(
     return { reason: 'question-title', score: 88, lineNumber }
   }
   if (isChineseSectionLine(trimmedLine) || isCircledNumberedLine(trimmedLine)) {
+    return { reason: 'numbered-title', score: 84, lineNumber }
+  }
+  if (isHierarchicalNumberedLine(trimmedLine) || isRomanNumberedLine(trimmedLine)) {
+    if (isLikelyOrderedListItem(trimmedLine, currentLines)) {
+      return { reason: 'numbered-title', score: 36, lineNumber }
+    }
     return { reason: 'numbered-title', score: 84, lineNumber }
   }
   if (isArabicNumberedLine(trimmedLine)) {
@@ -491,7 +498,21 @@ function isMarkdownHeadingLine(trimmedLine: string) {
 }
 
 function isArabicNumberedLine(trimmedLine: string) {
-  return /^(?:\d{1,3}[.]\s+|\d{1,3}[、)]\s*|[（(]\d{1,3}[）)]\s*)\S/.test(trimmedLine)
+  return /^(?:\d{1,3}[.]\s+|\d{1,3}．\s*|\d{1,3}[、)]\s*|[（(]\d{1,3}[）)]\s*)\S/.test(trimmedLine)
+}
+
+function isHierarchicalNumberedLine(trimmedLine: string) {
+  const match = trimmedLine.match(/^(\d{1,2}(?:[.．]\d{1,2}){1,3})(?:[.．、)]?)\s+(.+)$/)
+  if (!match) return false
+  const title = match[2].trim()
+  if (!title || isContinuationLine(title)) return false
+  if (/^(?:倍|%|％|元|分|秒|分钟|小时|天|米|厘米|毫米)/.test(title)) return false
+  if (/^(?:kg|g|mb|gb|kb)\b/i.test(title)) return false
+  return title.length <= 80
+}
+
+function isRomanNumberedLine(trimmedLine: string) {
+  return /^(?:[IVXLCDM]{1,8}[.．、)]\s+|[（(][IVXLCDM]{1,8}[）)]\s*)\S/i.test(trimmedLine)
 }
 
 function isChineseSectionLine(trimmedLine: string) {
@@ -503,9 +524,8 @@ function isCircledNumberedLine(trimmedLine: string) {
 }
 
 function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
-  const content = trimmedLine
-    .replace(/^(?:\d{1,3}[.、)]|[（(]\d{1,3}[）)])\s*/, '')
-    .trim()
+  const structuredNumber = isHierarchicalNumberedLine(trimmedLine) || isRomanNumberedLine(trimmedLine)
+  const content = stripLeadingEnumerator(trimmedLine)
   if (/^(?:第?\s*(?:\d{1,3}|[零〇一二三四五六七八九十百千万两]+)\s*(?:题|问)|题目|问题|材料|资料|案例|示例|Q\d*)/i.test(content)) {
     return false
   }
@@ -513,10 +533,23 @@ function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
 
   const previous = lastMeaningfulLine(currentLines)
   if (!previous) return false
-  if (isArabicNumberedLine(previous) && !/[？?]$/.test(previous)) return true
+  if (isNumberedListLikeLine(previous) && !/[？?]$/.test(previous)) return true
   if (/[:：]$/.test(previous)) return true
+  if (structuredNumber) return false
   if (isLikelyStandaloneTitle(previous) && currentLines.filter((line) => line.trim()).length <= 2) return true
   return content.length <= 36 && !/[。！？!?]$/.test(content)
+}
+
+function isNumberedListLikeLine(trimmedLine: string) {
+  return isArabicNumberedLine(trimmedLine) ||
+    isHierarchicalNumberedLine(trimmedLine) ||
+    isRomanNumberedLine(trimmedLine)
+}
+
+function stripLeadingEnumerator(line: string) {
+  return line
+    .replace(/^(?:\d{1,3}(?:[.．]\d{1,3}){0,3}[.．、)]?|[（(]\d{1,3}[）)]|[IVXLCDM]{1,8}[.．、)]|[（(][IVXLCDM]{1,8}[）)]|[①②③④⑤⑥⑦⑧⑨⑩])\s*/i, '')
+    .trim()
 }
 
 function isQuestionStartLine(trimmedLine: string) {
@@ -524,7 +557,7 @@ function isQuestionStartLine(trimmedLine: string) {
 }
 
 function isContinuationLine(trimmedLine: string) {
-  return /^(?:答案|参考答案|解析|说明|选项|提示|要求|作答要求|答[:：]|A[.、．]|B[.、．]|C[.、．]|D[.、．]|[A-D][)]\s*)/i.test(trimmedLine)
+  return /^(?:答案|参考答案|正确答案|解析|说明|选项|提示|要求|作答要求|答[:：]|[A-D][.、．]\s*|[（(][A-D][）)]\s*|[A-D][）)]\s*|[A-D]\s+)/i.test(trimmedLine)
 }
 
 function isProtectedInlineLine(trimmedLine: string) {
