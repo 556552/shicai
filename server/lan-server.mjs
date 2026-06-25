@@ -5867,8 +5867,8 @@ const commands = {
          WHERE s.deleted_at IS NULL
            ${searchSql}
          ORDER BY s.updated_at DESC, s.id DESC
-         LIMIT ?`,
-        [...params, limit],
+         LIMIT ${limit}`,
+        params,
       )
       const sessions = sessionRows.map(importSessionFromRow)
       if (!sessions.length) return []
