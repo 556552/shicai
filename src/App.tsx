@@ -423,6 +423,15 @@ type MaterialTypeFilter = 'all' | MediaHistoryItem['itemType'] | 'multiline'
 type MaterialWeightFilter = 'all' | 'zero' | 'positive' | 'heavy'
 type MaterialSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'type_asc'
 type HistorySortMode = 'newest' | 'oldest' | 'count_desc' | 'length_desc'
+type HistoryQueryPayload = {
+  groupId: number | null
+  selectedGroupId: number | null
+  groupFilter: string
+  searchTerm: string
+  date: string
+  favoriteOnly: boolean
+  sortMode: HistorySortMode
+}
 type QuoteStatusFilter = 'all' | 'enabled' | 'disabled' | 'pinned'
 type QuoteSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'pinned_first'
 type PwaInstallPromptEvent = Event & {
@@ -730,6 +739,7 @@ function App() {
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
+  const complexSaveRequestIdsRef = useRef(new Map<string, string>())
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
 
@@ -1129,8 +1139,24 @@ function App() {
     return configs
   }, [activeGroupDisplayConfig, data?.groups, selectedGroup])
 
+  const historyQueryPayload = useMemo<HistoryQueryPayload>(() => ({
+    groupId: selectedGroupId,
+    selectedGroupId,
+    groupFilter: historyGroupFilter,
+    searchTerm: historySearchTerm,
+    date: historyDateFilter,
+    favoriteOnly: historyFavoriteOnly,
+    sortMode: historySortMode,
+  }), [
+    historyDateFilter,
+    historyFavoriteOnly,
+    historyGroupFilter,
+    historySearchTerm,
+    historySortMode,
+    selectedGroupId,
+  ])
+
   const selectedHistory = useMemo(() => {
-    const keyword = historySearchTerm.trim().toLowerCase()
     const date = historyDateFilter.trim()
     const entries = data?.history ?? []
     return entries
@@ -1143,12 +1169,7 @@ function App() {
         }
         if (historyFavoriteOnly && !historyFavorite(entry, favoriteHistoryIds)) return false
         if (date && !entry.createdAt.startsWith(date)) return false
-        if (!keyword) return true
-        return (
-          historySourceName(entry).toLowerCase().includes(keyword) ||
-          entry.resultPreview.toLowerCase().includes(keyword) ||
-          entry.outputFormat.toLowerCase().includes(keyword)
-        )
+        return true
       })
       .sort((left, right) => {
         const favoriteDelta =
@@ -1166,7 +1187,6 @@ function App() {
     historyDateFilter,
     historyFavoriteOnly,
     historyGroupFilter,
-    historySearchTerm,
     historySortMode,
     selectedGroupId,
   ])
@@ -1351,6 +1371,23 @@ function App() {
   }, [currentQuoteId, enabledQuoteItems])
 
   const statusOk = data?.status.ok ?? false
+
+  useEffect(() => {
+    if (!statusOk || rightTab !== 'history') return
+    let cancelled = false
+    callBackend<GenerationHistory[]>('load_history', historyQueryPayload)
+      .then((history) => {
+        if (cancelled) return
+        setData((current) => current ? { ...current, history } : current)
+      })
+      .catch((error) => {
+        if (!cancelled) setNotice(errorMessage(error))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [historyQueryPayload, rightTab, statusOk])
+
   const hasStructuredResult = Boolean(resultMediaPayload)
   const resultDisplayTotal = resultMediaPayload?.sequence.length ?? fallbackResultItems.length
   const visibleResultCount = Math.min(resultMediaVisibleLimit, resultDisplayTotal)
@@ -1888,6 +1925,38 @@ function App() {
     })
   }
 
+  function complexBatchFingerprint(
+    drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags'>>,
+    activeGroupId: number,
+  ) {
+    return JSON.stringify({
+      groupId: activeGroupId,
+      drafts: drafts.map((draft) => ({
+        title: draft.title,
+        text: draft.text,
+        tags: draft.tags ?? [],
+        images: draft.images.map((image) => ({
+          name: image.name,
+          size: image.size,
+          type: image.type,
+          lastModified: image.lastModified,
+        })),
+      })),
+    })
+  }
+
+  function complexBatchRequestId(
+    drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags'>>,
+    activeGroupId: number,
+  ) {
+    const fingerprint = complexBatchFingerprint(drafts, activeGroupId)
+    const existing = complexSaveRequestIdsRef.current.get(fingerprint)
+    if (existing) return { fingerprint, requestId: existing }
+    const requestId = randomId()
+    complexSaveRequestIdsRef.current.set(fingerprint, requestId)
+    return { fingerprint, requestId }
+  }
+
   async function saveComplexDraftEntries(
     drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags'>>,
     activeGroupId: number,
@@ -1960,11 +2029,14 @@ function App() {
           cancelable: true,
         })
         try {
+          const request = complexBatchRequestId(batch, activeGroupId)
           const batchResult = await withTimeout(callBackend<MutationResult>('add_complex_items', {
             groupId: activeGroupId,
             entries,
             autoDeduplicate,
+            requestId: request.requestId,
           }), COMPLEX_SAVE_TIMEOUT_MS)
+          complexSaveRequestIdsRef.current.delete(request.fingerprint)
           result = batchResult
           savedCount += entries.length
           for (const item of batchResult.data.items) {
@@ -2636,7 +2708,7 @@ function App() {
 
   async function clearHistory() {
     await runAction(async () => {
-      const next = await callBackend<AppData>('clear_history', { groupId: selectedGroupId })
+      const next = await callBackend<AppData>('clear_history', historyQueryPayload)
       applyData(next)
       clearResultMedia()
       setResultSource(null)
@@ -2644,11 +2716,26 @@ function App() {
     })
   }
 
+  function historyClearScopeLabel() {
+    if (historyGroupFilter === 'all') return '全部来源'
+    if (historyGroupFilter === 'mixed') return '混合素材库'
+    if (historyGroupFilter.startsWith('group:')) {
+      const groupId = Number(historyGroupFilter.slice(6))
+      return data?.groups.find((group) => group.id === groupId)?.name ?? '指定素材库'
+    }
+    return selectedGroup?.name ?? '当前素材库'
+  }
+
   function requestClearHistory() {
+    const extraFilters = [
+      historyDateFilter ? historyDateFilter : '',
+      historySearchTerm.trim() ? `搜索“${historySearchTerm.trim()}”` : '',
+      historyFavoriteOnly ? '仅收藏' : '',
+    ].filter(Boolean)
     requestConfirm({
       eyebrow: '清空历史记录',
-      title: selectedGroup ? selectedGroup.name : '全部历史记录',
-      description: '确认清空历史记录？素材库和语录不会删除，但历史结果和历史图片快照会被移除。',
+      title: `${historyClearScopeLabel()} · ${selectedHistory.length} 条`,
+      description: `确认清空当前筛选历史？${extraFilters.length ? `筛选：${extraFilters.join(' / ')}。` : ''}素材库和语录不会删除，但匹配的历史结果和历史图片快照会被移除。`,
       confirmText: '确认清空',
       danger: true,
       onConfirm: clearHistory,

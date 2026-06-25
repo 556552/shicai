@@ -120,7 +120,7 @@ npm run deploy:cloud
 - `REMOTE_ROOT`：服务器项目根目录，默认 `/opt/random-token-studio`。
 - `SKIP_BACKUP=1`：跳过发布前完整备份，仅用于明确知道不需要备份的场景。
 
-部署流程固定为：上传干净源码到 staging、复制生产 `.env`、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy。脚本会自动选择 `docker-compose` 或 `docker compose`。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`，首次部署时使用本地 `.env` 初始化、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy。脚本会自动选择 `docker-compose` 或 `docker compose`。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
 
 ## 数据库迁移
 
@@ -129,6 +129,8 @@ npm run deploy:cloud
 - `1 baseline_schema`：现有建表、补字段、默认数据和历史兼容逻辑。
 - `2 backup_metadata_fields`：确保素材标签、语录标签、历史收藏和历史规则快照字段在已上线数据库中存在。
 - `3 formal_tag_index`：创建 `tags` / `item_tags` 正式标签索引，并从已有素材、语录标签回填。
+- `4 material_group_display_config`：为素材库补充展示配置字段。
+- `5 complex_material_request_keys`：为复杂素材保存补充请求幂等字段和索引。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。
 

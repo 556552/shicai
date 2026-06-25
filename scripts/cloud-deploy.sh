@@ -53,7 +53,7 @@ COPYFILE_DISABLE=1 tar \
 
 echo "staging 构建验证"
 remote "if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then docker tag '${APP_IMAGE}' '${ROLLBACK_IMAGE}'; fi"
-remote "set -e; ${REMOTE_COMPOSE} cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; cd '${STAGING_DIR}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null; compose -p '${COMPOSE_PROJECT}' build app"
+remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null; compose -p '${COMPOSE_PROJECT}' build app"
 
 if [[ "${SKIP_BACKUP:-0}" != "1" ]]; then
   echo "生成发布前完整备份"
@@ -64,7 +64,7 @@ echo "保存代码回滚点：${ROLLBACK_DIR}"
 remote "set -e; rm -rf '${ROLLBACK_DIR}'; mkdir -p '${ROLLBACK_DIR}'; rsync -a --delete --exclude 'server-data/' '${APP_DIR}/' '${ROLLBACK_DIR}/'"
 
 echo "切换正式目录"
-remote "set -e; ${REMOTE_COMPOSE} rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
+remote "set -e; ${REMOTE_COMPOSE} rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'; if [ ! -f '${APP_DIR}/.env' ]; then cp '${STAGING_DIR}/.env' '${APP_DIR}/.env'; fi; cd '${APP_DIR}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
 SWITCHED=1
 
 echo "重启 app 并健康检查"

@@ -1,5 +1,5 @@
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
-use mysql::{params, prelude::*, OptsBuilder, Pool, PooledConn, Row};
+use mysql::{params, prelude::*, OptsBuilder, Params, Pool, PooledConn, Row, Value};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -439,6 +439,16 @@ struct ComplexMaterialEntry {
     tags: Vec<String>,
     #[serde(default)]
     images: Vec<MaterialImageUpload>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct HistoryQuery {
+    group_filter: String,
+    selected_group_id: Option<u64>,
+    search_term: String,
+    date: String,
+    favorite_only: bool,
+    sort_mode: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1150,6 +1160,22 @@ fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+fn normalize_client_request_id(value: Option<String>) -> AppResult<Option<String>> {
+    let request_id = value.unwrap_or_default().trim().to_string();
+    if request_id.is_empty() {
+        return Ok(None);
+    }
+    if request_id.len() < 8
+        || request_id.len() > 80
+        || !request_id
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | ':' | '-'))
+    {
+        return Err("保存请求编号不正确".to_string());
+    }
+    Ok(Some(request_id))
+}
+
 fn image_extension(mime_type: &str) -> AppResult<&'static str> {
     match mime_type {
         "image/jpeg" => Ok(".jpg"),
@@ -1545,12 +1571,16 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             enabled TINYINT(1) NOT NULL DEFAULT 1,
             weight DOUBLE NOT NULL DEFAULT 1,
             content_hash CHAR(64) NULL,
+            client_request_id VARCHAR(80) NULL,
+            client_request_hash CHAR(64) NULL,
+            client_request_index INT UNSIGNED NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             KEY idx_material_items_group_id (group_id),
             KEY idx_material_items_type (item_type),
             KEY idx_material_items_content_hash (content_hash),
+            UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index),
             CONSTRAINT fk_material_items_group
                 FOREIGN KEY (group_id)
                 REFERENCES material_groups(id)
@@ -1605,6 +1635,13 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(mysql::Error::MySqlError(err)) if err.code == 1060 => {}
         Err(err) => return Err(format!("无法更新素材哈希字段：{err}")),
     }
+    add_column_if_missing(conn, "material_items", "client_request_id VARCHAR(80) NULL")?;
+    add_column_if_missing(conn, "material_items", "client_request_hash CHAR(64) NULL")?;
+    add_column_if_missing(
+        conn,
+        "material_items",
+        "client_request_index INT UNSIGNED NULL",
+    )?;
     add_column_if_missing(conn, "material_items", "tags_json LONGTEXT NULL")?;
     match conn.query_drop("ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)")
     {
@@ -1618,6 +1655,13 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Ok(()) => {}
         Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
         Err(err) => return Err(format!("无法更新素材哈希索引：{err}")),
+    }
+    match conn.query_drop(
+        "ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)",
+    ) {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
+        Err(err) => return Err(format!("无法更新素材请求索引：{err}")),
     }
 
     conn.query_drop(
@@ -1988,6 +2032,8 @@ const FORMAL_TAG_SCHEMA_VERSION: u64 = 3;
 const FORMAL_TAG_SCHEMA_NAME: &str = "formal_tag_index";
 const DISPLAY_CONFIG_SCHEMA_VERSION: u64 = 4;
 const DISPLAY_CONFIG_SCHEMA_NAME: &str = "material_group_display_config";
+const COMPLEX_REQUEST_SCHEMA_VERSION: u64 = 5;
+const COMPLEX_REQUEST_SCHEMA_NAME: &str = "complex_material_request_keys";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -2044,6 +2090,24 @@ fn add_display_config_schema(conn: &mut PooledConn) -> AppResult<()> {
     )
 }
 
+fn add_complex_request_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "material_items", "client_request_id VARCHAR(80) NULL")?;
+    add_column_if_missing(conn, "material_items", "client_request_hash CHAR(64) NULL")?;
+    add_column_if_missing(
+        conn,
+        "material_items",
+        "client_request_index INT UNSIGNED NULL",
+    )?;
+    match conn.query_drop(
+        "ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)",
+    ) {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
+        Err(err) => return Err(format!("无法更新素材请求索引：{err}")),
+    }
+    Ok(())
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -2068,6 +2132,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             DISPLAY_CONFIG_SCHEMA_VERSION,
             DISPLAY_CONFIG_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, COMPLEX_REQUEST_SCHEMA_VERSION)? {
+        add_complex_request_schema(conn)?;
+        record_schema_migration(
+            conn,
+            COMPLEX_REQUEST_SCHEMA_VERSION,
+            COMPLEX_REQUEST_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -2631,9 +2703,107 @@ fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<M
     .map_err(|err| format!("无法读取混合素材：{err}"))
 }
 
-fn load_history(conn: &mut PooledConn) -> AppResult<Vec<GenerationHistory>> {
-    let rows: Vec<Row> = conn
-        .query(
+fn normalize_history_query(
+    group_filter: Option<String>,
+    selected_group_id: Option<u64>,
+    search_term: Option<String>,
+    date: Option<String>,
+    favorite_only: Option<bool>,
+    sort_mode: Option<String>,
+) -> HistoryQuery {
+    let normalized_date = date.unwrap_or_default().trim().to_string();
+    HistoryQuery {
+        group_filter: group_filter
+            .unwrap_or_else(|| "all".to_string())
+            .trim()
+            .to_string(),
+        selected_group_id,
+        search_term: search_term.unwrap_or_default().trim().to_lowercase(),
+        date: if normalized_date.len() == 10
+            && normalized_date.chars().enumerate().all(|(index, value)| {
+                if index == 4 || index == 7 {
+                    value == '-'
+                } else {
+                    value.is_ascii_digit()
+                }
+            }) {
+            normalized_date
+        } else {
+            String::new()
+        },
+        favorite_only: favorite_only.unwrap_or(false),
+        sort_mode: sort_mode.unwrap_or_else(|| "newest".to_string()),
+    }
+}
+
+fn history_like_pattern(value: &str) -> String {
+    let mut escaped = String::from("%");
+    for ch in value.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped.push('%');
+    escaped
+}
+
+fn history_where_clause(query: &HistoryQuery) -> (String, Vec<Value>) {
+    let mut conditions = Vec::new();
+    let mut params = Vec::new();
+
+    if query.group_filter == "current" {
+        if let Some(group_id) = query.selected_group_id {
+            conditions.push("h.group_id = ?".to_string());
+            params.push(Value::from(group_id));
+        } else {
+            conditions.push("1 = 0".to_string());
+        }
+    } else if query.group_filter == "mixed" {
+        conditions.push("h.source_label IS NOT NULL".to_string());
+    } else if let Some(raw_group_id) = query.group_filter.strip_prefix("group:") {
+        if let Ok(group_id) = raw_group_id.parse::<u64>() {
+            conditions.push("h.group_id = ?".to_string());
+            params.push(Value::from(group_id));
+        }
+    }
+
+    if query.favorite_only {
+        conditions.push("h.favorite = 1".to_string());
+    }
+    if !query.date.is_empty() {
+        conditions.push("DATE(h.created_at) = ?".to_string());
+        params.push(Value::from(query.date.clone()));
+    }
+    if !query.search_term.is_empty() {
+        let keyword = history_like_pattern(&query.search_term);
+        conditions.push(
+            "(LOWER(COALESCE(h.source_label, g.name, '')) LIKE ? ESCAPE '\\\\' OR LOWER(h.result) LIKE ? ESCAPE '\\\\' OR LOWER(h.output_format) LIKE ? ESCAPE '\\\\')".to_string(),
+        );
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword));
+    }
+
+    if conditions.is_empty() {
+        (String::new(), params)
+    } else {
+        (format!("WHERE {}", conditions.join(" AND ")), params)
+    }
+}
+
+fn history_order_by(sort_mode: &str) -> &'static str {
+    match sort_mode {
+        "oldest" => "h.created_at ASC, h.id ASC",
+        "count_desc" => "h.count_requested DESC, h.created_at DESC, h.id DESC",
+        "length_desc" => "CHAR_LENGTH(h.result) DESC, h.created_at DESC, h.id DESC",
+        _ => "h.created_at DESC, h.id DESC",
+    }
+}
+
+fn load_history_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<Vec<GenerationHistory>> {
+    let (where_sql, params) = history_where_clause(query);
+    let sql = format!(
         r#"
         SELECT
             h.id,
@@ -2657,10 +2827,13 @@ fn load_history(conn: &mut PooledConn) -> AppResult<Vec<GenerationHistory>> {
             DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
         FROM generation_history h
         LEFT JOIN material_groups g ON g.id = h.group_id
-        ORDER BY h.created_at DESC, h.id DESC
-        LIMIT 50
+        {where_sql}
+        ORDER BY {}
         "#,
-    )
+        history_order_by(&query.sort_mode)
+    );
+    let rows: Vec<Row> = conn
+        .exec(sql, Params::Positional(params))
     .map_err(|err| format!("无法读取历史记录：{err}"))?;
 
     Ok(rows
@@ -3129,7 +3302,7 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
     let active_group_id = resolve_active_group_id(&mut conn, requested_group_id, &settings)?;
     let groups = load_groups(&mut conn)?;
     let items = load_items(&mut conn, active_group_id)?;
-    let history = load_history(&mut conn)?;
+    let history = load_history_rows(&mut conn, &HistoryQuery::default())?;
     let presets = load_presets(&mut conn)?;
     let quote_groups = load_quote_groups(&mut conn)?;
     let quote_items = load_quote_items(&mut conn)?;
@@ -4010,6 +4183,29 @@ fn load_app_data(app: AppHandle, group_id: Option<u64>) -> AppData {
 }
 
 #[tauri::command]
+fn load_history(
+    app: AppHandle,
+    group_filter: Option<String>,
+    selected_group_id: Option<u64>,
+    search_term: Option<String>,
+    date: Option<String>,
+    favorite_only: Option<bool>,
+    sort_mode: Option<String>,
+) -> AppResult<Vec<GenerationHistory>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let query = normalize_history_query(
+        group_filter,
+        selected_group_id,
+        search_term,
+        date,
+        favorite_only,
+        sort_mode,
+    );
+    load_history_rows(&mut conn, &query)
+}
+
+#[tauri::command]
 fn initialize_database(app: AppHandle, config: DbConfig) -> AppResult<AppData> {
     let config = merge_saved_password(&app, config);
     ensure_database(&config)?;
@@ -4454,6 +4650,7 @@ fn add_complex_items(
     group_id: u64,
     entries: Vec<ComplexMaterialEntry>,
     auto_deduplicate: bool,
+    request_id: Option<String>,
 ) -> AppResult<MutationResult> {
     if entries.is_empty() {
         return Err("没有可保存的复杂素材".to_string());
@@ -4479,9 +4676,10 @@ fn add_complex_items(
     let mut seen: HashSet<String> = existing.into_iter().collect();
     let upload_dir = material_upload_dir(&app)?;
     let mut normalized = Vec::new();
+    let mut request_entries = Vec::new();
     let mut duplicate_count = 0usize;
 
-    for entry in entries {
+    for (request_index, entry) in entries.into_iter().enumerate() {
         let text = entry.text.trim().to_string();
         if text.is_empty() && entry.images.is_empty() {
             continue;
@@ -4506,10 +4704,6 @@ fn add_complex_items(
         })
         .to_string();
         let content_hash = sha256_hex(hash_source.as_bytes());
-        if auto_deduplicate && !seen.insert(content_hash.clone()) {
-            duplicate_count += 1;
-            continue;
-        }
 
         let raw_title = entry.title.clone();
         let title = material_title(raw_title.clone(), &text, &entry.images);
@@ -4523,14 +4717,62 @@ fn add_complex_items(
         } else {
             text.clone()
         };
+        let tags_json = merged_tags_json(&entry.tags, &[raw_title.as_deref().unwrap_or(""), &text]);
+        request_entries.push(serde_json::json!({
+            "requestIndex": request_index,
+            "itemType": material_item_type(&text, entry.images.len()),
+            "title": title.clone(),
+            "value": value.clone(),
+            "tagsJson": tags_json.clone(),
+            "contentHash": content_hash.clone(),
+            "imageHashes": image_hashes,
+        }));
+        if auto_deduplicate && !seen.insert(content_hash.clone()) {
+            duplicate_count += 1;
+            continue;
+        }
         normalized.push((
+            request_index as u64,
             material_item_type(&text, entry.images.len()).to_string(),
             title,
             value,
-            merged_tags_json(&entry.tags, &[raw_title.as_deref().unwrap_or(""), &text]),
+            tags_json,
             content_hash,
             images,
         ));
+    }
+
+    let request_id = normalize_client_request_id(request_id)?;
+    let request_hash = request_id.as_ref().map(|_| {
+        sha256_hex(
+            serde_json::json!({
+                "groupId": group_id,
+                "autoDeduplicate": auto_deduplicate,
+                "entries": request_entries,
+            })
+            .to_string()
+            .as_bytes(),
+        )
+    });
+    if let (Some(request_id), Some(request_hash)) = (&request_id, &request_hash) {
+        let request_rows: Vec<(u64, Option<String>)> = conn
+            .exec(
+                "SELECT id, client_request_hash FROM material_items WHERE group_id = :group_id AND client_request_id = :request_id ORDER BY client_request_index ASC, id ASC",
+                params! { "group_id" => group_id, "request_id" => request_id },
+            )
+            .map_err(|err| format!("无法读取保存请求：{err}"))?;
+        if !request_rows.is_empty() {
+            if request_rows
+                .iter()
+                .any(|(_, hash)| hash.as_deref() != Some(request_hash.as_str()))
+            {
+                return Err("保存请求编号已被不同内容使用".to_string());
+            }
+            return Ok(MutationResult {
+                message: format!("已保存 {} 条素材", request_rows.len()),
+                data: app_data(&app, Some(group_id)),
+            });
+        }
     }
 
     if normalized.is_empty() {
@@ -4554,11 +4796,11 @@ fn add_complex_items(
         .map_err(|err| format!("无法开始保存素材：{err}"))?;
 
     let save_result: AppResult<usize> = (|| {
-        for (entry_index, (item_type, title, value, tags_json, content_hash, images)) in
+        for (entry_index, (request_index, item_type, title, value, tags_json, content_hash, images)) in
             normalized.iter().enumerate()
         {
             conn.exec_drop(
-                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash)",
+                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, client_request_id, client_request_hash, client_request_index) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash, :client_request_id, :client_request_hash, :client_request_index)",
                 params! {
                     "group_id" => group_id,
                     "item_type" => item_type,
@@ -4566,6 +4808,9 @@ fn add_complex_items(
                     "value" => value,
                     "tags_json" => tags_json,
                     "content_hash" => content_hash,
+                    "client_request_id" => request_id.as_deref(),
+                    "client_request_hash" => request_hash.as_deref(),
+                    "client_request_index" => request_id.as_ref().map(|_| *request_index),
                 },
             )
             .map_err(|err| format!("无法保存复杂素材：{err}"))?;
@@ -5779,16 +6024,53 @@ fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<A
 }
 
 #[tauri::command]
-fn clear_history(app: AppHandle, group_id: Option<u64>) -> AppResult<AppData> {
+fn clear_history(
+    app: AppHandle,
+    group_id: Option<u64>,
+    group_filter: Option<String>,
+    selected_group_id: Option<u64>,
+    search_term: Option<String>,
+    date: Option<String>,
+    favorite_only: Option<bool>,
+    sort_mode: Option<String>,
+) -> AppResult<AppData> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
+    let query = normalize_history_query(
+        group_filter,
+        selected_group_id,
+        search_term,
+        date,
+        favorite_only,
+        sort_mode,
+    );
+    let (where_sql, params) = history_where_clause(&query);
     let file_paths: Vec<String> = conn
-        .query_map(
-            "SELECT file_path FROM generation_history_assets",
+        .exec_map(
+            format!(
+                r#"
+                SELECT a.file_path
+                FROM generation_history_assets a
+                INNER JOIN generation_history h ON h.id = a.history_id
+                LEFT JOIN material_groups g ON g.id = h.group_id
+                {where_sql}
+                "#
+            ),
+            Params::Positional(params.clone()),
             |file_path| file_path,
         )
         .map_err(|err| format!("无法读取历史图片：{err}"))?;
-    conn.query_drop("DELETE FROM generation_history")
+    conn.exec_drop(
+        format!(
+            r#"
+            DELETE h
+            FROM generation_history h
+            LEFT JOIN material_groups g ON g.id = h.group_id
+            {where_sql}
+            "#
+        ),
+        Params::Positional(params),
+    )
         .map_err(|err| format!("无法清空历史记录：{err}"))?;
     remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     Ok(app_data(&app, group_id))
@@ -5860,6 +6142,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_app_data,
+            load_history,
             initialize_database,
             test_connection,
             save_app_settings,

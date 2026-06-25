@@ -97,5 +97,27 @@ if (/WHERE\s+h\.group_id\s*=/.test(serverHistoryBlock)) {
   console.error('浏览器服务历史列表不应只返回当前素材库')
   process.exit(1)
 }
+if (/LIMIT\s+50\b/.test(serverHistoryBlock)) {
+  console.error('浏览器服务历史列表不应先截断再交给前端筛选')
+  process.exit(1)
+}
+
+const serverClearHistoryBlock = serverSource.slice(
+  serverSource.indexOf('async clear_history'),
+  serverSource.indexOf('\n\n  async create_backup', serverSource.indexOf('async clear_history')),
+)
+if (!serverClearHistoryBlock.includes('historyWhereClause')) {
+  console.error('浏览器服务清空历史必须复用历史筛选条件')
+  process.exit(1)
+}
+
+const tauriClearHistoryBlock = tauriSource.slice(
+  tauriSource.indexOf('fn clear_history'),
+  tauriSource.indexOf('\n\n#[tauri::command]\nfn create_backup', tauriSource.indexOf('fn clear_history')),
+)
+if (!tauriClearHistoryBlock.includes('history_where_clause')) {
+  console.error('Tauri 清空历史必须复用历史筛选条件')
+  process.exit(1)
+}
 
 console.log(`后端契约一致：${serverCommands.size} browser commands, ${tauriCommands.size} tauri commands`)

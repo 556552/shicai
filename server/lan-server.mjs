@@ -137,6 +137,7 @@ const EMPTY_MEMORY_DATA = {
 const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
 const READ_COMMANDS = new Set([
   'access_status',
+  'load_history',
   'load_app_data',
   'load_history_detail',
   'load_history_result',
@@ -293,7 +294,25 @@ function clearAccessFailures(req) {
 
 function requestAccessToken(req) {
   const header = req.headers['x-access-token']
-  return Array.isArray(header) ? header[0] : header
+  const headerToken = Array.isArray(header) ? header[0] : header
+  if (headerToken) return headerToken
+  const cookie = `${req.headers.cookie ?? ''}`
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('rst_access='))
+  if (!cookie) return ''
+  try {
+    return decodeURIComponent(cookie.slice('rst_access='.length))
+  } catch {
+    return ''
+  }
+}
+
+function setAccessCookie(res, token) {
+  res.extraHeaders = {
+    ...(res.extraHeaders ?? {}),
+    'set-cookie': `rst_access=${encodeURIComponent(token)}; Max-Age=${Math.floor(ACCESS_TOKEN_TTL_MS / 1000)}; Path=/; HttpOnly; SameSite=Lax`,
+  }
 }
 
 function requestId(req) {
@@ -464,12 +483,16 @@ async function createSchema(conn) {
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
       content_hash CHAR(64) NULL,
+      client_request_id VARCHAR(80) NULL,
+      client_request_hash CHAR(64) NULL,
+      client_request_index INT UNSIGNED NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_material_items_group_id (group_id),
       KEY idx_material_items_type (item_type),
       KEY idx_material_items_content_hash (content_hash),
+      UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index),
       CONSTRAINT fk_material_items_group
         FOREIGN KEY (group_id)
         REFERENCES material_groups(id)
@@ -517,6 +540,21 @@ async function createSchema(conn) {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
+    .query('ALTER TABLE material_items ADD COLUMN client_request_id VARCHAR(80) NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD COLUMN client_request_hash CHAR(64) NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD COLUMN client_request_index INT UNSIGNED NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
     .query('ALTER TABLE material_items ADD COLUMN tags_json LONGTEXT NULL')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
@@ -528,6 +566,11 @@ async function createSchema(conn) {
     })
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_content_hash (content_hash)')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -867,6 +910,23 @@ async function addDisplayConfigSchema(conn) {
     })
 }
 
+async function addComplexRequestSchema(conn) {
+  const addColumn = async (definition) => {
+    await conn.query(`ALTER TABLE material_items ADD COLUMN ${definition}`).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+
+  await addColumn('client_request_id VARCHAR(80) NULL')
+  await addColumn('client_request_hash CHAR(64) NULL')
+  await addColumn('client_request_index INT UNSIGNED NULL')
+  await conn
+    .query('ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -887,6 +947,11 @@ const SCHEMA_MIGRATIONS = [
     version: 4,
     name: 'material_group_display_config',
     up: addDisplayConfigSchema,
+  },
+  {
+    version: 5,
+    name: 'complex_material_request_keys',
+    up: addComplexRequestSchema,
   },
 ]
 
@@ -1168,7 +1233,78 @@ async function loadItemsForGroups(conn, groupIds) {
   }))
 }
 
-async function loadHistory(conn) {
+function normalizeHistoryQuery(payload = {}) {
+  const groupFilter = `${payload.groupFilter ?? 'all'}`.trim() || 'all'
+  const selectedGroupId = payload.selectedGroupId === null || payload.selectedGroupId === undefined
+    ? null
+    : Number(payload.selectedGroupId)
+  const date = `${payload.date ?? ''}`.trim()
+  return {
+    groupFilter,
+    selectedGroupId: Number.isFinite(selectedGroupId) ? selectedGroupId : null,
+    searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase(),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
+    favoriteOnly: Boolean(payload.favoriteOnly),
+    sortMode: `${payload.sortMode ?? 'newest'}`.trim(),
+  }
+}
+
+function historyLikePattern(value) {
+  return `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`
+}
+
+function historyWhereClause(filters = {}) {
+  const query = normalizeHistoryQuery(filters)
+  const conditions = []
+  const params = []
+
+  if (query.groupFilter === 'current') {
+    if (query.selectedGroupId === null) conditions.push('1 = 0')
+    else {
+      conditions.push('h.group_id = ?')
+      params.push(query.selectedGroupId)
+    }
+  } else if (query.groupFilter === 'mixed') {
+    conditions.push('h.source_label IS NOT NULL')
+  } else if (query.groupFilter.startsWith('group:')) {
+    const groupId = Number(query.groupFilter.slice(6))
+    if (Number.isFinite(groupId)) {
+      conditions.push('h.group_id = ?')
+      params.push(groupId)
+    }
+  }
+
+  if (query.favoriteOnly) conditions.push('h.favorite = 1')
+  if (query.date) {
+    conditions.push('DATE(h.created_at) = ?')
+    params.push(query.date)
+  }
+  if (query.searchTerm) {
+    const keyword = historyLikePattern(query.searchTerm)
+    conditions.push(`(
+      LOWER(COALESCE(h.source_label, g.name, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(h.result) LIKE ? ESCAPE '\\\\'
+      OR LOWER(h.output_format) LIKE ? ESCAPE '\\\\'
+    )`)
+    params.push(keyword, keyword, keyword)
+  }
+
+  return {
+    sql: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
+    params,
+    sortMode: query.sortMode,
+  }
+}
+
+function historyOrderBy(sortMode) {
+  if (sortMode === 'oldest') return 'h.created_at ASC, h.id ASC'
+  if (sortMode === 'count_desc') return 'h.count_requested DESC, h.created_at DESC, h.id DESC'
+  if (sortMode === 'length_desc') return 'CHAR_LENGTH(h.result) DESC, h.created_at DESC, h.id DESC'
+  return 'h.created_at DESC, h.id DESC'
+}
+
+async function loadHistory(conn, filters = {}) {
+  const where = historyWhereClause(filters)
   const [rows] = await conn.query(`
     SELECT
       h.id,
@@ -1192,9 +1328,9 @@ async function loadHistory(conn) {
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history h
     LEFT JOIN material_groups g ON g.id = h.group_id
-    ORDER BY h.created_at DESC, h.id DESC
-    LIMIT 50
-  `)
+    ${where.sql}
+    ORDER BY ${historyOrderBy(where.sortMode)}
+  `, where.params)
 
   return rows.map((row) => ({
     id: Number(row.id),
@@ -1682,6 +1818,15 @@ function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex')
+}
+
+function normalizeClientRequestId(value) {
+  const requestId = `${value ?? ''}`.trim()
+  if (!requestId) return ''
+  if (!/^[A-Za-z0-9._:-]{8,80}$/.test(requestId)) {
+    throw new Error('保存请求编号不正确')
+  }
+  return requestId
 }
 
 function imageExtension(mimeType) {
@@ -3425,6 +3570,10 @@ const commands = {
     return appData(payload.groupId ?? null)
   },
 
+  async load_history(payload) {
+    return withConfiguredConn((conn) => loadHistory(conn, payload))
+  },
+
   async initialize_database(payload) {
     const config = await mergeStoredPassword(payload.config)
     await ensureDatabase(config)
@@ -3728,6 +3877,7 @@ const commands = {
   async add_complex_items(payload) {
     const groupId = Number(payload.groupId)
     const entries = Array.isArray(payload.entries) ? payload.entries : []
+    const requestId = normalizeClientRequestId(payload.requestId)
     if (!entries.length) throw new Error('没有可保存的复杂素材')
     if (entries.length > MAX_COMPLEX_MATERIAL_ITEMS) {
       throw new Error(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
@@ -3741,9 +3891,10 @@ const commands = {
       )
       const seen = new Set(existingRows.map((row) => row.content_hash))
       const normalizedEntries = []
+      const requestEntries = []
       const duplicateTitles = []
 
-      for (const entry of entries) {
+      for (const [requestIndex, entry] of entries.entries()) {
         const text = `${entry?.text ?? ''}`.trim()
         const images = Array.isArray(entry?.images) ? entry.images.map(decodeImageUpload) : []
         if (!text && !images.length) continue
@@ -3761,19 +3912,52 @@ const commands = {
             imageHashes: sortedImageHashes,
           }),
         )
+        const tagsJson = mergedTagsJson(entry?.tags, title, value)
+        requestEntries.push({
+          requestIndex,
+          itemType,
+          title,
+          value,
+          tagsJson,
+          contentHash,
+          imageHashes: sortedImageHashes,
+        })
         if (payload.autoDeduplicate && seen.has(contentHash)) {
           duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
           continue
         }
         seen.add(contentHash)
         normalizedEntries.push({
+          requestIndex,
           itemType,
           title,
           value,
-          tagsJson: mergedTagsJson(entry?.tags, title, value),
+          tagsJson,
           contentHash,
           images,
         })
+      }
+
+      const requestHash = requestId
+        ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries: requestEntries }))
+        : ''
+      if (requestId) {
+        const [requestRows] = await conn.execute(
+          `SELECT id, client_request_hash
+           FROM material_items
+           WHERE group_id = ? AND client_request_id = ?
+           ORDER BY client_request_index ASC, id ASC`,
+          [groupId, requestId],
+        )
+        if (requestRows.length) {
+          if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
+            throw new Error('保存请求编号已被不同内容使用')
+          }
+          return {
+            message: `已保存 ${requestRows.length} 条素材`,
+            data: await appData(groupId),
+          }
+        }
       }
 
       if (!normalizedEntries.length) {
@@ -3789,9 +3973,20 @@ const commands = {
         for (const entry of normalizedEntries) {
           const [result] = await conn.execute(
             `INSERT INTO material_items
-              (group_id, item_type, title, value, tags_json, enabled, weight, content_hash)
-             VALUES (?, ?, ?, ?, ?, 1, 1, ?)`,
-            [groupId, entry.itemType, entry.title, entry.value, entry.tagsJson, entry.contentHash],
+              (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
+               client_request_id, client_request_hash, client_request_index)
+             VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`,
+            [
+              groupId,
+              entry.itemType,
+              entry.title,
+              entry.value,
+              entry.tagsJson,
+              entry.contentHash,
+              requestId || null,
+              requestHash || null,
+              requestId ? entry.requestIndex : null,
+            ],
           )
           const itemId = Number(result.insertId)
           insertedIds.push(itemId)
@@ -4556,8 +4751,20 @@ const commands = {
 
   async clear_history(payload) {
     return withConfiguredConn(async (conn) => {
-      const [assets] = await conn.query('SELECT file_path FROM generation_history_assets')
-      await conn.query('DELETE FROM generation_history')
+      const where = historyWhereClause(payload)
+      const [assets] = await conn.query(`
+        SELECT a.file_path
+        FROM generation_history_assets a
+        INNER JOIN generation_history h ON h.id = a.history_id
+        LEFT JOIN material_groups g ON g.id = h.group_id
+        ${where.sql}
+      `, where.params)
+      await conn.query(`
+        DELETE h
+        FROM generation_history h
+        LEFT JOIN material_groups g ON g.id = h.group_id
+        ${where.sql}
+      `, where.params)
       await removeUnreferencedMaterialFiles(conn, assets.map((asset) => asset.file_path))
       return appData(payload.groupId ?? null)
     })
@@ -4593,10 +4800,12 @@ function sendJson(res, statusCode, body) {
     'content-type': 'application/json;charset=utf-8',
     'cache-control': 'no-store',
     ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
     'access-control-allow-methods': 'GET,POST,OPTIONS',
     'access-control-allow-headers': 'content-type, x-access-token, x-request-id',
     'access-control-expose-headers': 'x-request-id',
     ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+    ...(res.extraHeaders ?? {}),
   })
   const responseBody =
     body && typeof body === 'object' && !Array.isArray(body)
@@ -4609,8 +4818,10 @@ function sendBinary(res, statusCode, body, headers = {}) {
   res.writeHead(statusCode, {
     ...SECURITY_HEADERS,
     ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
     'access-control-expose-headers': 'content-disposition, x-backup-asset-bytes, x-backup-warning-count, x-request-id',
     ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+    ...(res.extraHeaders ?? {}),
     ...headers,
   })
   res.end(body)
@@ -4807,6 +5018,9 @@ const server = http.createServer(async (req, res) => {
 
       const payload = await readJsonBody(req)
       const result = await handler(payload, req)
+      if (command === 'verify_access' && result?.token) {
+        setAccessCookie(res, result.token)
+      }
       logAudit(req, command, requestIdValue)
       sendJson(res, 200, result)
       return

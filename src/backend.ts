@@ -21,8 +21,10 @@ declare global {
 
 const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
+let accessToken = ''
 const RETRYABLE_COMMANDS = new Set([
   'access_status',
+  'load_history',
   'load_app_data',
   'load_history_detail',
   'load_history_result',
@@ -89,14 +91,16 @@ export function isBrowserRuntime() {
 }
 
 export function savedAccessToken() {
-  return window.localStorage.getItem(ACCESS_TOKEN_KEY) ?? ''
+  return accessToken
 }
 
 export function saveAccessToken(token: string) {
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, token)
+  accessToken = token
+  window.localStorage.removeItem(ACCESS_TOKEN_KEY)
 }
 
 export function clearAccessToken() {
+  accessToken = ''
   window.localStorage.removeItem(ACCESS_TOKEN_KEY)
 }
 
@@ -118,6 +122,7 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
       response = await fetch(`${API_BASE}/api/${command}`, {
         method: 'POST',
         headers,
+        credentials: 'include',
         body: JSON.stringify(payload),
       })
     } catch (error) {
@@ -151,6 +156,7 @@ export async function downloadBackupZipFromBrowser() {
   const response = await fetch(`${API_BASE}/api/download_backup_zip`, {
     method: 'GET',
     headers: authorizedHeaders(),
+    credentials: 'include',
   })
   if (!response.ok) {
     throw await responseError(response)
@@ -182,6 +188,7 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
     headers: authorizedHeaders({
       'content-type': 'application/zip',
     }),
+    credentials: 'include',
     body: content,
   })
   const body = await response.json().catch(() => null)
@@ -199,6 +206,7 @@ export async function loadOpsStatusFromBrowser<T>() {
   const response = await fetch(`${API_BASE}/api/ops_status`, {
     method: 'GET',
     headers: authorizedHeaders({ 'x-request-id': id }),
+    credentials: 'include',
   })
   const body = await response.json().catch(() => null)
   if (!response.ok) {
