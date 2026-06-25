@@ -120,8 +120,22 @@ npm run deploy:cloud
 - `CLOUD_SSH_KEY`：SSH key 路径，必须显式设置。
 - `REMOTE_ROOT`：服务器项目根目录，默认 `/opt/random-token-studio`。
 - `SKIP_BACKUP=1`：跳过发布前完整备份，仅用于明确知道不需要备份的场景。
+- `CLEANUP_DOCKER_IMAGES=0`：跳过发布成功后的 Docker 镜像清理。
+- `ROLLBACK_IMAGE_KEEP`：发布成功后保留的 `app_app:rollback-*` 镜像数量，默认 `2`。
 
-部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`，首次部署时使用本地 `.env` 初始化、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy。脚本会自动选择 `docker-compose` 或 `docker compose`。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`，首次部署时使用本地 `.env` 初始化、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理 dangling images 并只保留最近的 rollback 镜像。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+
+### 镜像构建与清理方案
+
+当前默认方案是在服务器构建镜像。优点是链路简单，只需要 SSH、Docker 和源码；缺点是每次发布会占用服务器 CPU，并产生 Docker 构建残留。部署脚本已在成功发布后执行安全清理：
+
+```bash
+docker image prune -f
+```
+
+并按 `ROLLBACK_IMAGE_KEEP` 删除更旧的 `app_app:rollback-*` 镜像。清理不会删除运行中的容器镜像，也不会删除数据库 volume。
+
+若发布频率较高，可以改为 CI 构建镜像、服务器只拉取镜像。推荐流程是：CI 拉取 main、运行测试、构建并推送 `registry/app:<git-sha>`，服务器部署脚本只更新 `.env` 中的镜像 tag 后执行 `docker compose pull app && docker compose up -d app caddy`。这个方案能减少服务器 CPU 峰值和构建垃圾，但需要维护镜像仓库、镜像 tag 回滚策略和 registry 登录凭据。
 
 ## 数据库迁移
 

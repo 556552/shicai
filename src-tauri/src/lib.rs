@@ -6109,10 +6109,15 @@ fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
             error_message = '导入队列心跳超时，已自动恢复排队',
             retry_count = retry_count + 1
         WHERE status = 'running'
-            AND heartbeat_at IS NOT NULL
-            AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds SECOND)
+            AND (
+                (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds SECOND))
+                OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds_fallback SECOND))
+            )
         "#,
-        params! { "stale_seconds" => IMPORT_QUEUE_STALE_SECS },
+        params! {
+            "stale_seconds" => IMPORT_QUEUE_STALE_SECS,
+            "stale_seconds_fallback" => IMPORT_QUEUE_STALE_SECS,
+        },
     )
     .map_err(|err| format!("无法恢复超时导入任务：{err}"))
 }

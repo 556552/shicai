@@ -212,6 +212,22 @@
   font-size: 12px;
 }
 
+.import-cleanup-select,
+.import-priority-select {
+  width: auto;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.import-cleanup-select {
+  min-width: 92px;
+}
+
+.import-priority-select {
+  min-width: 74px;
+}
+
 .import-task-list {
   display: grid;
   gap: 8px;
@@ -261,7 +277,7 @@
   max-height: min(760px, calc(100vh - 36px));
   min-height: 420px;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid #dce4eb;
   border-radius: 8px;
@@ -317,6 +333,28 @@
   color: #526472;
   background: #eef5f8;
   font-size: 12px;
+}
+
+.import-report-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #e4e9ee;
+}
+
+.import-report-tools .filter-select {
+  width: min(180px, 48vw);
+  height: 34px;
+}
+
+.import-report-tools small {
+  min-width: 0;
+  overflow: hidden;
+  color: #657481;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .import-report-list {
@@ -3237,6 +3275,36 @@ select:focus {
   min-height: 220px;
 }
 
+.material-detail-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+}
+
+.material-detail-error div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.material-detail-error strong {
+  color: #991b1b;
+  font-size: 14px;
+}
+
+.material-detail-error span {
+  color: #7f1d1d;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .material-editor-dialog {
   width: min(980px, 100%);
   max-height: min(780px, calc(100vh - 36px));
@@ -4554,6 +4622,30 @@ select:focus {
     flex-wrap: wrap;
   }
 
+  .import-task-panel-head,
+  .import-task-item {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .import-task-panel-head {
+    gap: 8px;
+  }
+
+  .import-task-panel-head .icon-button,
+  .import-task-panel-head .filter-select {
+    width: 100%;
+  }
+
+  .import-report-tools {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .import-report-tools .filter-select {
+    width: 100%;
+  }
+
   .smart-separator-controls {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4734,6 +4826,10 @@ select:focus {
   .material-detail-header .button-row,
   .import-report-header .button-row {
     width: 100%;
+  }
+
+  .material-detail-error {
+    flex-direction: column;
   }
 
   .material-editor-body {

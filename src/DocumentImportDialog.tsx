@@ -248,6 +248,7 @@ export function DocumentImportDialog({
   const pdfDocumentRef = useRef<PdfDocumentLike | null>(null)
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
+  const ocrJobRef = useRef(0)
   const orderCounterRef = useRef(0)
 
   const selectedItems = useMemo(
@@ -344,6 +345,7 @@ export function DocumentImportDialog({
   }
 
   async function loadImageFile(name: string, content: ArrayBuffer, mimeType: string) {
+    const jobId = startOcrJob()
     const file = new File([content], name, {
       type: normalizedImageMimeType(name, mimeType),
       lastModified: Date.now(),
@@ -354,9 +356,11 @@ export function DocumentImportDialog({
     setStatusText(`已读取图片 ${name}，正在 OCR 识别`)
     try {
       const result = await recognizeImageFile(file)
+      if (!isCurrentOcrJob(jobId)) return
       setItems([applyOcrResult(item, result)])
       setStatusText(ocrStatusMessage([result]))
     } catch (error) {
+      if (!isCurrentOcrJob(jobId)) return
       setItems([applyOcrError(item, error)])
       setStatusText(errorMessage(error))
     }
@@ -452,6 +456,7 @@ export function DocumentImportDialog({
       setStatusText('请先渲染 PDF 页面')
       return
     }
+    const jobId = startOcrJob()
     const next = pdfPages.map((page) => pdfPageToOcrPreviewItem(page))
     if (!appendPreviewItems(next, `已加入 ${next.length} 个 OCR 校对块，开始识别`)) return
     setExpandedIds((current) => new Set([...current, ...next.map((item) => item.id)]))
@@ -462,15 +467,18 @@ export function DocumentImportDialog({
         setStatusText(`正在 OCR 第 ${index + 1}/${next.length} 页`)
         try {
           const result = await recognizeImageFile(item.images[0])
+          if (!isCurrentOcrJob(jobId)) return
           results.push(result)
           updateOcrPreviewItem(item.id, result)
         } catch (error) {
+          if (!isCurrentOcrJob(jobId)) return
           updateOcrPreviewItemError(item.id, error)
         }
       }
+      if (!isCurrentOcrJob(jobId)) return
       setStatusText(results.length ? ocrStatusMessage(results) : 'OCR 未识别到可用文本，请人工校对后再保存')
     } finally {
-      setLoading(false)
+      if (isCurrentOcrJob(jobId)) setLoading(false)
     }
   }
 
@@ -638,12 +646,13 @@ export function DocumentImportDialog({
   function updateItemText(itemId: string, text: string) {
     setItems((current) =>
       current.map((item) =>
-        item.id === itemId ? { ...item, text } : item,
+        item.id === itemId ? applyManualCorrection(item, text) : item,
       ),
     )
   }
 
   async function retryItemOcr(itemId: string) {
+    const jobId = startOcrJob()
     const item = items.find((entry) => entry.id === itemId)
     const file = item?.images[0]
     if (!item || !file) return
@@ -657,13 +666,15 @@ export function DocumentImportDialog({
     setLoading(true)
     try {
       const result = await recognizeImageFile(file)
+      if (!isCurrentOcrJob(jobId)) return
       updateOcrPreviewItem(itemId, result)
       setStatusText(ocrStatusMessage([result]))
     } catch (error) {
+      if (!isCurrentOcrJob(jobId)) return
       updateOcrPreviewItemError(itemId, error)
       setStatusText(errorMessage(error))
     } finally {
-      setLoading(false)
+      if (isCurrentOcrJob(jobId)) setLoading(false)
     }
   }
 
@@ -885,6 +896,7 @@ export function DocumentImportDialog({
   }
 
   function resetImportState() {
+    startOcrJob()
     resetTrackedUrls()
     void pdfDocumentRef.current?.destroy?.()
     pdfDocumentRef.current = null
@@ -907,7 +919,7 @@ export function DocumentImportDialog({
   }
 
   function replaceItems(nextItems: DocumentPreviewItem[]) {
-    resetItemUrls()
+    retainPreviewItemUrls(nextItems)
     setItems(nextItems)
     setExpandedIds(new Set())
   }
@@ -1074,10 +1086,30 @@ export function DocumentImportDialog({
     itemUrlsRef.current = []
   }
 
+  function retainPreviewItemUrls(nextItems: DocumentPreviewItem[]) {
+    const nextUrls = new Set(nextItems.map((item) => item.previewUrl).filter(Boolean) as string[])
+    itemUrlsRef.current.forEach((url) => {
+      if (!nextUrls.has(url)) URL.revokeObjectURL(url)
+    })
+    itemUrlsRef.current = [
+      ...itemUrlsRef.current.filter((url) => nextUrls.has(url)),
+      ...[...nextUrls].filter((url) => !itemUrlsRef.current.includes(url)),
+    ]
+  }
+
   function revokePreviewItems(targetItems: DocumentPreviewItem[]) {
     const urls = new Set(targetItems.map((item) => item.previewUrl).filter(Boolean) as string[])
     urls.forEach((url) => URL.revokeObjectURL(url))
     itemUrlsRef.current = itemUrlsRef.current.filter((url) => !urls.has(url))
+  }
+
+  function startOcrJob() {
+    ocrJobRef.current += 1
+    return ocrJobRef.current
+  }
+
+  function isCurrentOcrJob(jobId: number) {
+    return ocrJobRef.current === jobId
   }
 
   function nextOrder() {

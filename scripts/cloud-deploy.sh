@@ -9,18 +9,38 @@ REMOTE_ROOT="${REMOTE_ROOT:-/opt/random-token-studio}"
 APP_DIR="${APP_DIR:-${REMOTE_ROOT}/app}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
+CLEANUP_DOCKER_IMAGES="${CLEANUP_DOCKER_IMAGES:-1}"
+ROLLBACK_IMAGE_KEEP="${ROLLBACK_IMAGE_KEEP:-2}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 STAGING_DIR="${REMOTE_ROOT}/deploy-${TIMESTAMP}"
 ROLLBACK_DIR="${REMOTE_ROOT}/app.prev-${TIMESTAMP}"
-APP_IMAGE="${COMPOSE_PROJECT}_app:latest"
+APP_REPOSITORY="${COMPOSE_PROJECT}_app"
+APP_IMAGE="${APP_REPOSITORY}:latest"
 ROLLBACK_IMAGE="${COMPOSE_PROJECT}_app:rollback-${TIMESTAMP}"
 SWITCHED=0
-REMOTE_COMPOSE='compose() { if command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"; else docker compose "$@"; fi; };'
+REMOTE_COMPOSE='compose() { if docker compose version >/dev/null 2>&1; then docker compose "$@"; elif command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"; else echo "缺少 Docker Compose" >&2; return 1; fi; };'
+
+if [[ "${CLEANUP_DOCKER_IMAGES}" == "1" && ! "${ROLLBACK_IMAGE_KEEP}" =~ ^[0-9]+$ ]]; then
+  echo "ROLLBACK_IMAGE_KEEP 必须是非负整数" >&2
+  exit 1
+fi
 
 SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no)
 
 remote() {
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "$@"
+}
+
+cleanup_remote_images() {
+  if [[ "${CLEANUP_DOCKER_IMAGES}" != "1" ]]; then
+    echo "跳过 Docker 镜像清理"
+    return
+  fi
+
+  echo "清理 Docker 构建残留"
+  if ! remote "set -e; docker image prune -f; docker images '${APP_REPOSITORY}' --format '{{.Repository}}:{{.Tag}}' | grep '^${APP_REPOSITORY}:rollback-' | sort -r | tail -n +$((ROLLBACK_IMAGE_KEEP + 1)) | xargs -r docker rmi"; then
+    echo "Docker 镜像清理失败，已跳过" >&2
+  fi
 }
 
 rollback() {
@@ -75,4 +95,5 @@ remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; compose -p '${COMPOSE_PROJECT
 
 echo "最终状态"
 remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; compose -p '${COMPOSE_PROJECT}' ps"
+cleanup_remote_images
 echo "部署完成"

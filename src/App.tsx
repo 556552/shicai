@@ -190,6 +190,7 @@ type MaterialDetail = {
 
 type MaterialDetailViewer = MaterialDetail & {
   loading: boolean
+  errorMessage?: string
 }
 
 type QuoteGroup = {
@@ -489,6 +490,15 @@ type ImportTaskSession = {
   sourceType: string
   sourceFileName: string
   sourceFileSize: number
+  sourceFileHash: string
+  config: Record<string, unknown> | null
+  targetPolicy: Record<string, unknown> | null
+  priority: number
+  lockedBy: string | null
+  lockedAt: string | null
+  heartbeatAt: string | null
+  nextRetryAt: string | null
+  retryCount: number
   totalCount: number
   preparedCount: number
   uploadedCount: number
@@ -498,10 +508,16 @@ type ImportTaskSession = {
   estimatedBytes: number
   checkpoint: Record<string, unknown> | null
   errorMessage: string
+  startedAt: string | null
+  completedAt: string | null
+  deletedAt: string | null
   createdAt: string
   updatedAt: string
   items: ImportTaskItem[]
 }
+
+type ImportReportFilter = 'all' | ImportItemStatus | 'pending'
+type ImportCleanupScope = 'finished' | 'failed' | 'all'
 
 type LastSave = {
   groupId: number
@@ -712,8 +728,20 @@ const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
 const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
 const MEDIA_RESULT_PAGE_SIZE = 100
 const COMPACT_RESULT_PAGE_SIZE = 200
+const MATERIAL_DETAIL_CACHE_LIMIT = 80
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
 const MEMORY_REVIEW_PAGE_SIZE = 300
+const IMPORT_PRIORITY_OPTIONS = [
+  { value: 0, label: '普通' },
+  { value: 10, label: '高' },
+  { value: 50, label: '紧急' },
+]
+const IMPORT_CLEANUP_SCOPES: Record<ImportCleanupScope, { label: string; statuses: ImportSessionStatus[] }> = {
+  finished: { label: '已结束', statuses: ['completed', 'cancelled', 'rolled_back'] },
+  failed: { label: '失败任务', statuses: ['failed'] },
+  all: { label: '全部非活动', statuses: ['completed', 'cancelled', 'failed', 'rolled_back'] },
+}
+const IMPORT_PENDING_ITEM_STATUSES = new Set<ImportItemStatus>(['draft', 'rendered', 'compressed', 'uploaded'])
 const MEMORY_NOTICE_KEY = 'random-token-studio-memory-notice-date'
 const HISTORY_FAVORITES_KEY = 'random-token-studio-history-favorites'
 const DISPLAY_DIAGNOSTICS_KEY = 'random-token-studio-display-diagnostics'
@@ -854,6 +882,8 @@ function App() {
   const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null)
   const [importSessions, setImportSessions] = useState<ImportTaskSession[]>([])
   const [importReportSession, setImportReportSession] = useState<ImportTaskSession | null>(null)
+  const [importReportFilter, setImportReportFilter] = useState<ImportReportFilter>('all')
+  const [importCleanupScope, setImportCleanupScope] = useState<ImportCleanupScope>('finished')
   const [activeMemoryReview, setActiveMemoryReview] = useState<MemoryReview | null>(null)
   const [memoryReviewText, setMemoryReviewText] = useState('')
   const [memoryReviewDetail, setMemoryReviewDetail] = useState<HistoryResultDetail | null>(null)
@@ -1534,12 +1564,23 @@ function App() {
     ...runningImportSessions.slice(0, 3),
     ...recentImportSessions,
   ]
+  const importReportItems = useMemo(
+    () => importReportSession?.items.filter((item) => importReportFilterMatches(item, importReportFilter)) ?? [],
+    [importReportFilter, importReportSession],
+  )
+  const importReportCounts = useMemo(
+    () => importItemStatusCounts(importReportSession?.items ?? []),
+    [importReportSession],
+  )
 
   const refreshImportSessions = useCallback(async () => {
     if (!statusOk) return
     try {
       const sessions = await callBackend<ImportTaskSession[]>('list_import_sessions', { limit: 30 })
       setImportSessions(sessions)
+      setImportReportSession((current) =>
+        current ? sessions.find((session) => session.id === current.id) ?? null : null,
+      )
     } catch (error) {
       setNotice(errorMessage(error))
     }
@@ -1564,13 +1605,27 @@ function App() {
     await enqueueImportSession(session)
   }
 
-  async function enqueueImportSession(session: ImportTaskSession) {
+  async function enqueueImportSession(session: ImportTaskSession, priority = session.priority ?? 0) {
     await runAction(async () => {
-      await callBackend<ImportTaskSession>('enqueue_import_session', {
+      const updated = await callBackend<ImportTaskSession>('enqueue_import_session', {
         sessionId: session.id,
+        priority,
       })
+      setImportReportSession((current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
       setNotice('导入任务已加入后台队列')
       await refreshImportSessions()
+    })
+  }
+
+  async function updateImportSessionPriority(session: ImportTaskSession, priority: number) {
+    await runAction(async () => {
+      const updated = await callBackend<ImportTaskSession>('update_import_session_priority', {
+        sessionId: session.id,
+        priority,
+      })
+      setImportSessions((current) => upsertImportSession(current, updated))
+      setImportReportSession((current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
+      setNotice(`导入任务优先级已设为${importPriorityLabel(priority)}`)
     })
   }
 
@@ -1610,16 +1665,46 @@ function App() {
         sessionId: session.id,
         itemId: item.id,
       })
-      setImportReportSession(updated)
+      setImportReportSession((current) => importSessionWithFallbackItems(updated, current))
       setNotice('该失败项已重新加入后台队列')
       await refreshImportSessions()
     })
   }
 
-  function exportImportSessionReport(session: ImportTaskSession) {
-    const report = importSessionReportPayload(session)
-    const fileName = `import-report-${session.id}-${dateStamp()}.json`
-    downloadTextFileFromBrowser(fileName, JSON.stringify(report, null, 2))
+  async function cleanupImportSessions() {
+    const config = IMPORT_CLEANUP_SCOPES[importCleanupScope]
+    requestConfirm({
+      eyebrow: '清理导入任务',
+      title: config.label,
+      description: '会隐藏匹配的导入任务记录，并清理对应暂存文件；已导入素材不会被删除。',
+      confirmText: '确认清理',
+      danger: importCleanupScope !== 'finished',
+      onConfirm: async () => {
+        await runAction(async () => {
+          const result = await callBackend<{ deletedCount: number; message: string }>('cleanup_import_sessions', {
+            statuses: config.statuses,
+            includeStaging: true,
+          })
+          if (result.deletedCount && importReportSession && config.statuses.includes(importReportSession.status)) {
+            setImportReportSession(null)
+          }
+          setNotice(result.message)
+          await refreshImportSessions()
+        })
+      },
+    })
+  }
+
+  function exportImportSessionReport(
+    session: ImportTaskSession,
+    format: 'json' | 'csv' = 'json',
+    items = session.items,
+  ) {
+    const fileName = `import-report-${session.id}-${dateStamp()}.${format}`
+    const content = format === 'csv'
+      ? importSessionReportCsv(session, items)
+      : JSON.stringify(importSessionReportPayload(session, items), null, 2)
+    downloadTextFileFromBrowser(fileName, content)
     setNotice(`已导出导入报告：${fileName}`)
   }
 
@@ -2008,28 +2093,34 @@ function App() {
     const cacheKey = materialDetailCacheKey(item)
     const cached = item.assetCount > 0 ? materialDetailCacheRef.current.get(cacheKey) : null
     if (cached) {
-      setMaterialDetailViewer({ ...cached, loading: false })
+      setMaterialDetailViewer({ ...cached, loading: false, errorMessage: undefined })
       setMaterialDetailExpandedKeys(new Set())
       return
     }
 
     const loading = item.assetCount > 0
-    setMaterialDetailViewer({ item, assets: [], loading })
+    setMaterialDetailViewer({ item, assets: [], loading, errorMessage: undefined })
     setMaterialDetailExpandedKeys(new Set())
     if (!loading) return
 
     try {
       const detail = await callBackend<MaterialDetail>('get_material_detail', { id: item.id })
-      materialDetailCacheRef.current.set(cacheKey, detail)
+      rememberMaterialDetail(materialDetailCacheRef.current, cacheKey, detail)
       setMaterialDetailViewer((current) =>
-        current?.item.id === item.id ? { ...detail, loading: false } : current,
+        current?.item.id === item.id ? { ...detail, loading: false, errorMessage: undefined } : current,
       )
     } catch (error) {
+      const message = errorMessage(error)
       setMaterialDetailViewer((current) =>
-        current?.item.id === item.id ? { ...current, loading: false } : current,
+        current?.item.id === item.id ? { ...current, loading: false, errorMessage: message } : current,
       )
-      setNotice(errorMessage(error))
     }
+  }
+
+  function retryMaterialDetailViewer() {
+    const item = materialDetailViewer?.item
+    if (!item) return
+    void openMaterialDetailViewer(item, materialDetailTriggerRef.current)
   }
 
   function editMaterialFromDetail() {
@@ -2360,7 +2451,7 @@ function App() {
       items: await enrichImportItemsWithWorker(drafts, items),
     })
     currentImportSessionRef.current = session
-    setImportSessions((current) => [session, ...current.filter((item) => item.id !== session.id)].slice(0, 30))
+    setImportSessions((current) => upsertImportSession(current, session))
     return {
       session,
       clientItemIds: items.map((item) => item.clientItemId),
@@ -2378,7 +2469,7 @@ function App() {
         ...payload,
       })
       currentImportSessionRef.current = updated
-      setImportSessions((current) => [updated, ...current.filter((item) => item.id !== updated.id)].slice(0, 30))
+      setImportSessions((current) => upsertImportSession(current, updated))
     } catch {
       // 导入任务记录失败不能阻断素材保存。
     }
@@ -4029,6 +4120,20 @@ function App() {
           <div className="import-task-panel-head">
             <strong>导入任务</strong>
             <small>活动 {runningImportSessions.length} · 最近 {recentImportSessions.length}</small>
+            <select
+              className="filter-select import-cleanup-select"
+              value={importCleanupScope}
+              onChange={(event) => setImportCleanupScope(event.target.value as ImportCleanupScope)}
+              disabled={busy}
+              title="清理范围"
+            >
+              {Object.entries(IMPORT_CLEANUP_SCOPES).map(([value, config]) => (
+                <option value={value} key={value}>{config.label}</option>
+              ))}
+            </select>
+            <button className="icon-button compact" title="批量清理任务" onClick={cleanupImportSessions} disabled={busy}>
+              <Trash2 size={14} />
+            </button>
             <button className="icon-button compact" title="刷新任务" onClick={refreshImportSessions} disabled={busy}>
               <RefreshCw size={14} />
             </button>
@@ -4040,13 +4145,30 @@ function App() {
                   <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
                   <small>
                     {importTaskStatusLabel(session.status)} · {session.savedCount}/{session.totalCount}
+                    {` · ${importPriorityLabel(session.priority)}`}
                     {session.failedCount ? ` · 失败 ${session.failedCount}` : ''}
                     {session.skippedCount ? ` · 跳过 ${session.skippedCount}` : ''}
+                  </small>
+                  <small>
+                    更新 {session.updatedAt}
+                    {session.retryCount ? ` · 重试 ${session.retryCount}` : ''}
+                    {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
                   </small>
                   {session.errorMessage ? <small>{session.errorMessage}</small> : null}
                   <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
                 </div>
                 <div className="button-row">
+                  <select
+                    className="filter-select import-priority-select"
+                    value={normalizedImportPriority(session.priority)}
+                    onChange={(event) => updateImportSessionPriority(session, Number(event.target.value))}
+                    disabled={busy || session.status === 'completed' || session.status === 'rolled_back'}
+                    title="队列优先级"
+                  >
+                    {IMPORT_PRIORITY_OPTIONS.map((option) => (
+                      <option value={option.value} key={option.value}>{option.label}</option>
+                    ))}
+                  </select>
                   {session.status === 'failed' || session.status === 'cancelled' || session.status === 'paused' ? (
                     <button className="text-button" onClick={() => resumeImportSession(session)} disabled={busy}>
                       <RefreshCw size={15} />
@@ -6343,9 +6465,13 @@ function App() {
                     <span>重试失败</span>
                   </button>
                 ) : null}
-                <button className="text-button" onClick={() => exportImportSessionReport(importReportSession)}>
+                <button className="text-button" onClick={() => exportImportSessionReport(importReportSession, 'json')}>
                   <Download size={17} />
-                  <span>导出</span>
+                  <span>JSON</span>
+                </button>
+                <button className="text-button" onClick={() => exportImportSessionReport(importReportSession, 'csv', importReportItems)}>
+                  <Download size={17} />
+                  <span>CSV</span>
                 </button>
                 <button className="icon-button" title="关闭" onClick={() => setImportReportSession(null)}>
                   <X size={20} />
@@ -6355,19 +6481,45 @@ function App() {
             <div className="import-report-stats">
               <span>总数 {importReportSession.totalCount}</span>
               <span>已暂存 {importReportSession.uploadedCount}</span>
+              <span>优先级 {importPriorityLabel(importReportSession.priority)}</span>
+              <span>重试 {importReportSession.retryCount}</span>
               <span>预计 {formatFileSize(importReportSession.estimatedBytes)}</span>
               <span>素材库 {importReportSession.targetGroupName ?? importReportSession.targetGroupId ?? '未指定'}</span>
+              {importReportSession.startedAt ? <span>开始 {importReportSession.startedAt}</span> : null}
+              {importReportSession.completedAt ? <span>完成 {importReportSession.completedAt}</span> : null}
+              {importReportSession.nextRetryAt ? <span>下次重试 {importReportSession.nextRetryAt}</span> : null}
             </div>
             {importReportSession.errorMessage ? <div className="notice compact">{importReportSession.errorMessage}</div> : null}
+            <div className="import-report-tools">
+              <select
+                className="filter-select"
+                value={importReportFilter}
+                onChange={(event) => setImportReportFilter(event.target.value as ImportReportFilter)}
+              >
+                <option value="all">全部 {importReportSession.items.length}</option>
+                <option value="failed">失败 {importReportCounts.failed}</option>
+                <option value="pending">待处理 {importReportCounts.pending}</option>
+                <option value="saved">已保存 {importReportCounts.saved}</option>
+                <option value="skipped">已跳过 {importReportCounts.skipped}</option>
+                <option value="rolled_back">已撤回 {importReportCounts.rolled_back}</option>
+              </select>
+              <small>
+                {importReportItems.length} 条明细
+                {importReportSession.lockedBy ? ` · ${importReportSession.lockedBy}` : ''}
+                {importReportSession.lockedAt ? ` · 锁定 ${importReportSession.lockedAt}` : ''}
+                {importReportSession.heartbeatAt ? ` · 心跳 ${importReportSession.heartbeatAt}` : ''}
+              </small>
+            </div>
             <div className="import-report-list">
-              {importReportSession.items.length ? importReportSession.items.map((item) => (
+              {importReportItems.length ? importReportItems.map((item) => (
                 <article className={`import-report-item ${item.status}`} key={item.id}>
                   <div>
                     <strong>{item.title || item.clientItemId}</strong>
                     <small>
-                      {item.status} · {item.itemType}
+                      {importItemStatusLabel(item.status)} · {item.itemType}
                       {item.targetGroupId ? ` · 库 ${item.targetGroupId}` : ''}
                       {importItemPageNumber(item.sourceMeta) ? ` · 第 ${importItemPageNumber(item.sourceMeta)} 页` : ''}
+                      {item.retryCount ? ` · 重试 ${item.retryCount}` : ''}
                     </small>
                   </div>
                   {item.status === 'failed' ? (
@@ -6379,7 +6531,7 @@ function App() {
                   {item.errorMessage ? <p>{item.errorMessage}</p> : item.textPreview ? <p>{item.textPreview}</p> : null}
                 </article>
               )) : (
-                <div className="empty-state">暂无导入明细</div>
+                <div className="empty-state">暂无匹配明细</div>
               )}
             </div>
           </div>
@@ -6435,6 +6587,18 @@ function App() {
             </header>
 
             <div className="material-detail-body">
+              {materialDetailViewer.errorMessage ? (
+                <div className="material-detail-error" role="alert">
+                  <div>
+                    <strong>素材详情读取失败</strong>
+                    <span>{materialDetailViewer.errorMessage}</span>
+                  </div>
+                  <button className="text-button" type="button" onClick={retryMaterialDetailViewer}>
+                    <RefreshCw size={16} />
+                    <span>重试</span>
+                  </button>
+                </div>
+              ) : null}
               {materialDetailViewer.loading ? (
                 <div className="empty-state">正在读取素材详情...</div>
               ) : materialDetailPayload ? (
@@ -8108,6 +8272,16 @@ function materialDetailCacheKey(item: Pick<MaterialItem, 'id' | 'updatedAt' | 'a
   return [item.id, item.updatedAt, item.assetCount, item.contentHash ?? ''].join(':')
 }
 
+function rememberMaterialDetail(cache: Map<string, MaterialDetail>, key: string, detail: MaterialDetail) {
+  cache.delete(key)
+  cache.set(key, detail)
+  while (cache.size > MATERIAL_DETAIL_CACHE_LIMIT) {
+    const oldestKey = cache.keys().next().value
+    if (!oldestKey) break
+    cache.delete(oldestKey)
+  }
+}
+
 function focusableElements(root: HTMLElement) {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
     .filter((element) =>
@@ -8549,15 +8723,22 @@ async function enrichImportItemsWithWorker<T extends Record<string, unknown>>(dr
   }
 }
 
-function importSessionReportPayload(session: ImportTaskSession) {
+function importSessionReportPayload(session: ImportTaskSession, items = session.items) {
   return {
     id: session.id,
     sessionKey: session.sessionKey,
     status: session.status,
     sourceFileName: session.sourceFileName,
     sourceFileSize: session.sourceFileSize,
+    sourceFileHash: session.sourceFileHash,
     targetGroupId: session.targetGroupId,
     targetGroupName: session.targetGroupName,
+    priority: session.priority,
+    retryCount: session.retryCount,
+    lockedBy: session.lockedBy,
+    lockedAt: session.lockedAt,
+    heartbeatAt: session.heartbeatAt,
+    nextRetryAt: session.nextRetryAt,
     totalCount: session.totalCount,
     preparedCount: session.preparedCount,
     uploadedCount: session.uploadedCount,
@@ -8567,9 +8748,14 @@ function importSessionReportPayload(session: ImportTaskSession) {
     estimatedBytes: session.estimatedBytes,
     errorMessage: session.errorMessage,
     checkpoint: session.checkpoint,
+    config: session.config,
+    targetPolicy: session.targetPolicy,
+    startedAt: session.startedAt,
+    completedAt: session.completedAt,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
-    items: session.items.map((item) => ({
+    items: items.map((item) => ({
+      id: item.id,
       clientItemId: item.clientItemId,
       status: item.status,
       itemType: item.itemType,
@@ -8586,6 +8772,49 @@ function importSessionReportPayload(session: ImportTaskSession) {
   }
 }
 
+function importSessionReportCsv(session: ImportTaskSession, items: ImportTaskItem[]) {
+  const rows = [
+    [
+      'sessionId',
+      'sessionKey',
+      'sourceFileName',
+      'clientItemId',
+      'status',
+      'itemType',
+      'title',
+      'targetGroupId',
+      'materialItemId',
+      'retryCount',
+      'errorMessage',
+      'pageNumber',
+      'updatedAt',
+      'textPreview',
+    ],
+    ...items.map((item) => [
+      session.id,
+      session.sessionKey,
+      session.sourceFileName,
+      item.clientItemId,
+      importItemStatusLabel(item.status),
+      item.itemType,
+      item.title,
+      item.targetGroupId ?? '',
+      item.materialItemId ?? '',
+      item.retryCount,
+      item.errorMessage,
+      importItemPageNumber(item.sourceMeta),
+      item.updatedAt,
+      item.textPreview.slice(0, 500),
+    ]),
+  ]
+  return rows.map((row) => row.map(csvCell).join(',')).join('\n')
+}
+
+function csvCell(value: unknown) {
+  const text = `${value ?? ''}`.replace(/\r\n|\r|\n/g, ' ')
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
 function importTaskStatusLabel(status: ImportSessionStatus) {
   const labels: Record<ImportSessionStatus, string> = {
     pending: '等待中',
@@ -8599,6 +8828,74 @@ function importTaskStatusLabel(status: ImportSessionStatus) {
     rolled_back: '已撤回',
   }
   return labels[status] ?? status
+}
+
+function importItemStatusLabel(status: ImportItemStatus) {
+  const labels: Record<ImportItemStatus, string> = {
+    draft: '待准备',
+    rendered: '已渲染',
+    compressed: '已压缩',
+    uploaded: '已暂存',
+    saved: '已保存',
+    skipped: '已跳过',
+    failed: '失败',
+    rolled_back: '已撤回',
+  }
+  return labels[status] ?? status
+}
+
+function importReportFilterMatches(item: ImportTaskItem, filter: ImportReportFilter) {
+  if (filter === 'all') return true
+  if (filter === 'pending') return IMPORT_PENDING_ITEM_STATUSES.has(item.status)
+  return item.status === filter
+}
+
+function importItemStatusCounts(items: ImportTaskItem[]) {
+  const counts: Record<ImportItemStatus | 'pending', number> = {
+    draft: 0,
+    rendered: 0,
+    compressed: 0,
+    uploaded: 0,
+    saved: 0,
+    skipped: 0,
+    failed: 0,
+    rolled_back: 0,
+    pending: 0,
+  }
+  for (const item of items) {
+    counts[item.status] += 1
+    if (IMPORT_PENDING_ITEM_STATUSES.has(item.status)) counts.pending += 1
+  }
+  return counts
+}
+
+function importSessionWithFallbackItems(
+  session: ImportTaskSession,
+  fallback?: ImportTaskSession | null,
+) {
+  const maybeItems = (session as ImportTaskSession & { items?: ImportTaskItem[] }).items
+  return {
+    ...session,
+    items: Array.isArray(maybeItems) ? maybeItems : fallback?.items ?? [],
+  }
+}
+
+function upsertImportSession(current: ImportTaskSession[], session: ImportTaskSession) {
+  const existing = current.find((item) => item.id === session.id)
+  const updated = importSessionWithFallbackItems(session, existing)
+  return [updated, ...current.filter((item) => item.id !== session.id)].slice(0, 30)
+}
+
+function normalizedImportPriority(priority: number) {
+  const value = Number.isFinite(priority) ? priority : 0
+  return IMPORT_PRIORITY_OPTIONS.reduce((closest, option) =>
+    Math.abs(option.value - value) < Math.abs(closest.value - value) ? option : closest,
+  ).value
+}
+
+function importPriorityLabel(priority: number) {
+  const normalized = normalizedImportPriority(priority)
+  return IMPORT_PRIORITY_OPTIONS.find((option) => option.value === normalized)?.label ?? '普通'
 }
 
 function importItemPageNumber(sourceMeta: Record<string, unknown> | null) {
