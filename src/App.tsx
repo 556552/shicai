@@ -19,7 +19,6 @@ import {
   Layers,
   ListPlus,
   Maximize2,
-  Pause,
   Pencil,
   Pin,
   Play,
@@ -118,8 +117,8 @@ import {
   HISTORY_FAVORITES_KEY,
   IMPORT_CLEANUP_SCOPES,
   IMPORT_FILE_ACCEPT,
-  IMPORT_PRIORITY_OPTIONS,
   ImportPreviewDialog,
+  ImportTaskPanel,
   MAX_COMPLEX_BATCH_BYTES,
   MAX_COMPLEX_MATERIAL_ITEMS,
   MAX_GENERATION_COUNT,
@@ -186,7 +185,6 @@ import {
   normalizeImportedText,
   normalizeSmartSeparatorSettings,
   normalizeTagInput,
-  normalizedImportPriority,
   normalizedWeight,
   optimizedImageUpload,
   parseFieldMappings,
@@ -3981,100 +3979,23 @@ function App() {
         </div>
       ) : null}
 
-      {visibleImportSessions.length ? (
-        <section className="import-task-panel" aria-label="导入任务中心">
-          <div className="import-task-panel-head">
-            <strong>导入任务</strong>
-            <small>活动 {runningImportSessions.length} · 最近 {recentImportSessions.length}</small>
-            <select
-              className="filter-select import-cleanup-select"
-              value={importCleanupScope}
-              onChange={(event) => setImportCleanupScope(event.target.value as ImportCleanupScope)}
-              disabled={busy}
-              title="清理范围"
-            >
-              {Object.entries(IMPORT_CLEANUP_SCOPES).map(([value, config]) => (
-                <option value={value} key={value}>{config.label}</option>
-              ))}
-            </select>
-            <button className="icon-button compact" title="批量清理任务" onClick={cleanupImportSessions} disabled={busy}>
-              <Trash2 size={14} />
-            </button>
-            <button className="icon-button compact" title="刷新任务" onClick={refreshImportSessions} disabled={busy}>
-              <RefreshCw size={14} />
-            </button>
-          </div>
-          <div className="import-task-list">
-            {visibleImportSessions.map((session) => (
-              <article className="import-task-item" key={session.id}>
-                <div>
-                  <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
-                  <small>
-                    {importTaskStatusLabel(session.status)} · {session.savedCount}/{session.totalCount}
-                    {` · ${importPriorityLabel(session.priority)}`}
-                    {session.failedCount ? ` · 失败 ${session.failedCount}` : ''}
-                    {session.skippedCount ? ` · 跳过 ${session.skippedCount}` : ''}
-                  </small>
-                  <small>
-                    更新 {session.updatedAt}
-                    {session.retryCount ? ` · 重试 ${session.retryCount}` : ''}
-                    {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
-                  </small>
-                  {session.errorMessage ? <small>{session.errorMessage}</small> : null}
-                  <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
-                </div>
-                <div className="button-row">
-                  <select
-                    className="filter-select import-priority-select"
-                    value={normalizedImportPriority(session.priority)}
-                    onChange={(event) => updateImportSessionPriority(session, Number(event.target.value))}
-                    disabled={busy || session.status === 'completed' || session.status === 'rolled_back'}
-                    title="队列优先级"
-                  >
-                    {IMPORT_PRIORITY_OPTIONS.map((option) => (
-                      <option value={option.value} key={option.value}>{option.label}</option>
-                    ))}
-                  </select>
-                  {session.status === 'failed' || session.status === 'cancelled' || session.status === 'paused' ? (
-                    <button className="text-button" onClick={() => resumeImportSession(session)} disabled={busy}>
-                      <RefreshCw size={15} />
-                      <span>后台运行</span>
-                    </button>
-                  ) : null}
-                  {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
-                    <button className="text-button" onClick={() => pauseImportSession(session)} disabled={busy}>
-                      <Pause size={15} />
-                      <span>暂停</span>
-                    </button>
-                  ) : null}
-                  {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
-                    <button className="text-button danger-text" onClick={() => cancelImportSession(session)} disabled={busy}>
-                      <X size={15} />
-                      <span>取消</span>
-                    </button>
-                  ) : null}
-                  {session.failedCount ? (
-                    <button className="text-button" onClick={() => retryFailedImportSession(session)} disabled={busy}>
-                      <RefreshCw size={15} />
-                      <span>重试失败</span>
-                    </button>
-                  ) : null}
-                  <button className="text-button" onClick={() => setImportReportSession(session)} disabled={busy}>
-                    <FileText size={15} />
-                    <span>报告</span>
-                  </button>
-                  {session.savedCount ? (
-                    <button className="text-button danger-text" onClick={() => rollbackImportSession(session)} disabled={busy}>
-                      <Trash2 size={15} />
-                      <span>撤回</span>
-                    </button>
-                  ) : null}
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <ImportTaskPanel
+        sessions={visibleImportSessions}
+        runningCount={runningImportSessions.length}
+        recentCount={recentImportSessions.length}
+        cleanupScope={importCleanupScope}
+        busy={busy}
+        onCleanupScopeChange={setImportCleanupScope}
+        onCleanup={cleanupImportSessions}
+        onRefresh={() => void refreshImportSessions()}
+        onPriorityChange={updateImportSessionPriority}
+        onResume={resumeImportSession}
+        onPause={pauseImportSession}
+        onCancel={cancelImportSession}
+        onRetryFailed={retryFailedImportSession}
+        onOpenReport={setImportReportSession}
+        onRollback={rollbackImportSession}
+      />
 
       {notice ? (
         <div className="notice">

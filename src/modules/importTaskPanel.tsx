@@ -1,0 +1,143 @@
+import { FileText, Pause, RefreshCw, Trash2, X } from 'lucide-react'
+import {
+  IMPORT_CLEANUP_SCOPES,
+  IMPORT_PRIORITY_OPTIONS,
+  importPriorityLabel,
+  importTaskStatusLabel,
+  normalizedImportPriority,
+  type ImportCleanupScope,
+  type ImportTaskSession,
+} from './appSupport'
+
+export type ImportTaskPanelProps = {
+  sessions: ImportTaskSession[]
+  runningCount: number
+  recentCount: number
+  cleanupScope: ImportCleanupScope
+  busy: boolean
+  onCleanupScopeChange: (scope: ImportCleanupScope) => void
+  onCleanup: () => void
+  onRefresh: () => void
+  onPriorityChange: (session: ImportTaskSession, priority: number) => void
+  onResume: (session: ImportTaskSession) => void
+  onPause: (session: ImportTaskSession) => void
+  onCancel: (session: ImportTaskSession) => void
+  onRetryFailed: (session: ImportTaskSession) => void
+  onOpenReport: (session: ImportTaskSession) => void
+  onRollback: (session: ImportTaskSession) => void
+}
+
+export function ImportTaskPanel({
+  sessions,
+  runningCount,
+  recentCount,
+  cleanupScope,
+  busy,
+  onCleanupScopeChange,
+  onCleanup,
+  onRefresh,
+  onPriorityChange,
+  onResume,
+  onPause,
+  onCancel,
+  onRetryFailed,
+  onOpenReport,
+  onRollback,
+}: ImportTaskPanelProps) {
+  if (!sessions.length) return null
+
+  return (
+    <section className="import-task-panel" aria-label="导入任务中心">
+      <div className="import-task-panel-head">
+        <strong>导入任务</strong>
+        <small>活动 {runningCount} · 最近 {recentCount}</small>
+        <select
+          className="filter-select import-cleanup-select"
+          value={cleanupScope}
+          onChange={(event) => onCleanupScopeChange(event.target.value as ImportCleanupScope)}
+          disabled={busy}
+          title="清理范围"
+        >
+          {Object.entries(IMPORT_CLEANUP_SCOPES).map(([value, config]) => (
+            <option value={value} key={value}>{config.label}</option>
+          ))}
+        </select>
+        <button className="icon-button compact" title="批量清理任务" onClick={onCleanup} disabled={busy}>
+          <Trash2 size={14} />
+        </button>
+        <button className="icon-button compact" title="刷新任务" onClick={onRefresh} disabled={busy}>
+          <RefreshCw size={14} />
+        </button>
+      </div>
+      <div className="import-task-list">
+        {sessions.map((session) => (
+          <article className="import-task-item" key={session.id}>
+            <div>
+              <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
+              <small>
+                {importTaskStatusLabel(session.status)} · {session.savedCount}/{session.totalCount}
+                {` · ${importPriorityLabel(session.priority)}`}
+                {session.failedCount ? ` · 失败 ${session.failedCount}` : ''}
+                {session.skippedCount ? ` · 跳过 ${session.skippedCount}` : ''}
+              </small>
+              <small>
+                更新 {session.updatedAt}
+                {session.retryCount ? ` · 重试 ${session.retryCount}` : ''}
+                {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
+              </small>
+              {session.errorMessage ? <small>{session.errorMessage}</small> : null}
+              <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
+            </div>
+            <div className="button-row">
+              <select
+                className="filter-select import-priority-select"
+                value={normalizedImportPriority(session.priority)}
+                onChange={(event) => onPriorityChange(session, Number(event.target.value))}
+                disabled={busy || session.status === 'completed' || session.status === 'rolled_back'}
+                title="队列优先级"
+              >
+                {IMPORT_PRIORITY_OPTIONS.map((option) => (
+                  <option value={option.value} key={option.value}>{option.label}</option>
+                ))}
+              </select>
+              {session.status === 'failed' || session.status === 'cancelled' || session.status === 'paused' ? (
+                <button className="text-button" onClick={() => onResume(session)} disabled={busy}>
+                  <RefreshCw size={15} />
+                  <span>后台运行</span>
+                </button>
+              ) : null}
+              {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
+                <button className="text-button" onClick={() => onPause(session)} disabled={busy}>
+                  <Pause size={15} />
+                  <span>暂停</span>
+                </button>
+              ) : null}
+              {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
+                <button className="text-button danger-text" onClick={() => onCancel(session)} disabled={busy}>
+                  <X size={15} />
+                  <span>取消</span>
+                </button>
+              ) : null}
+              {session.failedCount ? (
+                <button className="text-button" onClick={() => onRetryFailed(session)} disabled={busy}>
+                  <RefreshCw size={15} />
+                  <span>重试失败</span>
+                </button>
+              ) : null}
+              <button className="text-button" onClick={() => onOpenReport(session)} disabled={busy}>
+                <FileText size={15} />
+                <span>报告</span>
+              </button>
+              {session.savedCount ? (
+                <button className="text-button danger-text" onClick={() => onRollback(session)} disabled={busy}>
+                  <Trash2 size={15} />
+                  <span>撤回</span>
+                </button>
+              ) : null}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
