@@ -717,6 +717,8 @@ struct MaterialAsset {
     file_size: u64,
     sort_order: u64,
     data_url: Option<String>,
+    url: Option<String>,
+    thumbnail_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2146,13 +2148,9 @@ fn material_asset_path(app: &AppHandle, file_path: &str) -> AppResult<PathBuf> {
     Ok(base.join(relative))
 }
 
-fn material_asset_data_url(app: &AppHandle, file_path: &str, mime_type: &str) -> Option<String> {
+fn material_asset_url(app: &AppHandle, file_path: &str) -> Option<String> {
     let path = material_asset_path(app, file_path).ok()?;
-    let content = fs::read(path).ok()?;
-    Some(format!(
-        "data:{mime_type};base64,{}",
-        BASE64_STANDARD.encode(content)
-    ))
+    Some(format!("tauri-asset:{}", path.to_string_lossy()))
 }
 
 fn remove_material_files(app: &AppHandle, file_paths: &[String]) {
@@ -9069,10 +9067,10 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
         .map_err(|err| format!("无法读取素材：{err}"))?
         .map(material_item_from_row)
         .ok_or_else(|| "素材不存在".to_string())?;
-    let rows: Vec<(u64, u64, String, String, String, u64, u64)> = conn
+    let rows: Vec<(u64, u64, String, String, String, u64, Option<String>, u64)> = conn
         .exec(
             r#"
-            SELECT id, item_id, file_name, file_path, mime_type, file_size, sort_order
+            SELECT id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, sort_order
             FROM material_assets
             WHERE item_id = :item_id
             ORDER BY sort_order ASC, id ASC
@@ -9083,8 +9081,11 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     let assets = rows
         .into_iter()
         .map(
-            |(asset_id, item_id, file_name, file_path, mime_type, file_size, sort_order)| {
-                let data_url = material_asset_data_url(&app, &file_path, &mime_type);
+            |(asset_id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, sort_order)| {
+                let url = material_asset_url(&app, &file_path);
+                let thumbnail_url = thumbnail_path
+                    .as_deref()
+                    .and_then(|path| material_asset_url(&app, path));
                 MaterialAsset {
                     id: asset_id,
                     item_id,
@@ -9092,7 +9093,9 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
                     mime_type,
                     file_size,
                     sort_order,
-                    data_url,
+                    data_url: None,
+                    url,
+                    thumbnail_url,
                 }
             },
         )
@@ -9779,10 +9782,10 @@ fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail
         .map_err(|err| format!("无法读取历史详情：{err}"))?
         .ok_or_else(|| "历史记录不存在".to_string())?;
     let payload = raw_payload.and_then(|value| serde_json::from_str(&value).ok());
-    let rows: Vec<(u64, u64, String, String, String, u64, u64)> = conn
+    let rows: Vec<(u64, u64, String, String, String, u64, Option<String>, u64)> = conn
         .exec(
             r#"
-            SELECT id, source_item_id, file_name, file_path, mime_type, file_size, sort_order
+            SELECT id, source_item_id, file_name, file_path, mime_type, file_size, thumbnail_path, sort_order
             FROM generation_history_assets
             WHERE history_id = :history_id
             ORDER BY source_item_id ASC, sort_order ASC, id ASC
@@ -9793,8 +9796,11 @@ fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail
     let assets = rows
         .into_iter()
         .map(
-            |(asset_id, item_id, file_name, file_path, mime_type, file_size, sort_order)| {
-                let data_url = material_asset_data_url(&app, &file_path, &mime_type);
+            |(asset_id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, sort_order)| {
+                let url = material_asset_url(&app, &file_path);
+                let thumbnail_url = thumbnail_path
+                    .as_deref()
+                    .and_then(|path| material_asset_url(&app, path));
                 MaterialAsset {
                     id: asset_id,
                     item_id,
@@ -9802,7 +9808,9 @@ fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail
                     mime_type,
                     file_size,
                     sort_order,
-                    data_url,
+                    data_url: None,
+                    url,
+                    thumbnail_url,
                 }
             },
         )

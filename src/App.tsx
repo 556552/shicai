@@ -1807,11 +1807,12 @@ function App() {
 
   async function loadMoreMaterials() {
     if (!data?.materialPage || !data.materialPage.hasMore || selectedGroupId === null) return
+    const nextOffset = currentItems.length
     setMaterialPageLoading(true)
     try {
       const page = await callBackend<PagedResult<MaterialItem>>('load_material_page', {
         ...materialQueryPayload,
-        offset: data.materialPage.offset + currentItems.length,
+        offset: nextOffset,
       })
       setData((current) => {
         if (!current || current.activeGroupId !== selectedGroupId) return current
@@ -1841,11 +1842,12 @@ function App() {
 
   async function loadMoreHistory() {
     if (!data?.historyPage || !data.historyPage.hasMore) return
+    const nextOffset = data.history.length
     setHistoryPageLoading(true)
     try {
       const page = await callBackend<PagedResult<GenerationHistory>>('load_history_page', {
         ...historyQueryPayload,
-        offset: data.historyPage.offset + selectedHistory.length,
+        offset: nextOffset,
       })
       setData((current) => {
         if (!current) return current

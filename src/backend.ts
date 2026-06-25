@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 
 type Payload = Record<string, unknown>
 
@@ -21,6 +21,7 @@ declare global {
 
 const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
+const TAURI_ASSET_PREFIX = 'tauri-asset:'
 let accessToken = ''
 const RETRYABLE_COMMANDS = new Set([
   'access_status',
@@ -99,6 +100,10 @@ export function isBrowserRuntime() {
 
 export function backendResourceUrl(path: string | null | undefined) {
   if (!path) return ''
+  if (path.startsWith(TAURI_ASSET_PREFIX)) {
+    const filePath = path.slice(TAURI_ASSET_PREFIX.length)
+    return isTauriRuntime() && filePath ? convertFileSrc(filePath) : ''
+  }
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path
   const normalized = path.startsWith('/') ? path : `/${path}`
   return `${API_BASE}${normalized}`
