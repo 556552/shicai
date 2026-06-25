@@ -6181,51 +6181,63 @@ function App() {
                 <span className="eyebrow">结果预览</span>
                 <strong>{resultCount} 条</strong>
               </div>
-              <div className="button-row">
-                <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
-                <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
-                <button
-                  className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
-                  type="button"
-                  onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
-                >
-                  <Settings size={17} />
-                  <span>诊断</span>
-                </button>
-                <button
-                  className={ambientShaderActive ? 'text-button active' : 'text-button'}
-                  type="button"
-                  title={ambientShaderViewportFallback ? '当前设备使用 CSS 背景' : '高级 WebGL 背景'}
-                  aria-pressed={ambientShaderActive}
-                  onClick={() => updateAmbientShaderEnabled(!ambientShaderEnabled)}
-                  disabled={ambientShaderViewportFallback}
-                >
-                  <Sparkles size={17} />
-                  <span>高级背景</span>
-                </button>
-                <button
-                  className="text-button"
-                  onClick={() => copyResult()}
-                  disabled={!resultText}
-                >
-                  <Copy size={17} />
-                  <span>复制</span>
-                </button>
-                <button
-                  className="text-button"
-                  onClick={() => exportResult()}
-                  disabled={!resultText}
-                >
-                  <Download size={17} />
-                  <span>导出</span>
-                </button>
-                <button
-                  className="icon-button"
-                  title="关闭"
-                  onClick={() => setIsResultFullscreen(false)}
-                >
-                  <X size={20} />
-                </button>
+              <div className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
+                <div className="result-fullscreen-control-group" role="group" aria-label="视图设置">
+                  <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
+                  <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
+                </div>
+                <div className="result-fullscreen-control-group" role="group" aria-label="效果设置">
+                  <button
+                    className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
+                    type="button"
+                    onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                  >
+                    <Settings size={17} />
+                    <span>诊断</span>
+                  </button>
+                  <button
+                    className={ambientShaderActive ? 'text-button active' : 'text-button'}
+                    type="button"
+                    title={ambientShaderViewportFallback ? '当前设备使用 CSS 背景' : '高级 WebGL 背景'}
+                    aria-pressed={ambientShaderActive}
+                    onClick={() => updateAmbientShaderEnabled(!ambientShaderEnabled)}
+                    disabled={ambientShaderViewportFallback}
+                  >
+                    <Sparkles size={17} />
+                    <span>高级背景</span>
+                  </button>
+                </div>
+                <div className="result-fullscreen-control-group result-fullscreen-action-group" role="group" aria-label="结果操作">
+                  <button
+                    className="text-button"
+                    type="button"
+                    title="复制结果"
+                    onClick={() => copyResult()}
+                    disabled={!resultText}
+                  >
+                    <Copy size={17} />
+                    <span>复制</span>
+                  </button>
+                  <button
+                    className="text-button"
+                    type="button"
+                    title="导出结果"
+                    onClick={() => exportResult()}
+                    disabled={!resultText}
+                  >
+                    <Download size={17} />
+                    <span>导出</span>
+                  </button>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    title="关闭全屏预览"
+                    aria-label="关闭全屏预览"
+                    onClick={() => setIsResultFullscreen(false)}
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
               </div>
             </header>
 

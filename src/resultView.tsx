@@ -74,21 +74,25 @@ export function ResultDensityToggle({
 }
 
 export function ResultDisplayModeToggle({
+  label = '展示方式',
   mode,
   onChange,
 }: {
+  label?: string
   mode: ResultDisplayMode
   onChange: (mode: ResultDisplayMode) => void
 }) {
   return (
     <NativeSelectField
+      aria-label="结果展示方式"
       className="result-display-mode"
-      label="展示"
+      label={label}
       onChange={onChange}
       options={(['auto', 'card', 'list', 'table', 'raw'] as const).map((value) => ({
         value,
         label: displayModeLabel(value),
       }))}
+      title="结果展示方式"
       value={mode}
     />
   )
