@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { appendFile, mkdir, readFile, readdir, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
@@ -17,6 +17,7 @@ const dataDir = path.join(projectRoot, 'server-data')
 const configPath = path.join(dataDir, 'mysql-config.json')
 const accessPath = path.join(dataDir, 'access.json')
 const materialUploadDir = path.join(dataDir, 'uploads', 'materials')
+const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
 const logsDir = path.join(dataDir, 'logs')
 const accessLogPath = path.join(logsDir, 'access.log')
 const errorLogPath = path.join(logsDir, 'error.log')
@@ -59,6 +60,8 @@ const MEMORY_FORGETTING_FACTOR = 0.2345679012
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 30
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const IMPORT_DISK_WATERMARK_BYTES = Number(process.env.IMPORT_DISK_WATERMARK_BYTES ?? 512 * 1024 * 1024)
+const IMPORT_STAGING_TTL_MS = Number(process.env.IMPORT_STAGING_TTL_MS ?? 7 * 24 * 60 * 60 * 1000)
 const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
 const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
@@ -490,6 +493,8 @@ async function createSchema(conn) {
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
       content_hash CHAR(64) NULL,
+      source_meta_json LONGTEXT NULL,
+      import_session_id BIGINT UNSIGNED NULL,
       client_request_id VARCHAR(80) NULL,
       client_request_hash CHAR(64) NULL,
       client_request_index INT UNSIGNED NULL,
@@ -499,6 +504,7 @@ async function createSchema(conn) {
       KEY idx_material_items_group_id (group_id),
       KEY idx_material_items_type (item_type),
       KEY idx_material_items_content_hash (content_hash),
+      KEY idx_material_items_import_session (import_session_id),
       UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index),
       CONSTRAINT fk_material_items_group
         FOREIGN KEY (group_id)
@@ -547,6 +553,16 @@ async function createSchema(conn) {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
+    .query('ALTER TABLE material_items ADD COLUMN source_meta_json LONGTEXT NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD COLUMN import_session_id BIGINT UNSIGNED NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
     .query('ALTER TABLE material_items ADD COLUMN client_request_id VARCHAR(80) NULL')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
@@ -573,6 +589,11 @@ async function createSchema(conn) {
     })
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_content_hash (content_hash)')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -679,6 +700,37 @@ async function createSchema(conn) {
         FOREIGN KEY (material_item_id)
         REFERENCES material_items(id)
         ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS import_item_assets (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      session_id BIGINT UNSIGNED NOT NULL,
+      item_id BIGINT UNSIGNED NOT NULL,
+      client_item_id VARCHAR(120) NOT NULL,
+      asset_index INT UNSIGNED NOT NULL DEFAULT 0,
+      file_name VARCHAR(255) NOT NULL,
+      mime_type VARCHAR(120) NOT NULL,
+      file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      content_hash CHAR(64) NULL,
+      staging_file_path VARCHAR(512) NOT NULL,
+      image_width INT UNSIGNED NULL,
+      image_height INT UNSIGNED NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_import_item_asset (session_id, client_item_id, asset_index),
+      KEY idx_import_item_assets_item (item_id),
+      KEY idx_import_item_assets_hash (content_hash),
+      CONSTRAINT fk_import_item_assets_session
+        FOREIGN KEY (session_id)
+        REFERENCES import_sessions(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_import_item_assets_item
+        FOREIGN KEY (item_id)
+        REFERENCES import_items(id)
+        ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
@@ -1062,6 +1114,23 @@ async function addImportTaskSchema(conn) {
   await createSchema(conn)
 }
 
+async function addImportStagingSchema(conn) {
+  const addMaterialColumn = async (definition) => {
+    await conn.query(`ALTER TABLE material_items ADD COLUMN ${definition}`).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+
+  await addMaterialColumn('source_meta_json LONGTEXT NULL')
+  await addMaterialColumn('import_session_id BIGINT UNSIGNED NULL')
+  await conn
+    .query('ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  await createSchema(conn)
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1097,6 +1166,11 @@ const SCHEMA_MIGRATIONS = [
     version: 7,
     name: 'import_task_schema',
     up: addImportTaskSchema,
+  },
+  {
+    version: 8,
+    name: 'import_staging_assets',
+    up: addImportStagingSchema,
   },
 ]
 
@@ -1829,6 +1903,47 @@ async function writeImportAudit(conn, sessionId, action, fromStatus, toStatus, p
   )
 }
 
+async function loadImportAssets(conn, sessionId, clientItemIds = []) {
+  const ids = clientItemIds.map((id) => `${id}`.trim()).filter(Boolean)
+  const params = [sessionId]
+  const filter = ids.length ? ` AND client_item_id IN (${ids.map(() => '?').join(',')})` : ''
+  params.push(...ids)
+  const [rows] = await conn.query(
+    `SELECT *
+     FROM import_item_assets
+     WHERE session_id = ?${filter}
+     ORDER BY client_item_id ASC, asset_index ASC, id ASC`,
+    params,
+  )
+  const assetsByClientId = new Map()
+  for (const row of rows) {
+    const list = assetsByClientId.get(row.client_item_id) ?? []
+    list.push({
+      id: Number(row.id),
+      fileName: row.file_name,
+      mimeType: row.mime_type,
+      fileSize: Number(row.file_size ?? 0),
+      contentHash: row.content_hash ?? '',
+      stagingFilePath: row.staging_file_path,
+      sortOrder: Number(row.asset_index ?? 0),
+    })
+    assetsByClientId.set(row.client_item_id, list)
+  }
+  return assetsByClientId
+}
+
+async function stagedAssetToMaterialImage(asset) {
+  const buffer = await readFile(resolveImportStagingPath(asset.stagingFilePath))
+  if (!buffer.length) throw new Error(`暂存图片为空：${asset.fileName}`)
+  if (buffer.length > MAX_IMAGE_BYTES) throw new Error(`图片超过 10MB：${asset.fileName}`)
+  return {
+    fileName: asset.fileName,
+    mimeType: asset.mimeType,
+    buffer,
+    hash: asset.contentHash || sha256(buffer),
+  }
+}
+
 function parseJsonStringArray(value) {
   if (!value) return []
   try {
@@ -1971,6 +2086,16 @@ function tagsJsonFromBackup(tags, ...fallbackParts) {
 
 function mergedTagsJson(tags, ...fallbackParts) {
   return JSON.stringify(normalizeTags([...normalizeTags(tags), ...extractTags(...fallbackParts)]))
+}
+
+function importSourceTags(sourceMeta) {
+  const tags = ['导入']
+  const sourceLabel = `${sourceMeta?.sourceLabel ?? ''}`.toLowerCase()
+  if (sourceLabel.endsWith('.pdf')) tags.push('来源_pdf')
+  if (sourceLabel.endsWith('.md') || sourceLabel.endsWith('.markdown')) tags.push('来源_md')
+  const pageNumber = Number(sourceMeta?.pageNumber)
+  if (Number.isFinite(pageNumber) && pageNumber > 0) tags.push(`第${pageNumber}页`)
+  return tags
 }
 
 async function createFormalTagSchema(conn) {
@@ -2247,6 +2372,103 @@ async function materialAssetDataUrl(filePath, mimeType) {
     return `data:${mimeType};base64,${content.toString('base64')}`
   } catch {
     return null
+  }
+}
+
+function resolveImportStagingPath(filePath) {
+  const base = path.resolve(dataDir)
+  const resolved = path.resolve(base, filePath)
+  if (resolved !== base && !resolved.startsWith(`${base}${path.sep}`)) {
+    throw new Error('导入暂存路径无效')
+  }
+  return resolved
+}
+
+function importStagingRelativePath(sessionKey, clientItemId, assetIndex, image) {
+  const safeSession = `${sessionKey}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || 'session'
+  const safeItem = `${clientItemId}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120) || 'item'
+  const fileName = `${safeItem}-${assetIndex}-${image.hash.slice(0, 24)}${imageExtension(image.mimeType)}`
+  return path.posix.join('uploads', 'import-staging', safeSession, fileName)
+}
+
+async function removeImportStagingFiles(filePaths) {
+  await Promise.allSettled(
+    [...new Set(filePaths.filter(Boolean))].map((filePath) => unlink(resolveImportStagingPath(filePath))),
+  )
+}
+
+async function removeImportSessionStaging(conn, sessionId) {
+  const [rows] = await conn.execute(
+    'SELECT staging_file_path FROM import_item_assets WHERE session_id = ?',
+    [sessionId],
+  )
+  await removeImportStagingFiles(rows.map((row) => row.staging_file_path))
+  await conn.execute('DELETE FROM import_item_assets WHERE session_id = ?', [sessionId])
+}
+
+async function cleanupExpiredImportStaging() {
+  try {
+    await mkdir(importStagingDir, { recursive: true })
+    const entries = await readdir(importStagingDir, { withFileTypes: true })
+    const deadline = Date.now() - IMPORT_STAGING_TTL_MS
+    await Promise.allSettled(
+      entries
+        .filter((entry) => entry.isDirectory())
+        .map(async (entry) => {
+          const fullPath = path.join(importStagingDir, entry.name)
+          const info = await stat(fullPath)
+          if (info.mtimeMs < deadline) await rm(fullPath, { recursive: true, force: true })
+        }),
+    )
+  } catch {
+    // 暂存目录清理是后台维护动作，失败不阻断用户保存。
+  }
+}
+
+async function directorySize(dir) {
+  let total = 0
+  try {
+    const entries = await readdir(dir, { withFileTypes: true })
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        total += await directorySize(fullPath)
+      } else if (entry.isFile()) {
+        total += (await stat(fullPath)).size
+      }
+    }
+  } catch {
+    return total
+  }
+  return total
+}
+
+function formatBytes(bytes) {
+  const value = Number(bytes) || 0
+  if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(1)}GB`
+  if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toFixed(1)}MB`
+  if (value >= 1024) return `${(value / 1024).toFixed(1)}KB`
+  return `${value}B`
+}
+
+async function importStorageStatus(requiredBytes = 0) {
+  await mkdir(dataDir, { recursive: true })
+  const stats = await statfs(dataDir)
+  const freeBytes = Number(stats.bavail) * Number(stats.bsize)
+  const totalBytes = Number(stats.blocks) * Number(stats.bsize)
+  const stagingBytes = await directorySize(importStagingDir)
+  const required = Math.ceil(Number(requiredBytes) || 0)
+  const ok = freeBytes - required > IMPORT_DISK_WATERMARK_BYTES
+  return {
+    ok,
+    freeBytes,
+    totalBytes,
+    stagingBytes,
+    requiredBytes: required,
+    watermarkBytes: IMPORT_DISK_WATERMARK_BYTES,
+    warning: ok
+      ? ''
+      : `磁盘剩余空间不足，预计需要 ${formatBytes(required)}，需保留 ${formatBytes(IMPORT_DISK_WATERMARK_BYTES)} 安全水位`,
   }
 }
 
@@ -3948,6 +4170,10 @@ const commands = {
     return appData(payload.groupId ?? null)
   },
 
+  async check_import_capacity(payload) {
+    return importStorageStatus(numberOrZero(payload.estimatedBytes ?? payload.requiredBytes))
+  },
+
   async list_import_sessions(payload) {
     const limit = Math.min(100, Math.max(1, Number(payload.limit) || 30))
     return withConfiguredConn(async (conn) => {
@@ -4036,6 +4262,399 @@ const commands = {
       const sessionId = Number(rows[0].id)
       await writeImportAudit(conn, sessionId, 'create', null, rows[0].status, payload)
       return loadImportSession(conn, sessionId)
+    })
+  },
+
+  async stage_import_item_asset(payload) {
+    const sessionId = Number(payload.sessionId)
+    const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
+    const assetIndex = numberOrZero(payload.assetIndex)
+    if (!sessionId || !clientItemId) throw new Error('导入明细不存在')
+    const image = decodeImageUpload({
+      fileName: payload.fileName,
+      mimeType: payload.mimeType,
+      dataBase64: payload.dataBase64,
+    })
+    const capacity = await importStorageStatus(image.buffer.length)
+    if (!capacity.ok) throw new Error(capacity.warning)
+    return withConfiguredConn(async (conn) => {
+      const session = await loadImportSession(conn, sessionId)
+      const [itemRows] = await conn.execute(
+        'SELECT id FROM import_items WHERE session_id = ? AND client_item_id = ? LIMIT 1',
+        [sessionId, clientItemId],
+      )
+      if (!itemRows.length) throw new Error('导入明细不存在')
+      const itemId = Number(itemRows[0].id)
+      const relativePath = importStagingRelativePath(session.sessionKey, clientItemId, assetIndex, image)
+      const absolutePath = resolveImportStagingPath(relativePath)
+      await mkdir(path.dirname(absolutePath), { recursive: true })
+      await writeFile(absolutePath, image.buffer)
+      const [oldRows] = await conn.execute(
+        'SELECT staging_file_path FROM import_item_assets WHERE session_id = ? AND client_item_id = ? AND asset_index = ?',
+        [sessionId, clientItemId, assetIndex],
+      )
+      await conn.execute(
+        `INSERT INTO import_item_assets
+          (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
+           content_hash, staging_file_path, image_width, image_height)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           item_id = VALUES(item_id),
+           file_name = VALUES(file_name),
+           mime_type = VALUES(mime_type),
+           file_size = VALUES(file_size),
+           content_hash = VALUES(content_hash),
+           staging_file_path = VALUES(staging_file_path),
+           image_width = VALUES(image_width),
+           image_height = VALUES(image_height)`,
+        [
+          sessionId,
+          itemId,
+          clientItemId,
+          assetIndex,
+          image.fileName,
+          image.mimeType,
+          image.buffer.length,
+          image.hash,
+          relativePath,
+          numberOrZero(payload.imageWidth) || null,
+          numberOrZero(payload.imageHeight) || null,
+        ],
+      )
+      await conn.execute(
+        `UPDATE import_items
+         SET status = 'uploaded',
+             staging_file_path = COALESCE(staging_file_path, ?),
+             compressed_size = GREATEST(compressed_size, ?)
+         WHERE id = ?`,
+        [relativePath, image.buffer.length, itemId],
+      )
+      await removeImportStagingFiles(oldRows.map((row) => row.staging_file_path).filter((filePath) => filePath !== relativePath))
+      await writeImportAudit(conn, sessionId, 'stage_asset', null, 'uploaded', {
+        clientItemId,
+        assetIndex,
+        fileName: image.fileName,
+        fileSize: image.buffer.length,
+      }, itemId)
+      return {
+        clientItemId,
+        assetIndex,
+        fileName: image.fileName,
+        mimeType: image.mimeType,
+        fileSize: image.buffer.length,
+        contentHash: image.hash,
+        stagingFilePath: relativePath,
+      }
+    })
+  },
+
+  async get_import_item_asset(payload) {
+    const sessionId = Number(payload.sessionId)
+    const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
+    if (!sessionId || !clientItemId) throw new Error('导入明细不存在')
+    return withConfiguredConn(async (conn) => {
+      await loadImportSession(conn, sessionId)
+      const [rows] = await conn.execute(
+        `SELECT file_name, mime_type, file_size, content_hash, staging_file_path, asset_index
+         FROM import_item_assets
+         WHERE session_id = ? AND client_item_id = ?
+         ORDER BY asset_index ASC, id ASC`,
+        [sessionId, clientItemId],
+      )
+      return {
+        assets: await Promise.all(rows.map(async (row) => ({
+          fileName: row.file_name,
+          mimeType: row.mime_type,
+          fileSize: Number(row.file_size ?? 0),
+          contentHash: row.content_hash ?? '',
+          assetIndex: Number(row.asset_index ?? 0),
+          dataUrl: `data:${row.mime_type};base64,${(await readFile(resolveImportStagingPath(row.staging_file_path))).toString('base64')}`,
+        }))),
+      }
+    })
+  },
+
+  async cleanup_import_session_staging(payload) {
+    const sessionId = Number(payload.sessionId)
+    if (!sessionId) throw new Error('导入任务不存在')
+    return withConfiguredConn(async (conn) => {
+      await loadImportSession(conn, sessionId)
+      await removeImportSessionStaging(conn, sessionId)
+      await cleanupExpiredImportStaging()
+      await writeImportAudit(conn, sessionId, 'cleanup_staging', null, null, null)
+      return { ok: true }
+    })
+  },
+
+  async commit_import_session(payload) {
+    const sessionId = Number(payload.sessionId)
+    const requestedClientIds = Array.isArray(payload.clientItemIds)
+      ? payload.clientItemIds.map((id) => `${id}`.trim().slice(0, 120)).filter(Boolean)
+      : []
+    if (!sessionId) throw new Error('导入任务不存在')
+    return withConfiguredConn(async (conn) => {
+      const session = await loadImportSession(conn, sessionId)
+      const requestId = normalizeClientRequestId(
+        payload.requestId ?? `${session.sessionKey}-commit`,
+      )
+      const defaultGroupId = Number(payload.defaultGroupId) || session.targetGroupId || null
+      const params = [sessionId]
+      const filter = requestedClientIds.length
+        ? ` AND client_item_id IN (${requestedClientIds.map(() => '?').join(',')})`
+        : ''
+      params.push(...requestedClientIds)
+      const [rows] = await conn.query(
+        `SELECT *
+         FROM import_items
+         WHERE session_id = ?
+           AND status NOT IN ('saved', 'skipped', 'rolled_back')
+           ${filter}
+         ORDER BY sort_order ASC, id ASC`,
+        params,
+      )
+      if (!rows.length) {
+        return {
+          message: '没有需要继续保存的导入项',
+          data: await appData(defaultGroupId),
+          savedItems: [],
+          skippedItems: [],
+          failedItems: [],
+          savedCount: session.savedCount,
+          skippedCount: session.skippedCount,
+          failedCount: session.failedCount,
+        }
+      }
+
+      const items = rows.map(importItemFromRow)
+      const assetsByClientId = await loadImportAssets(
+        conn,
+        sessionId,
+        requestedClientIds.length ? requestedClientIds : items.map((item) => item.clientItemId),
+      )
+      const targetGroupIds = [
+        ...new Set(items.map((item) => item.targetGroupId || defaultGroupId).filter(Boolean)),
+      ]
+      for (const groupId of targetGroupIds) {
+        if (!(await groupExists(conn, groupId))) throw new Error(`目标素材库不存在：${groupId}`)
+      }
+
+      const seenByGroup = new Map()
+      for (const groupId of targetGroupIds) {
+        const [hashRows] = await conn.execute(
+          'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL',
+          [groupId],
+        )
+        seenByGroup.set(groupId, new Set(hashRows.map((row) => row.content_hash)))
+      }
+
+      const savedItems = []
+      const skippedItems = []
+      const failedItems = []
+      const touchedGroups = new Set()
+      const writtenPaths = []
+      let committed = false
+      await conn.beginTransaction()
+      try {
+        await conn.execute(
+          "UPDATE import_sessions SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = ?",
+          [sessionId],
+        )
+        for (const item of items) {
+          const targetGroupId = item.targetGroupId || defaultGroupId
+          try {
+            if (!targetGroupId) throw new Error('导入项缺少目标素材库')
+            const stagedAssets = assetsByClientId.get(item.clientItemId) ?? []
+            const needsImage = item.itemType !== 'text'
+            if (needsImage && !stagedAssets.length) throw new Error('图片暂存文件缺失，请重新导入该项')
+            const images = []
+            for (const asset of stagedAssets) {
+              images.push(await stagedAssetToMaterialImage(asset))
+            }
+            const text = item.textPreview.trim()
+            if (!text && !images.length) {
+              await conn.execute(
+                "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = ?",
+                [item.id],
+              )
+              skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
+              continue
+            }
+
+            const imageHashes = images.map((image) => image.hash).sort()
+            const itemType = materialItemType(text, images.length)
+            const title = materialTitle(item.title, text, images)
+            const value = materialValue(text, images)
+            const contentHash = sha256(JSON.stringify({ text, imageHashes }))
+            const sourceMeta = item.sourceMeta ?? {}
+            const tags = normalizeTags(
+              [...(item.tags ?? []), ...importSourceTags(sourceMeta)],
+              title,
+              value,
+            )
+            const seen = seenByGroup.get(targetGroupId) ?? new Set()
+            if (payload.autoDeduplicate !== false && seen.has(contentHash)) {
+              await conn.execute(
+                "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = ?",
+                [item.id],
+              )
+              skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
+              continue
+            }
+            seen.add(contentHash)
+            seenByGroup.set(targetGroupId, seen)
+
+            const requestHash = requestId
+              ? sha256(JSON.stringify({ sessionId, targetGroupId, clientItemId: item.clientItemId, contentHash }))
+              : ''
+            let itemId = 0
+            try {
+              const [result] = await conn.execute(
+                `INSERT INTO material_items
+                  (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                   source_meta_json, import_session_id, client_request_id, client_request_hash, client_request_index)
+                 VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
+                [
+                  targetGroupId,
+                  itemType,
+                  title,
+                  value,
+                  JSON.stringify(tags),
+                  contentHash,
+                  jsonText({
+                    ...sourceMeta,
+                    importSessionId: sessionId,
+                    importSessionKey: session.sessionKey,
+                    sourceFileName: session.sourceFileName,
+                  }),
+                  sessionId,
+                  requestId || null,
+                  requestHash || null,
+                  requestId ? item.sortOrder : null,
+                ],
+              )
+              itemId = Number(result.insertId)
+            } catch (error) {
+              if (error?.code !== 'ER_DUP_ENTRY') throw error
+              const [existingRows] = await conn.execute(
+                `SELECT id
+                 FROM material_items
+                 WHERE client_request_id = ? AND client_request_index = ?
+                 LIMIT 1`,
+                [requestId, item.sortOrder],
+              )
+              itemId = Number(existingRows[0]?.id ?? 0)
+              if (!itemId) throw error
+            }
+
+            const assets = []
+            for (const [index, image] of images.entries()) {
+              const asset = await saveMaterialAsset(itemId, image, index)
+              writtenPaths.push(asset.filePath)
+              assets.push(asset)
+            }
+            if (assets.length) {
+              await conn.query(
+                `INSERT INTO material_assets
+                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
+                 VALUES ?`,
+                [
+                  assets.map((asset) => [
+                    asset.itemId,
+                    asset.assetType,
+                    asset.fileName,
+                    asset.filePath,
+                    asset.mimeType,
+                    asset.fileSize,
+                    asset.contentHash,
+                    asset.sortOrder,
+                  ]),
+                ],
+              )
+            }
+            await syncItemTags(conn, 'material', itemId, tags)
+            await conn.execute(
+              "UPDATE import_items SET status = 'saved', material_item_id = ?, target_group_id = ?, error_message = NULL WHERE id = ?",
+              [itemId, targetGroupId, item.id],
+            )
+            touchedGroups.add(targetGroupId)
+            savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
+          } catch (error) {
+            const message = errorMessage(error)
+            await conn.execute(
+              "UPDATE import_items SET status = 'failed', error_message = ?, retry_count = retry_count + 1 WHERE id = ?",
+              [message.slice(0, 2000), item.id],
+            )
+            failedItems.push({ clientItemId: item.clientItemId, status: 'failed', errorMessage: message })
+          }
+        }
+
+        const [countRows] = await conn.execute(
+          `SELECT
+             SUM(status = 'saved') AS saved_count,
+             SUM(status = 'skipped') AS skipped_count,
+             SUM(status = 'failed') AS failed_count,
+             SUM(status NOT IN ('saved', 'skipped', 'rolled_back')) AS remaining_count
+           FROM import_items
+           WHERE session_id = ?`,
+          [sessionId],
+        )
+        const savedCount = Number(countRows[0]?.saved_count ?? 0)
+        const skippedCount = Number(countRows[0]?.skipped_count ?? 0)
+        const failedCount = Number(countRows[0]?.failed_count ?? 0)
+        const remainingCount = Number(countRows[0]?.remaining_count ?? 0)
+        const nextStatus = remainingCount === 0 && failedCount === 0 ? 'completed' : failedItems.length ? 'failed' : 'running'
+        await conn.execute(
+          `UPDATE import_sessions
+           SET status = ?,
+               uploaded_count = GREATEST(uploaded_count, ?),
+               saved_count = ?,
+               skipped_count = ?,
+               failed_count = ?,
+               checkpoint_json = ?,
+               error_message = ?,
+               completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END
+           WHERE id = ?`,
+          [
+            nextStatus,
+            savedCount + skippedCount + failedCount,
+            savedCount,
+            skippedCount,
+            failedCount,
+            jsonText({ savedCount, skippedCount, failedCount, remainingCount }),
+            failedItems[0]?.errorMessage?.slice(0, 2000) ?? null,
+            nextStatus,
+            sessionId,
+          ],
+        )
+        await writeImportAudit(conn, sessionId, 'commit', session.status, nextStatus, {
+          requestedCount: items.length,
+          savedCount: savedItems.length,
+          skippedCount: skippedItems.length,
+          failedCount: failedItems.length,
+        })
+        await conn.commit()
+        committed = true
+        for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
+        if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId)
+        return {
+          message: failedItems.length
+            ? `已保存 ${savedItems.length} 条，跳过 ${skippedItems.length} 条，失败 ${failedItems.length} 条`
+            : `已保存 ${savedItems.length} 条，跳过 ${skippedItems.length} 条`,
+          data: await appData(defaultGroupId),
+          savedItems,
+          skippedItems,
+          failedItems,
+          savedCount,
+          skippedCount,
+          failedCount,
+        }
+      } catch (error) {
+        if (!committed) {
+          await conn.rollback()
+          await removeMaterialFiles(writtenPaths)
+        }
+        throw error
+      }
     })
   },
 
@@ -4208,6 +4827,7 @@ const commands = {
         "UPDATE import_sessions SET status = 'rolled_back', completed_at = CURRENT_TIMESTAMP WHERE id = ?",
         [sessionId],
       )
+      await removeImportSessionStaging(conn, sessionId)
       await writeImportAudit(conn, sessionId, 'rollback', session.status, 'rolled_back', { deletedCount })
       return {
         message: `已撤回 ${deletedCount} 条导入素材`,

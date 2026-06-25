@@ -384,7 +384,13 @@ function useDisplayItems(inputs: DisplayInput[]) {
   const [displayCache] = useState(() => new Map<string, DisplayItem>())
   const inputKey = displayInputsKey(inputs)
   const workerEnabled = shouldUseDisplayWorker(inputs)
-  const [workerItems, setWorkerItems] = useState<DisplayItem[] | null>(null)
+  const [workerItems, setWorkerItems] = useState<{ inputKey: string; items: DisplayItem[] } | null>(null)
+  const initialWorkerItems = useMemo(() => {
+    if (!workerEnabled) return null
+    return inputs.map((input, index) =>
+      index < DISPLAY_WORKER_FIRST_BATCH ? cachedDisplayItem(displayCache, input) : buildPendingDisplayItem(input),
+    )
+  }, [displayCache, inputs, workerEnabled])
 
   useEffect(() => {
     if (!workerEnabled) {
@@ -394,12 +400,6 @@ function useDisplayItems(inputs: DisplayInput[]) {
 
     let cancelled = false
     const jobId = Date.now()
-    const initialItems = inputs.map((input, index) =>
-      index < DISPLAY_WORKER_FIRST_BATCH ? cachedDisplayItem(displayCache, input) : buildPendingDisplayItem(input),
-    )
-    window.setTimeout(() => {
-      if (!cancelled) setWorkerItems(initialItems)
-    }, 0)
 
     let worker: Worker
     try {
@@ -417,14 +417,17 @@ function useDisplayItems(inputs: DisplayInput[]) {
         return
       }
       setWorkerItems((current) => {
-        const next = current?.length === inputs.length ? [...current] : [...initialItems]
+        const next =
+          current?.inputKey === inputKey && current.items.length === inputs.length
+            ? [...current.items]
+            : [...(initialWorkerItems ?? [])]
         message.items.forEach((item, offset) => {
           next[message.start + offset] = item
           const sourceInput = inputs[message.start + offset]
           if (sourceInput) displayCache.set(displayCacheKey(sourceInput), item)
         })
         trimDisplayCache(displayCache)
-        return next
+        return { inputKey, items: next }
       })
     }
     worker.onerror = () => {
@@ -436,12 +439,15 @@ function useDisplayItems(inputs: DisplayInput[]) {
       cancelled = true
       worker.terminate()
     }
-  }, [displayCache, inputKey, inputs, workerEnabled])
+  }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled])
 
   return useMemo(() => {
-    if (workerEnabled && workerItems?.length === inputs.length) return workerItems
+    if (workerEnabled && workerItems?.inputKey === inputKey && workerItems.items.length === inputs.length) {
+      return workerItems.items
+    }
+    if (workerEnabled) return initialWorkerItems ?? []
     return inputs.map((input) => cachedDisplayItem(displayCache, input))
-  }, [displayCache, inputs, workerEnabled, workerItems])
+  }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled, workerItems])
 }
 
 function shouldUseDisplayWorker(inputs: DisplayInput[]) {

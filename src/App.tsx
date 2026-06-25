@@ -405,6 +405,16 @@ type MutationResult = {
   data: AppData
 }
 
+type ImportCapacityResult = {
+  ok: boolean
+  freeBytes: number
+  totalBytes: number
+  stagingBytes: number
+  requiredBytes: number
+  watermarkBytes: number
+  warning: string
+}
+
 type ImportSessionStatus =
   | 'pending'
   | 'preparing'
@@ -437,6 +447,7 @@ type ImportTaskItem = {
   tags: string[]
   sourceMeta: Record<string, unknown> | null
   materialItemId: number | null
+  stagingFilePath: string
   errorMessage: string
   retryCount: number
   sortOrder: number
@@ -495,6 +506,23 @@ type ComplexMaterialPayload = {
     mimeType: string
     dataBase64: string
   }>
+}
+
+type ImportCommitItemResult = {
+  clientItemId: string
+  materialItemId?: number | null
+  status: ImportItemStatus
+  targetGroupId?: number | null
+  errorMessage?: string
+}
+
+type ImportCommitResult = MutationResult & {
+  savedItems: ImportCommitItemResult[]
+  skippedItems: ImportCommitItemResult[]
+  failedItems: ImportCommitItemResult[]
+  savedCount: number
+  skippedCount: number
+  failedCount: number
 }
 
 type ResultSource = {
@@ -824,7 +852,6 @@ function App() {
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
-  const complexSaveRequestIdsRef = useRef(new Map<string, string>())
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
@@ -1483,28 +1510,11 @@ function App() {
   }
 
   async function resumeImportSession(session: ImportTaskSession) {
-    const resumableTextItems = session.items.filter((item) =>
-      !['saved', 'skipped', 'rolled_back'].includes(item.status) &&
-      item.itemType === 'text' &&
-      item.textPreview.trim(),
-    )
-    if (!resumableTextItems.length) {
-      setNotice('图片任务需要保留原预览文件才能继续，请从当前导入预览保存剩余项；已保存内容可在任务中心撤回')
-      return
-    }
     if (!session.targetGroupId) {
       setNotice('导入任务缺少目标素材库，无法继续')
       return
     }
-    const drafts = resumableTextItems.map((item) => ({
-      title: item.title,
-      text: item.textPreview,
-      images: [],
-      tags: item.tags,
-      sourceLabel: item.sourceMeta?.sourceLabel as string | undefined,
-      pageNumber: Number(item.sourceMeta?.pageNumber) || undefined,
-    }))
-    await saveComplexDraftEntries(drafts, session.targetGroupId, `已继续保存 ${drafts.length} 条文本导入项`)
+    await commitExistingImportSession(session)
   }
 
   useEffect(() => {
@@ -2069,38 +2079,6 @@ function App() {
     })
   }
 
-  function complexBatchFingerprint(
-    drafts: ComplexSaveDraft[],
-    activeGroupId: number,
-  ) {
-    return JSON.stringify({
-      groupId: activeGroupId,
-      drafts: drafts.map((draft) => ({
-        title: draft.title,
-        text: draft.text,
-        tags: draft.tags ?? [],
-        images: draft.images.map((image) => ({
-          name: image.name,
-          size: image.size,
-          type: image.type,
-          lastModified: image.lastModified,
-        })),
-      })),
-    })
-  }
-
-  function complexBatchRequestId(
-    drafts: ComplexSaveDraft[],
-    activeGroupId: number,
-  ) {
-    const fingerprint = complexBatchFingerprint(drafts, activeGroupId)
-    const existing = complexSaveRequestIdsRef.current.get(fingerprint)
-    if (existing) return { fingerprint, requestId: existing }
-    const requestId = randomId()
-    complexSaveRequestIdsRef.current.set(fingerprint, requestId)
-    return { fingerprint, requestId }
-  }
-
   async function createImportTaskForDrafts(drafts: ComplexSaveDraft[], activeGroupId: number) {
     const sessionKey = `import-${randomId()}`
     const sourceFileName = importSourceName(drafts)
@@ -2181,6 +2159,100 @@ function App() {
     }
   }
 
+  async function stageImportDraftAssets(
+    session: ImportTaskSession,
+    draft: ComplexSaveDraft,
+    clientItemId: string,
+    progress: {
+      batchIndex: number
+      batchTotal: number
+      processedItems: number
+      uploadedImages: number
+      totalSteps: number
+    },
+  ) {
+    let uploadedImages = progress.uploadedImages
+    for (const [assetIndex, file] of draft.images.entries()) {
+      if (saveCancelRequestedRef.current) break
+      const image = await optimizedImageUpload(file)
+      await callBackend('stage_import_item_asset', {
+        sessionId: session.id,
+        clientItemId,
+        assetIndex,
+        fileName: image.fileName,
+        mimeType: image.mimeType,
+        dataBase64: image.dataBase64,
+      })
+      uploadedImages += 1
+      setUploadProgress({
+        done: Math.min(progress.totalSteps, progress.processedItems + uploadedImages),
+        total: progress.totalSteps,
+        label: file.name,
+        phase: `正在暂存第 ${progress.batchIndex + 1}/${progress.batchTotal} 批`,
+        cancelable: true,
+      })
+    }
+    return uploadedImages
+  }
+
+  async function commitImportBatch(
+    session: ImportTaskSession,
+    clientItemIds: string[],
+    activeGroupId: number,
+  ) {
+    return callBackend<ImportCommitResult>('commit_import_session', {
+      sessionId: session.id,
+      clientItemIds,
+      defaultGroupId: activeGroupId,
+      autoDeduplicate,
+      requestId: `${session.sessionKey}-commit`,
+    })
+  }
+
+  async function commitExistingImportSession(session: ImportTaskSession) {
+    const activeGroupId = session.targetGroupId
+    if (!activeGroupId) {
+      setNotice('导入任务缺少目标素材库，无法继续')
+      return
+    }
+    const pendingItems = session.items.filter((item) => !['saved', 'skipped', 'rolled_back'].includes(item.status))
+    if (!pendingItems.length) {
+      setNotice('没有需要继续保存的导入项')
+      return
+    }
+    await runAction(async () => {
+      let processed = session.savedCount + session.skippedCount
+      const failedMessages: string[] = []
+      const batches: ImportTaskItem[][] = []
+      for (let index = 0; index < pendingItems.length; index += MAX_COMPLEX_IMAGE_BATCH_ITEMS) {
+        batches.push(pendingItems.slice(index, index + MAX_COMPLEX_IMAGE_BATCH_ITEMS))
+      }
+      for (const [batchIndex, batch] of batches.entries()) {
+        if (saveCancelRequestedRef.current) break
+        setUploadProgress({
+          done: Math.min(session.totalCount, processed),
+          total: Math.max(1, session.totalCount),
+          label: `第 ${batchIndex + 1}/${batches.length} 批，${batch.length} 条`,
+          phase: '正在继续导入',
+          cancelable: true,
+        })
+        const result = await commitImportBatch(
+          session,
+          batch.map((item) => item.clientItemId),
+          activeGroupId,
+        )
+        applyData(result.data)
+        processed += result.savedItems.length + result.skippedItems.length
+        failedMessages.push(...result.failedItems.map((item) => item.errorMessage ?? '').filter(Boolean))
+        if (result.failedItems.length) break
+      }
+      await refreshImportSessions()
+      setNotice(failedMessages.length
+        ? `继续导入部分失败：${failedMessages[0]}`
+        : `已继续处理 ${processed - session.savedCount - session.skippedCount} 条导入项`)
+    })
+  }
+
   async function saveComplexDraftEntries(
     drafts: ComplexSaveDraft[],
     activeGroupId: number,
@@ -2210,7 +2282,7 @@ function App() {
       let processedItems = 0
       const totalImages = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
       const totalSteps = drafts.length + totalImages
-      let result: MutationResult | null = null
+      let result: ImportCommitResult | null = null
       const batches = complexDraftBatches(drafts)
       try {
         importTask = await createImportTaskForDrafts(drafts, activeGroupId)
@@ -2221,7 +2293,9 @@ function App() {
           checkpoint: { batchIndex: 0, savedCount: 0 },
         })
       } catch (error) {
-        setNotice(`导入任务记录失败，将继续直接保存：${errorMessage(error)}`)
+        failedMessage = `导入任务创建失败：${errorMessage(error)}`
+        setNotice(failedMessage)
+        return
       }
       let batchStartIndex = 0
       for (const [batchIndex, batch] of batches.entries()) {
@@ -2229,22 +2303,26 @@ function App() {
           cancelled = true
           break
         }
-        const entries: ComplexMaterialPayload[] = []
-        for (const draft of batch) {
+        const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + batch.length) ?? []
+        for (const [draftIndex, draft] of batch.entries()) {
           if (saveCancelRequestedRef.current) {
             cancelled = true
             break
           }
-          const images = await materialImagePayloads(draft.images, (_done, _total, label) => {
-            uploadedImages += 1
-            setUploadProgress({
-              done: Math.min(totalSteps, processedItems + uploadedImages),
-              total: totalSteps,
-              label,
-              phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`,
-              cancelable: true,
-            })
-          }, () => saveCancelRequestedRef.current)
+          if (importTask) {
+            uploadedImages = await stageImportDraftAssets(
+              importTask.session,
+              draft,
+              batchClientIds[draftIndex],
+              {
+                batchIndex,
+                batchTotal: batches.length,
+                processedItems,
+                uploadedImages,
+                totalSteps,
+              },
+            )
+          }
           if (saveCancelRequestedRef.current) {
             cancelled = true
             break
@@ -2257,63 +2335,57 @@ function App() {
             phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`,
             cancelable: true,
           })
-          entries.push({
-            title: draft.title,
-            text: draft.text,
-            tags: draft.tags,
-            images,
-          })
         }
-        if (cancelled || !entries.length) break
+        if (cancelled || !batchClientIds.length || !importTask) break
         setUploadProgress({
           done: Math.min(totalSteps, processedItems + uploadedImages),
           total: totalSteps,
-          label: `第 ${batchIndex + 1}/${batches.length} 批，${entries.length} 条`,
+          label: `第 ${batchIndex + 1}/${batches.length} 批，${batch.length} 条`,
           phase: '正在保存',
           cancelable: true,
         })
         try {
-          const request = importTask
-            ? {
-                fingerprint: '',
-                requestId: `${importTask.session.sessionKey}-batch-${batchIndex}`,
-              }
-            : complexBatchRequestId(batch, activeGroupId)
           const insertedBefore = insertedItemIds.length
-          const batchResult = await withTimeout(callBackend<MutationResult>('add_complex_items', {
-            groupId: activeGroupId,
-            entries,
-            autoDeduplicate,
-            requestId: request.requestId,
-          }), COMPLEX_SAVE_TIMEOUT_MS)
-          if (request.fingerprint) complexSaveRequestIdsRef.current.delete(request.fingerprint)
+          const batchResult = await withTimeout(
+            commitImportBatch(importTask.session, batchClientIds, activeGroupId),
+            COMPLEX_SAVE_TIMEOUT_MS,
+          )
           result = batchResult
-          savedCount += entries.length
-          for (const item of batchResult.data.items) {
-            if (item.groupId === activeGroupId && !knownItemIds.has(item.id)) {
-              knownItemIds.add(item.id)
-              insertedItemIds.push(item.id)
+          savedCount += batchResult.savedItems.length + batchResult.skippedItems.length
+          skippedCount += batchResult.skippedItems.length
+          for (const item of batchResult.savedItems) {
+            const materialItemId = Number(item.materialItemId)
+            if (materialItemId && !knownItemIds.has(materialItemId)) {
+              knownItemIds.add(materialItemId)
+              insertedItemIds.push(materialItemId)
             }
           }
           const insertedForBatch = insertedItemIds.slice(insertedBefore)
-          const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + entries.length) ?? []
-          skippedCount += Math.max(0, entries.length - insertedForBatch.length)
-          await safeUpdateImportItems(importTask?.session ?? null, batchClientIds.map((clientItemId, index) => ({
-            clientItemId,
-            status: insertedForBatch[index] ? 'saved' : 'skipped',
-            materialItemId: insertedForBatch[index] ?? null,
-            targetGroupId: activeGroupId,
-          })))
           await safeUpdateImportSession(importTask?.session ?? null, {
             status: 'running',
             uploadedCount: processedItems,
-            savedCount,
+            savedCount: insertedItemIds.length,
             skippedCount,
             checkpoint: { batchIndex: batchIndex + 1, savedCount, skippedCount },
           })
+          if (batchResult.failedItems.length) {
+            failedMessage = batchResult.failedItems[0]?.errorMessage || '部分导入项保存失败'
+            await safeUpdateImportSession(importTask?.session ?? null, {
+              status: 'failed',
+              savedCount: insertedItemIds.length,
+              skippedCount,
+              failedCount: batchResult.failedItems.length,
+              errorMessage: failedMessage,
+              checkpoint: { batchIndex, savedCount, skippedCount },
+            })
+            setNotice(`保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
+            break
+          }
+          if (!insertedForBatch.length && !batchResult.skippedItems.length) {
+            setNotice('当前批次没有新增素材')
+          }
         } catch (error) {
           failedMessage = errorMessage(error)
-          const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + entries.length) ?? []
           await safeUpdateImportItems(importTask?.session ?? null, batchClientIds.map((clientItemId) => ({
             clientItemId,
             status: 'failed',
@@ -2322,22 +2394,22 @@ function App() {
           })))
           await safeUpdateImportSession(importTask?.session ?? null, {
             status: 'failed',
-            savedCount,
+            savedCount: insertedItemIds.length,
             skippedCount,
-            failedCount: drafts.length - savedCount - skippedCount,
+            failedCount: drafts.length - savedCount,
             errorMessage: failedMessage,
             checkpoint: { batchIndex, savedCount, skippedCount },
           })
           setNotice(`保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
           break
         }
-        batchStartIndex += entries.length
+        batchStartIndex += batch.length
       }
       if (!result) {
         if (cancelled) {
           await safeUpdateImportSession(importTask?.session ?? null, {
             status: 'cancelled',
-            savedCount,
+            savedCount: insertedItemIds.length,
             skippedCount,
             checkpoint: { savedCount, skippedCount },
           })
@@ -2357,13 +2429,13 @@ function App() {
         ? `保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`
         : cancelled
           ? `已取消保存，已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`
-          : successMessage ?? result.message)
+          : successMessage ?? `已处理 ${savedCount} 条素材，新增 ${insertedItemIds.length} 条，跳过 ${skippedCount} 条`)
       setUploadProgress(null)
     })
     if (activeImportSession && !failedMessage && !cancelled && savedCount === drafts.length) {
       await safeUpdateImportSession(activeImportSession, {
         status: 'completed',
-        savedCount,
+        savedCount: insertedItemIds.length,
         skippedCount,
         failedCount: 0,
         checkpoint: { savedCount, skippedCount },
@@ -3867,6 +3939,7 @@ function App() {
                     {session.failedCount ? ` · 失败 ${session.failedCount}` : ''}
                     {session.skippedCount ? ` · 跳过 ${session.skippedCount}` : ''}
                   </small>
+                  {session.errorMessage ? <small>{session.errorMessage}</small> : null}
                   <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
                 </div>
                 <div className="button-row">
@@ -7847,6 +7920,16 @@ function estimateComplexDrafts(drafts: ComplexSaveDraft[]) {
 
 async function importStorageWarning(drafts: ComplexSaveDraft[]) {
   const estimate = estimateComplexDrafts(drafts)
+  try {
+    const status = await callBackend<ImportCapacityResult>('check_import_capacity', {
+      estimatedBytes: estimate.requestBytes,
+    })
+    if (status && status.ok === false) {
+      return status.warning || `后端可用空间不足，预计需要 ${formatFileSize(status.requiredBytes)}`
+    }
+  } catch {
+    // 容量接口不可用时保留原有浏览器侧检查，避免阻断旧服务端。
+  }
   if (!estimate.imageBytes || !navigator.storage?.estimate) return ''
   try {
     const storage = await navigator.storage.estimate()

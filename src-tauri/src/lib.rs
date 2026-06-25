@@ -5,8 +5,9 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    path::PathBuf,
-    time::{SystemTime, UNIX_EPOCH},
+    path::{Path, PathBuf},
+    process::Command,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Manager};
 
@@ -18,6 +19,8 @@ const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
 const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
+const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
+const IMPORT_STAGING_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const DISPLAY_CONFIG_VERSION: u64 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1449,6 +1452,209 @@ fn material_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(dir)
 }
 
+fn import_staging_dir(app: &AppHandle) -> AppResult<PathBuf> {
+    let dir = app_config_dir(app)?.join("uploads").join("import-staging");
+    fs::create_dir_all(&dir).map_err(|err| format!("无法创建导入暂存目录：{err}"))?;
+    Ok(dir)
+}
+
+fn import_staging_asset_path(app: &AppHandle, file_path: &str) -> AppResult<PathBuf> {
+    let base = app_config_dir(app)?;
+    let normalized = file_path.replace('\\', "/");
+    if !normalized.starts_with("uploads/import-staging/") {
+        return Err("导入暂存路径无效".to_string());
+    }
+    let relative = PathBuf::from(&normalized);
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return Err("导入暂存路径无效".to_string());
+    }
+    Ok(base.join(relative))
+}
+
+fn safe_staging_name(value: &str, fallback: &str, max_len: usize) -> String {
+    let value = value
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
+        .take(max_len)
+        .collect::<String>();
+    if value.is_empty() {
+        fallback.to_string()
+    } else {
+        value
+    }
+}
+
+fn import_staging_relative_path(
+    session_key: &str,
+    client_item_id: &str,
+    asset_index: u64,
+    mime_type: &str,
+    hash: &str,
+) -> AppResult<String> {
+    let session = safe_staging_name(session_key, "session", 80);
+    let item = safe_staging_name(client_item_id, "item", 120);
+    let extension = image_extension(mime_type)?;
+    Ok(format!(
+        "uploads/import-staging/{session}/{item}-{asset_index}-{}{extension}",
+        &hash[..24]
+    ))
+}
+
+fn remove_import_staging_files(app: &AppHandle, file_paths: &[String]) {
+    for file_path in file_paths {
+        if let Ok(path) = import_staging_asset_path(app, file_path) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn remove_import_session_staging(
+    conn: &mut PooledConn,
+    app: &AppHandle,
+    session_id: u64,
+) -> AppResult<()> {
+    let file_paths: Vec<String> = conn
+        .exec_map(
+            "SELECT staging_file_path FROM import_item_assets WHERE session_id = :session_id",
+            params! { "session_id" => session_id },
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取导入暂存文件：{err}"))?;
+    remove_import_staging_files(app, &file_paths);
+    conn.exec_drop(
+        "DELETE FROM import_item_assets WHERE session_id = :session_id",
+        params! { "session_id" => session_id },
+    )
+    .map_err(|err| format!("无法清理导入暂存记录：{err}"))
+}
+
+fn cleanup_expired_import_staging(app: &AppHandle) {
+    let Ok(dir) = import_staging_dir(app) else {
+        return;
+    };
+    let Some(deadline) = SystemTime::now().checked_sub(Duration::from_secs(IMPORT_STAGING_TTL_SECS))
+    else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if metadata.is_dir() && metadata.modified().map(|time| time < deadline).unwrap_or(false) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+fn directory_size(path: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .map(|entry| {
+            let path = entry.path();
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => directory_size(&path),
+                Ok(meta) if meta.is_file() => meta.len(),
+                _ => 0,
+            }
+        })
+        .sum()
+}
+
+fn disk_available_bytes(path: &Path) -> Option<u64> {
+    let output = Command::new("df").arg("-Pk").arg(path).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let line = text.lines().nth(1)?;
+    let available_kb = line.split_whitespace().nth(3)?.parse::<u64>().ok()?;
+    Some(available_kb.saturating_mul(1024))
+}
+
+fn format_bytes(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 * 1024 {
+        format!("{:.1}GB", bytes as f64 / 1024.0 / 1024.0 / 1024.0)
+    } else if bytes >= 1024 * 1024 {
+        format!("{:.1}MB", bytes as f64 / 1024.0 / 1024.0)
+    } else if bytes >= 1024 {
+        format!("{:.1}KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes}B")
+    }
+}
+
+fn import_storage_status(app: &AppHandle, required_bytes: u64) -> AppResult<serde_json::Value> {
+    let data_dir = app_config_dir(app)?;
+    fs::create_dir_all(&data_dir).map_err(|err| format!("无法创建数据目录：{err}"))?;
+    let staging_bytes = directory_size(&import_staging_dir(app)?);
+    let free_bytes = disk_available_bytes(&data_dir).unwrap_or(0);
+    let ok = free_bytes == 0
+        || free_bytes.saturating_sub(required_bytes) > IMPORT_DISK_WATERMARK_BYTES;
+    let warning = if ok {
+        String::new()
+    } else {
+        format!(
+            "磁盘剩余空间不足，预计需要 {}，需保留 {} 安全水位",
+            format_bytes(required_bytes),
+            format_bytes(IMPORT_DISK_WATERMARK_BYTES)
+        )
+    };
+    Ok(serde_json::json!({
+        "ok": ok,
+        "freeBytes": free_bytes,
+        "totalBytes": 0,
+        "stagingBytes": staging_bytes,
+        "requiredBytes": required_bytes,
+        "watermarkBytes": IMPORT_DISK_WATERMARK_BYTES,
+        "warning": warning,
+    }))
+}
+
+#[derive(Debug, Clone)]
+struct StagedImportAsset {
+    file_name: String,
+    mime_type: String,
+    content_hash: String,
+    staging_file_path: String,
+    sort_order: u64,
+}
+
+fn import_source_tags(source_meta: &Option<serde_json::Value>) -> Vec<String> {
+    let mut tags = vec!["导入".to_string()];
+    let source_label = source_meta
+        .as_ref()
+        .and_then(|value| value.get("sourceLabel"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_lowercase();
+    if source_label.ends_with(".pdf") {
+        tags.push("来源_pdf".to_string());
+    }
+    if source_label.ends_with(".md") || source_label.ends_with(".markdown") {
+        tags.push("来源_md".to_string());
+    }
+    if let Some(page) = source_meta
+        .as_ref()
+        .and_then(|value| value.get("pageNumber"))
+        .and_then(serde_json::Value::as_u64)
+    {
+        if page > 0 {
+            tags.push(format!("第{page}页"));
+        }
+    }
+    tags
+}
+
 struct StoredMaterialAsset {
     file_name: String,
     file_path: String,
@@ -1807,6 +2013,8 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             enabled TINYINT(1) NOT NULL DEFAULT 1,
             weight DOUBLE NOT NULL DEFAULT 1,
             content_hash CHAR(64) NULL,
+            source_meta_json LONGTEXT NULL,
+            import_session_id BIGINT UNSIGNED NULL,
             client_request_id VARCHAR(80) NULL,
             client_request_hash CHAR(64) NULL,
             client_request_index INT UNSIGNED NULL,
@@ -1816,6 +2024,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             KEY idx_material_items_group_id (group_id),
             KEY idx_material_items_type (item_type),
             KEY idx_material_items_content_hash (content_hash),
+            KEY idx_material_items_import_session (import_session_id),
             UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index),
             CONSTRAINT fk_material_items_group
                 FOREIGN KEY (group_id)
@@ -1879,6 +2088,8 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         "client_request_index INT UNSIGNED NULL",
     )?;
     add_column_if_missing(conn, "material_items", "tags_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "material_items", "source_meta_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "material_items", "import_session_id BIGINT UNSIGNED NULL")?;
     match conn.query_drop("ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)")
     {
         Ok(()) => {}
@@ -1891,6 +2102,13 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Ok(()) => {}
         Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
         Err(err) => return Err(format!("无法更新素材哈希索引：{err}")),
+    }
+    match conn.query_drop(
+        "ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)",
+    ) {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
+        Err(err) => return Err(format!("无法更新导入来源索引：{err}")),
     }
     match conn.query_drop(
         "ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)",
@@ -2008,6 +2226,40 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         "#,
     )
     .map_err(|err| format!("无法创建导入明细表：{err}"))?;
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS import_item_assets (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            session_id BIGINT UNSIGNED NOT NULL,
+            item_id BIGINT UNSIGNED NOT NULL,
+            client_item_id VARCHAR(120) NOT NULL,
+            asset_index INT UNSIGNED NOT NULL DEFAULT 0,
+            file_name VARCHAR(255) NOT NULL,
+            mime_type VARCHAR(120) NOT NULL,
+            file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            content_hash CHAR(64) NULL,
+            staging_file_path VARCHAR(512) NOT NULL,
+            image_width INT UNSIGNED NULL,
+            image_height INT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_import_item_asset (session_id, client_item_id, asset_index),
+            KEY idx_import_item_assets_item (item_id),
+            KEY idx_import_item_assets_hash (content_hash),
+            CONSTRAINT fk_import_item_assets_session
+                FOREIGN KEY (session_id)
+                REFERENCES import_sessions(id)
+                ON DELETE CASCADE,
+            CONSTRAINT fk_import_item_assets_item
+                FOREIGN KEY (item_id)
+                REFERENCES import_items(id)
+                ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建导入暂存图片表：{err}"))?;
 
     conn.query_drop(
         r#"
@@ -2386,6 +2638,8 @@ const DISPLAY_OBSERVATION_SCHEMA_VERSION: u64 = 6;
 const DISPLAY_OBSERVATION_SCHEMA_NAME: &str = "display_observations";
 const IMPORT_TASK_SCHEMA_VERSION: u64 = 7;
 const IMPORT_TASK_SCHEMA_NAME: &str = "import_task_schema";
+const IMPORT_STAGING_SCHEMA_VERSION: u64 = 8;
+const IMPORT_STAGING_SCHEMA_NAME: &str = "import_staging_assets";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -2488,6 +2742,19 @@ fn add_import_task_schema(conn: &mut PooledConn) -> AppResult<()> {
     create_schema(conn)
 }
 
+fn add_import_staging_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "material_items", "source_meta_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "material_items", "import_session_id BIGINT UNSIGNED NULL")?;
+    match conn.query_drop(
+        "ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)",
+    ) {
+        Ok(()) => {}
+        Err(mysql::Error::MySqlError(err)) if err.code == 1061 => {}
+        Err(err) => return Err(format!("无法更新导入来源索引：{err}")),
+    }
+    create_schema(conn)
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -2533,6 +2800,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     if !schema_migration_exists(conn, IMPORT_TASK_SCHEMA_VERSION)? {
         add_import_task_schema(conn)?;
         record_schema_migration(conn, IMPORT_TASK_SCHEMA_VERSION, IMPORT_TASK_SCHEMA_NAME)?;
+    }
+    if !schema_migration_exists(conn, IMPORT_STAGING_SCHEMA_VERSION)? {
+        add_import_staging_schema(conn)?;
+        record_schema_migration(
+            conn,
+            IMPORT_STAGING_SCHEMA_VERSION,
+            IMPORT_STAGING_SCHEMA_NAME,
+        )?;
     }
     Ok(())
 }
@@ -4692,6 +4967,11 @@ fn load_app_data(app: AppHandle, group_id: Option<u64>) -> AppData {
 }
 
 #[tauri::command]
+fn check_import_capacity(app: AppHandle, estimated_bytes: Option<u64>, required_bytes: Option<u64>) -> AppResult<serde_json::Value> {
+    import_storage_status(&app, estimated_bytes.or(required_bytes).unwrap_or_default())
+}
+
+#[tauri::command]
 fn list_import_sessions(app: AppHandle, limit: Option<u64>) -> AppResult<Vec<ImportSessionWithItems>> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -4822,6 +5102,638 @@ fn create_import_session(
         None,
     )?;
     load_import_session(&mut conn, session_id)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn stage_import_item_asset(
+    app: AppHandle,
+    session_id: u64,
+    client_item_id: String,
+    asset_index: Option<u64>,
+    file_name: String,
+    mime_type: String,
+    data_base64: String,
+    image_width: Option<u64>,
+    image_height: Option<u64>,
+) -> AppResult<serde_json::Value> {
+    let client_item_id = client_item_id.trim().chars().take(120).collect::<String>();
+    if client_item_id.is_empty() {
+        return Err("导入明细不存在".to_string());
+    }
+    let image = MaterialImageUpload {
+        file_name,
+        mime_type,
+        data_base64,
+    };
+    let (bytes, mime_type, content_hash) = decode_image_upload(&image)?;
+    let status = import_storage_status(&app, bytes.len() as u64)?;
+    if status
+        .get("ok")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
+        == false
+    {
+        return Err(status
+            .get("warning")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("磁盘剩余空间不足")
+            .to_string());
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let session = load_import_session(&mut conn, session_id)?;
+    let item_id = conn
+        .exec_first::<u64, _, _>(
+            "SELECT id FROM import_items WHERE session_id = :session_id AND client_item_id = :client_item_id LIMIT 1",
+            params! { "session_id" => session_id, "client_item_id" => &client_item_id },
+        )
+        .map_err(|err| format!("无法读取导入明细：{err}"))?
+        .ok_or_else(|| "导入明细不存在".to_string())?;
+    let asset_index = asset_index.unwrap_or_default();
+    let relative_path = import_staging_relative_path(
+        &session.session_key,
+        &client_item_id,
+        asset_index,
+        &mime_type,
+        &content_hash,
+    )?;
+    let absolute_path = import_staging_asset_path(&app, &relative_path)?;
+    if let Some(parent) = absolute_path.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("无法创建导入暂存目录：{err}"))?;
+    }
+    fs::write(&absolute_path, &bytes).map_err(|err| format!("无法写入导入暂存图片：{err}"))?;
+    let old_paths: Vec<String> = conn
+        .exec_map(
+            "SELECT staging_file_path FROM import_item_assets WHERE session_id = :session_id AND client_item_id = :client_item_id AND asset_index = :asset_index",
+            params! {
+                "session_id" => session_id,
+                "client_item_id" => &client_item_id,
+                "asset_index" => asset_index,
+            },
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取旧暂存图片：{err}"))?;
+    conn.exec_drop(
+        r#"
+        INSERT INTO import_item_assets
+            (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
+             content_hash, staging_file_path, image_width, image_height)
+        VALUES
+            (:session_id, :item_id, :client_item_id, :asset_index, :file_name, :mime_type, :file_size,
+             :content_hash, :staging_file_path, :image_width, :image_height)
+        ON DUPLICATE KEY UPDATE
+            item_id = VALUES(item_id),
+            file_name = VALUES(file_name),
+            mime_type = VALUES(mime_type),
+            file_size = VALUES(file_size),
+            content_hash = VALUES(content_hash),
+            staging_file_path = VALUES(staging_file_path),
+            image_width = VALUES(image_width),
+            image_height = VALUES(image_height)
+        "#,
+        params! {
+            "session_id" => session_id,
+            "item_id" => item_id,
+            "client_item_id" => &client_item_id,
+            "asset_index" => asset_index,
+            "file_name" => image.file_name.trim().chars().take(255).collect::<String>(),
+            "mime_type" => &mime_type,
+            "file_size" => bytes.len() as u64,
+            "content_hash" => &content_hash,
+            "staging_file_path" => &relative_path,
+            "image_width" => image_width,
+            "image_height" => image_height,
+        },
+    )
+    .map_err(|err| format!("无法保存导入暂存记录：{err}"))?;
+    conn.exec_drop(
+        "UPDATE import_items SET status = 'uploaded', staging_file_path = COALESCE(staging_file_path, :path), compressed_size = GREATEST(compressed_size, :size) WHERE id = :id",
+        params! { "path" => &relative_path, "size" => bytes.len() as u64, "id" => item_id },
+    )
+    .map_err(|err| format!("无法更新导入明细：{err}"))?;
+    let removable = old_paths
+        .into_iter()
+        .filter(|path| path != &relative_path)
+        .collect::<Vec<_>>();
+    remove_import_staging_files(&app, &removable);
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "stage_asset",
+        None,
+        Some("uploaded"),
+        Some(serde_json::json!({
+            "clientItemId": client_item_id,
+            "assetIndex": asset_index,
+            "fileSize": bytes.len(),
+        })),
+        Some(item_id),
+    )?;
+    Ok(serde_json::json!({
+        "clientItemId": client_item_id,
+        "assetIndex": asset_index,
+        "fileName": image.file_name,
+        "mimeType": mime_type,
+        "fileSize": bytes.len(),
+        "contentHash": content_hash,
+        "stagingFilePath": relative_path,
+    }))
+}
+
+#[tauri::command]
+fn get_import_item_asset(app: AppHandle, session_id: u64, client_item_id: String) -> AppResult<serde_json::Value> {
+    let client_item_id = client_item_id.trim().chars().take(120).collect::<String>();
+    if client_item_id.is_empty() {
+        return Err("导入明细不存在".to_string());
+    }
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let _ = load_import_session(&mut conn, session_id)?;
+    let rows: Vec<Row> = conn
+        .exec(
+            r#"
+            SELECT file_name, mime_type, file_size, content_hash, staging_file_path, asset_index
+            FROM import_item_assets
+            WHERE session_id = :session_id AND client_item_id = :client_item_id
+            ORDER BY asset_index ASC, id ASC
+            "#,
+            params! { "session_id" => session_id, "client_item_id" => &client_item_id },
+        )
+        .map_err(|err| format!("无法读取导入暂存图片：{err}"))?;
+    let mut assets = Vec::new();
+    for row in rows {
+        let mime_type = row_string(&row, "mime_type");
+        let staging_file_path = row_string(&row, "staging_file_path");
+        let content = fs::read(import_staging_asset_path(&app, &staging_file_path)?)
+            .map_err(|err| format!("无法读取导入暂存图片：{err}"))?;
+        assets.push(serde_json::json!({
+            "fileName": row_string(&row, "file_name"),
+            "mimeType": mime_type,
+            "fileSize": row.get::<u64, _>("file_size").unwrap_or_default(),
+            "contentHash": row_opt_string(&row, "content_hash").unwrap_or_default(),
+            "assetIndex": row.get::<u64, _>("asset_index").unwrap_or_default(),
+            "dataUrl": format!("data:{mime_type};base64,{}", BASE64_STANDARD.encode(content)),
+        }));
+    }
+    Ok(serde_json::json!({ "assets": assets }))
+}
+
+#[tauri::command]
+fn cleanup_import_session_staging(app: AppHandle, session_id: u64) -> AppResult<serde_json::Value> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let _ = load_import_session(&mut conn, session_id)?;
+    remove_import_session_staging(&mut conn, &app, session_id)?;
+    cleanup_expired_import_staging(&app);
+    write_import_audit(&mut conn, session_id, "cleanup_staging", None, None, None, None)?;
+    Ok(serde_json::json!({ "ok": true }))
+}
+
+#[tauri::command]
+fn commit_import_session(
+    app: AppHandle,
+    session_id: u64,
+    client_item_ids: Option<Vec<String>>,
+    auto_deduplicate: Option<bool>,
+    default_group_id: Option<u64>,
+    request_id: Option<String>,
+) -> AppResult<serde_json::Value> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let session = load_import_session(&mut conn, session_id)?;
+    let default_group_id = default_group_id.or(session.target_group_id);
+    let requested_ids = client_item_ids
+        .unwrap_or_default()
+        .into_iter()
+        .map(|id| id.trim().chars().take(120).collect::<String>())
+        .filter(|id| !id.is_empty())
+        .collect::<Vec<_>>();
+    let request_id = normalize_client_request_id(request_id.or_else(|| {
+        Some(format!("{}-commit", session.session_key))
+    }))?;
+    let filter = if requested_ids.is_empty() {
+        String::new()
+    } else {
+        let values = requested_ids
+            .iter()
+            .map(|id| format!("'{}'", id.replace('\'', "''")))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(" AND client_item_id IN ({values})")
+    };
+    let item_rows: Vec<Row> = conn
+        .query(format!(
+            r#"
+            SELECT
+                *,
+                DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM import_items
+            WHERE session_id = {session_id}
+                AND status NOT IN ('saved', 'skipped', 'rolled_back')
+                {filter}
+            ORDER BY sort_order ASC, id ASC
+            "#
+        ))
+        .map_err(|err| format!("无法读取导入明细：{err}"))?;
+    if item_rows.is_empty() {
+        return Ok(serde_json::json!({
+            "message": "没有需要继续保存的导入项",
+            "data": app_data(&app, default_group_id),
+            "savedItems": [],
+            "skippedItems": [],
+            "failedItems": [],
+            "savedCount": session.saved_count,
+            "skippedCount": session.skipped_count,
+            "failedCount": session.failed_count,
+        }));
+    }
+    let items = item_rows
+        .into_iter()
+        .map(import_item_from_row)
+        .collect::<Vec<_>>();
+    let target_group_ids = items
+        .iter()
+        .filter_map(|item| item.target_group_id.or(default_group_id))
+        .collect::<HashSet<_>>();
+    for group_id in &target_group_ids {
+        if !group_exists(&mut conn, *group_id)? {
+            return Err(format!("目标素材库不存在：{group_id}"));
+        }
+    }
+    let mut seen_by_group = HashMap::new();
+    for group_id in &target_group_ids {
+        let hashes: Vec<String> = conn
+            .exec_map(
+                "SELECT content_hash FROM material_items WHERE group_id = :group_id AND content_hash IS NOT NULL",
+                params! { "group_id" => group_id },
+                |hash| hash,
+            )
+            .map_err(|err| format!("无法读取已有素材哈希：{err}"))?;
+        seen_by_group.insert(*group_id, hashes.into_iter().collect::<HashSet<_>>());
+    }
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let upload_dir = material_upload_dir(&app)?;
+    let mut written_paths = Vec::new();
+    let mut saved_items = Vec::new();
+    let mut skipped_items = Vec::new();
+    let mut failed_items = Vec::new();
+    let mut committed = false;
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始导入提交：{err}"))?;
+    let save_result: AppResult<()> = (|| {
+        conn.exec_drop(
+            "UPDATE import_sessions SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = :id",
+            params! { "id" => session_id },
+        )
+        .map_err(|err| format!("无法更新导入任务：{err}"))?;
+        for item in &items {
+            let item_result: AppResult<()> = (|| {
+                let target_group_id = item
+                    .target_group_id
+                    .or(default_group_id)
+                    .ok_or_else(|| "导入项缺少目标素材库".to_string())?;
+                let asset_rows: Vec<Row> = conn
+                    .exec(
+                        r#"
+                        SELECT file_name, mime_type, file_size, content_hash, staging_file_path, asset_index
+                        FROM import_item_assets
+                        WHERE session_id = :session_id AND client_item_id = :client_item_id
+                        ORDER BY asset_index ASC, id ASC
+                        "#,
+                        params! {
+                            "session_id" => session_id,
+                            "client_item_id" => &item.client_item_id,
+                        },
+                    )
+                    .map_err(|err| format!("无法读取暂存图片：{err}"))?;
+                let assets = asset_rows
+                    .into_iter()
+                    .map(|row| StagedImportAsset {
+                        file_name: row_string(&row, "file_name"),
+                        mime_type: row_string(&row, "mime_type"),
+                        content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
+                        staging_file_path: row_string(&row, "staging_file_path"),
+                        sort_order: row.get("asset_index").unwrap_or_default(),
+                    })
+                    .collect::<Vec<_>>();
+                if item.item_type != "text" && assets.is_empty() {
+                    return Err("图片暂存文件缺失，请重新导入该项".to_string());
+                }
+                let text = item.text_preview.trim().to_string();
+                if text.is_empty() && assets.is_empty() {
+                    conn.exec_drop(
+                        "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = :id",
+                        params! { "id" => item.id },
+                    )
+                    .map_err(|err| format!("无法更新导入明细：{err}"))?;
+                    skipped_items.push(serde_json::json!({
+                        "clientItemId": item.client_item_id,
+                        "status": "skipped",
+                        "targetGroupId": target_group_id,
+                    }));
+                    return Ok(());
+                }
+                let mut image_hashes = assets
+                    .iter()
+                    .map(|asset| asset.content_hash.clone())
+                    .collect::<Vec<_>>();
+                image_hashes.sort();
+                let content_hash = sha256_hex(
+                    serde_json::json!({ "text": text, "imageHashes": image_hashes })
+                        .to_string()
+                        .as_bytes(),
+                );
+                if auto_deduplicate.unwrap_or(true)
+                    && seen_by_group
+                        .get(&target_group_id)
+                        .map(|seen| seen.contains(&content_hash))
+                        .unwrap_or(false)
+                {
+                    conn.exec_drop(
+                        "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = :id",
+                        params! { "id" => item.id },
+                    )
+                    .map_err(|err| format!("无法更新导入明细：{err}"))?;
+                    skipped_items.push(serde_json::json!({
+                        "clientItemId": item.client_item_id,
+                        "status": "skipped",
+                        "targetGroupId": target_group_id,
+                    }));
+                    return Ok(());
+                }
+                seen_by_group
+                    .entry(target_group_id)
+                    .or_insert_with(HashSet::new)
+                    .insert(content_hash.clone());
+
+                let image_names = assets
+                    .iter()
+                    .map(|asset| asset.file_name.clone())
+                    .collect::<Vec<_>>();
+                let title = material_title_from_names(optional_title(Some(item.title.clone())), &text, &image_names);
+                let value = if text.is_empty() {
+                    image_names.join("\n")
+                } else {
+                    text.clone()
+                };
+                let item_type = material_item_type(&text, assets.len()).to_string();
+                let mut tags = item.tags.clone();
+                tags.extend(import_source_tags(&item.source_meta));
+                let normalized_tags = normalize_backup_tags(
+                    &tags,
+                    &[title.as_deref().unwrap_or(""), value.as_str()],
+                );
+                let tags_json = serde_json::to_string(&normalized_tags)
+                    .unwrap_or_else(|_| "[]".to_string());
+                let source_meta = serde_json::json!({
+                    "source": item.source_meta.clone().unwrap_or(serde_json::Value::Null),
+                    "importSessionId": session_id,
+                    "importSessionKey": session.session_key.clone(),
+                    "sourceFileName": session.source_file_name.clone(),
+                });
+                let request_hash = request_id.as_ref().map(|_| {
+                    sha256_hex(
+                        serde_json::json!({
+                            "sessionId": session_id,
+                            "targetGroupId": target_group_id,
+                            "clientItemId": item.client_item_id,
+                            "contentHash": content_hash,
+                        })
+                        .to_string()
+                        .as_bytes(),
+                    )
+                });
+                let insert_result = conn.exec_drop(
+                    "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json, import_session_id, client_request_id, client_request_hash, client_request_index) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash, :source_meta_json, :import_session_id, :client_request_id, :client_request_hash, :client_request_index)",
+                    params! {
+                        "group_id" => target_group_id,
+                        "item_type" => &item_type,
+                        "title" => &title,
+                        "value" => &value,
+                        "tags_json" => &tags_json,
+                        "content_hash" => &content_hash,
+                        "source_meta_json" => source_meta.to_string(),
+                        "import_session_id" => session_id,
+                        "client_request_id" => request_id.as_deref(),
+                        "client_request_hash" => request_hash.as_deref(),
+                        "client_request_index" => request_id.as_ref().map(|_| item.sort_order),
+                    },
+                );
+                let mut existing_request = false;
+                let item_id = match insert_result {
+                    Ok(()) => conn.last_insert_id(),
+                    Err(mysql::Error::MySqlError(err)) if err.code == 1062 => {
+                        existing_request = true;
+                        conn.exec_first::<u64, _, _>(
+                            "SELECT id FROM material_items WHERE client_request_id = :request_id AND client_request_index = :request_index LIMIT 1",
+                            params! {
+                                "request_id" => request_id.as_deref(),
+                                "request_index" => item.sort_order,
+                            },
+                        )
+                        .map_err(|err| format!("无法读取已保存素材：{err}"))?
+                        .ok_or_else(|| "保存请求编号已冲突".to_string())?
+                    }
+                    Err(err) => return Err(format!("无法保存导入素材：{err}")),
+                };
+                if !existing_request {
+                    for (image_index, asset) in assets.iter().enumerate() {
+                        let bytes = fs::read(import_staging_asset_path(&app, &asset.staging_file_path)?)
+                            .map_err(|err| format!("无法读取暂存图片 {}：{err}", asset.file_name))?;
+                        if bytes.is_empty() {
+                            return Err(format!("暂存图片为空：{}", asset.file_name));
+                        }
+                        if bytes.len() > MAX_IMAGE_BYTES {
+                            return Err(format!("图片超过 10MB：{}", asset.file_name));
+                        }
+                        let content_hash = if asset.content_hash.is_empty() {
+                            sha256_hex(&bytes)
+                        } else {
+                            asset.content_hash.clone()
+                        };
+                        let extension = image_extension(&asset.mime_type)?;
+                        let stored_name = format!(
+                            "{}-{timestamp}-{}-{}{}",
+                            &content_hash[..24],
+                            item.sort_order,
+                            image_index,
+                            extension
+                        );
+                        let absolute_path = upload_dir.join(&stored_name);
+                        fs::write(&absolute_path, &bytes)
+                            .map_err(|err| format!("无法保存图片 {}：{err}", asset.file_name))?;
+                        written_paths.push(absolute_path);
+                        conn.exec_drop(
+                            "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                            params! {
+                                "item_id" => item_id,
+                                "file_name" => asset.file_name.trim(),
+                                "file_path" => format!("uploads/materials/{stored_name}"),
+                                "mime_type" => &asset.mime_type,
+                                "file_size" => bytes.len() as u64,
+                                "content_hash" => &content_hash,
+                                "sort_order" => asset.sort_order,
+                            },
+                        )
+                        .map_err(|err| format!("无法保存图片记录：{err}"))?;
+                    }
+                    sync_item_tags(&mut conn, "material", item_id, &normalized_tags)?;
+                }
+                conn.exec_drop(
+                    "UPDATE import_items SET status = 'saved', material_item_id = :material_item_id, target_group_id = :target_group_id, error_message = NULL WHERE id = :id",
+                    params! {
+                        "material_item_id" => item_id,
+                        "target_group_id" => target_group_id,
+                        "id" => item.id,
+                    },
+                )
+                .map_err(|err| format!("无法更新导入明细：{err}"))?;
+                saved_items.push(serde_json::json!({
+                    "clientItemId": item.client_item_id,
+                    "materialItemId": item_id,
+                    "status": "saved",
+                    "targetGroupId": target_group_id,
+                }));
+                Ok(())
+            })();
+            if let Err(err) = item_result {
+                conn.exec_drop(
+                    "UPDATE import_items SET status = 'failed', error_message = :error_message, retry_count = retry_count + 1 WHERE id = :id",
+                    params! {
+                        "error_message" => err.chars().take(2000).collect::<String>(),
+                        "id" => item.id,
+                    },
+                )
+                .map_err(|update_err| format!("无法更新导入失败项：{update_err}"))?;
+                failed_items.push(serde_json::json!({
+                    "clientItemId": item.client_item_id,
+                    "status": "failed",
+                    "errorMessage": err,
+                }));
+            }
+        }
+        let count_row = conn
+            .exec_first::<Row, _, _>(
+                r#"
+                SELECT
+                    SUM(status = 'saved') AS saved_count,
+                    SUM(status = 'skipped') AS skipped_count,
+                    SUM(status = 'failed') AS failed_count,
+                    SUM(status NOT IN ('saved', 'skipped', 'rolled_back')) AS remaining_count
+                FROM import_items
+                WHERE session_id = :session_id
+                "#,
+                params! { "session_id" => session_id },
+            )
+            .map_err(|err| format!("无法统计导入任务：{err}"))?
+            .ok_or_else(|| "导入任务不存在".to_string())?;
+        let saved_count = count_row.get::<Option<u64>, _>("saved_count").flatten().unwrap_or(0);
+        let skipped_count = count_row.get::<Option<u64>, _>("skipped_count").flatten().unwrap_or(0);
+        let failed_count = count_row.get::<Option<u64>, _>("failed_count").flatten().unwrap_or(0);
+        let remaining_count = count_row.get::<Option<u64>, _>("remaining_count").flatten().unwrap_or(0);
+        let next_status = if remaining_count == 0 && failed_count == 0 {
+            "completed"
+        } else if !failed_items.is_empty() {
+            "failed"
+        } else {
+            "running"
+        };
+        conn.exec_drop(
+            r#"
+            UPDATE import_sessions
+            SET status = :status,
+                uploaded_count = GREATEST(uploaded_count, :uploaded_count),
+                saved_count = :saved_count,
+                skipped_count = :skipped_count,
+                failed_count = :failed_count,
+                checkpoint_json = :checkpoint_json,
+                error_message = :error_message,
+                completed_at = CASE WHEN :status_for_complete = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END
+            WHERE id = :id
+            "#,
+            params! {
+                "status" => next_status,
+                "uploaded_count" => saved_count + skipped_count + failed_count,
+                "saved_count" => saved_count,
+                "skipped_count" => skipped_count,
+                "failed_count" => failed_count,
+                "checkpoint_json" => serde_json::json!({
+                    "savedCount": saved_count,
+                    "skippedCount": skipped_count,
+                    "failedCount": failed_count,
+                    "remainingCount": remaining_count,
+                }).to_string(),
+                "error_message" => failed_items
+                    .first()
+                    .and_then(|item| item.get("errorMessage"))
+                    .and_then(serde_json::Value::as_str),
+                "status_for_complete" => next_status,
+                "id" => session_id,
+            },
+        )
+        .map_err(|err| format!("无法更新导入任务：{err}"))?;
+        write_import_audit(
+            &mut conn,
+            session_id,
+            "commit",
+            Some(&session.status),
+            Some(next_status),
+            Some(serde_json::json!({
+                "requestedCount": items.len(),
+                "savedCount": saved_items.len(),
+                "skippedCount": skipped_items.len(),
+                "failedCount": failed_items.len(),
+            })),
+            None,
+        )?;
+        conn.query_drop("COMMIT")
+            .map_err(|err| format!("无法提交导入任务：{err}"))?;
+        committed = true;
+        if next_status == "completed" {
+            remove_import_session_staging(&mut conn, &app, session_id)?;
+        }
+        Ok(())
+    })();
+
+    if let Err(err) = save_result {
+        if !committed {
+            let _ = conn.query_drop("ROLLBACK");
+            for path in &written_paths {
+                let _ = fs::remove_file(path);
+            }
+        }
+        return Err(err);
+    }
+    let message = if failed_items.is_empty() {
+        format!("已保存 {} 条，跳过 {} 条", saved_items.len(), skipped_items.len())
+    } else {
+        format!(
+            "已保存 {} 条，跳过 {} 条，失败 {} 条",
+            saved_items.len(),
+            skipped_items.len(),
+            failed_items.len()
+        )
+    };
+    let saved_count = saved_items.len() as u64;
+    let skipped_count = skipped_items.len() as u64;
+    let failed_count = failed_items.len() as u64;
+    Ok(serde_json::json!({
+        "message": message,
+        "data": app_data(&app, default_group_id),
+        "savedItems": saved_items,
+        "skippedItems": skipped_items,
+        "failedItems": failed_items,
+        "savedCount": saved_count,
+        "skippedCount": skipped_count,
+        "failedCount": failed_count,
+    }))
 }
 
 #[tauri::command]
@@ -5075,6 +5987,7 @@ fn rollback_import_session(app: AppHandle, session_id: u64) -> AppResult<Mutatio
         params! { "session_id" => session_id },
     )
     .map_err(|err| format!("无法更新导入任务：{err}"))?;
+    remove_import_session_staging(&mut conn, &app, session_id)?;
     write_import_audit(
         &mut conn,
         session_id,
@@ -7050,8 +7963,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_app_data,
+            check_import_capacity,
             list_import_sessions,
             create_import_session,
+            stage_import_item_asset,
+            get_import_item_asset,
+            cleanup_import_session_staging,
+            commit_import_session,
             upsert_import_items,
             update_import_session,
             update_import_items,
