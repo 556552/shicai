@@ -113,11 +113,30 @@ describe('display engine', () => {
     })
     const display = item('9 风险管理 登记风险 形成风险台账', { config })
 
-    expect(config.version).toBe(2)
+    expect(config.version).toBe(3)
     expect(config.presetId).toBe('workflow')
     expect(display.title).toBe('9 风险管理')
     expect(displayCopyText(display, config)).toBe('9 风险管理 - 登记风险 -> 形成风险台账')
     expect(display.rules.some((rule) => rule.id === 'field-mappings')).toBe(true)
+  })
+
+  it('uses explicit field source config before automatic field splitting', () => {
+    const config = normalizeDisplayConfig({
+      fieldSource: { type: 'json' },
+      fieldMappings: [
+        { index: 0, label: '编号', sourceKey: 'id' },
+        { index: 1, label: '模块', sourceKey: 'module' },
+        { index: 2, label: '动作', sourceKey: 'action' },
+      ],
+    })
+    const display = item('{"id":"42","module":"知识库","action":"查询"}', { config })
+
+    expect(config.featureFlags.worker).toBe(true)
+    expect(display.fields.map((field) => `${field.label}:${field.value}`)).toEqual([
+      '编号:42',
+      '模块:知识库',
+      '动作:查询',
+    ])
   })
 
   it('falls back to list for many plain items and raw for low quality items', () => {

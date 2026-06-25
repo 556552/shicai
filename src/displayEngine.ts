@@ -1,7 +1,7 @@
 import type { MaterialItemType } from './resultTypes'
 
-export const DISPLAY_ALGORITHM_VERSION = 'display-v2.1'
-export const DISPLAY_CONFIG_VERSION = 2
+export const DISPLAY_ALGORITHM_VERSION = 'display-v2.2'
+export const DISPLAY_CONFIG_VERSION = 3
 
 export type ResultDisplayMode = 'auto' | 'card' | 'list' | 'table' | 'raw'
 export type ResultItemDisplayMode = Exclude<ResultDisplayMode, 'auto'> | 'reader'
@@ -29,11 +29,23 @@ export type DisplayPresetId =
   | 'code'
 
 export type DisplayFieldRole = 'id' | 'title' | 'module' | 'action' | 'object' | 'result' | 'note'
+export type DisplayFieldSourceType = 'auto' | 'separator' | 'line' | 'regex' | 'json'
+export type DisplayFieldSeparator = 'auto' | 'tab' | 'space' | 'comma' | 'pipe' | 'custom'
+
+export type DisplayFieldSourceConfig = {
+  type?: DisplayFieldSourceType
+  separator?: DisplayFieldSeparator
+  customSeparator?: string
+  pattern?: string
+}
 
 export type DisplayFieldMapping = {
   index: number
   label: string
   role?: DisplayFieldRole
+  sourceKey?: string
+  visible?: boolean
+  maxLines?: number
 }
 
 export type DisplayTemplateConfig = {
@@ -66,6 +78,7 @@ export type MaterialGroupDisplayConfig = {
   resultWords?: string[]
   fieldLabels?: string[]
   fieldMappings?: DisplayFieldMapping[]
+  fieldSource?: DisplayFieldSourceConfig
   templates?: DisplayTemplateConfig
   reader?: DisplayReaderConfig
   featureFlags?: DisplayFeatureFlags
@@ -341,6 +354,63 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
   }
 }
 
+export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
+  const rawText = normalizeLineBreaks(input.text ?? '').trim()
+  const title = normalizeInline(input.title ?? '') || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
+  const quality: DisplayQuality = {
+    score: 70,
+    duplicated: false,
+    overflowRisk: rawText.length > 420,
+    tooNarrow: false,
+    titleTooLong: title.length > 90,
+    bodyTooLong: rawText.length > 260,
+    lowStructureConfidence: false,
+    importantTextClipped: false,
+    reasons: ['worker_pending'],
+    recommendedFallback: rawText.length > 260 ? 'raw' : undefined,
+  }
+
+  return {
+    id: input.id,
+    index: input.index,
+    kind: input.missing ? 'missing' : 'plain',
+    preferredMode: rawText.length > 260 ? 'raw' : 'list',
+    layoutHint: rawText.length > 260 ? 'raw' : 'balanced',
+    confidence: 0.45,
+    riskFlags: rawText.length > 420 ? ['overflow_risk'] : [],
+    title,
+    subtitle: '异步排版中',
+    summary: clampText(firstMeaningfulLine(rawText), 140),
+    fields: [],
+    body: '',
+    rawText,
+    duplicateBody: false,
+    complexity: 1,
+    quality,
+    rules: [{
+      id: 'worker-pending',
+      label: '异步排版',
+      reason: '展示算法正在 Web Worker 中分批计算，先使用轻量占位保证页面可交互。',
+      impact: 'fallback',
+    }],
+    diagnostics: {
+      algorithmVersion: DISPLAY_ALGORITHM_VERSION,
+      configVersion: DISPLAY_CONFIG_VERSION,
+      presetId: 'default',
+      modeReason: 'worker pending',
+      qualityReason: 'worker_pending',
+      metrics: {
+        charCount: rawText.length,
+        lineCount: rawText ? normalizeLineBreaks(rawText).split('\n').length : 0,
+        tokenCount: rawText ? rawText.split(/\s+/).filter(Boolean).length : 0,
+        cjkRatio: 0,
+        tableLike: false,
+        codeLike: false,
+      },
+    },
+  }
+}
+
 export function resolveResultDisplayMode(
   requestedMode: ResultDisplayMode,
   items: DisplayItem[],
@@ -391,6 +461,7 @@ export function normalizeDisplayConfig(
   const preset = DISPLAY_PRESETS.find((item) => item.id === config?.presetId)?.config ?? DISPLAY_PRESETS[0].config
   const fieldLabels = normalizeConfigStringList(config?.fieldLabels ?? preset.fieldLabels, 12)
   const fieldMappings = normalizeFieldMappings(config?.fieldMappings ?? preset.fieldMappings)
+  const fieldSource = normalizeFieldSource(config?.fieldSource ?? preset.fieldSource)
   const reader = normalizeReaderConfig(config?.reader ?? preset.reader)
   const templates = normalizeTemplateConfig(config?.templates ?? preset.templates)
   const featureFlags = normalizeFeatureFlags(config?.featureFlags ?? preset.featureFlags)
@@ -406,6 +477,7 @@ export function normalizeDisplayConfig(
     resultWords: normalizeWordList(config?.resultWords ?? preset.resultWords, DEFAULT_RESULT_WORDS),
     fieldLabels,
     fieldMappings,
+    fieldSource,
     templates,
     reader,
     featureFlags,
@@ -450,10 +522,43 @@ function normalizeFieldMappings(value: unknown): DisplayFieldMapping[] {
       index,
       label,
       role: normalizeFieldRole(source.role),
+      sourceKey: normalizeInline(`${source.sourceKey ?? ''}`) || undefined,
+      visible: source.visible !== false,
+      maxLines: normalizeFieldMaxLines(source.maxLines),
     })
     if (mappings.length >= 24) break
   }
   return mappings
+}
+
+function normalizeFieldSource(value: unknown): DisplayFieldSourceConfig {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Partial<DisplayFieldSourceConfig>
+    : {}
+  const type = source.type === 'separator' ||
+    source.type === 'line' ||
+    source.type === 'regex' ||
+    source.type === 'json'
+    ? source.type
+    : 'auto'
+  const separator = source.separator === 'tab' ||
+    source.separator === 'space' ||
+    source.separator === 'comma' ||
+    source.separator === 'pipe' ||
+    source.separator === 'custom'
+    ? source.separator
+    : 'auto'
+  return {
+    type,
+    separator,
+    customSeparator: normalizeInline(`${source.customSeparator ?? ''}`).slice(0, 12),
+    pattern: `${source.pattern ?? ''}`.trim().slice(0, 400),
+  }
+}
+
+function normalizeFieldMaxLines(value: unknown) {
+  const lines = Number(value)
+  return Number.isInteger(lines) && lines > 0 && lines <= 12 ? lines : undefined
 }
 
 function normalizeFieldRole(value: unknown): DisplayFieldRole | undefined {
@@ -503,7 +608,7 @@ function normalizeFeatureFlags(value: unknown): DisplayFeatureFlags {
   return {
     diagnostics: Boolean(source.diagnostics),
     visualScoring: source.visualScoring !== false,
-    worker: Boolean(source.worker),
+    worker: source.worker !== false,
     safeRenderer: source.safeRenderer !== false,
   }
 }
@@ -597,6 +702,7 @@ function classifyDisplayKind(
   if (itemType === 'image' || itemType === 'gallery') return 'media'
   if (itemType === 'mixed' || assetCount > 0) return metrics.charCount ? 'mixed' : 'media'
   if (!metrics.charCount) return 'plain'
+  if (config.fieldSource.type !== 'auto') return config.fieldSource.type === 'separator' ? 'table' : 'structured'
   if (metrics.codeLike) return 'code'
   if (metrics.tableLike) return 'table'
   if (isQuestionAnswerBlock(metrics.lines)) return 'longText'
@@ -638,17 +744,19 @@ function extractDisplayFields(
 
   const values =
     kind === 'table'
-      ? splitTableFields(text)
+      ? splitTableFields(text, config)
       : splitLikelyFields(text, config)
 
-  return values.slice(0, 8).map((value, index) => {
+  return values.map((value, index) => {
+    const mapping = config.fieldMappings.find((item) => item.index === index)
+    if (mapping?.visible === false) return null
     const keyValue = keyValueField(value)
     return {
       label: keyValue?.label ?? inferFieldLabel(value, index, values, config),
-      value: keyValue?.value ?? value,
+      value: clampFieldValue(keyValue?.value ?? value, mapping?.maxLines),
       confidence: inferFieldConfidence(value, index, values, kind, config),
     }
-  })
+  }).filter((field): field is DisplayField => Boolean(field)).slice(0, 8)
 }
 
 function displayTitle(
@@ -997,7 +1105,13 @@ function isDuplicateBody(title: string, text: string, kind: DisplayKind) {
   return normalizeInline(firstLine) === normalizeInline(title) || textSimilarity(title, text) > 0.72
 }
 
-function splitTableFields(text: string) {
+function splitTableFields(
+  text: string,
+  config: Required<MaterialGroupDisplayConfig> = normalizeDisplayConfig(),
+) {
+  const configured = splitConfiguredFields(text, config)
+  if (configured.length) return configured
+
   const lines = normalizeLineBreaks(text).split('\n').map((line) => line.trim()).filter(Boolean)
   const firstDataLine = lines.find((line) => !/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line)) ?? ''
   if (firstDataLine.includes('\t')) return compactParts(firstDataLine.split('\t'))
@@ -1010,6 +1124,9 @@ function splitLikelyFields(
   text: string,
   config: Required<MaterialGroupDisplayConfig> = normalizeDisplayConfig(),
 ) {
+  const configured = splitConfiguredFields(text, config)
+  if (configured.length) return configured
+
   const lines = normalizeLineBreaks(text).split('\n').map((line) => line.trim()).filter(Boolean)
   const keyValueLines = lines.filter(isKeyValueLine)
   if (keyValueLines.length >= 3) return keyValueLines
@@ -1025,6 +1142,89 @@ function splitLikelyFields(
 
   const punctuationParts = compactParts(line.split(/[，,；;|]/))
   return punctuationParts.length >= 3 ? punctuationParts : whitespaceParts
+}
+
+function splitConfiguredFields(
+  text: string,
+  config: Required<MaterialGroupDisplayConfig>,
+) {
+  const source = config.fieldSource
+  if (source.type === 'auto') return []
+  const normalized = normalizeLineBreaks(text).trim()
+  if (!normalized) return []
+
+  if (source.type === 'json') return splitJsonFields(normalized, config)
+  if (source.type === 'regex') return splitRegexFields(normalized, config)
+  if (source.type === 'line') {
+    return normalizeLineBreaks(normalized).split('\n').map((line) => normalizeInline(line)).filter(Boolean)
+  }
+  if (source.type === 'separator') return splitSeparatorFields(normalized, source)
+  return []
+}
+
+function splitJsonFields(text: string, config: Required<MaterialGroupDisplayConfig>) {
+  try {
+    const parsed = JSON.parse(text)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return []
+    const source = parsed as Record<string, unknown>
+    if (config.fieldMappings.length) {
+      return config.fieldMappings
+        .map((mapping) => source[mapping.sourceKey || mapping.label || mapping.role || ''])
+        .map((value) => normalizeInline(formatFieldSourceValue(value)))
+        .filter(Boolean)
+    }
+    return Object.values(source).map((value) => normalizeInline(formatFieldSourceValue(value))).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+function splitRegexFields(text: string, config: Required<MaterialGroupDisplayConfig>) {
+  if (!config.fieldSource.pattern) return []
+  try {
+    const pattern = new RegExp(config.fieldSource.pattern, 's')
+    const match = pattern.exec(text)
+    if (!match) return []
+    if (config.fieldMappings.length) {
+      return config.fieldMappings
+        .map((mapping) => {
+          if (mapping.sourceKey && match.groups?.[mapping.sourceKey]) return match.groups[mapping.sourceKey]
+          return match[mapping.index + 1]
+        })
+        .map((value) => normalizeInline(`${value ?? ''}`))
+        .filter(Boolean)
+    }
+    return match.slice(1).map((value) => normalizeInline(value)).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+function splitSeparatorFields(text: string, source: DisplayFieldSourceConfig) {
+  const line = firstMeaningfulLine(text)
+  if (!line) return []
+  if (source.separator === 'tab') return compactParts(line.split('\t'))
+  if (source.separator === 'comma') return compactParts(line.split(','))
+  if (source.separator === 'pipe') return compactParts(line.split('|'))
+  if (source.separator === 'space') return compactParts(line.split(/\s+/))
+  if (source.separator === 'custom' && source.customSeparator) {
+    return compactParts(line.split(source.customSeparator))
+  }
+  if (line.includes('\t')) return compactParts(line.split('\t'))
+  if (line.includes('|')) return compactParts(line.split('|'))
+  if (line.includes(',')) return compactParts(line.split(','))
+  return compactParts(line.split(/\s+/))
+}
+
+function formatFieldSourceValue(value: unknown) {
+  if (Array.isArray(value)) return value.join('，')
+  if (value && typeof value === 'object') return JSON.stringify(value)
+  return `${value ?? ''}`
+}
+
+function clampFieldValue(value: string, maxLines?: number) {
+  if (!maxLines) return value
+  return normalizeLineBreaks(value).split('\n').slice(0, maxLines).join('\n').trim()
 }
 
 function isKeyValueLine(line: string) {

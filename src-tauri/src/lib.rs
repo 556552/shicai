@@ -18,7 +18,7 @@ const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
 const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
-const DISPLAY_CONFIG_VERSION: u64 = 2;
+const DISPLAY_CONFIG_VERSION: u64 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,6 +103,7 @@ struct MaterialGroupDisplayConfig {
     result_words: Vec<String>,
     field_labels: Vec<String>,
     field_mappings: Vec<DisplayFieldMapping>,
+    field_source: DisplayFieldSourceConfig,
     templates: DisplayTemplateConfig,
     reader: DisplayReaderConfig,
     feature_flags: DisplayFeatureFlags,
@@ -116,6 +117,34 @@ struct DisplayFieldMapping {
     label: String,
     #[serde(default)]
     role: Option<String>,
+    #[serde(default)]
+    source_key: Option<String>,
+    #[serde(default)]
+    visible: Option<bool>,
+    #[serde(default)]
+    max_lines: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+struct DisplayFieldSourceConfig {
+    #[serde(rename = "type")]
+    source_type: String,
+    separator: String,
+    custom_separator: String,
+    pattern: String,
+}
+
+impl Default for DisplayFieldSourceConfig {
+    fn default() -> Self {
+        Self {
+            source_type: "auto".to_string(),
+            separator: "auto".to_string(),
+            custom_separator: String::new(),
+            pattern: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -163,7 +192,7 @@ impl Default for DisplayFeatureFlags {
         Self {
             diagnostics: false,
             visual_scoring: true,
-            worker: false,
+            worker: true,
             safe_renderer: true,
         }
     }
@@ -203,6 +232,7 @@ impl Default for MaterialGroupDisplayConfig {
             result_words: Vec::new(),
             field_labels: Vec::new(),
             field_mappings: Vec::new(),
+            field_source: DisplayFieldSourceConfig::default(),
             templates: DisplayTemplateConfig::default(),
             reader: DisplayReaderConfig::default(),
             feature_flags: DisplayFeatureFlags::default(),
@@ -411,6 +441,130 @@ struct AppData {
 struct MutationResult {
     message: String,
     data: AppData,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportSession {
+    id: u64,
+    session_key: String,
+    target_group_id: Option<u64>,
+    target_group_name: Option<String>,
+    status: String,
+    source_type: String,
+    source_file_name: String,
+    source_file_size: u64,
+    source_file_hash: String,
+    config: Option<serde_json::Value>,
+    target_policy: Option<serde_json::Value>,
+    total_count: u64,
+    prepared_count: u64,
+    uploaded_count: u64,
+    saved_count: u64,
+    skipped_count: u64,
+    failed_count: u64,
+    estimated_bytes: u64,
+    checkpoint: Option<serde_json::Value>,
+    error_message: String,
+    started_at: Option<String>,
+    completed_at: Option<String>,
+    deleted_at: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportItem {
+    id: u64,
+    session_id: u64,
+    client_item_id: String,
+    target_group_id: Option<u64>,
+    status: String,
+    item_type: String,
+    title: String,
+    text_preview: String,
+    tags: Vec<String>,
+    source_meta: Option<serde_json::Value>,
+    content_hash: String,
+    perceptual_hash: String,
+    image_width: Option<u64>,
+    image_height: Option<u64>,
+    original_size: u64,
+    compressed_size: u64,
+    staging_file_path: String,
+    material_item_id: Option<u64>,
+    error_message: String,
+    retry_count: u64,
+    sort_order: u64,
+    created_at: String,
+    updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportSessionWithItems {
+    #[serde(flatten)]
+    session: ImportSession,
+    items: Vec<ImportItem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CountResult {
+    saved_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdatedCountResult {
+    updated_count: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportItemPayload {
+    client_item_id: String,
+    #[serde(default)]
+    target_group_id: Option<u64>,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    item_type: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    text_preview: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    source_meta: Option<serde_json::Value>,
+    #[serde(default)]
+    content_hash: String,
+    #[serde(default)]
+    perceptual_hash: String,
+    #[serde(default)]
+    image_width: Option<u64>,
+    #[serde(default)]
+    image_height: Option<u64>,
+    #[serde(default)]
+    original_size: u64,
+    #[serde(default)]
+    compressed_size: u64,
+    #[serde(default)]
+    staging_file_path: String,
+    #[serde(default)]
+    material_item_id: Option<u64>,
+    #[serde(default)]
+    error_message: String,
+    #[serde(default)]
+    retry_count: u64,
+    #[serde(default)]
+    retry_delta: u64,
+    #[serde(default)]
+    sort_order: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -835,6 +989,60 @@ fn parse_json_string_array(value: Option<String>) -> Vec<String> {
         .collect()
 }
 
+fn parse_json_object_value(value: Option<String>) -> Option<serde_json::Value> {
+    value
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .filter(|value| value.is_object())
+}
+
+fn json_text(value: Option<serde_json::Value>) -> Option<String> {
+    value.map(|value| value.to_string())
+}
+
+fn normalize_import_status(value: Option<String>, fallback: &str) -> String {
+    let status = value.unwrap_or_default();
+    match status.as_str() {
+        "pending" | "preparing" | "running" | "paused" | "cancelled" | "failed"
+        | "completed" | "rolled_back" => status,
+        _ => fallback.to_string(),
+    }
+}
+
+fn normalize_import_item_status(value: Option<String>, fallback: &str) -> String {
+    let status = value.unwrap_or_default();
+    match status.as_str() {
+        "draft" | "rendered" | "compressed" | "uploaded" | "saved" | "skipped"
+        | "failed" | "rolled_back" => status,
+        _ => fallback.to_string(),
+    }
+}
+
+fn normalize_session_key(value: &str) -> AppResult<String> {
+    let key = value.trim().chars().take(80).collect::<String>();
+    if key.len() < 8
+        || !key
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
+    {
+        return Err("导入任务编号无效".to_string());
+    }
+    Ok(key)
+}
+
+fn normalize_short_label(value: Option<String>, fallback: &str, limit: usize) -> String {
+    let text = value
+        .unwrap_or_else(|| fallback.to_string())
+        .trim()
+        .chars()
+        .take(limit)
+        .collect::<String>();
+    if text.is_empty() {
+        fallback.to_string()
+    } else {
+        text
+    }
+}
+
 fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> MaterialGroupDisplayConfig {
     MaterialGroupDisplayConfig {
         version: DISPLAY_CONFIG_VERSION,
@@ -846,6 +1054,7 @@ fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> Materia
         result_words: normalize_string_list(config.result_words, 80),
         field_labels: normalize_string_list(config.field_labels, 12),
         field_mappings: normalize_field_mappings(config.field_mappings),
+        field_source: normalize_field_source(config.field_source),
         templates: normalize_display_templates(config.templates),
         reader: normalize_reader_config(config.reader),
         feature_flags: config.feature_flags,
@@ -894,10 +1103,37 @@ fn normalize_field_mappings(values: Vec<DisplayFieldMapping>) -> Vec<DisplayFiel
                 index: mapping.index,
                 label,
                 role: normalize_field_role(mapping.role),
+                source_key: normalize_optional_string(mapping.source_key, 80),
+                visible: Some(mapping.visible.unwrap_or(true)),
+                max_lines: normalize_field_max_lines(mapping.max_lines),
             })
         })
         .take(24)
         .collect()
+}
+
+fn normalize_field_source(source: DisplayFieldSourceConfig) -> DisplayFieldSourceConfig {
+    DisplayFieldSourceConfig {
+        source_type: match source.source_type.as_str() {
+            "separator" | "line" | "regex" | "json" => source.source_type,
+            _ => "auto".to_string(),
+        },
+        separator: match source.separator.as_str() {
+            "tab" | "space" | "comma" | "pipe" | "custom" => source.separator,
+            _ => "auto".to_string(),
+        },
+        custom_separator: trim_to_limit(&source.custom_separator.split_whitespace().collect::<Vec<_>>().join(" "), 12),
+        pattern: trim_to_limit(&source.pattern, 400),
+    }
+}
+
+fn normalize_optional_string(value: Option<String>, limit: usize) -> Option<String> {
+    let text = value.unwrap_or_default().trim().chars().take(limit).collect::<String>();
+    if text.is_empty() { None } else { Some(text) }
+}
+
+fn normalize_field_max_lines(value: Option<u64>) -> Option<u64> {
+    value.filter(|lines| *lines > 0 && *lines <= 12)
 }
 
 fn normalize_field_role(value: Option<String>) -> Option<String> {
@@ -1690,6 +1926,118 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建素材附件表：{err}"))?;
 
     conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS import_sessions (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            session_key VARCHAR(80) NOT NULL,
+            target_group_id BIGINT UNSIGNED NULL,
+            status VARCHAR(24) NOT NULL DEFAULT 'pending',
+            source_type VARCHAR(24) NOT NULL DEFAULT 'document',
+            source_file_name VARCHAR(255) NULL,
+            source_file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            source_file_hash CHAR(64) NULL,
+            config_json LONGTEXT NULL,
+            target_policy_json LONGTEXT NULL,
+            total_count INT UNSIGNED NOT NULL DEFAULT 0,
+            prepared_count INT UNSIGNED NOT NULL DEFAULT 0,
+            uploaded_count INT UNSIGNED NOT NULL DEFAULT 0,
+            saved_count INT UNSIGNED NOT NULL DEFAULT 0,
+            skipped_count INT UNSIGNED NOT NULL DEFAULT 0,
+            failed_count INT UNSIGNED NOT NULL DEFAULT 0,
+            estimated_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            checkpoint_json LONGTEXT NULL,
+            error_message TEXT NULL,
+            started_at TIMESTAMP NULL,
+            completed_at TIMESTAMP NULL,
+            deleted_at TIMESTAMP NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_import_sessions_key (session_key),
+            KEY idx_import_sessions_status (status),
+            KEY idx_import_sessions_target_group (target_group_id),
+            KEY idx_import_sessions_created_at (created_at),
+            CONSTRAINT fk_import_sessions_group
+                FOREIGN KEY (target_group_id)
+                REFERENCES material_groups(id)
+                ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建导入任务表：{err}"))?;
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS import_items (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            session_id BIGINT UNSIGNED NOT NULL,
+            client_item_id VARCHAR(120) NOT NULL,
+            target_group_id BIGINT UNSIGNED NULL,
+            status VARCHAR(24) NOT NULL DEFAULT 'draft',
+            item_type VARCHAR(24) NOT NULL DEFAULT 'text',
+            title VARCHAR(200) NULL,
+            text_preview TEXT NULL,
+            tags_json LONGTEXT NULL,
+            source_meta_json LONGTEXT NULL,
+            content_hash CHAR(64) NULL,
+            perceptual_hash VARCHAR(80) NULL,
+            image_width INT UNSIGNED NULL,
+            image_height INT UNSIGNED NULL,
+            original_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            compressed_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            staging_file_path VARCHAR(512) NULL,
+            material_item_id BIGINT UNSIGNED NULL,
+            error_message TEXT NULL,
+            retry_count INT UNSIGNED NOT NULL DEFAULT 0,
+            sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_import_items_client (session_id, client_item_id),
+            KEY idx_import_items_session_status (session_id, status),
+            KEY idx_import_items_material (material_item_id),
+            CONSTRAINT fk_import_items_session
+                FOREIGN KEY (session_id)
+                REFERENCES import_sessions(id)
+                ON DELETE CASCADE,
+            CONSTRAINT fk_import_items_material
+                FOREIGN KEY (material_item_id)
+                REFERENCES material_items(id)
+                ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建导入明细表：{err}"))?;
+
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS import_audit_logs (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            session_id BIGINT UNSIGNED NOT NULL,
+            item_id BIGINT UNSIGNED NULL,
+            actor_label VARCHAR(120) NULL,
+            action VARCHAR(40) NOT NULL,
+            from_status VARCHAR(24) NULL,
+            to_status VARCHAR(24) NULL,
+            payload_json LONGTEXT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_import_audit_session (session_id),
+            KEY idx_import_audit_created_at (created_at),
+            CONSTRAINT fk_import_audit_session
+                FOREIGN KEY (session_id)
+                REFERENCES import_sessions(id)
+                ON DELETE CASCADE,
+            CONSTRAINT fk_import_audit_item
+                FOREIGN KEY (item_id)
+                REFERENCES import_items(id)
+                ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建导入审计表：{err}"))?;
+
+    conn.query_drop(
         "UPDATE material_items SET item_type = 'text' WHERE item_type IS NULL OR item_type = ''",
     )
     .map_err(|err| format!("无法补全素材类型：{err}"))?;
@@ -2034,6 +2382,10 @@ const DISPLAY_CONFIG_SCHEMA_VERSION: u64 = 4;
 const DISPLAY_CONFIG_SCHEMA_NAME: &str = "material_group_display_config";
 const COMPLEX_REQUEST_SCHEMA_VERSION: u64 = 5;
 const COMPLEX_REQUEST_SCHEMA_NAME: &str = "complex_material_request_keys";
+const DISPLAY_OBSERVATION_SCHEMA_VERSION: u64 = 6;
+const DISPLAY_OBSERVATION_SCHEMA_NAME: &str = "display_observations";
+const IMPORT_TASK_SCHEMA_VERSION: u64 = 7;
+const IMPORT_TASK_SCHEMA_NAME: &str = "import_task_schema";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -2108,6 +2460,34 @@ fn add_complex_request_schema(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+fn add_display_observation_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS display_observations (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            event_type VARCHAR(40) NOT NULL,
+            item_key VARCHAR(160) NULL,
+            kind VARCHAR(40) NULL,
+            preferred_mode VARCHAR(40) NULL,
+            layout_hint VARCHAR(40) NULL,
+            quality_score INT NULL,
+            risk_flags_json LONGTEXT NULL,
+            rules_json LONGTEXT NULL,
+            diagnostics_json LONGTEXT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_display_observations_event_type (event_type),
+            KEY idx_display_observations_created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建展示观测表：{err}"))
+}
+
+fn add_import_task_schema(conn: &mut PooledConn) -> AppResult<()> {
+    create_schema(conn)
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -2141,6 +2521,18 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             COMPLEX_REQUEST_SCHEMA_VERSION,
             COMPLEX_REQUEST_SCHEMA_NAME,
         )?;
+    }
+    if !schema_migration_exists(conn, DISPLAY_OBSERVATION_SCHEMA_VERSION)? {
+        add_display_observation_schema(conn)?;
+        record_schema_migration(
+            conn,
+            DISPLAY_OBSERVATION_SCHEMA_VERSION,
+            DISPLAY_OBSERVATION_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, IMPORT_TASK_SCHEMA_VERSION)? {
+        add_import_task_schema(conn)?;
+        record_schema_migration(conn, IMPORT_TASK_SCHEMA_VERSION, IMPORT_TASK_SCHEMA_NAME)?;
     }
     Ok(())
 }
@@ -2520,6 +2912,123 @@ fn group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
         .map_err(|err| format!("无法读取素材库：{err}"))?
         .unwrap_or(0);
     Ok(count > 0)
+}
+
+fn row_opt_string(row: &Row, key: &str) -> Option<String> {
+    row.get::<Option<String>, _>(key).flatten()
+}
+
+fn row_string(row: &Row, key: &str) -> String {
+    row.get::<String, _>(key).unwrap_or_default()
+}
+
+fn import_session_from_row(row: Row) -> ImportSession {
+    ImportSession {
+        id: row.get("id").unwrap_or_default(),
+        session_key: row_string(&row, "session_key"),
+        target_group_id: row.get::<Option<u64>, _>("target_group_id").flatten(),
+        target_group_name: row_opt_string(&row, "target_group_name"),
+        status: row_string(&row, "status"),
+        source_type: row_string(&row, "source_type"),
+        source_file_name: row_opt_string(&row, "source_file_name").unwrap_or_default(),
+        source_file_size: row.get("source_file_size").unwrap_or_default(),
+        source_file_hash: row_opt_string(&row, "source_file_hash").unwrap_or_default(),
+        config: parse_json_object_value(row_opt_string(&row, "config_json")),
+        target_policy: parse_json_object_value(row_opt_string(&row, "target_policy_json")),
+        total_count: row.get("total_count").unwrap_or_default(),
+        prepared_count: row.get("prepared_count").unwrap_or_default(),
+        uploaded_count: row.get("uploaded_count").unwrap_or_default(),
+        saved_count: row.get("saved_count").unwrap_or_default(),
+        skipped_count: row.get("skipped_count").unwrap_or_default(),
+        failed_count: row.get("failed_count").unwrap_or_default(),
+        estimated_bytes: row.get("estimated_bytes").unwrap_or_default(),
+        checkpoint: parse_json_object_value(row_opt_string(&row, "checkpoint_json")),
+        error_message: row_opt_string(&row, "error_message").unwrap_or_default(),
+        started_at: row_opt_string(&row, "started_at"),
+        completed_at: row_opt_string(&row, "completed_at"),
+        deleted_at: row_opt_string(&row, "deleted_at"),
+        created_at: row_string(&row, "created_at"),
+        updated_at: row_string(&row, "updated_at"),
+    }
+}
+
+fn import_item_from_row(row: Row) -> ImportItem {
+    ImportItem {
+        id: row.get("id").unwrap_or_default(),
+        session_id: row.get("session_id").unwrap_or_default(),
+        client_item_id: row_string(&row, "client_item_id"),
+        target_group_id: row.get::<Option<u64>, _>("target_group_id").flatten(),
+        status: row_string(&row, "status"),
+        item_type: row_string(&row, "item_type"),
+        title: row_opt_string(&row, "title").unwrap_or_default(),
+        text_preview: row_opt_string(&row, "text_preview").unwrap_or_default(),
+        tags: parse_json_string_array(row_opt_string(&row, "tags_json")),
+        source_meta: parse_json_object_value(row_opt_string(&row, "source_meta_json")),
+        content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
+        perceptual_hash: row_opt_string(&row, "perceptual_hash").unwrap_or_default(),
+        image_width: row.get::<Option<u64>, _>("image_width").flatten(),
+        image_height: row.get::<Option<u64>, _>("image_height").flatten(),
+        original_size: row.get("original_size").unwrap_or_default(),
+        compressed_size: row.get("compressed_size").unwrap_or_default(),
+        staging_file_path: row_opt_string(&row, "staging_file_path").unwrap_or_default(),
+        material_item_id: row.get::<Option<u64>, _>("material_item_id").flatten(),
+        error_message: row_opt_string(&row, "error_message").unwrap_or_default(),
+        retry_count: row.get("retry_count").unwrap_or_default(),
+        sort_order: row.get("sort_order").unwrap_or_default(),
+        created_at: row_string(&row, "created_at"),
+        updated_at: row_string(&row, "updated_at"),
+    }
+}
+
+fn load_import_session(conn: &mut PooledConn, session_id: u64) -> AppResult<ImportSession> {
+    conn.exec_first::<Row, _, _>(
+        r#"
+        SELECT
+            s.*,
+            g.name AS target_group_name,
+            DATE_FORMAT(s.started_at, '%Y-%m-%d %H:%i:%s') AS started_at,
+            DATE_FORMAT(s.completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at,
+            DATE_FORMAT(s.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
+            DATE_FORMAT(s.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+            DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM import_sessions s
+        LEFT JOIN material_groups g ON g.id = s.target_group_id
+        WHERE s.id = :id
+        LIMIT 1
+        "#,
+        params! { "id" => session_id },
+    )
+    .map_err(|err| format!("无法读取导入任务：{err}"))?
+    .map(import_session_from_row)
+    .ok_or_else(|| "导入任务不存在".to_string())
+}
+
+fn write_import_audit(
+    conn: &mut PooledConn,
+    session_id: u64,
+    action: &str,
+    from_status: Option<&str>,
+    to_status: Option<&str>,
+    payload: Option<serde_json::Value>,
+    item_id: Option<u64>,
+) -> AppResult<()> {
+    conn.exec_drop(
+        r#"
+        INSERT INTO import_audit_logs
+            (session_id, item_id, actor_label, action, from_status, to_status, payload_json)
+        VALUES
+            (:session_id, :item_id, 'system', :action, :from_status, :to_status, :payload_json)
+        "#,
+        params! {
+            "session_id" => session_id,
+            "item_id" => item_id,
+            "action" => action.chars().take(40).collect::<String>(),
+            "from_status" => from_status,
+            "to_status" => to_status,
+            "payload_json" => json_text(payload),
+        },
+    )
+    .map_err(|err| format!("无法写入导入审计：{err}"))
 }
 
 fn item_group_id(conn: &mut PooledConn, item_id: u64) -> AppResult<u64> {
@@ -4180,6 +4689,405 @@ fn restore_backup_data(
 #[tauri::command]
 fn load_app_data(app: AppHandle, group_id: Option<u64>) -> AppData {
     app_data(&app, group_id)
+}
+
+#[tauri::command]
+fn list_import_sessions(app: AppHandle, limit: Option<u64>) -> AppResult<Vec<ImportSessionWithItems>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let limit = limit.unwrap_or(30).clamp(1, 100);
+    let rows: Vec<Row> = conn
+        .exec(
+            r#"
+            SELECT
+                s.*,
+                g.name AS target_group_name,
+                DATE_FORMAT(s.started_at, '%Y-%m-%d %H:%i:%s') AS started_at,
+                DATE_FORMAT(s.completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at,
+                DATE_FORMAT(s.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
+                DATE_FORMAT(s.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM import_sessions s
+            LEFT JOIN material_groups g ON g.id = s.target_group_id
+            WHERE s.deleted_at IS NULL
+            ORDER BY s.updated_at DESC, s.id DESC
+            LIMIT :limit
+            "#,
+            params! { "limit" => limit },
+        )
+        .map_err(|err| format!("无法读取导入任务：{err}"))?;
+    let sessions = rows.into_iter().map(import_session_from_row).collect::<Vec<_>>();
+    let mut result = Vec::new();
+    for session in sessions {
+        let item_rows: Vec<Row> = conn
+            .exec(
+                r#"
+                SELECT
+                    *,
+                    DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                    DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+                FROM import_items
+                WHERE session_id = :session_id
+                ORDER BY sort_order ASC, id ASC
+                "#,
+                params! { "session_id" => session.id },
+            )
+            .map_err(|err| format!("无法读取导入明细：{err}"))?;
+        result.push(ImportSessionWithItems {
+            session,
+            items: item_rows.into_iter().map(import_item_from_row).collect(),
+        });
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn create_import_session(
+    app: AppHandle,
+    session_key: String,
+    target_group_id: Option<u64>,
+    status: Option<String>,
+    source_type: Option<String>,
+    source_file_name: Option<String>,
+    source_file_size: Option<u64>,
+    source_file_hash: Option<String>,
+    config: Option<serde_json::Value>,
+    target_policy: Option<serde_json::Value>,
+    total_count: Option<u64>,
+    estimated_bytes: Option<u64>,
+    checkpoint: Option<serde_json::Value>,
+) -> AppResult<ImportSession> {
+    let session_key = normalize_session_key(&session_key)?;
+    let db_config = read_db_config(&app);
+    let mut conn = mysql_conn(&db_config)?;
+    if let Some(group_id) = target_group_id {
+        if !group_exists(&mut conn, group_id)? {
+            return Err("目标素材库不存在".to_string());
+        }
+    }
+    let status = normalize_import_status(status, "pending");
+    conn.exec_drop(
+        r#"
+        INSERT INTO import_sessions
+            (session_key, target_group_id, status, source_type, source_file_name, source_file_size,
+             source_file_hash, config_json, target_policy_json, total_count, estimated_bytes, checkpoint_json)
+        VALUES
+            (:session_key, :target_group_id, :status, :source_type, :source_file_name, :source_file_size,
+             :source_file_hash, :config_json, :target_policy_json, :total_count, :estimated_bytes, :checkpoint_json)
+        ON DUPLICATE KEY UPDATE
+            target_group_id = VALUES(target_group_id),
+            status = VALUES(status),
+            source_type = VALUES(source_type),
+            source_file_name = VALUES(source_file_name),
+            source_file_size = VALUES(source_file_size),
+            source_file_hash = VALUES(source_file_hash),
+            config_json = VALUES(config_json),
+            target_policy_json = VALUES(target_policy_json),
+            total_count = VALUES(total_count),
+            estimated_bytes = VALUES(estimated_bytes),
+            checkpoint_json = VALUES(checkpoint_json),
+            deleted_at = NULL
+        "#,
+        params! {
+            "session_key" => &session_key,
+            "target_group_id" => target_group_id,
+            "status" => &status,
+            "source_type" => normalize_short_label(source_type, "document", 24),
+            "source_file_name" => optional_label(source_file_name).map(|value| value.chars().take(255).collect::<String>()),
+            "source_file_size" => source_file_size.unwrap_or_default(),
+            "source_file_hash" => source_file_hash.unwrap_or_default().chars().take(64).collect::<String>(),
+            "config_json" => json_text(config.clone()),
+            "target_policy_json" => json_text(target_policy.clone()),
+            "total_count" => total_count.unwrap_or_default(),
+            "estimated_bytes" => estimated_bytes.unwrap_or_default(),
+            "checkpoint_json" => json_text(checkpoint.clone()),
+        },
+    )
+    .map_err(|err| format!("无法创建导入任务：{err}"))?;
+    let session_id = conn
+        .exec_first::<u64, _, _>(
+            "SELECT id FROM import_sessions WHERE session_key = :session_key LIMIT 1",
+            params! { "session_key" => &session_key },
+        )
+        .map_err(|err| format!("无法读取导入任务：{err}"))?
+        .ok_or_else(|| "导入任务不存在".to_string())?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "create",
+        None,
+        Some(&status),
+        Some(serde_json::json!({ "sessionKey": session_key })),
+        None,
+    )?;
+    load_import_session(&mut conn, session_id)
+}
+
+#[tauri::command]
+fn upsert_import_items(
+    app: AppHandle,
+    session_id: u64,
+    items: Vec<ImportItemPayload>,
+) -> AppResult<CountResult> {
+    if items.is_empty() {
+        return Ok(CountResult { saved_count: 0 });
+    }
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let _ = load_import_session(&mut conn, session_id)?;
+    for (index, item) in items.iter().enumerate() {
+        let client_item_id = normalize_short_label(Some(item.client_item_id.clone()), "item", 120);
+        let text_preview = if item.text_preview.trim().is_empty() {
+            item.text.trim()
+        } else {
+            item.text_preview.trim()
+        }
+        .chars()
+        .take(1200)
+        .collect::<String>();
+        let tags_json = serde_json::to_string(&normalize_backup_tags(&item.tags, &[]))
+            .unwrap_or_else(|_| "[]".to_string());
+        conn.exec_drop(
+            r#"
+            INSERT INTO import_items
+                (session_id, client_item_id, target_group_id, status, item_type, title, text_preview,
+                 tags_json, source_meta_json, content_hash, perceptual_hash, image_width, image_height,
+                 original_size, compressed_size, staging_file_path, material_item_id, error_message,
+                 retry_count, sort_order)
+            VALUES
+                (:session_id, :client_item_id, :target_group_id, :status, :item_type, :title, :text_preview,
+                 :tags_json, :source_meta_json, :content_hash, :perceptual_hash, :image_width, :image_height,
+                 :original_size, :compressed_size, :staging_file_path, :material_item_id, :error_message,
+                 :retry_count, :sort_order)
+            ON DUPLICATE KEY UPDATE
+                target_group_id = VALUES(target_group_id),
+                status = VALUES(status),
+                item_type = VALUES(item_type),
+                title = VALUES(title),
+                text_preview = VALUES(text_preview),
+                tags_json = VALUES(tags_json),
+                source_meta_json = VALUES(source_meta_json),
+                content_hash = VALUES(content_hash),
+                perceptual_hash = VALUES(perceptual_hash),
+                image_width = VALUES(image_width),
+                image_height = VALUES(image_height),
+                original_size = VALUES(original_size),
+                compressed_size = VALUES(compressed_size),
+                staging_file_path = VALUES(staging_file_path),
+                material_item_id = VALUES(material_item_id),
+                error_message = VALUES(error_message),
+                retry_count = VALUES(retry_count),
+                sort_order = VALUES(sort_order)
+            "#,
+            params! {
+                "session_id" => session_id,
+                "client_item_id" => client_item_id,
+                "target_group_id" => item.target_group_id,
+                "status" => normalize_import_item_status(Some(item.status.clone()), "draft"),
+                "item_type" => normalize_short_label(Some(item.item_type.clone()), "text", 24),
+                "title" => optional_title(item.title.clone()),
+                "text_preview" => if text_preview.is_empty() { None } else { Some(text_preview) },
+                "tags_json" => tags_json,
+                "source_meta_json" => json_text(item.source_meta.clone()),
+                "content_hash" => optional_label(Some(item.content_hash.clone())),
+                "perceptual_hash" => optional_label(Some(item.perceptual_hash.clone())),
+                "image_width" => item.image_width,
+                "image_height" => item.image_height,
+                "original_size" => item.original_size,
+                "compressed_size" => item.compressed_size,
+                "staging_file_path" => optional_label(Some(item.staging_file_path.clone())).map(|value| value.chars().take(512).collect::<String>()),
+                "material_item_id" => item.material_item_id,
+                "error_message" => optional_label(Some(item.error_message.clone())).map(|value| value.chars().take(2000).collect::<String>()),
+                "retry_count" => item.retry_count,
+                "sort_order" => if item.sort_order > 0 { item.sort_order } else { index as u64 },
+            },
+        )
+        .map_err(|err| format!("无法保存导入明细：{err}"))?;
+    }
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "upsert_items",
+        None,
+        None,
+        Some(serde_json::json!({ "count": items.len() })),
+        None,
+    )?;
+    Ok(CountResult {
+        saved_count: items.len() as u64,
+    })
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn update_import_session(
+    app: AppHandle,
+    session_id: u64,
+    status: Option<String>,
+    prepared_count: Option<u64>,
+    uploaded_count: Option<u64>,
+    saved_count: Option<u64>,
+    skipped_count: Option<u64>,
+    failed_count: Option<u64>,
+    checkpoint: Option<serde_json::Value>,
+    error_message: Option<String>,
+) -> AppResult<ImportSession> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    let next_status = normalize_import_status(status, &current.status);
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET status = :status,
+            prepared_count = :prepared_count,
+            uploaded_count = :uploaded_count,
+            saved_count = :saved_count,
+            skipped_count = :skipped_count,
+            failed_count = :failed_count,
+            checkpoint_json = :checkpoint_json,
+            error_message = :error_message,
+            started_at = CASE WHEN :status_for_start = 'running' AND started_at IS NULL THEN CURRENT_TIMESTAMP ELSE started_at END,
+            completed_at = CASE WHEN :status_for_complete IN ('completed', 'cancelled', 'failed', 'rolled_back') THEN CURRENT_TIMESTAMP ELSE completed_at END
+        WHERE id = :id
+        "#,
+        params! {
+            "id" => session_id,
+            "status" => &next_status,
+            "prepared_count" => prepared_count.unwrap_or(current.prepared_count),
+            "uploaded_count" => uploaded_count.unwrap_or(current.uploaded_count),
+            "saved_count" => saved_count.unwrap_or(current.saved_count),
+            "skipped_count" => skipped_count.unwrap_or(current.skipped_count),
+            "failed_count" => failed_count.unwrap_or(current.failed_count),
+            "checkpoint_json" => json_text(checkpoint.or(current.checkpoint.clone())),
+            "error_message" => optional_label(error_message).or_else(|| {
+                if current.error_message.is_empty() { None } else { Some(current.error_message.clone()) }
+            }),
+            "status_for_start" => &next_status,
+            "status_for_complete" => &next_status,
+        },
+    )
+    .map_err(|err| format!("无法更新导入任务：{err}"))?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "update_session",
+        Some(&current.status),
+        Some(&next_status),
+        None,
+        None,
+    )?;
+    load_import_session(&mut conn, session_id)
+}
+
+#[tauri::command]
+fn update_import_items(
+    app: AppHandle,
+    session_id: u64,
+    items: Vec<ImportItemPayload>,
+) -> AppResult<UpdatedCountResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let _ = load_import_session(&mut conn, session_id)?;
+    let mut updated_count = 0;
+    for item in items {
+        let client_item_id = item.client_item_id.trim().chars().take(120).collect::<String>();
+        if client_item_id.is_empty() {
+            continue;
+        }
+        conn.exec_drop(
+            r#"
+            UPDATE import_items
+            SET status = :status,
+                material_item_id = :material_item_id,
+                target_group_id = COALESCE(:target_group_id, target_group_id),
+                error_message = :error_message,
+                retry_count = retry_count + :retry_delta
+            WHERE session_id = :session_id AND client_item_id = :client_item_id
+            "#,
+            params! {
+                "session_id" => session_id,
+                "client_item_id" => client_item_id,
+                "status" => normalize_import_item_status(Some(item.status), "draft"),
+                "material_item_id" => item.material_item_id,
+                "target_group_id" => item.target_group_id,
+                "error_message" => optional_label(Some(item.error_message)).map(|value| value.chars().take(2000).collect::<String>()),
+                "retry_delta" => item.retry_delta,
+            },
+        )
+        .map_err(|err| format!("无法更新导入明细：{err}"))?;
+        updated_count += conn.affected_rows();
+    }
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "update_items",
+        None,
+        None,
+        Some(serde_json::json!({ "count": updated_count })),
+        None,
+    )?;
+    Ok(UpdatedCountResult { updated_count })
+}
+
+#[tauri::command]
+fn rollback_import_session(app: AppHandle, session_id: u64) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let session = load_import_session(&mut conn, session_id)?;
+    let ids: Vec<u64> = conn
+        .exec_map(
+            "SELECT material_item_id FROM import_items WHERE session_id = :session_id AND material_item_id IS NOT NULL",
+            params! { "session_id" => session_id },
+            |id: u64| id,
+        )
+        .map_err(|err| format!("无法读取导入素材：{err}"))?;
+    let ids = unique_ids(ids);
+    let mut deleted_count = 0;
+    if !ids.is_empty() {
+        let file_paths: Vec<String> = conn
+            .query_map(
+                format!(
+                    "SELECT a.file_path FROM material_assets a INNER JOIN material_items i ON i.id = a.item_id WHERE i.id IN ({})",
+                    id_list(&ids)
+                ),
+                |file_path| file_path,
+            )
+            .map_err(|err| format!("无法读取导入图片：{err}"))?;
+        conn.query_drop(format!("DELETE FROM material_items WHERE id IN ({})", id_list(&ids)))
+            .map_err(|err| format!("无法撤回导入素材：{err}"))?;
+        deleted_count = conn.affected_rows();
+        conn.query_drop(format!(
+            "DELETE FROM item_tags WHERE target_type = 'material' AND item_id IN ({})",
+            id_list(&ids)
+        ))
+        .map_err(|err| format!("无法清理导入标签：{err}"))?;
+        remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
+    }
+    conn.exec_drop(
+        "UPDATE import_items SET status = 'rolled_back' WHERE session_id = :session_id AND material_item_id IS NOT NULL",
+        params! { "session_id" => session_id },
+    )
+    .map_err(|err| format!("无法更新导入明细：{err}"))?;
+    conn.exec_drop(
+        "UPDATE import_sessions SET status = 'rolled_back', completed_at = CURRENT_TIMESTAMP WHERE id = :session_id",
+        params! { "session_id" => session_id },
+    )
+    .map_err(|err| format!("无法更新导入任务：{err}"))?;
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "rollback",
+        Some(&session.status),
+        Some("rolled_back"),
+        Some(serde_json::json!({ "deletedCount": deleted_count })),
+        None,
+    )?;
+    Ok(MutationResult {
+        message: format!("已撤回 {} 条导入素材", deleted_count),
+        data: app_data(&app, session.target_group_id),
+    })
 }
 
 #[tauri::command]
@@ -6142,6 +7050,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_app_data,
+            list_import_sessions,
+            create_import_session,
+            upsert_import_items,
+            update_import_session,
+            update_import_items,
+            rollback_import_session,
             load_history,
             initialize_database,
             test_connection,

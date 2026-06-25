@@ -18,7 +18,9 @@ import {
 } from 'react'
 import {
   buildDisplayItem,
+  buildPendingDisplayItem,
   displayModeLabel,
+  normalizeDisplayConfig,
   resolveResultDisplayMode,
   visibleRawText,
   type DisplayInput,
@@ -39,6 +41,9 @@ import type {
 const DISPLAY_CACHE_LIMIT = 1600
 const VIRTUAL_RESULT_THRESHOLD = 500
 const VIRTUAL_OVERSCAN = 8
+const DISPLAY_WORKER_THRESHOLD = 160
+const DISPLAY_WORKER_FIRST_BATCH = 80
+const DISPLAY_WORKER_BATCH_SIZE = 120
 
 export function ResultDensityToggle({
   density,
@@ -140,55 +145,69 @@ export function MediaResultGrid({
   onToggleExpanded?: (key: string, display?: DisplayItem) => void
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
-  const [displayCache] = useState(() => new Map<string, DisplayItem>())
-  const assetMap = new Map(assets.map((asset) => [asset.id, asset]))
-  const assetsByItemId = new Map<number, MaterialAsset[]>()
-  assets.forEach((asset) => {
-    const current = assetsByItemId.get(asset.itemId) ?? []
-    current.push(asset)
-    assetsByItemId.set(asset.itemId, current)
-  })
-  const resultImages: PreviewImage[] = []
-  const visibleSequence = payload.sequence.slice(0, visibleLimit)
-  const entryModels = visibleSequence.map((itemId, index) => {
-    const item = payload.items[String(itemId)] ?? null
-    if (!item) {
+  const entrySources = useMemo(() => {
+    const assetMap = new Map(assets.map((asset) => [asset.id, asset]))
+    const assetsByItemId = new Map<number, MaterialAsset[]>()
+    assets.forEach((asset) => {
+      const current = assetsByItemId.get(asset.itemId) ?? []
+      current.push(asset)
+      assetsByItemId.set(asset.itemId, current)
+    })
+
+    return payload.sequence.slice(0, visibleLimit).map((itemId, index) => {
+      const item = payload.items[String(itemId)] ?? null
+      if (!item) {
+        return {
+          itemId,
+          index,
+          item,
+          displayInput: {
+            id: `media-${index}-${itemId}`,
+            index,
+            missing: true,
+            config: displayConfig,
+          } satisfies DisplayInput,
+          assetSlots: [],
+          itemAssets: [],
+          availableImageCount: 0,
+        }
+      }
+
+      const payloadAssetSlots = item.assetIds.map((assetId) => assetMap.get(assetId) ?? null)
+      const fallbackAssetSlots = assetsByItemId.get(itemId) ?? []
+      const assetSlots =
+        payloadAssetSlots.length && payloadAssetSlots.some((asset) => asset?.dataUrl)
+          ? payloadAssetSlots
+          : fallbackAssetSlots
+      const itemAssets = assetSlots.filter((asset): asset is MaterialAsset => Boolean(asset))
+      const availableImageCount = assetSlots.filter((asset) => asset?.dataUrl).length
+
       return {
         itemId,
         index,
         item,
-        display: cachedDisplayItem(displayCache, {
+        displayInput: {
           id: `media-${index}-${itemId}`,
           index,
-          missing: true,
-          config: displayConfig,
-        }),
-        assetSlots: [],
-        itemAssets: [],
-        imageIndexes: [],
-        availableImageCount: 0,
+          title: item.title,
+          text: item.text || itemAssets[0]?.fileName || '',
+          itemType: item.itemType,
+          assetCount: assetSlots.length,
+          config: item.groupId ? displayConfigs.get(item.groupId) ?? displayConfig : displayConfig,
+        } satisfies DisplayInput,
+        assetSlots,
+        itemAssets,
+        availableImageCount,
       }
-    }
-
-    const payloadAssetSlots = item.assetIds.map((assetId) => assetMap.get(assetId) ?? null)
-    const fallbackAssetSlots = assetsByItemId.get(itemId) ?? []
-    const assetSlots =
-      payloadAssetSlots.length && payloadAssetSlots.some((asset) => asset?.dataUrl)
-        ? payloadAssetSlots
-        : fallbackAssetSlots
-    const itemAssets = assetSlots.filter((asset): asset is MaterialAsset => Boolean(asset))
-    const availableImageCount = assetSlots.filter((asset) => asset?.dataUrl).length
-    const display = cachedDisplayItem(displayCache, {
-      id: `media-${index}-${itemId}`,
-      index,
-      title: item.title,
-      text: item.text || itemAssets[0]?.fileName || '',
-      itemType: item.itemType,
-      assetCount: assetSlots.length,
-      config: item.groupId ? displayConfigs.get(item.groupId) ?? displayConfig : displayConfig,
     })
+  }, [assets, displayConfig, displayConfigs, payload.items, payload.sequence, visibleLimit])
+  const displayInputs = useMemo(() => entrySources.map((source) => source.displayInput), [entrySources])
+  const displayItems = useDisplayItems(displayInputs)
+  const resultImages: PreviewImage[] = []
+  const entryModels = entrySources.map((source, sourceIndex) => {
+    const display = displayItems[sourceIndex] ?? buildPendingDisplayItem(source.displayInput)
     let itemImageIndex = 0
-    const imageIndexes = assetSlots.map((asset) => {
+    const imageIndexes = source.assetSlots.map((asset) => {
       if (!asset?.dataUrl) return -1
       const imageIndex = resultImages.length
       const currentItemImageIndex = itemImageIndex
@@ -197,23 +216,18 @@ export function MediaResultGrid({
         src: asset.dataUrl,
         fileName: asset.fileName,
         fileSize: asset.fileSize,
-        caption: `${index + 1}. ${display.title || asset.fileName}`,
-        resultIndex: index,
+        caption: `${source.index + 1}. ${display.title || asset.fileName}`,
+        resultIndex: source.index,
         imageIndex: currentItemImageIndex,
-        imageCount: availableImageCount,
+        imageCount: source.availableImageCount,
       })
       return imageIndex
     })
 
     return {
-      itemId,
-      index,
-      item,
+      ...source,
       display,
-      assetSlots,
-      itemAssets,
       imageIndexes,
-      availableImageCount,
     }
   })
   const resolvedMode = resolveResultDisplayMode(
@@ -231,7 +245,7 @@ export function MediaResultGrid({
   ] = useVirtualResultWindow(
     entryModels.length,
     virtualRowHeight(resolvedMode, density),
-    !fullscreen && entryModels.length > VIRTUAL_RESULT_THRESHOLD && (resolvedMode === 'list' || resolvedMode === 'raw'),
+    !fullscreen && entryModels.length > VIRTUAL_RESULT_THRESHOLD,
   )
   const visibleModels = entryModels.slice(virtualStart, virtualEnd)
 
@@ -297,17 +311,16 @@ export function TextResultPreview({
   onCopyDisplay?: (display: DisplayItem) => void
   onToggleExpanded?: (key: string, display?: DisplayItem) => void
 }) {
-  const [displayCache] = useState(() => new Map<string, DisplayItem>())
-  const visibleRawItems = items.slice(0, visibleLimit ?? items.length)
-  const displayItems = visibleRawItems.map((item, index) =>
-    cachedDisplayItem(displayCache, {
+  const visibleRawItems = useMemo(() => items.slice(0, visibleLimit ?? items.length), [items, visibleLimit])
+  const displayInputs = useMemo(() => visibleRawItems.map((item, index) => ({
       id: `text-${index}`,
       index,
       text: item,
-      itemType: 'text',
+      itemType: 'text' as const,
       config: displayConfig,
     }),
-  )
+  ), [displayConfig, visibleRawItems])
+  const displayItems = useDisplayItems(displayInputs)
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
   const [
     setVirtualContainer,
@@ -319,7 +332,7 @@ export function TextResultPreview({
   ] = useVirtualResultWindow(
     displayItems.length,
     virtualRowHeight(resolvedMode, density),
-    !fullscreen && displayItems.length > VIRTUAL_RESULT_THRESHOLD && (resolvedMode === 'list' || resolvedMode === 'raw'),
+    !fullscreen && displayItems.length > VIRTUAL_RESULT_THRESHOLD,
   )
   const visibleDisplayItems = displayItems.slice(virtualStart, virtualEnd)
 
@@ -357,6 +370,88 @@ export function TextResultPreview({
       )}
     </div>
   )
+}
+
+type DisplayWorkerResponse = {
+  jobId: number
+  start: number
+  items: DisplayItem[]
+  done: boolean
+  error?: string
+}
+
+function useDisplayItems(inputs: DisplayInput[]) {
+  const [displayCache] = useState(() => new Map<string, DisplayItem>())
+  const inputKey = displayInputsKey(inputs)
+  const workerEnabled = shouldUseDisplayWorker(inputs)
+  const [workerItems, setWorkerItems] = useState<DisplayItem[] | null>(null)
+
+  useEffect(() => {
+    if (!workerEnabled) {
+      window.setTimeout(() => setWorkerItems(null), 0)
+      return
+    }
+
+    let cancelled = false
+    const jobId = Date.now()
+    const initialItems = inputs.map((input, index) =>
+      index < DISPLAY_WORKER_FIRST_BATCH ? cachedDisplayItem(displayCache, input) : buildPendingDisplayItem(input),
+    )
+    window.setTimeout(() => {
+      if (!cancelled) setWorkerItems(initialItems)
+    }, 0)
+
+    let worker: Worker
+    try {
+      worker = new Worker(new URL('./displayWorker.ts', import.meta.url), { type: 'module' })
+    } catch {
+      window.setTimeout(() => setWorkerItems(null), 0)
+      return
+    }
+
+    worker.onmessage = (event: MessageEvent<DisplayWorkerResponse>) => {
+      const message = event.data
+      if (cancelled || message.jobId !== jobId) return
+      if (message.error) {
+        setWorkerItems(null)
+        return
+      }
+      setWorkerItems((current) => {
+        const next = current?.length === inputs.length ? [...current] : [...initialItems]
+        message.items.forEach((item, offset) => {
+          next[message.start + offset] = item
+          const sourceInput = inputs[message.start + offset]
+          if (sourceInput) displayCache.set(displayCacheKey(sourceInput), item)
+        })
+        trimDisplayCache(displayCache)
+        return next
+      })
+    }
+    worker.onerror = () => {
+      if (!cancelled) setWorkerItems(null)
+    }
+    worker.postMessage({ jobId, inputs, batchSize: DISPLAY_WORKER_BATCH_SIZE })
+
+    return () => {
+      cancelled = true
+      worker.terminate()
+    }
+  }, [displayCache, inputKey, inputs, workerEnabled])
+
+  return useMemo(() => {
+    if (workerEnabled && workerItems?.length === inputs.length) return workerItems
+    return inputs.map((input) => cachedDisplayItem(displayCache, input))
+  }, [displayCache, inputs, workerEnabled, workerItems])
+}
+
+function shouldUseDisplayWorker(inputs: DisplayInput[]) {
+  if (inputs.length <= DISPLAY_WORKER_THRESHOLD) return false
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') return false
+  return inputs.some((input) => normalizeDisplayConfig(input.config).featureFlags.worker)
+}
+
+function displayInputsKey(inputs: DisplayInput[]) {
+  return inputs.map(displayCacheKey).join('\n')
 }
 
 function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabled: boolean) {
@@ -438,11 +533,16 @@ function cachedDisplayItem(cache: Map<string, DisplayItem>, input: DisplayInput)
   if (cached) return cached
   const item = buildDisplayItem(input)
   cache.set(key, item)
-  if (cache.size > DISPLAY_CACHE_LIMIT) {
-    const firstKey = cache.keys().next().value
-    if (firstKey) cache.delete(firstKey)
-  }
+  trimDisplayCache(cache)
   return item
+}
+
+function trimDisplayCache(cache: Map<string, DisplayItem>) {
+  while (cache.size > DISPLAY_CACHE_LIMIT) {
+    const firstKey = cache.keys().next().value
+    if (!firstKey) return
+    cache.delete(firstKey)
+  }
 }
 
 function displayCacheKey(input: DisplayInput) {

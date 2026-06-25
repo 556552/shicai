@@ -182,6 +182,63 @@
   accent-color: #1f7a92;
 }
 
+.import-task-panel {
+  display: grid;
+  gap: 8px;
+  margin: 10px 18px 0;
+  padding: 10px;
+  border: 1px solid #d8e5ed;
+  border-radius: 8px;
+  background: #fbfdff;
+}
+
+.import-task-panel-head,
+.import-task-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.import-task-panel-head strong,
+.import-task-item strong {
+  color: #17212b;
+  font-size: 13px;
+}
+
+.import-task-list {
+  display: grid;
+  gap: 8px;
+}
+
+.import-task-item {
+  padding: 8px;
+  border: 1px solid #e1e8ef;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.import-task-item > div:first-child {
+  min-width: 0;
+  display: grid;
+  flex: 1;
+  gap: 4px;
+}
+
+.import-task-item small {
+  overflow: hidden;
+  color: #657481;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-task-item progress {
+  width: 100%;
+  height: 7px;
+  accent-color: #1f7a92;
+}
+
 .mobile-nav {
   display: none;
 }

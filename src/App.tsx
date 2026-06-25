@@ -282,6 +282,25 @@ type ServerOpsStatus = {
     totalBytes: number
     message?: string
   }
+  displayObservations?: {
+    ok: boolean
+    totalCount: number
+    feedbackCount: number
+    expandCount?: number
+    lowQualityCount: number
+    averageScore: number
+    message?: string
+    topRiskFlags: Array<{ flag: string; count: number }>
+    recent: Array<{
+      eventType: string
+      itemKey: string | null
+      kind: string | null
+      preferredMode: string | null
+      qualityScore: number
+      riskFlags: string[]
+      createdAt: string
+    }>
+  }
   alerts?: Array<{
     code: string
     level: string
@@ -386,6 +405,67 @@ type MutationResult = {
   data: AppData
 }
 
+type ImportSessionStatus =
+  | 'pending'
+  | 'preparing'
+  | 'running'
+  | 'paused'
+  | 'cancelled'
+  | 'failed'
+  | 'completed'
+  | 'rolled_back'
+
+type ImportItemStatus =
+  | 'draft'
+  | 'rendered'
+  | 'compressed'
+  | 'uploaded'
+  | 'saved'
+  | 'skipped'
+  | 'failed'
+  | 'rolled_back'
+
+type ImportTaskItem = {
+  id: number
+  sessionId: number
+  clientItemId: string
+  targetGroupId: number | null
+  status: ImportItemStatus
+  itemType: string
+  title: string
+  textPreview: string
+  tags: string[]
+  sourceMeta: Record<string, unknown> | null
+  materialItemId: number | null
+  errorMessage: string
+  retryCount: number
+  sortOrder: number
+  updatedAt: string
+}
+
+type ImportTaskSession = {
+  id: number
+  sessionKey: string
+  targetGroupId: number | null
+  targetGroupName: string | null
+  status: ImportSessionStatus
+  sourceType: string
+  sourceFileName: string
+  sourceFileSize: number
+  totalCount: number
+  preparedCount: number
+  uploadedCount: number
+  savedCount: number
+  skippedCount: number
+  failedCount: number
+  estimatedBytes: number
+  checkpoint: Record<string, unknown> | null
+  errorMessage: string
+  createdAt: string
+  updatedAt: string
+  items: ImportTaskItem[]
+}
+
 type LastSave = {
   groupId: number
   itemIds: number[]
@@ -400,7 +480,11 @@ type ComplexMaterialDraft = {
   text: string
   images: File[]
   tags?: string[]
+  sourceLabel?: string
+  pageNumber?: number
 }
+
+type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber'>
 
 type ComplexMaterialPayload = {
   title: string
@@ -718,6 +802,7 @@ function App() {
   const [pwaPrompt, setPwaPrompt] = useState<PwaInstallPromptEvent | null>(null)
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null)
+  const [importSessions, setImportSessions] = useState<ImportTaskSession[]>([])
   const [activeMemoryReview, setActiveMemoryReview] = useState<MemoryReview | null>(null)
   const [memoryReviewText, setMemoryReviewText] = useState('')
   const [memoryReviewDetail, setMemoryReviewDetail] = useState<HistoryResultDetail | null>(null)
@@ -740,6 +825,7 @@ function App() {
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
   const complexSaveRequestIdsRef = useRef(new Map<string, string>())
+  const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
 
@@ -1371,6 +1457,64 @@ function App() {
   }, [currentQuoteId, enabledQuoteItems])
 
   const statusOk = data?.status.ok ?? false
+  const runningImportSessions = importSessions.filter((session) =>
+    ['pending', 'preparing', 'running', 'paused', 'failed', 'cancelled'].includes(session.status),
+  )
+
+  const refreshImportSessions = useCallback(async () => {
+    if (!statusOk) return
+    try {
+      const sessions = await callBackend<ImportTaskSession[]>('list_import_sessions', { limit: 30 })
+      setImportSessions(sessions)
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
+  }, [statusOk])
+
+  async function rollbackImportSession(session: ImportTaskSession) {
+    await runAction(async () => {
+      const result = await callBackend<MutationResult>('rollback_import_session', {
+        sessionId: session.id,
+      })
+      applyData(result.data)
+      setNotice(result.message)
+      await refreshImportSessions()
+    })
+  }
+
+  async function resumeImportSession(session: ImportTaskSession) {
+    const resumableTextItems = session.items.filter((item) =>
+      !['saved', 'skipped', 'rolled_back'].includes(item.status) &&
+      item.itemType === 'text' &&
+      item.textPreview.trim(),
+    )
+    if (!resumableTextItems.length) {
+      setNotice('图片任务需要保留原预览文件才能继续，请从当前导入预览保存剩余项；已保存内容可在任务中心撤回')
+      return
+    }
+    if (!session.targetGroupId) {
+      setNotice('导入任务缺少目标素材库，无法继续')
+      return
+    }
+    const drafts = resumableTextItems.map((item) => ({
+      title: item.title,
+      text: item.textPreview,
+      images: [],
+      tags: item.tags,
+      sourceLabel: item.sourceMeta?.sourceLabel as string | undefined,
+      pageNumber: Number(item.sourceMeta?.pageNumber) || undefined,
+    }))
+    await saveComplexDraftEntries(drafts, session.targetGroupId, `已继续保存 ${drafts.length} 条文本导入项`)
+  }
+
+  useEffect(() => {
+    if (!statusOk) {
+      const timer = window.setTimeout(() => setImportSessions([]), 0)
+      return () => window.clearTimeout(timer)
+    }
+    const timer = window.setTimeout(() => void refreshImportSessions(), 0)
+    return () => window.clearTimeout(timer)
+  }, [refreshImportSessions, statusOk])
 
   useEffect(() => {
     if (!statusOk || rightTab !== 'history') return
@@ -1926,7 +2070,7 @@ function App() {
   }
 
   function complexBatchFingerprint(
-    drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags'>>,
+    drafts: ComplexSaveDraft[],
     activeGroupId: number,
   ) {
     return JSON.stringify({
@@ -1946,7 +2090,7 @@ function App() {
   }
 
   function complexBatchRequestId(
-    drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags'>>,
+    drafts: ComplexSaveDraft[],
     activeGroupId: number,
   ) {
     const fingerprint = complexBatchFingerprint(drafts, activeGroupId)
@@ -1957,8 +2101,88 @@ function App() {
     return { fingerprint, requestId }
   }
 
+  async function createImportTaskForDrafts(drafts: ComplexSaveDraft[], activeGroupId: number) {
+    const sessionKey = `import-${randomId()}`
+    const sourceFileName = importSourceName(drafts)
+    const estimated = estimateComplexDrafts(drafts)
+    const session = await callBackend<ImportTaskSession>('create_import_session', {
+      sessionKey,
+      targetGroupId: activeGroupId,
+      status: 'preparing',
+      sourceType: drafts.some((draft) => draft.images.length) ? 'document-media' : 'document-text',
+      sourceFileName,
+      sourceFileSize: estimated.imageBytes,
+      config: {
+        version: 1,
+        maxItems: MAX_COMPLEX_MATERIAL_ITEMS,
+        maxBatchBytes: MAX_COMPLEX_BATCH_BYTES,
+        source: 'complex_material_save',
+      },
+      targetPolicy: { mode: 'single', fallbackGroupId: activeGroupId },
+      totalCount: drafts.length,
+      estimatedBytes: estimated.requestBytes,
+      checkpoint: { savedCount: 0, batchIndex: 0 },
+    })
+    const items = drafts.map((draft, index) => ({
+      clientItemId: importClientItemId(index),
+      targetGroupId: activeGroupId,
+      status: draft.images.length ? 'compressed' : 'draft',
+      itemType: draft.images.length ? (draft.text.trim() ? 'mixed' : 'image') : 'text',
+      title: draft.title,
+      textPreview: draft.text,
+      tags: draft.tags ?? [],
+      sourceMeta: {
+        sourceLabel: draft.sourceLabel ?? sourceFileName,
+        pageNumber: draft.pageNumber ?? null,
+        imageCount: draft.images.length,
+      },
+      originalSize: draft.images.reduce((sum, file) => sum + file.size, 0),
+      compressedSize: draft.images.reduce((sum, file) => sum + file.size, 0),
+      sortOrder: index,
+    }))
+    await callBackend('upsert_import_items', {
+      sessionId: session.id,
+      items: await enrichImportItemsWithWorker(drafts, items),
+    })
+    currentImportSessionRef.current = session
+    setImportSessions((current) => [session, ...current.filter((item) => item.id !== session.id)].slice(0, 30))
+    return {
+      session,
+      clientItemIds: items.map((item) => item.clientItemId),
+    }
+  }
+
+  async function safeUpdateImportSession(
+    session: ImportTaskSession | null,
+    payload: Partial<Pick<ImportTaskSession, 'status' | 'preparedCount' | 'uploadedCount' | 'savedCount' | 'skippedCount' | 'failedCount' | 'checkpoint' | 'errorMessage'>>,
+  ) {
+    if (!session) return
+    try {
+      const updated = await callBackend<ImportTaskSession>('update_import_session', {
+        sessionId: session.id,
+        ...payload,
+      })
+      currentImportSessionRef.current = updated
+      setImportSessions((current) => [updated, ...current.filter((item) => item.id !== updated.id)].slice(0, 30))
+    } catch {
+      // 导入任务记录失败不能阻断素材保存。
+    }
+  }
+
+  async function safeUpdateImportItems(session: ImportTaskSession | null, items: Array<Record<string, unknown>>) {
+    if (!session || !items.length) return
+    try {
+      await callBackend('update_import_items', {
+        sessionId: session.id,
+        items,
+      })
+    } catch {
+      // 任务明细是恢复和审计辅助信息，写失败不影响主保存链路。
+    }
+  }
+
   async function saveComplexDraftEntries(
-    drafts: Array<Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags'>>,
+    drafts: ComplexSaveDraft[],
     activeGroupId: number,
     successMessage?: string,
   ): Promise<DocumentSaveResult> {
@@ -1967,11 +2191,19 @@ function App() {
       setNotice(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
       return { ok: false, savedCount: 0, failedMessage: `一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材` }
     }
+    const storageWarning = await importStorageWarning(drafts)
+    if (storageWarning) {
+      setNotice(storageWarning)
+      return { ok: false, savedCount: 0, failedMessage: storageWarning }
+    }
     let savedCount = 0
     let failedMessage = ''
     let cancelled = false
+    let skippedCount = 0
     const insertedItemIds: number[] = []
     const knownItemIds = new Set(data?.items.map((item) => item.id) ?? [])
+    let importTask: Awaited<ReturnType<typeof createImportTaskForDrafts>> | null = null
+    let activeImportSession: ImportTaskSession | null = null
     saveCancelRequestedRef.current = false
     await runAction(async () => {
       let uploadedImages = 0
@@ -1980,6 +2212,18 @@ function App() {
       const totalSteps = drafts.length + totalImages
       let result: MutationResult | null = null
       const batches = complexDraftBatches(drafts)
+      try {
+        importTask = await createImportTaskForDrafts(drafts, activeGroupId)
+        activeImportSession = importTask.session
+        await safeUpdateImportSession(importTask.session, {
+          status: 'running',
+          preparedCount: drafts.length,
+          checkpoint: { batchIndex: 0, savedCount: 0 },
+        })
+      } catch (error) {
+        setNotice(`导入任务记录失败，将继续直接保存：${errorMessage(error)}`)
+      }
+      let batchStartIndex = 0
       for (const [batchIndex, batch] of batches.entries()) {
         if (saveCancelRequestedRef.current) {
           cancelled = true
@@ -2029,14 +2273,20 @@ function App() {
           cancelable: true,
         })
         try {
-          const request = complexBatchRequestId(batch, activeGroupId)
+          const request = importTask
+            ? {
+                fingerprint: '',
+                requestId: `${importTask.session.sessionKey}-batch-${batchIndex}`,
+              }
+            : complexBatchRequestId(batch, activeGroupId)
+          const insertedBefore = insertedItemIds.length
           const batchResult = await withTimeout(callBackend<MutationResult>('add_complex_items', {
             groupId: activeGroupId,
             entries,
             autoDeduplicate,
             requestId: request.requestId,
           }), COMPLEX_SAVE_TIMEOUT_MS)
-          complexSaveRequestIdsRef.current.delete(request.fingerprint)
+          if (request.fingerprint) complexSaveRequestIdsRef.current.delete(request.fingerprint)
           result = batchResult
           savedCount += entries.length
           for (const item of batchResult.data.items) {
@@ -2045,14 +2295,54 @@ function App() {
               insertedItemIds.push(item.id)
             }
           }
+          const insertedForBatch = insertedItemIds.slice(insertedBefore)
+          const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + entries.length) ?? []
+          skippedCount += Math.max(0, entries.length - insertedForBatch.length)
+          await safeUpdateImportItems(importTask?.session ?? null, batchClientIds.map((clientItemId, index) => ({
+            clientItemId,
+            status: insertedForBatch[index] ? 'saved' : 'skipped',
+            materialItemId: insertedForBatch[index] ?? null,
+            targetGroupId: activeGroupId,
+          })))
+          await safeUpdateImportSession(importTask?.session ?? null, {
+            status: 'running',
+            uploadedCount: processedItems,
+            savedCount,
+            skippedCount,
+            checkpoint: { batchIndex: batchIndex + 1, savedCount, skippedCount },
+          })
         } catch (error) {
           failedMessage = errorMessage(error)
+          const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + entries.length) ?? []
+          await safeUpdateImportItems(importTask?.session ?? null, batchClientIds.map((clientItemId) => ({
+            clientItemId,
+            status: 'failed',
+            errorMessage: failedMessage,
+            retryDelta: 1,
+          })))
+          await safeUpdateImportSession(importTask?.session ?? null, {
+            status: 'failed',
+            savedCount,
+            skippedCount,
+            failedCount: drafts.length - savedCount - skippedCount,
+            errorMessage: failedMessage,
+            checkpoint: { batchIndex, savedCount, skippedCount },
+          })
           setNotice(`保存中断：${failedMessage}；已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
           break
         }
+        batchStartIndex += entries.length
       }
       if (!result) {
-        if (cancelled) setNotice(`已取消保存，已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
+        if (cancelled) {
+          await safeUpdateImportSession(importTask?.session ?? null, {
+            status: 'cancelled',
+            savedCount,
+            skippedCount,
+            checkpoint: { savedCount, skippedCount },
+          })
+          setNotice(`已取消保存，已处理 ${savedCount} 条，剩余 ${drafts.length - savedCount} 条已保留`)
+        }
         return
       }
       applyData(result.data)
@@ -2070,6 +2360,16 @@ function App() {
           : successMessage ?? result.message)
       setUploadProgress(null)
     })
+    if (activeImportSession && !failedMessage && !cancelled && savedCount === drafts.length) {
+      await safeUpdateImportSession(activeImportSession, {
+        status: 'completed',
+        savedCount,
+        skippedCount,
+        failedCount: 0,
+        checkpoint: { savedCount, skippedCount },
+      })
+    }
+    void refreshImportSessions()
     if (failedMessage) return { ok: false, savedCount, failedMessage }
     return { ok: !cancelled && savedCount === drafts.length, savedCount, cancelled }
   }
@@ -2117,6 +2417,8 @@ function App() {
         text: draft.text,
         images: draft.images,
         tags: draft.tags,
+        sourceLabel: draft.sourceLabel,
+        pageNumber: draft.pageNumber,
       })),
     ])
     setMaterialInputMode('complex')
@@ -3547,6 +3849,46 @@ function App() {
         </div>
       ) : null}
 
+      {runningImportSessions.length ? (
+        <section className="import-task-panel" aria-label="导入任务中心">
+          <div className="import-task-panel-head">
+            <strong>导入任务</strong>
+            <button className="icon-button compact" title="刷新任务" onClick={refreshImportSessions} disabled={busy}>
+              <RefreshCw size={14} />
+            </button>
+          </div>
+          <div className="import-task-list">
+            {runningImportSessions.slice(0, 3).map((session) => (
+              <article className="import-task-item" key={session.id}>
+                <div>
+                  <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
+                  <small>
+                    {importTaskStatusLabel(session.status)} · {session.savedCount}/{session.totalCount}
+                    {session.failedCount ? ` · 失败 ${session.failedCount}` : ''}
+                    {session.skippedCount ? ` · 跳过 ${session.skippedCount}` : ''}
+                  </small>
+                  <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
+                </div>
+                <div className="button-row">
+                  {session.status === 'failed' || session.status === 'cancelled' || session.status === 'paused' ? (
+                    <button className="text-button" onClick={() => resumeImportSession(session)} disabled={busy}>
+                      <RefreshCw size={15} />
+                      <span>继续</span>
+                    </button>
+                  ) : null}
+                  {session.savedCount ? (
+                    <button className="text-button danger-text" onClick={() => rollbackImportSession(session)} disabled={busy}>
+                      <Trash2 size={15} />
+                      <span>撤回</span>
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {notice ? (
         <div className="notice">
           <span>{notice}</span>
@@ -4521,7 +4863,67 @@ function App() {
                             fieldMappings: parseFieldMappings(event.target.value),
                           }))
                         }
-                        placeholder="0:编号，1:模块，2:动作"
+                        placeholder="0:编号:id，1:模块:module，2:动作:action"
+                      />
+                    </label>
+                    <label>
+                      <span>字段来源</span>
+                      <select
+                        value={activeGroupDisplayConfig.fieldSource?.type ?? 'auto'}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => {
+                            const editable = editableDisplayConfig(current)
+                            return {
+                              ...editable,
+                              fieldSource: {
+                                ...editable.fieldSource,
+                                type: event.target.value as NonNullable<MaterialGroupDisplayConfig['fieldSource']>['type'],
+                              },
+                            }
+                          })
+                        }
+                      >
+                        <option value="auto">自动识别</option>
+                        <option value="separator">按分隔符</option>
+                        <option value="line">按行</option>
+                        <option value="regex">按正则</option>
+                        <option value="json">按 JSON</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>分隔符</span>
+                      <select
+                        value={activeGroupDisplayConfig.fieldSource?.separator ?? 'auto'}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => {
+                            const editable = editableDisplayConfig(current)
+                            return {
+                              ...editable,
+                              fieldSource: {
+                                ...editable.fieldSource,
+                                separator: event.target.value as NonNullable<MaterialGroupDisplayConfig['fieldSource']>['separator'],
+                              },
+                            }
+                          })
+                        }
+                        disabled={(activeGroupDisplayConfig.fieldSource?.type ?? 'auto') !== 'separator'}
+                      >
+                        <option value="auto">自动</option>
+                        <option value="tab">Tab</option>
+                        <option value="space">空格</option>
+                        <option value="comma">逗号</option>
+                        <option value="pipe">竖线</option>
+                        <option value="custom">自定义</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>自定义分隔/正则</span>
+                      <input
+                        value={displayFieldSourceDetail(activeGroupDisplayConfig)}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => updateDisplayFieldSourceDetail(current, event.target.value))
+                        }
+                        placeholder="自定义分隔符，或正则捕获表达式"
                       />
                     </label>
                     <label>
@@ -4683,6 +5085,22 @@ function App() {
                         }
                       />
                       <span>启用视觉质量评分</span>
+                    </label>
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.featureFlags?.worker !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            featureFlags: {
+                              ...editableDisplayConfig(current).featureFlags,
+                              worker: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>Web Worker 异步排版</span>
                     </label>
                     <label className="toggle">
                       <input
@@ -5079,7 +5497,37 @@ function App() {
                               : opsStatus.imageStorage?.message ?? '未读取'}
                           </em>
                         </div>
+                        <div>
+                          <span>展示质量</span>
+                          <strong>{opsStatus.displayObservations?.averageScore ?? 0} 分</strong>
+                          <em>
+                            {opsStatus.displayObservations?.ok
+                              ? `7 天 ${opsStatus.displayObservations.totalCount} 次 · 反馈 ${opsStatus.displayObservations.feedbackCount} 次`
+                              : opsStatus.displayObservations?.message ?? '暂无数据'}
+                          </em>
+                        </div>
                       </div>
+                      {opsStatus.displayObservations?.ok && opsStatus.displayObservations.totalCount ? (
+                        <div className="ops-list display-observation-list">
+                          <strong>展示问题反馈</strong>
+                          <span>
+                            低分 {opsStatus.displayObservations.lowQualityCount} 次 · 展开原文{' '}
+                            {opsStatus.displayObservations.expandCount ?? 0} 次
+                          </span>
+                          {opsStatus.displayObservations.topRiskFlags.length ? (
+                            <span>
+                              风险原因：
+                              {opsStatus.displayObservations.topRiskFlags.map((item) => `${item.flag} ×${item.count}`).join('，')}
+                            </span>
+                          ) : null}
+                          {opsStatus.displayObservations.recent.slice(0, 3).map((entry) => (
+                            <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
+                              {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} ·{' '}
+                              {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
                       {opsStatus.backupFiles?.length ? (
                         <div className="ops-list">
                           <strong>最近备份文件</strong>
@@ -6751,6 +7199,7 @@ function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): Display
   const templates = [config.templates?.title, config.templates?.summary, config.templates?.copy].filter(Boolean) as string[]
   const placeholders = templates.flatMap(templatePlaceholders)
   const knownPlaceholders = new Set(['index', 'title', 'rawText', 'kind', '序号', '标题', '原文', '类型', ...labels])
+  const fieldSource = config.fieldSource ?? {}
 
   if (config.defaultMode === 'raw' && (mappings.length || templates.length || (config.fieldLabels ?? []).length)) {
     issues.push({ level: 'warning', message: '默认原文模式会弱化字段映射和模板效果，只有复制模板仍会生效。' })
@@ -6770,6 +7219,12 @@ function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): Display
   }
   if (config.algorithmVariant === 'next' && config.featureFlags?.safeRenderer === false) {
     issues.push({ level: 'warning', message: '灰度算法建议保持安全渲染兜底开启，便于单条异常时回退原文。' })
+  }
+  if (fieldSource.type === 'regex' && !fieldSource.pattern?.trim()) {
+    issues.push({ level: 'warning', message: '正则字段来源需要填写捕获表达式，否则会退回自动识别。' })
+  }
+  if (fieldSource.type === 'separator' && fieldSource.separator === 'custom' && !fieldSource.customSeparator?.trim()) {
+    issues.push({ level: 'warning', message: '自定义分隔符为空时会退回自动分隔。' })
   }
   if (config.forceRawWhenLowConfidence === false && config.defaultMode !== 'raw') {
     issues.push({ level: 'warning', message: '低置信度原文兜底关闭后，复杂内容可能需要手动查看原文。' })
@@ -6803,11 +7258,19 @@ function uniqueValues(values: string[]) {
 function parseFieldMappings(value: string): DisplayFieldMapping[] {
   const mappings: DisplayFieldMapping[] = []
   for (const entry of value.split(/[\n,，、;；|]/)) {
-    const match = entry.trim().match(/^(\d{1,2})\s*[:：=]\s*(.+)$/)
-    if (!match) continue
+    const parts = entry.trim().split(/[:：=]/).map((part) => part.trim()).filter(Boolean)
+    if (parts.length < 2) continue
+    const index = Number(parts[0])
+    if (!Number.isInteger(index)) continue
+    const visible = parts[3] === 'hide' ? false : undefined
+    const maxLines = Number(parts[4])
     mappings.push({
-      index: Number(match[1]),
-      label: match[2].trim(),
+      index,
+      label: parts[1],
+      role: displayFieldRole(parts[2]),
+      sourceKey: parts[3] && parts[3] !== 'hide' ? parts[3] : undefined,
+      visible,
+      maxLines: Number.isInteger(maxLines) && maxLines > 0 ? maxLines : undefined,
     })
     if (mappings.length >= 24) break
   }
@@ -6815,7 +7278,43 @@ function parseFieldMappings(value: string): DisplayFieldMapping[] {
 }
 
 function formatFieldMappings(value: MaterialGroupDisplayConfig['fieldMappings']) {
-  return (value ?? []).map((mapping) => `${mapping.index}:${mapping.label}`).join('，')
+  return (value ?? []).map((mapping) => [
+    mapping.index,
+    mapping.label,
+    mapping.role,
+    mapping.visible === false ? 'hide' : mapping.sourceKey,
+    mapping.maxLines,
+  ].filter((item) => item !== undefined && item !== '').join(':')).join('，')
+}
+
+function displayFieldRole(value: string | undefined): DisplayFieldMapping['role'] {
+  return value === 'id' ||
+    value === 'title' ||
+    value === 'module' ||
+    value === 'action' ||
+    value === 'object' ||
+    value === 'result' ||
+    value === 'note'
+    ? value
+    : undefined
+}
+
+function displayFieldSourceDetail(config: MaterialGroupDisplayConfig) {
+  const source = config.fieldSource ?? {}
+  return source.type === 'regex' ? source.pattern ?? '' : source.customSeparator ?? ''
+}
+
+function updateDisplayFieldSourceDetail(config: MaterialGroupDisplayConfig, value: string): MaterialGroupDisplayConfig {
+  const editable = editableDisplayConfig(config)
+  const type = editable.fieldSource?.type ?? 'auto'
+  return {
+    ...editable,
+    fieldSource: {
+      ...editable.fieldSource,
+      pattern: type === 'regex' ? value : editable.fieldSource?.pattern ?? '',
+      customSeparator: type === 'regex' ? editable.fieldSource?.customSeparator ?? '' : value,
+    },
+  }
 }
 
 function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undefined): MaterialGroupDisplayConfig {
@@ -6829,6 +7328,7 @@ function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undef
     resultWords: [],
     fieldLabels: [],
     fieldMappings: [],
+    fieldSource: config?.fieldSource,
     templates: config?.templates,
     reader: config?.reader,
     featureFlags: config?.featureFlags,
@@ -6843,6 +7343,7 @@ function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undef
     resultWords: displayConfigStringList(config?.resultWords, 80),
     fieldLabels: displayConfigStringList(config?.fieldLabels, 12),
     fieldMappings: normalizeEditableFieldMappings(config?.fieldMappings),
+    fieldSource: base.fieldSource,
     templates: {
       title: config?.templates?.title ?? '',
       summary: config?.templates?.summary ?? '',
@@ -6857,7 +7358,7 @@ function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undef
     featureFlags: {
       diagnostics: Boolean(config?.featureFlags?.diagnostics),
       visualScoring: config?.featureFlags?.visualScoring !== false,
-      worker: Boolean(config?.featureFlags?.worker),
+      worker: config?.featureFlags?.worker !== false,
       safeRenderer: config?.featureFlags?.safeRenderer !== false,
     },
     algorithmVariant: config?.algorithmVariant === 'next' ? 'next' : 'stable',
@@ -6881,7 +7382,16 @@ function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapping[] {
     const index = Number(source.index)
     const label = `${source.label ?? ''}`.trim()
     if (!Number.isInteger(index) || index < 0 || !label) continue
-    mappings.push({ index, label, role: source.role })
+    mappings.push({
+      index,
+      label,
+      role: source.role,
+      sourceKey: `${source.sourceKey ?? ''}`.trim() || undefined,
+      visible: source.visible !== false,
+      maxLines: Number.isInteger(Number(source.maxLines)) && Number(source.maxLines) > 0
+        ? Number(source.maxLines)
+        : undefined,
+    })
     if (mappings.length >= 24) break
   }
   return mappings
@@ -7321,6 +7831,99 @@ function complexDraftBatches<T extends Pick<ComplexMaterialDraft, 'text' | 'imag
   }
   if (current.length) batches.push(current)
   return batches
+}
+
+function estimateComplexDrafts(drafts: ComplexSaveDraft[]) {
+  const imageBytes = drafts.reduce(
+    (sum, draft) => sum + draft.images.reduce((total, file) => total + file.size, 0),
+    0,
+  )
+  const textBytes = drafts.reduce((sum, draft) => sum + draft.text.length * 4 + draft.title.length * 2, 0)
+  return {
+    imageBytes,
+    requestBytes: Math.round(imageBytes * 1.35 + textBytes),
+  }
+}
+
+async function importStorageWarning(drafts: ComplexSaveDraft[]) {
+  const estimate = estimateComplexDrafts(drafts)
+  if (!estimate.imageBytes || !navigator.storage?.estimate) return ''
+  try {
+    const storage = await navigator.storage.estimate()
+    const quota = storage.quota ?? 0
+    const usage = storage.usage ?? 0
+    if (!quota) return ''
+    const remaining = Math.max(0, quota - usage)
+    const required = Math.ceil(estimate.imageBytes * 1.8)
+    if (remaining < required) {
+      return `当前浏览器可用空间不足，预计需要 ${formatFileSize(required)}，剩余约 ${formatFileSize(remaining)}，请分批导入或清理空间`
+    }
+  } catch {
+    return ''
+  }
+  return ''
+}
+
+function importSourceName(drafts: ComplexSaveDraft[]) {
+  const source = drafts.find((draft) => draft.sourceLabel)?.sourceLabel
+  if (source) return source.split(' · ')[0].trim() || '文档导入'
+  if (drafts.some((draft) => draft.images.length)) return '图片文档导入'
+  return '文本导入'
+}
+
+function importClientItemId(index: number) {
+  return `item-${String(index + 1).padStart(5, '0')}`
+}
+
+async function enrichImportItemsWithWorker<T extends Record<string, unknown>>(drafts: ComplexSaveDraft[], items: T[]) {
+  if (typeof Worker === 'undefined' || !globalThis.crypto?.subtle) return items
+  try {
+    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
+    const result = await new Promise<Array<{ contentHash: string; originalSize: number }>>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        worker.terminate()
+        reject(new Error('导入分析超时'))
+      }, 30_000)
+      worker.onmessage = (event: MessageEvent<{ type: string; items: Array<{ contentHash: string; originalSize: number }> }>) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        resolve(event.data.items)
+      }
+      worker.onerror = (event) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        reject(event.error ?? new Error(event.message))
+      }
+      worker.postMessage({
+        type: 'analyzeDrafts',
+        drafts: drafts.map((draft) => ({
+          text: draft.text,
+          images: draft.images,
+        })),
+      })
+    })
+    return items.map((item, index) => ({
+      ...item,
+      contentHash: result[index]?.contentHash ?? item.contentHash,
+      originalSize: result[index]?.originalSize ?? item.originalSize,
+    }))
+  } catch {
+    return items
+  }
+}
+
+function importTaskStatusLabel(status: ImportSessionStatus) {
+  const labels: Record<ImportSessionStatus, string> = {
+    pending: '等待中',
+    preparing: '准备中',
+    running: '进行中',
+    paused: '已暂停',
+    cancelled: '已取消',
+    failed: '失败',
+    completed: '已完成',
+    rolled_back: '已撤回',
+  }
+  return labels[status] ?? status
 }
 
 function parseMaterialLines(rawText: string) {

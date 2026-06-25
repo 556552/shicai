@@ -174,3 +174,35 @@ test.describe('display visual quality gate', () => {
     })
   }
 })
+
+test.describe('display screenshot regression', () => {
+  test.skip(process.env.DISPLAY_SCREENSHOT !== '1', 'set DISPLAY_SCREENSHOT=1 to run snapshot regression')
+
+  for (const viewport of [
+    { name: 'desktop-wide', width: 1440, height: 900 },
+    { name: 'desktop', width: 1280, height: 800 },
+    { name: 'mobile', width: 390, height: 844 },
+  ]) {
+    test(`${viewport.name} result area matches baseline`, async ({ page }) => {
+      await page.addStyleTag({
+        content: `
+          *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
+          .media-result-box { scrollbar-width: none; }
+          .media-result-box::-webkit-scrollbar { display: none; }
+        `,
+      })
+      await page.setViewportSize(viewport)
+      await generateLargeResult(page)
+      await expect(page.locator('.media-result-box')).toHaveScreenshot(`display-${viewport.name}.png`, {
+        animations: 'disabled',
+        maxDiffPixelRatio: 0.02,
+      })
+
+      await page.locator('.result-actions').getByTitle('全屏预览').click()
+      await expect(page.locator('.result-fullscreen-panel')).toHaveScreenshot(`display-fullscreen-${viewport.name}.png`, {
+        animations: 'disabled',
+        maxDiffPixelRatio: 0.02,
+      })
+    })
+  }
+})
