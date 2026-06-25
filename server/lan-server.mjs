@@ -17,6 +17,8 @@ const MAX_HISTORY_PAGE_SIZE = 300
 const ASSET_DATA_URL_CACHE_LIMIT = 300
 const MAX_THUMBNAIL_BYTES = 1024 * 1024
 const MEDIA_CACHE_SECONDS = 30 * 24 * 60 * 60
+const MEDIA_MISSING_CACHE_SECONDS = 60
+const MEDIA_MISSING_CACHE_LIMIT = 500
 const PORT = Number(process.env.MOBILE_PORT ?? 4174)
 const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -37,6 +39,7 @@ const MAX_LOG_BYTES = 10 * 1024 * 1024
 const sessionTokens = new Map()
 const accessFailures = new Map()
 const assetDataUrlCache = new Map()
+const missingMediaCache = new Map()
 let accessConfig = null
 let importQueueRunning = false
 const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
@@ -2721,7 +2724,7 @@ async function restoreRows(conn, table, ids) {
 }
 
 async function loadRecycleBin(conn, limit = 80) {
-  const safeLimit = Math.min(200, Math.max(1, Math.floor(Number(limit) || 80)))
+  const safeLimit = boundedPositiveInteger(limit, 80, 200)
   const [rows] = await conn.query(
     `
     SELECT * FROM (
@@ -2766,9 +2769,8 @@ async function loadRecycleBin(conn, limit = 80) {
       WHERE h.deleted_at IS NOT NULL
     ) recycle_entries
     ORDER BY deleted_at DESC
-    LIMIT ?
+    LIMIT ${safeLimit}
     `,
-    [safeLimit],
   )
   return rows.map((row) => ({
     targetType: row.target_type,
@@ -2800,15 +2802,14 @@ async function restoreRecycleEntry(conn, targetType, targetId) {
 }
 
 async function loadOperationJournal(conn, limit = 30) {
-  const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 30)))
-  const [rows] = await conn.execute(
+  const safeLimit = boundedPositiveInteger(limit, 30, 100)
+  const [rows] = await conn.query(
     `SELECT id, operation_key, action, target_type, actor_label, reversible, status, summary,
        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
        DATE_FORMAT(undone_at, '%Y-%m-%d %H:%i:%s') AS undone_at
      FROM operation_journal
      ORDER BY created_at DESC, id DESC
-     LIMIT ?`,
-    [safeLimit],
+     LIMIT ${safeLimit}`,
   )
   return rows.map((row) => ({
     id: Number(row.id),
@@ -2954,6 +2955,13 @@ function normalizeImportItemType(value) {
 function numberOrZero(value) {
   const number = Number(value)
   return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0
+}
+
+function boundedPositiveInteger(value, fallback, max) {
+  const number = Number(value)
+  const safeFallback = Math.min(max, Math.max(1, Math.floor(Number(fallback) || 1)))
+  if (!Number.isFinite(number)) return safeFallback
+  return Math.min(max, Math.max(1, Math.floor(number)))
 }
 
 function importSessionFromRow(row) {
@@ -3654,6 +3662,25 @@ function assetMediaVersion(row, variant) {
 function assetMediaPath(scope, row, variant) {
   const version = encodeURIComponent(assetMediaVersion(row, variant))
   return `/api/media/${scope}/${Number(row.id)}/${variant}?v=${version}`
+}
+
+function mediaMissingCacheKey(scope, id, variant) {
+  return `${scope}:${Number(id)}:${variant}`
+}
+
+function hasCachedMissingMedia(cacheKey) {
+  const expiresAt = missingMediaCache.get(cacheKey)
+  if (!expiresAt) return false
+  if (expiresAt > Date.now()) return true
+  missingMediaCache.delete(cacheKey)
+  return false
+}
+
+function rememberMissingMedia(cacheKey) {
+  missingMediaCache.set(cacheKey, Date.now() + MEDIA_MISSING_CACHE_SECONDS * 1000)
+  while (missingMediaCache.size > MEDIA_MISSING_CACHE_LIMIT) {
+    missingMediaCache.delete(missingMediaCache.keys().next().value)
+  }
 }
 
 function mediaAssetFromRow(row, scope) {
@@ -5775,7 +5802,7 @@ const commands = {
   async load_material_versions(payload) {
     const targetType = `${payload.targetType ?? 'material_item'}`.trim().slice(0, 40)
     const targetId = Number(payload.targetId)
-    const limit = Math.min(80, Math.max(1, Number(payload.limit) || 30))
+    const limit = boundedPositiveInteger(payload.limit, 30, 80)
     if (!targetId) throw new Error('版本记录目标不存在')
     return withConfiguredConn(async (conn) => {
       const [rows] = await conn.execute(
@@ -5784,8 +5811,8 @@ const commands = {
          FROM data_versions
          WHERE target_type = ? AND target_id = ?
          ORDER BY created_at DESC, id DESC
-         LIMIT ?`,
-        [targetType, targetId, limit],
+         LIMIT ${limit}`,
+        [targetType, targetId],
       )
       return rows.map((row) => ({
         id: Number(row.id),
@@ -5821,7 +5848,7 @@ const commands = {
   },
 
   async list_import_sessions(payload) {
-    const limit = Math.min(100, Math.max(1, Number(payload.limit) || 30))
+    const limit = boundedPositiveInteger(payload.limit, 30, 100)
     const searchTerm = `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120)
     return withConfiguredConn(async (conn) => {
       const params = []
@@ -8207,6 +8234,7 @@ async function recoverStaleImportSessions(conn) {
 
 async function nextQueuedImportBatch(sessionId, limit = 80) {
   return withConfiguredConn(async (conn) => {
+    const batchLimit = boundedPositiveInteger(limit, IMPORT_QUEUE_BATCH_LIMIT, 200)
     const session = await loadImportSession(conn, sessionId)
     const [controlRows] = await conn.execute(
       'SELECT pause_requested, cancel_requested FROM import_sessions WHERE id = ? LIMIT 1',
@@ -8234,8 +8262,8 @@ async function nextQueuedImportBatch(sessionId, limit = 80) {
        WHERE session_id = ?
          AND status NOT IN ('saved', 'skipped', 'rolled_back')
        ORDER BY sort_order ASC, id ASC
-       LIMIT ?`,
-      [sessionId, limit],
+       LIMIT ${batchLimit}`,
+      [sessionId],
     )
     return {
       session,
@@ -8306,19 +8334,34 @@ function sendBinary(res, statusCode, body, headers = {}) {
   res.end(body)
 }
 
+function sendMissingMedia(res, message) {
+  res.extraHeaders = {
+    ...(res.extraHeaders ?? {}),
+    'cache-control': `private, max-age=${MEDIA_MISSING_CACHE_SECONDS}`,
+  }
+  sendJson(res, 404, { error: message })
+}
+
 async function serveMediaAsset(req, res, url) {
   const match = url.pathname.match(/^\/api\/media\/(material|history)\/(\d+)\/(original|thumbnail)$/)
   if (!match) return false
   const [, scope, idText, variant] = match
   const id = Number(idText)
   if (!id) {
-    sendJson(res, 404, { error: '图片不存在' })
+    sendMissingMedia(res, '图片不存在')
+    return true
+  }
+
+  const cacheKey = mediaMissingCacheKey(scope, id, variant)
+  if (hasCachedMissingMedia(cacheKey)) {
+    sendMissingMedia(res, '图片文件缺失')
     return true
   }
 
   const row = await withConfiguredConn((conn) => mediaAssetRow(conn, scope, id))
   if (!row) {
-    sendJson(res, 404, { error: '图片不存在' })
+    rememberMissingMedia(cacheKey)
+    sendMissingMedia(res, '图片不存在')
     return true
   }
 
@@ -8331,7 +8374,8 @@ async function serveMediaAsset(req, res, url) {
     fileStat = await stat(absolutePath)
     if (!fileStat.isFile()) throw new Error('not a file')
   } catch {
-    sendJson(res, 404, { error: '图片文件缺失' })
+    rememberMissingMedia(cacheKey)
+    sendMissingMedia(res, '图片文件缺失')
     return true
   }
 

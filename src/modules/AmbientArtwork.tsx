@@ -10,6 +10,7 @@ export type AmbientArtworkProps = {
   showMeta?: boolean
   active?: boolean
   label?: string
+  renderCanvas?: boolean
 }
 
 export function AmbientArtwork({
@@ -19,14 +20,17 @@ export function AmbientArtwork({
   showMeta = true,
   active = false,
   label,
+  renderCanvas,
 }: AmbientArtworkProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const shouldRenderCanvas = renderCanvas ?? variant === 'poster'
 
-  useAmbientArtworkCanvas(canvasRef, visual, active, variant)
+  useAmbientArtworkCanvas(canvasRef, visual, active, variant, shouldRenderCanvas)
 
   const classes = [
     'ambient-artwork',
     `ambient-artwork-${variant}`,
+    shouldRenderCanvas ? 'with-canvas' : 'static-artwork',
     visual.artworkUrl ? 'has-image' : '',
     active ? 'active' : '',
     className,
@@ -35,9 +39,9 @@ export function AmbientArtwork({
   return (
     <figure className={classes} style={ambientVisualStyle(visual)}>
       <div className="ambient-artwork-media" aria-hidden="true">
-        <canvas ref={canvasRef} />
+        {shouldRenderCanvas ? <canvas ref={canvasRef} /> : null}
         {visual.artworkUrl ? (
-          <img src={visual.artworkUrl} alt="" decoding="async" />
+          <img src={visual.artworkUrl} alt="" decoding="async" loading={variant === 'poster' ? 'eager' : 'lazy'} />
         ) : null}
       </div>
       {showMeta ? (
@@ -56,8 +60,10 @@ function useAmbientArtworkCanvas(
   visual: AmbientVisual,
   active: boolean,
   variant: AmbientArtworkVariant,
+  enabled: boolean,
 ) {
   useEffect(() => {
+    if (!enabled) return
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
     if (!canvas || !context) return
@@ -151,6 +157,7 @@ function useAmbientArtworkCanvas(
   }, [
     active,
     canvasRef,
+    enabled,
     variant,
     visual.key,
     visual.palette.accent,

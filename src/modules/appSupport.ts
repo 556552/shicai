@@ -794,11 +794,11 @@ export const MAX_GENERATION_COUNT = 10000
 export const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 export const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
 export const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
-export const MEDIA_RESULT_PAGE_SIZE = 100
-export const COMPACT_RESULT_PAGE_SIZE = 200
+export const MEDIA_RESULT_PAGE_SIZE = 40
+export const COMPACT_RESULT_PAGE_SIZE = 80
 export const MATERIAL_DETAIL_CACHE_LIMIT = 80
 export const DEFAULT_TEMPLATE = '{序号}. {内容}'
-export const MEMORY_REVIEW_PAGE_SIZE = 300
+export const MEMORY_REVIEW_PAGE_SIZE = 80
 export const IMPORT_PRIORITY_OPTIONS = [
   { value: 0, label: '普通' },
   { value: 10, label: '高' },

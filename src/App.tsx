@@ -319,12 +319,15 @@ import type {
 const IMPORT_REPORT_VIRTUAL_THRESHOLD = 350
 const IMPORT_REPORT_ROW_HEIGHT = 92
 const IMPORT_REPORT_OVERSCAN = 8
-const MATERIAL_PAGE_SIZE = 200
-const HISTORY_PAGE_SIZE = 100
-const MATERIAL_VIRTUAL_THRESHOLD = 600
-const HISTORY_VIRTUAL_THRESHOLD = 300
+const MATERIAL_PAGE_SIZE = 120
+const HISTORY_PAGE_SIZE = 80
+const MATERIAL_VIRTUAL_THRESHOLD = 60
+const HISTORY_VIRTUAL_THRESHOLD = 80
 const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
 const HISTORY_VIRTUAL_ROW_HEIGHT = 190
+const IMPORT_SESSION_POLL_MS = 5000
+const IMPORT_SESSION_IDLE_POLL_MS = 30000
+const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
 const AMBIENT_SHADER_KEY = 'random-token-studio-ambient-shader'
 
 function materialQueryKey(query: MaterialQueryPayload) {
@@ -424,23 +427,41 @@ function useVirtualFixedWindow(total: number, threshold: number, rowHeight: numb
       setRange({ start: 0, end: total, before: 0, after: 0 })
       return
     }
+    let frame = 0
     const update = () => {
+      frame = 0
       const start = Math.max(0, Math.floor(container.scrollTop / rowHeight) - overscan)
       const visible = Math.ceil(container.clientHeight / rowHeight) + overscan * 2
       const end = Math.min(total, start + visible)
-      setRange({
+      const nextRange = {
         start,
         end,
         before: start * rowHeight,
         after: Math.max(0, (total - end) * rowHeight),
+      }
+      setRange((current) => {
+        if (
+          current.start === nextRange.start &&
+          current.end === nextRange.end &&
+          current.before === nextRange.before &&
+          current.after === nextRange.after
+        ) {
+          return current
+        }
+        return nextRange
       })
     }
-    update()
-    container.addEventListener('scroll', update, { passive: true })
-    window.addEventListener('resize', update)
+    const scheduleUpdate = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(update)
+    }
+    scheduleUpdate()
+    container.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('resize', scheduleUpdate)
     return () => {
-      container.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
+      if (frame) window.cancelAnimationFrame(frame)
+      container.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
     }
   }, [enabled, overscan, rowHeight, total])
 
@@ -621,6 +642,7 @@ function App() {
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
+  const importSessionFailureRef = useRef({ count: 0, lastAt: 0 })
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
@@ -1004,24 +1026,25 @@ function App() {
     }
 
     let cancelled = false
-    callBackend<HistoryResultDetail>('load_history_detail', { id: latestHistory.id })
-      .then((detail) => {
-        if (cancelled) return
-        applyHistoryDetail(latestHistory, detail)
-        setResultSource({
-          historyId: latestHistory.id,
-          label: `当前素材库上次历史：${historySourceName(latestHistory)} · ${latestHistory.createdAt}`,
+    const timer = window.setTimeout(() => {
+      if (cancelled || document.visibilityState === 'hidden') return
+      callBackend<HistoryResultDetail>('load_history_detail', { id: latestHistory.id })
+        .then((detail) => {
+          if (cancelled) return
+          applyHistoryDetail(latestHistory, detail)
+          setResultSource({
+            historyId: latestHistory.id,
+            label: `当前素材库上次历史：${historySourceName(latestHistory)} · ${latestHistory.createdAt}`,
+          })
         })
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          autoLoadedHistoryGroupRef.current = null
-          setNotice(`历史记录加载失败：${errorMessage(error)}`)
-        }
-      })
+        .catch(() => {
+          if (!cancelled) autoLoadedHistoryGroupRef.current = null
+        })
+    }, 1000)
 
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
   }, [data?.activeGroupId, data?.history, data?.status.ok, selectedGroupId])
 
@@ -1532,11 +1555,18 @@ function App() {
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
   const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
+  const pollingImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running']
   const filteredImportSessions = importSessions.filter((session) => importTaskSearchMatches(session, importTaskSearch))
   const runningImportSessions = filteredImportSessions.filter((session) =>
     activeImportStatuses.includes(session.status),
   )
   const recentImportSessions = filteredImportSessions.filter((session) => !activeImportStatuses.includes(session.status))
+  const hasLiveImportSession = importSessions.some((session) => pollingImportStatuses.includes(session.status))
+  const importSessionPollingNeeded =
+    documentImportOpen ||
+    Boolean(importReportSession) ||
+    Boolean(importTaskSearch.trim()) ||
+    hasLiveImportSession
   const visibleImportSessions = importTaskSearch.trim()
     ? filteredImportSessions
     : [
@@ -1565,19 +1595,32 @@ function App() {
     [importReportSession],
   )
 
-  const refreshImportSessions = useCallback(async () => {
+  const refreshImportSessions = useCallback(async (options: { silent?: boolean } = {}) => {
     if (!statusOk) return
+    const failures = importSessionFailureRef.current
+    if (
+      options.silent &&
+      failures.count >= 2 &&
+      Date.now() - failures.lastAt < IMPORT_SESSION_FAILURE_BACKOFF_MS
+    ) {
+      return
+    }
     try {
       const sessions = await callBackend<ImportTaskSession[]>('list_import_sessions', {
         limit: importTaskSearch.trim() ? 100 : 30,
         searchTerm: importTaskSearch,
       })
+      importSessionFailureRef.current = { count: 0, lastAt: 0 }
       setImportSessions(sessions)
       setImportReportSession((current) =>
         current ? sessions.find((session) => session.id === current.id) ?? null : null,
       )
     } catch (error) {
-      setNotice(errorMessage(error))
+      importSessionFailureRef.current = {
+        count: failures.count + 1,
+        lastAt: Date.now(),
+      }
+      if (!options.silent || failures.count === 0) setNotice(errorMessage(error))
     }
   }, [importTaskSearch, statusOk])
 
@@ -1708,15 +1751,17 @@ function App() {
       const timer = window.setTimeout(() => setImportSessions([]), 0)
       return () => window.clearTimeout(timer)
     }
-    const timer = window.setTimeout(() => void refreshImportSessions(), 0)
+    const delay = importSessionPollingNeeded ? 0 : 800
+    const timer = window.setTimeout(() => void refreshImportSessions({ silent: true }), delay)
     return () => window.clearTimeout(timer)
-  }, [refreshImportSessions, statusOk])
+  }, [importSessionPollingNeeded, refreshImportSessions, statusOk])
 
   useEffect(() => {
-    if (!statusOk) return
-    const timer = window.setInterval(() => void refreshImportSessions(), 5000)
+    if (!statusOk || !importSessionPollingNeeded) return
+    const interval = hasLiveImportSession ? IMPORT_SESSION_POLL_MS : IMPORT_SESSION_IDLE_POLL_MS
+    const timer = window.setInterval(() => void refreshImportSessions({ silent: true }), interval)
     return () => window.clearInterval(timer)
-  }, [refreshImportSessions, statusOk])
+  }, [hasLiveImportSession, importSessionPollingNeeded, refreshImportSessions, statusOk])
 
   useEffect(() => {
     if (!statusOk || selectedGroupId === null) return

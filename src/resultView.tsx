@@ -42,11 +42,13 @@ import type {
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSelectField } from './ui/native'
 
 const DISPLAY_CACHE_LIMIT = 1600
-const VIRTUAL_RESULT_THRESHOLD = 500
+const VIRTUAL_RESULT_THRESHOLD = 30
 const VIRTUAL_OVERSCAN = 8
-const DISPLAY_WORKER_THRESHOLD = 160
-const DISPLAY_WORKER_FIRST_BATCH = 80
-const DISPLAY_WORKER_BATCH_SIZE = 120
+const DISPLAY_WORKER_THRESHOLD = 60
+const DISPLAY_WORKER_FIRST_BATCH = 32
+const DISPLAY_WORKER_BATCH_SIZE = 80
+const FAILED_IMAGE_SRC_CACHE_LIMIT = 300
+const failedImageSrcCache = new Set<string>()
 
 export function ResultDensityToggle({
   density,
@@ -528,6 +530,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     const scroller = nearestScrollableParent(container)
     let frame = 0
     const update = () => {
+      frame = 0
       const containerTop = container.getBoundingClientRect().top
       const scrollerRect = scroller.getBoundingClientRect()
       const scrollTop = Math.max(0, scrollerRect.top - containerTop)
@@ -536,21 +539,36 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       const lastVisible = findVirtualIndex(offsets, scrollTop + viewportHeight)
       const start = Math.max(0, firstVisible - VIRTUAL_OVERSCAN)
       const end = Math.min(total, lastVisible + VIRTUAL_OVERSCAN + 1)
-      setRange({
+      const nextRange = {
         start,
         end,
         before: offsets[start] ?? 0,
         after: Math.max(0, (offsets[total] ?? 0) - (offsets[end] ?? 0)),
+      }
+      setRange((current) => {
+        if (
+          current.start === nextRange.start &&
+          current.end === nextRange.end &&
+          current.before === nextRange.before &&
+          current.after === nextRange.after
+        ) {
+          return current
+        }
+        return nextRange
       })
     }
+    const scheduleUpdate = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(update)
+    }
 
-    frame = window.requestAnimationFrame(update)
-    scroller.addEventListener('scroll', update, { passive: true })
-    window.addEventListener('resize', update)
+    scheduleUpdate()
+    scroller.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('resize', scheduleUpdate)
     return () => {
-      window.cancelAnimationFrame(frame)
-      scroller.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
+      if (frame) window.cancelAnimationFrame(frame)
+      scroller.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
     }
   }, [containerElement, enabled, offsets, total])
 
@@ -876,7 +894,11 @@ function ResultImageThumb({
   src: string
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
-  const [failedSrc, setFailedSrc] = useState('')
+  const [failedSrc, setFailedSrc] = useState(() => (failedImageSrcCache.has(src) ? src : ''))
+
+  useEffect(() => {
+    setFailedSrc(failedImageSrcCache.has(src) ? src : '')
+  }, [src])
 
   if (failedSrc === src) {
     return (
@@ -901,11 +923,23 @@ function ResultImageThumb({
         alt={asset.fileName}
         loading="lazy"
         decoding="async"
-        onError={() => setFailedSrc(src)}
+        onError={() => {
+          rememberFailedImageSrc(src)
+          setFailedSrc(src)
+        }}
       />
       <span>{asset.fileName}</span>
     </button>
   )
+}
+
+function rememberFailedImageSrc(src: string) {
+  failedImageSrcCache.add(src)
+  while (failedImageSrcCache.size > FAILED_IMAGE_SRC_CACHE_LIMIT) {
+    const first = failedImageSrcCache.values().next().value
+    if (!first) return
+    failedImageSrcCache.delete(first)
+  }
 }
 
 function ResultImages({
