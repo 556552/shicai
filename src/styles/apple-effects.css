@@ -1,10 +1,6 @@
 .app-shell.ambient-workbench {
-  background:
-    radial-gradient(circle at 10% 12%, var(--ambient-primary), transparent 30%),
-    radial-gradient(circle at 88% 6%, var(--ambient-secondary), transparent 28%),
-    radial-gradient(circle at 54% 98%, var(--ambient-accent), transparent 34%),
-    linear-gradient(180deg, var(--apple-bg-elevated) 0%, var(--apple-bg) 44%, var(--apple-bg) 100%);
-  transition: background 520ms var(--apple-ease);
+  background: linear-gradient(180deg, var(--apple-bg-elevated) 0%, var(--apple-bg) 100%);
+  transition: none;
 }
 
 .ambient-surface {
@@ -90,12 +86,14 @@
   flex: 1 0 auto;
   min-height: 320px;
   margin-top: 2px;
-  border: 1px solid color-mix(in srgb, var(--ambient-primary-solid), var(--apple-separator) 62%);
+  border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.12)),
-    var(--apple-surface-secondary);
-  box-shadow: 0 14px 40px color-mix(in srgb, var(--ambient-primary-solid), transparent 84%);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow);
+}
+
+.result-ambient-panel > .ambient-field {
+  display: none;
 }
 
 .result-ambient-panel > .ambient-content {
@@ -109,22 +107,20 @@
 .result-ambient-panel .result-header {
   margin: 0;
   padding: 6px 2px 8px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), transparent);
+  background: transparent;
 }
 
 .result-ambient-panel .media-result-box,
 .result-ambient-panel .text-result-preview {
-  border-color: color-mix(in srgb, var(--ambient-primary-solid), var(--apple-separator) 72%);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.34), transparent),
-    color-mix(in srgb, var(--ambient-surface), transparent 10%);
-  -webkit-backdrop-filter: blur(20px) saturate(1.45);
-  backdrop-filter: blur(20px) saturate(1.45);
+  border-color: var(--apple-separator);
+  background: var(--apple-surface-secondary);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .result-ambient-panel .media-result-card,
 .result-ambient-panel .text-result-card {
-  border-left-color: var(--ambient-primary-solid);
+  border-left-color: var(--apple-separator);
 }
 
 .result-fullscreen.ambient-surface {
@@ -658,19 +654,16 @@
   justify-content: flex-end;
 }
 
-.result-ambient-panel .media-result-card,
 .result-fullscreen .media-result-card {
   position: relative;
   overflow: hidden;
 }
 
-.result-ambient-panel .media-result-card > *,
 .result-fullscreen .media-result-card > * {
   position: relative;
   z-index: 1;
 }
 
-.result-ambient-panel .media-result-card::before,
 .result-fullscreen .media-result-card::before {
   content: '';
   position: absolute;
@@ -685,9 +678,6 @@
   transform: translate3d(-4%, -2%, 0) scale(1);
 }
 
-.result-ambient-panel .media-result-card:first-of-type::before,
-.result-ambient-panel .media-result-card:hover::before,
-.result-ambient-panel .media-result-card:focus-within::before,
 .result-fullscreen .media-result-card:first-of-type::before,
 .result-fullscreen .media-result-card:hover::before,
 .result-fullscreen .media-result-card:focus-within::before {
@@ -696,16 +686,12 @@
 
 @media (prefers-color-scheme: dark) {
   .result-ambient-panel {
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
-      rgba(28, 28, 30, 0.62);
+    background: var(--apple-surface);
   }
 
   .result-ambient-panel .media-result-box,
   .result-ambient-panel .text-result-preview {
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent),
-      rgba(28, 28, 30, 0.72);
+    background: var(--apple-surface-secondary);
   }
 }
 
@@ -718,7 +704,6 @@
     animation: ambient-artwork-sheen 8s var(--apple-ease) infinite alternate;
   }
 
-  .result-ambient-panel .media-result-card::before,
   .result-fullscreen .media-result-card::before {
     animation: ambient-card-flow 12s var(--apple-ease) infinite alternate;
   }
@@ -728,7 +713,6 @@
   .ambient-surface > .ambient-field,
   .ambient-shader-backdrop,
   .ambient-artwork-media::before,
-  .result-ambient-panel .media-result-card::before,
   .result-fullscreen .media-result-card::before {
     animation: none;
   }

@@ -237,7 +237,6 @@ import {
   readStoredNumberSet,
   rememberMaterialDetail,
   resultPayloadFromSelections,
-  ambientVisualStyle,
   buildGroupAmbientVisual,
   buildResultAmbientVisual,
   resolveAmbientImagePalette,
@@ -4539,7 +4538,6 @@ function App() {
   return (
     <AppShell
       className={`ambient-workbench mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`}
-      style={ambientVisualStyle(activeAmbientVisual)}
       aria-busy={!data || busy}
     >
       <AppToolbar>

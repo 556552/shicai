@@ -1802,6 +1802,8 @@ function materialWhereClause(filters = {}) {
 
 async function loadMaterialPage(conn, filters = {}) {
   const where = materialWhereClause(filters)
+  const limit = where.limit
+  const offset = where.offset
   const [countRows] = await conn.query(
     `SELECT COUNT(*) AS count FROM material_items i ${where.sql}`,
     where.params,
@@ -1827,11 +1829,11 @@ async function loadMaterialPage(conn, filters = {}) {
     FROM material_items i
     ${where.sql}
     ORDER BY ${materialOrderBy(where.sortMode)}
-    LIMIT ? OFFSET ?
+    LIMIT ${limit} OFFSET ${offset}
     `,
-    [...where.params, where.limit, where.offset],
+    where.params,
   )
-  return pagedResult(rows.map(mapMaterialItem), total, where.limit, where.offset)
+  return pagedResult(rows.map(mapMaterialItem), total, limit, offset)
 }
 
 async function loadMaterialItem(conn, id) {
@@ -1989,6 +1991,8 @@ async function loadHistory(conn, filters = {}) {
 
 async function loadHistoryPage(conn, filters = {}) {
   const where = historyWhereClause(filters)
+  const limit = where.limit
+  const offset = where.offset
   const [countRows] = await conn.query(
     `SELECT COUNT(*) AS count
      FROM generation_history h
@@ -2022,10 +2026,10 @@ async function loadHistoryPage(conn, filters = {}) {
     LEFT JOIN material_groups g ON g.id = h.group_id
     ${where.sql}
     ORDER BY ${historyOrderBy(where.sortMode)}
-    LIMIT ? OFFSET ?
-  `, [...where.params, where.limit, where.offset])
+    LIMIT ${limit} OFFSET ${offset}
+  `, where.params)
 
-  return pagedResult(rows.map(mapHistoryRow), total, where.limit, where.offset)
+  return pagedResult(rows.map(mapHistoryRow), total, limit, offset)
 }
 
 async function loadPresets(conn) {
