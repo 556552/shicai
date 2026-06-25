@@ -8,6 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run src",
+    "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts",
+    "check:display": "npx tsc -b --noEmit && npm run test:display",
     "test:e2e": "npm run build && playwright test",
     "test:visual": "npm run build && playwright test tests/e2e/display-visual-quality.spec.ts",
     "test:visual:snapshot": "npm run build && DISPLAY_SCREENSHOT=1 playwright test tests/e2e/display-visual-quality.spec.ts",

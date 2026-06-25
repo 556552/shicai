@@ -173,6 +173,42 @@ export type DisplayQualitySummary = {
   riskFlagCounts: Partial<Record<DisplayRiskFlag, number>>
 }
 
+export type DisplayAlgorithmComparisonChange = {
+  id: string
+  index: number
+  title: string
+  beforeKind: DisplayKind
+  afterKind: DisplayKind
+  beforeMode: ResultItemDisplayMode
+  afterMode: ResultItemDisplayMode
+  beforeScore: number
+  afterScore: number
+  scoreDelta: number
+  addedRiskFlags: DisplayRiskFlag[]
+  removedRiskFlags: DisplayRiskFlag[]
+  reason: string
+}
+
+export type DisplayAlgorithmComparison = {
+  total: number
+  beforeSummary: DisplayQualitySummary
+  afterSummary: DisplayQualitySummary
+  changedKindCount: number
+  changedModeCount: number
+  improvedCount: number
+  regressedCount: number
+  severeRegressionCount: number
+  changes: DisplayAlgorithmComparisonChange[]
+}
+
+export type DisplayAlgorithmComparisonOptions = {
+  beforeConfig?: MaterialGroupDisplayConfig
+  afterConfig?: MaterialGroupDisplayConfig
+  totalCount?: number
+  changeLimit?: number
+  regressionThreshold?: number
+}
+
 type TextMetrics = {
   normalized: string
   lines: string[]
@@ -471,6 +507,105 @@ export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items
 
 function incrementDisplayCount<T extends string>(counts: Partial<Record<T, number>>, key: T) {
   counts[key] = (counts[key] ?? 0) + 1
+}
+
+export function compareDisplayAlgorithms(
+  inputs: DisplayInput[],
+  options: DisplayAlgorithmComparisonOptions = {},
+): DisplayAlgorithmComparison {
+  const beforeConfig = { algorithmVariant: 'stable' as const, ...options.beforeConfig }
+  const afterConfig = { algorithmVariant: 'next' as const, ...options.afterConfig }
+  const beforeItems = inputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, beforeConfig)))
+  const afterItems = inputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, afterConfig)))
+  const regressionThreshold = options.regressionThreshold ?? 8
+  const changes: DisplayAlgorithmComparisonChange[] = []
+  let changedKindCount = 0
+  let changedModeCount = 0
+  let improvedCount = 0
+  let regressedCount = 0
+  let severeRegressionCount = 0
+
+  for (let index = 0; index < beforeItems.length; index += 1) {
+    const before = beforeItems[index]
+    const after = afterItems[index]
+    const scoreDelta = after.quality.score - before.quality.score
+    const addedRiskFlags = after.riskFlags.filter((flag) => !before.riskFlags.includes(flag))
+    const removedRiskFlags = before.riskFlags.filter((flag) => !after.riskFlags.includes(flag))
+    const kindChanged = before.kind !== after.kind
+    const modeChanged = before.preferredMode !== after.preferredMode
+    if (kindChanged) changedKindCount += 1
+    if (modeChanged) changedModeCount += 1
+    if (scoreDelta >= regressionThreshold || removedRiskFlags.length > addedRiskFlags.length) improvedCount += 1
+    if (scoreDelta <= -regressionThreshold || addedRiskFlags.length > removedRiskFlags.length) regressedCount += 1
+    if (scoreDelta <= -20 || (before.quality.score >= 75 && after.quality.score < 60)) severeRegressionCount += 1
+
+    if (kindChanged || modeChanged || Math.abs(scoreDelta) >= regressionThreshold || addedRiskFlags.length || removedRiskFlags.length) {
+      changes.push({
+        id: after.id,
+        index: after.index,
+        title: after.title,
+        beforeKind: before.kind,
+        afterKind: after.kind,
+        beforeMode: before.preferredMode,
+        afterMode: after.preferredMode,
+        beforeScore: before.quality.score,
+        afterScore: after.quality.score,
+        scoreDelta,
+        addedRiskFlags,
+        removedRiskFlags,
+        reason: displayComparisonReason(before, after, scoreDelta, addedRiskFlags, removedRiskFlags),
+      })
+    }
+  }
+
+  return {
+    total: inputs.length,
+    beforeSummary: summarizeDisplayQuality(beforeItems, options.totalCount ?? inputs.length),
+    afterSummary: summarizeDisplayQuality(afterItems, options.totalCount ?? inputs.length),
+    changedKindCount,
+    changedModeCount,
+    improvedCount,
+    regressedCount,
+    severeRegressionCount,
+    changes: changes.slice(0, options.changeLimit ?? 80),
+  }
+}
+
+function withDisplayConfigOverrides(input: DisplayInput, overrides: MaterialGroupDisplayConfig): DisplayInput {
+  return {
+    ...input,
+    config: mergeDisplayConfig(input.config, overrides),
+  }
+}
+
+function mergeDisplayConfig(
+  source: MaterialGroupDisplayConfig | null | undefined,
+  overrides: MaterialGroupDisplayConfig,
+): MaterialGroupDisplayConfig {
+  return {
+    ...(source ?? {}),
+    ...overrides,
+    fieldSource: { ...(source?.fieldSource ?? {}), ...(overrides.fieldSource ?? {}) },
+    templates: { ...(source?.templates ?? {}), ...(overrides.templates ?? {}) },
+    reader: { ...(source?.reader ?? {}), ...(overrides.reader ?? {}) },
+    featureFlags: { ...(source?.featureFlags ?? {}), ...(overrides.featureFlags ?? {}) },
+  }
+}
+
+function displayComparisonReason(
+  before: DisplayItem,
+  after: DisplayItem,
+  scoreDelta: number,
+  addedRiskFlags: DisplayRiskFlag[],
+  removedRiskFlags: DisplayRiskFlag[],
+) {
+  const reasons: string[] = []
+  if (before.kind !== after.kind) reasons.push(`kind ${before.kind} -> ${after.kind}`)
+  if (before.preferredMode !== after.preferredMode) reasons.push(`mode ${before.preferredMode} -> ${after.preferredMode}`)
+  if (scoreDelta) reasons.push(`score ${scoreDelta > 0 ? '+' : ''}${scoreDelta}`)
+  if (addedRiskFlags.length) reasons.push(`risk +${addedRiskFlags.join('/')}`)
+  if (removedRiskFlags.length) reasons.push(`risk -${removedRiskFlags.join('/')}`)
+  return reasons.join(', ') || 'unchanged'
 }
 
 export function visibleRawText(item: DisplayItem) {
