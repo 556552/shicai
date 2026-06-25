@@ -1,0 +1,168 @@
+body,
+.app-shell {
+  font-family: var(--apple-font);
+  color: var(--apple-text);
+  background:
+    linear-gradient(180deg, var(--apple-bg-elevated) 0%, var(--apple-bg) 42%, var(--apple-bg) 100%);
+}
+
+::selection {
+  color: #ffffff;
+  background: var(--apple-accent);
+}
+
+.app-shell {
+  min-height: 100dvh;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 820;
+  min-height: 66px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+}
+
+.brand-title {
+  gap: 8px;
+  margin-bottom: 7px;
+  color: var(--apple-text);
+  font-family: var(--apple-font);
+}
+
+.brand-title span {
+  font-size: 21px;
+  font-weight: 760;
+  text-shadow: none;
+}
+
+.brand-title span::after {
+  display: none;
+}
+
+.brand-title small,
+.eyebrow,
+.panel-heading small,
+.helper-text,
+.schema-box span,
+.material-display small,
+.quote-widget-body span,
+.import-task-panel-head small,
+.document-import-header p,
+.document-import-section-head small,
+.document-import-footer > span,
+.memory-section-head small {
+  color: var(--apple-text-secondary);
+}
+
+.quote-widget {
+  min-height: 42px;
+  border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+
+.quote-widget > svg,
+.image-drop-zone > svg,
+.display-card-tools button,
+.result-expand-button,
+.material-display-button:hover .material-title,
+.material-display-button:hover .material-value {
+  color: var(--apple-accent);
+}
+
+.quote-widget-body strong,
+.panel-heading strong,
+.result-header strong,
+.history-tools strong,
+.document-import-header strong,
+.document-import-section-head strong,
+.material-detail-header strong,
+.material-editor-header strong,
+.quote-manager-header strong,
+.quote-editor-head strong,
+.memory-section-head strong {
+  color: var(--apple-text);
+}
+
+.workspace {
+  grid-template-columns: minmax(240px, 0.78fr) minmax(500px, 1.72fr) minmax(360px, 1fr);
+  gap: 12px;
+  padding: 12px 20px 20px;
+  background: transparent;
+}
+
+.group-panel {
+  background: var(--apple-sidebar);
+}
+
+.material-panel {
+  background: var(--apple-surface);
+}
+
+.side-panel {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.group-panel,
+.material-panel,
+.side-panel {
+  min-width: 0;
+}
+
+.access-shell {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.64), rgba(245, 245, 247, 0.86)),
+    url('../assets/access-poem-background.png') center / cover no-repeat,
+    var(--apple-bg);
+}
+
+.access-shell::after {
+  display: none;
+}
+
+.access-shell::before {
+  background: rgba(255, 255, 255, 0.24);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.access-card,
+.access-poem-stage {
+  border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  color: var(--apple-text);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+
+.access-card::before {
+  background: linear-gradient(90deg, transparent, var(--apple-accent), transparent);
+}
+
+.access-poem-line,
+.access-poem-line-featured {
+  color: var(--apple-text);
+  text-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .side-panel {
+    background: rgba(28, 28, 30, 0.72);
+  }
+
+  .access-shell {
+    background:
+      linear-gradient(180deg, rgba(15, 15, 18, 0.68), rgba(15, 15, 18, 0.92)),
+      url('../assets/access-poem-background.png') center / cover no-repeat,
+      var(--apple-bg);
+  }
+}

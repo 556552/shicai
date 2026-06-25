@@ -1,0 +1,67 @@
+.document-import-overlay,
+.import-report-overlay,
+.confirm-overlay,
+.material-editor-overlay,
+.material-detail-overlay,
+.quote-manager-overlay,
+.memory-study-overlay,
+.image-viewer-overlay {
+  background: var(--apple-overlay);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.document-import-dialog,
+.import-report-dialog,
+.material-detail-dialog,
+.material-editor-dialog,
+.quote-manager,
+.memory-study-panel,
+.confirm-dialog {
+  background: var(--apple-surface);
+}
+
+.document-import-body,
+.quote-manager-body,
+.material-editor-body,
+.material-detail-body,
+.memory-study-body {
+  background: transparent;
+}
+
+.document-import-toolbar,
+.document-import-footer,
+.import-report-tools,
+.quote-manager-header,
+.material-editor-header,
+.material-detail-header {
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+
+.document-import-preview,
+.document-pdf-workbench {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent);
+}
+
+.image-viewer-overlay {
+  background: rgba(0, 0, 0, 0.82);
+}
+
+.image-viewer-toolbar,
+.image-viewer-strip,
+.memory-rating-bar {
+  border-color: rgba(235, 235, 245, 0.18);
+  background: rgba(28, 28, 30, 0.72);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+
+.image-viewer-toolbar strong,
+.image-viewer-toolbar small,
+.image-viewer-group-info,
+.image-viewer-group-button,
+.memory-rating-bar {
+  color: #f5f5f7;
+}

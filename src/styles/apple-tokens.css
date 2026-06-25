@@ -1,0 +1,64 @@
+/* Apple native visual system tokens. Values are semantic so the product can rebrand without JSX changes. */
+:root {
+  color-scheme: light;
+  --apple-bg: #f5f5f7;
+  --apple-bg-elevated: #fbfbfd;
+  --apple-surface: rgba(255, 255, 255, 0.86);
+  --apple-surface-solid: #ffffff;
+  --apple-surface-secondary: rgba(242, 242, 247, 0.82);
+  --apple-sidebar: rgba(247, 247, 250, 0.76);
+  --apple-toolbar: rgba(250, 250, 252, 0.78);
+  --apple-overlay: rgba(18, 18, 20, 0.32);
+  --apple-separator: rgba(60, 60, 67, 0.16);
+  --apple-separator-strong: rgba(60, 60, 67, 0.28);
+  --apple-text: #1d1d1f;
+  --apple-text-secondary: rgba(60, 60, 67, 0.74);
+  --apple-text-tertiary: rgba(60, 60, 67, 0.54);
+  --apple-control: rgba(118, 118, 128, 0.12);
+  --apple-control-hover: rgba(118, 118, 128, 0.18);
+  --apple-control-active: rgba(118, 118, 128, 0.24);
+  --apple-input: rgba(255, 255, 255, 0.92);
+  --apple-accent: #fa243c;
+  --apple-accent-hover: #ff3650;
+  --apple-accent-pressed: #d70015;
+  --apple-blue: #007aff;
+  --apple-green: #34c759;
+  --apple-yellow: #ffcc00;
+  --apple-orange: #ff9500;
+  --apple-red-soft: rgba(250, 36, 60, 0.12);
+  --apple-blue-soft: rgba(0, 122, 255, 0.12);
+  --apple-green-soft: rgba(52, 199, 89, 0.14);
+  --apple-yellow-soft: rgba(255, 204, 0, 0.18);
+  --apple-radius-control: 8px;
+  --apple-radius-panel: 8px;
+  --apple-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --apple-shadow-strong: 0 24px 80px rgba(0, 0, 0, 0.22);
+  --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --apple-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --apple-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --apple-bg: #0f0f12;
+    --apple-bg-elevated: #17171a;
+    --apple-surface: rgba(28, 28, 30, 0.82);
+    --apple-surface-solid: #1c1c1e;
+    --apple-surface-secondary: rgba(44, 44, 46, 0.78);
+    --apple-sidebar: rgba(24, 24, 27, 0.76);
+    --apple-toolbar: rgba(28, 28, 30, 0.78);
+    --apple-overlay: rgba(0, 0, 0, 0.56);
+    --apple-separator: rgba(235, 235, 245, 0.14);
+    --apple-separator-strong: rgba(235, 235, 245, 0.26);
+    --apple-text: #f5f5f7;
+    --apple-text-secondary: rgba(235, 235, 245, 0.72);
+    --apple-text-tertiary: rgba(235, 235, 245, 0.48);
+    --apple-control: rgba(235, 235, 245, 0.1);
+    --apple-control-hover: rgba(235, 235, 245, 0.16);
+    --apple-control-active: rgba(235, 235, 245, 0.24);
+    --apple-input: rgba(44, 44, 46, 0.86);
+    --apple-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+    --apple-shadow-strong: 0 24px 80px rgba(0, 0, 0, 0.48);
+  }
+}

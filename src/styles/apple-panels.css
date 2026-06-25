@@ -1,0 +1,202 @@
+.panel,
+.import-report-dialog,
+.document-import-dialog,
+.confirm-dialog,
+.material-detail-dialog,
+.material-editor-dialog,
+.quote-manager,
+.memory-study-panel,
+.result-fullscreen-panel {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+
+.panel-heading,
+.result-fullscreen-header,
+.document-import-header,
+.document-import-toolbar,
+.document-import-footer,
+.import-report-header,
+.import-report-stats,
+.import-report-tools,
+.material-detail-header,
+.material-editor-header,
+.material-editor-footer,
+.quote-manager-header,
+.batch-tools,
+.group-create,
+.list-tools,
+.history-tools,
+.bulk-area,
+.tabs {
+  border-color: var(--apple-separator);
+  background: transparent;
+}
+
+.panel-heading {
+  min-height: 58px;
+  padding: 12px 14px;
+}
+
+.status,
+.notice,
+.schema-box,
+.connection-banner,
+.upload-progress,
+.import-task-panel,
+.access-notice {
+  border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+  color: var(--apple-text-secondary);
+}
+
+.status-ok {
+  color: #0a7f38;
+  border-color: rgba(52, 199, 89, 0.36);
+  background: var(--apple-green-soft);
+}
+
+.notice,
+.schema-box.warning,
+.connection-banner.offline,
+.smart-separator-warning,
+.document-ocr-quality.warning,
+.memory-action-notice {
+  color: #8a5a00;
+  border-color: rgba(255, 204, 0, 0.34);
+  background: var(--apple-yellow-soft);
+}
+
+.group-row,
+.material-row,
+.quote-group-row,
+.quote-item-row,
+.history-row,
+.memory-review-row,
+.import-task-item {
+  border-color: var(--apple-separator);
+  background: transparent;
+}
+
+.group-row.active,
+.quote-group-row.active,
+.material-row:hover,
+.history-row:hover,
+.import-task-item:hover {
+  background: var(--apple-control);
+}
+
+.group-main,
+.material-title,
+.material-value,
+.quote-item-content strong,
+.import-report-item strong,
+.memory-review-main strong,
+.display-summary {
+  color: var(--apple-text);
+}
+
+.group-main small,
+.stat-strip span,
+.import-report-stats span,
+.document-import-estimate span,
+.document-import-estimate b,
+.complex-draft-images span,
+.result-source,
+.media-result-index,
+.display-quality-note {
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+}
+
+.option-grid,
+.preset-panel,
+.rule-panel,
+.random-diagnostic-panel,
+.mix-panel,
+.display-config-panel,
+.backup-panel,
+.ops-panel,
+.memory-section,
+.memory-setting-panel,
+.memory-leech-panel,
+.memory-upcoming-panel,
+.memory-future-panel,
+.memory-summary-card,
+.complex-document-import,
+.complex-draft-preview,
+.document-import-estimate,
+.document-smart-split-panel,
+.document-distribution-panel,
+.pdf-slice-actions,
+.pdf-range-row,
+.image-drop-zone,
+.schema-box,
+.code-input-shell {
+  border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.code-input-header {
+  border-color: var(--apple-separator);
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+}
+
+.code-textarea,
+.bulk-area textarea,
+.material-value,
+.smart-separator-list p {
+  font-family: var(--apple-mono);
+}
+
+.code-textarea {
+  color: var(--apple-text);
+  background:
+    linear-gradient(90deg, var(--apple-control) 0, var(--apple-control) 40px, transparent 40px),
+    var(--apple-input);
+}
+
+.media-result-box,
+.text-result-preview,
+.import-preview-list,
+.smart-separator-list,
+.import-report-list,
+.quote-item-list,
+.history-list,
+.material-list,
+.group-list,
+.document-preview-list,
+.document-pdf-workbench,
+.document-import-preview {
+  border-color: var(--apple-separator);
+  background: transparent;
+}
+
+.empty-state,
+.text-result-empty,
+.material-image-empty,
+.document-pdf-empty {
+  color: var(--apple-text-tertiary);
+}
+
+@media (prefers-color-scheme: dark) {
+  .status-ok {
+    color: #7ee09a;
+  }
+
+  .notice,
+  .schema-box.warning,
+  .connection-banner.offline,
+  .smart-separator-warning,
+  .document-ocr-quality.warning,
+  .memory-action-notice {
+    color: #ffd66b;
+  }
+}

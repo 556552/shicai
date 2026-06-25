@@ -1,0 +1,68 @@
+@media (max-width: 1120px) {
+  .workspace {
+    grid-template-columns: 260px minmax(360px, 1fr);
+  }
+}
+
+@media (max-width: 780px) {
+  .app-shell {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom));
+  }
+
+  .topbar {
+    position: sticky;
+    padding: 12px;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: hidden;
+    padding: 10px;
+  }
+
+  .group-panel,
+  .material-panel,
+  .side-panel {
+    width: 100%;
+    max-width: 100%;
+    min-height: calc(100dvh - 196px);
+  }
+
+  .tab-page {
+    width: 100%;
+  }
+
+  .mobile-nav {
+    border-top: 1px solid var(--apple-separator);
+    background: var(--apple-toolbar);
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.12);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
+  }
+
+  .mobile-nav-item {
+    min-height: 54px;
+    border-radius: var(--apple-radius-control);
+    color: var(--apple-text-secondary);
+    background: transparent;
+  }
+
+  .mobile-nav-item.active {
+    color: var(--apple-accent);
+    background: var(--apple-red-soft);
+  }
+
+  .document-import-dialog,
+  .quote-manager,
+  .material-editor-dialog,
+  .material-detail-dialog,
+  .import-report-dialog,
+  .memory-study-panel,
+  .result-fullscreen-panel {
+    border-radius: var(--apple-radius-panel);
+  }
+
+  .button-row {
+    gap: 7px;
+  }
+}

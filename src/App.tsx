@@ -42,6 +42,7 @@ import {
   useState,
 } from 'react'
 import './App.css'
+import './styles/apple-system.css'
 import { DocumentImportDialog } from './DocumentImportDialog'
 import {
   callBackend,
@@ -730,6 +731,80 @@ function App() {
       window.removeEventListener('keydown', handleKeyDown)
     }
   }, [activeMemoryReview, complexEditorItem, imageViewer, isResultFullscreen])
+
+  useEffect(() => {
+    const overlaySelectors = [
+      '.confirm-overlay',
+      '.document-import-overlay',
+      '.import-report-overlay',
+      '.material-detail-overlay',
+      '.material-editor-overlay',
+      '.quote-manager-overlay',
+      '.memory-study-overlay',
+      '.image-viewer-overlay',
+      '.result-fullscreen',
+    ]
+    const roots = overlaySelectors.flatMap((selector) =>
+      Array.from(document.querySelectorAll<HTMLElement>(selector)),
+    )
+    const root = roots.sort((left, right) => {
+      const leftIndex = Number(window.getComputedStyle(left).zIndex) || 0
+      const rightIndex = Number(window.getComputedStyle(right).zIndex) || 0
+      return leftIndex - rightIndex
+    }).at(-1) ?? null
+    if (!root) return
+
+    const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const focusables = focusableElements(root)
+    window.setTimeout(() => {
+      const target = focusables[0]
+      if (target && document.contains(target)) {
+        target.focus({ preventScroll: true })
+      }
+    }, 0)
+
+    const handleDialogTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const currentFocusables = focusableElements(root)
+      if (!currentFocusables.length) {
+        event.preventDefault()
+        return
+      }
+      const first = currentFocusables[0]
+      const last = currentFocusables[currentFocusables.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus({ preventScroll: true })
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus({ preventScroll: true })
+      }
+    }
+
+    document.addEventListener('keydown', handleDialogTab, true)
+    return () => {
+      document.removeEventListener('keydown', handleDialogTab, true)
+      if (previousActive && document.contains(previousActive)) {
+        previousActive.focus({ preventScroll: true })
+      }
+    }
+  }, [
+    activeMemoryReview,
+    complexEditorItem,
+    confirmAction,
+    documentImportOpen,
+    imageViewer,
+    importPreview,
+    importReportSession,
+    isResultFullscreen,
+    materialDetailViewer,
+    memoryTimeline.length,
+    pendingBatchDeleteIds.length,
+    pendingClearGroup,
+    pendingDeleteGroup,
+    quoteManagerOpen,
+    smartSeparatorPreview,
+  ])
 
   useEffect(() => {
     if (!data?.status.ok || selectedGroupId === null || data.activeGroupId !== selectedGroupId) return
@@ -5760,7 +5835,7 @@ function App() {
       </section>
 
       {isResultFullscreen ? (
-        <section className="result-fullscreen" role="dialog" aria-modal="true">
+        <section className="result-fullscreen" role="dialog" aria-modal="true" aria-label="结果预览">
           <div className="result-fullscreen-panel">
             <header className="result-fullscreen-header">
               <div>
@@ -6325,7 +6400,7 @@ function App() {
       ) : null}
 
       {quoteManagerOpen ? (
-        <section className="quote-manager-overlay" role="dialog" aria-modal="true">
+        <section className="quote-manager-overlay" role="dialog" aria-modal="true" aria-label="随机语录管理">
           <div className="quote-manager">
             <header className="quote-manager-header">
               <div>

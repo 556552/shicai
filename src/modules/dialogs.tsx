@@ -149,7 +149,7 @@ export function ConfirmDialog({
   onConfirm: () => void
 }) {
   return (
-    <section className="confirm-overlay" role="dialog" aria-modal="true">
+    <section className="confirm-overlay" role="dialog" aria-modal="true" aria-label={eyebrow || title}>
       <div className="confirm-dialog">
         <div>
           <span className="eyebrow">{eyebrow}</span>
@@ -191,7 +191,12 @@ export function ImportPreviewDialog({
   const counts = importPreviewCounts(preview.rows)
   const acceptedCount = importAcceptedCount(preview, counts)
   return (
-    <section className="confirm-overlay" role="dialog" aria-modal="true">
+    <section
+      className="confirm-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={preview.target === 'materials' ? '素材导入预览' : '语录导入预览'}
+    >
       <div className="confirm-dialog import-preview-dialog">
         <div>
           <span className="eyebrow">{preview.target === 'materials' ? '素材导入预览' : '语录导入预览'}</span>

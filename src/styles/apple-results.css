@@ -1,0 +1,108 @@
+.result-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: -4px -2px 0;
+  padding: 8px 2px 10px;
+  background: linear-gradient(180deg, var(--apple-surface), rgba(255, 255, 255, 0));
+}
+
+.media-result-card,
+.text-result-card,
+.import-report-item,
+.import-preview-row,
+.smart-separator-list article,
+.material-image-tile,
+.memory-timeline-node,
+.random-table-row {
+  border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-solid);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+}
+
+.media-result-card-head strong,
+.text-result-card pre,
+.media-result-content > pre,
+.display-raw-text {
+  color: var(--apple-text);
+}
+
+.text-result-card pre,
+.media-result-content > pre,
+.display-raw-text {
+  font-family: var(--apple-mono);
+}
+
+.media-result-card.has-media {
+  background: linear-gradient(180deg, var(--apple-surface-solid), var(--apple-bg-elevated));
+}
+
+.media-result-card.low-quality,
+.media-result-card.display-card-error,
+.import-report-item.failed {
+  border-color: rgba(250, 36, 60, 0.32);
+  background: var(--apple-red-soft);
+}
+
+.import-report-item.saved,
+.smart-separator-warning.high,
+.document-ocr-quality.ready {
+  border-color: rgba(52, 199, 89, 0.34);
+  color: #0a7f38;
+  background: var(--apple-green-soft);
+}
+
+.media-result-image-button,
+.material-image-tile img,
+.image-viewer-thumb,
+.pdf-page-strip button,
+.pdf-crop-frame {
+  border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+}
+
+.media-result-image-button:hover,
+.pdf-page-strip button.active,
+.image-viewer-thumb.active {
+  border-color: var(--apple-accent);
+  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.14);
+}
+
+.result-fullscreen {
+  background: var(--apple-overlay);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.result-fullscreen-panel {
+  background: var(--apple-surface);
+}
+
+.result-fullscreen-header {
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+}
+
+@media (prefers-color-scheme: dark) {
+  .result-header {
+    background: linear-gradient(180deg, var(--apple-surface), rgba(28, 28, 30, 0));
+  }
+
+  .media-result-card,
+  .text-result-card,
+  .import-report-item,
+  .import-preview-row,
+  .smart-separator-list article,
+  .material-image-tile,
+  .random-table-row {
+    background: rgba(28, 28, 30, 0.86);
+  }
+
+  .import-report-item.saved,
+  .smart-separator-warning.high,
+  .document-ocr-quality.ready {
+    color: #7ee09a;
+  }
+}
