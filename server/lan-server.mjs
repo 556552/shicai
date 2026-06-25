@@ -179,6 +179,7 @@ const READ_COMMANDS = new Set([
 const mimeTypes = new Map([
   ['.html', 'text/html;charset=utf-8'],
   ['.js', 'text/javascript;charset=utf-8'],
+  ['.mjs', 'text/javascript;charset=utf-8'],
   ['.css', 'text/css;charset=utf-8'],
   ['.svg', 'image/svg+xml'],
   ['.png', 'image/png'],
@@ -8412,6 +8413,16 @@ async function serveStatic(req, res) {
     })
     createReadStream(filePath).pipe(res)
   } catch {
+    if (normalized.startsWith('assets/')) {
+      res.writeHead(404, {
+        ...SECURITY_HEADERS,
+        'content-type': 'text/plain;charset=utf-8',
+        'cache-control': 'no-store',
+      })
+      res.end('Not Found')
+      return
+    }
+
     const indexPath = path.join(distDir, 'index.html')
     try {
       res.writeHead(200, {
