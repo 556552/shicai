@@ -27,6 +27,7 @@ export type ImportTaskPanelProps = {
   onCancel: (session: ImportTaskSession) => void
   onRetryFailed: (session: ImportTaskSession) => void
   onOpenReport: (session: ImportTaskSession) => void
+  onOpenTargetGroup: (session: ImportTaskSession) => void
   onRollback: (session: ImportTaskSession) => void
 }
 
@@ -47,6 +48,7 @@ export function ImportTaskPanel({
   onCancel,
   onRetryFailed,
   onOpenReport,
+  onOpenTargetGroup,
   onRollback,
 }: ImportTaskPanelProps) {
   if (!sessions.length && !searchTerm.trim()) return null
@@ -84,73 +86,83 @@ export function ImportTaskPanel({
         </button>
       </div>
       <div className="import-task-list">
-        {sessions.length ? sessions.map((session) => (
-          <article className="import-task-item" key={session.id}>
-            <div>
-              <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
-              <small>
-                {importTaskStatusLabel(session.status)} · {session.savedCount}/{session.totalCount}
-                {` · ${importPriorityLabel(session.priority)}`}
-                {session.failedCount ? ` · 失败 ${session.failedCount}` : ''}
-                {session.skippedCount ? ` · 跳过 ${session.skippedCount}` : ''}
-              </small>
-              <small>
-                更新 {session.updatedAt}
-                {session.retryCount ? ` · 重试 ${session.retryCount}` : ''}
-                {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
-              </small>
-              {session.errorMessage ? <small role="alert">{session.errorMessage}</small> : null}
-              <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
-            </div>
-            <div className="button-row">
-              <select
-                className="filter-select import-priority-select"
-                value={normalizedImportPriority(session.priority)}
-                onChange={(event) => onPriorityChange(session, Number(event.target.value))}
-                disabled={busy || session.status === 'completed' || session.status === 'rolled_back'}
-                title="队列优先级"
-              >
-                {IMPORT_PRIORITY_OPTIONS.map((option) => (
-                  <option value={option.value} key={option.value}>{option.label}</option>
-                ))}
-              </select>
-              {session.status === 'failed' || session.status === 'cancelled' || session.status === 'paused' ? (
-                <button className="text-button" onClick={() => onResume(session)} disabled={busy}>
-                  <RefreshCw size={15} />
-                  <span>后台运行</span>
+        {sessions.length ? sessions.map((session) => {
+          const targetGroupLabel = importTaskTargetGroupLabel(session)
+          return (
+            <article className="import-task-item" key={session.id}>
+              <div>
+                <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
+                <small>
+                  {importTaskStatusLabel(session.status)} · {session.savedCount}/{session.totalCount}
+                  {targetGroupLabel ? ` · 入库 ${targetGroupLabel}` : ''}
+                  {` · ${importPriorityLabel(session.priority)}`}
+                  {session.failedCount ? ` · 失败 ${session.failedCount}` : ''}
+                  {session.skippedCount ? ` · 跳过 ${session.skippedCount}` : ''}
+                </small>
+                <small>
+                  更新 {session.updatedAt}
+                  {session.retryCount ? ` · 重试 ${session.retryCount}` : ''}
+                  {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
+                </small>
+                {session.errorMessage ? <small role="alert">{session.errorMessage}</small> : null}
+                <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
+              </div>
+              <div className="button-row">
+                <select
+                  className="filter-select import-priority-select"
+                  value={normalizedImportPriority(session.priority)}
+                  onChange={(event) => onPriorityChange(session, Number(event.target.value))}
+                  disabled={busy || session.status === 'completed' || session.status === 'rolled_back'}
+                  title="队列优先级"
+                >
+                  {IMPORT_PRIORITY_OPTIONS.map((option) => (
+                    <option value={option.value} key={option.value}>{option.label}</option>
+                  ))}
+                </select>
+                {session.status === 'failed' || session.status === 'cancelled' || session.status === 'paused' ? (
+                  <button className="text-button" onClick={() => onResume(session)} disabled={busy}>
+                    <RefreshCw size={15} />
+                    <span>后台运行</span>
+                  </button>
+                ) : null}
+                {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
+                  <button className="text-button" onClick={() => onPause(session)} disabled={busy}>
+                    <Pause size={15} />
+                    <span>暂停</span>
+                  </button>
+                ) : null}
+                {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
+                  <button className="text-button danger-text" onClick={() => onCancel(session)} disabled={busy}>
+                    <X size={15} />
+                    <span>取消</span>
+                  </button>
+                ) : null}
+                {session.failedCount ? (
+                  <button className="text-button" onClick={() => onRetryFailed(session)} disabled={busy}>
+                    <RefreshCw size={15} />
+                    <span>重试失败</span>
+                  </button>
+                ) : null}
+                <button className="text-button" onClick={() => onOpenReport(session)} disabled={busy}>
+                  <FileText size={15} />
+                  <span>报告</span>
                 </button>
-              ) : null}
-              {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
-                <button className="text-button" onClick={() => onPause(session)} disabled={busy}>
-                  <Pause size={15} />
-                  <span>暂停</span>
-                </button>
-              ) : null}
-              {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
-                <button className="text-button danger-text" onClick={() => onCancel(session)} disabled={busy}>
-                  <X size={15} />
-                  <span>取消</span>
-                </button>
-              ) : null}
-              {session.failedCount ? (
-                <button className="text-button" onClick={() => onRetryFailed(session)} disabled={busy}>
-                  <RefreshCw size={15} />
-                  <span>重试失败</span>
-                </button>
-              ) : null}
-              <button className="text-button" onClick={() => onOpenReport(session)} disabled={busy}>
-                <FileText size={15} />
-                <span>报告</span>
-              </button>
-              {session.savedCount ? (
-                <button className="text-button danger-text" onClick={() => onRollback(session)} disabled={busy}>
-                  <Trash2 size={15} />
-                  <span>撤回</span>
-                </button>
-              ) : null}
-            </div>
-          </article>
-        )) : (
+                {session.savedCount > 0 && session.targetGroupId ? (
+                  <button className="text-button" onClick={() => onOpenTargetGroup(session)} disabled={busy}>
+                    <Search size={15} />
+                    <span>查看素材</span>
+                  </button>
+                ) : null}
+                {session.savedCount ? (
+                  <button className="text-button danger-text" onClick={() => onRollback(session)} disabled={busy}>
+                    <Trash2 size={15} />
+                    <span>撤回</span>
+                  </button>
+                ) : null}
+              </div>
+            </article>
+          )
+        }) : (
           <NativeEmptyState
             className="empty-state"
             icon={<Search size={20} />}
@@ -173,4 +185,10 @@ export function ImportTaskPanel({
       </div>
     </section>
   )
+}
+
+function importTaskTargetGroupLabel(session: ImportTaskSession) {
+  if (session.targetGroupName) return session.targetGroupName
+  if (session.targetGroupId) return `素材库 ${session.targetGroupId}`
+  return ''
 }

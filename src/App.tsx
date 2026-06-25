@@ -641,6 +641,7 @@ function App() {
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
+  const syncedCompletedImportRef = useRef<Set<string>>(new Set())
   const importSessionFailureRef = useRef({ count: 0, lastAt: 0 })
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
@@ -1763,6 +1764,20 @@ function App() {
   }, [hasLiveImportSession, importSessionPollingNeeded, refreshImportSessions, statusOk])
 
   useEffect(() => {
+    if (!statusOk) return
+    const completedWithSavedItems = importSessions.filter((session) =>
+      session.status === 'completed' && session.savedCount > 0,
+    )
+    const hasNewCompletedImport = completedWithSavedItems.some((session) => {
+      const syncKey = `${session.id}:${session.savedCount}:${session.completedAt ?? session.updatedAt}`
+      if (syncedCompletedImportRef.current.has(syncKey)) return false
+      syncedCompletedImportRef.current.add(syncKey)
+      return true
+    })
+    if (hasNewCompletedImport) void loadDataForGroup(selectedGroupId)
+  }, [importSessions, loadDataForGroup, selectedGroupId, statusOk])
+
+  useEffect(() => {
     if (!statusOk || selectedGroupId === null) return
     const queryKey = materialQueryKey(materialQueryPayload)
     if (data?.activeGroupId === selectedGroupId && data.materialPage && loadedMaterialQueryKeyRef.current === queryKey) {
@@ -2218,6 +2233,17 @@ function App() {
       const next = await callBackend<AppData>('save_app_settings', { settings })
       applyData(next)
     })
+  }
+
+  async function openImportTargetGroup(session: ImportTaskSession) {
+    const groupId = session.targetGroupId
+    if (!groupId) {
+      setNotice('这个导入任务没有记录目标素材库，请打开报告查看详情')
+      return
+    }
+    if (groupId === selectedGroupId) await refreshData()
+    else await selectGroup(groupId)
+    setNotice(`已打开${session.targetGroupName ?? `素材库 ${groupId}`}，可查看本次导入的 ${session.savedCount} 条素材`)
   }
 
   async function createGroup() {
@@ -4670,6 +4696,7 @@ function App() {
         onCancel={cancelImportSession}
         onRetryFailed={retryFailedImportSession}
         onOpenReport={setImportReportSession}
+        onOpenTargetGroup={openImportTargetGroup}
         onRollback={rollbackImportSession}
       />
 
