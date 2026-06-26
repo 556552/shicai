@@ -35,6 +35,8 @@ const RETRYABLE_COMMANDS = new Set([
   'load_material_page',
   'load_material_versions',
   'load_items_for_groups',
+  'list_background_assets',
+  'pick_background_asset',
   'load_operation_journal',
   'load_recycle_bin',
   'generate_random_selection',

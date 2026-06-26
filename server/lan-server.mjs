@@ -27,6 +27,7 @@ const dataDir = path.join(projectRoot, 'server-data')
 const configPath = path.join(dataDir, 'mysql-config.json')
 const accessPath = path.join(dataDir, 'access.json')
 const materialUploadDir = path.join(dataDir, 'uploads', 'materials')
+const backgroundUploadDir = path.join(dataDir, 'uploads', 'backgrounds')
 const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
 const logsDir = path.join(dataDir, 'logs')
 const accessLogPath = path.join(logsDir, 'access.log')
@@ -173,6 +174,8 @@ const READ_COMMANDS = new Set([
   'load_material_page',
   'load_material_versions',
   'load_items_for_groups',
+  'list_background_assets',
+  'pick_background_asset',
   'load_operation_journal',
   'load_recycle_bin',
   'generate_random_selection',
@@ -652,6 +655,32 @@ async function createSchema(conn) {
         FOREIGN KEY (item_id)
         REFERENCES material_items(id)
         ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS background_assets (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      title VARCHAR(200) NULL,
+      file_name VARCHAR(255) NOT NULL,
+      file_path VARCHAR(512) NOT NULL,
+      mime_type VARCHAR(120) NOT NULL,
+      file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      content_hash CHAR(64) NULL,
+      thumbnail_path VARCHAR(512) NULL,
+      thumbnail_mime_type VARCHAR(120) NULL,
+      thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      palette_json LONGTEXT NULL,
+      tags_json LONGTEXT NULL,
+      weight DOUBLE NOT NULL DEFAULT 1,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_background_assets_enabled (enabled, weight, updated_at),
+      KEY idx_background_assets_content_hash (content_hash),
+      KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
@@ -1317,6 +1346,57 @@ async function createRandomStatsSchema(conn) {
   `)
 }
 
+async function createBackgroundAssetSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS background_assets (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      title VARCHAR(200) NULL,
+      file_name VARCHAR(255) NOT NULL,
+      file_path VARCHAR(512) NOT NULL,
+      mime_type VARCHAR(120) NOT NULL,
+      file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      content_hash CHAR(64) NULL,
+      thumbnail_path VARCHAR(512) NULL,
+      thumbnail_mime_type VARCHAR(120) NULL,
+      thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      palette_json LONGTEXT NULL,
+      tags_json LONGTEXT NULL,
+      weight DOUBLE NOT NULL DEFAULT 1,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_background_assets_enabled (enabled, weight, updated_at),
+      KEY idx_background_assets_content_hash (content_hash),
+      KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addColumn('ALTER TABLE background_assets ADD COLUMN thumbnail_path VARCHAR(512) NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN palette_json LONGTEXT NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN tags_json LONGTEXT NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN enabled TINYINT(1) NOT NULL DEFAULT 1')
+  await addColumn("ALTER TABLE background_assets ADD COLUMN motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft'")
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_enabled (enabled, weight, updated_at)')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_content_hash (content_hash)')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_thumbnail_path (thumbnail_path(191))')
+}
+
 async function addThumbnailCacheSchema(conn) {
   const addColumn = async (sql) => {
     await conn.query(sql).catch((error) => {
@@ -1407,6 +1487,11 @@ const SCHEMA_MIGRATIONS = [
     version: 13,
     name: 'thumbnail_cache_assets',
     up: addThumbnailCacheSchema,
+  },
+  {
+    version: 14,
+    name: 'background_asset_library',
+    up: createBackgroundAssetSchema,
   },
 ]
 
@@ -3602,6 +3687,40 @@ async function saveMaterialAsset(itemId, image, sortOrder) {
   }
 }
 
+async function saveBackgroundAsset(image) {
+  const date = new Date()
+  const pad = (value) => value.toString().padStart(2, '0')
+  const dateFolder = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
+  const fileName = `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${imageExtension(
+    image.mimeType,
+  )}`
+  const thumbnailFileName = image.thumbnail
+    ? `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}-thumb${imageExtension(
+        image.thumbnail.mimeType,
+      )}`
+    : ''
+  const relativePath = path.posix.join('uploads', 'backgrounds', dateFolder, fileName)
+  const thumbnailPath = thumbnailFileName
+    ? path.posix.join('uploads', 'backgrounds', dateFolder, thumbnailFileName)
+    : null
+  const absoluteDir = path.join(backgroundUploadDir, dateFolder)
+  await mkdir(absoluteDir, { recursive: true })
+  await writeFile(path.join(absoluteDir, fileName), image.buffer)
+  if (image.thumbnail && thumbnailFileName) {
+    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
+  }
+  return {
+    fileName: image.fileName,
+    filePath: relativePath,
+    mimeType: image.mimeType,
+    fileSize: image.buffer.length,
+    contentHash: image.hash,
+    thumbnailPath,
+    thumbnailMimeType: image.thumbnail?.mimeType ?? null,
+    thumbnailSize: image.thumbnail?.buffer.length ?? 0,
+  }
+}
+
 function materialAssetInsertValues(asset) {
   return [
     asset.itemId,
@@ -3727,6 +3846,64 @@ function mediaAssetFromRow(row, scope) {
   }
 }
 
+function normalizeBackgroundMotionPreset(value) {
+  return ['still', 'slow', 'soft'].includes(value) ? value : 'soft'
+}
+
+function normalizeBackgroundPalette(value) {
+  const source = typeof value === 'string' ? parseJsonObject(value) : value
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null
+  const color = (key) => {
+    const text = `${source[key] ?? ''}`.trim()
+    if (!text || text.length > 96) return ''
+    return /^[a-z0-9#(),.%\s/-]+$/i.test(text) ? text : ''
+  }
+  const palette = {
+    primary: color('primary'),
+    secondary: color('secondary'),
+    accent: color('accent'),
+    primarySoft: color('primarySoft'),
+    secondarySoft: color('secondarySoft'),
+    accentSoft: color('accentSoft'),
+    surface: color('surface'),
+    ink: color('ink'),
+  }
+  return Object.values(palette).every(Boolean) ? palette : null
+}
+
+function backgroundAssetFromRow(row) {
+  const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
+  return {
+    id: Number(row.id),
+    title: row.title ?? '',
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    fileSize: Number(row.file_size ?? 0),
+    contentHash: row.content_hash ?? '',
+    palette: normalizeBackgroundPalette(row.palette_json),
+    tags: parseJsonStringArray(row.tags_json),
+    weight: Number(row.weight ?? 1),
+    enabled: Number(row.enabled) !== 0,
+    motionPreset: normalizeBackgroundMotionPreset(row.motion_preset),
+    url: assetMediaPath('background', row, 'original'),
+    thumbnailUrl: assetMediaPath('background', row, thumbnailVariant),
+    createdAt: row.created_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  }
+}
+
+function backgroundRandomCandidates(assets) {
+  return assets.map((asset) => ({
+    id: asset.id,
+    groupId: null,
+    value: asset.title || asset.fileName || `background-${asset.id}`,
+    weight: asset.weight,
+    enabled: asset.enabled,
+    uniqueKey: asset.contentHash || `background:${asset.id}`,
+    item: asset,
+  }))
+}
+
 async function mediaAssetRow(conn, scope, id) {
   if (scope === 'material') {
     const [rows] = await conn.execute(
@@ -3744,6 +3921,17 @@ async function mediaAssetRow(conn, scope, id) {
       `SELECT id, file_path, mime_type, file_size, NULL AS content_hash,
          thumbnail_path, thumbnail_mime_type, thumbnail_size
        FROM generation_history_assets
+       WHERE id = ?
+       LIMIT 1`,
+      [id],
+    )
+    return rows[0] ?? null
+  }
+  if (scope === 'background') {
+    const [rows] = await conn.execute(
+      `SELECT id, file_path, mime_type, file_size, content_hash,
+         thumbnail_path, thumbnail_mime_type, thumbnail_size
+       FROM background_assets
        WHERE id = ?
        LIMIT 1`,
       [id],
@@ -3879,8 +4067,9 @@ async function removeUnreferencedMaterialFiles(conn, filePaths) {
     const [rows] = await conn.execute(
       `SELECT
          (SELECT COUNT(*) FROM material_assets WHERE file_path = ? OR thumbnail_path = ?) +
-         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ? OR thumbnail_path = ?) AS reference_count`,
-      [filePath, filePath, filePath, filePath],
+         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ? OR thumbnail_path = ?) +
+         (SELECT COUNT(*) FROM background_assets WHERE file_path = ? OR thumbnail_path = ?) AS reference_count`,
+      [filePath, filePath, filePath, filePath, filePath, filePath],
     )
     if (Number(rows[0]?.reference_count ?? 0) === 0) removable.push(filePath)
   }
@@ -4467,6 +4656,10 @@ async function imageStorageStatus() {
           SELECT file_path, file_size FROM generation_history_assets
           UNION ALL
           SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+          UNION ALL
+          SELECT file_path, file_size FROM background_assets
+          UNION ALL
+          SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM background_assets WHERE thumbnail_path IS NOT NULL
         ) image_files
         GROUP BY file_path
       ) unique_files
@@ -4517,6 +4710,10 @@ async function runMediaConsistencyCheck(conn) {
       SELECT file_path, file_size FROM generation_history_assets
       UNION ALL
       SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+      UNION ALL
+      SELECT file_path, file_size FROM background_assets
+      UNION ALL
+      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM background_assets WHERE thumbnail_path IS NOT NULL
     ) refs
     GROUP BY file_path
   `)
@@ -4530,7 +4727,10 @@ async function runMediaConsistencyCheck(conn) {
       },
     ]),
   )
-  const diskFiles = await scanDiskFiles(materialUploadDir)
+  const diskFiles = [
+    ...(await scanDiskFiles(materialUploadDir)),
+    ...(await scanDiskFiles(backgroundUploadDir)),
+  ]
   const diskByPath = new Map(diskFiles.map((file) => [file.path, file]))
   const missingFiles = []
   const sizeMismatches = []
@@ -5003,6 +5203,10 @@ async function createBackupData(conn, options = {}) {
         FROM generation_history_assets a
         INNER JOIN generation_history h ON h.id = a.history_id
         WHERE h.deleted_at IS NULL
+        UNION ALL
+        SELECT a.file_path, a.file_size
+        FROM background_assets a
+        WHERE a.enabled IN (0, 1)
       ) asset_files
       GROUP BY file_path
     ) unique_files
@@ -5052,6 +5256,12 @@ async function createBackupData(conn, options = {}) {
     INNER JOIN generation_history h ON h.id = a.history_id
     WHERE h.deleted_at IS NULL
     ORDER BY a.history_id ASC, a.source_item_id ASC, a.sort_order ASC, a.id ASC
+  `)
+  const [backgroundAssetRows] = await conn.query(`
+    SELECT id, title, file_name, file_path, mime_type, file_size, content_hash, palette_json,
+      tags_json, weight, enabled, motion_preset, created_at, updated_at
+    FROM background_assets
+    ORDER BY id ASC
   `)
   const [quoteGroupRows] = await conn.query(
     'SELECT id, name FROM quote_groups WHERE deleted_at IS NULL ORDER BY id ASC',
@@ -5157,6 +5367,24 @@ async function createBackupData(conn, options = {}) {
       return { ...baseAsset, assetPath }
     }
     return { ...baseAsset, dataBase64: content.toString('base64') }
+  }
+
+  const backgroundAssets = []
+  for (const asset of backgroundAssetRows) {
+    const savedAsset = await backupAsset({ ...asset, sort_order: 0 })
+    if (!savedAsset) continue
+    backgroundAssets.push({
+      backupId: `background-${asset.id}`,
+      title: asset.title,
+      ...savedAsset,
+      palette: normalizeBackgroundPalette(asset.palette_json),
+      tags: parseJsonStringArray(asset.tags_json),
+      enabled: Number(asset.enabled) !== 0,
+      weight: Number(asset.weight ?? 1),
+      motionPreset: normalizeBackgroundMotionPreset(asset.motion_preset),
+      createdAt: asset.created_at,
+      updatedAt: asset.updated_at,
+    })
   }
 
   for (const asset of assetRows) {
@@ -5350,6 +5578,7 @@ async function createBackupData(conn, options = {}) {
     settings,
     groups: [...groupsById.values()],
     quoteGroups,
+    backgroundAssets,
     presets,
     history,
     memoryPlans,
@@ -5371,6 +5600,10 @@ async function restoreBackupData(conn, backup, options = {}) {
     SELECT file_path FROM generation_history_assets
     UNION
     SELECT thumbnail_path AS file_path FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+    UNION
+    SELECT file_path FROM background_assets
+    UNION
+    SELECT thumbnail_path AS file_path FROM background_assets WHERE thumbnail_path IS NOT NULL
   `)
   const oldFilePaths = oldAssetRows.map((row) => row.file_path)
   const writtenPaths = []
@@ -5387,6 +5620,7 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
     await conn.query('DELETE FROM material_groups')
+    await conn.query('DELETE FROM background_assets')
     if (Array.isArray(backup.quoteGroups)) {
       await conn.query('DELETE FROM quote_items')
       await conn.query('DELETE FROM quote_groups')
@@ -5506,6 +5740,42 @@ async function restoreBackupData(conn, backup, options = {}) {
           preset.outputFormat || 'lines',
           preset.outputTemplate || '',
           preset.includeIndex ? 1 : 0,
+        ],
+      )
+    }
+
+    const backgroundAssets = Array.isArray(backup.backgroundAssets) ? backup.backgroundAssets : []
+    for (const asset of backgroundAssets) {
+      const dataBase64 = await backupAssetDataBase64(asset)
+      if (!dataBase64) continue
+      const image = decodeImageUpload({
+        fileName: asset.fileName,
+        mimeType: asset.mimeType,
+        dataBase64,
+      })
+      const savedAsset = await saveBackgroundAsset(image)
+      writtenPaths.push(...assetStoredPaths(savedAsset))
+      await conn.execute(
+        `INSERT INTO background_assets
+          (title, file_name, file_path, mime_type, file_size, content_hash,
+           thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+           weight, enabled, motion_preset)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          optionalTitle(asset.title) ?? savedAsset.fileName,
+          savedAsset.fileName,
+          savedAsset.filePath,
+          savedAsset.mimeType,
+          savedAsset.fileSize,
+          savedAsset.contentHash,
+          savedAsset.thumbnailPath,
+          savedAsset.thumbnailMimeType,
+          savedAsset.thumbnailSize,
+          jsonText(normalizeBackgroundPalette(asset.palette)),
+          JSON.stringify(normalizeTags(asset.tags)),
+          normalizedWeight(asset.weight ?? 1),
+          asset.enabled === false ? 0 : 1,
+          normalizeBackgroundMotionPreset(asset.motionPreset),
         ],
       )
     }
@@ -7479,6 +7749,177 @@ const commands = {
     return withConfiguredConn((conn) => loadMaterialPage(conn, payload))
   },
 
+  async list_background_assets() {
+    return withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query(`
+        SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+          thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+          weight, enabled, motion_preset,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+          DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM background_assets
+        ORDER BY enabled DESC, updated_at DESC, id DESC
+      `)
+      return rows.map(backgroundAssetFromRow)
+    })
+  },
+
+  async pick_background_asset(payload) {
+    const previousId = Number(payload.previousId)
+    const seed = `${payload.seed ?? ''}`.trim()
+    return withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query(`
+        SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+          thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+          weight, enabled, motion_preset,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+          DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM background_assets
+        WHERE enabled = 1 AND weight > 0
+        ORDER BY id ASC
+      `)
+      const assets = rows.map(backgroundAssetFromRow)
+      if (!assets.length) return null
+      const previous = Number.isFinite(previousId) && previousId > 0
+        ? { selectedItemIds: [previousId] }
+        : {}
+      const rule = {
+        count: 1,
+        allowRepeat: false,
+        seed,
+        weightMode: 'item',
+        excludePrevious: Boolean(previous.selectedItemIds),
+        excludeScope: 'itemId',
+        engine: 'server',
+      }
+      try {
+        return generateRandomSelection(rule, backgroundRandomCandidates(assets), previous).selections[0]?.item ?? null
+      } catch (error) {
+        if (!previous.selectedItemIds) throw error
+        return generateRandomSelection(
+          { ...rule, allowRepeat: true, excludePrevious: false },
+          backgroundRandomCandidates(assets),
+        ).selections[0]?.item ?? null
+      }
+    })
+  },
+
+  async upload_background_asset(payload) {
+    const image = decodeImageUpload(payload.image)
+    const title = optionalTitle(payload.title) ?? image.fileName.replace(/\.[^.]+$/, '').slice(0, 200)
+    const savedAsset = await saveBackgroundAsset(image)
+    const writtenPaths = assetStoredPaths(savedAsset)
+    try {
+      return await withConfiguredConn(async (conn) => {
+        const [result] = await conn.execute(
+          `INSERT INTO background_assets
+            (title, file_name, file_path, mime_type, file_size, content_hash,
+             thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+             weight, enabled, motion_preset)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            title,
+            savedAsset.fileName,
+            savedAsset.filePath,
+            savedAsset.mimeType,
+            savedAsset.fileSize,
+            savedAsset.contentHash,
+            savedAsset.thumbnailPath,
+            savedAsset.thumbnailMimeType,
+            savedAsset.thumbnailSize,
+            jsonText(normalizeBackgroundPalette(payload.palette)),
+            JSON.stringify(normalizeTags(payload.tags)),
+            normalizedWeight(payload.weight ?? 1),
+            payload.enabled === false ? 0 : 1,
+            normalizeBackgroundMotionPreset(payload.motionPreset),
+          ],
+        )
+        const [rows] = await conn.execute(
+          `SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+            thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+            weight, enabled, motion_preset,
+            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+            DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+           FROM background_assets
+           WHERE id = ?
+           LIMIT 1`,
+          [Number(result.insertId)],
+        )
+        return backgroundAssetFromRow(rows[0])
+      })
+    } catch (error) {
+      await removeMaterialFiles(writtenPaths)
+      throw error
+    }
+  },
+
+  async update_background_asset(payload) {
+    const id = Number(payload.id)
+    if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
+    return withConfiguredConn(async (conn) => {
+      const fields = []
+      const values = []
+      if (Object.hasOwn(payload, 'title')) {
+        fields.push('title = ?')
+        values.push(optionalTitle(payload.title))
+      }
+      if (Object.hasOwn(payload, 'enabled')) {
+        fields.push('enabled = ?')
+        values.push(payload.enabled === false ? 0 : 1)
+      }
+      if (Object.hasOwn(payload, 'weight')) {
+        fields.push('weight = ?')
+        values.push(normalizedWeight(payload.weight ?? 1))
+      }
+      if (Object.hasOwn(payload, 'motionPreset')) {
+        fields.push('motion_preset = ?')
+        values.push(normalizeBackgroundMotionPreset(payload.motionPreset))
+      }
+      if (Object.hasOwn(payload, 'palette')) {
+        fields.push('palette_json = ?')
+        values.push(jsonText(normalizeBackgroundPalette(payload.palette)))
+      }
+      if (Object.hasOwn(payload, 'tags')) {
+        fields.push('tags_json = ?')
+        values.push(JSON.stringify(normalizeTags(payload.tags)))
+      }
+      if (fields.length) {
+        await conn.execute(
+          `UPDATE background_assets SET ${fields.join(', ')} WHERE id = ?`,
+          [...values, id],
+        )
+      }
+      const [rows] = await conn.execute(
+        `SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+          thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+          weight, enabled, motion_preset,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+          DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+         FROM background_assets
+         WHERE id = ?
+         LIMIT 1`,
+        [id],
+      )
+      if (!rows[0]) throw new Error('背景图片不存在')
+      return backgroundAssetFromRow(rows[0])
+    })
+  },
+
+  async delete_background_asset(payload) {
+    const id = Number(payload.id)
+    if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
+    return withConfiguredConn(async (conn) => {
+      const [rows] = await conn.execute(
+        'SELECT file_path, thumbnail_path FROM background_assets WHERE id = ? LIMIT 1',
+        [id],
+      )
+      if (!rows[0]) return { deletedCount: 0, message: '背景图片不存在' }
+      await conn.execute('DELETE FROM background_assets WHERE id = ?', [id])
+      await removeMaterialFiles(assetStoredPaths(rows[0]))
+      return { deletedCount: 1, message: '已删除背景图片' }
+    })
+  },
+
   async generate_random_selection(payload) {
     const rule = normalizeRandomRulePayload(payload.rule)
     const requestedGroupIds = Array.isArray(payload.groupIds)
@@ -8397,7 +8838,7 @@ function sendMissingMedia(res, message) {
 }
 
 async function serveMediaAsset(req, res, url) {
-  const match = url.pathname.match(/^\/api\/media\/(material|history)\/(\d+)\/(original|thumbnail)$/)
+  const match = url.pathname.match(/^\/api\/media\/(material|history|background)\/(\d+)\/(original|thumbnail)$/)
   if (!match) return false
   const [, scope, idText, variant] = match
   const id = Number(idText)

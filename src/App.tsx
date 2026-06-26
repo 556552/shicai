@@ -217,8 +217,10 @@ import {
   memorySourceName,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
-  AmbientArtwork,
-  AmbientShaderBackdrop,
+  BackgroundLibraryPanel,
+  FullscreenBackground,
+  backgroundAssetImageSrc,
+  backgroundPaletteStyle,
   AmbientSurface,
   moveArrayItem,
   nextMemoryNotifyDateTime,
@@ -248,7 +250,6 @@ import {
   upsertImportSession,
   validateDisplayConfigDraft,
   validateMaterialImages,
-  withAmbientPalette,
   writeSmartSeparatorSettings,
   writeStoredBoolean,
   writeStoredNumberSet,
@@ -262,6 +263,8 @@ import type {
   AppData,
   AppSettings,
   BackupData,
+  BackgroundAsset,
+  BackgroundAssetPatch,
   ComplexMaterialDraft,
   ComplexSaveDraft,
   ConfirmAction,
@@ -327,7 +330,7 @@ const HISTORY_VIRTUAL_ROW_HEIGHT = 190
 const IMPORT_SESSION_POLL_MS = 5000
 const IMPORT_SESSION_IDLE_POLL_MS = 30000
 const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
-const AMBIENT_SHADER_KEY = 'random-token-studio-ambient-shader'
+const FULLSCREEN_BACKGROUND_MOTION_KEY = 'random-token-studio-fullscreen-background-motion'
 
 function materialQueryKey(query: MaterialQueryPayload) {
   return [
@@ -384,20 +387,20 @@ function defaultHistoryQueryKey(groupId: number | null) {
   })
 }
 
-function shouldUseAmbientShaderFallback() {
+function shouldUseFullscreenBackgroundFallback() {
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return false
   return window.matchMedia('(max-width: 780px), (pointer: coarse), (prefers-reduced-motion: reduce)').matches
 }
 
-function readAmbientShaderPreference() {
+function readFullscreenBackgroundMotionPreference() {
   if (typeof window === 'undefined') return true
-  const stored = window.localStorage.getItem(AMBIENT_SHADER_KEY)
+  const stored = window.localStorage.getItem(FULLSCREEN_BACKGROUND_MOTION_KEY)
   if (stored === 'true') return true
   if (stored === 'false') return false
   return true
 }
 
-function listenToAmbientShaderFallbackChange(listener: () => void) {
+function listenToFullscreenBackgroundFallbackChange(listener: () => void) {
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return () => undefined
   const queries = [
     window.matchMedia('(max-width: 780px)'),
@@ -578,8 +581,13 @@ function App() {
   const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(() =>
     readStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, false),
   )
-  const [ambientShaderEnabled, setAmbientShaderEnabled] = useState(readAmbientShaderPreference)
-  const [ambientShaderViewportFallback, setAmbientShaderViewportFallback] = useState(shouldUseAmbientShaderFallback)
+  const [backgroundAssets, setBackgroundAssets] = useState<BackgroundAsset[]>([])
+  const [backgroundAssetsLoading, setBackgroundAssetsLoading] = useState(false)
+  const [backgroundUploading, setBackgroundUploading] = useState(false)
+  const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false)
+  const [fullscreenBackground, setFullscreenBackground] = useState<BackgroundAsset | null>(null)
+  const [fullscreenBackgroundMotionEnabled, setFullscreenBackgroundMotionEnabled] = useState(readFullscreenBackgroundMotionPreference)
+  const [fullscreenBackgroundViewportFallback, setFullscreenBackgroundViewportFallback] = useState(shouldUseFullscreenBackgroundFallback)
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
@@ -643,6 +651,7 @@ function App() {
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
   const syncedCompletedImportRef = useRef<Set<string>>(new Set())
   const importSessionFailureRef = useRef({ count: 0, lastAt: 0 })
+  const pickedBackgroundSeedRef = useRef('')
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
@@ -1964,49 +1973,145 @@ function App() {
       selectedGroup?.name,
     ],
   )
-  const [resolvedResultAmbientVisual, setResolvedResultAmbientVisual] = useState<{
-    artworkUrl: string
-    visual: ReturnType<typeof buildResultAmbientVisual>
-  } | null>(null)
-
-  useEffect(() => {
-    const artworkUrl = baseResultAmbientVisual.artworkUrl
-    if (!artworkUrl) return
-
-    let cancelled = false
-    resolveAmbientImagePalette(artworkUrl).then((palette) => {
-      if (!cancelled && palette) {
-        setResolvedResultAmbientVisual({
-          artworkUrl,
-          visual: withAmbientPalette(baseResultAmbientVisual, palette),
-        })
-      }
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [baseResultAmbientVisual])
-
-  const activeResultAmbientVisual =
-    resolvedResultAmbientVisual &&
-    resolvedResultAmbientVisual.artworkUrl === baseResultAmbientVisual.artworkUrl
-      ? resolvedResultAmbientVisual.visual
-      : baseResultAmbientVisual
+  const activeResultAmbientVisual = baseResultAmbientVisual
   const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
-  const ambientShaderActive = isResultFullscreen && ambientShaderEnabled && !ambientShaderViewportFallback
+  const fullscreenBackgroundMotionActive =
+    isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return
-    const update = () => setAmbientShaderViewportFallback(shouldUseAmbientShaderFallback())
+    const update = () => setFullscreenBackgroundViewportFallback(shouldUseFullscreenBackgroundFallback())
     update()
-    return listenToAmbientShaderFallbackChange(update)
+    return listenToFullscreenBackgroundFallbackChange(update)
   }, [])
+
+  const fullscreenBackgroundSeed = useMemo(
+    () => [
+      'fullscreen-background',
+      resultSource?.historyId ?? '',
+      resultMediaPayload?.meta?.seed ?? '',
+      resultMediaPayload?.meta?.poolHash ?? '',
+      resultCount,
+      resultText.slice(0, 800),
+    ].join(':'),
+    [resultCount, resultMediaPayload?.meta?.poolHash, resultMediaPayload?.meta?.seed, resultSource?.historyId, resultText],
+  )
+
+  useEffect(() => {
+    if (!statusOk) {
+      setBackgroundAssets([])
+      setFullscreenBackground(null)
+      pickedBackgroundSeedRef.current = ''
+      return
+    }
+    void loadBackgroundAssets(true)
+  }, [statusOk])
+
+  useEffect(() => {
+    if (!isResultFullscreen || !statusOk || !resultText) return
+    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed && fullscreenBackground) return
+    pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
+    void pickFullscreenBackground()
+  }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])
 
   function loadMoreResults() {
     setResultMediaVisibleLimit((current) =>
       Math.min(resultDisplayTotal, current + resultPageSize),
     )
+  }
+
+  function mergeBackgroundAsset(asset: BackgroundAsset) {
+    setBackgroundAssets((current) => {
+      const existing = current.find((item) => item.id === asset.id)
+      if (!existing) return [asset, ...current]
+      return current.map((item) => (item.id === asset.id ? asset : item))
+    })
+    setFullscreenBackground((current) => (current?.id === asset.id ? asset : current))
+  }
+
+  async function loadBackgroundAssets(quiet = false) {
+    if (!statusOk) return
+    setBackgroundAssetsLoading(true)
+    try {
+      const assets = await callBackend<BackgroundAsset[]>('list_background_assets')
+      setBackgroundAssets(assets)
+      setFullscreenBackground((current) => {
+        if (!current) return current
+        return assets.find((asset) => asset.id === current.id) ?? null
+      })
+    } catch (error) {
+      if (!quiet) setNotice(errorMessage(error))
+    } finally {
+      setBackgroundAssetsLoading(false)
+    }
+  }
+
+  async function pickFullscreenBackground(forceRandom = false) {
+    if (!statusOk) return
+    try {
+      const asset = await callBackend<BackgroundAsset | null>('pick_background_asset', {
+        seed: forceRandom ? `${fullscreenBackgroundSeed}:${randomId()}` : fullscreenBackgroundSeed,
+        previousId: fullscreenBackground?.id ?? null,
+      })
+      setFullscreenBackground(asset)
+      if (asset) mergeBackgroundAsset(asset)
+    } catch (error) {
+      setNotice(errorMessage(error))
+      setFullscreenBackground(null)
+    }
+  }
+
+  async function uploadBackgroundFiles(files: File[]) {
+    const imageFiles = files.filter((file) => file.type.startsWith('image/'))
+    if (!imageFiles.length) return
+    setBackgroundUploading(true)
+    try {
+      const uploaded: BackgroundAsset[] = []
+      for (const file of imageFiles) {
+        const image = await optimizedImageUpload(file)
+        const paletteSource = image.thumbnailDataBase64 || image.dataBase64
+        const palette = await resolveAmbientImagePalette(paletteSource).catch(() => null)
+        const asset = await callBackend<BackgroundAsset>('upload_background_asset', {
+          title: file.name.replace(/\.[^.]+$/, ''),
+          image,
+          palette,
+          motionPreset: 'soft',
+        })
+        uploaded.push(asset)
+        mergeBackgroundAsset(asset)
+      }
+      if (!fullscreenBackground && uploaded[0]) setFullscreenBackground(uploaded[0])
+      setNotice(`已导入背景图 ${uploaded.length} 张`)
+    } catch (error) {
+      setNotice(errorMessage(error))
+    } finally {
+      setBackgroundUploading(false)
+    }
+  }
+
+  async function updateBackgroundAsset(asset: BackgroundAsset, patch: BackgroundAssetPatch) {
+    try {
+      const updated = await callBackend<BackgroundAsset>('update_background_asset', {
+        id: asset.id,
+        ...patch,
+      })
+      mergeBackgroundAsset(updated)
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
+  }
+
+  async function deleteBackgroundAsset(asset: BackgroundAsset) {
+    try {
+      const result = await callBackend<{ deletedCount: number; message: string }>('delete_background_asset', {
+        id: asset.id,
+      })
+      setBackgroundAssets((current) => current.filter((item) => item.id !== asset.id))
+      setFullscreenBackground((current) => (current?.id === asset.id ? null : current))
+      setNotice(result.message)
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
   }
 
   function clearResultMedia() {
@@ -2184,9 +2289,11 @@ function App() {
     writeStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, visible)
   }
 
-  function updateAmbientShaderEnabled(enabled: boolean) {
-    setAmbientShaderEnabled(enabled)
-    writeStoredBoolean(AMBIENT_SHADER_KEY, enabled)
+  function updateFullscreenBackgroundMotion(enabled: boolean) {
+    setFullscreenBackgroundMotionEnabled(enabled)
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(FULLSCREEN_BACKGROUND_MOTION_KEY, enabled ? 'true' : 'false')
+    }
   }
 
   async function copyDisplayItem(display: DisplayItem) {
@@ -6190,16 +6297,17 @@ function App() {
       </Workspace>
 
       {isResultFullscreen ? (
-        <AmbientSurface
-          as="section"
-          className={ambientShaderActive ? 'result-fullscreen has-webgl-ambient' : 'result-fullscreen'}
-          visual={activeResultAmbientVisual}
-          intensity="presentation"
-          background={ambientShaderActive ? <AmbientShaderBackdrop visual={activeResultAmbientVisual} /> : null}
+        <section
+          className="result-fullscreen"
+          style={backgroundPaletteStyle(fullscreenBackground?.palette)}
           role="dialog"
           aria-modal="true"
           aria-label="结果预览"
         >
+          <FullscreenBackground
+            asset={fullscreenBackground}
+            motionEnabled={fullscreenBackgroundMotionActive}
+          />
           <div className="result-fullscreen-panel">
             <header className="result-fullscreen-header">
               <div>
@@ -6221,15 +6329,34 @@ function App() {
                     <span>诊断</span>
                   </button>
                   <button
-                    className={ambientShaderActive ? 'text-button active' : 'text-button'}
+                    className="text-button"
                     type="button"
-                    title={ambientShaderViewportFallback ? '当前设备使用 CSS 背景' : '高级 WebGL 背景'}
-                    aria-pressed={ambientShaderActive}
-                    onClick={() => updateAmbientShaderEnabled(!ambientShaderEnabled)}
-                    disabled={ambientShaderViewportFallback}
+                    title="随机切换背景"
+                    onClick={() => pickFullscreenBackground(true)}
+                    disabled={!statusOk || backgroundAssetsLoading}
+                  >
+                    <RefreshCw size={17} />
+                    <span>换背景</span>
+                  </button>
+                  <button
+                    className="text-button"
+                    type="button"
+                    title="打开图片背景库"
+                    onClick={() => setBackgroundLibraryOpen(true)}
+                  >
+                    <ImagePlus size={17} />
+                    <span>背景库</span>
+                  </button>
+                  <button
+                    className={fullscreenBackgroundMotionActive ? 'text-button active' : 'text-button'}
+                    type="button"
+                    title={fullscreenBackgroundViewportFallback ? '当前设备使用静态背景' : '全屏背景动态'}
+                    aria-pressed={fullscreenBackgroundMotionActive}
+                    onClick={() => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)}
+                    disabled={fullscreenBackgroundViewportFallback}
                   >
                     <Sparkles size={17} />
-                    <span>高级背景</span>
+                    <span>动态</span>
                   </button>
                 </div>
                 <div className="result-fullscreen-control-group result-fullscreen-action-group" role="group" aria-label="结果操作">
@@ -6267,8 +6394,30 @@ function App() {
             </header>
 
             <div className="result-fullscreen-body">
-              <aside className="result-fullscreen-ambient" aria-label="当前结果视觉">
-                <AmbientArtwork visual={activeResultAmbientVisual} />
+              <aside className="result-fullscreen-ambient" aria-label="当前背景">
+                {fullscreenBackground ? (
+                  <>
+                    <img
+                      src={backgroundAssetImageSrc(fullscreenBackground, 'thumbnail')}
+                      alt={fullscreenBackground.title || fullscreenBackground.fileName}
+                      draggable={false}
+                    />
+                    <div>
+                      <span className="eyebrow">当前背景</span>
+                      <strong>{fullscreenBackground.title || fullscreenBackground.fileName}</strong>
+                      <p>{fullscreenBackground.updatedAt ?? fullscreenBackground.createdAt ?? '图片背景库'}</p>
+                    </div>
+                  </>
+                ) : (
+                  <div className="result-fullscreen-ambient-empty">
+                    <ImagePlus size={24} />
+                    <strong>图片背景库</strong>
+                    <button className="text-button primary" type="button" onClick={() => setBackgroundLibraryOpen(true)}>
+                      <ImagePlus size={16} />
+                      <span>导入图片</span>
+                    </button>
+                  </div>
+                )}
               </aside>
               <div className="result-fullscreen-stream">
                 {hasStructuredResult && resultMediaPayload ? (
@@ -6320,7 +6469,25 @@ function App() {
               </div>
             </div>
           </div>
-        </AmbientSurface>
+        </section>
+      ) : null}
+
+      {backgroundLibraryOpen ? (
+        <BackgroundLibraryPanel
+          assets={backgroundAssets}
+          selectedId={fullscreenBackground?.id ?? null}
+          loading={backgroundAssetsLoading}
+          uploading={backgroundUploading}
+          onClose={() => setBackgroundLibraryOpen(false)}
+          onRefresh={() => loadBackgroundAssets()}
+          onUpload={uploadBackgroundFiles}
+          onSelect={(asset) => {
+            setFullscreenBackground(asset)
+            setBackgroundLibraryOpen(false)
+          }}
+          onUpdate={updateBackgroundAsset}
+          onDelete={deleteBackgroundAsset}
+        />
       ) : null}
 
       {smartSeparatorPreview ? (

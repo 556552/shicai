@@ -681,6 +681,18 @@ export type BackupAssetData = {
   dataBase64?: string
 }
 
+export type BackupBackgroundAssetData = BackupAssetData & {
+  backupId?: string
+  title?: string | null
+  palette?: Record<string, string> | null
+  tags?: string[]
+  enabled?: boolean
+  weight?: number
+  motionPreset?: string
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
 export type BackupData = {
   version: number
   exportedAt: string
@@ -701,6 +713,7 @@ export type BackupData = {
       assets?: BackupAssetData[]
     }>
   }>
+  backgroundAssets?: BackupBackgroundAssetData[]
   quoteGroups?: Array<{
     name: string
     items?: Array<{
