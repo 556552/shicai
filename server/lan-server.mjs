@@ -96,10 +96,13 @@ const OPS_ALERT_MIN_INTERVAL_MS = Number(process.env.OPS_ALERT_MIN_INTERVAL_MS ?
 const OPS_BACKUP_MAX_AGE_HOURS = Number(process.env.OPS_BACKUP_MAX_AGE_HOURS ?? 48)
 const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
 const ACCESS_PASSWORD_ITERATIONS = 120000
+const CONTENT_SECURITY_POLICY = process.env.CONTENT_SECURITY_POLICY?.trim() ||
+  "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'content-security-policy': CONTENT_SECURITY_POLICY,
 }
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -192,12 +195,32 @@ const mimeTypes = new Map([
   ['.json', 'application/json;charset=utf-8'],
 ])
 
+function envConfigValue(...names) {
+  for (const name of names) {
+    const value = process.env[name]
+    if (value !== undefined && value !== '') return value
+  }
+  return undefined
+}
+
+function envDbConfig() {
+  const port = Number(envConfigValue('DB_PORT', 'MYSQL_PORT') ?? DEFAULT_DB_CONFIG.port)
+  return {
+    host: envConfigValue('DB_HOST', 'MYSQL_HOST') ?? DEFAULT_DB_CONFIG.host,
+    port: Number.isFinite(port) && port > 0 ? port : DEFAULT_DB_CONFIG.port,
+    user: envConfigValue('DB_USER', 'MYSQL_USER') ?? DEFAULT_DB_CONFIG.user,
+    password: envConfigValue('DB_PASSWORD', 'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD') ?? DEFAULT_DB_CONFIG.password,
+    database: envConfigValue('DB_NAME', 'MYSQL_DATABASE') ?? DEFAULT_DB_CONFIG.database,
+  }
+}
+
 async function readDbConfig() {
+  const defaults = envDbConfig()
   try {
     const content = await readFile(configPath, 'utf8')
-    return { ...DEFAULT_DB_CONFIG, ...JSON.parse(content) }
+    return { ...defaults, ...JSON.parse(content) }
   } catch {
-    return DEFAULT_DB_CONFIG
+    return defaults
   }
 }
 
@@ -426,7 +449,7 @@ function requestIpAllowed(req) {
 function responseCorsOrigin(req) {
   const origin = req.headers.origin
   if (!origin) return ''
-  if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return '*'
+  if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return origin
   const allowedOrigins =
     ACCESS_CONTROL_ALLOW_ORIGIN === 'same-origin'
       ? [requestHostOrigin(req)]
@@ -4703,12 +4726,14 @@ function buildOpsAlerts(status) {
   if (!status.disk.ok) {
     alerts.push({ code: 'disk_low', level: 'warning', message: status.disk.message ?? '磁盘空间不足' })
   }
-  if (!status.backup?.successfulAt) {
-    alerts.push({ code: 'backup_missing', level: 'warning', message: '还没有成功备份记录' })
-  } else {
-    const backupAgeHours = (Date.now() - Date.parse(status.backup.successfulAt)) / 36e5
-    if (Number.isFinite(backupAgeHours) && backupAgeHours > OPS_BACKUP_MAX_AGE_HOURS) {
-      alerts.push({ code: 'backup_stale', level: 'warning', message: `最近备份已超过 ${OPS_BACKUP_MAX_AGE_HOURS} 小时` })
+  if (Object.hasOwn(status, 'backup')) {
+    if (!status.backup?.successfulAt) {
+      alerts.push({ code: 'backup_missing', level: 'warning', message: '还没有成功备份记录' })
+    } else {
+      const backupAgeHours = (Date.now() - Date.parse(status.backup.successfulAt)) / 36e5
+      if (Number.isFinite(backupAgeHours) && backupAgeHours > OPS_BACKUP_MAX_AGE_HOURS) {
+        alerts.push({ code: 'backup_stale', level: 'warning', message: `最近备份已超过 ${OPS_BACKUP_MAX_AGE_HOURS} 小时` })
+      }
     }
   }
   if (status.mediaConsistency && status.mediaConsistency.status !== 'pending' && !status.mediaConsistency.ok) {
@@ -4719,6 +4744,26 @@ function buildOpsAlerts(status) {
     })
   }
   return alerts
+}
+
+async function healthStatus() {
+  const [database, disk] = await Promise.all([
+    databaseHealth(),
+    diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
+  ])
+  const status = {
+    ok: Boolean(database.ok && disk.ok),
+    service: 'random-token-studio',
+    startedAt,
+    time: new Date().toISOString(),
+    uptimeSeconds: Math.round(process.uptime()),
+    database,
+    disk,
+  }
+  return {
+    ...status,
+    alerts: buildOpsAlerts(status),
+  }
 }
 
 async function notifyOpsAlerts(status) {
@@ -4923,32 +4968,39 @@ function parseZipArchive(buffer) {
 
   const entryCount = buffer.readUInt16LE(eocdOffset + 10)
   const centralOffset = buffer.readUInt32LE(eocdOffset + 16)
+  if (centralOffset >= buffer.length) throw new Error('备份 ZIP 目录偏移无效')
   const files = new Map()
   let offset = centralOffset
   let totalUncompressed = 0
 
   for (let index = 0; index < entryCount; index += 1) {
+    if (offset + 46 > buffer.length) throw new Error('备份 ZIP 目录损坏')
     if (buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error('备份 ZIP 目录损坏')
     const method = buffer.readUInt16LE(offset + 10)
+    const expectedCrc = buffer.readUInt32LE(offset + 16)
     const compressedSize = buffer.readUInt32LE(offset + 20)
     const uncompressedSize = buffer.readUInt32LE(offset + 24)
     const nameLength = buffer.readUInt16LE(offset + 28)
     const extraLength = buffer.readUInt16LE(offset + 30)
     const commentLength = buffer.readUInt16LE(offset + 32)
     const localOffset = buffer.readUInt32LE(offset + 42)
+    if (offset + 46 + nameLength + extraLength + commentLength > buffer.length) throw new Error('备份 ZIP 目录损坏')
     const name = safeZipPath(buffer.subarray(offset + 46, offset + 46 + nameLength).toString())
     offset += 46 + nameLength + extraLength + commentLength
     if (name.endsWith('/')) continue
     totalUncompressed += uncompressedSize
     if (totalUncompressed > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 解压后文件过大')
+    if (localOffset + 30 > buffer.length) throw new Error('备份 ZIP 文件头损坏')
     if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('备份 ZIP 文件头损坏')
     const localNameLength = buffer.readUInt16LE(localOffset + 26)
     const localExtraLength = buffer.readUInt16LE(localOffset + 28)
     const dataOffset = localOffset + 30 + localNameLength + localExtraLength
+    if (dataOffset + compressedSize > buffer.length) throw new Error(`ZIP 文件数据不完整：${name}`)
     const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize)
     const content = method === 0 ? compressed : method === 8 ? inflateRawSync(compressed) : null
     if (!content) throw new Error(`不支持的 ZIP 压缩方式：${method}`)
     if (content.length !== uncompressedSize) throw new Error(`ZIP 文件大小校验失败：${name}`)
+    if (crc32(content) !== expectedCrc) throw new Error(`ZIP 文件 CRC 校验失败：${name}`)
     files.set(name, content)
   }
 
@@ -6154,8 +6206,7 @@ const commands = {
         `status IN (${statuses.map(() => '?').join(',')})`,
       ]
       if (olderThanDays) {
-        where.push('updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)')
-        params.push(olderThanDays)
+        where.push(`updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ${olderThanDays} DAY)`)
       }
       const [rows] = await conn.query(
         `SELECT id FROM import_sessions WHERE ${where.join(' AND ')} ORDER BY updated_at ASC, id ASC`,
@@ -7248,7 +7299,8 @@ const commands = {
       const requestHash = requestId
         ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries: requestEntries }))
         : ''
-      if (requestId) {
+      const existingRequestResult = async () => {
+        if (!requestId) return null
         const [requestRows] = await conn.execute(
           `SELECT id, client_request_hash
            FROM material_items
@@ -7256,16 +7308,17 @@ const commands = {
            ORDER BY client_request_index ASC, id ASC`,
           [groupId, requestId],
         )
-        if (requestRows.length) {
-          if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
-            throw new Error('保存请求编号已被不同内容使用')
-          }
-          return {
-            message: `已保存 ${requestRows.length} 条素材`,
-            data: await appData(groupId),
-          }
+        if (!requestRows.length) return null
+        if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
+          throw new Error('保存请求编号已被不同内容使用')
+        }
+        return {
+          message: `已保存 ${requestRows.length} 条素材`,
+          data: await appData(groupId),
         }
       }
+      const existingResult = await existingRequestResult()
+      if (existingResult) return existingResult
 
       if (!normalizedEntries.length) {
         return {
@@ -7334,6 +7387,10 @@ const commands = {
       } catch (error) {
         await conn.rollback()
         await removeMaterialFiles(writtenPaths)
+        if (requestId && error?.code === 'ER_DUP_ENTRY') {
+          const existingResult = await existingRequestResult()
+          if (existingResult) return existingResult
+        }
         throw error
       }
     })
@@ -7876,27 +7933,29 @@ const commands = {
     const status = normalizeMemoryStatus(payload.status)
     const postponedUntil = `${payload.postponedUntil ?? ''}`.trim() || null
     return withConfiguredConn(async (conn) => {
+      let updateResult
       if (status === 'reviewed') {
-        await conn.execute(
+        updateResult = (await conn.execute(
           "UPDATE memory_reviews SET status = 'reviewed', reviewed_at = NOW(), postponed_until = NULL WHERE id = ?",
           [id],
-        )
+        ))[0]
       } else if (status === 'skipped') {
-        await conn.execute(
+        updateResult = (await conn.execute(
           "UPDATE memory_reviews SET status = 'skipped', reviewed_at = NULL, postponed_until = NULL WHERE id = ?",
           [id],
-        )
+        ))[0]
       } else if (status === 'postponed') {
-        await conn.execute(
+        updateResult = (await conn.execute(
           "UPDATE memory_reviews SET status = 'postponed', reviewed_at = NULL, postponed_until = COALESCE(?, DATE_ADD(NOW(), INTERVAL 2 HOUR)) WHERE id = ?",
           [postponedUntil, id],
-        )
+        ))[0]
       } else {
-        await conn.execute(
+        updateResult = (await conn.execute(
           "UPDATE memory_reviews SET status = 'pending', reviewed_at = NULL, postponed_until = NULL WHERE id = ?",
           [id],
-        )
+        ))[0]
       }
+      if (!Number(updateResult?.affectedRows ?? 0)) throw new Error('复习任务不存在')
 
       return {
         message:
@@ -7972,20 +8031,19 @@ const commands = {
         const [nextResult] = await conn.execute(
           `INSERT INTO memory_reviews
              (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
-           VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
+           VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ${outcome.intervalMinutes} MINUTE))`,
           [
             row.plan_id,
             row.history_id,
             nextStage,
             outcome.intervalMinutes,
             outcome.intervalLabel,
-            outcome.intervalMinutes,
           ],
         )
         await conn.execute(
           `UPDATE memory_plans SET
              state = ?, difficulty = ?, stability_days = ?, review_count = ?, lapse_count = ?,
-             last_reviewed_at = NOW(), due_at = DATE_ADD(NOW(), INTERVAL ? MINUTE),
+             last_reviewed_at = NOW(), due_at = DATE_ADD(NOW(), INTERVAL ${outcome.intervalMinutes} MINUTE),
              algorithm_version = ?
            WHERE id = ?`,
           [
@@ -7994,7 +8052,6 @@ const commands = {
             outcome.stabilityDays,
             outcome.reviewCount,
             outcome.lapseCount,
-            outcome.intervalMinutes,
             MEMORY_ALGORITHM_VERSION,
             row.plan_id,
           ],
@@ -8005,7 +8062,7 @@ const commands = {
               previous_state, previous_difficulty, previous_stability_days,
               previous_review_count, previous_lapse_count, previous_due_at,
               next_state, next_difficulty, next_stability_days, next_due_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ${outcome.intervalMinutes} MINUTE))`,
           [
             requestId,
             row.plan_id,
@@ -8023,7 +8080,6 @@ const commands = {
             outcome.state,
             outcome.difficulty,
             outcome.stabilityDays,
-            outcome.intervalMinutes,
           ],
         )
         await conn.commit()
@@ -8254,10 +8310,9 @@ async function recoverStaleImportSessions(conn) {
          retry_count = retry_count + 1
      WHERE status = 'running'
        AND (
-         (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
-         OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
+         (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ${IMPORT_QUEUE_STALE_SECONDS} SECOND))
+         OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ${IMPORT_QUEUE_STALE_SECONDS} SECOND))
        )`,
-    [IMPORT_QUEUE_STALE_SECONDS, IMPORT_QUEUE_STALE_SECONDS],
   )
   const [rows] = await conn.query(
     `SELECT id, locked_by
@@ -8584,9 +8639,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
-      const status = await opsStatus()
+      const status = await healthStatus()
       void notifyOpsAlerts(status)
-      sendJson(res, 200, {
+      sendJson(res, status.ok ? 200 : 503, {
         ok: status.ok,
         service: 'random-token-studio',
         time: status.time,

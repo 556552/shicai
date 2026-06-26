@@ -8,7 +8,7 @@ services:
       - --collation-server=utf8mb4_unicode_ci
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请设置 MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: random_token_studio
+      MYSQL_DATABASE: ${DB_NAME:-random_token_studio}
       TZ: Asia/Shanghai
     volumes:
       - mysql-data:/var/lib/mysql
@@ -35,8 +35,15 @@ services:
       NODE_ENV: production
       MOBILE_PORT: 4174
       MOBILE_ACCESS_PASSWORD: ${MOBILE_ACCESS_PASSWORD:-}
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_NAME: ${DB_NAME:-random_token_studio}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请设置 MYSQL_ROOT_PASSWORD}
       ACCESS_CONTROL_ALLOW_ORIGIN: ${ACCESS_CONTROL_ALLOW_ORIGIN:-same-origin}
       TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-}
+      CONTENT_SECURITY_POLICY: ${CONTENT_SECURITY_POLICY:-}
       BACKUP_DIR: ${BACKUP_DIR:-/app/backups}
     volumes:
       - ./server-data:/app/server-data
@@ -47,7 +54,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "node -e \"require('http').get('http://127.0.0.1:4174/api/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""
+          "node -e \"require('http').get('http://127.0.0.1:4174/api/health', r => { let b=''; r.on('data', c => b += c); r.on('end', () => { try { process.exit(r.statusCode === 200 && JSON.parse(b).ok === true ? 0 : 1) } catch { process.exit(1) } }) }).on('error', () => process.exit(1))\""
         ]
       interval: 10s
       timeout: 5s

@@ -898,13 +898,9 @@ function ResultImageThumb({
   src: string
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
-  const [failedSrc, setFailedSrc] = useState(() => (failedImageSrcCache.has(src) ? src : ''))
+  const [failedSrc, setFailedSrc] = useState('')
 
-  useEffect(() => {
-    setFailedSrc(failedImageSrcCache.has(src) ? src : '')
-  }, [src])
-
-  if (failedSrc === src) {
+  if (failedSrc === src || failedImageSrcCache.has(src)) {
     return (
       <div className="material-image-missing" title={asset.fileName}>
         图片文件缺失

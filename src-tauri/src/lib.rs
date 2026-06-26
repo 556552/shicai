@@ -7152,8 +7152,9 @@ fn cleanup_import_sessions(
         .map(Value::from)
         .collect::<Vec<_>>();
     if older_than_days > 0 {
-        where_sql.push_str(" AND updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)");
-        params.push(Value::from(older_than_days));
+        where_sql.push_str(&format!(
+            " AND updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {older_than_days} DAY)"
+        ));
     }
 
     let config = read_db_config(&app);
@@ -7847,7 +7848,7 @@ fn commit_import_session(
 }
 
 fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
-    conn.exec_drop(
+    conn.query_drop(format!(
         r#"
         UPDATE import_sessions
         SET status = 'queued',
@@ -7858,15 +7859,13 @@ fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
             retry_count = retry_count + 1
         WHERE status = 'running'
             AND (
-                (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds SECOND))
-                OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds_fallback SECOND))
+                (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {} SECOND))
+                OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {} SECOND))
             )
         "#,
-        params! {
-            "stale_seconds" => IMPORT_QUEUE_STALE_SECS,
-            "stale_seconds_fallback" => IMPORT_QUEUE_STALE_SECS,
-        },
-    )
+        IMPORT_QUEUE_STALE_SECS,
+        IMPORT_QUEUE_STALE_SECS,
+    ))
     .map_err(|err| format!("无法恢复超时导入任务：{err}"))
 }
 
@@ -8810,6 +8809,34 @@ fn add_items(
     })
 }
 
+fn existing_complex_request_result(
+    app: &AppHandle,
+    conn: &mut PooledConn,
+    group_id: u64,
+    request_id: &str,
+    request_hash: &str,
+) -> AppResult<Option<MutationResult>> {
+    let request_rows: Vec<(u64, Option<String>)> = conn
+        .exec(
+            "SELECT id, client_request_hash FROM material_items WHERE group_id = :group_id AND client_request_id = :request_id ORDER BY client_request_index ASC, id ASC",
+            params! { "group_id" => group_id, "request_id" => request_id },
+        )
+        .map_err(|err| format!("无法读取保存请求：{err}"))?;
+    if request_rows.is_empty() {
+        return Ok(None);
+    }
+    if request_rows
+        .iter()
+        .any(|(_, hash)| hash.as_deref() != Some(request_hash))
+    {
+        return Err("保存请求编号已被不同内容使用".to_string());
+    }
+    Ok(Some(MutationResult {
+        message: format!("已保存 {} 条素材", request_rows.len()),
+        data: app_data(app, Some(group_id)),
+    }))
+}
+
 #[tauri::command]
 fn add_complex_items(
     app: AppHandle,
@@ -8921,23 +8948,10 @@ fn add_complex_items(
         )
     });
     if let (Some(request_id), Some(request_hash)) = (&request_id, &request_hash) {
-        let request_rows: Vec<(u64, Option<String>)> = conn
-            .exec(
-                "SELECT id, client_request_hash FROM material_items WHERE group_id = :group_id AND client_request_id = :request_id ORDER BY client_request_index ASC, id ASC",
-                params! { "group_id" => group_id, "request_id" => request_id },
-            )
-            .map_err(|err| format!("无法读取保存请求：{err}"))?;
-        if !request_rows.is_empty() {
-            if request_rows
-                .iter()
-                .any(|(_, hash)| hash.as_deref() != Some(request_hash.as_str()))
-            {
-                return Err("保存请求编号已被不同内容使用".to_string());
-            }
-            return Ok(MutationResult {
-                message: format!("已保存 {} 条素材", request_rows.len()),
-                data: app_data(&app, Some(group_id)),
-            });
+        if let Some(result) =
+            existing_complex_request_result(&app, &mut conn, group_id, request_id, request_hash)?
+        {
+            return Ok(result);
         }
     }
 
@@ -8965,7 +8979,7 @@ fn add_complex_items(
         for (entry_index, (request_index, item_type, title, value, tags_json, content_hash, images)) in
             normalized.iter().enumerate()
         {
-            conn.exec_drop(
+            match conn.exec_drop(
                 "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, client_request_id, client_request_hash, client_request_index) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash, :client_request_id, :client_request_hash, :client_request_index)",
                 params! {
                     "group_id" => group_id,
@@ -8978,8 +8992,13 @@ fn add_complex_items(
                     "client_request_hash" => request_hash.as_deref(),
                     "client_request_index" => request_id.as_ref().map(|_| *request_index),
                 },
-            )
-            .map_err(|err| format!("无法保存复杂素材：{err}"))?;
+            ) {
+                Ok(()) => {}
+                Err(mysql::Error::MySqlError(err)) if err.code == 1062 && request_id.is_some() => {
+                    return Err("duplicate_client_request".to_string());
+                }
+                Err(err) => return Err(format!("无法保存复杂素材：{err}")),
+            }
             let item_id = conn.last_insert_id();
 
             for (image_index, (image, bytes, mime_type, image_hash)) in images.iter().enumerate() {
@@ -9029,6 +9048,15 @@ fn add_complex_items(
             let _ = conn.query_drop("ROLLBACK");
             for path in written_paths {
                 let _ = fs::remove_file(path);
+            }
+            if error == "duplicate_client_request" {
+                if let (Some(request_id), Some(request_hash)) = (&request_id, &request_hash) {
+                    if let Some(result) =
+                        existing_complex_request_result(&app, &mut conn, group_id, request_id, request_hash)?
+                    {
+                        return Ok(result);
+                    }
+                }
             }
             Err(error)
         }
@@ -9894,6 +9922,9 @@ fn update_memory_review_status(
         ),
     }
     .map_err(|err| format!("无法更新复习状态：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return Err("复习任务不存在".to_string());
+    }
 
     Ok(MutationResult {
         message: match status {
@@ -10002,27 +10033,30 @@ fn rate_memory_review(
         )
         .map_err(|err| format!("无法完成复习节点：{err}"))?;
         conn.exec_drop(
-            r#"
+            format!(
+                r#"
             INSERT INTO memory_reviews
                 (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
             VALUES
                 (:plan_id, :history_id, :stage, :interval_minutes, :interval_label,
-                 DATE_ADD(NOW(), INTERVAL :interval_for_due MINUTE))
+                 DATE_ADD(NOW(), INTERVAL {} MINUTE))
             "#,
+                outcome.interval_minutes,
+            ),
             params! {
                 "plan_id" => plan_id,
                 "history_id" => history_id,
                 "stage" => next_stage,
                 "interval_minutes" => outcome.interval_minutes,
                 "interval_label" => &outcome.interval_label,
-                "interval_for_due" => outcome.interval_minutes,
             },
         )
         .map_err(|err| format!("无法创建下次复习：{err}"))?;
         let next_review_id = conn.last_insert_id();
 
         conn.exec_drop(
-            r#"
+            format!(
+                r#"
             UPDATE memory_plans SET
                 state = :state,
                 difficulty = :difficulty,
@@ -10030,17 +10064,18 @@ fn rate_memory_review(
                 review_count = :review_count,
                 lapse_count = :lapse_count,
                 last_reviewed_at = NOW(),
-                due_at = DATE_ADD(NOW(), INTERVAL :interval_minutes MINUTE),
+                due_at = DATE_ADD(NOW(), INTERVAL {} MINUTE),
                 algorithm_version = :algorithm_version
             WHERE id = :plan_id
             "#,
+                outcome.interval_minutes,
+            ),
             params! {
                 "state" => outcome.state,
                 "difficulty" => outcome.difficulty,
                 "stability_days" => outcome.stability_days,
                 "review_count" => outcome.review_count,
                 "lapse_count" => outcome.lapse_count,
-                "interval_minutes" => outcome.interval_minutes,
                 "algorithm_version" => MEMORY_ALGORITHM_VERSION,
                 "plan_id" => plan_id,
             },
@@ -10048,7 +10083,8 @@ fn rate_memory_review(
         .map_err(|err| format!("无法更新记忆状态：{err}"))?;
 
         conn.exec_drop(
-            r#"
+            format!(
+                r#"
             INSERT INTO memory_review_logs
                 (request_id, plan_id, review_id, next_review_id, history_id, rating, elapsed_days,
                  previous_state, previous_difficulty, previous_stability_days,
@@ -10059,8 +10095,10 @@ fn rate_memory_review(
                  :previous_state, :previous_difficulty, :previous_stability_days,
                  :previous_review_count, :previous_lapse_count, :previous_due_at,
                  :next_state, :next_difficulty, :next_stability_days,
-                 DATE_ADD(NOW(), INTERVAL :interval_minutes MINUTE))
+                 DATE_ADD(NOW(), INTERVAL {} MINUTE))
             "#,
+                outcome.interval_minutes,
+            ),
             params! {
                 "request_id" => &request_id,
                 "plan_id" => plan_id,
@@ -10078,7 +10116,6 @@ fn rate_memory_review(
                 "next_state" => outcome.state,
                 "next_difficulty" => outcome.difficulty,
                 "next_stability_days" => outcome.stability_days,
-                "interval_minutes" => outcome.interval_minutes,
             },
         )
         .map_err(|err| format!("无法记录记忆反馈：{err}"))?;
