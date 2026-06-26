@@ -1,4 +1,4 @@
-const CACHE_NAME = 'random-token-studio-v4'
+const CACHE_NAME = 'random-token-studio-v5'
 const SCOPE_URL = new URL(self.registration.scope)
 const scopePath = (path) => new URL(path, SCOPE_URL).pathname
 const CORE_ASSETS = [

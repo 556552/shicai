@@ -223,6 +223,7 @@ const SMART_SLICE_BLANK_DARK_RATIO = 0.012
 const SMART_SLICE_BLANK_GAP = 72
 const SMART_SLICE_MIN_CONTENT_HEIGHT = 96
 const SMART_SLICE_PADDING = 18
+const PDF_WORKER_CACHE_VERSION = 'mjs-mime-20260626'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
 const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
@@ -2370,10 +2371,12 @@ export function DocumentImportDialog({
 
 async function loadPdfDocument(content: ArrayBuffer) {
   const pdfjs = await import('pdfjs-dist')
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  const workerUrl = new URL(
     'pdfjs-dist/build/pdf.worker.mjs',
     import.meta.url,
-  ).toString()
+  )
+  workerUrl.searchParams.set('v', PDF_WORKER_CACHE_VERSION)
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl.toString()
   const loadingTask = pdfjs.getDocument({ data: new Uint8Array(content.slice(0)) })
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
 }
