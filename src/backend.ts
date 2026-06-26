@@ -13,6 +13,8 @@ type BinaryImportResult = {
   type: string
 }
 
+const FILE_PICKER_CANCEL_DELAY_MS = 1200
+
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown
@@ -241,74 +243,73 @@ export async function loadOpsStatusFromBrowser<T>() {
 export async function pickTextFileFromBrowser(
   accept = '.txt,.csv,.json,text/plain,text/csv,application/json',
 ): Promise<ImportResult | null> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = accept
-
-    const settle = (value: ImportResult | null) => {
-      if (settled) return
-      settled = true
-      window.removeEventListener('focus', handleFocus)
-      resolve(value)
-    }
-
-    const handleFocus = () => {
-      window.setTimeout(() => {
-        if (!input.files?.length) {
-          settle(null)
-        }
-      }, 300)
-    }
-
-    input.addEventListener('change', async () => {
-      const file = input.files?.[0]
-      if (!file) {
-        settle(null)
-        return
-      }
-
-      try {
-        settle({
-          fileName: file.name,
-          content: await file.text(),
-        })
-      } catch (error) {
-        reject(error)
-      }
-    })
-
-    window.addEventListener('focus', handleFocus)
-    input.click()
-  })
+  return pickFileFromBrowser(accept, async (file) => ({
+    fileName: file.name,
+    content: await file.text(),
+  }))
 }
 
 export async function pickBinaryFileFromBrowser(
   accept = '.zip,application/zip,application/x-zip-compressed',
 ): Promise<BinaryImportResult | null> {
+  return pickFileFromBrowser(accept, async (file) => ({
+    fileName: file.name,
+    content: await file.arrayBuffer(),
+    type: file.type,
+  }))
+}
+
+function pickFileFromBrowser<T>(
+  accept: string,
+  readFile: (file: File) => Promise<T>,
+): Promise<T | null> {
   return new Promise((resolve, reject) => {
     let settled = false
+    let cancelTimer: number | null = null
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = accept
+    input.style.display = 'none'
 
-    const settle = (value: BinaryImportResult | null) => {
+    const cleanup = () => {
+      if (cancelTimer !== null) {
+        window.clearTimeout(cancelTimer)
+        cancelTimer = null
+      }
+      window.removeEventListener('focus', handleFocus)
+      input.remove()
+    }
+
+    const settle = (value: T | null) => {
       if (settled) return
       settled = true
-      window.removeEventListener('focus', handleFocus)
+      cleanup()
       resolve(value)
     }
 
+    const fail = (error: unknown) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
+
+    const scheduleCancelCheck = () => {
+      if (cancelTimer !== null) window.clearTimeout(cancelTimer)
+      cancelTimer = window.setTimeout(() => {
+        if (!input.files?.length) settle(null)
+      }, FILE_PICKER_CANCEL_DELAY_MS)
+    }
+
     const handleFocus = () => {
-      window.setTimeout(() => {
-        if (!input.files?.length) {
-          settle(null)
-        }
-      }, 300)
+      scheduleCancelCheck()
     }
 
     input.addEventListener('change', async () => {
+      if (cancelTimer !== null) {
+        window.clearTimeout(cancelTimer)
+        cancelTimer = null
+      }
       const file = input.files?.[0]
       if (!file) {
         settle(null)
@@ -316,16 +317,14 @@ export async function pickBinaryFileFromBrowser(
       }
 
       try {
-        settle({
-          fileName: file.name,
-          content: await file.arrayBuffer(),
-          type: file.type,
-        })
+        settle(await readFile(file))
       } catch (error) {
-        reject(error)
+        fail(error)
       }
     })
+    input.addEventListener('cancel', () => settle(null))
 
+    document.body.appendChild(input)
     window.addEventListener('focus', handleFocus)
     input.click()
   })
