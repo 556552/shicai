@@ -24,6 +24,7 @@ declare global {
 const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
 const TAURI_ASSET_PREFIX = 'tauri-asset:'
+const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 let accessToken = ''
 const RETRYABLE_COMMANDS = new Set([
   'access_status',
@@ -70,9 +71,21 @@ function sleep(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
+function requestTimeoutSignal(ms: number) {
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), ms)
+  return {
+    signal: controller.signal,
+    cleanup: () => window.clearTimeout(timeoutId),
+  }
+}
+
 function friendlyErrorMessage(message: string, status?: number, id?: string) {
   const suffix = id ? `（请求 ID：${id}）` : ''
   if (status === 401) return `登录已过期，请重新输入访问密码${suffix}`
+  if (/AbortError|aborted|abort|timeout|超时/i.test(message)) {
+    return `请求超时，请检查网络或稍后重试${suffix}`
+  }
   if (/ECONNREFUSED|connect|ENOTFOUND|ETIMEDOUT|Access denied|ER_ACCESS_DENIED_ERROR/i.test(message)) {
     return `数据库连接失败，请检查 MySQL 地址、账号、密码和服务器网络${suffix}`
   }
@@ -137,25 +150,31 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
     'content-type': 'application/json',
     'x-request-id': id,
   })
-  const maxAttempts = RETRYABLE_COMMANDS.has(command) ? 3 : 1
+  const retryable = RETRYABLE_COMMANDS.has(command)
+  const maxAttempts = retryable ? 3 : 1
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response
+    const timeout = retryable ? requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS) : null
     try {
       response = await fetch(`${API_BASE}/api/${command}`, {
         method: 'POST',
         headers,
         credentials: 'include',
         body: JSON.stringify(payload),
+        signal: timeout?.signal,
       })
     } catch (error) {
       if (attempt < maxAttempts) {
         await sleep(350 * attempt)
         continue
       }
-      throw new Error(friendlyErrorMessage(error instanceof Error ? error.message : '', undefined, id), {
+      const errorText = error instanceof Error ? `${error.name}: ${error.message}` : ''
+      throw new Error(friendlyErrorMessage(errorText, undefined, id), {
         cause: error,
       })
+    } finally {
+      timeout?.cleanup()
     }
 
     const body = await response.json().catch(() => null)
