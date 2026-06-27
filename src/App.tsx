@@ -229,9 +229,13 @@ import {
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
   FullscreenDynamicBackground,
   backgroundAssetImageSrc,
+  backgroundRenderEnvironmentKey,
+  backgroundRenderProfileClassName,
   backgroundRenderProfileStyle,
   backgroundPaletteStyle,
   createBackgroundRenderProfile,
+  listenBackgroundRenderEnvironmentChange,
+  readBackgroundRenderEnvironment,
   AmbientSurface,
   moveArrayItem,
   nextMemoryNotifyDateTime,
@@ -644,6 +648,7 @@ function App() {
   const [fullscreenBackground, setFullscreenBackground] = useState<BackgroundAsset | null>(null)
   const [fullscreenBackgroundMotionEnabled, setFullscreenBackgroundMotionEnabled] = useState(readFullscreenBackgroundMotionPreference)
   const [fullscreenBackgroundViewportFallback, setFullscreenBackgroundViewportFallback] = useState(shouldUseFullscreenBackgroundFallback)
+  const [fullscreenBackgroundRenderEnvironment, setFullscreenBackgroundRenderEnvironment] = useState(readBackgroundRenderEnvironment)
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
@@ -2087,9 +2092,17 @@ function App() {
   const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
   const fullscreenBackgroundMotionActive =
     isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback
+  const fullscreenBackgroundRenderEnvironmentKey = useMemo(
+    () => backgroundRenderEnvironmentKey(fullscreenBackgroundRenderEnvironment),
+    [fullscreenBackgroundRenderEnvironment],
+  )
   const fullscreenBackgroundRenderProfile = useMemo(
-    () => createBackgroundRenderProfile(fullscreenBackground?.palette),
-    [fullscreenBackground?.palette],
+    () => createBackgroundRenderProfile(fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment),
+    [fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment, fullscreenBackgroundRenderEnvironmentKey],
+  )
+  const fullscreenBackgroundClassName = useMemo(
+    () => `result-fullscreen ${backgroundRenderProfileClassName(fullscreenBackgroundRenderProfile)}`,
+    [fullscreenBackgroundRenderProfile],
   )
   const fullscreenBackgroundStyle = useMemo(
     () => ({
@@ -2098,6 +2111,12 @@ function App() {
     }),
     [fullscreenBackground?.palette, fullscreenBackgroundRenderProfile],
   )
+
+  useEffect(() => {
+    const update = () => setFullscreenBackgroundRenderEnvironment(readBackgroundRenderEnvironment())
+    update()
+    return listenBackgroundRenderEnvironmentChange(update)
+  }, [])
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return
@@ -6910,7 +6929,7 @@ function App() {
 
       {isResultFullscreen ? (
         <section
-          className="result-fullscreen"
+          className={fullscreenBackgroundClassName}
           style={fullscreenBackgroundStyle}
           role="dialog"
           aria-modal="true"
