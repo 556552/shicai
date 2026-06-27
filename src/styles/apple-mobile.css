@@ -90,7 +90,17 @@
 
   .system-settings-drawer {
     width: 100%;
-    max-height: calc(100dvh - 20px);
+    height: calc(100dvh - 20px);
+  }
+
+  .system-settings-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .system-settings-primary,
+  .system-settings-governance {
+    overflow: visible;
   }
 
   .material-library-page .module-page-header {

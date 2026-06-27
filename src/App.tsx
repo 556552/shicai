@@ -6784,112 +6784,116 @@ function App() {
             </header>
 
             <div className="system-settings-body mysql-page">
-              <div className="form-grid mysql-grid">
-                <label>
-                  <span>主机</span>
-                  <input
-                    value={dbConfig.host}
-                    onChange={(event) =>
-                      setDbConfig((current) => ({ ...current, host: event.target.value }))
-                    }
-                  />
-                </label>
-                <label>
-                  <span>端口</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={dbConfig.port}
-                    onChange={(event) =>
-                      setDbConfig((current) => ({
-                        ...current,
-                        port: Number(event.target.value),
-                      }))
-                    }
-                  />
-                </label>
-                <label>
-                  <span>用户</span>
-                  <input
-                    value={dbConfig.user}
-                    onChange={(event) =>
-                      setDbConfig((current) => ({ ...current, user: event.target.value }))
-                    }
-                  />
-                </label>
-                <label>
-                  <span>密码</span>
-                  <input
-                    type="password"
-                    value={dbConfig.password}
-                    onChange={(event) =>
-                      setDbConfig((current) => ({ ...current, password: event.target.value }))
-                    }
-                  />
-                </label>
-                <label className="wide">
-                  <span>数据库</span>
-                  <input
-                    value={dbConfig.database}
-                    onChange={(event) =>
-                      setDbConfig((current) => ({ ...current, database: event.target.value }))
-                    }
-                  />
-                </label>
-              </div>
+              <div className="system-settings-primary">
+                <div className="form-grid mysql-grid">
+                  <label>
+                    <span>主机</span>
+                    <input
+                      value={dbConfig.host}
+                      onChange={(event) =>
+                        setDbConfig((current) => ({ ...current, host: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span>端口</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={dbConfig.port}
+                      onChange={(event) =>
+                        setDbConfig((current) => ({
+                          ...current,
+                          port: Number(event.target.value),
+                        }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span>用户</span>
+                    <input
+                      value={dbConfig.user}
+                      onChange={(event) =>
+                        setDbConfig((current) => ({ ...current, user: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span>密码</span>
+                    <input
+                      type="password"
+                      value={dbConfig.password}
+                      onChange={(event) =>
+                        setDbConfig((current) => ({ ...current, password: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label className="wide">
+                    <span>数据库</span>
+                    <input
+                      value={dbConfig.database}
+                      onChange={(event) =>
+                        setDbConfig((current) => ({ ...current, database: event.target.value }))
+                      }
+                    />
+                  </label>
+                </div>
 
-              <div className="button-row stretch">
-                <button className="text-button" onClick={testDb} disabled={busy}>
-                  <RefreshCw size={17} />
-                  <span>测试</span>
-                </button>
-                <button className="text-button primary" onClick={initializeDb} disabled={busy}>
-                  <Database size={17} />
-                  <span>保存并初始化</span>
-                </button>
-              </div>
+                <div className="button-row stretch">
+                  <button className="text-button" onClick={testDb} disabled={busy}>
+                    <RefreshCw size={17} />
+                    <span>测试</span>
+                  </button>
+                  <button className="text-button primary" onClick={initializeDb} disabled={busy}>
+                    <Database size={17} />
+                    <span>保存并初始化</span>
+                  </button>
+                </div>
 
-              <div className="schema-box">
-                <FileText size={18} />
-                <span>
-                  material_groups / material_items / material_assets / generation_history /
-                  generation_history_assets / generation_presets / memory_plans / memory_reviews /
-                  quote_groups / quote_items / app_settings
-                </span>
-              </div>
-
-              <div className="schema-box warning">
-                <Settings size={18} />
-                <span>密码会保存在本机配置文件中，界面和手机接口不会回显已保存密码。</span>
-              </div>
-
-              {browserMode ? (
                 <div className="schema-box">
-                  <Database size={18} />
+                  <FileText size={18} />
                   <span>
-                    当前为手机浏览器模式。手机和电脑连接同一 Wi-Fi 后，使用当前地址访问：
-                    {browserAddress}
+                    material_groups / material_items / material_assets / generation_history /
+                    generation_history_assets / generation_presets / memory_plans / memory_reviews /
+                    quote_groups / quote_items / app_settings
                   </span>
                 </div>
-              ) : null}
 
-              <OpsGovernancePanel
-                statusOk={statusOk}
-                busy={busy}
-                browserMode={browserMode}
-                opsStatus={opsStatus}
-                recycleBin={recycleBin}
-                operationJournal={operationJournal}
-                mediaConsistencyReport={mediaConsistencyReport}
-                onExportBackup={exportBackup}
-                onImportBackup={importBackup}
-                onRefreshOpsStatus={refreshOpsStatus}
-                onRefreshGovernance={refreshGovernanceData}
-                onRunMediaConsistencyCheck={runMediaConsistencyCheck}
-                onRestoreRecycleEntry={restoreRecycleEntry}
-                onUndoOperationEntry={undoOperationEntry}
-              />
+                <div className="schema-box warning">
+                  <Settings size={18} />
+                  <span>密码会保存在本机配置文件中，界面和手机接口不会回显已保存密码。</span>
+                </div>
+
+                {browserMode ? (
+                  <div className="schema-box">
+                    <Database size={18} />
+                    <span>
+                      当前为手机浏览器模式。手机和电脑连接同一 Wi-Fi 后，使用当前地址访问：
+                      {browserAddress}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="system-settings-governance">
+                <OpsGovernancePanel
+                  statusOk={statusOk}
+                  busy={busy}
+                  browserMode={browserMode}
+                  opsStatus={opsStatus}
+                  recycleBin={recycleBin}
+                  operationJournal={operationJournal}
+                  mediaConsistencyReport={mediaConsistencyReport}
+                  onExportBackup={exportBackup}
+                  onImportBackup={importBackup}
+                  onRefreshOpsStatus={refreshOpsStatus}
+                  onRefreshGovernance={refreshGovernanceData}
+                  onRunMediaConsistencyCheck={runMediaConsistencyCheck}
+                  onRestoreRecycleEntry={restoreRecycleEntry}
+                  onUndoOperationEntry={undoOperationEntry}
+                />
+              </div>
             </div>
           </div>
         </section>

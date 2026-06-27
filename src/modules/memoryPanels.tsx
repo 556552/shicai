@@ -11,14 +11,12 @@ function scrollMemoryPageToTop() {
   document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-function compactMemoryText(value: string, maxLength = 72) {
-  const compact = value.trim().replace(/\s+/g, ' ')
-  if (!compact) return ''
-  return compact.length > maxLength ? `${compact.slice(0, maxLength)}...` : compact
+function normalizeMemoryText(value: string) {
+  return value.trim().replace(/\s+/g, ' ')
 }
 
 export function memoryReviewPreviewText(review: MemoryReview) {
-  return compactMemoryText(review.resultPreview) || `${review.countRequested} 条 · ${review.resultLength} 字符`
+  return normalizeMemoryText(review.resultPreview) || `${review.countRequested} 条 · ${review.resultLength} 字符`
 }
 
 export function memoryReviewStateLabel(review: MemoryReview) {
