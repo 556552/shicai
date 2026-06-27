@@ -82,7 +82,6 @@ type PdfViewportLike = {
 
 type PdfPageLike = {
   getViewport: (params: { scale: number }) => PdfViewportLike
-  getTextContent: () => Promise<{ items: unknown[] }>
   render: (params: {
     canvas: HTMLCanvasElement
     canvasContext: CanvasRenderingContext2D
@@ -105,11 +104,6 @@ type PdfPageImage = {
   height: number
 }
 
-type PdfTextPage = {
-  pageNumber: number
-  text: string
-}
-
 type CropRect = {
   x: number
   y: number
@@ -121,8 +115,6 @@ type PdfState = {
   fileName: string
   fileSize: number
   pageCount: number
-  textContent: string
-  extractedTextPages: number
 }
 
 type ImportReport = {
@@ -163,9 +155,6 @@ type SmartDocumentSplitPreview = {
 
 const PDF_RENDER_SCALE = 1.55
 const PDF_INITIAL_RENDER_LIMIT = 6
-const PDF_INITIAL_TEXT_EXTRACT_LIMIT = 80
-const PDF_TEXT_RANGE_EXTRACT_LIMIT_DESKTOP = 120
-const PDF_TEXT_RANGE_EXTRACT_LIMIT_MOBILE = 40
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const SMART_SLICE_BAND_HEIGHT = 18
 const SMART_SLICE_BLANK_DARK_RATIO = 0.012
@@ -277,7 +266,6 @@ export function DocumentImportDialog({
       }
     : null
   const pdfRenderLimit = isSmallScreen() ? MAX_RENDER_PAGES_MOBILE : MAX_RENDER_PAGES_DESKTOP
-  const pdfTextRangeLimit = isSmallScreen() ? PDF_TEXT_RANGE_EXTRACT_LIMIT_MOBILE : PDF_TEXT_RANGE_EXTRACT_LIMIT_DESKTOP
   const estimatedRenderedSlices = pdfPages.reduce(
     (sum, page) => sum + Math.ceil(page.height / Math.max(MIN_CROP_SIZE, autoSliceHeight || DEFAULT_AUTO_SLICE_HEIGHT)),
     0,
@@ -287,13 +275,6 @@ export function DocumentImportDialog({
     ? smartSplitPreview.result
     : null
   const smartSplitPreviewBlocks = activeSmartSplitPreview?.blockDetails.slice(0, 12) ?? []
-  const pdfTextAssessment = pdfState
-    ? assessPdfTextLayer({
-        pageCount: pdfState.pageCount,
-        extractedTextPages: pdfState.extractedTextPages,
-        textLength: pdfState.textContent.length,
-      })
-    : null
   useEffect(
     () => () => {
       pageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
@@ -371,24 +352,16 @@ export function DocumentImportDialog({
     }
     pdfDocumentRef.current = pdf
     const pageCount = pdf.numPages
-    const initialTextEnd = Math.min(pageCount, PDF_INITIAL_TEXT_EXTRACT_LIMIT)
     setPdfState({
       fileName: name,
       fileSize: content.byteLength,
       pageCount,
-      textContent: '',
-      extractedTextPages: 0,
     })
     setPageStart(1)
     const initialLimit = Math.min(PDF_INITIAL_RENDER_LIMIT, pdfRenderLimit, pageCount)
     setPageEnd(initialLimit)
-    setStatusText(`正在提取 PDF 前 ${initialTextEnd} 页文本并渲染前 ${initialLimit} 页`)
+    setStatusText(`正在渲染 PDF 前 ${initialLimit} 页`)
 
-    const pageTexts = await extractPdfText(pdf, 1, initialTextEnd, () => isCurrentDocumentJob(jobId), (pageNumber) => {
-      setStatusText(`正在提取 PDF 文本 ${pageNumber}/${initialTextEnd} 页`)
-    })
-    if (!isCurrentDocumentJob(jobId)) return
-    const textBlocks = applyPdfTextPreview(name, pageCount, pageTexts)
     const pages = await renderPdfPages(pdf, name, 1, initialLimit, () => isCurrentDocumentJob(jobId), (pageNumber) => {
       setStatusText(`正在渲染 PDF 第 ${pageNumber}/${initialLimit} 页`)
     })
@@ -397,16 +370,7 @@ export function DocumentImportDialog({
       return
     }
     replacePdfPages(pages)
-    const assessment = assessPdfTextLayer({
-      pageCount,
-      extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
-      textLength: pageTexts.reduce((sum, page) => sum + page.text.trim().length, 0),
-    })
-    setStatusText(
-      textBlocks.length
-        ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片；${assessment.reason}${pageCount > initialTextEnd || pageCount > initialLimit ? '，大文件建议分批处理' : ''}`
-        : `PDF 未读取到可用文本，已渲染前 ${pages.length} 页图片，可直接切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`,
-    )
+    setStatusText(`已渲染前 ${pages.length} 页 PDF 图片，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
   }
 
   function rebuildTextPreview() {
@@ -420,33 +384,6 @@ export function DocumentImportDialog({
     setStatusText(preview.smartResult
       ? smartImportStatus(blocks.length, preview.smartResult)
       : `已按当前规则拆分为 ${blocks.length} 块`)
-  }
-
-  function applyPdfTextPreview(name: string, pageCount: number, pageTexts: PdfTextPage[]) {
-    const joinedText = pdfTextPagesToContent(pageTexts)
-    const textOptions: DocumentSplitOptions = {
-      ...splitOptions,
-      mode: 'page',
-      sourceType: 'pdf-text',
-    }
-    setSplitOptions(textOptions)
-    setTextContent(joinedText)
-    setPdfState((current) => current
-      ? {
-          ...current,
-          textContent: joinedText,
-          extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
-        }
-      : {
-          fileName: name,
-          fileSize,
-          pageCount,
-          textContent: joinedText,
-          extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
-        })
-    const textBlocks = previewTextSplit(joinedText, name, textOptions).blocks
-    replaceItems(textBlocksToItems(textBlocks))
-    return textBlocks
   }
 
   function previewTextSplit(content: string, name: string, options: DocumentSplitOptions) {
@@ -500,39 +437,6 @@ export function DocumentImportDialog({
       onNotice(errorMessage(error))
     } finally {
       setLoading(false)
-    }
-  }
-
-  async function extractCurrentPdfTextRange() {
-    const pdf = pdfDocumentRef.current
-    const state = pdfState
-    if (!pdf || !state) return
-    const jobId = startDocumentJob()
-    const start = clampPage(pageStart, state.pageCount)
-    const end = clampPage(pageEnd, state.pageCount)
-    const from = Math.min(start, end)
-    const requestedTo = Math.max(start, end)
-    const to = Math.min(requestedTo, from + pdfTextRangeLimit - 1)
-    if (requestedTo > to) {
-      setStatusText(`一次最多提取 ${pdfTextRangeLimit} 页文本，已自动截取第 ${from}-${to} 页`)
-    }
-    setLoading(true)
-    try {
-      const pageTexts = await extractPdfText(pdf, from, to, () => isCurrentDocumentJob(jobId), (pageNumber) => {
-        setStatusText(`正在提取 PDF 文本第 ${pageNumber}/${to} 页`)
-      })
-      if (!isCurrentDocumentJob(jobId)) return
-      const blocks = applyPdfTextPreview(state.fileName, state.pageCount, pageTexts)
-      setStatusText(
-        blocks.length
-          ? `已提取第 ${from}-${to} 页文本，共 ${blocks.length} 块；可继续调整拆分规则`
-          : `第 ${from}-${to} 页未提取到可用文本，可使用图片切片`,
-      )
-    } catch (error) {
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      if (isCurrentDocumentJob(jobId)) setLoading(false)
     }
   }
 
@@ -1544,7 +1448,7 @@ export function DocumentImportDialog({
             <div className="document-import-section-head">
               <div>
                 <strong>PDF 图片切片</strong>
-	                <small>{pdfState ? `${pdfState.pageCount} 页 · 已提取文本 ${pdfState.extractedTextPages} 页 · 预计切片 ${estimatedRenderedSlices}${pdfTextAssessment ? ` · ${pdfTextAssessment.reason}` : ''}` : '导入 PDF 后可用'}</small>
+	                <small>{pdfState ? `${pdfState.pageCount} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
                 <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
@@ -1578,9 +1482,6 @@ export function DocumentImportDialog({
               </label>
               <NativeButton className="text-button" disabled={!pdfState || loading} leadingIcon={<RefreshCw size={17} />} onClick={renderCurrentPdfRange}>
                 渲染页码
-              </NativeButton>
-              <NativeButton className="text-button" disabled={!pdfState || loading} leadingIcon={<FileText size={17} />} onClick={extractCurrentPdfTextRange}>
-                提取文本
               </NativeButton>
             </div>
 
@@ -2029,48 +1930,8 @@ async function loadPdfDocument(content: ArrayBuffer) {
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
 }
 
-async function extractPdfText(
-  pdf: PdfDocumentLike,
-  fromPage = 1,
-  toPage = pdf.numPages,
-  shouldContinue: () => boolean = () => true,
-  onProgress?: (pageNumber: number) => void,
-) {
-  const pages: PdfTextPage[] = []
-  for (let pageNumber = fromPage; pageNumber <= toPage; pageNumber += 1) {
-    if (!shouldContinue()) break
-    onProgress?.(pageNumber)
-    const page = await pdf.getPage(pageNumber)
-    const content = await page.getTextContent()
-    const text = content.items
-      .map(pdfTextItemValue)
-      .join(' ')
-      .replace(/\s+\n/g, '\n')
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim()
-    pages.push({ pageNumber, text })
-    if (pageNumber % 4 === 0) await yieldToBrowser()
-  }
-  return pages
-}
-
-function pdfTextPagesToContent(pageTexts: PdfTextPage[]) {
-  const maxPage = Math.max(0, ...pageTexts.map((page) => page.pageNumber))
-  const pages = Array.from({ length: maxPage }, () => '')
-  for (const page of pageTexts) {
-    if (page.pageNumber >= 1) pages[page.pageNumber - 1] = page.text
-  }
-  return pages.join('\n\f\n')
-}
-
 function yieldToBrowser() {
   return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
-}
-
-function pdfTextItemValue(item: unknown) {
-  if (!item || typeof item !== 'object' || !('str' in item)) return ''
-  const value = (item as { str?: unknown }).str
-  return typeof value === 'string' ? value : ''
 }
 
 function imagePoint(
@@ -2536,39 +2397,6 @@ function isSmallScreen() {
 function imageItemStats(item: DocumentPreviewItem) {
   const textStats = item.text.trim() ? ` · ${formatTextStats(item.text)}` : ''
   return `${item.images.length} 张图片${textStats}`
-}
-
-function assessPdfTextLayer(input: {
-  pageCount: number
-  extractedTextPages: number
-  textLength: number
-  minTextCharsPerPage?: number
-}) {
-  const pageCount = Math.max(1, Math.round(input.pageCount || 1))
-  const extractedTextPages = Math.max(0, Math.min(pageCount, Math.round(input.extractedTextPages || 0)))
-  const textLength = Math.max(0, Math.round(input.textLength || 0))
-  const minTextCharsPerPage = Math.max(20, Math.round(input.minTextCharsPerPage ?? 60))
-  const textCoverage = extractedTextPages / pageCount
-  const expectedTextLength = Math.max(1, pageCount * minTextCharsPerPage)
-  if (!extractedTextPages || textLength < Math.min(expectedTextLength, minTextCharsPerPage)) {
-    return {
-      classification: 'scanned' as const,
-      textCoverage,
-      reason: 'PDF 文本层不足，建议使用图片切片',
-    }
-  }
-  if (textCoverage < 0.6 || textLength < expectedTextLength * 0.45) {
-    return {
-      classification: 'mixed' as const,
-      textCoverage,
-      reason: 'PDF 文本层覆盖不完整，建议分批提取文本或使用图片切片',
-    }
-  }
-  return {
-    classification: 'text-layer' as const,
-    textCoverage,
-    reason: 'PDF 文本层可用，优先使用文本导入',
-  }
 }
 
 function isSupportedImageImport(fileName: string, mimeType: string) {
