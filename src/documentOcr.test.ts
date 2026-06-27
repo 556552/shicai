@@ -27,6 +27,23 @@ describe('document OCR helpers', () => {
       'ocr-provider-1',
       'ocr-provider-2',
     ])
+    const dirty = normalizeOcrProviderConfigs([{
+      id: 'dirty',
+      type: 'http',
+      endpoint: 'http://127.0.0.1:8866/ocr',
+      priority: { valueOf: () => { throw new Error('bad priority') } },
+      minConfidence: '0.82',
+      timeoutMs: Number.POSITIVE_INFINITY,
+      maxRetries: '4',
+    } as never])[0]
+
+    expect(dirty).toMatchObject({
+      id: 'dirty',
+      priority: 0,
+      minConfidence: 0.82,
+      timeoutMs: 45_000,
+      maxRetries: 4,
+    })
   })
 
   it('only accepts localhost or LAN OCR endpoints', () => {
@@ -45,6 +62,15 @@ describe('document OCR helpers', () => {
       shouldAutoOcr: true,
     })
     expect(assessPdfTextLayer({ pageCount: 3, extractedTextPages: 3, textLength: 1200 })).toMatchObject({
+      classification: 'text-layer',
+      shouldAutoOcr: false,
+    })
+    expect(assessPdfTextLayer({
+      pageCount: { valueOf: () => { throw new Error('bad page count') } },
+      extractedTextPages: '1',
+      textLength: '120',
+      minTextCharsPerPage: Number.NaN,
+    } as never)).toMatchObject({
       classification: 'text-layer',
       shouldAutoOcr: false,
     })

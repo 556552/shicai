@@ -131,11 +131,11 @@ export function normalizeOcrProviderConfigs(
         name: `${safeConfig.name ?? safeConfig.id ?? `OCR Provider ${index + 1}`}`.slice(0, 80),
         type,
         enabled: safeConfig.enabled !== false,
-        priority: clampInteger(Number(safeConfig.priority ?? 0), 0, 1000, 0),
+        priority: clampInteger(safeNumber(safeConfig.priority) ?? 0, 0, 1000, 0),
         languages: normalizeLanguages(safeConfig.languages),
-        minConfidence: clampNumber(Number(safeConfig.minConfidence ?? DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE), 0, 1),
-        timeoutMs: clampInteger(Number(safeConfig.timeoutMs ?? DEFAULT_DOCUMENT_OCR_TIMEOUT_MS), 1000, 10 * 60_000, DEFAULT_DOCUMENT_OCR_TIMEOUT_MS),
-        maxRetries: clampInteger(Number(safeConfig.maxRetries ?? DEFAULT_DOCUMENT_OCR_MAX_RETRIES), 0, 10, DEFAULT_DOCUMENT_OCR_MAX_RETRIES),
+        minConfidence: clampNumber(safeNumber(safeConfig.minConfidence) ?? DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE, 0, 1),
+        timeoutMs: clampInteger(safeNumber(safeConfig.timeoutMs) ?? DEFAULT_DOCUMENT_OCR_TIMEOUT_MS, 1000, 10 * 60_000, DEFAULT_DOCUMENT_OCR_TIMEOUT_MS),
+        maxRetries: clampInteger(safeNumber(safeConfig.maxRetries) ?? DEFAULT_DOCUMENT_OCR_MAX_RETRIES, 0, 10, DEFAULT_DOCUMENT_OCR_MAX_RETRIES),
         endpoint: normalizeProviderEndpoint(safeConfig.endpoint, type),
       }
     })
@@ -283,10 +283,10 @@ export function assessPdfTextLayer(input: {
   textLength: number
   minTextCharsPerPage?: number
 }): PdfTextLayerAssessment {
-  const pageCount = Math.max(1, Math.round(input.pageCount || 1))
-  const extractedTextPages = Math.max(0, Math.min(pageCount, Math.round(input.extractedTextPages || 0)))
-  const textLength = Math.max(0, Math.round(input.textLength || 0))
-  const minTextCharsPerPage = Math.max(20, Math.round(input.minTextCharsPerPage ?? 60))
+  const pageCount = Math.max(1, Math.round(safeNumber(input.pageCount) ?? 1))
+  const extractedTextPages = Math.max(0, Math.min(pageCount, Math.round(safeNumber(input.extractedTextPages) ?? 0)))
+  const textLength = Math.max(0, Math.round(safeNumber(input.textLength) ?? 0))
+  const minTextCharsPerPage = Math.max(20, Math.round(safeNumber(input.minTextCharsPerPage) ?? 60))
   const textCoverage = extractedTextPages / pageCount
   const expectedTextLength = Math.max(1, pageCount * minTextCharsPerPage)
   if (!extractedTextPages || textLength < Math.min(expectedTextLength, minTextCharsPerPage)) {
@@ -437,6 +437,15 @@ function normalizeLanguages(languages: unknown) {
 function clampNumber(value: number, min: number, max: number) {
   if (!Number.isFinite(value)) return min
   return Math.min(max, Math.max(min, value))
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
 }
 
 function clampInteger(value: number, min: number, max: number, fallback: number) {
