@@ -197,7 +197,7 @@ const MAX_RENDER_PAGES_MOBILE = 4
 const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
 const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
 const MAX_IMAGES_PER_MATERIAL = 30
-const PDF_MIN_VIEW_SCALE = 1
+const PDF_MIN_VIEW_SCALE = 0.5
 const PDF_MAX_VIEW_SCALE = 2.5
 const PDF_VIEW_SCALE_STEP = 0.25
 const VIRTUAL_PREVIEW_THRESHOLD = 350
@@ -1833,6 +1833,7 @@ export function DocumentImportDialog({
     const sourcePage = source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
     const sourceCropRect = source.cropRect
     const sourcePageNumbers = Array.from({ length: source.pageCount }, (_, index) => index + 1)
+    const sourceZoomWidth = `${Math.round(pdfViewScale * 100)}%`
     return (
       <div className={source.id === activePdfSource?.id ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
         <div className="pdf-page-strip compact" aria-label={`${source.fileName} 页码缩略图`}>
@@ -1869,7 +1870,7 @@ export function DocumentImportDialog({
 
         <div className="pdf-crop-stage">
           {sourcePage ? (
-            <div className="pdf-crop-zoom-shell" style={{ width: `${Math.round(pdfViewScale * 100)}%` }}>
+            <div className="pdf-crop-zoom-shell" style={{ width: sourceZoomWidth, minWidth: sourceZoomWidth }}>
               <div
                 className="pdf-crop-frame"
                 onPointerDown={(event) => handleCropPointerDown(event, sourcePage)}
@@ -2281,11 +2282,11 @@ export function DocumentImportDialog({
                 渲染页码
               </NativeButton>
               <div className="pdf-zoom-controls" aria-label="PDF 显示缩放">
-                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length} title="缩小 PDF" onClick={() => updatePdfViewScale(pdfViewScale - PDF_VIEW_SCALE_STEP)}>
+                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale <= PDF_MIN_VIEW_SCALE} title="缩小 PDF" onClick={() => updatePdfViewScale(pdfViewScale - PDF_VIEW_SCALE_STEP)}>
                   <ZoomOut size={15} />
                 </NativeButton>
                 <span>{pdfViewScaleLabel}</span>
-                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length} title="放大 PDF" onClick={() => updatePdfViewScale(pdfViewScale + PDF_VIEW_SCALE_STEP)}>
+                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale >= PDF_MAX_VIEW_SCALE} title="放大 PDF" onClick={() => updatePdfViewScale(pdfViewScale + PDF_VIEW_SCALE_STEP)}>
                   <ZoomIn size={15} />
                 </NativeButton>
                 <NativeButton className="native-action-button" disabled={!pdfPages.length} onClick={() => updatePdfViewScale(1)}>
