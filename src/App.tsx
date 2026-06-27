@@ -7338,18 +7338,23 @@ function App() {
             <div className="result-fullscreen-body">
               <aside className="result-fullscreen-ambient" aria-label="当前背景">
                 {fullscreenBackground ? (
-                  <>
-                    <img
-                      src={backgroundAssetImageSrc(fullscreenBackground, 'thumbnail')}
-                      alt={fullscreenBackground.title || fullscreenBackground.fileName}
-                      draggable={false}
-                    />
-                    <div>
+                  <div className="result-fullscreen-cover-stage">
+                    <div className="result-fullscreen-cover-art">
+                      <img
+                        src={backgroundAssetImageSrc(fullscreenBackground, 'full')}
+                        alt={fullscreenBackground.title || fullscreenBackground.fileName}
+                        draggable={false}
+                      />
+                    </div>
+                    <div className="result-fullscreen-cover-meter" aria-hidden="true">
+                      <span />
+                    </div>
+                    <div className="result-fullscreen-cover-meta">
                       <span className="eyebrow">当前背景</span>
                       <strong>{fullscreenBackground.title || fullscreenBackground.fileName}</strong>
                       <p>{fullscreenBackground.updatedAt ?? fullscreenBackground.createdAt ?? '图片背景库'}</p>
                     </div>
-                  </>
+                  </div>
                 ) : (
                   <div className="result-fullscreen-ambient-empty">
                     <ImagePlus size={24} />

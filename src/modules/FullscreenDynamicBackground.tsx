@@ -129,7 +129,7 @@ void main() {
   vec3 color = srgbToLinear(clamp(sampleSoft(uv + direction, direction), 0.0, 1.0));
   vec3 palette = mix(srgbToLinear(u_primary), srgbToLinear(u_secondary), smoothstep(0.12, 0.92, fbm(uv * 1.4 + time)));
   palette = mix(palette, srgbToLinear(u_accent), smoothstep(0.42, 0.86, localChroma + noiseFlow.x * 0.34));
-  color = mix(color, palette, 0.18 + u_strength * 0.08);
+  color = mix(color, palette, 0.07 + u_strength * 0.04);
   float gray = luma(color);
   color = mix(vec3(gray), color, u_saturation);
   color = (color - 0.18) * u_contrast + 0.18;
@@ -137,11 +137,11 @@ void main() {
   color = toneMap(color);
   color = linearToSrgb(max(color, vec3(0.0)));
   color = pow(max(color, vec3(0.0)), vec3(max(u_gamma, 0.01)));
-  color *= 0.74 + localLuma * 0.24;
+  color *= 0.92 + localLuma * 0.1;
 
   float vignette = smoothstep(0.9, 0.18, distance(v_uv, vec2(0.5)));
-  color *= mix(0.52, 1.0, vignette);
-  color = mix(color, vec3(0.02, 0.02, 0.024), u_scrim * 0.42);
+  color *= mix(0.78, 1.02, vignette);
+  color = mix(color, vec3(0.02, 0.02, 0.024), u_scrim * 0.16);
   gl_FragColor = vec4(color, 1.0);
 }
 `

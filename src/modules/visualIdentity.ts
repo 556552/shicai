@@ -146,9 +146,12 @@ export async function resolveAmbientImagePalette(source: string): Promise<Ambien
     const g = pixels[index + 1]
     const b = pixels[index + 2]
     const hsl = rgbToHsl(r, g, b)
-    if (hsl.s < 0.16 || hsl.l < 0.12 || hsl.l > 0.9) continue
+    if (hsl.l < 0.08 || hsl.l > 0.97) continue
+    // Album covers often carry their mood in pale warm skin/paper tones.
+    if (hsl.s < 0.08 && (hsl.l < 0.72 || r < b + 6)) continue
     const bucket = Math.round(hsl.h / 18) * 18
-    const chromaWeight = hsl.s * (1 - Math.abs(hsl.l - 0.54)) * alpha
+    const lightWarmLift = hsl.l > 0.72 ? 0.16 : 0
+    const chromaWeight = (Math.max(hsl.s, 0.12) + lightWarmLift) * (1 - Math.abs(hsl.l - 0.62) * 0.72) * alpha
     const current = buckets.get(bucket) ?? { r: 0, g: 0, b: 0, weight: 0, count: 0 }
     current.r += r * chromaWeight
     current.g += g * chromaWeight

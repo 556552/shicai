@@ -87,9 +87,9 @@ export function createBackgroundRenderProfile(
   const constrainedPower = environment.lowPower || environment.coarsePointer || environment.devicePixelRatio > 2.2
   const lowPowerScale = constrainedPower ? 0.82 : 1
   const baseDynamicStrength = clamp(0.36 + chroma * 0.42 + (brightBackground ? -0.04 : 0.06), 0.28, 0.78)
-  const baseMaterialOpacity = clamp(brightBackground ? 0.72 : 0.6, 0.54, 0.78)
-  const baseVibrancy = clamp(1.22 + chroma * 0.42 - (brightBackground ? 0.08 : 0), 1.15, 1.62)
-  const toneMap = clamp((highRange ? 0.2 : 0.12) + (brightBackground ? 0.08 : 0) + (wideGamut ? 0.05 : 0), 0.08, 0.38)
+  const baseMaterialOpacity = clamp(brightBackground ? 0.42 : 0.5, 0.36, 0.66)
+  const baseVibrancy = clamp(1.28 + chroma * 0.36 - (brightBackground ? 0.02 : 0), 1.18, 1.58)
+  const toneMap = clamp((highRange ? 0.12 : 0.06) + (brightBackground ? 0.03 : 0) + (wideGamut ? 0.03 : 0), 0.04, 0.22)
 
   return {
     primary: rgbUnit(primary),
@@ -102,20 +102,20 @@ export function createBackgroundRenderProfile(
     lumaMid,
     chroma,
     dynamicStrength: environment.reducedMotion ? 0 : clamp(baseDynamicStrength * lowPowerScale * (solidMaterial ? 0.68 : 1), 0.18, 0.78),
-    scrimOpacity: clamp((brightBackground ? 0.48 : 0.34) + chroma * 0.08 + (solidMaterial ? 0.12 : 0), 0.3, 0.74),
+    scrimOpacity: clamp((brightBackground ? 0.2 : 0.28) + chroma * 0.04 + (solidMaterial ? 0.18 : 0), 0.16, 0.58),
     materialOpacity: solidMaterial ? clamp(baseMaterialOpacity + 0.18, 0.78, 0.92) : baseMaterialOpacity,
     surfaceTintOpacity: solidMaterial ? 0.08 : clamp(0.18 + chroma * 0.08 + (wideGamut ? 0.03 : 0), 0.16, 0.32),
     materialOutlineOpacity: clamp((solidMaterial ? 0.22 : 0.14) + (highContrast ? 0.12 : 0) + chroma * 0.04, 0.12, 0.38),
     materialShadowOpacity: clamp((solidMaterial ? 0.34 : 0.48) - (constrainedPower ? 0.08 : 0), 0.26, 0.52),
     materialSaturation: solidMaterial ? 1 : clamp(1.36 + chroma * 0.32 + (wideGamut ? 0.08 : 0), 1.28, 1.82),
-    backgroundBrightness: clamp((brightBackground ? 0.68 : 0.74) + (highRange ? 0.04 : 0) - (solidMaterial ? 0.08 : 0), 0.56, 0.82),
-    backgroundContrast: clamp(1.04 + chroma * 0.08 + (highContrast ? 0.14 : 0), 1.02, 1.26),
-    backgroundBlurPx: Math.round(clamp((42 + chroma * 18 + (brightBackground ? 6 : 0)) * (solidMaterial ? 0.72 : 1), 28, 66)),
+    backgroundBrightness: clamp((brightBackground ? 0.98 : 0.9) + (highRange ? 0.04 : 0) - (solidMaterial ? 0.1 : 0), 0.76, 1.08),
+    backgroundContrast: clamp(1.02 + chroma * 0.06 + (highContrast ? 0.14 : 0), 1, 1.22),
+    backgroundBlurPx: Math.round(clamp((52 + chroma * 20 + (brightBackground ? 8 : 0)) * (solidMaterial ? 0.78 : 1), 38, 78)),
     materialBlurPx: solidMaterial ? 0 : Math.round(clamp(30 + chroma * 12 + (brightBackground ? -2 : 3), 28, 46)),
-    shaderExposure: clamp((brightBackground ? 0.98 : 1.04) + (highRange ? 0.04 : 0), 0.92, 1.12),
-    shaderSaturation: clamp(1.04 + chroma * 0.24 + (wideGamut ? -0.06 : 0) + (highContrast ? -0.08 : 0), 0.92, 1.32),
-    shaderContrast: clamp(1.03 + chroma * 0.08 + (highContrast ? 0.12 : 0), 1, 1.24),
-    shaderGamma: clamp((wideGamut ? 0.98 : 0.94) + (brightBackground ? 0.03 : 0), 0.9, 1.04),
+    shaderExposure: clamp((brightBackground ? 1.08 : 1.02) + (highRange ? 0.04 : 0), 0.96, 1.16),
+    shaderSaturation: clamp(1.12 + chroma * 0.18 + (wideGamut ? -0.03 : 0) + (highContrast ? -0.08 : 0), 1, 1.32),
+    shaderContrast: clamp(1 + chroma * 0.06 + (highContrast ? 0.12 : 0), 0.98, 1.2),
+    shaderGamma: clamp((wideGamut ? 0.99 : 0.96) + (brightBackground ? 0.02 : 0), 0.92, 1.04),
     shaderToneMap: toneMap,
     vibrancy: solidMaterial ? clamp(baseVibrancy - 0.18, 1, 1.36) : baseVibrancy,
     powerMode: constrainedPower ? 'constrained' : 'standard',
