@@ -689,7 +689,7 @@
   height: 116%;
   object-fit: cover;
   opacity: 0.78;
-  filter: blur(46px) saturate(1.45) brightness(0.72);
+  filter: blur(var(--fullscreen-background-blur, 46px)) saturate(1.45) brightness(0.72);
   transform: scale(1.04);
 }
 
@@ -706,7 +706,7 @@
 
 .fullscreen-background.webgl-ready > img {
   opacity: 0.24;
-  filter: blur(62px) saturate(1.18) brightness(0.58);
+  filter: blur(calc(var(--fullscreen-background-blur, 46px) + 16px)) saturate(1.18) brightness(0.58);
 }
 
 .fullscreen-background-color {
@@ -739,8 +739,8 @@
   border-color: rgba(255, 255, 255, 0.16);
   background: rgba(24, 24, 28, var(--fullscreen-material-opacity, 0.62));
   box-shadow: 0 30px 110px rgba(0, 0, 0, 0.48);
-  -webkit-backdrop-filter: blur(34px) saturate(var(--fullscreen-vibrancy, 1.55));
-  backdrop-filter: blur(34px) saturate(var(--fullscreen-vibrancy, 1.55));
+  -webkit-backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-vibrancy, 1.55));
+  backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-vibrancy, 1.55));
 }
 
 .result-fullscreen .result-fullscreen-header {

@@ -117,21 +117,36 @@ void main() {
 }
 `
 
-const FLOW_SIZE = 96
+export type FullscreenDynamicBackgroundQuality = 'auto' | 'balanced' | 'high' | 'static'
+
+type DynamicRenderSettings = {
+  flowSize: number
+  targetFrameMs: number
+  maxDpr: number
+  maxPixels: number
+  strengthScale: number
+  animate: boolean
+}
 
 export function FullscreenDynamicBackground({
   asset,
   motionEnabled,
   profile,
+  quality = 'auto',
 }: {
   asset: BackgroundAsset | null
   motionEnabled: boolean
   profile?: BackgroundRenderProfile
+  quality?: FullscreenDynamicBackgroundQuality
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [ready, setReady] = useState(false)
   const src = backgroundAssetImageSrc(asset, 'full')
   const thumbnailSrc = backgroundAssetImageSrc(asset, 'thumbnail')
+  const renderSettings = useMemo(
+    () => resolveDynamicRenderSettings(quality, asset?.motionPreset),
+    [asset?.motionPreset, quality],
+  )
   const renderProfile = useMemo(
     () => profile ?? createBackgroundRenderProfile(asset?.palette),
     [asset?.palette, profile],
@@ -151,12 +166,13 @@ export function FullscreenDynamicBackground({
     'fullscreen-dynamic-background',
     src ? 'has-image' : 'fallback',
     motionClass,
+    `quality-${quality}`,
     ready ? 'webgl-ready' : 'webgl-fallback',
   ].join(' ')
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || !src || !motionEnabled || asset?.motionPreset === 'still') {
+    if (!canvas || !src || !motionEnabled || !renderSettings.animate) {
       setReady(false)
       return
     }
@@ -204,7 +220,7 @@ export function FullscreenDynamicBackground({
       let flow: { texture: WebGLTexture; hasFlow: boolean }
       try {
         imageTexture = createImageTexture(gl, image)
-        flow = createFlowTexture(gl, image)
+        flow = createFlowTexture(gl, image, renderSettings.flowSize)
       } catch {
         gl.deleteBuffer(positionBuffer)
         gl.deleteProgram(program)
@@ -226,15 +242,16 @@ export function FullscreenDynamicBackground({
         accent: gl.getUniformLocation(program, 'u_accent'),
       }
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      const animate = !reduceMotion
+      const animate = !reduceMotion && renderSettings.animate
       let didSetReady = false
+      let paused = typeof document !== 'undefined' && document.visibilityState === 'hidden'
 
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
 
       const resize = () => {
         const rect = canvas.getBoundingClientRect()
-        const scale = canvasScale(rect.width, rect.height)
+        const scale = canvasScale(rect.width, rect.height, renderSettings)
         const width = Math.max(1, Math.round(rect.width * scale))
         const height = Math.max(1, Math.round(rect.height * scale))
         if (canvas.width !== width || canvas.height !== height) {
@@ -245,10 +262,17 @@ export function FullscreenDynamicBackground({
         return { width, height }
       }
 
+      const scheduleNextFrame = () => {
+        if (!animate || disposed || paused) return
+        frame = window.requestAnimationFrame(render)
+      }
+
       const render = (time: number) => {
+        frame = 0
         if (disposed) return
-        if (animate && time - lastRender < 33) {
-          frame = window.requestAnimationFrame(render)
+        if (animate && paused) return
+        if (animate && time - lastRender < renderSettings.targetFrameMs) {
+          scheduleNextFrame()
           return
         }
         lastRender = time
@@ -269,7 +293,7 @@ export function FullscreenDynamicBackground({
         gl.uniform2f(uniforms.imageResolution, image.naturalWidth || 1, image.naturalHeight || 1)
         gl.uniform1f(uniforms.time, animate ? time / 1000 : 0)
         gl.uniform1f(uniforms.hasFlow, flow.hasFlow ? 1 : 0)
-        gl.uniform1f(uniforms.strength, renderProfile.dynamicStrength)
+        gl.uniform1f(uniforms.strength, renderProfile.dynamicStrength * renderSettings.strengthScale)
         gl.uniform1f(uniforms.scrim, renderProfile.scrimOpacity)
         gl.uniform3fv(uniforms.primary, renderProfile.primary)
         gl.uniform3fv(uniforms.secondary, renderProfile.secondary)
@@ -279,14 +303,25 @@ export function FullscreenDynamicBackground({
           didSetReady = true
           setReady(true)
         }
-        if (animate) frame = window.requestAnimationFrame(render)
+        scheduleNextFrame()
       }
 
       const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => resize())
+      const handleVisibilityChange = () => {
+        paused = document.visibilityState === 'hidden'
+        if (paused && frame) {
+          window.cancelAnimationFrame(frame)
+          frame = 0
+          return
+        }
+        if (!paused && animate && !frame) render(performance.now())
+      }
       observer?.observe(canvas)
+      document.addEventListener('visibilitychange', handleVisibilityChange)
       render(0)
 
       return () => {
+        document.removeEventListener('visibilitychange', handleVisibilityChange)
         observer?.disconnect()
         if (frame) window.cancelAnimationFrame(frame)
         gl.deleteTexture(imageTexture)
@@ -320,6 +355,7 @@ export function FullscreenDynamicBackground({
     renderProfile.primary,
     renderProfile.scrimOpacity,
     renderProfile.secondary,
+    renderSettings,
     src,
     thumbnailSrc,
   ])
@@ -359,6 +395,8 @@ function createImageTexture(gl: WebGLRenderingContext, image: HTMLImageElement) 
   if (!texture) throw new Error('texture unavailable')
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1)
+  // Keep browser image color conversion instead of forcing raw texture channels.
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
@@ -367,33 +405,33 @@ function createImageTexture(gl: WebGLRenderingContext, image: HTMLImageElement) 
   return texture
 }
 
-function createFlowTexture(gl: WebGLRenderingContext, image: HTMLImageElement) {
+function createFlowTexture(gl: WebGLRenderingContext, image: HTMLImageElement, flowSize: number) {
   const texture = gl.createTexture()
   if (!texture) throw new Error('texture unavailable')
-  const flow = flowPixelsFromImage(image)
+  const flow = flowPixelsFromImage(image, flowSize)
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FLOW_SIZE, FLOW_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, flow.pixels)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, flowSize, flowSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, flow.pixels)
   return { texture, hasFlow: flow.hasFlow }
 }
 
-function flowPixelsFromImage(image: HTMLImageElement) {
-  const neutral = new Uint8Array(FLOW_SIZE * FLOW_SIZE * 4).fill(128)
+function flowPixelsFromImage(image: HTMLImageElement, flowSize: number) {
+  const neutral = new Uint8Array(flowSize * flowSize * 4).fill(128)
   for (let index = 3; index < neutral.length; index += 4) neutral[index] = 128
   const canvas = document.createElement('canvas')
-  canvas.width = FLOW_SIZE
-  canvas.height = FLOW_SIZE
+  canvas.width = flowSize
+  canvas.height = flowSize
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) return { pixels: neutral, hasFlow: false }
   try {
-    context.drawImage(image, 0, 0, FLOW_SIZE, FLOW_SIZE)
-    const data = context.getImageData(0, 0, FLOW_SIZE, FLOW_SIZE).data
-    const lumas = new Float32Array(FLOW_SIZE * FLOW_SIZE)
-    const chromas = new Float32Array(FLOW_SIZE * FLOW_SIZE)
+    context.drawImage(image, 0, 0, flowSize, flowSize)
+    const data = context.getImageData(0, 0, flowSize, flowSize).data
+    const lumas = new Float32Array(flowSize * flowSize)
+    const chromas = new Float32Array(flowSize * flowSize)
     for (let index = 0; index < lumas.length; index += 1) {
       const offset = index * 4
       const red = data[offset] / 255
@@ -402,14 +440,14 @@ function flowPixelsFromImage(image: HTMLImageElement) {
       lumas[index] = 0.2126 * red + 0.7152 * green + 0.0722 * blue
       chromas[index] = Math.max(red, green, blue) - Math.min(red, green, blue)
     }
-    const output = new Uint8Array(FLOW_SIZE * FLOW_SIZE * 4)
-    for (let y = 0; y < FLOW_SIZE; y += 1) {
-      for (let x = 0; x < FLOW_SIZE; x += 1) {
-        const index = y * FLOW_SIZE + x
-        const left = lumas[y * FLOW_SIZE + Math.max(0, x - 1)]
-        const right = lumas[y * FLOW_SIZE + Math.min(FLOW_SIZE - 1, x + 1)]
-        const top = lumas[Math.max(0, y - 1) * FLOW_SIZE + x]
-        const bottom = lumas[Math.min(FLOW_SIZE - 1, y + 1) * FLOW_SIZE + x]
+    const output = new Uint8Array(flowSize * flowSize * 4)
+    for (let y = 0; y < flowSize; y += 1) {
+      for (let x = 0; x < flowSize; x += 1) {
+        const index = y * flowSize + x
+        const left = lumas[y * flowSize + Math.max(0, x - 1)]
+        const right = lumas[y * flowSize + Math.min(flowSize - 1, x + 1)]
+        const top = lumas[Math.max(0, y - 1) * flowSize + x]
+        const bottom = lumas[Math.min(flowSize - 1, y + 1) * flowSize + x]
         const dx = right - left
         const dy = bottom - top
         const length = Math.hypot(dx, dy) || 1
@@ -428,13 +466,38 @@ function flowPixelsFromImage(image: HTMLImageElement) {
   }
 }
 
-function canvasScale(width: number, height: number) {
-  const coarse = window.matchMedia('(max-width: 780px), (pointer: coarse)').matches
-  const maxDpr = coarse ? 1 : 1.5
-  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
-  const maxPixels = coarse ? 1280 * 720 : 1920 * 1080
+function canvasScale(width: number, height: number, settings: DynamicRenderSettings) {
+  const dpr = Math.min(window.devicePixelRatio || 1, settings.maxDpr)
   const pixels = Math.max(1, width * height * dpr * dpr)
-  return pixels > maxPixels ? dpr * Math.sqrt(maxPixels / pixels) : dpr
+  return pixels > settings.maxPixels ? dpr * Math.sqrt(settings.maxPixels / pixels) : dpr
+}
+
+function resolveDynamicRenderSettings(
+  quality: FullscreenDynamicBackgroundQuality,
+  motionPreset: BackgroundAsset['motionPreset'] | undefined,
+): DynamicRenderSettings {
+  const coarse = typeof window !== 'undefined' && window.matchMedia('(max-width: 780px), (pointer: coarse)').matches
+  const resolvedQuality = quality === 'auto' ? (coarse ? 'balanced' : 'high') : quality
+  if (resolvedQuality === 'static' || motionPreset === 'still') {
+    return {
+      flowSize: 64,
+      targetFrameMs: 1000,
+      maxDpr: 1,
+      maxPixels: 960 * 540,
+      strengthScale: 0,
+      animate: false,
+    }
+  }
+  const high = resolvedQuality === 'high'
+  const slowMotion = motionPreset === 'slow'
+  return {
+    flowSize: high ? 128 : 96,
+    targetFrameMs: slowMotion ? 42 : high ? 25 : 33,
+    maxDpr: high ? 1.5 : coarse ? 1 : 1.25,
+    maxPixels: high ? 1920 * 1080 : coarse ? 1280 * 720 : 1600 * 900,
+    strengthScale: (high ? 1 : 0.86) * (slowMotion ? 0.72 : 1),
+    animate: true,
+  }
 }
 
 function createProgram(gl: WebGLRenderingContext, vertexSource: string, fragmentSource: string) {

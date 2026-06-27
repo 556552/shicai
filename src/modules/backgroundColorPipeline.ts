@@ -13,6 +13,8 @@ export type BackgroundRenderProfile = {
   dynamicStrength: number
   scrimOpacity: number
   materialOpacity: number
+  backgroundBlurPx: number
+  materialBlurPx: number
   vibrancy: number
 }
 
@@ -34,6 +36,8 @@ export function createBackgroundRenderProfile(palette: AmbientPalette | null | u
     dynamicStrength: clamp(0.36 + chroma * 0.42 + (brightBackground ? -0.04 : 0.06), 0.28, 0.78),
     scrimOpacity: clamp((brightBackground ? 0.48 : 0.34) + chroma * 0.08, 0.3, 0.62),
     materialOpacity: clamp(brightBackground ? 0.72 : 0.6, 0.54, 0.78),
+    backgroundBlurPx: Math.round(clamp(42 + chroma * 18 + (brightBackground ? 6 : 0), 38, 66)),
+    materialBlurPx: Math.round(clamp(30 + chroma * 12 + (brightBackground ? -2 : 3), 28, 46)),
     vibrancy: clamp(1.22 + chroma * 0.42 - (brightBackground ? 0.08 : 0), 1.15, 1.62),
   }
 }
@@ -43,6 +47,8 @@ export function backgroundRenderProfileStyle(profile: BackgroundRenderProfile): 
     '--fullscreen-dynamic-strength': profile.dynamicStrength.toFixed(3),
     '--fullscreen-scrim-opacity': profile.scrimOpacity.toFixed(3),
     '--fullscreen-material-opacity': profile.materialOpacity.toFixed(3),
+    '--fullscreen-background-blur': `${profile.backgroundBlurPx}px`,
+    '--fullscreen-material-blur': `${profile.materialBlurPx}px`,
     '--fullscreen-vibrancy': profile.vibrancy.toFixed(3),
   } as CSSProperties
 }
