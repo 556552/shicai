@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildPendingDisplayItem,
   buildDisplayItem,
+  compareDisplayAlgorithms,
   displayCopyText,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
@@ -135,6 +137,32 @@ describe('display engine', () => {
     } as never)
 
     expect(config.fieldMappings).toEqual([{ index: 0, label: '编号', visible: true }])
+  })
+
+  it('keeps unsafe runtime display inputs from crashing public helpers', () => {
+    const throwingValue = {
+      toString() {
+        throw new Error('bad display text')
+      },
+      valueOf() {
+        throw new Error('bad display number')
+      },
+    }
+    const display = buildDisplayItem({
+      id: throwingValue,
+      index: Symbol('bad-index'),
+      text: throwingValue,
+      assetCount: throwingValue,
+    } as never)
+    const pending = buildPendingDisplayItem(null as never)
+    const comparison = compareDisplayAlgorithms(null as never, { totalCount: Symbol('bad-count') } as never)
+
+    expect(display.id).toBe('display-item')
+    expect(display.index).toBe(0)
+    expect(pending.title).toBe('正在排版')
+    expect(resolveResultDisplayMode('auto', null as never)).toBe('card')
+    expect(summarizeDisplayQuality(null as never).total).toBe(0)
+    expect(comparison.total).toBe(0)
   })
 
   it('uses explicit field source config before automatic field splitting', () => {
