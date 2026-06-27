@@ -216,9 +216,15 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
   }
 }
 
+async function openGovernanceApp(page: Page) {
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.workspace, .app-error-fallback').first()).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('.app-error-fallback')).toHaveCount(0)
+}
+
 test('import preview keeps state after failed save and succeeds on retry', async ({ page }) => {
   const api = await mockApp(page, { failFirstImport: true })
-  await page.goto('/')
+  await openGovernanceApp(page)
 
   await page.getByRole('button', { name: /打开当前库/ }).click()
   const libraryDialog = page.locator('.material-library-dialog')
@@ -246,7 +252,7 @@ test('import preview keeps state after failed save and succeeds on retry', async
 
 test('backup restore confirms overwrite and refreshes app data', async ({ page }) => {
   await mockApp(page)
-  await page.goto('/')
+  await openGovernanceApp(page)
 
   await page.getByLabel('打开 MySQL 与运维设置').click()
   const settingsDialog = page.getByRole('dialog', { name: /MySQL 与运维设置/ })
@@ -276,7 +282,7 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
 test('mobile viewport can switch to generator and complete generation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockApp(page)
-  await page.goto('/')
+  await openGovernanceApp(page)
 
   await expect(page.locator('.mobile-nav')).toBeVisible()
   await page.locator('.mobile-nav').getByRole('button', { name: /生成/ }).click()

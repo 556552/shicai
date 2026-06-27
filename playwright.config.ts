@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test'
 
-const port = readPort(process.env.E2E_PORT, 4197)
+const port = readPort(process.env.E2E_PORT, 4286)
 const serverTimeout = Number(process.env.E2E_SERVER_TIMEOUT ?? 45_000)
 
 function readPort(value: string | undefined, fallback: number) {
