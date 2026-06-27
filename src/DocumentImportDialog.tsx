@@ -1582,6 +1582,25 @@ export function DocumentImportDialog({
                       <small>{cropSelectionSummary}</small>
                       <small>保存目标：{cropTargetGroupName}</small>
                       <small>加入后会显示在左侧预览，再执行保存。</small>
+                      <div className="button-row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+                        <NativeButton
+                          className="native-action-button primary"
+                          disabled={loading || !cropRect}
+                          leadingIcon={<Check size={17} />}
+                          onClick={addCurrentCrop}
+                          variant="primary"
+                        >
+                          加入选中到预览
+                        </NativeButton>
+                        <NativeButton
+                          className="native-action-button"
+                          disabled={loading || !cropRect || !pdfPages.length}
+                          leadingIcon={<ImagePlus size={17} />}
+                          onClick={applyCurrentCropToRenderedPages}
+                        >
+                          套用到已渲染页
+                        </NativeButton>
+                      </div>
                     </div>
                   </div>
                 ) : null}
