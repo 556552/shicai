@@ -96,6 +96,33 @@ describe('random core', () => {
       { value: 'C', weight: 1 },
     ], 3, () => 0.5).map((item) => item.value)).toEqual(['A', 'C'])
   })
+
+  it('keeps dirty runtime values from crashing reusable random helpers', () => {
+    const brokenValue = {
+      toString() {
+        throw new Error('cannot stringify')
+      },
+    }
+    const seeded = createSeededRandom(brokenValue as never)
+    const sampler = createWeightedSampler([
+      null,
+      { value: 'bad', weight: Symbol('bad-weight') },
+      { value: 'A', weight: 1 },
+    ] as never, () => 0)
+
+    expect(seeded()).toBeGreaterThanOrEqual(0)
+    expect(sampler.pick().value).toBe('A')
+    expect(weightedSampleWithoutRepeat([
+      { value: 'bad', weight: brokenValue },
+      { value: 'B', weight: 1 },
+    ] as never, 2, () => 0)).toEqual([{ value: 'B', weight: 1 }])
+    expect(weightedSampleWithoutRepeat([{ value: 'D', weight: 1 }], Symbol('count') as never, () => 0)).toEqual([])
+    expect(aggregateWeightedItems([
+      null,
+      { value: 'bad', weight: brokenValue, uniqueKey: 'same' },
+      { value: 'C', weight: 2, uniqueKey: 'same' },
+    ] as never)).toEqual([{ value: 'bad', weight: 2, uniqueKey: 'same' }])
+  })
 })
 
 describe('result formatting', () => {
@@ -114,5 +141,16 @@ describe('result formatting', () => {
     const text = formatResult(['const a = 1', 'path/to/file'], 'comma', true, '')
 
     expect(parseResultForFullscreen(text, 'comma', true)).toEqual(['const a = 1', 'path/to/file'])
+  })
+
+  it('keeps dirty runtime values safe during formatting and parsing', () => {
+    const brokenValue = {
+      toString() {
+        throw new Error('cannot stringify')
+      },
+    }
+
+    expect(formatResult(['甲', brokenValue] as never, 'template', false, brokenValue as never)).toBe('1. 甲\n2. ')
+    expect(parseResultForFullscreen(brokenValue as never, 'lines', true)).toEqual([])
   })
 })

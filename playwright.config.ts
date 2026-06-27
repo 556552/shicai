@@ -4,7 +4,9 @@ import net from 'node:net'
 const DEFAULT_E2E_PORT = 4197
 const preferredPort = readPort(process.env.E2E_PORT, DEFAULT_E2E_PORT)
 const port = process.env.E2E_PORT ? preferredPort : await findAvailablePort(preferredPort)
+process.env.E2E_PORT = String(port)
 const serverTimeout = Number(process.env.E2E_SERVER_TIMEOUT ?? 45_000)
+const workers = Math.max(1, Math.floor(Number(process.env.E2E_WORKERS ?? 1)) || 1)
 
 function readPort(value: string | undefined, fallback: number) {
   const port = Number(value ?? fallback)
@@ -35,11 +37,12 @@ function canListen(port: number) {
 export default defineConfig({
   testDir: './tests/e2e',
   timeout: 30_000,
+  workers,
   use: {
     baseURL: `http://127.0.0.1:${port}`,
   },
   webServer: {
-    command: `MOBILE_PORT=${port} MOBILE_ACCESS_PASSWORD=e2e-test npm run mobile:server`,
+    command: `MOBILE_PORT=${port} MOBILE_ACCESS_PASSWORD=e2e-test node server/lan-server.mjs`,
     url: `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: serverTimeout,

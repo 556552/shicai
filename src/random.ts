@@ -26,7 +26,7 @@ export function randomFloat() {
 }
 
 export function createSeededRandom(seed: string) {
-  let state = hashSeed(String(seed ?? ''))
+  let state = hashSeed(safeText(seed))
   return () => {
     state = (state + 0x6d2b79f5) | 0
     let value = Math.imul(state ^ (state >>> 15), 1 | state)
@@ -65,7 +65,9 @@ export function safeRandomUnit(random: RandomSource) {
 
 export function aggregateWeightedItems<T extends WeightedValue & { uniqueKey: string }>(items: T[]) {
   const values = new Map<string, T>()
-  items.forEach((item) => {
+  const sourceItems = Array.isArray(items) ? items : []
+  sourceItems.forEach((item) => {
+    if (!isWeightedItem(item) || typeof item.uniqueKey !== 'string') return
     const current = values.get(item.uniqueKey)
     if (current) {
       current.weight += boundedPositiveWeight(item.weight)
@@ -80,7 +82,9 @@ export function createWeightedSampler<T extends WeightedValue>(
   items: T[],
   random: RandomSource = randomFloat,
 ) {
-  const pool = items
+  const sourceItems = Array.isArray(items) ? items : []
+  const pool = sourceItems
+    .filter(isWeightedItem)
     .map((item) => ({ item, weight: boundedPositiveWeight(item.weight) }))
     .filter((entry) => entry.weight > 0)
   const cumulativeWeights: number[] = []
@@ -93,7 +97,7 @@ export function createWeightedSampler<T extends WeightedValue>(
 
   return {
     pick() {
-      if (!items.length) throw new Error('没有可随机抽取的素材')
+      if (!sourceItems.length) throw new Error('没有可随机抽取的素材')
       if (!pool.length || totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
 
       const cursor = safeRandomUnit(random) * totalWeight
@@ -126,7 +130,10 @@ export function weightedSampleWithoutRepeat<T extends WeightedValue>(
   count: number,
   random: RandomSource = randomFloat,
 ) {
-  return items
+  const sourceItems = Array.isArray(items) ? items : []
+  const sampleCount = Math.max(0, Math.floor(safeNumber(count) ?? 0))
+  return sourceItems
+    .filter(isWeightedItem)
     .map((item, order) => ({
       item,
       order,
@@ -139,7 +146,7 @@ export function weightedSampleWithoutRepeat<T extends WeightedValue>(
       score: -Math.log(randomOpenFloat(random)) / entry.weight,
     }))
     .sort((left, right) => left.score - right.score || left.order - right.order)
-    .slice(0, count)
+    .slice(0, sampleCount)
     .map((entry) => entry.item)
 }
 
@@ -149,9 +156,10 @@ export function formatResult(
   includeIndex: boolean,
   outputTemplate: string,
 ) {
+  const sourceValues = Array.isArray(values) ? values.map(safeText) : []
   if (format === 'template') {
-    const template = outputTemplate.trim() || DEFAULT_TEMPLATE
-    return values
+    const template = safeText(outputTemplate).trim() || DEFAULT_TEMPLATE
+    return sourceValues
       .map((value, index) =>
         template
           .replaceAll('{序号}', String(index + 1))
@@ -163,13 +171,13 @@ export function formatResult(
   }
 
   if (format === 'table') {
-    const rows = values.map((value, index) =>
+    const rows = sourceValues.map((value, index) =>
       includeIndex ? `${index + 1}\t${value}` : value,
     )
     return includeIndex ? ['序号\t内容', ...rows].join('\n') : rows.join('\n')
   }
 
-  const rows = values.map((value, index) => (includeIndex ? `${index + 1}. ${value}` : value))
+  const rows = sourceValues.map((value, index) => (includeIndex ? `${index + 1}. ${value}` : value))
   if (format === 'comma') return rows.join(', ')
   if (format === 'space') return rows.join(' ')
   if (format === 'tab') return rows.join('\t')
@@ -181,7 +189,7 @@ export function parseResultForFullscreen(
   format: ExtendedOutputFormat,
   includeIndex = false,
 ) {
-  const trimmed = text.trim()
+  const trimmed = safeText(text).trim()
   if (!trimmed) return []
 
   if (includeIndex && format !== 'template' && format !== 'table') {
@@ -248,7 +256,30 @@ function stripResultIndex(value: string, includeIndex: boolean) {
 }
 
 function boundedPositiveWeight(value: unknown) {
-  const weight = Number(value)
+  const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight <= 0) return 0
   return Math.min(weight, MAX_WEIGHTED_VALUE)
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
+}
+
+function isWeightedItem(value: unknown): value is WeightedValue {
+  if (!value || typeof value !== 'object') return false
+  return 'weight' in value
 }
