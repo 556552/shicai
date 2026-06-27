@@ -166,6 +166,7 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(sourcePanes.nth(0).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-a\.pdf/)
   await expect(sourcePanes.nth(1).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-b\.pdf/)
   await expect(sourcePanes.nth(1)).toHaveClass(/active/)
+  await expect(dialog.locator('.pdf-source-tab.active')).toContainText('multi-a.pdf')
   await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
   await dialog.getByRole('button', { name: /全屏编辑/ }).click()
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toBeVisible()

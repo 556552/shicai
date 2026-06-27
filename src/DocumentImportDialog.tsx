@@ -2223,7 +2223,7 @@ export function DocumentImportDialog({
             {pdfSources.length ? (
               <div className="pdf-source-tabs">
                 {pdfSources.map((source) => (
-                  <div className={source.id === activePdfSource?.id ? 'pdf-source-tab active' : 'pdf-source-tab'} key={source.id}>
+                  <div className={source.id === primaryPdfSource?.id ? 'pdf-source-tab active' : 'pdf-source-tab'} key={source.id}>
                     <NativeButton type="button" onClick={() => {
                       setActivePdfSourceId(source.id)
                       setPrimaryPdfSourceId(source.id)
