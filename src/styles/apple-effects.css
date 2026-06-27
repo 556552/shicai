@@ -1184,3 +1184,11 @@
     transform: translate3d(1.6%, 1.2%, 0) scale(1.1);
   }
 }
+
+.result-fullscreen-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.result-fullscreen-ambient {
+  display: none !important;
+}
