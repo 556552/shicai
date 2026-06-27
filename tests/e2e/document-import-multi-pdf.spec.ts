@@ -145,6 +145,14 @@ test('can combine pages from two selected PDFs into one draggable multi-image ma
   await expect(dialog.getByText(/2 个来源/)).toBeVisible({ timeout: 20_000 })
   await expect(dialog.locator('.pdf-source-pane')).toHaveCount(2)
   await expect(dialog.getByRole('button', { name: /套用到全部来源/ }).first()).toBeVisible()
+  await dialog.getByRole('button', { name: /全屏编辑/ }).click()
+  await expect(dialog.locator('.pdf-fullscreen-dialog')).toBeVisible()
+  await expect(dialog.locator('.document-import-preview')).toBeHidden()
+  await expect(dialog.locator('.document-import-inspector')).toBeHidden()
+  await expect(dialog.locator('.pdf-source-pane')).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(dialog.locator('.pdf-fullscreen-dialog')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
 
   for (const fileName of ['multi-a.pdf', 'multi-b.pdf']) {
     await dialog.locator('.pdf-source-tab').filter({ hasText: fileName }).getByRole('button').first().click()

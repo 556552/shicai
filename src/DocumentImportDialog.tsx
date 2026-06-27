@@ -8,6 +8,8 @@ import {
   FileText,
   ImagePlus,
   ListPlus,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   Save,
   Shuffle,
@@ -241,6 +243,7 @@ export function DocumentImportDialog({
   const [statusText, setStatusText] = useState('请选择 Markdown、文本、PDF 或图片文件')
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
+  const [pdfFullscreen, setPdfFullscreen] = useState(false)
   const pdfDocumentsRef = useRef<Map<string, PdfDocumentLike>>(new Map())
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
@@ -306,6 +309,18 @@ export function DocumentImportDialog({
     ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}`
     : '未指定素材库'
   const isPdfImportMode = Boolean(pdfState)
+
+  useEffect(() => {
+    if (!pdfFullscreen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setPdfFullscreen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
+  }, [pdfFullscreen])
   const selectedTargetSummary = selectedItems.length
     ? summarizeSelectedTargets(selectedItems, targetGroupNames, resolvedDefaultTargetGroupId)
     : `新加入图片默认保存到 ${cropTargetGroupName}`
@@ -395,6 +410,7 @@ export function DocumentImportDialog({
     setPdfSources(nextSources)
     if (activePdfSourceId === sourceId) setActivePdfSourceId(nextSources[0]?.id ?? '')
     if (comparisonPdfSourceId === sourceId) setComparisonPdfSourceId(nextSources.find((entry) => entry.id !== activePdfSourceId)?.id ?? '')
+    if (!nextSources.length) setPdfFullscreen(false)
     setDragStart(null)
     setStatusText(nextSources.length ? `已移除 PDF 来源：${source.fileName}` : '已移除所有 PDF 来源，可继续选择文档')
   }
@@ -1292,6 +1308,7 @@ export function DocumentImportDialog({
     setComparisonPdfSourceId('')
     setDragStart(null)
     setDraggedItemImage(null)
+    setPdfFullscreen(false)
     setStatusText('请选择 Markdown、文本、PDF 或图片文件')
   }
 
@@ -1684,14 +1701,14 @@ export function DocumentImportDialog({
 
   return (
     <section
-      className="document-import-overlay"
+      className={pdfFullscreen ? 'document-import-overlay pdf-fullscreen-open' : 'document-import-overlay'}
       role="dialog"
       aria-modal="true"
       aria-label="文档导入拆分"
       aria-busy={loading}
       data-dialog-busy={loading ? 'true' : undefined}
     >
-      <div className="document-import-dialog">
+      <div className={pdfFullscreen ? 'document-import-dialog pdf-fullscreen-dialog' : 'document-import-dialog'}>
         <header className="document-import-header">
           <div>
             <span className="eyebrow">文档导入拆分</span>
@@ -1976,6 +1993,16 @@ export function DocumentImportDialog({
 	                <small>{pdfState ? `${pdfState.fileName} · ${pdfState.pageCount} 页 · ${pdfSources.length} 个来源 · 已渲染 ${totalRenderedPdfPages} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
+                {pdfState ? (
+                  <NativeButton
+                    className={pdfFullscreen ? 'native-action-button active' : 'native-action-button'}
+                    leadingIcon={pdfFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+                    onClick={() => setPdfFullscreen((current) => !current)}
+                    aria-pressed={pdfFullscreen}
+                  >
+                    {pdfFullscreen ? '退出全屏' : '全屏编辑'}
+                  </NativeButton>
+                ) : null}
                 <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
                   整页加入
                 </NativeButton>
