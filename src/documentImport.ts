@@ -124,11 +124,11 @@ export function splitDocumentText(
   const normalized = normalizeDocumentText(content)
   if (!normalized) return []
 
-  const sourceType = options.sourceType ?? documentSourceType(fileName)
-  const mode = options.mode === 'auto'
-    ? detectSplitMode(normalized, fileName, sourceType)
-    : options.mode
   const splitOptions = normalizeSplitOptions(options)
+  const sourceType = splitOptions.sourceType ?? documentSourceType(fileName)
+  const mode = splitOptions.mode === 'auto'
+    ? detectSplitMode(normalized, fileName, sourceType)
+    : splitOptions.mode
   const sourceLabel = trimmedFileName(fileName)
   const rawBlocks = splitRawBlocks(normalized, sourceLabel, sourceType, mode, splitOptions)
   const sizedBlocks = mode === 'smart' ? rawBlocks : applyBlockSizeRules(rawBlocks, splitOptions)
@@ -144,8 +144,9 @@ export function smartInsertSeparators(
   content: string,
   options: SmartSeparatorOptions = {},
 ): SmartSeparatorResult {
-  const separator = normalizeSeparator(options.separator ?? DEFAULT_DOCUMENT_SPLIT_OPTIONS.separator)
-  const smartMode = normalizeSmartMode(options.smartMode)
+  const safeOptions = options && typeof options === 'object' ? options : {}
+  const separator = normalizeSeparator(safeOptions.separator ?? DEFAULT_DOCUMENT_SPLIT_OPTIONS.separator)
+  const smartMode = normalizeSmartMode(safeOptions.smartMode)
   const normalized = normalizeDocumentText(content)
   if (!normalized) {
     return {
@@ -163,12 +164,12 @@ export function smartInsertSeparators(
   }
 
   const minChars = clampInteger(
-    Number(options.minChars ?? DEFAULT_SMART_SEPARATOR_MIN_CHARS),
+    safeNumber(safeOptions.minChars) ?? DEFAULT_SMART_SEPARATOR_MIN_CHARS,
     0,
     10000,
     DEFAULT_SMART_SEPARATOR_MIN_CHARS,
   )
-  const maxChars = clampInteger(Number(options.maxChars ?? DEFAULT_MAX_CHARS), 80, 50000, DEFAULT_MAX_CHARS)
+  const maxChars = clampInteger(safeNumber(safeOptions.maxChars) ?? DEFAULT_MAX_CHARS, 80, 50000, DEFAULT_MAX_CHARS)
   const rawParts = splitSmartTextParts(normalized, separator, smartMode)
   const blockDetails = applySmartBlockSizeRules(rawParts.length ? rawParts : [{
     text: normalized,
@@ -198,9 +199,10 @@ export function previewSmartDocumentText(
   fileName: string,
   options: SmartDocumentPreviewOptions = {},
 ): SmartDocumentPreviewResult {
-  const result = smartInsertSeparators(content, options)
+  const safeOptions = options && typeof options === 'object' ? options : {}
+  const result = smartInsertSeparators(content, safeOptions)
   const sourceLabel = trimmedFileName(fileName)
-  const sourceType = options.sourceType ?? documentSourceType(fileName)
+  const sourceType = normalizeDocumentSourceType(safeOptions.sourceType) ?? documentSourceType(fileName)
   return {
     result,
     blocks: result.blockDetails.map((block, index) => ({
@@ -215,18 +217,20 @@ export function previewSmartDocumentText(
 }
 
 export function shuffleDocumentItems<T>(items: T[], seed: string) {
-  return seededShuffle(items, seed || `${Date.now()}`)
+  const sourceItems = Array.isArray(items) ? items : []
+  return seededShuffle(sourceItems, safeText(seed) || `${Date.now()}`)
 }
 
 export function documentSourceType(fileName: string): DocumentSourceType {
-  if (/\.md(?:own)?$/i.test(fileName) || /\.markdown$/i.test(fileName)) return 'markdown'
-  if (/\.pdf$/i.test(fileName)) return 'pdf-text'
-  if (/\.(?:png|jpe?g|webp)$/i.test(fileName)) return 'image-ocr'
+  const name = safeText(fileName)
+  if (/\.md(?:own)?$/i.test(name) || /\.markdown$/i.test(name)) return 'markdown'
+  if (/\.pdf$/i.test(name)) return 'pdf-text'
+  if (/\.(?:png|jpe?g|webp)$/i.test(name)) return 'image-ocr'
   return 'text'
 }
 
 export function normalizeDocumentText(content: string) {
-  return content
+  return safeText(content)
     .replace(/^\uFEFF/, '')
     .replace(/\r\n|\r/g, '\n')
     .replace(/\u00a0/g, ' ')
@@ -235,17 +239,45 @@ export function normalizeDocumentText(content: string) {
 }
 
 function normalizeSplitOptions(options: DocumentSplitOptions) {
-  const minChars = clampInteger(options.minChars, 0, 10000, DEFAULT_MIN_CHARS)
-  const maxChars = clampInteger(options.maxChars, 80, 50000, DEFAULT_MAX_CHARS)
+  const source = options && typeof options === 'object' ? options : DEFAULT_DOCUMENT_SPLIT_OPTIONS
+  const minChars = clampInteger(safeNumber(source.minChars) ?? DEFAULT_MIN_CHARS, 0, 10000, DEFAULT_MIN_CHARS)
+  const maxChars = clampInteger(safeNumber(source.maxChars) ?? DEFAULT_MAX_CHARS, 80, 50000, DEFAULT_MAX_CHARS)
   return {
-    ...options,
+    ...DEFAULT_DOCUMENT_SPLIT_OPTIONS,
+    ...source,
+    mode: normalizeSplitMode(source.mode),
     minChars: Math.min(minChars, maxChars),
     maxChars,
+    separator: normalizeSeparator(source.separator),
+    smartMode: normalizeSmartMode(source.smartMode),
+    sourceType: normalizeDocumentSourceType(source.sourceType),
   }
 }
 
-function normalizeSeparator(separator: string) {
-  return separator.trim() || DEFAULT_DOCUMENT_SPLIT_OPTIONS.separator
+function normalizeSeparator(separator: unknown) {
+  return safeText(separator).trim() || DEFAULT_DOCUMENT_SPLIT_OPTIONS.separator
+}
+
+function normalizeSplitMode(mode: unknown): DocumentSplitMode {
+  return mode === 'auto' ||
+    mode === 'heading' ||
+    mode === 'blank' ||
+    mode === 'separator' ||
+    mode === 'page' ||
+    mode === 'fixed' ||
+    mode === 'smart'
+    ? mode
+    : DEFAULT_DOCUMENT_SPLIT_OPTIONS.mode
+}
+
+function normalizeDocumentSourceType(sourceType: unknown): DocumentSourceType | undefined {
+  return sourceType === 'text' ||
+    sourceType === 'markdown' ||
+    sourceType === 'pdf-text' ||
+    sourceType === 'pdf-ocr' ||
+    sourceType === 'image-ocr'
+    ? sourceType
+    : undefined
 }
 
 function normalizeSmartMode(mode: unknown): SmartSeparatorMode {
@@ -853,10 +885,27 @@ function mergeSourceLabels(left: string, right: string) {
 }
 
 function trimmedFileName(fileName: string) {
-  return fileName.trim() || '导入文档'
+  return safeText(fileName).trim() || '导入文档'
 }
 
 function clampInteger(value: number, min: number, max: number, fallback: number) {
   if (!Number.isFinite(value)) return fallback
   return Math.min(max, Math.max(min, Math.round(value)))
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value)
+  }
+  return ''
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
 }

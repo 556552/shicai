@@ -915,26 +915,27 @@ export function createSmartSeparatorPreview(sourceText: string, settings: SmartS
 }
 
 export function normalizeSmartSeparatorSettings(source: Partial<SmartSeparatorSettings>): SmartSeparatorSettings {
+  const safeSource = source && typeof source === 'object' ? source : {}
   const maxChars = clampIntegerValue(
-    Number(source.maxChars ?? DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars),
+    safeNumber(safeSource.maxChars) ?? DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars,
     80,
     50000,
     DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars,
   )
   const minChars = clampIntegerValue(
-    Number(source.minChars ?? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars),
+    safeNumber(safeSource.minChars) ?? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars,
     0,
     10000,
     DEFAULT_SMART_SEPARATOR_OPTIONS.minChars,
   )
-  const smartMode = source.smartMode === 'conservative' ||
-    source.smartMode === 'balanced' ||
-    source.smartMode === 'aggressive'
-    ? source.smartMode
+  const smartMode = safeSource.smartMode === 'conservative' ||
+    safeSource.smartMode === 'balanced' ||
+    safeSource.smartMode === 'aggressive'
+    ? safeSource.smartMode
     : DEFAULT_SMART_SEPARATOR_OPTIONS.smartMode
 
   return {
-    separator: `${source.separator ?? DEFAULT_SMART_SEPARATOR_OPTIONS.separator}`.trim() || DEFAULT_SMART_SEPARATOR_OPTIONS.separator,
+    separator: safeText(safeSource.separator).trim() || DEFAULT_SMART_SEPARATOR_OPTIONS.separator,
     minChars: Math.min(minChars, maxChars),
     maxChars,
     smartMode,
@@ -1211,7 +1212,7 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
 export function displayConfigStringList(value: unknown, limit: number) {
   if (!Array.isArray(value)) return []
   return value
-    .map((item) => `${item ?? ''}`.trim())
+    .map((item) => safeText(item).trim())
     .filter(Boolean)
     .slice(0, limit)
 }
@@ -1222,19 +1223,22 @@ export function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapp
   for (const mapping of value) {
     const source = mapping && typeof mapping === 'object' ? mapping as DisplayFieldMapping : null
     if (!source) continue
-    const index = Number(source.index)
-    const label = `${source.label ?? ''}`.trim()
+    const index = safeNumber(source.index)
+    const label = safeText(source.label).trim()
+    if (typeof index !== 'number') continue
     if (!Number.isInteger(index) || index < 0 || !label) continue
-    mappings.push({
+    const maxLines = safeNumber(source.maxLines)
+    const normalized: DisplayFieldMapping = {
       index,
       label,
       role: source.role,
-      sourceKey: `${source.sourceKey ?? ''}`.trim() || undefined,
+      sourceKey: safeText(source.sourceKey).trim() || undefined,
       visible: source.visible !== false,
-      maxLines: Number.isInteger(Number(source.maxLines)) && Number(source.maxLines) > 0
-        ? Number(source.maxLines)
-        : undefined,
-    })
+    }
+    if (typeof maxLines === 'number' && Number.isInteger(maxLines) && maxLines > 0) {
+      normalized.maxLines = maxLines
+    }
+    mappings.push(normalized)
     if (mappings.length >= 24) break
   }
   return mappings
@@ -1437,6 +1441,14 @@ function safeNumber(value: unknown) {
   } catch {
     return null
   }
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value)
+  }
+  return ''
 }
 
 export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate<MaterialItem>[] {
@@ -2095,9 +2107,13 @@ function importItemOcrLike(sourceMeta: Record<string, unknown> | null): Document
   const ocr = sourceMeta?.ocr
   if (!ocr || typeof ocr !== 'object') return {}
   const value = ocr as Record<string, unknown>
+  const imageCount = Math.min(
+    MAX_COMPLEX_IMAGE_BATCH_ITEMS,
+    Math.max(0, Math.floor(safeNumber(value.imageCount) ?? 0)),
+  )
   return {
     text: typeof sourceMeta?.text === 'string' ? sourceMeta.text : '',
-    images: Number(value.imageCount ?? 0) ? Array.from({ length: Number(value.imageCount) }) : [],
+    images: imageCount ? Array.from({ length: imageCount }) : [],
     pageNumber: typeof value.pageNumber === 'number' ? value.pageNumber : undefined,
     ocrStatus: typeof value.status === 'string' ? value.status : undefined,
     ocrConfidence: typeof value.confidence === 'number' ? value.confidence : undefined,

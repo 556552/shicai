@@ -129,14 +129,26 @@ describe('display engine', () => {
         throw new Error('bad display number')
       },
     }
+    const throwingText = {
+      toString() {
+        throw new Error('bad display text')
+      },
+    }
     const config = normalizeDisplayConfig({
       fieldMappings: [
         { index: Symbol('bad-index'), label: '坏字段' },
         { index: 0, label: '编号', maxLines: throwingNumber },
+        { index: 1, label: throwingText, sourceKey: throwingText },
       ],
+      fieldSource: { type: 'regex', pattern: throwingText, customSeparator: throwingText },
+      templates: { title: throwingText, copy: throwingText },
     } as never)
 
-    expect(config.fieldMappings).toEqual([{ index: 0, label: '编号', visible: true }])
+    expect(config.fieldMappings).toHaveLength(1)
+    expect(config.fieldMappings[0]).toMatchObject({ index: 0, label: '编号', visible: true })
+    expect(normalizeDisplayConfig(Symbol('bad-config') as never).presetId).toBe('default')
+    expect(config.fieldSource.pattern).toBe('')
+    expect(config.templates.title).toBe('')
   })
 
   it('keeps unsafe runtime display inputs from crashing public helpers', () => {
@@ -160,6 +172,7 @@ describe('display engine', () => {
     expect(display.id).toBe('display-item')
     expect(display.index).toBe(0)
     expect(pending.title).toBe('正在排版')
+    expect(buildDisplayItem({ id: throwingValue, index: throwingValue, missing: true } as never).id).toBe('display-item')
     expect(resolveResultDisplayMode('auto', null as never)).toBe('card')
     expect(summarizeDisplayQuality(null as never).total).toBe(0)
     expect(comparison.total).toBe(0)

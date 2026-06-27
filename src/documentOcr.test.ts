@@ -155,4 +155,52 @@ describe('document OCR helpers', () => {
     expect(plan.tasks.map((task) => task.status)).toEqual(['pending', 'low_confidence'])
     expect(JSON.parse(JSON.stringify(plan))).toMatchObject({ totalTasks: 2 })
   })
+
+  it('keeps unsafe runtime OCR inputs from crashing public helpers', () => {
+    const throwingValue = {
+      toString() {
+        throw new Error('bad ocr text')
+      },
+      valueOf() {
+        throw new Error('bad ocr number')
+      },
+    }
+    const providers = normalizeOcrProviderConfigs([{
+      id: throwingValue,
+      name: throwingValue,
+      type: 'http',
+      endpoint: 'http://127.0.0.1:8866/ocr',
+      languages: [throwingValue, 'en'],
+      priority: Symbol('bad-priority'),
+    } as never])
+    const summary = summarizeDocumentOcrQuality([
+      null,
+      {
+        ocrStatus: 'recognized',
+        ocrConfidence: 0.4,
+        ocrEngine: throwingValue,
+        ocrMessage: throwingValue,
+      },
+    ] as never, throwingValue as never)
+    const plan = createDocumentOcrJobPlan([
+      null,
+      { sourceMeta: { ocr: { imageCount: Symbol('bad-image-count') } } },
+      { clientItemId: throwingValue, sourceMeta: { ocr: { imageCount: '1', pageNumber: throwingValue } } },
+    ] as never, providers, { jobId: throwingValue, createdAt: throwingValue } as never)
+
+    expect(providers[0]).toMatchObject({
+      id: 'ocr-provider-1',
+      name: 'OCR Provider 1',
+      languages: ['en'],
+      priority: 0,
+    })
+    expect(assessPdfTextLayer(null as never)).toMatchObject({ classification: 'scanned' })
+    expect(summary).toMatchObject({ totalItems: 2, ocrItems: 1, needsReview: 1 })
+    expect(documentOcrSourceMeta({ ocrStatus: 'recognized', text: throwingValue } as never)).toMatchObject({
+      ocr: { textLength: 0 },
+    })
+    expect(plan.jobId).toMatch(/^ocr-/)
+    expect(plan.totalTasks).toBe(1)
+    expect(plan.tasks[0]).toMatchObject({ clientItemId: '', pageNumber: null })
+  })
 })

@@ -263,6 +263,36 @@ describe('document import splitting', () => {
     expect(preview.result.blockDetails[1].reasonLabel).toBe('编号标题')
   })
 
+  it('keeps unsafe runtime document import inputs from crashing split helpers', () => {
+    const throwingValue = {
+      toString() {
+        throw new Error('bad import text')
+      },
+      valueOf() {
+        throw new Error('bad import number')
+      },
+    }
+    const split = splitDocumentText(throwingValue as never, throwingValue as never, {
+      ...baseOptions,
+      mode: Symbol('bad-mode') as never,
+      minChars: throwingValue as never,
+      maxChars: Symbol('bad-max') as never,
+      separator: throwingValue as never,
+      sourceType: Symbol('bad-source') as never,
+    })
+    const smart = smartInsertSeparators('1. 第一题\n答案：A\n2. 第二题\n答案：B', {
+      separator: throwingValue as never,
+      minChars: throwingValue as never,
+      maxChars: Symbol('bad-max') as never,
+    })
+
+    expect(split).toEqual([])
+    expect(smart.separator).toBe('---')
+    expect(smart.blockCount).toBe(2)
+    expect(previewSmartDocumentText('正文', throwingValue as never).blocks[0].sourceLabel).toBe('导入文档')
+    expect(shuffleDocumentItems(null as never, throwingValue as never)).toEqual([])
+  })
+
   it('smart handles common real-world regression samples conservatively', () => {
     const samples = [
       {

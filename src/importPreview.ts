@@ -28,13 +28,16 @@ export function buildImportPreviewRows(
   values: string[],
   existingEntries: ImportExistingEntry[],
 ): ImportPreviewRow[] {
+  const sourceValues = Array.isArray(values) ? values : []
+  const sourceExistingEntries = Array.isArray(existingEntries) ? existingEntries : []
   const existing = new Map(
-    existingEntries
+    sourceExistingEntries
+      .filter((entry) => entry && typeof entry === 'object')
       .map((entry) => [importIdentity(entry.value), entry] as const)
       .filter(([key]) => Boolean(key)),
   )
   const seen = new Set<string>()
-  return values
+  return sourceValues
     .map(parseImportLine)
     .filter((entry) => entry.value)
     .map((entry) => {
@@ -61,12 +64,13 @@ export function mergeTaggedText(current: string, incoming: string) {
   const currentTags = new Set(taggedWords(current))
   const missingTags = taggedWords(incoming).filter((tag) => !currentTags.has(tag))
   return missingTags.length
-    ? `${current.trim()} ${missingTags.map((tag) => `#${tag}`).join(' ')}`.trim()
-    : current
+    ? `${safeText(current).trim()} ${missingTags.map((tag) => `#${tag}`).join(' ')}`.trim()
+    : safeText(current)
 }
 
 export function importPreviewCounts(rows: ImportPreviewRow[]): ImportPreviewCounts {
-  return rows.reduce(
+  const sourceRows = Array.isArray(rows) ? rows : []
+  return sourceRows.reduce(
     (counts, row) => {
       if (row.status === 'new') counts.newCount += 1
       if (row.status === 'existing') counts.existingCount += 1
@@ -79,25 +83,31 @@ export function importPreviewCounts(rows: ImportPreviewRow[]): ImportPreviewCoun
 
 export function importAcceptedCount(
   preview: ImportPreviewState,
-  counts = importPreviewCounts(preview.rows),
+  counts?: ImportPreviewCounts,
 ) {
-  if (preview.strategy === 'keep') return preview.rows.length
-  if (preview.strategy === 'merge' || preview.strategy === 'replace') {
-    return counts.newCount + counts.existingCount
+  const sourcePreview = preview && typeof preview === 'object'
+    ? preview
+    : { target: 'materials' as const, fileName: '', rows: [], strategy: 'skip' as const }
+  const sourceRows = Array.isArray(sourcePreview.rows) ? sourcePreview.rows : []
+  const sourceCounts = counts && typeof counts === 'object' ? counts : importPreviewCounts(sourceRows)
+  if (sourcePreview.strategy === 'keep') return sourceRows.length
+  if (sourcePreview.strategy === 'merge' || sourcePreview.strategy === 'replace') {
+    return sourceCounts.newCount + sourceCounts.existingCount
   }
-  return counts.newCount
+  return sourceCounts.newCount
 }
 
-function importIdentity(value: string) {
-  return value
+function importIdentity(value: unknown) {
+  return safeText(value)
     .replace(/(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g, '$1')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()
 }
 
-function parseImportLine(rawValue: string) {
-  const parts = rawValue
+function parseImportLine(rawValue: unknown) {
+  const rawText = safeText(rawValue)
+  const parts = rawText
     .split(/\t+/)
     .map((part) => part.trim())
     .filter(Boolean)
@@ -106,7 +116,7 @@ function parseImportLine(rawValue: string) {
   let enabled: boolean | undefined
   let weight: number | undefined
 
-  for (const part of parts.length ? parts : [rawValue.trim()]) {
+  for (const part of parts.length ? parts : [rawText.trim()]) {
     const weightMatch = part.match(/^weight\s*=\s*(\d+(?:\.\d+)?)$/i)
     if (weightMatch) {
       weight = Number(weightMatch[1])
@@ -137,8 +147,8 @@ function parseImportLine(rawValue: string) {
   }
 }
 
-function taggedWords(...parts: Array<string | null | undefined>) {
-  const text = parts.filter(Boolean).join('\n')
+function taggedWords(...parts: unknown[]) {
+  const text = parts.map(safeText).filter(Boolean).join('\n')
   const tags: string[] = []
   const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
   let match = pattern.exec(text)
@@ -149,4 +159,12 @@ function taggedWords(...parts: Array<string | null | undefined>) {
   return [...new Set(tags.filter(Boolean))].sort((left, right) =>
     left.localeCompare(right, 'zh-Hans-CN'),
   )
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value)
+  }
+  return ''
 }

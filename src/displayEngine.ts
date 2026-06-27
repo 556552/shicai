@@ -719,7 +719,7 @@ function isDisplayPresetId(value: unknown): value is DisplayPresetId {
 function normalizeWordList(value: unknown, fallback: string[]) {
   if (!Array.isArray(value)) return fallback
   const words = value
-    .map((word) => normalizeInline(word))
+    .map((word) => normalizeConfigText(word))
     .filter(Boolean)
     .slice(0, 80)
   return words.length ? words : fallback
@@ -728,7 +728,7 @@ function normalizeWordList(value: unknown, fallback: string[]) {
 function normalizeConfigStringList(value: unknown, limit: number) {
   if (!Array.isArray(value)) return []
   return value
-    .map((item) => normalizeInline(item))
+    .map((item) => normalizeConfigText(item))
     .filter(Boolean)
     .slice(0, limit)
 }
@@ -739,14 +739,14 @@ function normalizeFieldMappings(value: unknown): DisplayFieldMapping[] {
   for (const item of value) {
     const source = item && typeof item === 'object' ? item as Partial<DisplayFieldMapping> : {}
     const index = safeNumber(source.index)
-    const label = normalizeInline(source.label)
+    const label = normalizeConfigText(source.label)
     if (typeof index !== 'number') continue
     if (!Number.isInteger(index) || index < 0 || index > 63 || !label) continue
     mappings.push({
       index,
       label,
       role: normalizeFieldRole(source.role),
-      sourceKey: normalizeInline(source.sourceKey) || undefined,
+      sourceKey: normalizeConfigText(source.sourceKey) || undefined,
       visible: source.visible !== false,
       maxLines: normalizeFieldMaxLines(source.maxLines),
     })
@@ -775,8 +775,8 @@ function normalizeFieldSource(value: unknown): DisplayFieldSourceConfig {
   return {
     type,
     separator,
-    customSeparator: normalizeInline(source.customSeparator).slice(0, 12),
-    pattern: safeText(source.pattern).trim().slice(0, 400),
+    customSeparator: normalizeConfigText(source.customSeparator).slice(0, 12),
+    pattern: normalizeConfigText(source.pattern).slice(0, 400),
   }
 }
 
@@ -823,7 +823,7 @@ function normalizeTemplateConfig(value: unknown): DisplayTemplateConfig {
 }
 
 function normalizeTemplateValue(value: unknown) {
-  const text = normalizeInline(value)
+  const text = normalizeConfigText(value)
   return text.length > 240 ? text.slice(0, 240) : text
 }
 
@@ -1610,13 +1610,19 @@ function normalizeInline(text: unknown) {
   return normalizeLineBreaks(text).replace(/\u3000/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
+function normalizeConfigText(value: unknown) {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return normalizeInline(value)
+  }
+  return ''
+}
+
 function safeText(value: unknown) {
   if (value === null || value === undefined) return ''
-  try {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
     return String(value)
-  } catch {
-    return ''
   }
+  return ''
 }
 
 function isDisplayRecord(value: unknown): value is Record<string, unknown> {

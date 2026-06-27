@@ -50,4 +50,22 @@ describe('import preview helpers', () => {
     expect(importAcceptedCount(preview('merge'))).toBe(2)
     expect(importAcceptedCount(preview('replace'))).toBe(2)
   })
+
+  it('keeps unsafe runtime import preview inputs from crashing helpers', () => {
+    const throwingValue = {
+      toString() {
+        throw new Error('bad preview text')
+      },
+    }
+    const rows = buildImportPreviewRows([
+      throwingValue,
+      '甲\t#新\tweight=2\tenabled=true',
+      '甲 #重复',
+    ] as never, [null, { id: 1, value: throwingValue }] as never)
+
+    expect(rows.map((row) => row.status)).toEqual(['new', 'duplicate'])
+    expect(rows[0]).toMatchObject({ value: '甲 #新', weight: 2, enabled: true })
+    expect(mergeTaggedText(throwingValue as never, '甲 #新')).toBe('#新')
+    expect(importAcceptedCount(null as never)).toBe(0)
+  })
 })
