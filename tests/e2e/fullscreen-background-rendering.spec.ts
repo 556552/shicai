@@ -1,0 +1,364 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const FIXTURE_DATE = '2026-06-27 00:00:00'
+const BACKGROUND_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1636"/>
+      <stop offset="0.45" stop-color="#1d5fbf"/>
+      <stop offset="1" stop-color="#ff375f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="72%" cy="34%" r="52%">
+      <stop offset="0" stop-color="#ffd60a" stop-opacity="0.9"/>
+      <stop offset="0.55" stop-color="#5e5ce6" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <circle cx="456" cy="122" r="170" fill="url(#glow)"/>
+  <path d="M52 280 C 172 196, 286 326, 414 236 S 556 246, 620 190" fill="none" stroke="#ffffff" stroke-width="22" stroke-opacity="0.42"/>
+  <rect x="88" y="68" width="190" height="34" rx="17" fill="#ffffff" fill-opacity="0.28"/>
+  <rect x="88" y="122" width="284" height="22" rx="11" fill="#ffffff" fill-opacity="0.18"/>
+</svg>
+`)}`
+
+const backgroundAsset = {
+  id: 7,
+  title: '动态背景测试',
+  fileName: 'dynamic-background.svg',
+  mimeType: 'image/svg+xml',
+  fileSize: 2048,
+  contentHash: 'fullscreen-background-e2e',
+  palette: {
+    primary: 'rgb(10, 132, 255)',
+    secondary: 'rgb(94, 92, 230)',
+    accent: 'rgb(255, 214, 10)',
+    primarySoft: 'rgb(10 132 255 / 0.34)',
+    secondarySoft: 'rgb(94 92 230 / 0.3)',
+    accentSoft: 'rgb(255 214 10 / 0.24)',
+    surface: 'rgb(22 24 30 / 0.72)',
+    ink: 'rgb(245 245 247)',
+  },
+  tags: ['e2e'],
+  weight: 1,
+  enabled: true,
+  motionPreset: 'soft',
+  url: BACKGROUND_SVG,
+  thumbnailUrl: BACKGROUND_SVG,
+  createdAt: FIXTURE_DATE,
+  updatedAt: FIXTURE_DATE,
+}
+
+function appData() {
+  const items = Array.from({ length: 40 }, (_, index) => ({
+    id: index + 1,
+    groupId: 1,
+    itemType: 'text',
+    title: null,
+    value: `动态背景验证素材 ${index + 1}：系统渲染、色彩管理、材料模糊管线。`,
+    tags: [],
+    enabled: true,
+    weight: 1,
+    contentHash: `fullscreen-background-${index + 1}`,
+    assetCount: 0,
+    createdAt: FIXTURE_DATE,
+    updatedAt: FIXTURE_DATE,
+  }))
+
+  return {
+    dbConfig: { host: '127.0.0.1', port: 3306, user: 'root', password: '', database: 'test' },
+    status: { ok: true, message: 'fixture' },
+    settings: {
+      defaultGroupId: 1,
+      defaultAllowRepeat: true,
+      defaultOutputFormat: 'lines',
+      autoDeduplicate: true,
+      includeIndex: true,
+      resultDisplayMode: 'auto',
+      resultDensity: 'standard',
+      theme: 'system',
+      language: 'zh-CN',
+      memoryEnabled: true,
+      memoryAutoAddHistory: false,
+      memoryNotifyTime: '19:00',
+      memoryMaxDailyReviews: 50,
+      memoryDesiredRetention: 0.9,
+    },
+    groups: [{
+      id: 1,
+      name: '动态背景样例库',
+      displayConfig: {
+        version: 2,
+        presetId: 'workflow',
+        defaultMode: 'auto',
+        preferReaderForLongText: true,
+        forceRawWhenLowConfidence: false,
+        actionWords: [],
+        resultWords: [],
+        fieldLabels: [],
+        fieldMappings: [],
+        templates: {},
+        reader: { fontScale: 'standard', lineHeight: 'standard', highlightKeywords: [] },
+        featureFlags: { diagnostics: false, visualScoring: false, worker: false, safeRenderer: true },
+      },
+      createdAt: FIXTURE_DATE,
+      updatedAt: FIXTURE_DATE,
+      itemCount: items.length,
+    }],
+    activeGroupId: 1,
+    items,
+    history: [],
+    presets: [],
+    quoteGroups: [{ id: 1, name: '默认语录库', createdAt: FIXTURE_DATE, updatedAt: FIXTURE_DATE, itemCount: 0 }],
+    quoteItems: [],
+    tagStats: [],
+    backgroundAssets: [backgroundAsset],
+    memory: {
+      summary: {
+        totalPlans: 0,
+        totalReviews: 0,
+        reviewedCount: 0,
+        pendingCount: 0,
+        dueCount: 0,
+        overdueCount: 0,
+        todayDueCount: 0,
+        leechCount: 0,
+        recallRate: 0,
+        completionRate: 0,
+        shouldNotify: false,
+        notificationDate: '',
+        notificationText: '',
+      },
+      dueReviews: [],
+      upcomingReviews: [],
+      dayCounts: [],
+    },
+  }
+}
+
+function randomSelectionResult(items: ReturnType<typeof appData>['items'], count: number) {
+  const selections = items.slice(0, count).map((item) => ({
+    id: item.id,
+    groupId: item.groupId,
+    uniqueKey: item.contentHash,
+    value: item.value,
+    weight: item.weight,
+    item,
+    baseWeight: item.weight,
+    effectiveWeight: item.weight,
+    fairnessMultiplier: 1,
+  }))
+  const diagnostics = {
+    inputCount: items.length,
+    disabledCount: 0,
+    emptyValueCount: 0,
+    zeroWeightCount: 0,
+    groupRatioExcludedCount: 0,
+    previousExcludedCount: 0,
+    fairnessExcludedCount: 0,
+    effectiveCandidateCount: items.length,
+    uniqueCandidateCount: items.length,
+  }
+  return {
+    selections,
+    values: selections.map((selection) => selection.value),
+    itemIds: selections.map((selection) => selection.id),
+    diagnostics,
+    meta: {
+      algorithm: 'e2e',
+      generatedAt: FIXTURE_DATE,
+      engine: 'server',
+      rng: 'seeded',
+      allowRepeat: true,
+      weightMode: 'item',
+      fairnessMode: 'off',
+      excludeScope: 'itemId',
+      mixedMode: false,
+      candidateCount: items.length,
+      uniqueCandidateCount: items.length,
+      sourceGroupCount: 1,
+      seed: 'fullscreen-background-render',
+      poolHash: 'fullscreen-background-pool',
+      poolSnapshot: { sampleSize: 0, truncatedCount: 0, totalEffectiveWeight: items.length, items: [] },
+      diagnostics,
+    },
+  }
+}
+
+async function mockApp(page: Page) {
+  const data = appData()
+  await page.route('**/api/access_status', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
+  )
+  await page.route('**/api/load_app_data', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/save_app_settings', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/save_generation_history', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
+  )
+  await page.route('**/api/load_history_detail', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
+  )
+  await page.route('**/api/list_import_sessions', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/load_material_page', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ items: data.items, total: data.items.length, limit: 120, offset: 0, hasMore: false }),
+    }),
+  )
+  await page.route('**/api/load_items_for_groups', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data.items) }),
+  )
+  await page.route('**/api/generate_random_selection', (route) => {
+    const payload = route.request().postDataJSON() as { rule?: { count?: number } }
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(randomSelectionResult(data.items, payload.rule?.count ?? 12)),
+    })
+  })
+  await page.route('**/api/load_random_stats', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/record_display_observation', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
+  )
+  await page.route('**/api/pick_background_asset', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(backgroundAsset) }),
+  )
+  await page.route('**/api/list_background_assets', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [backgroundAsset],
+        total: 1,
+        limit: 80,
+        offset: 0,
+        hasMore: false,
+        summary: { total: 1, enabledCount: 1, disabledCount: 0, totalWeight: 1 },
+      }),
+    }),
+  )
+}
+
+async function openFullscreenResult(page: Page) {
+  await mockApp(page)
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
+  })
+  await page.goto('/')
+  await page.getByPlaceholder('留空则每次随机').fill('fullscreen-background-render')
+  await page.getByLabel('生成数量').fill('12')
+  await page.locator('.generate-button').first().click()
+  await expect(page.locator('.media-result-card').first()).toBeVisible()
+  await page.getByTitle('全屏预览').first().click()
+  await expect(page.locator('.result-fullscreen')).toBeVisible()
+  await expect(page.locator('.fullscreen-dynamic-background')).toBeVisible()
+}
+
+test('fullscreen dynamic background renders nonblank WebGL canvas and material profile', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openFullscreenResult(page)
+
+  const background = page.locator('.fullscreen-dynamic-background')
+  await expect(background).toHaveClass(/has-image/)
+  await expect(page.locator('.result-fullscreen')).toHaveClass(/result-fullscreen/)
+
+  await expect.poll(async () => background.evaluate((node) => node.classList.contains('webgl-ready')), {
+    timeout: 8000,
+  }).toBe(true)
+
+  const canvasReport = await page.locator('.fullscreen-dynamic-background canvas').evaluate(async (canvasElement) => {
+    const canvas = canvasElement as HTMLCanvasElement
+    const gl = canvas.getContext('webgl')
+    if (!gl) return { width: canvas.width, height: canvas.height, uniqueColors: 0, alphaPixels: 0 }
+    const sampleWidth = 12
+    const sampleHeight = 12
+    const pixels = new Uint8Array(sampleWidth * sampleHeight * 4)
+    for (let y = 0; y < sampleHeight; y += 1) {
+      for (let x = 0; x < sampleWidth; x += 1) {
+        const pixel = new Uint8Array(4)
+        const sourceX = Math.max(0, Math.min(gl.drawingBufferWidth - 1, Math.round((x + 0.5) * gl.drawingBufferWidth / sampleWidth)))
+        const sourceY = Math.max(0, Math.min(gl.drawingBufferHeight - 1, Math.round((y + 0.5) * gl.drawingBufferHeight / sampleHeight)))
+        gl.readPixels(sourceX, sourceY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+        pixels.set(pixel, (y * sampleWidth + x) * 4)
+      }
+    }
+    const colors = new Set<string>()
+    let alphaPixels = 0
+    for (let offset = 0; offset < pixels.length; offset += 4) {
+      if (pixels[offset + 3] > 8) alphaPixels += 1
+      colors.add(`${pixels[offset] >> 4}-${pixels[offset + 1] >> 4}-${pixels[offset + 2] >> 4}-${pixels[offset + 3] >> 4}`)
+    }
+    return { width: canvas.width, height: canvas.height, uniqueColors: colors.size, alphaPixels }
+  })
+
+  await testInfo.attach('fullscreen-background.png', {
+    body: await page.locator('.result-fullscreen').screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  })
+
+  expect(canvasReport.width).toBeGreaterThan(300)
+  expect(canvasReport.height).toBeGreaterThan(180)
+  expect(canvasReport.alphaPixels).toBeGreaterThan(80)
+  expect(canvasReport.uniqueColors).toBeGreaterThan(4)
+
+  const materialVars = await page.locator('.result-fullscreen').evaluate((node) => {
+    const style = getComputedStyle(node as HTMLElement)
+    return {
+      blur: style.getPropertyValue('--fullscreen-material-blur').trim(),
+      opacity: style.getPropertyValue('--fullscreen-material-opacity').trim(),
+      contrast: style.getPropertyValue('--fullscreen-background-contrast').trim(),
+    }
+  })
+  expect(materialVars.blur).toMatch(/px$/)
+  expect(Number(materialVars.opacity)).toBeGreaterThan(0.5)
+  expect(Number(materialVars.contrast)).toBeGreaterThan(1)
+})
+
+test('fullscreen background stays framed on mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openFullscreenResult(page)
+
+  const report = await page.locator('.result-fullscreen').evaluate((root) => {
+    const viewportWidth = window.innerWidth
+    const background = root.querySelector<HTMLElement>('.fullscreen-dynamic-background')
+    const panel = root.querySelector<HTMLElement>('.result-fullscreen-panel')
+    const canvas = root.querySelector<HTMLCanvasElement>('.fullscreen-dynamic-background canvas')
+    const image = root.querySelector<HTMLImageElement>('.fullscreen-dynamic-background img')
+    const backgroundRect = background?.getBoundingClientRect()
+    const panelRect = panel?.getBoundingClientRect()
+    const imageRect = image?.getBoundingClientRect()
+    return {
+      hasBackground: Boolean(background),
+      hasPanel: Boolean(panel),
+      renderState: background?.classList.contains('webgl-ready') ? 'webgl' : 'fallback',
+      canvasWidth: canvas?.width ?? 0,
+      canvasHeight: canvas?.height ?? 0,
+      imageVisible: Boolean(imageRect && imageRect.width > 100 && imageRect.height > 100),
+      backgroundCoversViewport: Boolean(
+        backgroundRect &&
+        backgroundRect.left <= 1 &&
+        backgroundRect.top <= 1 &&
+        backgroundRect.right >= viewportWidth - 1,
+      ),
+      panelOverflowsX: panelRect ? panelRect.right - viewportWidth : 0,
+    }
+  })
+
+  expect(report.hasBackground).toBe(true)
+  expect(report.hasPanel).toBe(true)
+  if (report.renderState === 'webgl') {
+    expect(report.canvasWidth).toBeGreaterThan(200)
+    expect(report.canvasHeight).toBeGreaterThan(400)
+  } else {
+    expect(report.imageVisible).toBe(true)
+  }
+  expect(report.backgroundCoversViewport).toBe(true)
+  expect(report.panelOverflowsX).toBeLessThanOrEqual(2)
+})
