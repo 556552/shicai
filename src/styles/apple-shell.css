@@ -476,6 +476,22 @@ body,
   text-align: left;
 }
 
+.material-library-card-main > .ambient-artwork {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  align-self: center;
+  justify-self: start;
+  overflow: hidden;
+}
+
+.material-library-card-main > .ambient-artwork .ambient-artwork-media {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  aspect-ratio: auto;
+}
+
 .material-library-card-main.editing {
   cursor: default;
 }
