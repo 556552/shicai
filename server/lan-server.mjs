@@ -4762,7 +4762,7 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
         100 * POW(
           1 + ${MEMORY_FORGETTING_FACTOR} * (
             GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400
-          ) / GREATEST(0.05, p.stability_days),
+          ) / LEAST(${MAX_MEMORY_STABILITY_DAYS}, GREATEST(0.05, p.stability_days)),
           -0.5
         ),
         1
