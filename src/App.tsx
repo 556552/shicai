@@ -334,8 +334,35 @@ const IMPORT_SESSION_POLL_MS = 5000
 const IMPORT_SESSION_IDLE_POLL_MS = 30000
 const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
 const FULLSCREEN_BACKGROUND_MOTION_KEY = 'random-token-studio-fullscreen-background-motion'
+const WORKSPACE_MODULE_KEY = 'random-token-studio-workspace-module'
 
 type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports' | 'system'
+const WORKSPACE_MODULES = new Set<WorkspaceModule>([
+  'generator',
+  'history',
+  'memory',
+  'materials',
+  'backgrounds',
+  'imports',
+  'system',
+])
+
+function readStoredWorkspaceModule(): WorkspaceModule {
+  if (typeof window === 'undefined') return 'materials'
+  const stored = window.localStorage.getItem(WORKSPACE_MODULE_KEY)
+  return WORKSPACE_MODULES.has(stored as WorkspaceModule) ? (stored as WorkspaceModule) : 'materials'
+}
+
+function writeStoredWorkspaceModule(module: WorkspaceModule) {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(WORKSPACE_MODULE_KEY, module)
+}
+
+function mobileViewForWorkspace(module: WorkspaceModule): MobileView {
+  if (module === 'generator' || module === 'history' || module === 'memory') return module
+  if (module === 'system') return 'mysql'
+  return 'materials'
+}
 
 function materialQueryKey(query: MaterialQueryPayload) {
   return [
@@ -596,7 +623,7 @@ function App() {
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
-  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>('materials')
+  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => readStoredWorkspaceModule())
   const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
   const [visibleMaterialLibraryCount, setVisibleMaterialLibraryCount] = useState(MATERIAL_LIBRARY_PAGE_SIZE)
   const [historySearchTerm, setHistorySearchTerm] = useState('')
@@ -610,7 +637,7 @@ function App() {
   const [favoriteHistoryIds, setFavoriteHistoryIds] = useState<Set<number>>(() =>
     readStoredNumberSet(HISTORY_FAVORITES_KEY),
   )
-  const [mobileView, setMobileView] = useState<MobileView>('generator')
+  const [mobileView, setMobileView] = useState<MobileView>(() => mobileViewForWorkspace(activeWorkspaceModule))
   const [accessState, setAccessState] = useState<AccessState>(
     isBrowserRuntime() ? 'checking' : 'unlocked',
   )
@@ -803,6 +830,10 @@ function App() {
     }, 0)
     return () => window.clearTimeout(timer)
   }, [accessState, loadDataForGroup])
+
+  useEffect(() => {
+    writeStoredWorkspaceModule(activeWorkspaceModule)
+  }, [activeWorkspaceModule])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setMaterialSearchQuery(searchTerm), 250)
