@@ -464,22 +464,24 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
 export function resolveResultDisplayMode(
   requestedMode: ResultDisplayMode,
   items: DisplayItem[],
-  totalCount = items.length,
+  totalCount?: number,
 ): Exclude<ResultDisplayMode, 'auto'> {
   const sourceItems = Array.isArray(items) ? items : []
+  const safeTotalCount = normalizeCount(totalCount, sourceItems.length)
   if (requestedMode !== 'auto') return requestedMode
   if (!sourceItems.length) return 'card'
 
   const lowQualityCount = sourceItems.filter((item) => item.quality.score < 60).length
   if (lowQualityCount >= Math.max(3, sourceItems.length * 0.35)) return 'raw'
-  if (totalCount >= 1000) return 'list'
+  if (safeTotalCount >= 1000) return 'list'
   if (sourceItems.some((item) => item.kind === 'table')) return 'table'
-  if (totalCount >= 120 && sourceItems.every((item) => item.kind === 'plain')) return 'list'
+  if (safeTotalCount >= 120 && sourceItems.every((item) => item.kind === 'plain')) return 'list'
   return 'card'
 }
 
-export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items.length): DisplayQualitySummary {
+export function summarizeDisplayQuality(items: DisplayItem[], totalCount?: number): DisplayQualitySummary {
   const sourceItems = Array.isArray(items) ? items : []
+  const safeTotalCount = normalizeCount(totalCount, sourceItems.length)
   const kindCounts: Partial<Record<DisplayKind, number>> = {}
   const modeCounts: Partial<Record<ResultItemDisplayMode, number>> = {}
   const riskFlagCounts: Partial<Record<DisplayRiskFlag, number>> = {}
@@ -499,11 +501,11 @@ export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items
   }
 
   return {
-    total: totalCount,
+    total: safeTotalCount,
     averageScore: sourceItems.length ? Math.round(scoreTotal / sourceItems.length) : 100,
     lowQualityCount,
     rawFallbackCount,
-    recommendedMode: resolveResultDisplayMode('auto', sourceItems, totalCount),
+    recommendedMode: resolveResultDisplayMode('auto', sourceItems, safeTotalCount),
     kindCounts,
     modeCounts,
     riskFlagCounts,
@@ -519,11 +521,13 @@ export function compareDisplayAlgorithms(
   options: DisplayAlgorithmComparisonOptions = {},
 ): DisplayAlgorithmComparison {
   const sourceInputs = Array.isArray(inputs) ? inputs : []
-  const beforeConfig = { algorithmVariant: 'stable' as const, ...options.beforeConfig }
-  const afterConfig = { algorithmVariant: 'next' as const, ...options.afterConfig }
+  const safeOptions = options && typeof options === 'object' ? options : {}
+  const totalCount = normalizeCount(safeOptions.totalCount, sourceInputs.length)
+  const beforeConfig = { algorithmVariant: 'stable' as const, ...safeOptions.beforeConfig }
+  const afterConfig = { algorithmVariant: 'next' as const, ...safeOptions.afterConfig }
   const beforeItems = sourceInputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, beforeConfig)))
   const afterItems = sourceInputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, afterConfig)))
-  const regressionThreshold = options.regressionThreshold ?? 8
+  const regressionThreshold = Math.max(0, safeNumber(safeOptions.regressionThreshold) ?? 8)
   const changes: DisplayAlgorithmComparisonChange[] = []
   let changedKindCount = 0
   let changedModeCount = 0
@@ -566,8 +570,8 @@ export function compareDisplayAlgorithms(
 
   return {
     total: sourceInputs.length,
-    beforeSummary: summarizeDisplayQuality(beforeItems, options.totalCount ?? sourceInputs.length),
-    afterSummary: summarizeDisplayQuality(afterItems, options.totalCount ?? sourceInputs.length),
+    beforeSummary: summarizeDisplayQuality(beforeItems, totalCount),
+    afterSummary: summarizeDisplayQuality(afterItems, totalCount),
     changedKindCount,
     changedModeCount,
     improvedCount,
@@ -759,6 +763,10 @@ function safeNumber(value: unknown) {
   }
 }
 
+function normalizeCount(value: unknown, fallback: number) {
+  return Math.max(0, Math.floor(safeNumber(value) ?? fallback))
+}
+
 function normalizeFieldRole(value: unknown): DisplayFieldRole | undefined {
   return value === 'id' ||
     value === 'title' ||
@@ -783,7 +791,7 @@ function normalizeTemplateConfig(value: unknown): DisplayTemplateConfig {
 }
 
 function normalizeTemplateValue(value: unknown) {
-  const text = normalizeInline(`${value ?? ''}`)
+  const text = normalizeInline(value)
   return text.length > 240 ? text.slice(0, 240) : text
 }
 
@@ -1389,7 +1397,7 @@ function splitRegexFields(text: string, config: Required<MaterialGroupDisplayCon
           if (mapping.sourceKey && match.groups?.[mapping.sourceKey]) return match.groups[mapping.sourceKey]
           return match[mapping.index + 1]
         })
-        .map((value) => normalizeInline(`${value ?? ''}`))
+        .map((value) => normalizeInline(value))
         .filter(Boolean)
     }
     return match.slice(1).map((value) => normalizeInline(value)).filter(Boolean)
@@ -1415,9 +1423,15 @@ function splitSeparatorFields(text: string, source: DisplayFieldSourceConfig) {
 }
 
 function formatFieldSourceValue(value: unknown) {
-  if (Array.isArray(value)) return value.join('，')
-  if (value && typeof value === 'object') return JSON.stringify(value)
-  return `${value ?? ''}`
+  if (Array.isArray(value)) return value.map(safeText).filter(Boolean).join('，')
+  if (value && typeof value === 'object') {
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return ''
+    }
+  }
+  return safeText(value)
 }
 
 function clampFieldValue(value: string, maxLines?: number) {
