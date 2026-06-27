@@ -1,7 +1,14 @@
 import { defineConfig } from '@playwright/test'
 
-const port = Number(process.env.E2E_PORT ?? 4186)
+const port = readPort(process.env.E2E_PORT, 4186)
 const serverTimeout = Number(process.env.E2E_SERVER_TIMEOUT ?? 45_000)
+
+function readPort(value: string | undefined, fallback: number) {
+  const port = Number(value ?? fallback)
+  if (Number.isInteger(port) && port > 0 && port <= 65535) return port
+  console.warn(`E2E_PORT=${value} 无效，已使用默认端口 ${fallback}`)
+  return fallback
+}
 
 export default defineConfig({
   testDir: './tests/e2e',

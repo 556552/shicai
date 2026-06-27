@@ -208,6 +208,11 @@ describe('random engine', () => {
   })
 
   it('skips malformed candidates and ignores malformed group ratios', () => {
+    const brokenText = {
+      toString() {
+        throw new Error('cannot stringify')
+      },
+    }
     const result = inspectRandomSelectionPool(
       {
         count: 1,
@@ -215,16 +220,56 @@ describe('random engine', () => {
         weightMode: 'groupRatio',
         groupRatios: 'broken',
       } as never,
-      [null, ...candidates] as never,
+      [null, { ...material(4, 1, 'broken', 1), value: brokenText }, ...candidates] as never,
     )
 
-    expect(result.diagnostics.inputCount).toBe(candidates.length + 1)
-    expect(result.diagnostics.emptyValueCount).toBe(1)
+    expect(result.diagnostics.inputCount).toBe(candidates.length + 2)
+    expect(result.diagnostics.emptyValueCount).toBe(2)
     expect(result.candidateCount).toBe(candidates.length)
+  })
+
+  it('normalizes runtime group ids before exposing selections', () => {
+    const result = generateRandomSelection(
+      { count: 1, allowRepeat: false, seed: 'symbol-group', weightMode: 'groupRatio', groupRatios: { 1: 0 } },
+      [{
+        id: Symbol('runtime-id'),
+        groupId: Symbol('runtime-group'),
+        value: 'D',
+        weight: 1,
+        enabled: true,
+        uniqueKey: null,
+        item: {} as TestItem,
+      }] as never,
+    )
+
+    expect(result.itemIds).toEqual(['Symbol(runtime-id)'])
+    expect(result.selections[0].groupId).toBeNull()
+    expect(result.selections[0].uniqueKey).toBe('Symbol(runtime-group):D')
+    expect(result.meta.poolSnapshot.items[0].groupId).toBeNull()
   })
 
   it('bounds extreme material weights before they enter random pools', () => {
     expect(normalizedWeight(Number.MAX_SAFE_INTEGER)).toBe(1_000_000)
+  })
+
+  it('keeps extreme engine weights and repeat counts bounded', () => {
+    const pool = inspectRandomSelectionPool(
+      {
+        count: Number.MAX_SAFE_INTEGER,
+        allowRepeat: true,
+        fairness: { enabled: true, mode: 'pity', maxBoost: Number.MAX_VALUE, pityAfterMisses: 1 },
+      },
+      [material(1, 1, 'A', Number.MAX_VALUE)],
+      { statsByItemId: { 1: { missRounds: Number.MAX_SAFE_INTEGER } } },
+    )
+    const repeated = generateRandomSelection(
+      { count: Number.MAX_SAFE_INTEGER, allowRepeat: true, seed: 'bounded-count' },
+      [material(1, 1, 'A', 1)],
+    )
+
+    expect(Number.isFinite(pool.poolSnapshot.totalEffectiveWeight)).toBe(true)
+    expect(pool.poolSnapshot.totalEffectiveWeight).toBeGreaterThan(0)
+    expect(repeated.selections).toHaveLength(10_000)
   })
 
   it('normalizes runtime seed and invalid shuffle random values', () => {

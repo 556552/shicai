@@ -487,6 +487,9 @@ function baseLineBoundaryCandidate(
     return { reason: 'question-title', score: 88, lineNumber }
   }
   if (isChineseSectionLine(trimmedLine) || isCircledNumberedLine(trimmedLine)) {
+    if (isLikelyChineseOrderedListItem(trimmedLine, currentLines)) {
+      return { reason: 'numbered-title', score: 36, lineNumber }
+    }
     return { reason: 'numbered-title', score: 84, lineNumber }
   }
   if (isHierarchicalNumberedLine(trimmedLine) || isRomanNumberedLine(trimmedLine)) {
@@ -567,13 +570,37 @@ function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
 function isNumberedListLikeLine(trimmedLine: string) {
   return isArabicNumberedLine(trimmedLine) ||
     isHierarchicalNumberedLine(trimmedLine) ||
-    isRomanNumberedLine(trimmedLine)
+    isRomanNumberedLine(trimmedLine) ||
+    isChineseSectionLine(trimmedLine) ||
+    isCircledNumberedLine(trimmedLine)
+}
+
+function isLikelyChineseOrderedListItem(trimmedLine: string, currentLines: string[]) {
+  const content = stripLeadingEnumerator(trimmedLine)
+  if (!content || isQuestionStartLine(content)) return false
+  if (/[。！？!?]$/.test(content) || content.length > 36) return false
+
+  const previous = lastMeaningfulLine(currentLines)
+  if (!previous) return false
+  if (isNumberedListLikeLine(previous)) return true
+  if (/[:：]$/.test(previous)) return true
+  if (isOperationListHeading(previous) && isActionStepContent(content)) return true
+  return false
 }
 
 function stripLeadingEnumerator(line: string) {
   return line
-    .replace(/^(?:\d{1,3}(?:[.．]\d{1,3}){0,3}[.．、)]?|[（(]\d{1,3}[）)]|[IVXLCDM]{1,8}[.．、)]|[（(][IVXLCDM]{1,8}[）)]|[①②③④⑤⑥⑦⑧⑨⑩])\s*/i, '')
+    .replace(/^(?:\d{1,3}(?:[.．]\d{1,3}){0,3}[.．、)]?|[（(]\d{1,3}[）)]|[IVXLCDM]{1,8}[.．、)]|[（(][IVXLCDM]{1,8}[）)]|[①②③④⑤⑥⑦⑧⑨⑩]|[（(][零〇一二三四五六七八九十百千万两]+[）)]|[零〇一二三四五六七八九十百千万两]+[、.．])\s*/i, '')
     .trim()
+}
+
+function isOperationListHeading(line: string) {
+  const text = stripLeadingEnumerator(line).replace(/[:：]$/, '').trim()
+  return /(?:步骤|流程|操作|清单|列表|事项|注意点|检查项)$/.test(text)
+}
+
+function isActionStepContent(content: string) {
+  return /^(?:打开|点击|选择|输入|填写|检查|保存|提交|确认|返回|进入|关闭|下载|上传|删除|刷新|查看|复制|粘贴|导入|导出|安装|启动|停止|运行|创建|新增|编辑|勾选|取消|切换|登录|退出)/.test(content)
 }
 
 function isQuestionStartLine(trimmedLine: string) {

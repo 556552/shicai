@@ -11,6 +11,7 @@ const candidates = [
   material(5, 3, 'zero group', 1),
   { ...material(6, 2, '', 1), value: '   ' },
   { ...material(7, 2, 'disabled', 1), enabled: false },
+  material(8, Symbol('runtime-group'), 'symbol group', 1, null),
 ]
 
 describe('random engine parity', () => {

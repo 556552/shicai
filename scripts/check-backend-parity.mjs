@@ -85,10 +85,16 @@ for (const [name, serverPattern, tauriPattern] of checkedConstants) {
   }
 }
 
+const frontendEngineMaxRandomWeight = normalizedNumber(frontendRandomSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'frontend random MAX_RANDOM_WEIGHT')
 const frontendMaxRandomWeight = normalizedNumber(appSupportSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'frontend MAX_RANDOM_WEIGHT')
 const serverMaxRandomWeight = normalizedNumber(serverSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'browser MAX_RANDOM_WEIGHT')
-if (frontendMaxRandomWeight !== serverMaxRandomWeight) {
-  console.error(`MAX_RANDOM_WEIGHT 前后端不一致：frontend=${frontendMaxRandomWeight}, backend=${serverMaxRandomWeight}`)
+const serverEngineMaxRandomWeight = normalizedNumber(serverRandomSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'server random MAX_RANDOM_WEIGHT')
+if (
+  frontendEngineMaxRandomWeight !== serverMaxRandomWeight ||
+  frontendMaxRandomWeight !== serverMaxRandomWeight ||
+  serverEngineMaxRandomWeight !== serverMaxRandomWeight
+) {
+  console.error(`MAX_RANDOM_WEIGHT 前后端不一致：random=${frontendEngineMaxRandomWeight}, frontend=${frontendMaxRandomWeight}, backend=${serverMaxRandomWeight}, serverRandom=${serverEngineMaxRandomWeight}`)
   process.exit(1)
 }
 

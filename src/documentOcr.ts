@@ -121,7 +121,8 @@ export const DEFAULT_DOCUMENT_OCR_PROVIDERS: DocumentOcrProviderConfig[] = [
 export function normalizeOcrProviderConfigs(
   configs: DocumentOcrProviderConfigDraft[] = DEFAULT_DOCUMENT_OCR_PROVIDERS,
 ) {
-  return configs
+  const values = Array.isArray(configs) ? configs : DEFAULT_DOCUMENT_OCR_PROVIDERS
+  return values
     .map((config, index): DocumentOcrProviderConfig => {
       const type = normalizeProviderType(config.type)
       return {

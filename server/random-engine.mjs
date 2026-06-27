@@ -188,8 +188,8 @@ function prepareRandomPool(rule, candidates, previous) {
       )
       const effectiveWeight = rule.weightMode === 'equal' ? fairnessMultiplier : baseWeight * fairnessMultiplier
       return {
-        id: candidate.id,
-        groupId: candidate.groupId ?? null,
+        id: normalizedCandidateId(candidate.id),
+        groupId: normalizedGroupId(candidate.groupId),
         value,
         weight: effectiveWeight,
         uniqueKey,
@@ -239,7 +239,7 @@ function groupWeightTotals(candidates, rule) {
     const groupRatio = groupRatioFor(rule, candidate.groupId)
     const weight = normalizeRandomWeight(candidate.weight ?? 1)
     if (groupRatio <= 0 || weight <= 0) continue
-    const groupId = candidate.groupId ?? null
+    const groupId = normalizedGroupId(candidate.groupId)
     totals.set(groupId, (totals.get(groupId) ?? 0) + weight)
   }
   return totals
@@ -251,7 +251,7 @@ function baseCandidateWeight(candidate, rule, groupTotals) {
   if (rule.weightMode !== 'groupRatio') return weight
 
   const groupRatio = groupRatioFor(rule, candidate.groupId)
-  const groupTotal = groupTotals.get(candidate.groupId ?? null) ?? 0
+  const groupTotal = groupTotals.get(normalizedGroupId(candidate.groupId)) ?? 0
   return groupTotal > 0 ? (weight / groupTotal) * groupRatio : 0
 }
 
@@ -427,6 +427,16 @@ function recordValue(record, key) {
 function groupRatioFor(rule, groupId) {
   const key = safeNumber(groupId)
   return normalizeRandomWeight(key === undefined ? 1 : rule.groupRatios?.[key] ?? 1)
+}
+
+function normalizedGroupId(groupId) {
+  return safeNumber(groupId) ?? null
+}
+
+function normalizedCandidateId(id) {
+  if (typeof id === 'string') return id
+  if (typeof id === 'number' && Number.isFinite(id)) return id
+  return candidateText(id)
 }
 
 function safeNumber(value) {

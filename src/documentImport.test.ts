@@ -90,6 +90,16 @@ describe('document import splitting', () => {
     expect(result.text).not.toContain('\n---\n')
   })
 
+  it('smart does not split Chinese action steps as separate materials', () => {
+    const result = smartInsertSeparators(
+      '操作步骤\n一、打开页面\n二、点击保存\n三、检查提示',
+      { smartMode: 'aggressive' },
+    )
+
+    expect(result.blockCount).toBe(1)
+    expect(result.text).not.toContain('\n---\n')
+  })
+
   it('smart keeps question and answer together across blank lines', () => {
     const result = smartInsertSeparators(
       '问题：如何连接 MySQL？\n\n答案：填写连接参数后点击刷新。\n\n问题：如何导入素材？\n\n答案：选择文档或粘贴文本。',
