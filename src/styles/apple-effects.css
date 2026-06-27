@@ -749,7 +749,7 @@
 .result-fullscreen .result-fullscreen-panel {
   position: relative;
   z-index: 1;
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, var(--fullscreen-material-outline-opacity, 0.16));
   background:
     linear-gradient(
       180deg,
@@ -757,7 +757,7 @@
       rgba(255, 255, 255, calc(var(--fullscreen-surface-tint-opacity, 0.2) * 0.28))
     ),
     rgba(24, 24, 28, var(--fullscreen-material-opacity, 0.62));
-  box-shadow: 0 30px 110px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 30px 110px rgba(0, 0, 0, var(--fullscreen-material-shadow-opacity, 0.48));
   -webkit-backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-material-saturation, 1.55));
   backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-material-saturation, 1.55));
 }
@@ -777,6 +777,24 @@
 
 .result-fullscreen.render-contrast-high .result-fullscreen-panel {
   border-color: rgba(255, 255, 255, 0.34);
+}
+
+.result-fullscreen.render-power-constrained .result-fullscreen-panel {
+  box-shadow: 0 24px 76px rgba(0, 0, 0, var(--fullscreen-material-shadow-opacity, 0.38));
+}
+
+.fullscreen-background.webgl-ready.quality-balanced canvas {
+  opacity: 0.86;
+}
+
+.fullscreen-background.quality-static canvas,
+.fullscreen-background.render-motion-reduced canvas {
+  display: none;
+}
+
+.fullscreen-background.quality-static > img,
+.fullscreen-background.render-motion-reduced > img {
+  opacity: 0.84;
 }
 
 .fullscreen-background.render-material-solid .fullscreen-background-color {

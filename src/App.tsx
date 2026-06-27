@@ -237,6 +237,7 @@ import {
   createBackgroundRenderProfile,
   listenBackgroundRenderEnvironmentChange,
   readBackgroundRenderEnvironment,
+  resolveBackgroundRenderQuality,
   AmbientSurface,
   moveArrayItem,
   nextMemoryNotifyDateTime,
@@ -446,7 +447,7 @@ function defaultBackgroundQuery(): BackgroundQueryPayload {
 
 function shouldUseFullscreenBackgroundFallback() {
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return false
-  return window.matchMedia('(max-width: 780px), (pointer: coarse), (prefers-reduced-motion: reduce)').matches
+  return window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
 }
 
 function readFullscreenBackgroundMotionPreference() {
@@ -460,9 +461,8 @@ function readFullscreenBackgroundMotionPreference() {
 function listenToFullscreenBackgroundFallbackChange(listener: () => void) {
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return () => undefined
   const queries = [
-    window.matchMedia('(max-width: 780px)'),
-    window.matchMedia('(pointer: coarse)'),
     window.matchMedia('(prefers-reduced-motion: reduce)'),
+    window.matchMedia('(forced-colors: active)'),
   ]
   const cleanup = queries.map((query) => {
     if (typeof query.addEventListener === 'function') {
@@ -2116,6 +2116,10 @@ function App() {
       ...backgroundRenderProfileStyle(fullscreenBackgroundRenderProfile),
     }),
     [fullscreenBackground?.palette, fullscreenBackgroundRenderProfile],
+  )
+  const fullscreenBackgroundQuality = useMemo(
+    () => resolveBackgroundRenderQuality(fullscreenBackgroundRenderEnvironment, fullscreenBackgroundMotionActive),
+    [fullscreenBackgroundMotionActive, fullscreenBackgroundRenderEnvironment, fullscreenBackgroundRenderEnvironmentKey],
   )
 
   useEffect(() => {
@@ -7259,6 +7263,7 @@ function App() {
             asset={fullscreenBackground}
             motionEnabled={fullscreenBackgroundMotionActive}
             profile={fullscreenBackgroundRenderProfile}
+            quality={fullscreenBackgroundQuality}
           />
           <div className="result-fullscreen-panel">
             <header className="result-fullscreen-header">

@@ -374,6 +374,7 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
 
   const background = page.locator('.fullscreen-dynamic-background')
   await expect(background).toHaveClass(/has-image/)
+  await expect(background).toHaveClass(/quality-/)
   await expect(page.locator('.result-fullscreen')).toHaveClass(/result-fullscreen/)
 
   await expect.poll(async () => background.evaluate((node) => node.classList.contains('webgl-ready')), {
@@ -406,12 +407,18 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
     return {
       blur: style.getPropertyValue('--fullscreen-material-blur').trim(),
       opacity: style.getPropertyValue('--fullscreen-material-opacity').trim(),
+      outline: style.getPropertyValue('--fullscreen-material-outline-opacity').trim(),
+      shadow: style.getPropertyValue('--fullscreen-material-shadow-opacity').trim(),
       contrast: style.getPropertyValue('--fullscreen-background-contrast').trim(),
+      toneMap: style.getPropertyValue('--fullscreen-shader-tone-map').trim(),
     }
   })
   expect(materialVars.blur).toMatch(/px$/)
   expect(Number(materialVars.opacity)).toBeGreaterThan(0.5)
+  expect(Number(materialVars.outline)).toBeGreaterThan(0.1)
+  expect(Number(materialVars.shadow)).toBeGreaterThan(0.2)
   expect(Number(materialVars.contrast)).toBeGreaterThan(1)
+  expect(Number(materialVars.toneMap)).toBeGreaterThan(0)
 })
 
 test('fullscreen background stays framed on mobile viewport', async ({ page }) => {

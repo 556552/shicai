@@ -6,6 +6,7 @@ import {
   backgroundRenderProfileClassName,
   backgroundRenderProfileStyle,
   createBackgroundRenderProfile,
+  type BackgroundRenderQuality,
   type BackgroundRenderProfile,
 } from './backgroundColorPipeline'
 
@@ -34,6 +35,7 @@ uniform float u_exposure;
 uniform float u_saturation;
 uniform float u_contrast;
 uniform float u_gamma;
+uniform float u_tone_map;
 uniform vec3 u_primary;
 uniform vec3 u_secondary;
 uniform vec3 u_accent;
@@ -67,6 +69,23 @@ float fbm(vec2 point) {
 
 float luma(vec3 color) {
   return dot(color, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec3 srgbToLinear(vec3 color) {
+  vec3 low = color / 12.92;
+  vec3 high = pow((color + 0.055) / 1.055, vec3(2.4));
+  return mix(high, low, step(color, vec3(0.04045)));
+}
+
+vec3 linearToSrgb(vec3 color) {
+  vec3 low = color * 12.92;
+  vec3 high = 1.055 * pow(max(color, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+  return mix(high, low, step(color, vec3(0.0031308)));
+}
+
+vec3 toneMap(vec3 color) {
+  vec3 mapped = color / (color + vec3(1.0));
+  return mix(color, mapped, clamp(u_tone_map, 0.0, 1.0));
 }
 
 vec2 coverUv(vec2 uv) {
@@ -107,14 +126,16 @@ void main() {
   vec2 direction = mix(noiseFlow, flowSample, clamp(u_has_flow, 0.0, 1.0) * 0.76);
   direction = (direction * (0.026 + localChroma * 0.026) + pulse) * u_strength;
 
-  vec3 color = sampleSoft(uv + direction, direction);
-  vec3 palette = mix(u_primary, u_secondary, smoothstep(0.12, 0.92, fbm(uv * 1.4 + time)));
-  palette = mix(palette, u_accent, smoothstep(0.42, 0.86, localChroma + noiseFlow.x * 0.34));
+  vec3 color = srgbToLinear(clamp(sampleSoft(uv + direction, direction), 0.0, 1.0));
+  vec3 palette = mix(srgbToLinear(u_primary), srgbToLinear(u_secondary), smoothstep(0.12, 0.92, fbm(uv * 1.4 + time)));
+  palette = mix(palette, srgbToLinear(u_accent), smoothstep(0.42, 0.86, localChroma + noiseFlow.x * 0.34));
   color = mix(color, palette, 0.18 + u_strength * 0.08);
   float gray = luma(color);
   color = mix(vec3(gray), color, u_saturation);
-  color = (color - 0.5) * u_contrast + 0.5;
+  color = (color - 0.18) * u_contrast + 0.18;
   color *= u_exposure;
+  color = toneMap(color);
+  color = linearToSrgb(max(color, vec3(0.0)));
   color = pow(max(color, vec3(0.0)), vec3(max(u_gamma, 0.01)));
   color *= 0.74 + localLuma * 0.24;
 
@@ -125,7 +146,7 @@ void main() {
 }
 `
 
-export type FullscreenDynamicBackgroundQuality = 'auto' | 'balanced' | 'high' | 'static'
+export type FullscreenDynamicBackgroundQuality = BackgroundRenderQuality
 
 type DynamicRenderSettings = {
   flowSize: number
@@ -201,6 +222,7 @@ export function FullscreenDynamicBackground({
       setReady(false)
       return
     }
+    configureDrawingBufferColorSpace(gl, renderProfile.colorSpace)
 
     const handleContextLost = (event: Event) => {
       event.preventDefault()
@@ -229,7 +251,7 @@ export function FullscreenDynamicBackground({
       let flow: { texture: WebGLTexture; hasFlow: boolean }
       try {
         imageTexture = createImageTexture(gl, image)
-        flow = createFlowTexture(gl, image, renderSettings.flowSize)
+        flow = createFlowTexture(gl, image, renderSettings.flowSize, renderProfile.colorSpace)
       } catch {
         gl.deleteBuffer(positionBuffer)
         gl.deleteProgram(program)
@@ -250,6 +272,7 @@ export function FullscreenDynamicBackground({
         saturation: gl.getUniformLocation(program, 'u_saturation'),
         contrast: gl.getUniformLocation(program, 'u_contrast'),
         gamma: gl.getUniformLocation(program, 'u_gamma'),
+        toneMap: gl.getUniformLocation(program, 'u_tone_map'),
         primary: gl.getUniformLocation(program, 'u_primary'),
         secondary: gl.getUniformLocation(program, 'u_secondary'),
         accent: gl.getUniformLocation(program, 'u_accent'),
@@ -312,6 +335,7 @@ export function FullscreenDynamicBackground({
         gl.uniform1f(uniforms.saturation, renderProfile.shaderSaturation)
         gl.uniform1f(uniforms.contrast, renderProfile.shaderContrast)
         gl.uniform1f(uniforms.gamma, renderProfile.shaderGamma)
+        gl.uniform1f(uniforms.toneMap, renderProfile.shaderToneMap)
         gl.uniform3fv(uniforms.primary, renderProfile.primary)
         gl.uniform3fv(uniforms.secondary, renderProfile.secondary)
         gl.uniform3fv(uniforms.accent, renderProfile.accent)
@@ -368,14 +392,16 @@ export function FullscreenDynamicBackground({
     asset?.motionPreset,
     motionEnabled,
     renderProfile.accent,
+    renderProfile.colorSpace,
     renderProfile.dynamicStrength,
     renderProfile.shaderContrast,
     renderProfile.shaderExposure,
     renderProfile.shaderGamma,
     renderProfile.shaderSaturation,
-    renderProfile.primary,
     renderProfile.scrimOpacity,
     renderProfile.secondary,
+    renderProfile.primary,
+    renderProfile.shaderToneMap,
     renderSettings,
     src,
     thumbnailSrc,
@@ -426,10 +452,17 @@ function createImageTexture(gl: WebGLRenderingContext, image: HTMLImageElement) 
   return texture
 }
 
-function createFlowTexture(gl: WebGLRenderingContext, image: HTMLImageElement, flowSize: number) {
+type ManagedCanvasColorSpace = 'srgb' | 'display-p3'
+
+function createFlowTexture(
+  gl: WebGLRenderingContext,
+  image: HTMLImageElement,
+  flowSize: number,
+  colorSpace: BackgroundRenderProfile['colorSpace'],
+) {
   const texture = gl.createTexture()
   if (!texture) throw new Error('texture unavailable')
-  const flow = flowPixelsFromImage(image, flowSize)
+  const flow = flowPixelsFromImage(image, flowSize, colorSpace)
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
@@ -440,13 +473,17 @@ function createFlowTexture(gl: WebGLRenderingContext, image: HTMLImageElement, f
   return { texture, hasFlow: flow.hasFlow }
 }
 
-function flowPixelsFromImage(image: HTMLImageElement, flowSize: number) {
+function flowPixelsFromImage(
+  image: HTMLImageElement,
+  flowSize: number,
+  colorSpace: BackgroundRenderProfile['colorSpace'],
+) {
   const neutral = new Uint8Array(flowSize * flowSize * 4).fill(128)
   for (let index = 3; index < neutral.length; index += 4) neutral[index] = 128
   const canvas = document.createElement('canvas')
   canvas.width = flowSize
   canvas.height = flowSize
-  const context = canvas.getContext('2d', { willReadFrequently: true })
+  const context = managed2dContext(canvas, colorSpace)
   if (!context) return { pixels: neutral, hasFlow: false }
   try {
     context.drawImage(image, 0, 0, flowSize, flowSize)
@@ -485,6 +522,31 @@ function flowPixelsFromImage(image: HTMLImageElement, flowSize: number) {
   } catch {
     return { pixels: neutral, hasFlow: false }
   }
+}
+
+function managed2dContext(canvas: HTMLCanvasElement, colorSpace: BackgroundRenderProfile['colorSpace']) {
+  const settings = {
+    willReadFrequently: true,
+    colorSpace: managedCanvasColorSpace(colorSpace),
+  } as CanvasRenderingContext2DSettings & { colorSpace?: ManagedCanvasColorSpace }
+  return canvas.getContext('2d', settings) ?? canvas.getContext('2d', { willReadFrequently: true })
+}
+
+function configureDrawingBufferColorSpace(
+  gl: WebGLRenderingContext,
+  colorSpace: BackgroundRenderProfile['colorSpace'],
+) {
+  const managedGl = gl as WebGLRenderingContext & { drawingBufferColorSpace?: ManagedCanvasColorSpace }
+  if (!('drawingBufferColorSpace' in managedGl)) return
+  try {
+    managedGl.drawingBufferColorSpace = managedCanvasColorSpace(colorSpace)
+  } catch {
+    // Older WebKit builds expose the property before accepting assignments.
+  }
+}
+
+function managedCanvasColorSpace(colorSpace: BackgroundRenderProfile['colorSpace']): ManagedCanvasColorSpace {
+  return colorSpace === 'p3' ? 'display-p3' : 'srgb'
 }
 
 function canvasScale(width: number, height: number, settings: DynamicRenderSettings) {
