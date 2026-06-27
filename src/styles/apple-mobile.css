@@ -39,24 +39,17 @@
     padding: 12px;
   }
 
-  .workspace {
-    grid-template-areas: "library";
+  .ambient-workbench .workspace {
+    grid-template-areas: "content";
     grid-template-columns: minmax(0, 1fr);
     overflow-x: hidden;
     padding: 10px;
   }
 
-  .workspace-module-materials .workspace,
-  .workspace-module-imports .workspace,
-  .workspace-module-history .workspace,
-  .workspace-module-memory .workspace {
-    grid-template-areas: "content";
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .group-panel,
-  .material-panel,
-  .side-panel {
+  .ambient-workbench .group-panel,
+  .ambient-workbench .material-panel,
+  .ambient-workbench .side-panel {
+    display: none;
     width: 100%;
     max-width: 100%;
     min-height: calc(100dvh - 196px);
@@ -66,19 +59,35 @@
     width: 100%;
   }
 
-  .workspace-module-imports .material-panel,
-  .workspace-module-history .material-panel,
-  .workspace-module-memory .material-panel {
+  .ambient-workbench.mobile-view-groups .workspace {
+    grid-template-areas: "library";
+  }
+
+  .ambient-workbench.mobile-view-generator .workspace {
+    grid-template-areas:
+      "content"
+      "inspector";
+    grid-template-rows: auto auto;
+  }
+
+  .ambient-workbench.mobile-view-mysql .workspace {
+    grid-template-areas: "inspector";
+  }
+
+  .ambient-workbench.mobile-view-groups .group-panel,
+  .ambient-workbench.mobile-view-materials .material-panel,
+  .ambient-workbench.mobile-view-history .material-panel,
+  .ambient-workbench.mobile-view-memory .material-panel,
+  .ambient-workbench.mobile-view-generator .material-panel,
+  .ambient-workbench.mobile-view-generator .side-panel,
+  .ambient-workbench.mobile-view-mysql .side-panel {
     display: flex;
   }
 
-  .workspace-module-imports .group-panel,
-  .workspace-module-history .group-panel,
-  .workspace-module-memory .group-panel,
-  .workspace-module-imports .side-panel,
-  .workspace-module-history .side-panel,
-  .workspace-module-memory .side-panel {
-    display: none;
+  .ambient-workbench.mobile-view-generator .material-panel,
+  .ambient-workbench.mobile-view-generator .side-panel,
+  .ambient-workbench.mobile-view-mysql .side-panel {
+    min-height: 0;
   }
 
   .material-library-page .module-page-header {

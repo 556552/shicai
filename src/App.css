@@ -4976,18 +4976,8 @@ select:focus {
   .group-panel,
   .material-panel,
   .side-panel {
-    display: none;
     grid-column: auto;
     min-height: calc(100dvh - 190px);
-  }
-
-  .mobile-view-groups .group-panel,
-  .mobile-view-materials .material-panel,
-  .mobile-view-generator .side-panel,
-  .mobile-view-history .side-panel,
-  .mobile-view-memory .side-panel,
-  .mobile-view-mysql .side-panel {
-    display: flex;
   }
 
   .side-panel .tabs {

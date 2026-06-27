@@ -216,6 +216,57 @@ export function MaterialGroupPanel({
   )
 }
 
+export type MaterialLibraryDialogProps = {
+  busy: boolean
+  children: ReactNode
+  description: ReactNode
+  onClose: () => void
+  title: ReactNode
+}
+
+export function MaterialLibraryDialog({
+  busy,
+  children,
+  description,
+  onClose,
+  title,
+}: MaterialLibraryDialogProps) {
+  return (
+    <section
+      className="material-library-dialog-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="素材库内容"
+      aria-busy={busy}
+      data-dialog-busy={busy ? 'true' : undefined}
+      onMouseDown={(event) => {
+        if (!busy && event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="material-library-dialog">
+        <header className="material-library-dialog-header">
+          <div>
+            <span className="eyebrow">素材库内容</span>
+            <strong>{title}</strong>
+            <small>{description}</small>
+          </div>
+          <button
+            className="icon-button"
+            type="button"
+            title="关闭"
+            aria-label="关闭素材库内容"
+            onClick={onClose}
+            disabled={busy}
+          >
+            <X size={20} />
+          </button>
+        </header>
+        <div className="material-library-dialog-body">{children}</div>
+      </div>
+    </section>
+  )
+}
+
 export type MaterialToolsPanelProps = {
   groups: MaterialGroup[]
   selectedGroupId: number | null
