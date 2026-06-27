@@ -184,6 +184,13 @@ check('hover 状态', css.includes(':hover'))
 check('active 状态', css.includes(':active') && css.includes('.active'))
 check('selected 状态', css.includes('.selected'))
 check('focus 状态', css.includes(':focus-visible') && css.includes(':focus-within'))
+check(
+  '记忆单条素材预览可滚动',
+  blocksFor('.memory-review-preview').some(
+    (block) => /max-height:\s*112px/.test(block) && /overflow-y:\s*auto/.test(block) && /scrollbar-gutter:\s*stable/.test(block),
+  ),
+  '长素材必须限制在单条卡片内部滚动',
+)
 
 check('深色模式 token', sources.tokens.includes('@media (prefers-color-scheme: dark)'))
 check('深色模式组件补偿', sources.shell.includes('@media (prefers-color-scheme: dark)') || sources.effects.includes('@media (prefers-color-scheme: dark)'))
