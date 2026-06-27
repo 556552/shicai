@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Eye,
   FileText,
   ImagePlus,
   ListPlus,
@@ -16,6 +17,8 @@ import {
   Trash2,
   Upload,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
 import {
   type DragEvent as ReactDragEvent,
@@ -192,6 +195,10 @@ const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
 const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
 const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
+const MAX_IMAGES_PER_MATERIAL = 30
+const PDF_MIN_VIEW_SCALE = 1
+const PDF_MAX_VIEW_SCALE = 2.5
+const PDF_VIEW_SCALE_STEP = 0.25
 const VIRTUAL_PREVIEW_THRESHOLD = 350
 const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
 const VIRTUAL_PREVIEW_OVERSCAN = 8
@@ -219,6 +226,7 @@ export function DocumentImportDialog({
   const [comparisonPdfSourceId, setComparisonPdfSourceId] = useState('')
   const [dragStart, setDragStart] = useState<{ sourceId: string; x: number; y: number } | null>(null)
   const [draggedItemImage, setDraggedItemImage] = useState<{ itemId: string; imageIndex: number } | null>(null)
+  const [activePdfGalleryItemId, setActivePdfGalleryItemId] = useState('')
   const [autoSliceHeight, setAutoSliceHeight] = useState(DEFAULT_AUTO_SLICE_HEIGHT)
   const [previewSearch, setPreviewSearch] = useState('')
   const [previewFilter, setPreviewFilter] = useState<PreviewFilter>('all')
@@ -244,6 +252,7 @@ export function DocumentImportDialog({
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const [pdfFullscreen, setPdfFullscreen] = useState(false)
+  const [pdfViewScale, setPdfViewScale] = useState(1)
   const pdfDocumentsRef = useRef<Map<string, PdfDocumentLike>>(new Map())
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
@@ -264,6 +273,8 @@ export function DocumentImportDialog({
   )
   const resolvedDefaultTargetGroupId = resolveTargetGroupId(defaultTargetGroupId, selectedGroupId, targetGroups)
   const selectedImageItems = selectedItems.filter((item) => item.images.length > 0)
+  const activePdfGalleryItem = items.find((item) => item.id === activePdfGalleryItemId && item.images.length > 0) ?? null
+  const pdfGalleryTarget = activePdfGalleryItem
   const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
   const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
   const filteredItems = useMemo(
@@ -325,9 +336,11 @@ export function DocumentImportDialog({
     ? summarizeSelectedTargets(selectedItems, targetGroupNames, resolvedDefaultTargetGroupId)
     : `新加入图片默认保存到 ${cropTargetGroupName}`
   const selectedImageCount = selectedItems.reduce((sum, item) => sum + item.images.length, 0)
+  const hasValidCropRect = Boolean(activePage && cropRect && cropRect.width >= MIN_CROP_SIZE && cropRect.height >= MIN_CROP_SIZE)
   const cropSelectionSummary = activePage && cropRect
-    ? `第 ${activePage.pageNumber} 页 · ${Math.round(cropRect.width)} x ${Math.round(cropRect.height)} px`
+    ? `第 ${activePage.pageNumber} 页 · ${Math.round(cropRect.width)} x ${Math.round(cropRect.height)} px${hasValidCropRect ? '' : ' · 区域太小'}`
     : ''
+  const pdfViewScaleLabel = `${Math.round(pdfViewScale * 100)}%`
   const pdfTotalFileSize = pdfSources.reduce((sum, source) => sum + source.fileSize, 0)
   const importDisplayName = pdfSources.length > 1
     ? `${pdfSources.length} 个 PDF 来源`
@@ -632,8 +645,12 @@ export function DocumentImportDialog({
     }
     setLoading(true)
     try {
-      const item = await cropPageToPreviewItem(activePage, cropRect, `裁剪 ${items.length + 1}`)
-      if (appendPreviewItems([item], `已加入第 ${activePage.pageNumber} 页裁剪块到左侧预览，目标素材库：${itemTargetGroupName(item)}`)) {
+      const target = pdfGalleryTarget
+      const item = await cropPageToPreviewItem(activePage, cropRect, target ? `图片 ${target.images.length + 1}` : '图片 1')
+      const message = target
+        ? `已追加到当前多图素材「${target.title}」，现在共 ${target.images.length + 1} 张图`
+        : `已创建当前多图素材，第 ${activePage.pageNumber} 页裁剪图已加入`
+      if (addPreviewItemsToCurrentGallery([item], message)) {
         setCropRect(null)
       }
     } catch (error) {
@@ -661,6 +678,11 @@ export function DocumentImportDialog({
     setLoading(true)
     try {
       const item = await cropPageToPreviewItem(activePage, cropRect, `追加 ${targetItem.images.length + 1}`)
+      if (targetItem.images.length + item.images.length > MAX_IMAGES_PER_MATERIAL) {
+        revokePreviewItems([item])
+        setStatusText(`单条素材最多 ${MAX_IMAGES_PER_MATERIAL} 张图片，请先保存当前素材或新建下一条`)
+        return
+      }
       appendImagesToItem(
         targetItem.id,
         item.images,
@@ -668,6 +690,7 @@ export function DocumentImportDialog({
         item.sourceLabel,
         itemPreviewUrls(item),
       )
+      setActivePdfGalleryItemId(targetItem.id)
       setCropRect(null)
       setStatusText(`已把当前裁剪追加到「${targetItem.title}」，该素材现在有 ${targetItem.images.length + 1} 张图片`)
     } catch (error) {
@@ -694,7 +717,7 @@ export function DocumentImportDialog({
         const rect = scaleCropRect(cropRect, activePage, page)
         next.push(await cropPageToPreviewItem(page, rect, `裁剪 ${next.length + 1}`))
       }
-      appendPreviewItems(next, `已按当前裁剪区域生成 ${next.length} 个预览块，目标素材库：${next[0] ? itemTargetGroupName(next[0]) : cropTargetGroupName}`)
+      addPreviewItemsToCurrentGallery(next, `已把 ${next.length} 个已渲染页裁剪图加入当前多图素材`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -721,7 +744,7 @@ export function DocumentImportDialog({
         next.push(await cropPageToPreviewItem(page, rect, `跨来源裁剪 ${next.length + 1}`))
         if (next.length % 6 === 0) await yieldToBrowser()
       }
-      appendPreviewItems(next, `已将当前裁剪套用到 ${pdfSources.length} 个 PDF 来源，共生成 ${next.length} 个预览块`)
+      addPreviewItemsToCurrentGallery(next, `已将 ${pdfSources.length} 个 PDF 来源的 ${next.length} 张裁剪图加入当前多图素材`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -821,6 +844,107 @@ export function DocumentImportDialog({
     return next
   }
 
+  function addPreviewItemsToCurrentGallery(sourceItems: DocumentPreviewItem[], message: string) {
+    if (!sourceItems.length) {
+      setStatusText('没有可加入的裁剪图')
+      return false
+    }
+    const incomingImages = sourceItems.flatMap((item) => item.images)
+    if (!incomingImages.length) {
+      revokePreviewItems(sourceItems)
+      setStatusText('没有可加入的图片')
+      return false
+    }
+    const target = pdfGalleryTarget
+    if ((target?.images.length ?? 0) + incomingImages.length > MAX_IMAGES_PER_MATERIAL) {
+      revokePreviewItems(sourceItems)
+      setStatusText(`单条素材最多 ${MAX_IMAGES_PER_MATERIAL} 张图片，请先保存当前素材或新建下一条`)
+      return false
+    }
+    const incomingBytes = incomingImages.reduce((sum, file) => sum + file.size, 0)
+    if (estimateImportItems(items).imageBytes + incomingBytes > MAX_PREVIEW_IMAGE_BYTES) {
+      revokePreviewItems(sourceItems)
+      setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
+      return false
+    }
+
+    const incomingSources = sourceItems.flatMap((item) => itemImageSources(item))
+    const incomingPreviewUrls = sourceItems.flatMap((item) => itemPreviewUrls(item))
+    const incomingSourceLabel = uniqueSourceLabels(sourceItems.map((item) => item.sourceLabel)).join(' / ')
+
+    if (target) {
+      appendImagesToItem(target.id, incomingImages, incomingSources, incomingSourceLabel, incomingPreviewUrls)
+      setActivePdfGalleryItemId(target.id)
+      setExpandedIds((current) => new Set(current).add(target.id))
+      setStatusText(message)
+      return true
+    }
+
+    const galleryItem = previewItemsToGalleryItem(sourceItems)
+    if (!galleryItem) {
+      revokePreviewItems(sourceItems)
+      setStatusText('没有可加入的图片')
+      return false
+    }
+    if (appendPreviewItems([galleryItem], message)) {
+      setActivePdfGalleryItemId(galleryItem.id)
+      setExpandedIds((current) => new Set(current).add(galleryItem.id))
+      return true
+    }
+    return false
+  }
+
+  function previewItemsToGalleryItem(sourceItems: DocumentPreviewItem[]) {
+    const first = sourceItems[0]
+    if (!first) return null
+    const images = sourceItems.flatMap((item) => item.images)
+    const firstImage = images[0]
+    if (!firstImage) return null
+    const sources = sourceItems.flatMap((item) => itemImageSources(item))
+    const previewUrls = sourceItems.flatMap((item) => itemPreviewUrls(item))
+    const sourceLabel = uniqueSourceLabels(sourceItems.map((item) => item.sourceLabel)).join(' / ') || first.sourceLabel
+    return {
+      id: randomId(),
+      order: nextOrder(),
+      kind: images.length > 1 ? 'gallery' as const : 'image' as const,
+      title: sourceItems.length > 1 ? `${first.title} 等 ${sourceItems.length} 张` : first.title,
+      text: '',
+      images,
+      selected: true,
+      sourceLabel,
+      pageNumber: first.pageNumber,
+      targetGroupId: itemTargetGroupId(first),
+      previewUrl: previewUrls[0] ?? previewUrlForFile(firstImage),
+      previewUrls,
+      sourceMeta: gallerySourceMeta(sources, sourceLabel),
+    }
+  }
+
+  function startNextPdfGalleryItem() {
+    setActivePdfGalleryItemId('')
+    setStatusText('已准备创建下一条多图素材，下次裁切会生成新的素材')
+  }
+
+  function setPdfGalleryTarget(item: DocumentPreviewItem) {
+    if (!item.images.length) return
+    setActivePdfGalleryItemId(item.id)
+    setPreviewFilter('all')
+    setExpandedIds((current) => new Set(current).add(item.id))
+    setStatusText(`当前裁切会继续加入「${item.title}」`)
+  }
+
+  function previewCurrentPdfGallery() {
+    if (!pdfGalleryTarget) {
+      setStatusText('当前还没有多图素材，请先裁切一张图片')
+      return
+    }
+    openPreviewItem(pdfGalleryTarget)
+  }
+
+  function updatePdfViewScale(nextScale: number) {
+    setPdfViewScale(clampNumber(Number(nextScale.toFixed(2)), PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE))
+  }
+
   function mergeSelectedImages() {
     if (selectedImageItems.length < 2) {
       setStatusText('至少选择 2 个图片块才能合并')
@@ -851,6 +975,7 @@ export function DocumentImportDialog({
     }
     const selectedIds = new Set(selectedImageItems.map((item) => item.id))
     setItems((current) => [...current.filter((item) => !selectedIds.has(item.id)), mergedItem])
+    setActivePdfGalleryItemId(mergedItem.id)
     setStatusText(`已合并 ${selectedImageItems.length} 个图片块`)
   }
 
@@ -932,6 +1057,8 @@ export function DocumentImportDialog({
   }
 
   function removeItemImage(itemId: string, imageIndex: number) {
+    const target = items.find((item) => item.id === itemId)
+    if (target && target.id === activePdfGalleryItemId && target.images.length <= 1) setActivePdfGalleryItemId('')
     setImageViewer(null)
     setItems((current) => current.flatMap((item) => {
       if (item.id !== itemId) return [item]
@@ -1000,6 +1127,7 @@ export function DocumentImportDialog({
     setImageViewer(null)
     revokePreviewItems(selectedItems)
     setItems((current) => current.filter((item) => !selectedIds.has(item.id)))
+    if (activePdfGalleryItemId && selectedIds.has(activePdfGalleryItemId)) setActivePdfGalleryItemId('')
     setStatusText(`已删除 ${selectedIds.size} 个预览块`)
   }
 
@@ -1008,6 +1136,7 @@ export function DocumentImportDialog({
     setImageViewer(null)
     if (removed) revokePreviewItems([removed])
     setItems((current) => current.filter((item) => item.id !== itemId))
+    if (activePdfGalleryItemId === itemId) setActivePdfGalleryItemId('')
   }
 
   function moveItem(itemId: string, direction: -1 | 1) {
@@ -1199,6 +1328,7 @@ export function DocumentImportDialog({
       const savedIds = new Set(savedItems.map((item) => item.id))
       revokePreviewItems(savedItems)
       setItems((current) => current.filter((item) => !savedIds.has(item.id)))
+      if (activePdfGalleryItemId && savedIds.has(activePdfGalleryItemId)) setActivePdfGalleryItemId('')
     }
     if (result.ok) {
       setStatusText(result.queuedCount
@@ -1308,7 +1438,9 @@ export function DocumentImportDialog({
     setComparisonPdfSourceId('')
     setDragStart(null)
     setDraggedItemImage(null)
+    setActivePdfGalleryItemId('')
     setPdfFullscreen(false)
+    setPdfViewScale(1)
     setStatusText('请选择 Markdown、文本、PDF 或图片文件')
   }
 
@@ -1316,6 +1448,7 @@ export function DocumentImportDialog({
     retainPreviewItemUrls(nextItems)
     setItems(nextItems)
     setExpandedIds(new Set())
+    setActivePdfGalleryItemId('')
   }
 
   function appendPreviewItems(nextItems: DocumentPreviewItem[], message: string) {
@@ -1676,17 +1809,19 @@ export function DocumentImportDialog({
 
         <div className="pdf-crop-stage">
           {sourcePage ? (
-            <div
-              className="pdf-crop-frame"
-              onPointerDown={(event) => handleCropPointerDown(event, sourcePage)}
-              onPointerMove={(event) => handleCropPointerMove(event, sourcePage)}
-              onPointerUp={handleCropPointerUp}
-              onPointerCancel={handleCropPointerUp}
-            >
-              <img src={sourcePage.previewUrl} alt={`${source.fileName} 第 ${sourcePage.pageNumber} 页`} draggable={false} />
-              {cropOverlayStyleFor(sourcePage, sourceCropRect) ? (
-                <span className="pdf-crop-rect" style={cropOverlayStyleFor(sourcePage, sourceCropRect) ?? undefined} />
-              ) : null}
+            <div className="pdf-crop-zoom-shell" style={{ width: `${Math.round(pdfViewScale * 100)}%` }}>
+              <div
+                className="pdf-crop-frame"
+                onPointerDown={(event) => handleCropPointerDown(event, sourcePage)}
+                onPointerMove={(event) => handleCropPointerMove(event, sourcePage)}
+                onPointerUp={handleCropPointerUp}
+                onPointerCancel={handleCropPointerUp}
+              >
+                <img src={sourcePage.previewUrl} alt={`${source.fileName} 第 ${sourcePage.pageNumber} 页`} draggable={false} />
+                {cropOverlayStyleFor(sourcePage, sourceCropRect) ? (
+                  <span className="pdf-crop-rect" style={cropOverlayStyleFor(sourcePage, sourceCropRect) ?? undefined} />
+                ) : null}
+              </div>
             </div>
           ) : (
             <div className="document-pdf-empty compact">
@@ -1855,7 +1990,14 @@ export function DocumentImportDialog({
                   const warning = item.images.some((file) => file.size > 2 * 1024 * 1024) ||
                     item.text.length > 4000
 	                return (
-                  <article className={item.selected ? 'document-preview-item selected' : 'document-preview-item'} key={item.id}>
+                  <article
+                    className={[
+                      'document-preview-item',
+                      item.selected ? 'selected' : '',
+                      item.id === pdfGalleryTarget?.id ? 'current-pdf-gallery' : '',
+                    ].filter(Boolean).join(' ')}
+                    key={item.id}
+                  >
                     <label className="document-preview-check">
                       <NativeTextField
                         type="checkbox"
@@ -1910,6 +2052,15 @@ export function DocumentImportDialog({
                           <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
                       </NativeMenu>
+                      {item.images.length ? (
+                        <NativeButton
+                          className={item.id === pdfGalleryTarget?.id ? 'native-icon-action compact primary' : 'native-icon-action compact'}
+                          title="继续裁切到这条多图素材"
+                          onClick={() => setPdfGalleryTarget(item)}
+                        >
+                          <ImagePlus size={14} />
+                        </NativeButton>
+                      ) : null}
                       <NativeButton className="native-icon-action compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
                         <ArrowUp size={14} />
                       </NativeButton>
@@ -2068,17 +2219,64 @@ export function DocumentImportDialog({
               <NativeButton className="native-action-button" disabled={!pdfState || loading} leadingIcon={<RefreshCw size={17} />} onClick={renderCurrentPdfRange}>
                 渲染页码
               </NativeButton>
+              <div className="pdf-zoom-controls" aria-label="PDF 显示缩放">
+                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length} title="缩小 PDF" onClick={() => updatePdfViewScale(pdfViewScale - PDF_VIEW_SCALE_STEP)}>
+                  <ZoomOut size={15} />
+                </NativeButton>
+                <span>{pdfViewScaleLabel}</span>
+                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length} title="放大 PDF" onClick={() => updatePdfViewScale(pdfViewScale + PDF_VIEW_SCALE_STEP)}>
+                  <ZoomIn size={15} />
+                </NativeButton>
+                <NativeButton className="native-action-button" disabled={!pdfPages.length} onClick={() => updatePdfViewScale(1)}>
+                  适宽
+                </NativeButton>
+              </div>
             </div>
 
             {pdfPages.length ? (
               <>
+                <div className={pdfGalleryTarget ? 'pdf-gallery-session active' : 'pdf-gallery-session'}>
+                  <div className="pdf-gallery-session-copy">
+                    <strong>当前多图素材</strong>
+                    <small>
+                      {pdfGalleryTarget
+                        ? `${pdfGalleryTarget.title} · ${pdfGalleryTarget.images.length}/${MAX_IMAGES_PER_MATERIAL} 张 · ${itemTargetGroupName(pdfGalleryTarget)}`
+                        : '第一次加入会创建一条素材，后续裁切默认追加到这条素材。'}
+                    </small>
+                  </div>
+                  {pdfGalleryTarget ? (
+                    <div className="pdf-gallery-session-thumbs">
+                      {pdfGalleryTarget.images.slice(0, 8).map((image, imageIndex) => (
+                        <NativeButton
+                          className="pdf-gallery-session-thumb"
+                          key={`${pdfGalleryTarget.id}-${image.name}-${imageIndex}`}
+                          title={`预览第 ${imageIndex + 1} 张图`}
+                          onClick={() => openPreviewItem(pdfGalleryTarget, imageIndex)}
+                        >
+                          <img src={itemPreviewUrls(pdfGalleryTarget)[imageIndex] ?? pdfGalleryTarget.previewUrl ?? ''} alt={`${pdfGalleryTarget.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
+                          <span>{imageIndex + 1}</span>
+                        </NativeButton>
+                      ))}
+                      {pdfGalleryTarget.images.length > 8 ? <em>+{pdfGalleryTarget.images.length - 8}</em> : null}
+                    </div>
+                  ) : null}
+                  <div className="button-row">
+                    <NativeButton className="native-action-button" disabled={!pdfGalleryTarget} leadingIcon={<Eye size={16} />} onClick={previewCurrentPdfGallery}>
+                      预览当前素材
+                    </NativeButton>
+                    <NativeButton className="native-action-button" disabled={!pdfGalleryTarget} onClick={startNextPdfGalleryItem}>
+                      新建下一条素材
+                    </NativeButton>
+                  </div>
+                </div>
+
                 <div className={comparisonPdfSource ? 'pdf-dual-editor' : 'pdf-dual-editor single'}>
                   {activePdfSource ? renderPdfSourcePane(activePdfSource, '当前 PDF') : null}
                   {comparisonPdfSource ? renderPdfSourcePane(comparisonPdfSource, '对照 PDF') : null}
                 </div>
 
                 {activePage && cropRect ? (
-                  <div className="pdf-crop-selection-panel">
+                  <div className={hasValidCropRect ? 'pdf-crop-selection-panel' : 'pdf-crop-selection-panel invalid'}>
                     <div
                       className="pdf-crop-selection-preview"
                       style={{
@@ -2100,41 +2298,41 @@ export function DocumentImportDialog({
                     <div className="pdf-crop-selection-copy">
                       <strong>当前框选</strong>
                       <small>{cropSelectionSummary}</small>
-                      <small>保存目标：{cropTargetGroupName}</small>
-                      <small>加入后会显示在左侧预览，再执行保存。</small>
+                      <small>保存目标：{pdfGalleryTarget ? itemTargetGroupName(pdfGalleryTarget) : cropTargetGroupName}</small>
+                      <small>{pdfGalleryTarget ? '加入后会追加到当前多图素材。' : '加入后会创建一条多图素材，后续裁切自动追加。'}</small>
                       <div className="button-row">
                         <NativeButton
                           className="native-action-button primary"
-                          disabled={loading || !cropRect}
+                          disabled={loading || !hasValidCropRect}
                           leadingIcon={<Check size={17} />}
                           onClick={addCurrentCrop}
                           variant="primary"
                         >
-                          加入选中到预览
+                          {pdfGalleryTarget ? '加入当前素材' : '创建多图素材'}
                         </NativeButton>
                         <NativeButton
                           className="native-action-button"
-                          disabled={loading || !cropRect || selectedImageItems.length !== 1}
+                          disabled={loading || !hasValidCropRect || selectedImageItems.length !== 1}
                           leadingIcon={<ImagePlus size={17} />}
                           onClick={appendCurrentCropToSelectedImageItem}
                         >
-                          追加到选中素材
+                          追加到左侧选中
                         </NativeButton>
                         <NativeButton
                           className="native-action-button"
-                          disabled={loading || !cropRect || !pdfPages.length}
+                          disabled={loading || !hasValidCropRect || !pdfPages.length}
                           leadingIcon={<ImagePlus size={17} />}
                           onClick={applyCurrentCropToRenderedPages}
                         >
-                          套用到已渲染页
+                          多页加入当前素材
                         </NativeButton>
                         <NativeButton
                           className="native-action-button"
-                          disabled={loading || !cropRect || totalRenderedPdfPages < 1}
+                          disabled={loading || !hasValidCropRect || totalRenderedPdfPages < 1}
                           leadingIcon={<ImagePlus size={17} />}
                           onClick={applyCurrentCropToAllPdfSources}
                         >
-                          套用到全部来源
+                          全部来源加入当前素材
                         </NativeButton>
                       </div>
                     </div>
@@ -2142,17 +2340,17 @@ export function DocumentImportDialog({
                 ) : null}
 
                 <div className="pdf-slice-actions">
-	                  <NativeButton className="native-action-button" disabled={loading || !cropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
-	                    加入裁剪到预览
+	                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
+	                    {pdfGalleryTarget ? '加入当前素材' : '创建多图素材'}
 	                  </NativeButton>
-                  <NativeButton className="native-action-button" disabled={loading || !cropRect || selectedImageItems.length !== 1} leadingIcon={<ImagePlus size={17} />} onClick={appendCurrentCropToSelectedImageItem}>
-                    追加到选中素材
+                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || selectedImageItems.length !== 1} leadingIcon={<ImagePlus size={17} />} onClick={appendCurrentCropToSelectedImageItem}>
+                    追加到左侧选中
                   </NativeButton>
-                  <NativeButton className="native-action-button" disabled={loading || !cropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
-                    套用裁剪到预览
+                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
+                    多页加入当前素材
                   </NativeButton>
-                  <NativeButton className="native-action-button" disabled={loading || !cropRect || totalRenderedPdfPages < 1} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToAllPdfSources}>
-                    套用到全部来源
+                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || totalRenderedPdfPages < 1} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToAllPdfSources}>
+                    全部来源加入当前素材
                   </NativeButton>
 	                  <label>
                     <span>切片高度</span>

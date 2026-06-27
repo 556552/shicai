@@ -118,7 +118,7 @@ async function mockApp(page: Page) {
   })
 }
 
-test('can combine pages from two selected PDFs into one draggable multi-image material', async ({ page }, testInfo) => {
+test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }, testInfo) => {
   const pdfA = testInfo.outputPath('multi-a.pdf')
   const pdfB = testInfo.outputPath('multi-b.pdf')
   writeFileSync(pdfA, tinyPdfBuffer('PDF A'))
@@ -144,7 +144,7 @@ test('can combine pages from two selected PDFs into one draggable multi-image ma
 
   await expect(dialog.getByText(/2 个来源/)).toBeVisible({ timeout: 20_000 })
   await expect(dialog.locator('.pdf-source-pane')).toHaveCount(2)
-  await expect(dialog.getByRole('button', { name: /套用到全部来源/ }).first()).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /全部来源加入当前素材/ }).first()).toBeVisible()
   await dialog.getByRole('button', { name: /全屏编辑/ }).click()
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toBeVisible()
   await expect(dialog.locator('.document-import-preview')).toBeHidden()
@@ -154,16 +154,33 @@ test('can combine pages from two selected PDFs into one draggable multi-image ma
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
 
-  for (const fileName of ['multi-a.pdf', 'multi-b.pdf']) {
-    await dialog.locator('.pdf-source-tab').filter({ hasText: fileName }).getByRole('button').first().click()
-    await expect(dialog.getByRole('button', { name: /整页加入/ })).toBeEnabled()
-    await dialog.getByRole('button', { name: /整页加入/ }).click()
+  async function cropActivePageIntoCurrentMaterial(buttonName: string) {
+    const frame = dialog.locator('.pdf-source-pane.active .pdf-crop-frame').first()
+    await expect(frame).toBeVisible()
+    const box = await frame.boundingBox()
+    if (!box) throw new Error('PDF crop frame is not visible')
+    await frame.dragTo(frame, {
+      sourcePosition: { x: box.width * 0.18, y: box.height * 0.22 },
+      targetPosition: { x: box.width * 0.82, y: box.height * 0.58 },
+      force: true,
+    })
+    const cropPanel = dialog.locator('.pdf-crop-selection-panel')
+    await expect(cropPanel).toBeVisible()
+    await cropPanel.getByRole('button', { name: buttonName, exact: true }).click()
   }
 
-  await expect(dialog.locator('.document-preview-item')).toHaveCount(2)
-  await dialog.getByRole('button', { name: /合并选中/ }).click()
+  for (const [index, fileName] of ['multi-a.pdf', 'multi-b.pdf'].entries()) {
+    await dialog.locator('.pdf-source-tab').filter({ hasText: fileName }).getByRole('button').first().click()
+    await cropActivePageIntoCurrentMaterial(index === 0 ? '创建多图素材' : '加入当前素材')
+  }
+
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
   await expect(dialog.locator('.document-gallery-editor-item')).toHaveCount(2)
   await expect(dialog.locator('.document-gallery-editor-item').first()).toHaveAttribute('draggable', 'true')
+  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('2/30 张')
+  await dialog.getByRole('button', { name: /预览当前素材/ }).click()
+  const imageViewer = page.getByRole('dialog', { name: /图片预览/ })
+  await expect(imageViewer).toBeVisible()
+  await imageViewer.getByRole('button', { name: /关闭/ }).click()
   await expect(dialog.getByText(/1 块/).first()).toBeVisible()
 })
