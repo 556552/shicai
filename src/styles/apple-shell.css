@@ -368,7 +368,7 @@ body,
 .generator-library-select label {
   width: 100%;
   min-height: 40px;
-  padding: 0 36px 0 12px;
+  padding: 0 12px;
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background:
@@ -396,8 +396,7 @@ body,
 }
 
 .generator-library-select label::after {
-  right: 14px;
-  color: var(--apple-text-secondary);
+  display: none;
 }
 
 .generator-library-select span {
