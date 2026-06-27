@@ -346,22 +346,24 @@ export const DISPLAY_PRESETS: Array<{
 ]
 
 export function buildDisplayItem(input: DisplayInput): DisplayItem {
-  if (input.missing) {
-    return buildMissingItem(input)
+  const source = input && typeof input === 'object' ? input : {} as DisplayInput
+  if (source.missing) {
+    return buildMissingItem(source)
   }
 
-  const rawText = normalizeLineBreaks(input.text ?? '')
-  const title = normalizeInline(input.title ?? '')
-  const config = normalizeDisplayConfig(input.config)
+  const rawText = normalizeLineBreaks(source.text)
+  const title = normalizeInline(source.title)
+  const config = normalizeDisplayConfig(source.config)
   const metrics = analyzeText(rawText)
-  const kind = classifyDisplayKind(metrics, input.itemType, input.assetCount ?? 0, config)
+  const assetCount = safeNumber(source.assetCount) ?? 0
+  const kind = classifyDisplayKind(metrics, source.itemType, assetCount, config)
   const fields = extractDisplayFields(rawText, kind, config)
-  const bestTitle = displayTitle(title, rawText, kind, fields, config, input.itemType, input.assetCount ?? 0)
+  const bestTitle = displayTitle(title, rawText, kind, fields, config, source.itemType, assetCount)
   const duplicateBody = isDuplicateBody(bestTitle, rawText, kind)
   const body = displayBody(rawText, bestTitle, kind, duplicateBody)
-  const subtitle = displaySubtitle(kind, metrics, input.assetCount ?? 0)
+  const subtitle = displaySubtitle(kind, metrics, assetCount)
   const summary = displaySummary(rawText, kind, fields, body, config)
-  const complexity = displayComplexity(kind, metrics, fields.length, input.assetCount ?? 0)
+  const complexity = displayComplexity(kind, metrics, fields.length, assetCount)
   const scoredQuality = scoreDisplayQuality({
     title: bestTitle,
     body,
@@ -373,15 +375,15 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
   })
   const quality = config.featureFlags.visualScoring ? scoredQuality : neutralDisplayQuality(scoredQuality)
   const confidence = displayConfidence(kind, fields, quality)
-  const riskFlags = displayRiskFlags(kind, quality, duplicateBody, input.assetCount ?? 0)
+  const riskFlags = displayRiskFlags(kind, quality, duplicateBody, assetCount)
   const preferredMode = choosePreferredMode(kind, quality, metrics, fields, config)
-  const layoutHint = chooseLayoutHint(kind, preferredMode, quality, metrics, input.assetCount ?? 0)
+  const layoutHint = chooseLayoutHint(kind, preferredMode, quality, metrics, assetCount)
   const rules = displayRuleHits(kind, preferredMode, layoutHint, quality, metrics, fields, duplicateBody, config)
   const diagnostics = displayDiagnostics(kind, preferredMode, quality, metrics, config, rules)
 
   return {
-    id: input.id,
-    index: input.index,
+    id: safeText(source.id) || 'display-item',
+    index: Math.max(0, Math.floor(safeNumber(source.index) ?? 0)),
     kind,
     preferredMode,
     layoutHint,
@@ -402,8 +404,9 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
 }
 
 export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
-  const rawText = normalizeLineBreaks(input.text ?? '').trim()
-  const title = normalizeInline(input.title ?? '') || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
+  const source = input && typeof input === 'object' ? input : {} as DisplayInput
+  const rawText = normalizeLineBreaks(source.text).trim()
+  const title = normalizeInline(source.title) || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
   const quality: DisplayQuality = {
     score: 70,
     duplicated: false,
@@ -418,9 +421,9 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
   }
 
   return {
-    id: input.id,
-    index: input.index,
-    kind: input.missing ? 'missing' : 'plain',
+    id: safeText(source.id) || 'display-item',
+    index: Math.max(0, Math.floor(safeNumber(source.index) ?? 0)),
+    kind: source.missing ? 'missing' : 'plain',
     preferredMode: rawText.length > 260 ? 'raw' : 'list',
     layoutHint: rawText.length > 260 ? 'raw' : 'balanced',
     confidence: 0.45,
@@ -463,18 +466,20 @@ export function resolveResultDisplayMode(
   items: DisplayItem[],
   totalCount = items.length,
 ): Exclude<ResultDisplayMode, 'auto'> {
+  const sourceItems = Array.isArray(items) ? items : []
   if (requestedMode !== 'auto') return requestedMode
-  if (!items.length) return 'card'
+  if (!sourceItems.length) return 'card'
 
-  const lowQualityCount = items.filter((item) => item.quality.score < 60).length
-  if (lowQualityCount >= Math.max(3, items.length * 0.35)) return 'raw'
+  const lowQualityCount = sourceItems.filter((item) => item.quality.score < 60).length
+  if (lowQualityCount >= Math.max(3, sourceItems.length * 0.35)) return 'raw'
   if (totalCount >= 1000) return 'list'
-  if (items.some((item) => item.kind === 'table')) return 'table'
-  if (totalCount >= 120 && items.every((item) => item.kind === 'plain')) return 'list'
+  if (sourceItems.some((item) => item.kind === 'table')) return 'table'
+  if (totalCount >= 120 && sourceItems.every((item) => item.kind === 'plain')) return 'list'
   return 'card'
 }
 
 export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items.length): DisplayQualitySummary {
+  const sourceItems = Array.isArray(items) ? items : []
   const kindCounts: Partial<Record<DisplayKind, number>> = {}
   const modeCounts: Partial<Record<ResultItemDisplayMode, number>> = {}
   const riskFlagCounts: Partial<Record<DisplayRiskFlag, number>> = {}
@@ -482,7 +487,7 @@ export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items
   let lowQualityCount = 0
   let rawFallbackCount = 0
 
-  for (const item of items) {
+  for (const item of sourceItems) {
     scoreTotal += item.quality.score
     if (item.quality.score < 75) lowQualityCount += 1
     if (item.quality.recommendedFallback === 'raw' || item.preferredMode === 'raw') rawFallbackCount += 1
@@ -495,10 +500,10 @@ export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items
 
   return {
     total: totalCount,
-    averageScore: items.length ? Math.round(scoreTotal / items.length) : 100,
+    averageScore: sourceItems.length ? Math.round(scoreTotal / sourceItems.length) : 100,
     lowQualityCount,
     rawFallbackCount,
-    recommendedMode: resolveResultDisplayMode('auto', items, totalCount),
+    recommendedMode: resolveResultDisplayMode('auto', sourceItems, totalCount),
     kindCounts,
     modeCounts,
     riskFlagCounts,
@@ -513,10 +518,11 @@ export function compareDisplayAlgorithms(
   inputs: DisplayInput[],
   options: DisplayAlgorithmComparisonOptions = {},
 ): DisplayAlgorithmComparison {
+  const sourceInputs = Array.isArray(inputs) ? inputs : []
   const beforeConfig = { algorithmVariant: 'stable' as const, ...options.beforeConfig }
   const afterConfig = { algorithmVariant: 'next' as const, ...options.afterConfig }
-  const beforeItems = inputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, beforeConfig)))
-  const afterItems = inputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, afterConfig)))
+  const beforeItems = sourceInputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, beforeConfig)))
+  const afterItems = sourceInputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, afterConfig)))
   const regressionThreshold = options.regressionThreshold ?? 8
   const changes: DisplayAlgorithmComparisonChange[] = []
   let changedKindCount = 0
@@ -559,9 +565,9 @@ export function compareDisplayAlgorithms(
   }
 
   return {
-    total: inputs.length,
-    beforeSummary: summarizeDisplayQuality(beforeItems, options.totalCount ?? inputs.length),
-    afterSummary: summarizeDisplayQuality(afterItems, options.totalCount ?? inputs.length),
+    total: sourceInputs.length,
+    beforeSummary: summarizeDisplayQuality(beforeItems, options.totalCount ?? sourceInputs.length),
+    afterSummary: summarizeDisplayQuality(afterItems, options.totalCount ?? sourceInputs.length),
     changedKindCount,
     changedModeCount,
     improvedCount,
@@ -677,7 +683,7 @@ function isDisplayPresetId(value: unknown): value is DisplayPresetId {
 function normalizeWordList(value: unknown, fallback: string[]) {
   if (!Array.isArray(value)) return fallback
   const words = value
-    .map((word) => normalizeInline(`${word ?? ''}`))
+    .map((word) => normalizeInline(word))
     .filter(Boolean)
     .slice(0, 80)
   return words.length ? words : fallback
@@ -686,7 +692,7 @@ function normalizeWordList(value: unknown, fallback: string[]) {
 function normalizeConfigStringList(value: unknown, limit: number) {
   if (!Array.isArray(value)) return []
   return value
-    .map((item) => normalizeInline(`${item ?? ''}`))
+    .map((item) => normalizeInline(item))
     .filter(Boolean)
     .slice(0, limit)
 }
@@ -697,14 +703,14 @@ function normalizeFieldMappings(value: unknown): DisplayFieldMapping[] {
   for (const item of value) {
     const source = item && typeof item === 'object' ? item as Partial<DisplayFieldMapping> : {}
     const index = safeNumber(source.index)
-    const label = normalizeInline(`${source.label ?? ''}`)
+    const label = normalizeInline(source.label)
     if (typeof index !== 'number') continue
     if (!Number.isInteger(index) || index < 0 || index > 63 || !label) continue
     mappings.push({
       index,
       label,
       role: normalizeFieldRole(source.role),
-      sourceKey: normalizeInline(`${source.sourceKey ?? ''}`) || undefined,
+      sourceKey: normalizeInline(source.sourceKey) || undefined,
       visible: source.visible !== false,
       maxLines: normalizeFieldMaxLines(source.maxLines),
     })
@@ -733,8 +739,8 @@ function normalizeFieldSource(value: unknown): DisplayFieldSourceConfig {
   return {
     type,
     separator,
-    customSeparator: normalizeInline(`${source.customSeparator ?? ''}`).slice(0, 12),
-    pattern: `${source.pattern ?? ''}`.trim().slice(0, 400),
+    customSeparator: normalizeInline(source.customSeparator).slice(0, 12),
+    pattern: safeText(source.pattern).trim().slice(0, 400),
   }
 }
 
@@ -1546,16 +1552,25 @@ function kindLabel(kind: DisplayKind) {
   return '文本'
 }
 
-function firstMeaningfulLine(text: string) {
+function firstMeaningfulLine(text: unknown) {
   return normalizeLineBreaks(text).split('\n').map((line) => line.trim()).find(Boolean) ?? ''
 }
 
-function normalizeLineBreaks(text: string) {
-  return text.replace(/\r\n|\r/g, '\n')
+function normalizeLineBreaks(text: unknown) {
+  return safeText(text).replace(/\r\n|\r/g, '\n')
 }
 
-function normalizeInline(text: string) {
+function normalizeInline(text: unknown) {
   return normalizeLineBreaks(text).replace(/\u3000/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
 }
 
 function compactParts(parts: string[]) {
