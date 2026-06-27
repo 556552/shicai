@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   generateRandomSelection,
   inspectRandomSelectionPool,
+  normalizeRandomWeight,
   seededShuffle,
   shuffleWithRandom,
   type RandomCandidate,
@@ -270,6 +271,30 @@ describe('random engine', () => {
     expect(Number.isFinite(pool.poolSnapshot.totalEffectiveWeight)).toBe(true)
     expect(pool.poolSnapshot.totalEffectiveWeight).toBeGreaterThan(0)
     expect(repeated.selections).toHaveLength(10_000)
+  })
+
+  it('uses defaults for runtime numeric fields that cannot be converted', () => {
+    const result = generateRandomSelection(
+      {
+        count: Symbol('count'),
+        allowRepeat: true,
+        seed: 'unsafe-number-fields',
+        fairness: {
+          enabled: true,
+          mode: 'balanced',
+          cooldownRounds: Symbol('cooldown'),
+          recentPenalty: Symbol('penalty'),
+          longMissedBoost: Symbol('missed'),
+          maxBoost: Symbol('max'),
+          pityAfterMisses: Symbol('pity'),
+        },
+      } as never,
+      [material(1, 1, 'A', 1)],
+    )
+
+    expect(normalizeRandomWeight(Symbol('weight') as never)).toBe(0)
+    expect(result.selections).toHaveLength(1)
+    expect(result.meta.fairnessMode).toBe('balanced')
   })
 
   it('normalizes runtime seed and invalid shuffle random values', () => {

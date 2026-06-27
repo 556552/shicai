@@ -95,6 +95,27 @@ describe('random engine parity', () => {
     )
   })
 
+  it('keeps unsafe runtime numeric fields aligned in both engines', () => {
+    const rule = {
+      count: Symbol('count'),
+      allowRepeat: true,
+      seed: 'unsafe-numeric-fields',
+      fairness: {
+        enabled: true,
+        mode: 'balanced',
+        cooldownRounds: Symbol('cooldown'),
+        recentPenalty: Symbol('penalty'),
+        longMissedBoost: Symbol('missed'),
+        maxBoost: Symbol('max'),
+        pityAfterMisses: Symbol('pity'),
+      },
+    }
+
+    expect(stableResult(generateServerRandomSelection(rule, candidates))).toEqual(
+      stableResult(generateClientRandomSelection(rule, candidates)),
+    )
+  })
+
   it('keeps oversized repeat counts capped in both engines', () => {
     const rule = {
       count: 10001,
