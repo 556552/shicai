@@ -710,11 +710,11 @@
 }
 
 .fullscreen-background.webgl-ready canvas {
-  opacity: 0.92;
+  opacity: 1;
 }
 
 .fullscreen-background.webgl-ready > img {
-  opacity: 0.58;
+  opacity: 0.42;
   filter:
     blur(calc(var(--fullscreen-background-blur, 46px) + 10px))
     saturate(var(--fullscreen-vibrancy, 1.32))

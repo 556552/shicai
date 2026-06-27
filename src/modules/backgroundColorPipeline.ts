@@ -86,7 +86,7 @@ export function createBackgroundRenderProfile(
   const highRange = environment.dynamicRange === 'high'
   const constrainedPower = environment.lowPower || environment.coarsePointer || environment.devicePixelRatio > 2.2
   const lowPowerScale = constrainedPower ? 0.82 : 1
-  const baseDynamicStrength = clamp(0.36 + chroma * 0.42 + (brightBackground ? -0.04 : 0.06), 0.28, 0.78)
+  const baseDynamicStrength = clamp(0.5 + chroma * 0.42 + (brightBackground ? 0.02 : 0.08), 0.42, 0.9)
   const baseMaterialOpacity = clamp(brightBackground ? 0.42 : 0.5, 0.36, 0.66)
   const baseVibrancy = clamp(1.28 + chroma * 0.36 - (brightBackground ? 0.02 : 0), 1.18, 1.58)
   const toneMap = clamp((highRange ? 0.12 : 0.06) + (brightBackground ? 0.03 : 0) + (wideGamut ? 0.03 : 0), 0.04, 0.22)
@@ -101,7 +101,7 @@ export function createBackgroundRenderProfile(
     contrastMode: environment.contrastMode,
     lumaMid,
     chroma,
-    dynamicStrength: environment.reducedMotion ? 0 : clamp(baseDynamicStrength * lowPowerScale * (solidMaterial ? 0.68 : 1), 0.18, 0.78),
+    dynamicStrength: environment.reducedMotion ? 0 : clamp(baseDynamicStrength * lowPowerScale * (solidMaterial ? 0.68 : 1), 0.32, 0.9),
     scrimOpacity: clamp((brightBackground ? 0.2 : 0.28) + chroma * 0.04 + (solidMaterial ? 0.18 : 0), 0.16, 0.58),
     materialOpacity: solidMaterial ? clamp(baseMaterialOpacity + 0.18, 0.78, 0.92) : baseMaterialOpacity,
     surfaceTintOpacity: solidMaterial ? 0.08 : clamp(0.18 + chroma * 0.08 + (wideGamut ? 0.03 : 0), 0.16, 0.32),

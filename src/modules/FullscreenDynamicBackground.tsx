@@ -109,7 +109,7 @@ vec3 sampleSoft(vec2 uv, vec2 direction) {
 
 void main() {
   vec2 uv = coverUv(v_uv);
-  float time = u_time * 0.028;
+  float time = u_time * 0.046;
   vec2 flowSample = texture2D(u_flow, uv).rg * 2.0 - 1.0;
   float localChroma = texture2D(u_flow, uv).b;
   float localLuma = texture2D(u_flow, uv).a;
@@ -120,11 +120,11 @@ void main() {
     fbm(noisePoint.yx + vec2(-1.4, 3.6))
   ) - 0.5;
   vec2 pulse = vec2(
-    sin(time * 1.8 + localLuma * 4.6),
-    cos(time * 1.42 + localChroma * 5.2)
-  ) * 0.006;
-  vec2 direction = mix(noiseFlow, flowSample, clamp(u_has_flow, 0.0, 1.0) * 0.76);
-  direction = (direction * (0.026 + localChroma * 0.026) + pulse) * u_strength;
+    sin(time * 2.1 + localLuma * 4.8),
+    cos(time * 1.72 + localChroma * 5.4)
+  ) * 0.01;
+  vec2 direction = mix(noiseFlow, flowSample, clamp(u_has_flow, 0.0, 1.0) * 0.82);
+  direction = (direction * (0.04 + localChroma * 0.038) + pulse) * u_strength;
 
   vec3 color = srgbToLinear(clamp(sampleSoft(uv + direction, direction), 0.0, 1.0));
   vec3 palette = mix(srgbToLinear(u_primary), srgbToLinear(u_secondary), smoothstep(0.12, 0.92, fbm(uv * 1.4 + time)));
