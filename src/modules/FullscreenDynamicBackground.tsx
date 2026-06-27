@@ -410,10 +410,10 @@ export function FullscreenDynamicBackground({
   return (
     <div className={classes} style={style} aria-hidden="true">
       <canvas ref={canvasRef} />
-      {src || thumbnailSrc ? <img src={thumbnailSrc || src} alt="" draggable={false} /> : null}
+      {src || thumbnailSrc ? <img className="fallback-blur" src={thumbnailSrc || src} alt="" draggable={false} /> : null}
       <span className="fullscreen-background-color" />
-      <span className="fullscreen-background-scrim" />
-      <span className="fullscreen-background-vignette" />
+      <span className="fullscreen-background-scrim readability-scrim" />
+      <span className="fullscreen-background-vignette vignette" />
     </div>
   )
 }

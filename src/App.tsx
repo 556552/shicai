@@ -2097,7 +2097,7 @@ function App() {
   const activeResultAmbientVisual = baseResultAmbientVisual
   const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
   const fullscreenBackgroundMotionActive =
-    isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback
+    isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback && !backgroundLibraryOpen
   const fullscreenBackgroundRenderEnvironmentKey = useMemo(
     () => backgroundRenderEnvironmentKey(fullscreenBackgroundRenderEnvironment),
     [fullscreenBackgroundRenderEnvironment],
@@ -2166,7 +2166,8 @@ function App() {
 
   useEffect(() => {
     if (!isResultFullscreen || !statusOk || !resultText) return
-    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed && fullscreenBackground) return
+    if (fullscreenBackground) return
+    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed) return
     pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
     void pickFullscreenBackground()
   }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])

@@ -22,6 +22,27 @@ const BACKGROUND_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
   <rect x="88" y="122" width="284" height="22" rx="11" fill="#ffffff" fill-opacity="0.18"/>
 </svg>
 `)}`
+const ALTERNATE_BACKGROUND_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#240a32"/>
+      <stop offset="0.52" stop-color="#7a2cff"/>
+      <stop offset="1" stop-color="#32d74b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="28%" cy="36%" r="56%">
+      <stop offset="0" stop-color="#64d2ff" stop-opacity="0.86"/>
+      <stop offset="0.6" stop-color="#ff9f0a" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <circle cx="190" cy="130" r="178" fill="url(#glow)"/>
+  <path d="M34 104 C 176 34, 274 164, 402 92 S 550 112, 618 72" fill="none" stroke="#ffffff" stroke-width="20" stroke-opacity="0.36"/>
+  <rect x="344" y="246" width="190" height="34" rx="17" fill="#ffffff" fill-opacity="0.24"/>
+  <rect x="268" y="296" width="284" height="22" rx="11" fill="#ffffff" fill-opacity="0.16"/>
+</svg>
+`)}`
 
 const backgroundAsset = {
   id: 7,
@@ -49,8 +70,30 @@ const backgroundAsset = {
   createdAt: FIXTURE_DATE,
   updatedAt: FIXTURE_DATE,
 }
+const alternateBackgroundAsset = {
+  ...backgroundAsset,
+  id: 8,
+  title: '随机切换背景',
+  fileName: 'random-background.svg',
+  contentHash: 'fullscreen-background-random-e2e',
+  palette: {
+    primary: 'rgb(191, 90, 242)',
+    secondary: 'rgb(50, 215, 75)',
+    accent: 'rgb(100, 210, 255)',
+    primarySoft: 'rgb(191 90 242 / 0.34)',
+    secondarySoft: 'rgb(50 215 75 / 0.3)',
+    accentSoft: 'rgb(100 210 255 / 0.24)',
+    surface: 'rgb(24 20 32 / 0.72)',
+    ink: 'rgb(245 245 247)',
+  },
+  tags: ['e2e', 'random'],
+  url: ALTERNATE_BACKGROUND_SVG,
+  thumbnailUrl: ALTERNATE_BACKGROUND_SVG,
+}
 
-function appData() {
+type BackgroundFixtureAsset = typeof backgroundAsset
+
+function appData(backgroundAssets: BackgroundFixtureAsset[] = [backgroundAsset]) {
   const items = Array.from({ length: 40 }, (_, index) => ({
     id: index + 1,
     groupId: 1,
@@ -113,7 +156,7 @@ function appData() {
     quoteGroups: [{ id: 1, name: '默认语录库', createdAt: FIXTURE_DATE, updatedAt: FIXTURE_DATE, itemCount: 0 }],
     quoteItems: [],
     tagStats: [],
-    backgroundAssets: [backgroundAsset],
+    backgroundAssets,
     memory: {
       summary: {
         totalPlans: 0,
@@ -186,8 +229,16 @@ function randomSelectionResult(items: ReturnType<typeof appData>['items'], count
   }
 }
 
-async function mockApp(page: Page) {
-  const data = appData()
+async function mockApp(
+  page: Page,
+  options: {
+    backgroundAssets?: BackgroundFixtureAsset[]
+    pickAsset?: BackgroundFixtureAsset | null
+    onPickBackground?: () => void
+  } = {},
+) {
+  const backgroundAssets = options.backgroundAssets ?? [backgroundAsset]
+  const data = appData(backgroundAssets)
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )
@@ -228,30 +279,31 @@ async function mockApp(page: Page) {
   await page.route('**/api/record_display_observation', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
   )
-  await page.route('**/api/pick_background_asset', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify(backgroundAsset) }),
-  )
+  await page.route('**/api/pick_background_asset', (route) => {
+    options.onPickBackground?.()
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(options.pickAsset ?? backgroundAsset) })
+  })
   await page.route('**/api/list_background_assets', (route) =>
     route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({
-        items: [backgroundAsset],
-        total: 1,
+        items: backgroundAssets,
+        total: backgroundAssets.length,
         limit: 80,
         offset: 0,
         hasMore: false,
-        summary: { total: 1, enabledCount: 1, disabledCount: 0, totalWeight: 1 },
+        summary: {
+          total: backgroundAssets.length,
+          enabledCount: backgroundAssets.filter((asset) => asset.enabled && asset.weight > 0).length,
+          disabledCount: backgroundAssets.filter((asset) => !asset.enabled || asset.weight <= 0).length,
+          totalWeight: backgroundAssets.reduce((sum, asset) => sum + asset.weight, 0),
+        },
       }),
     }),
   )
 }
 
-async function openFullscreenResult(page: Page) {
-  await mockApp(page)
-  await page.addInitScript(() => {
-    window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
-  })
-  await page.goto('/')
+async function generateAndOpenFullscreen(page: Page) {
   await page.getByPlaceholder('留空则每次随机').fill('fullscreen-background-render')
   await page.getByLabel('生成数量').fill('12')
   await page.locator('.generate-button').first().click()
@@ -262,6 +314,15 @@ async function openFullscreenResult(page: Page) {
     .evaluate((button) => (button as HTMLButtonElement).click())
   await expect(page.locator('.result-fullscreen')).toBeVisible()
   await expect(page.locator('.fullscreen-dynamic-background')).toBeVisible()
+}
+
+async function openFullscreenResult(page: Page) {
+  await mockApp(page)
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
+  })
+  await page.goto('/')
+  await generateAndOpenFullscreen(page)
 }
 
 async function readCompositedBackgroundReport(page: Page, screenshot: Buffer) {
@@ -461,4 +522,60 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
   }
   expect(report.backgroundCoversViewport).toBe(true)
   expect(report.panelOverflowsX).toBeLessThanOrEqual(2)
+})
+
+test('fullscreen keeps the selected background until switch background is clicked', async ({ page }) => {
+  let pickCount = 0
+  await mockApp(page, {
+    backgroundAssets: [backgroundAsset, alternateBackgroundAsset],
+    pickAsset: alternateBackgroundAsset,
+    onPickBackground: () => {
+      pickCount += 1
+    },
+  })
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
+  })
+  await page.goto('/')
+
+  await page.getByRole('button', { name: /管理背景库/ }).first().click()
+  await expect(page.locator('.background-library-backdrop')).toBeVisible()
+  await page.getByRole('button', { name: '设为当前' }).first().click()
+  await expect(page.locator('.module-page-summary')).toContainText(backgroundAsset.title)
+
+  await page.locator('.module-nav-row').filter({ hasText: '生成' }).first().click()
+  await generateAndOpenFullscreen(page)
+  await expect(page.locator('.result-fullscreen-ambient strong')).toContainText(backgroundAsset.title)
+  expect(pickCount).toBe(0)
+
+  const background = page.locator('.fullscreen-dynamic-background')
+  await page.locator('.result-fullscreen').getByTitle('打开图片背景库').click()
+  await expect(page.locator('.background-library-backdrop')).toBeVisible()
+  await expect(background).toHaveClass(/motion-still/)
+  await expect(background).toHaveClass(/quality-static/)
+  await page.locator('.background-library-backdrop').getByTitle('关闭').click()
+
+  await page.locator('.result-fullscreen').getByTitle('随机切换背景').click()
+  await expect(page.locator('.result-fullscreen-ambient strong')).toContainText(alternateBackgroundAsset.title)
+  expect(pickCount).toBe(1)
+})
+
+test('fullscreen background uses static fallback when reduced motion is requested', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openFullscreenResult(page)
+
+  const background = page.locator('.fullscreen-dynamic-background')
+  await expect(background).toHaveClass(/quality-static/)
+  await expect(background).toHaveClass(/motion-still/)
+  await expect(background).toHaveClass(/webgl-fallback/)
+  const fallback = await background.locator('.fallback-blur').evaluate((image) => {
+    const rect = image.getBoundingClientRect()
+    const style = getComputedStyle(image)
+    return { width: rect.width, height: rect.height, display: style.display, opacity: Number(style.opacity) }
+  })
+  expect(fallback.width).toBeGreaterThan(300)
+  expect(fallback.height).toBeGreaterThan(180)
+  expect(fallback.display).not.toBe('none')
+  expect(fallback.opacity).toBeGreaterThan(0.5)
 })
