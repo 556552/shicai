@@ -101,7 +101,7 @@ function safeRandomUnit(random) {
 }
 
 function normalizeRandomWeight(value) {
-  const weight = Number(value)
+  const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight < 0) return 0
   return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
@@ -130,11 +130,11 @@ function normalizeFairness(fairness = {}) {
   return {
     enabled: Boolean(safeFairness.enabled && mode !== 'off'),
     mode,
-    cooldownRounds: Math.max(0, Math.floor(Number(safeFairness.cooldownRounds ?? 1) || 0)),
-    recentPenalty: clamp(Number(safeFairness.recentPenalty ?? 0.5), 0, 0.95),
-    longMissedBoost: clamp(Number(safeFairness.longMissedBoost ?? 0.2), 0, 10),
-    maxBoost: clamp(Number(safeFairness.maxBoost ?? 3) || 3, 1, MAX_RANDOM_WEIGHT),
-    pityAfterMisses: Math.max(1, Math.floor(Number(safeFairness.pityAfterMisses ?? 8) || 8)),
+    cooldownRounds: Math.max(0, Math.floor(safeNumber(safeFairness.cooldownRounds) ?? 1)),
+    recentPenalty: clamp(safeNumber(safeFairness.recentPenalty) ?? 0.5, 0, 0.95),
+    longMissedBoost: clamp(safeNumber(safeFairness.longMissedBoost) ?? 0.2, 0, 10),
+    maxBoost: clamp(safeNumber(safeFairness.maxBoost) ?? 3, 1, MAX_RANDOM_WEIGHT),
+    pityAfterMisses: Math.max(1, Math.floor(safeNumber(safeFairness.pityAfterMisses) ?? 8)),
   }
 }
 
@@ -449,7 +449,7 @@ function safeNumber(value) {
 }
 
 function normalizeSelectionCount(value) {
-  const count = Math.floor(Number(value) || 1)
+  const count = Math.floor(safeNumber(value) ?? 1)
   if (!Number.isFinite(count)) return 1
   return Math.min(MAX_RANDOM_SELECTION_COUNT, Math.max(1, count))
 }
