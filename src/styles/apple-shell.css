@@ -1191,23 +1191,30 @@ body,
   overflow-x: hidden;
   overflow-y: scroll;
   overscroll-behavior: contain;
+  padding-right: 4px;
   scrollbar-gutter: stable;
-  scrollbar-color: rgba(114, 128, 145, 0.55) transparent;
+  scrollbar-color: rgba(114, 128, 145, 0.68) rgba(114, 128, 145, 0.12);
   scrollbar-width: thin;
 }
 
 .workspace-module-memory .memory-due-panel .memory-review-list::-webkit-scrollbar {
-  width: 10px;
+  width: 12px;
 }
 
 .workspace-module-memory .memory-due-panel .memory-review-list::-webkit-scrollbar-track {
-  background: transparent;
+  border-radius: 999px;
+  background: rgba(114, 128, 145, 0.12);
 }
 
 .workspace-module-memory .memory-due-panel .memory-review-list::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
+  border: 3px solid rgba(0, 0, 0, 0);
   border-radius: 999px;
-  background: rgba(114, 128, 145, 0.55);
+  background: rgba(114, 128, 145, 0.68);
+  background-clip: content-box;
+}
+
+.workspace-module-memory .memory-due-panel .memory-review-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(90, 104, 123, 0.82);
   background-clip: content-box;
 }
 
