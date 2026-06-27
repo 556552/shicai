@@ -217,6 +217,7 @@ import {
   memorySourceName,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
+  AmbientArtwork,
   BackgroundLibraryPanel,
   FullscreenBackground,
   backgroundAssetImageSrc,
@@ -594,6 +595,7 @@ function App() {
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>('materials')
+  const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
   const [historySearchTerm, setHistorySearchTerm] = useState('')
   const [historySearchQuery, setHistorySearchQuery] = useState('')
   const [historyGroupFilter, setHistoryGroupFilter] = useState('current')
@@ -911,6 +913,10 @@ function App() {
       }
       return
     }
+    if (root.classList.contains('material-library-dialog-overlay')) {
+      closeMaterialLibraryDialog()
+      return
+    }
     if (root.classList.contains('material-editor-overlay')) {
       setComplexEditorItem(null)
       setComplexEditorAssets([])
@@ -993,6 +999,7 @@ function App() {
         backgroundLibraryOpen ||
         isResultFullscreen ||
         materialDetailViewer ||
+        materialLibraryDialogOpen ||
         memoryTimeline.length ||
         pendingBatchDeleteIds.length ||
         pendingClearGroup ||
@@ -1011,6 +1018,7 @@ function App() {
       backgroundLibraryOpen,
       isResultFullscreen,
       materialDetailViewer?.item.id ?? '',
+      materialLibraryDialogOpen,
       memoryTimeline.length,
       pendingBatchDeleteIds.length,
       pendingClearGroup?.id ?? '',
@@ -1438,6 +1446,7 @@ function App() {
     ],
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
+  const libraryMaterialTotalCount = (data?.groups ?? []).reduce((total, group) => total + group.itemCount, 0)
   const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
@@ -4635,6 +4644,7 @@ function App() {
 
   function openWorkspaceModule(module: WorkspaceModule) {
     setActiveWorkspaceModule(module)
+    setMaterialLibraryDialogOpen(false)
     if (module === 'generator' || module === 'history' || module === 'memory') {
       setRightTab(module)
     }
@@ -4646,6 +4656,20 @@ function App() {
     else if (module === 'memory') setMobileView('memory')
     else if (module === 'system') setMobileView('mysql')
     else setMobileView('materials')
+  }
+
+  async function openMaterialLibrary(groupId: number) {
+    if (!statusOk || busy) return
+    setActiveWorkspaceModule('materials')
+    setMobileView('materials')
+    if (groupId !== selectedGroupId) await selectGroup(groupId)
+    else if (statusOk) await loadDataForGroup(groupId)
+    setMaterialLibraryDialogOpen(true)
+  }
+
+  function closeMaterialLibraryDialog() {
+    setMaterialLibraryDialogOpen(false)
+    setSelectedItemIds(new Set())
   }
 
   function showMobileView(view: MobileView) {
@@ -4859,6 +4883,7 @@ function App() {
           renameValue={renameValue}
           statusOk={statusOk}
           busy={busy}
+          showGroupList={false}
           navigation={(
             <nav className="workspace-module-nav" aria-label="工作区模块">
               <div className="module-nav-group">
@@ -4904,7 +4929,7 @@ function App() {
                 >
                   <Layers size={20} />
                   <strong>素材库</strong>
-                  <small>{materialTotalCount} 条素材</small>
+                  <small>{libraryMaterialTotalCount} 条素材</small>
                 </button>
                 <button
                   className={activeWorkspaceModule === 'imports' ? 'module-nav-row active' : 'module-nav-row'}
@@ -4935,6 +4960,154 @@ function App() {
         <ContentPane>
           {activeWorkspaceModule === 'materials' ? (
             <>
+              <section className="workspace-module-page material-library-page">
+                <div className="module-page-header">
+                  <div>
+                    <span className="eyebrow">资料库</span>
+                    <strong>素材库</strong>
+                    <small>{data?.groups.length ?? 0} 个素材库 · {libraryMaterialTotalCount} 条素材</small>
+                  </div>
+                  <div className="material-library-create">
+                    <input
+                      value={newGroupName}
+                      onChange={(event) => setNewGroupName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void createGroup()
+                      }}
+                      placeholder="新素材库"
+                      disabled={!statusOk || busy}
+                    />
+                    <button className="icon-button primary" title="新增素材库" onClick={createGroup} disabled={!statusOk || busy}>
+                      <Plus size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="material-library-grid" aria-label="素材库列表">
+                  {(data?.groups ?? []).length ? (data?.groups ?? []).map((group) => {
+                    const active = group.id === selectedGroupId
+                    const visual = buildGroupAmbientVisual(group, {
+                      itemCount: group.itemCount,
+                      enabledCount: group.enabledCount,
+                    })
+
+                    return (
+                      <article className={active ? 'material-library-card active' : 'material-library-card'} key={group.id}>
+                        {renamingGroupId === group.id ? (
+                          <div className="material-library-card-main editing">
+                            <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
+                            <span className="material-library-card-copy">
+                              <input
+                                className="inline-input"
+                                value={renameValue}
+                                onChange={(event) => setRenameValue(event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') void renameGroup()
+                                  if (event.key === 'Escape') setRenamingGroupId(null)
+                                }}
+                                autoFocus
+                              />
+                              <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材</small>
+                            </span>
+                          </div>
+                        ) : (
+                          <button
+                            className="material-library-card-main"
+                            type="button"
+                            aria-current={active ? 'page' : undefined}
+                            onClick={() => void openMaterialLibrary(group.id)}
+                            disabled={!statusOk || busy}
+                          >
+                            <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
+                            <span className="material-library-card-copy">
+                              <strong>{group.name}</strong>
+                              <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材</small>
+                            </span>
+                          </button>
+                        )}
+                        <div className="material-library-card-actions">
+                          {renamingGroupId === group.id ? (
+                            <>
+                              <button className="icon-button compact" title="保存" onClick={renameGroup} disabled={busy}>
+                                <Check size={15} />
+                              </button>
+                              <button className="icon-button compact" title="取消" onClick={() => setRenamingGroupId(null)} disabled={busy}>
+                                <X size={15} />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                className="text-button"
+                                type="button"
+                                onClick={() => void openMaterialLibrary(group.id)}
+                                disabled={!statusOk || busy}
+                              >
+                                打开
+                              </button>
+                              <button
+                                className="icon-button compact"
+                                title="重命名"
+                                onClick={() => {
+                                  setRenamingGroupId(group.id)
+                                  setRenameValue(group.name)
+                                }}
+                                disabled={busy}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                className="icon-button compact danger"
+                                title="删除"
+                                onClick={() => setPendingDeleteGroup(group)}
+                                disabled={busy}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </article>
+                    )
+                  }) : (
+                    <NativeEmptyState
+                      className="empty-state"
+                      icon={<Layers size={22} />}
+                      title="暂无素材库"
+                      description="先创建一个素材库，再导入文本、图片或文档素材。"
+                      action={(
+                        <button className="text-button primary" type="button" onClick={createGroup} disabled={!statusOk || busy || !newGroupName.trim()}>
+                          <Plus size={16} />
+                          <span>创建素材库</span>
+                        </button>
+                      )}
+                    />
+                  )}
+                </div>
+              </section>
+
+              {materialLibraryDialogOpen ? (
+                <section
+                  className="material-library-dialog-overlay"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="素材库内容"
+                  onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) closeMaterialLibraryDialog()
+                  }}
+                >
+                  <div className="material-library-dialog">
+                    <header className="material-library-dialog-header">
+                      <div>
+                        <span className="eyebrow">素材库内容</span>
+                        <strong>{selectedGroup?.name ?? '未选择素材库'}</strong>
+                        <small>{materialTotalCount} 条素材 · {materialLoadedCount} 已载入</small>
+                      </div>
+                      <button className="icon-button" type="button" title="关闭" aria-label="关闭素材库内容" onClick={closeMaterialLibraryDialog}>
+                        <X size={20} />
+                      </button>
+                    </header>
+                    <div className="material-library-dialog-body">
           <div className="panel-heading">
             <div>
               <span className="eyebrow">素材内容</span>
@@ -5435,6 +5608,10 @@ function App() {
               </button>
             ) : null}
           </div>
+                    </div>
+                  </div>
+                </section>
+              ) : null}
             </>
           ) : null}
 

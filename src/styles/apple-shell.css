@@ -311,6 +311,175 @@ body,
   font-size: 12px;
 }
 
+.material-library-page {
+  overflow: hidden;
+}
+
+.material-library-create {
+  flex: 0 1 360px;
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+}
+
+.material-library-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-content: start;
+  gap: 12px;
+  overflow: auto;
+}
+
+.material-library-card {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.material-library-card.active {
+  border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 30%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--apple-accent), transparent 54%);
+}
+
+.material-library-card-main {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.material-library-card-main.editing {
+  cursor: default;
+}
+
+.material-library-card-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.material-library-card-copy strong,
+.material-library-card-copy small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-library-card-copy strong {
+  color: var(--apple-text);
+  font-size: 15px;
+}
+
+.material-library-card-copy small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.material-library-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 7px;
+}
+
+.material-library-card-actions .text-button {
+  min-width: 72px;
+  min-height: 32px;
+}
+
+.material-library-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1165;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: var(--apple-overlay);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.material-library-dialog {
+  width: min(1180px, 100%);
+  max-height: min(860px, calc(100dvh - 36px));
+  min-height: min(620px, calc(100dvh - 36px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow-strong);
+}
+
+.material-library-dialog-header {
+  min-height: 68px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+}
+
+.material-library-dialog-header > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.material-library-dialog-header strong,
+.material-library-dialog-header small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-library-dialog-header strong {
+  color: var(--apple-text);
+  font-size: 18px;
+}
+
+.material-library-dialog-header small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.material-library-dialog-body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.material-library-dialog-body > .panel-heading,
+.material-library-dialog-body > .bulk-area,
+.material-library-dialog-body > .batch-tools {
+  flex: 0 0 auto;
+}
+
+.material-library-dialog-body > .material-list {
+  flex: 1 1 auto;
+  min-height: 220px;
+}
+
 .generator-workspace-page .result-ambient-panel,
 .import-workspace-page .import-task-panel {
   flex: 1 1 auto;

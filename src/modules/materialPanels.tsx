@@ -45,6 +45,7 @@ export type MaterialGroupPanelProps = {
   groups: MaterialGroup[]
   selectedGroupId: number | null
   navigation?: ReactNode
+  showGroupList?: boolean
   newGroupName: string
   renamingGroupId: number | null
   renameValue: string
@@ -64,6 +65,7 @@ export function MaterialGroupPanel({
   groups,
   selectedGroupId,
   navigation,
+  showGroupList = true,
   newGroupName,
   renamingGroupId,
   renameValue,
@@ -110,102 +112,106 @@ export function MaterialGroupPanel({
   return (
     <LibrarySidebar className="panel group-panel" aria-label="素材库">
       {navigation}
-      <div className="panel-heading">
-        <div>
-          <span className="eyebrow">素材库</span>
-          <strong>{groups.length}</strong>
-        </div>
-        <Layers size={18} />
-      </div>
-
-      <div className="group-create">
-        <input
-          value={newGroupName}
-          onChange={(event) => onNewGroupNameChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') void onCreateGroup()
-          }}
-          placeholder="新素材库"
-          disabled={!statusOk || busy}
-        />
-        <button className="icon-button primary" title="新增素材库" onClick={onCreateGroup}>
-          <Plus size={18} />
-        </button>
-      </div>
-
-      <div className="group-list" aria-label="素材库列表" onKeyDown={handleGroupListKeyDown} tabIndex={0}>
-        {groups.map((group) => {
-          const active = group.id === selectedGroupId
-          const visual = buildGroupAmbientVisual(group)
-
-          return (
-            <div
-              className={active ? 'group-row ambient-group-row active' : 'group-row ambient-group-row'}
-              key={group.id}
-            >
-              <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
-              {renamingGroupId === group.id ? (
-                <input
-                  className="inline-input"
-                  value={renameValue}
-                  onChange={(event) => onRenameValueChange(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') void onRenameGroup()
-                    if (event.key === 'Escape') onCancelRename()
-                  }}
-                  autoFocus
-                />
-              ) : (
-                <button
-                  className="group-main"
-                  data-group-id={group.id}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => void onSelectGroup(group.id)}
-                  disabled={busy}
-                >
-                  <span>{group.name}</span>
-                  <small>{group.itemCount}</small>
-                </button>
-              )}
-
-              <div className="row-actions">
-                {renamingGroupId === group.id ? (
-                  <>
-                    <button className="icon-button compact" title="保存" onClick={onRenameGroup}>
-                      <Check size={15} />
-                    </button>
-                    <button
-                      className="icon-button compact"
-                      title="取消"
-                      onClick={onCancelRename}
-                    >
-                      <X size={15} />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      className="icon-button compact"
-                      title="重命名"
-                      onClick={() => onStartRename(group)}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      className="icon-button compact danger"
-                      title="删除"
-                      disabled={busy}
-                      onClick={() => onRequestDeleteGroup(group)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </>
-                )}
-              </div>
+      {showGroupList ? (
+        <>
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">素材库</span>
+              <strong>{groups.length}</strong>
             </div>
-          )
-        })}
-      </div>
+            <Layers size={18} />
+          </div>
+
+          <div className="group-create">
+            <input
+              value={newGroupName}
+              onChange={(event) => onNewGroupNameChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void onCreateGroup()
+              }}
+              placeholder="新素材库"
+              disabled={!statusOk || busy}
+            />
+            <button className="icon-button primary" title="新增素材库" onClick={onCreateGroup}>
+              <Plus size={18} />
+            </button>
+          </div>
+
+          <div className="group-list" aria-label="素材库列表" onKeyDown={handleGroupListKeyDown} tabIndex={0}>
+            {groups.map((group) => {
+              const active = group.id === selectedGroupId
+              const visual = buildGroupAmbientVisual(group)
+
+              return (
+                <div
+                  className={active ? 'group-row ambient-group-row active' : 'group-row ambient-group-row'}
+                  key={group.id}
+                >
+                  <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
+                  {renamingGroupId === group.id ? (
+                    <input
+                      className="inline-input"
+                      value={renameValue}
+                      onChange={(event) => onRenameValueChange(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void onRenameGroup()
+                        if (event.key === 'Escape') onCancelRename()
+                      }}
+                      autoFocus
+                    />
+                  ) : (
+                    <button
+                      className="group-main"
+                      data-group-id={group.id}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => void onSelectGroup(group.id)}
+                      disabled={busy}
+                    >
+                      <span>{group.name}</span>
+                      <small>{group.itemCount}</small>
+                    </button>
+                  )}
+
+                  <div className="row-actions">
+                    {renamingGroupId === group.id ? (
+                      <>
+                        <button className="icon-button compact" title="保存" onClick={onRenameGroup}>
+                          <Check size={15} />
+                        </button>
+                        <button
+                          className="icon-button compact"
+                          title="取消"
+                          onClick={onCancelRename}
+                        >
+                          <X size={15} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className="icon-button compact"
+                          title="重命名"
+                          onClick={() => onStartRename(group)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          className="icon-button compact danger"
+                          title="删除"
+                          disabled={busy}
+                          onClick={() => onRequestDeleteGroup(group)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      ) : null}
     </LibrarySidebar>
   )
 }
