@@ -39,16 +39,6 @@ import {
   type SmartSeparatorMode,
   type SmartSeparatorResult,
 } from './documentImport'
-import {
-  DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
-  DEFAULT_DOCUMENT_OCR_TIMEOUT_MS,
-  assessPdfTextLayer,
-  documentOcrQualitySummaryText,
-  documentOcrSourceMeta,
-  isDocumentOcrReviewNeeded,
-  normalizeLocalOcrEndpoint,
-  summarizeDocumentOcrQuality,
-} from './documentOcr'
 import { NativeButton, NativeEmptyState } from './ui/native'
 import { liveRegionRole } from './modules/a11yStatus'
 
@@ -82,47 +72,7 @@ type DocumentPreviewItem = {
   pageNumber?: number
   targetGroupId?: number
   previewUrl?: string
-  ocrStatus?: OcrStatus
-  ocrConfidence?: number
-  ocrConfidenceSource?: OcrConfidenceSource
-  ocrEngine?: string
-  ocrMessage?: string
   sourceMeta?: Record<string, unknown>
-}
-
-type OcrStatus = 'pending' | 'recognized' | 'failed' | 'unsupported'
-type OcrConfidenceSource = 'engine' | 'estimated' | 'unknown'
-
-type OcrResult = {
-  text: string
-  confidence: number | null
-  confidenceSource: OcrConfidenceSource
-  engine: string
-  message?: string
-}
-
-type OcrProviderResult = string | Partial<OcrResult>
-
-type OcrProvider = {
-  name?: string
-  recognize: (file: File, options: { languages: string[] }) => Promise<OcrProviderResult>
-}
-
-type OcrRecognizeOptions = {
-  languages: string[]
-  endpoint?: string
-}
-
-type TextDetectorLike = {
-  detect: (source: ImageBitmapSource) => Promise<TextDetectorResultLike[]>
-}
-
-type TextDetectorConstructor = new () => TextDetectorLike
-
-type TextDetectorResultLike = {
-  rawValue?: string
-  boundingBox?: DOMRectReadOnly
-  confidence?: number
 }
 
 type PdfViewportLike = {
@@ -186,7 +136,6 @@ type ImportReport = {
   failedCount: number
   cancelled: boolean
   failedMessage?: string
-  ocrQuality?: ReturnType<typeof summarizeDocumentOcrQuality>
   createdAt: string
 }
 
@@ -227,7 +176,6 @@ const PDF_WORKER_CACHE_VERSION = 'mjs-mime-20260626'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
 const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
-const OCR_SETTINGS_KEY = 'random-token-studio-document-ocr-settings'
 const MAX_DOCUMENT_IMPORT_ITEMS = 2500
 const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
@@ -236,8 +184,6 @@ const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
 const VIRTUAL_PREVIEW_THRESHOLD = 350
 const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
 const VIRTUAL_PREVIEW_OVERSCAN = 8
-const DEFAULT_OCR_LANGUAGE_HINT = 'zh-Hans,en'
-const LOW_OCR_CONFIDENCE = DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE
 
 export function DocumentImportDialog({
   disabled,
@@ -270,8 +216,6 @@ export function DocumentImportDialog({
   const [renderScale, setRenderScale] = useState(PDF_RENDER_SCALE)
   const [imageOutputFormat, setImageOutputFormat] = useState<ImageOutputFormat>('image/webp')
   const [imageQuality, setImageQuality] = useState(0.9)
-  const [ocrLanguageHint, setOcrLanguageHint] = useState(DEFAULT_OCR_LANGUAGE_HINT)
-  const [ocrEndpoint, setOcrEndpoint] = useState(() => readStoredOcrEndpoint())
   const [skipBlankSlices, setSkipBlankSlices] = useState(true)
   const [trimBlankMargins, setTrimBlankMargins] = useState(true)
   const [titleTemplate, setTitleTemplate] = useState('{文件名}-第{页码}页-{类型}{序号}')
@@ -294,7 +238,6 @@ export function DocumentImportDialog({
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
   const documentJobRef = useRef(0)
-  const ocrJobRef = useRef(0)
   const orderCounterRef = useRef(0)
 
   const selectedItems = useMemo(
@@ -311,10 +254,6 @@ export function DocumentImportDialog({
   )
   const resolvedDefaultTargetGroupId = resolveTargetGroupId(defaultTargetGroupId, selectedGroupId, targetGroups)
   const selectedImageItems = selectedItems.filter((item) => item.images.length > 0)
-  const ocrReviewItems = useMemo(() => items.filter(isOcrReviewNeeded), [items])
-  const selectedOcrReviewItems = selectedItems.filter(isOcrReviewNeeded)
-  const selectedRetryableOcrItems = selectedItems.filter((item) => item.images.length > 0 && (item.ocrStatus || isOcrReviewNeeded(item)))
-  const ocrQuality = useMemo(() => summarizeDocumentOcrQuality(items), [items])
   const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
   const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
   const filteredItems = useMemo(
@@ -355,8 +294,6 @@ export function DocumentImportDialog({
         textLength: pdfState.textContent.length,
       })
     : null
-  const ocrEndpointLabel = useMemo(() => ocrEndpointStatusText(ocrEndpoint), [ocrEndpoint])
-
   useEffect(
     () => () => {
       pageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
@@ -377,10 +314,6 @@ export function DocumentImportDialog({
     }, 0)
     return () => window.clearTimeout(timer)
   }, [selectedGroupId, targetGroups])
-
-  useEffect(() => {
-    writeStoredOcrEndpoint(ocrEndpoint)
-  }, [ocrEndpoint])
 
   async function loadDocumentFile() {
     setLoading(true)
@@ -421,26 +354,13 @@ export function DocumentImportDialog({
   }
 
   async function loadImageFile(name: string, content: ArrayBuffer, mimeType: string, documentJobId: number) {
-    const ocrJobId = startOcrJob()
     const file = new File([content], name, {
       type: normalizedImageMimeType(name, mimeType),
     })
     const item = imageFileToPreviewItem(file, name)
+    if (!isCurrentDocumentJob(documentJobId)) return
     replaceItems([item])
-    setExpandedIds(new Set([item.id]))
-    setStatusText(`已读取图片 ${name}，正在 OCR 识别`)
-    try {
-      const result = await recognizeImageFile(file)
-      if (!isCurrentDocumentJob(documentJobId)) return
-      if (!isCurrentOcrJob(ocrJobId)) return
-      setItems([applyOcrResult(item, result)])
-      setStatusText(ocrStatusMessage([result]))
-    } catch (error) {
-      if (!isCurrentDocumentJob(documentJobId)) return
-      if (!isCurrentOcrJob(ocrJobId)) return
-      setItems([applyOcrError(item, error)])
-      setStatusText(errorMessage(error))
-    }
+    setStatusText(`已读取图片 ${name}，可直接保存或继续调整分发规则`)
   }
 
   async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number) {
@@ -482,11 +402,6 @@ export function DocumentImportDialog({
       extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
       textLength: pageTexts.reduce((sum, page) => sum + page.text.trim().length, 0),
     })
-    if (assessment.shouldAutoOcr && pages.length) {
-      setStatusText(`${assessment.reason}，正在自动 OCR 已渲染的 ${pages.length} 页`)
-      await recognizePdfPageImages(pages, `已自动加入 ${pages.length} 个 OCR 校对块`)
-      return
-    }
     setStatusText(
       textBlocks.length
         ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片；${assessment.reason}${pageCount > initialTextEnd || pageCount > initialLimit ? '，大文件建议分批处理' : ''}`
@@ -611,7 +526,7 @@ export function DocumentImportDialog({
       setStatusText(
         blocks.length
           ? `已提取第 ${from}-${to} 页文本，共 ${blocks.length} 块；可继续调整拆分规则`
-          : `第 ${from}-${to} 页未提取到可用文本，可使用图片切片或 OCR`,
+          : `第 ${from}-${to} 页未提取到可用文本，可使用图片切片`,
       )
     } catch (error) {
       setStatusText(errorMessage(error))
@@ -628,41 +543,6 @@ export function DocumentImportDialog({
     }
     const next = pdfPages.map((page) => pageToPreviewItem(page))
     appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
-  }
-
-  async function ocrRenderedPages() {
-    if (!pdfPages.length) {
-      setStatusText('请先渲染 PDF 页面')
-      return
-    }
-    await recognizePdfPageImages(pdfPages, `已加入 ${pdfPages.length} 个 OCR 校对块，开始识别`)
-  }
-
-  async function recognizePdfPageImages(pages: PdfPageImage[], message: string) {
-    const jobId = startOcrJob()
-    const next = pages.map((page) => pdfPageToOcrPreviewItem(page))
-    if (!appendPreviewItems(next, message)) return
-    setExpandedIds((current) => new Set([...current, ...next.map((item) => item.id)]))
-    setLoading(true)
-    const results: OcrResult[] = []
-    try {
-      for (const [index, item] of next.entries()) {
-        setStatusText(`正在 OCR 第 ${index + 1}/${next.length} 页`)
-        try {
-          const result = await recognizeImageFile(item.images[0])
-          if (!isCurrentOcrJob(jobId)) return
-          results.push(result)
-          updateOcrPreviewItem(item.id, result)
-        } catch (error) {
-          if (!isCurrentOcrJob(jobId)) return
-          updateOcrPreviewItemError(item.id, error)
-        }
-      }
-      if (!isCurrentOcrJob(jobId)) return
-      setStatusText(results.length ? ocrStatusMessage(results) : 'OCR 未识别到可用文本，请人工校对后再保存')
-    } finally {
-      if (isCurrentOcrJob(jobId)) setLoading(false)
-    }
   }
 
   async function addCurrentCrop() {
@@ -876,110 +756,6 @@ export function DocumentImportDialog({
     setItems((current) => current.filter((item) => item.id !== itemId))
   }
 
-  function updateItemText(itemId: string, text: string) {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === itemId ? applyManualCorrection(item, text) : item,
-      ),
-    )
-  }
-
-  function selectOcrReviewItems() {
-    if (!ocrReviewItems.length) {
-      setStatusText('当前没有需要校对的 OCR 项')
-      return
-    }
-    const reviewIds = new Set(ocrReviewItems.map((item) => item.id))
-    setItems((current) => current.map((item) => (
-      reviewIds.has(item.id) ? { ...item, selected: true } : item
-    )))
-    setPreviewFilter('warning')
-    setExpandedIds((current) => new Set([...current, ...ocrReviewItems.slice(0, 30).map((item) => item.id)]))
-    setStatusText(`已选中 ${reviewIds.size} 个待校对 OCR 项`)
-  }
-
-  function confirmSelectedOcrReview() {
-    const reviewIds = new Set(selectedOcrReviewItems.filter((item) => item.text.trim()).map((item) => item.id))
-    if (!reviewIds.size) {
-      setStatusText('请先选中已有校对文本的 OCR 项')
-      return
-    }
-    setItems((current) => current.map((item) => (
-      reviewIds.has(item.id) ? markOcrReviewed(item) : item
-    )))
-    setStatusText(`已确认 ${reviewIds.size} 个 OCR 校对结果`)
-  }
-
-  async function retrySelectedOcr() {
-    if (!selectedRetryableOcrItems.length) {
-      setStatusText('请先选中需要 OCR 的图片块')
-      return
-    }
-    const targets = selectedRetryableOcrItems.map((item) => ({
-      id: item.id,
-      file: item.images[0],
-    }))
-    const targetIds = new Set(targets.map((item) => item.id))
-    const jobId = startOcrJob()
-    setItems((current) => current.map((item) => (
-      targetIds.has(item.id)
-        ? { ...item, ocrStatus: 'pending', ocrMessage: '等待批量重新识别' }
-        : item
-    )))
-    setLoading(true)
-    const results: OcrResult[] = []
-    let failedCount = 0
-    try {
-      for (const [index, target] of targets.entries()) {
-        if (!isCurrentOcrJob(jobId)) return
-        setStatusText(`正在批量 OCR ${index + 1}/${targets.length}`)
-        try {
-          const result = await recognizeImageFile(target.file)
-          if (!isCurrentOcrJob(jobId)) return
-          results.push(result)
-          updateOcrPreviewItem(target.id, result)
-        } catch (error) {
-          if (!isCurrentOcrJob(jobId)) return
-          failedCount += 1
-          updateOcrPreviewItemError(target.id, error)
-        }
-        if ((index + 1) % 3 === 0) await yieldToBrowser()
-      }
-      if (!isCurrentOcrJob(jobId)) return
-      const recognizedText = results.length ? ocrStatusMessage(results) : '未识别到可用文本'
-      setStatusText(`批量 OCR 完成：${recognizedText}${failedCount ? `，失败 ${failedCount} 条` : ''}`)
-    } finally {
-      if (isCurrentOcrJob(jobId)) setLoading(false)
-    }
-  }
-
-  async function retryItemOcr(itemId: string) {
-    const item = items.find((entry) => entry.id === itemId)
-    const file = item?.images[0]
-    if (!item || !file) return
-    const jobId = startOcrJob()
-    setItems((current) =>
-      current.map((entry) =>
-        entry.id === itemId
-          ? { ...entry, ocrStatus: 'pending', ocrMessage: '正在重新识别' }
-          : entry,
-      ),
-    )
-    setLoading(true)
-    try {
-      const result = await recognizeImageFile(file)
-      if (!isCurrentOcrJob(jobId)) return
-      updateOcrPreviewItem(itemId, result)
-      setStatusText(ocrStatusMessage([result]))
-    } catch (error) {
-      if (!isCurrentOcrJob(jobId)) return
-      updateOcrPreviewItemError(itemId, error)
-      setStatusText(errorMessage(error))
-    } finally {
-      if (isCurrentOcrJob(jobId)) setLoading(false)
-    }
-  }
-
   function moveItem(itemId: string, direction: -1 | 1) {
     setItems((current) => {
       const index = current.findIndex((item) => item.id === itemId)
@@ -1021,7 +797,6 @@ export function DocumentImportDialog({
       pageNumber: item.pageNumber ?? null,
       targetGroupId: itemTargetGroupId(item) ?? null,
       imageCount: item.images.length,
-      ...documentOcrSourceMeta(item),
     }
   }
 
@@ -1123,7 +898,6 @@ export function DocumentImportDialog({
       failedCount: Math.max(0, drafts.length - acceptedCount),
       cancelled: Boolean(result.cancelled),
       failedMessage: result.failedMessage,
-      ocrQuality,
       createdAt: new Date().toISOString(),
     }
     writeImportReport(report)
@@ -1217,7 +991,6 @@ export function DocumentImportDialog({
 
   function resetImportState() {
     startDocumentJob()
-    startOcrJob()
     resetTrackedUrls()
     void pdfDocumentRef.current?.destroy?.()
     pdfDocumentRef.current = null
@@ -1307,39 +1080,22 @@ export function DocumentImportDialog({
     }
   }
 
-  function pdfPageToOcrPreviewItem(page: PdfPageImage): DocumentPreviewItem {
-    return {
-      ...pageToPreviewItem(page),
-      title: renderImportTitle(titleTemplate, pdfState?.fileName ?? fileName, page.pageNumber, 'OCR', page.pageNumber),
-      sourceLabel: `${pdfState?.fileName ?? fileName} · 第 ${page.pageNumber} 页 · OCR`,
-      ocrStatus: 'pending',
-      ocrConfidenceSource: 'unknown',
-      ocrEngine: 'pending',
-      ocrMessage: '等待识别',
-      sourceMeta: pdfPageSourceMeta(page, 'ocr_page'),
-    }
-  }
-
   function imageFileToPreviewItem(file: File, name: string): DocumentPreviewItem {
     return {
       id: randomId(),
       order: nextOrder(),
       kind: 'image',
-      title: renderImportTitle(titleTemplate, name, 1, 'OCR', nextOrderPreviewNumber(items.length)),
+      title: renderImportTitle(titleTemplate, name, 1, '图片', nextOrderPreviewNumber(items.length)),
       text: '',
       images: [file],
       selected: true,
-      sourceLabel: `${name} · OCR`,
+      sourceLabel: `${name} · 图片`,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
       previewUrl: previewUrlForFile(file),
-      ocrStatus: 'pending',
-      ocrConfidenceSource: 'unknown',
-      ocrEngine: 'pending',
-      ocrMessage: '等待识别',
       sourceMeta: {
         sourceType: 'image',
         fileName: name,
-        sliceMode: 'image_ocr',
+        sliceMode: 'image',
       },
     }
   }
@@ -1544,49 +1300,10 @@ export function DocumentImportDialog({
     return documentJobRef.current === jobId
   }
 
-  function startOcrJob() {
-    ocrJobRef.current += 1
-    return ocrJobRef.current
-  }
-
-  function isCurrentOcrJob(jobId: number) {
-    return ocrJobRef.current === jobId
-  }
-
   function nextOrder() {
     const order = orderCounterRef.current
     orderCounterRef.current += 1
     return order
-  }
-
-  function ocrLanguages() {
-    return ocrLanguageHint
-      .split(/[,\s，、]+/)
-      .map((item) => item.trim())
-      .filter(Boolean)
-  }
-
-  async function recognizeImageFile(file: File) {
-    return recognizeImageText(file, {
-      languages: ocrLanguages(),
-      endpoint: ocrEndpoint,
-    })
-  }
-
-  function updateOcrPreviewItem(itemId: string, result: OcrResult) {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === itemId ? applyOcrResult(item, result) : item,
-      ),
-    )
-  }
-
-  function updateOcrPreviewItemError(itemId: string, error: unknown) {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === itemId ? applyOcrError(item, error) : item,
-      ),
-    )
   }
 
   return (
@@ -1693,23 +1410,7 @@ export function DocumentImportDialog({
                 <span>文本 {importEstimate.textCount} 条</span>
                 <span>图片 {importEstimate.imageCount} 张 / {formatFileSize(importEstimate.imageBytes)}</span>
                 <span>预计请求 {formatFileSize(importEstimate.estimatedRequestBytes)} / {importEstimate.estimatedBatches} 批</span>
-                <span>OCR待校对 {ocrReviewItems.length} 条</span>
-                {ocrQuality.ocrItems ? <span>{documentOcrQualitySummaryText(ocrQuality)}</span> : null}
                 {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
-                {ocrReviewItems.length ? <b>请校对 OCR</b> : null}
-                {ocrQuality.recommendation === 'configure-provider' ? <b>需配置 OCR 引擎</b> : null}
-              </div>
-
-              <div className="button-row">
-                <NativeButton className="text-button" disabled={loading || !ocrReviewItems.length} onClick={selectOcrReviewItems}>
-                  选中待校对
-                </NativeButton>
-                <NativeButton className="text-button" disabled={loading || !selectedRetryableOcrItems.length} leadingIcon={<RefreshCw size={17} />} onClick={retrySelectedOcr}>
-                  重试选中 OCR
-                </NativeButton>
-                <NativeButton className="text-button" disabled={loading || !selectedOcrReviewItems.length} leadingIcon={<Check size={17} />} onClick={confirmSelectedOcrReview}>
-                  确认选中校对
-                </NativeButton>
               </div>
 
               {activeSmartSplitPreview ? (
@@ -1741,15 +1442,6 @@ export function DocumentImportDialog({
                   </div>
                 </div>
               ) : null}
-              {ocrQuality.ocrItems ? (
-                <div className={`document-ocr-quality ${ocrQuality.needsReview || ocrQuality.failed || ocrQuality.unsupported ? 'warning' : 'ready'}`}>
-                  <div>
-                    <strong>OCR 质量报告</strong>
-                    <small>{documentOcrQualitySummaryText(ocrQuality)}</small>
-                  </div>
-                  <p>{ocrQualityRecommendationText(ocrQuality.recommendation)}</p>
-                </div>
-              ) : null}
             </div>
 
 	            <div
@@ -1762,11 +1454,10 @@ export function DocumentImportDialog({
               >
 	              {virtualPreview.before ? <div className="document-virtual-spacer" style={{ height: virtualPreview.before }} /> : null}
 	              {filteredItems.length ? visibleFilteredItems.map(({ item, index }) => {
-	                const expanded = expandedIds.has(item.id)
+                  const expanded = expandedIds.has(item.id)
                   const duplicate = duplicateKeys.has(previewDuplicateKey(item))
                   const warning = item.images.some((file) => file.size > 2 * 1024 * 1024) ||
-                    item.text.length > 4000 ||
-                    isOcrReviewNeeded(item)
+                    item.text.length > 4000
 	                return (
                   <article className={item.selected ? 'document-preview-item selected' : 'document-preview-item'} key={item.id}>
                     <label className="document-preview-check">
@@ -1788,10 +1479,9 @@ export function DocumentImportDialog({
                         <strong>{item.title}</strong>
                       </button>
 	                      <small>
-	                        {item.kind === 'text' ? formatTextStats(item.text) : imageItemStats(item)}
-	                        {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
+                        {item.kind === 'text' ? formatTextStats(item.text) : imageItemStats(item)}
+                        {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
                         {` · ${itemTargetGroupName(item)}`}
-                        {ocrSummary(item)}
                         {duplicate ? ' · 疑似重复' : ''}
                         {warning ? ' · 需检查' : ''}
 	                      </small>
@@ -1809,11 +1499,6 @@ export function DocumentImportDialog({
                           <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
                       </select>
-                      {item.images.length ? (
-                        <button className="icon-button compact" title={item.ocrStatus ? '重试 OCR' : 'OCR 识别'} onClick={() => retryItemOcr(item.id)} disabled={loading}>
-                          <RefreshCw size={14} />
-                        </button>
-                      ) : null}
                       <button className="icon-button compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
                         <ArrowUp size={14} />
                       </button>
@@ -1826,18 +1511,7 @@ export function DocumentImportDialog({
                     </div>
                     {expanded ? (
                       <div className="document-preview-detail">
-                        {item.ocrStatus ? (
-                          <label className="document-ocr-editor">
-                            <span>OCR 校对文本</span>
-                            <textarea
-                              value={item.text}
-                              onChange={(event) => updateItemText(item.id, event.target.value)}
-                              placeholder="识别失败时可在这里人工录入文字"
-                              disabled={loading}
-                            />
-                          </label>
-                        ) : item.text ? <pre>{item.text}</pre> : null}
-                        {item.ocrMessage ? <span>{item.ocrMessage}</span> : null}
+                        {item.text ? <pre>{item.text}</pre> : null}
                         {item.images.length ? <span>{item.sourceLabel}</span> : null}
                       </div>
                     ) : null}
@@ -1873,9 +1547,6 @@ export function DocumentImportDialog({
 	                <small>{pdfState ? `${pdfState.pageCount} 页 · 已提取文本 ${pdfState.extractedTextPages} 页 · 预计切片 ${estimatedRenderedSlices}${pdfTextAssessment ? ` · ${pdfTextAssessment.reason}` : ''}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
-                <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<FileText size={17} />} onClick={ocrRenderedPages}>
-                  识别已渲染页
-                </NativeButton>
                 <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
                   整页加入
                 </NativeButton>
@@ -1984,7 +1655,7 @@ export function DocumentImportDialog({
             ) : (
               <div className="document-pdf-empty">
                 <ImagePlus size={30} />
-                <span>导入 PDF 后可渲染页面、OCR 识别、整页加入、框选裁剪或按固定高度自动切片。</span>
+                <span>导入 PDF 后可渲染页面、整页加入、框选裁剪或按固定高度自动切片。</span>
               </div>
             )}
           </section>
@@ -1993,7 +1664,7 @@ export function DocumentImportDialog({
             <div className="document-import-section-head">
               <div>
                 <strong>导入设置</strong>
-                <small>拆分、OCR、分发和输出预设</small>
+                <small>拆分、分发和输出预设</small>
               </div>
             </div>
 
@@ -2075,33 +1746,6 @@ export function DocumentImportDialog({
                     onChange={(event) =>
                       setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
                     }
-                    disabled={loading}
-                  />
-                </label>
-              </div>
-            </section>
-
-            <section className="document-inspector-section">
-              <div className="document-inspector-title">
-                <strong>OCR 处理</strong>
-                <small>{ocrQuality.ocrItems ? documentOcrQualitySummaryText(ocrQuality) : '支持本地 OCR 服务和人工校对'}</small>
-              </div>
-              <div className="document-inspector-grid">
-                <label>
-                  <span>OCR 语言</span>
-                  <input
-                    value={ocrLanguageHint}
-                    onChange={(event) => setOcrLanguageHint(event.target.value)}
-                    placeholder="zh-Hans,en"
-                    disabled={loading}
-                  />
-                </label>
-                <label className="wide" title={ocrEndpointLabel}>
-                  <span>本地 OCR 地址</span>
-                  <input
-                    value={ocrEndpoint}
-                    onChange={(event) => setOcrEndpoint(event.target.value)}
-                    placeholder="http://127.0.0.1:8866/ocr"
                     disabled={loading}
                   />
                 </label>
@@ -2766,13 +2410,6 @@ function smartImportStatus(blockCount: number, result: SmartSeparatorResult) {
   return `已智能分隔为 ${blockCount} 块，置信度 ${smartConfidenceLabel(result.confidence)}${result.warning ? `；${result.warning}` : ''}`
 }
 
-function ocrQualityRecommendationText(recommendation: ReturnType<typeof summarizeDocumentOcrQuality>['recommendation']) {
-  if (recommendation === 'configure-provider') return '当前环境没有可用 OCR 引擎，请接入本地运行时、本机命令桥接或内网 HTTP OCR provider 后重试。'
-  if (recommendation === 'retry') return '存在 OCR 失败项，建议批量重试；仍失败的内容可人工录入后确认。'
-  if (recommendation === 'review') return '存在低置信度或等待项，请人工校对后再保存为正式素材。'
-  return 'OCR 结果已达到保存条件，报告会随导入任务一并保存。'
-}
-
 function smartSplitSignature(text: string, options: DocumentSplitOptions) {
   if (options.mode !== 'smart') return ''
   return JSON.stringify([
@@ -2838,7 +2475,7 @@ function matchesPreviewFilter(
   if (filter === 'image') return item.images.length > 0
   if (filter === 'duplicate') return duplicateKeys.has(previewDuplicateKey(item))
   if (filter === 'warning') {
-    return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000 || isOcrReviewNeeded(item)
+    return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
   }
   return true
 }
@@ -2896,300 +2533,42 @@ function isSmallScreen() {
   return typeof window !== 'undefined' && window.matchMedia('(max-width: 780px)').matches
 }
 
-class UnsupportedOcrError extends Error {
-  constructor() {
-    super('当前环境没有可用 OCR 引擎，请接入本地 OCR provider 或使用支持 TextDetector 的浏览器后重试')
-  }
-}
-
-async function recognizeImageText(file: File, options: OcrRecognizeOptions): Promise<OcrResult> {
-  const provider = localRuntimeOcrProvider()
-  if (provider) return normalizeProviderOcrResult(await provider.recognize(file, { languages: options.languages }), provider.name ?? 'local-runtime-ocr')
-
-  const endpoint = configuredLocalOcrEndpoint(options.endpoint)
-  if (endpoint) return recognizeViaLocalHttp(file, endpoint, options.languages)
-
-  const detector = browserTextDetector()
-  if (!detector || typeof createImageBitmap !== 'function') throw new UnsupportedOcrError()
-
-  const bitmap = await createImageBitmap(file)
-  try {
-    const detections = await detector.detect(bitmap)
-    const sorted = [...detections].sort(compareTextDetectionPosition)
-    const text = normalizeOcrText(sorted.map((entry) => entry.rawValue ?? '').join('\n'))
-    const engineConfidence = averageConfidence(sorted.map((entry) => entry.confidence))
-    const confidence = engineConfidence ?? estimateOcrConfidence(text)
-    return {
-      text,
-      confidence,
-      confidenceSource: engineConfidence === null ? 'estimated' : 'engine',
-      engine: 'browser-text-detector',
-      message: text ? undefined : '未识别到文字，可手动校对录入',
-    }
-  } finally {
-    bitmap.close()
-  }
-}
-
-async function recognizeViaLocalHttp(file: File, endpoint: string, languages: string[]): Promise<OcrResult> {
-  const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), DEFAULT_DOCUMENT_OCR_TIMEOUT_MS)
-  try {
-    const formData = new FormData()
-    formData.append('file', file, file.name || 'ocr-image')
-    formData.append('languages', languages.join(','))
-    formData.append('localOnly', 'true')
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      body: formData,
-      signal: controller.signal,
-    })
-    if (!response.ok) throw new Error(`本地 OCR 返回 ${response.status}`)
-    const contentType = response.headers.get('content-type') ?? ''
-    const payload = contentType.includes('application/json') ? await response.json() : await response.text()
-    return normalizeProviderOcrResult(normalizeLocalHttpOcrPayload(payload), 'local-http-ocr')
-  } finally {
-    window.clearTimeout(timeout)
-  }
-}
-
-function localRuntimeOcrProvider() {
-  const host = globalThis as {
-    randomTokenStudioLocalOcr?: OcrProvider
-    randomTokenStudioOcr?: OcrProvider
-    randomTokenStudioOcrProvider?: OcrProvider
-  }
-  const candidate = host.randomTokenStudioLocalOcr ?? host.randomTokenStudioOcr ?? host.randomTokenStudioOcrProvider
-  return typeof candidate?.recognize === 'function' ? candidate : null
-}
-
-function readStoredOcrEndpoint() {
-  try {
-    const saved = window.localStorage.getItem(OCR_SETTINGS_KEY)
-    if (!saved) return ''
-    const parsed = JSON.parse(saved) as { endpoint?: unknown }
-    return typeof parsed.endpoint === 'string' ? parsed.endpoint : ''
-  } catch {
-    return ''
-  }
-}
-
-function writeStoredOcrEndpoint(endpoint: string) {
-  const value = endpoint.trim()
-  if (!value) {
-    window.localStorage.removeItem(OCR_SETTINGS_KEY)
-    return
-  }
-  window.localStorage.setItem(OCR_SETTINGS_KEY, JSON.stringify({ endpoint: value }))
-}
-
-function ocrEndpointStatusText(endpoint: string) {
-  const value = endpoint.trim()
-  if (!value) return '未配置本地 OCR 地址'
-  return normalizeLocalOcrEndpoint(value)
-    ? '本地 OCR 地址仅在当前设备或内网使用'
-    : '地址无效：仅允许 localhost、127.0.0.1、内网 IP 或 .local'
-}
-
-function configuredLocalOcrEndpoint(value: unknown) {
-  const raw = typeof value === 'string' ? value.trim() : ''
-  if (!raw) return ''
-  const endpoint = normalizeLocalOcrEndpoint(raw)
-  if (!endpoint) throw new Error('本地 OCR 地址只允许 localhost、127.0.0.1、内网 IP 或 .local 地址')
-  return endpoint
-}
-
-function normalizeLocalHttpOcrPayload(payload: unknown): OcrProviderResult {
-  if (typeof payload === 'string') return payload
-  if (!payload || typeof payload !== 'object') return ''
-  const value = payload as Record<string, unknown>
-  const nested = value.result ?? value.data ?? value.payload
-  if (nested && nested !== payload) return normalizeLocalHttpOcrPayload(nested)
-  const text = typeof value.text === 'string'
-    ? value.text
-    : typeof value.fullText === 'string'
-      ? value.fullText
-      : textFromOcrLines(value.lines ?? value.blocks ?? value.items)
-  return {
-    text,
-    confidence: normalizeConfidence(value.confidence ?? value.score),
-    confidenceSource: typeof value.confidence === 'number' || typeof value.score === 'number' ? 'engine' : 'estimated',
-    engine: typeof value.engine === 'string' ? value.engine : 'local-http-ocr',
-    message: typeof value.message === 'string' ? value.message : undefined,
-  }
-}
-
-function browserTextDetector() {
-  const Detector = (globalThis as { TextDetector?: TextDetectorConstructor }).TextDetector
-  return Detector ? new Detector() : null
-}
-
-function normalizeProviderOcrResult(value: OcrProviderResult, fallbackEngine: string): OcrResult {
-  if (typeof value === 'string') {
-    const text = normalizeOcrText(value)
-    return {
-      text,
-      confidence: estimateOcrConfidence(text),
-      confidenceSource: 'estimated',
-      engine: fallbackEngine,
-      message: text ? undefined : '未识别到文字，可手动校对录入',
-    }
-  }
-  const text = normalizeOcrText(value.text ?? '')
-  const confidence = normalizeConfidence(value.confidence) ?? estimateOcrConfidence(text)
-  return {
-    text,
-    confidence,
-    confidenceSource: value.confidence === null || value.confidence === undefined ? 'estimated' : value.confidenceSource ?? 'engine',
-    engine: value.engine ?? fallbackEngine,
-    message: value.message,
-  }
-}
-
-function textFromOcrLines(value: unknown) {
-  if (!Array.isArray(value)) return ''
-  return value
-    .map((entry) => {
-      if (typeof entry === 'string') return entry
-      if (!entry || typeof entry !== 'object') return ''
-      const line = entry as Record<string, unknown>
-      return typeof line.text === 'string'
-        ? line.text
-        : typeof line.rawValue === 'string'
-          ? line.rawValue
-          : ''
-    })
-    .filter(Boolean)
-    .join('\n')
-}
-
-function applyOcrResult(item: DocumentPreviewItem, result: OcrResult): DocumentPreviewItem {
-  const text = normalizeOcrText(result.text)
-  return {
-    ...item,
-    text,
-    ocrStatus: text ? 'recognized' : 'failed',
-    ocrConfidence: result.confidence ?? undefined,
-    ocrConfidenceSource: result.confidenceSource,
-    ocrEngine: result.engine,
-    ocrMessage: result.message ?? (text ? `OCR 引擎：${result.engine}` : '未识别到文字，可手动校对录入'),
-  }
-}
-
-function applyOcrError(item: DocumentPreviewItem, error: unknown): DocumentPreviewItem {
-  return {
-    ...item,
-    ocrStatus: error instanceof UnsupportedOcrError ? 'unsupported' : 'failed',
-    ocrConfidence: undefined,
-    ocrConfidenceSource: 'unknown',
-    ocrEngine: 'unavailable',
-    ocrMessage: errorMessage(error),
-  }
-}
-
-function applyManualCorrection(item: DocumentPreviewItem, text: string): DocumentPreviewItem {
-  if (!item.ocrStatus) return { ...item, text }
-  const normalizedText = normalizeOcrText(text)
-  const hasText = normalizedText.trim().length > 0
-  return {
-    ...item,
-    text: normalizedText,
-    ocrStatus: hasText ? 'recognized' : item.ocrStatus,
-    ocrConfidence: hasText ? undefined : item.ocrConfidence,
-    ocrConfidenceSource: hasText ? 'unknown' : item.ocrConfidenceSource,
-    ocrEngine: hasText ? 'manual-correction' : item.ocrEngine,
-    ocrMessage: hasText ? '已人工校对' : item.ocrMessage,
-  }
-}
-
-function markOcrReviewed(item: DocumentPreviewItem): DocumentPreviewItem {
-  if (!item.ocrStatus) return item
-  const text = normalizeOcrText(item.text)
-  if (!text.trim()) return item
-  return {
-    ...item,
-    text,
-    ocrStatus: 'recognized',
-    ocrConfidence: undefined,
-    ocrConfidenceSource: 'unknown',
-    ocrEngine: item.ocrEngine === 'manual-correction' ? item.ocrEngine : 'manual-review',
-    ocrMessage: '已人工确认',
-  }
-}
-
-function ocrStatusMessage(results: OcrResult[]) {
-  const recognized = results.filter((result) => result.text.trim()).length
-  const lowConfidence = results.filter((result) =>
-    result.confidence !== null && result.confidence < LOW_OCR_CONFIDENCE,
-  ).length
-  const confidenceText = lowConfidence ? `，${lowConfidence} 条建议校对` : ''
-  return `OCR 已识别 ${recognized}/${results.length} 条${confidenceText}`
-}
-
 function imageItemStats(item: DocumentPreviewItem) {
   const textStats = item.text.trim() ? ` · ${formatTextStats(item.text)}` : ''
   return `${item.images.length} 张图片${textStats}`
 }
 
-function ocrSummary(item: DocumentPreviewItem) {
-  if (!item.ocrStatus) return ''
-  const labels: Record<OcrStatus, string> = {
-    pending: 'OCR 等待',
-    recognized: 'OCR 已识别',
-    failed: 'OCR 失败',
-    unsupported: 'OCR 不可用',
+function assessPdfTextLayer(input: {
+  pageCount: number
+  extractedTextPages: number
+  textLength: number
+  minTextCharsPerPage?: number
+}) {
+  const pageCount = Math.max(1, Math.round(input.pageCount || 1))
+  const extractedTextPages = Math.max(0, Math.min(pageCount, Math.round(input.extractedTextPages || 0)))
+  const textLength = Math.max(0, Math.round(input.textLength || 0))
+  const minTextCharsPerPage = Math.max(20, Math.round(input.minTextCharsPerPage ?? 60))
+  const textCoverage = extractedTextPages / pageCount
+  const expectedTextLength = Math.max(1, pageCount * minTextCharsPerPage)
+  if (!extractedTextPages || textLength < Math.min(expectedTextLength, minTextCharsPerPage)) {
+    return {
+      classification: 'scanned' as const,
+      textCoverage,
+      reason: 'PDF 文本层不足，建议使用图片切片',
+    }
   }
-  const confidence = item.ocrConfidence === undefined
-    ? ''
-    : ` · ${formatOcrConfidence(item.ocrConfidence, item.ocrConfidenceSource)}`
-  return ` · ${labels[item.ocrStatus]}${confidence}`
-}
-
-function isOcrReviewNeeded(item: DocumentPreviewItem) {
-  return isDocumentOcrReviewNeeded(item, LOW_OCR_CONFIDENCE)
-}
-
-function formatOcrConfidence(value: number, source: OcrConfidenceSource = 'unknown') {
-  const label = source === 'estimated' ? '估算置信度' : source === 'engine' ? '置信度' : '置信度'
-  return `${label} ${Math.round(clampNumber(value, 0, 1) * 100)}%`
-}
-
-function compareTextDetectionPosition(left: TextDetectorResultLike, right: TextDetectorResultLike) {
-  const leftBox = left.boundingBox
-  const rightBox = right.boundingBox
-  if (!leftBox || !rightBox) return 0
-  return leftBox.top - rightBox.top || leftBox.left - rightBox.left
-}
-
-function averageConfidence(values: Array<number | undefined>) {
-  const valid = values
-    .map((value) => normalizeConfidence(value))
-    .filter((value): value is number => value !== null)
-  if (!valid.length) return null
-  return valid.reduce((sum, value) => sum + value, 0) / valid.length
-}
-
-function normalizeConfidence(value: unknown) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null
-  return clampNumber(value > 1 ? value / 100 : value, 0, 1)
-}
-
-function estimateOcrConfidence(text: string) {
-  const compact = text.replace(/\s/g, '')
-  if (!compact) return 0
-  const suspicious = compact.match(/[�□■●○]/g)?.length ?? 0
-  const lengthScore = Math.min(0.2, compact.length / 500 * 0.2)
-  const suspiciousPenalty = Math.min(0.35, (suspicious / Math.max(1, compact.length)) * 2)
-  return clampNumber(0.62 + lengthScore - suspiciousPenalty, 0.4, 0.86)
-}
-
-function normalizeOcrText(text: string) {
-  return text
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n|\r/g, '\n')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  if (textCoverage < 0.6 || textLength < expectedTextLength * 0.45) {
+    return {
+      classification: 'mixed' as const,
+      textCoverage,
+      reason: 'PDF 文本层覆盖不完整，建议分批提取文本或使用图片切片',
+    }
+  }
+  return {
+    classification: 'text-layer' as const,
+    textCoverage,
+    reason: 'PDF 文本层可用，优先使用文本导入',
+  }
 }
 
 function isSupportedImageImport(fileName: string, mimeType: string) {
@@ -3244,10 +2623,8 @@ function withImageExtension(fileName: string, mimeType: string) {
 }
 
 function sourceTags(item: DocumentPreviewItem) {
-  const tags = item.ocrStatus ? ['来源_ocr'] : item.kind === 'text' ? ['来源_文档'] : ['来源_pdf']
+  const tags = item.kind === 'text' ? ['来源_文档'] : item.pageNumber ? ['来源_pdf'] : ['来源_图片']
   if (item.pageNumber) tags.push(`第${item.pageNumber}页`)
-  if (item.ocrConfidence !== undefined) tags.push(`OCR置信度${Math.round(item.ocrConfidence * 100)}`)
-  if (isOcrReviewNeeded(item)) tags.push('OCR待校对')
   return tags
 }
 
