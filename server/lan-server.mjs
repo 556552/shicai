@@ -89,6 +89,7 @@ const IMPORT_LIBRARY_QUOTA_BYTES = Math.max(0, Number(process.env.IMPORT_LIBRARY
 const IMPORT_STAGING_TTL_MS = Number(process.env.IMPORT_STAGING_TTL_MS ?? 7 * 24 * 60 * 60 * 1000)
 const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
+const MAX_JSON_BODY_BYTES = 80 * 1024 * 1024
 const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
 const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
 const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
@@ -4067,6 +4068,18 @@ function rememberMissingMedia(cacheKey) {
   }
 }
 
+function clearMediaRuntimeCaches(scope = '') {
+  const prefix = scope ? `${scope}:` : ''
+  for (const key of mediaAssetRowCache.keys()) {
+    if (!prefix || key.startsWith(prefix)) mediaAssetRowCache.delete(key)
+  }
+  for (const key of missingMediaCache.keys()) {
+    if (!prefix || key.startsWith(prefix)) missingMediaCache.delete(key)
+  }
+  // Data URL cache is path keyed, so a scoped mutation still has to drop it globally.
+  assetDataUrlCache.clear()
+}
+
 function mediaAssetFromRow(row, scope) {
   const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
   return {
@@ -5433,6 +5446,18 @@ function createZipArchive(entries) {
   return Buffer.concat([...fileParts, centralDirectory, end])
 }
 
+function assertZipRange(buffer, offset, length, message) {
+  if (
+    !Number.isInteger(offset) ||
+    !Number.isInteger(length) ||
+    offset < 0 ||
+    length < 0 ||
+    offset + length > buffer.length
+  ) {
+    throw new Error(message)
+  }
+}
+
 function parseZipArchive(buffer) {
   let eocdOffset = -1
   for (let offset = buffer.length - 22; offset >= 0; offset -= 1) {
@@ -5450,6 +5475,7 @@ function parseZipArchive(buffer) {
   let totalUncompressed = 0
 
   for (let index = 0; index < entryCount; index += 1) {
+    assertZipRange(buffer, offset, 46, '备份 ZIP 目录损坏')
     if (buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error('备份 ZIP 目录损坏')
     const method = buffer.readUInt16LE(offset + 10)
     const compressedSize = buffer.readUInt32LE(offset + 20)
@@ -5458,17 +5484,26 @@ function parseZipArchive(buffer) {
     const extraLength = buffer.readUInt16LE(offset + 30)
     const commentLength = buffer.readUInt16LE(offset + 32)
     const localOffset = buffer.readUInt32LE(offset + 42)
+    assertZipRange(buffer, offset + 46, nameLength + extraLength + commentLength, '备份 ZIP 目录损坏')
     const name = safeZipPath(buffer.subarray(offset + 46, offset + 46 + nameLength).toString())
     offset += 46 + nameLength + extraLength + commentLength
     if (name.endsWith('/')) continue
     totalUncompressed += uncompressedSize
     if (totalUncompressed > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 解压后文件过大')
+    assertZipRange(buffer, localOffset, 30, '备份 ZIP 文件头损坏')
     if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('备份 ZIP 文件头损坏')
     const localNameLength = buffer.readUInt16LE(localOffset + 26)
     const localExtraLength = buffer.readUInt16LE(localOffset + 28)
     const dataOffset = localOffset + 30 + localNameLength + localExtraLength
+    assertZipRange(buffer, localOffset + 30, localNameLength + localExtraLength, '备份 ZIP 文件头损坏')
+    assertZipRange(buffer, dataOffset, compressedSize, `备份 ZIP 内容损坏：${name}`)
     const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize)
-    const content = method === 0 ? compressed : method === 8 ? inflateRawSync(compressed) : null
+    const content =
+      method === 0
+        ? compressed
+        : method === 8
+          ? inflateRawSync(compressed, { maxOutputLength: Math.max(1, Math.min(uncompressedSize, MAX_ZIP_RESTORE_BYTES)) })
+          : null
     if (!content) throw new Error(`不支持的 ZIP 压缩方式：${method}`)
     if (content.length !== uncompressedSize) throw new Error(`ZIP 文件大小校验失败：${name}`)
     files.set(name, content)
@@ -6329,6 +6364,7 @@ async function restoreBackupData(conn, backup, options = {}) {
 
     await rebuildTagIndex(conn)
     await conn.commit()
+    clearMediaRuntimeCaches()
     await removeMaterialFiles(oldFilePaths)
     return restoredSettings.defaultGroupId
   } catch (error) {
@@ -7175,6 +7211,7 @@ const commands = {
         }
         await conn.commit()
         committed = true
+        if (savedItems.length) clearMediaRuntimeCaches('material')
         for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
         if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId)
         return {
@@ -7919,6 +7956,7 @@ const commands = {
           after: { itemIds: insertedIds },
         })
         await conn.commit()
+        clearMediaRuntimeCaches('material')
         await syncMaterialGroupTags(conn, groupId)
         return {
           message: duplicateTitles.length
@@ -8059,6 +8097,7 @@ const commands = {
       }
 
       await removeUnreferencedMaterialFiles(conn, removedAssets.flatMap(assetStoredPaths))
+      clearMediaRuntimeCaches('material')
       return {
         message: '复杂素材已更新',
         data: await appData(groupId),
@@ -8163,7 +8202,7 @@ const commands = {
     const savedAsset = await saveBackgroundAsset(image)
     const writtenPaths = assetStoredPaths(savedAsset)
     try {
-      return await withConfiguredConn(async (conn) => {
+      const uploaded = await withConfiguredConn(async (conn) => {
         const [result] = await conn.execute(
           `INSERT INTO background_assets
             (title, file_name, file_path, mime_type, file_size, content_hash,
@@ -8200,6 +8239,8 @@ const commands = {
         )
         return backgroundAssetFromRow(rows[0])
       })
+      clearMediaRuntimeCaches('background')
+      return uploaded
     } catch (error) {
       await removeMaterialFiles(writtenPaths)
       throw error
@@ -8254,6 +8295,7 @@ const commands = {
         [id],
       )
       if (!rows[0]) throw new Error('背景图片不存在')
+      clearMediaRuntimeCaches('background')
       return backgroundAssetFromRow(rows[0])
     })
   },
@@ -8269,6 +8311,7 @@ const commands = {
       if (!rows[0]) return { deletedCount: 0, message: '背景图片不存在' }
       await conn.execute('DELETE FROM background_assets WHERE id = ?', [id])
       await removeMaterialFiles(assetStoredPaths(rows[0]))
+      clearMediaRuntimeCaches('background')
       return { deletedCount: 1, message: '已删除背景图片' }
     })
   },
@@ -8538,6 +8581,7 @@ const commands = {
           )
         }
         await conn.commit()
+        if (resultPayload) clearMediaRuntimeCaches('history')
         return {
           historyId,
           data: await appData(payload.groupId ?? null),
@@ -9150,41 +9194,64 @@ async function runImportQueueOnce() {
 }
 
 function sendJson(res, statusCode, body) {
-  res.writeHead(statusCode, {
-    ...SECURITY_HEADERS,
-    'content-type': 'application/json;charset=utf-8',
-    'cache-control': 'no-store',
-    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
-    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
-    'access-control-allow-methods': 'GET,POST,OPTIONS',
-    'access-control-allow-headers': 'content-type, x-access-token, x-request-id',
-    'access-control-expose-headers': 'x-request-id',
-    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
-    ...(res.extraHeaders ?? {}),
-  })
-  const responseBody =
-    body && typeof body === 'object' && !Array.isArray(body)
-      ? { ...body, requestId: res.requestId }
-      : body
-  res.end(JSON.stringify(responseBody))
+  if (res.destroyed || res.writableEnded) return
+  if (res.headersSent) {
+    res.end()
+    return
+  }
+  try {
+    res.writeHead(statusCode, {
+      ...SECURITY_HEADERS,
+      'content-type': 'application/json;charset=utf-8',
+      'cache-control': 'no-store',
+      ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+      ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
+      'access-control-allow-methods': 'GET,POST,OPTIONS',
+      'access-control-allow-headers': 'content-type, x-access-token, x-request-id',
+      'access-control-expose-headers': 'x-request-id',
+      ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+      ...(res.extraHeaders ?? {}),
+    })
+    const responseBody =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? { ...body, requestId: res.requestId }
+        : body
+    res.end(JSON.stringify(responseBody))
+  } catch (error) {
+    if (!res.destroyed) res.destroy(error instanceof Error ? error : undefined)
+  }
 }
 
 function sendBinary(res, statusCode, body, headers = {}) {
-  res.writeHead(statusCode, {
-    ...SECURITY_HEADERS,
-    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
-    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
-    'access-control-expose-headers': 'content-disposition, x-backup-asset-bytes, x-backup-warning-count, x-request-id',
-    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
-    ...(res.extraHeaders ?? {}),
-    ...headers,
-  })
-  res.end(body)
+  if (res.destroyed || res.writableEnded) return
+  if (res.headersSent) {
+    res.end(body)
+    return
+  }
+  try {
+    res.writeHead(statusCode, {
+      ...SECURITY_HEADERS,
+      ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+      ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
+      'access-control-expose-headers': 'content-disposition, x-backup-asset-bytes, x-backup-warning-count, x-request-id',
+      ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+      ...(res.extraHeaders ?? {}),
+      ...headers,
+    })
+    res.end(body)
+  } catch (error) {
+    if (!res.destroyed) res.destroy(error instanceof Error ? error : undefined)
+  }
 }
 
 function pipeFileResponse(filePath, res) {
   const stream = createReadStream(filePath)
+  const closeStream = () => {
+    if (!res.writableEnded && !stream.destroyed) stream.destroy()
+  }
+  res.once('close', closeStream)
   stream.on('error', () => {
+    res.off('close', closeStream)
     if (res.destroyed || res.writableEnded) return
     if (!res.headersSent) {
       res.writeHead(404, {
@@ -9197,6 +9264,7 @@ function pipeFileResponse(filePath, res) {
     }
     res.destroy()
   })
+  stream.on('end', () => res.off('close', closeStream))
   stream.pipe(res)
 }
 
@@ -9270,27 +9338,36 @@ async function serveMediaAsset(req, res, url) {
   return true
 }
 
-async function readJsonBody(req) {
+async function readLimitedBody(req, limitBytes) {
+  const header = req.headers['content-length']
+  const contentLength = Number(Array.isArray(header) ? header[0] : header ?? 0)
+  if (Number.isFinite(contentLength) && contentLength > limitBytes) {
+    throw httpError('请求内容过大', 413)
+  }
+
   const chunks = []
   let size = 0
   for await (const chunk of req) {
-    size += chunk.length
-    if (size > 80 * 1024 * 1024) throw new Error('请求内容过大')
-    chunks.push(chunk)
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
+    if (size > limitBytes) throw httpError('请求内容过大', 413)
+    chunks.push(buffer)
   }
-  if (!chunks.length) return {}
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  return Buffer.concat(chunks)
+}
+
+async function readJsonBody(req) {
+  const body = await readLimitedBody(req, MAX_JSON_BODY_BYTES)
+  if (!body.length) return {}
+  try {
+    return JSON.parse(body.toString('utf8'))
+  } catch {
+    throw httpError('请求 JSON 格式不正确', 400)
+  }
 }
 
 async function readRawBody(req, limitBytes) {
-  const chunks = []
-  let size = 0
-  for await (const chunk of req) {
-    size += chunk.length
-    if (size > limitBytes) throw new Error('请求内容过大')
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks)
+  return readLimitedBody(req, limitBytes)
 }
 
 async function resolveHashedAssetFallback(normalized) {
@@ -9405,6 +9482,12 @@ function errorMessage(error) {
   return error instanceof Error ? error.message : '操作失败'
 }
 
+function httpError(message, statusCode = 400) {
+  const error = new Error(message)
+  error.statusCode = statusCode
+  return error
+}
+
 function lanUrls(port) {
   const urls = [`http://127.0.0.1:${port}`]
   for (const entries of Object.values(os.networkInterfaces())) {
@@ -9450,7 +9533,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
       const status = await opsStatus()
-      void notifyOpsAlerts(status)
+      runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
       sendJson(res, 200, {
         ok: status.ok,
         service: 'random-token-studio',
@@ -9469,7 +9552,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const status = await opsStatus()
-      void notifyOpsAlerts(status)
+      runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
       sendJson(res, 200, status)
       return
     }
@@ -9562,12 +9645,30 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
+function runBackgroundTask(label, task) {
+  Promise.resolve()
+    .then(task)
+    .catch((error) => {
+      console.error(`[${label}] ${errorMessage(error)}`)
+    })
+}
+
+server.on('clientError', (_error, socket) => {
+  if (!socket.writable) return
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
+})
+
+server.on('error', (error) => {
+  console.error(`[server] ${errorMessage(error)}`)
+  process.exit(1)
+})
+
 accessConfig = await readAccessConfig()
-void cleanupExpiredImportStaging()
-void repairMissingImportMaterialAssetsOnce()
-void runImportQueueOnce()
-setInterval(() => void runImportQueueOnce(), 3000)
-setInterval(() => void cleanupExpiredImportStaging(), 60 * 60 * 1000)
+runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
+runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
+runBackgroundTask('import-queue', runImportQueueOnce)
+setInterval(() => runBackgroundTask('import-queue', runImportQueueOnce), 3000)
+setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 
 server.listen(PORT, HOST, () => {
   console.log('蓍蔡手机服务已启动')

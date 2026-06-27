@@ -459,6 +459,13 @@ test.describe('native visual acceptance', () => {
     })
     expect(visualIssues).toEqual([])
 
+    await page.route('**/api/ops_status', (route) => route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: false, service: 'partial-fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1 }),
+    }))
+    await systemOverlay.getByTitle('刷新服务器状态').click()
+    await expect(dialog.getByText('未读取').first()).toBeVisible()
+
     await page.keyboard.press('Tab')
     await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
 

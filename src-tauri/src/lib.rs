@@ -4821,6 +4821,11 @@ fn hash_random_seed(seed: &str) -> u32 {
 }
 
 fn system_random_seed() -> u32 {
+    let mut bytes = [0_u8; 4];
+    if getrandom::getrandom(&mut bytes).is_ok() {
+        return u32::from_le_bytes(bytes);
+    }
+
     let duration = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_else(|_| Duration::from_secs(0));

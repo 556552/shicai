@@ -846,10 +846,26 @@ export const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
+function readLocalStorageItem(key: string) {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeLocalStorageItem(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // 存储不可用时保持内存流程继续，避免浏览器隐私策略导致功能中断。
+  }
+}
+
 export function readStoredNumberSet(key: string) {
   if (typeof window === 'undefined') return new Set<number>()
   try {
-    const values = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    const values = JSON.parse(readLocalStorageItem(key) ?? '[]')
     if (!Array.isArray(values)) return new Set<number>()
     return new Set(values.map(Number).filter((value) => Number.isFinite(value)))
   } catch {
@@ -859,23 +875,23 @@ export function readStoredNumberSet(key: string) {
 
 export function writeStoredNumberSet(key: string, values: Set<number>) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(key, JSON.stringify([...values]))
+  writeLocalStorageItem(key, JSON.stringify([...values]))
 }
 
 export function readStoredBoolean(key: string, fallback: boolean) {
   if (typeof window === 'undefined') return fallback
-  return window.localStorage.getItem(key) === 'true' ? true : fallback
+  return readLocalStorageItem(key) === 'true' ? true : fallback
 }
 
 export function writeStoredBoolean(key: string, value: boolean) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(key, value ? 'true' : 'false')
+  writeLocalStorageItem(key, value ? 'true' : 'false')
 }
 
 export function readSmartSeparatorSettings(): SmartSeparatorSettings {
   if (typeof window === 'undefined') return normalizeSmartSeparatorSettings({})
   try {
-    const raw = JSON.parse(window.localStorage.getItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
+    const raw = JSON.parse(readLocalStorageItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
     return normalizeSmartSeparatorSettings(raw && typeof raw === 'object' ? raw : {})
   } catch {
     return normalizeSmartSeparatorSettings({})
@@ -884,7 +900,7 @@ export function readSmartSeparatorSettings(): SmartSeparatorSettings {
 
 export function writeSmartSeparatorSettings(settings: SmartSeparatorSettings) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(SMART_SEPARATOR_SETTINGS_KEY, JSON.stringify(normalizeSmartSeparatorSettings(settings)))
+  writeLocalStorageItem(SMART_SEPARATOR_SETTINGS_KEY, JSON.stringify(normalizeSmartSeparatorSettings(settings)))
 }
 
 export function createSmartSeparatorPreview(sourceText: string, settings: SmartSeparatorSettings): SmartSeparatorPreviewState {
@@ -954,12 +970,12 @@ export function clampIntegerValue(value: number, min: number, max: number, fallb
 export function appendStoredDisplayFeedback(payload: Record<string, unknown>) {
   if (typeof window === 'undefined') return
   try {
-    const current = JSON.parse(window.localStorage.getItem(DISPLAY_FEEDBACK_KEY) ?? '[]')
+    const current = JSON.parse(readLocalStorageItem(DISPLAY_FEEDBACK_KEY) ?? '[]')
     const values = Array.isArray(current) ? current : []
     values.unshift(payload)
-    window.localStorage.setItem(DISPLAY_FEEDBACK_KEY, JSON.stringify(values.slice(0, 200)))
+    writeLocalStorageItem(DISPLAY_FEEDBACK_KEY, JSON.stringify(values.slice(0, 200)))
   } catch {
-    window.localStorage.setItem(DISPLAY_FEEDBACK_KEY, JSON.stringify([payload]))
+    writeLocalStorageItem(DISPLAY_FEEDBACK_KEY, JSON.stringify([payload]))
   }
 }
 

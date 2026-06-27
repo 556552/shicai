@@ -98,6 +98,14 @@ function friendlyErrorMessage(message: string, status?: number, id?: string) {
   return `${message || '操作失败'}${suffix}`
 }
 
+function removeLocalStorageItem(key: string) {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // 浏览器禁用本地存储时仍允许本次会话继续运行。
+  }
+}
+
 async function responseError(response: Response) {
   const body = await response.json().catch(() => null)
   if (response.status === 401) {
@@ -132,12 +140,12 @@ export function savedAccessToken() {
 
 export function saveAccessToken(token: string) {
   accessToken = token
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY)
+  removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
 export function clearAccessToken() {
   accessToken = ''
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY)
+  removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
 export async function callBackend<T>(command: string, payload: Payload = {}) {
@@ -195,9 +203,10 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
 }
 
 export async function downloadBackupZipFromBrowser() {
+  const id = requestId()
   const response = await fetch(`${API_BASE}/api/download_backup_zip`, {
     method: 'GET',
-    headers: authorizedHeaders(),
+    headers: authorizedHeaders({ 'x-request-id': id }),
     credentials: 'include',
   })
   if (!response.ok) {
@@ -225,10 +234,12 @@ export async function downloadBackupZipFromBrowser() {
 }
 
 export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
+  const id = requestId()
   const response = await fetch(`${API_BASE}/api/restore_backup_zip`, {
     method: 'POST',
     headers: authorizedHeaders({
       'content-type': 'application/zip',
+      'x-request-id': id,
     }),
     credentials: 'include',
     body: content,
@@ -238,7 +249,8 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
     if (response.status === 401) {
       clearAccessToken()
     }
-    throw new Error(body?.error ?? '服务请求失败')
+    const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
+    throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
   }
   return body as T
 }
@@ -309,7 +321,14 @@ function pickFilesFromBrowser<T>(
     input.type = 'file'
     input.accept = accept
     input.multiple = multiple
-    input.style.display = 'none'
+    input.dataset.browserFilePicker = 'true'
+    input.style.position = 'fixed'
+    input.style.left = '-10000px'
+    input.style.top = '0'
+    input.style.width = '1px'
+    input.style.height = '1px'
+    input.style.opacity = '0'
+    input.style.pointerEvents = 'none'
 
     const cleanup = () => {
       if (cancelTimer !== null) {
@@ -357,7 +376,11 @@ function pickFilesFromBrowser<T>(
       }
 
       try {
-        settle(await Promise.all(files.map(readFile)))
+        const values: T[] = []
+        for (const file of files) {
+          values.push(await readFile(file))
+        }
+        settle(values)
       } catch (error) {
         fail(error)
       }

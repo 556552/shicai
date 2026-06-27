@@ -155,6 +155,44 @@ describe('random engine', () => {
     expect(result.selections[0].effectiveWeight).toBe(2)
   })
 
+  it('falls back to safe modes for invalid runtime rule values', () => {
+    const result = generateRandomSelection(
+      {
+        count: 1,
+        allowRepeat: false,
+        weightMode: 'broken',
+        excludePrevious: true,
+        excludeScope: 'broken',
+        fairness: { enabled: true, mode: 'broken' },
+        engine: 'broken',
+      } as never,
+      candidates,
+      { selectedItemIds: [1] },
+    )
+
+    expect(result.meta.weightMode).toBe('item')
+    expect(result.meta.excludeScope).toBe('itemId')
+    expect(result.meta.fairnessMode).toBe('off')
+    expect(result.meta.engine).toBe('client')
+    expect(result.itemIds).not.toContain(1)
+  })
+
+  it('normalizes non-string candidate values before filtering', () => {
+    const result = generateRandomSelection(
+      { count: 1, allowRepeat: false, seed: 'runtime-value' },
+      [
+        {
+          ...material(1, 1, 'A', 1),
+          value: 123,
+          uniqueKey: null,
+        },
+      ] as unknown as RandomCandidate<TestItem>[],
+    )
+
+    expect(result.values).toEqual(['123'])
+    expect(result.selections[0].uniqueKey).toBe('1:123')
+  })
+
   it('uses seeded Fisher-Yates shuffle for deterministic document reorder', () => {
     expect(seededShuffle([1, 2, 3, 4, 5], 'shuffle')).toEqual(
       seededShuffle([1, 2, 3, 4, 5], 'shuffle'),

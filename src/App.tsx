@@ -364,15 +364,31 @@ const WORKSPACE_MODULES = new Set<WorkspaceModule>([
   'imports',
 ])
 
+function readLocalStorageItem(key: string) {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeLocalStorageItem(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // 存储失败不应阻断当前页面操作。
+  }
+}
+
 function readStoredWorkspaceModule(): WorkspaceModule {
   if (typeof window === 'undefined') return 'materials'
-  const stored = window.localStorage.getItem(WORKSPACE_MODULE_KEY)
+  const stored = readLocalStorageItem(WORKSPACE_MODULE_KEY)
   return WORKSPACE_MODULES.has(stored as WorkspaceModule) ? (stored as WorkspaceModule) : 'materials'
 }
 
 function writeStoredWorkspaceModule(module: WorkspaceModule) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(WORKSPACE_MODULE_KEY, module)
+  writeLocalStorageItem(WORKSPACE_MODULE_KEY, module)
 }
 
 function mobileViewForWorkspace(module: WorkspaceModule): MobileView {
@@ -452,7 +468,7 @@ function shouldUseFullscreenBackgroundFallback() {
 
 function readFullscreenBackgroundMotionPreference() {
   if (typeof window === 'undefined') return true
-  const stored = window.localStorage.getItem(FULLSCREEN_BACKGROUND_MOTION_KEY)
+  const stored = readLocalStorageItem(FULLSCREEN_BACKGROUND_MOTION_KEY)
   if (stored === 'true') return true
   if (stored === 'false') return false
   return true
@@ -702,6 +718,7 @@ function App() {
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
   const quoteInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const systemSettingsTriggerRef = useRef<HTMLButtonElement | null>(null)
   const loadedMaterialQueryKeyRef = useRef('')
   const loadedHistoryQueryKeyRef = useRef('')
   const saveCancelRequestedRef = useRef(false)
@@ -744,7 +761,7 @@ function App() {
     },
   }
 
-  function focusAfterStateUpdate(element: HTMLElement | null) {
+  const focusAfterStateUpdate = useCallback((element: HTMLElement | null) => {
     if (!element) return
     const windowScroll = { x: window.scrollX, y: window.scrollY }
     const scrollParents: Array<{ element: HTMLElement; left: number; top: number }> = []
@@ -772,7 +789,12 @@ function App() {
       })
       window.scrollTo(windowScroll.x, windowScroll.y)
     })
-  }
+  }, [])
+
+  const closeMysqlSettingsDialog = useCallback(() => {
+    setMysqlSettingsOpen(false)
+    focusAfterStateUpdate(systemSettingsTriggerRef.current)
+  }, [focusAfterStateUpdate])
 
   const applyData = useCallback((next: AppData) => {
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
@@ -1045,7 +1067,7 @@ function App() {
       return
     }
     if (root.classList.contains('system-settings-overlay')) {
-      setMysqlSettingsOpen(false)
+      closeMysqlSettingsDialog()
       return
     }
     if (!root.classList.contains('confirm-overlay')) return
@@ -1079,6 +1101,7 @@ function App() {
     }
   }, [
     closeMaterialLibraryDialog,
+    closeMysqlSettingsDialog,
     confirmAction,
     pendingBatchDeleteIds.length,
     pendingClearGroup,
@@ -1178,8 +1201,8 @@ function App() {
   useEffect(() => {
     const summary = data?.memory.summary
     if (!summary?.shouldNotify || !summary.notificationDate || !summary.notificationText) return
-    if (window.localStorage.getItem(MEMORY_NOTICE_KEY) === summary.notificationDate) return
-    window.localStorage.setItem(MEMORY_NOTICE_KEY, summary.notificationDate)
+    if (readLocalStorageItem(MEMORY_NOTICE_KEY) === summary.notificationDate) return
+    writeLocalStorageItem(MEMORY_NOTICE_KEY, summary.notificationDate)
     const timer = window.setTimeout(() => setNotice(summary.notificationText), 0)
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification('蓍蔡复习提醒', { body: summary.notificationText })
@@ -2525,7 +2548,7 @@ function App() {
   function updateFullscreenBackgroundMotion(enabled: boolean) {
     setFullscreenBackgroundMotionEnabled(enabled)
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem(FULLSCREEN_BACKGROUND_MOTION_KEY, enabled ? 'true' : 'false')
+      writeLocalStorageItem(FULLSCREEN_BACKGROUND_MOTION_KEY, enabled ? 'true' : 'false')
     }
   }
 
@@ -5148,6 +5171,7 @@ function App() {
             <div className="sidebar-system-launcher">
               <NativeButton
                 className="native-icon-action sidebar-system-button"
+                ref={systemSettingsTriggerRef}
                 type="button"
                 title="MySQL 与运维设置"
                 aria-label="打开 MySQL 与运维设置"
@@ -7095,7 +7119,7 @@ function App() {
           aria-busy={busy}
           data-dialog-busy={busy ? 'true' : undefined}
           onMouseDown={(event) => {
-            if (!busy && event.target === event.currentTarget) setMysqlSettingsOpen(false)
+            if (!busy && event.target === event.currentTarget) closeMysqlSettingsDialog()
           }}
         >
           <div className="system-settings-drawer">
@@ -7110,7 +7134,7 @@ function App() {
                 type="button"
                 title="关闭"
                 aria-label="关闭 MySQL 与运维设置"
-                onClick={() => setMysqlSettingsOpen(false)}
+                onClick={closeMysqlSettingsDialog}
                 disabled={busy}
               >
                 <X size={18} />

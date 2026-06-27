@@ -304,9 +304,11 @@ async function mockApp(
 }
 
 async function generateAndOpenFullscreen(page: Page) {
-  await page.getByPlaceholder('留空则每次随机').fill('fullscreen-background-render')
-  await page.getByLabel('生成数量').fill('12')
-  await page.locator('.generate-button').first().click()
+  await openGeneratorWorkspace(page)
+  const generatorPage = page.locator('.generator-page')
+  await generatorPage.getByPlaceholder('留空则每次随机').fill('fullscreen-background-render')
+  await generatorPage.getByLabel('生成数量').fill('12')
+  await generatorPage.locator('.generate-button').first().click()
   await expect(page.locator('.media-result-card').first()).toBeVisible()
   await page
     .getByTitle('全屏预览')
@@ -316,6 +318,15 @@ async function generateAndOpenFullscreen(page: Page) {
   await expect(page.locator('.fullscreen-dynamic-background')).toBeVisible()
 }
 
+async function openGeneratorWorkspace(page: Page) {
+  await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible()
+  const generatorPage = page.locator('.generator-page')
+  if (!(await generatorPage.isVisible())) {
+    await page.locator('.module-nav-row').filter({ hasText: '生成' }).first().click()
+  }
+  await expect(generatorPage).toBeVisible()
+}
+
 async function openFullscreenResult(page: Page) {
   await mockApp(page)
   await page.addInitScript(() => {
@@ -323,6 +334,15 @@ async function openFullscreenResult(page: Page) {
   })
   await page.goto('/')
   await generateAndOpenFullscreen(page)
+}
+
+async function openBackgroundWorkspace(page: Page) {
+  await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible()
+  const backgroundPage = page.locator('.background-workspace-page')
+  if (!(await backgroundPage.isVisible())) {
+    await page.locator('.module-nav-row').filter({ hasText: '背景库' }).first().click()
+  }
+  await expect(backgroundPage).toBeVisible()
 }
 
 async function expectFullscreenBackgroundSource(page: Page, asset: BackgroundFixtureAsset) {
@@ -544,10 +564,11 @@ test('fullscreen keeps the selected background until switch background is clicke
   })
   await page.goto('/')
 
-  await page.getByRole('button', { name: /管理背景库/ }).first().click()
+  await openBackgroundWorkspace(page)
+  await page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first().click()
   await expect(page.locator('.background-library-backdrop')).toBeVisible()
   await page.getByRole('button', { name: '设为当前' }).first().click()
-  await expect(page.locator('.module-page-summary')).toContainText(backgroundAsset.title)
+  await expect(page.locator('.background-workspace-page .module-page-summary')).toContainText(backgroundAsset.title)
 
   await page.locator('.module-nav-row').filter({ hasText: '生成' }).first().click()
   await generateAndOpenFullscreen(page)

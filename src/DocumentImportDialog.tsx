@@ -3482,6 +3482,14 @@ function readImportPresets(): DocumentImportPreset[] {
   }
 }
 
+function writeLocalStorageItem(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // 导入预设和报告属于辅助信息，存储失败时不应影响当前导入流程。
+  }
+}
+
 function normalizeImportPreset(value: unknown): DocumentImportPreset | null {
   if (!value || typeof value !== 'object') return null
   const source = value as Partial<DocumentImportPreset>
@@ -3508,16 +3516,16 @@ function isImageOutputFormat(value: unknown): value is ImageOutputFormat {
 }
 
 function writeImportPresets(presets: DocumentImportPreset[]) {
-  window.localStorage.setItem(IMPORT_PRESETS_KEY, JSON.stringify(presets))
+  writeLocalStorageItem(IMPORT_PRESETS_KEY, JSON.stringify(presets))
 }
 
 function writeImportReport(report: ImportReport) {
   try {
     const current = JSON.parse(window.localStorage.getItem(IMPORT_REPORTS_KEY) ?? '[]')
     const reports = Array.isArray(current) ? current : []
-    window.localStorage.setItem(IMPORT_REPORTS_KEY, JSON.stringify([report, ...reports].slice(0, 80)))
+    writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report, ...reports].slice(0, 80)))
   } catch {
-    window.localStorage.setItem(IMPORT_REPORTS_KEY, JSON.stringify([report]))
+    writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report]))
   }
 }
 

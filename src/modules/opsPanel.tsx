@@ -52,6 +52,12 @@ export function OpsGovernancePanel({
   onRestoreRecycleEntry,
   onUndoOperationEntry,
 }: OpsGovernancePanelProps) {
+  const databaseStatus = opsStatus?.database
+  const diskStatus = opsStatus?.disk
+  const backupStatus = opsStatus?.backup ?? null
+  const displayObservations = opsStatus?.displayObservations
+  const displayRiskFlags = displayObservations?.topRiskFlags ?? []
+  const recentDisplayObservations = displayObservations?.recent ?? []
   return (
     <>
       <div className="backup-panel">
@@ -102,27 +108,27 @@ export function OpsGovernancePanel({
             <div className="ops-grid">
               <div>
                 <span>数据库</span>
-                <strong>{opsStatus.database.ok ? '正常' : '异常'}</strong>
+                <strong>{databaseStatus?.ok ? '正常' : databaseStatus ? '异常' : '未读取'}</strong>
                 <em>
-                  {opsStatus.database.ok
-                    ? `${opsStatus.database.latencyMs ?? 0} ms`
-                    : opsStatus.database.message ?? '连接失败'}
+                  {databaseStatus?.ok
+                    ? `${databaseStatus.latencyMs ?? 0} ms`
+                    : databaseStatus?.message ?? '等待服务器状态'}
                 </em>
               </div>
               <div>
                 <span>磁盘</span>
-                <strong>{opsStatus.disk.ok ? '正常' : '空间不足'}</strong>
+                <strong>{diskStatus?.ok ? '正常' : diskStatus ? '空间不足' : '未读取'}</strong>
                 <em>
-                  剩余 {formatFileSize(opsStatus.disk.freeBytes ?? 0)} · 已用{' '}
-                  {opsStatus.disk.usedPercent ?? 0}%
+                  剩余 {formatFileSize(diskStatus?.freeBytes ?? 0)} · 已用{' '}
+                  {diskStatus?.usedPercent ?? 0}%
                 </em>
               </div>
               <div>
                 <span>最近备份</span>
-                <strong>{opsStatus.backup?.successfulAt ?? '暂无记录'}</strong>
+                <strong>{backupStatus?.successfulAt ?? '暂无记录'}</strong>
                 <em>
-                  {opsStatus.backup
-                    ? `${opsStatus.backup.kind} · 图片 ${formatFileSize(opsStatus.backup.assetBytes)}`
+                  {backupStatus
+                    ? `${backupStatus.kind} · 图片 ${formatFileSize(backupStatus.assetBytes ?? 0)}`
                     : '请先执行一次备份'}
                 </em>
               </div>
@@ -156,11 +162,11 @@ export function OpsGovernancePanel({
               </div>
               <div>
                 <span>展示质量</span>
-                <strong>{opsStatus.displayObservations?.averageScore ?? 0} 分</strong>
+                <strong>{displayObservations?.averageScore ?? 0} 分</strong>
                 <em>
-                  {opsStatus.displayObservations?.ok
-                    ? `7 天 ${opsStatus.displayObservations.totalCount} 次 · 反馈 ${opsStatus.displayObservations.feedbackCount} 次`
-                    : opsStatus.displayObservations?.message ?? '暂无数据'}
+                  {displayObservations?.ok
+                    ? `7 天 ${displayObservations.totalCount} 次 · 反馈 ${displayObservations.feedbackCount} 次`
+                    : displayObservations?.message ?? '暂无数据'}
                 </em>
               </div>
             </div>
@@ -200,20 +206,20 @@ export function OpsGovernancePanel({
               ))}
             </div>
 
-            {opsStatus.displayObservations?.ok && opsStatus.displayObservations.totalCount ? (
+            {displayObservations?.ok && displayObservations.totalCount ? (
               <div className="ops-list display-observation-list">
                 <strong>展示问题反馈</strong>
                 <span>
-                  低分 {opsStatus.displayObservations.lowQualityCount} 次 · 展开原文{' '}
-                  {opsStatus.displayObservations.expandCount ?? 0} 次
+                  低分 {displayObservations.lowQualityCount} 次 · 展开原文{' '}
+                  {displayObservations.expandCount ?? 0} 次
                 </span>
-                {opsStatus.displayObservations.topRiskFlags.length ? (
+                {displayRiskFlags.length ? (
                   <span>
                     风险原因：
-                    {opsStatus.displayObservations.topRiskFlags.map((item) => `${item.flag} ×${item.count}`).join('，')}
+                    {displayRiskFlags.map((item) => `${item.flag} ×${item.count}`).join('，')}
                   </span>
                 ) : null}
-                {opsStatus.displayObservations.recent.slice(0, 3).map((entry) => (
+                {recentDisplayObservations.slice(0, 3).map((entry) => (
                   <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
                     {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} ·{' '}
                     {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分

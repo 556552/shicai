@@ -11,7 +11,11 @@ const INDEX_CACHE_PATH = scopePath('index.html')
 const API_PATHS = ['/api/', scopePath('api/')]
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)))
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => Promise.all(CORE_ASSETS.map((asset) => cache.add(asset).catch(() => undefined)))),
+  )
   self.skipWaiting()
 })
 
@@ -45,7 +49,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response
         })
-        .catch(() => caches.match(INDEX_CACHE_PATH)),
+        .catch(() => caches.match(INDEX_CACHE_PATH).then((cached) => cached ?? Response.error())),
     )
     return
   }
@@ -60,6 +64,6 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
           return response
         })
-        .catch(() => caches.match(request)),
+        .catch(() => caches.match(request).then((cached) => cached ?? Response.error())),
   )
 })

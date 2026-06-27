@@ -126,14 +126,24 @@ export type RandomSelectionResult<T> = {
   diagnostics: RandomSelectionDiagnostics
 }
 
+const RANDOM_WEIGHT_MODES = new Set<RandomWeightMode>(['item', 'groupRatio', 'equal'])
+const RANDOM_EXCLUDE_SCOPES = new Set<RandomExcludeScope>(['itemId', 'uniqueKey', 'both'])
+const RANDOM_FAIRNESS_MODES = new Set<RandomFairnessMode>(['off', 'cooldown', 'decay', 'pity', 'balanced'])
+
 type PreparedCandidate<T> = RandomSelection<T> & {
   order: number
 }
 
-type NormalizedRandomSelectionRule = Required<Omit<RandomSelectionRule, 'seed' | 'groupRatios' | 'fairness'>> & {
+type NormalizedRandomSelectionRule = {
+  count: number
+  allowRepeat: boolean
   seed?: string
+  weightMode: RandomWeightMode
   groupRatios?: Record<number, number>
+  excludePrevious: boolean
+  excludeScope: RandomExcludeScope
   fairness: Required<RandomFairnessRule>
+  engine: RandomEngineMode
 }
 
 export function normalizeRandomWeight(value: unknown) {
@@ -226,21 +236,27 @@ export function generateRandomSelection<T>(
 
 function normalizeRule(rule: RandomSelectionRule): NormalizedRandomSelectionRule {
   const fairness = normalizeFairness(rule.fairness)
+  const weightMode: RandomWeightMode = RANDOM_WEIGHT_MODES.has(rule.weightMode as RandomWeightMode)
+    ? rule.weightMode as RandomWeightMode
+    : 'item'
+  const excludeScope: RandomExcludeScope = RANDOM_EXCLUDE_SCOPES.has(rule.excludeScope as RandomExcludeScope)
+    ? rule.excludeScope as RandomExcludeScope
+    : 'itemId'
   return {
     count: Math.max(1, Math.floor(Number(rule.count) || 1)),
     allowRepeat: Boolean(rule.allowRepeat),
     seed: rule.seed?.trim() || undefined,
-    weightMode: rule.weightMode ?? 'item',
+    weightMode,
     groupRatios: rule.groupRatios,
     excludePrevious: Boolean(rule.excludePrevious),
-    excludeScope: rule.excludeScope ?? 'itemId',
+    excludeScope,
     fairness,
-    engine: rule.engine ?? 'client',
+    engine: rule.engine === 'server' ? 'server' : 'client',
   }
 }
 
 function normalizeFairness(fairness?: RandomFairnessRule): Required<RandomFairnessRule> {
-  const mode = fairness?.mode ?? 'off'
+  const mode = RANDOM_FAIRNESS_MODES.has(fairness?.mode as RandomFairnessMode) ? fairness?.mode ?? 'off' : 'off'
   return {
     enabled: Boolean(fairness?.enabled && mode !== 'off'),
     mode,
@@ -280,16 +296,17 @@ function prepareRandomPool<T>(
         diagnostics.disabledCount += 1
         return false
       }
-      if (!candidate.value.trim()) {
+      if (!candidateText(candidate.value).trim()) {
         diagnostics.emptyValueCount += 1
         return false
       }
       return true
     })
     .map(({ candidate, order }) => {
+      const value = candidateText(candidate.value)
       const baseWeight = baseCandidateWeight(candidate, normalizedRule, groupTotals)
       const groupRatio = normalizeRandomWeight(normalizedRule.groupRatios?.[Number(candidate.groupId)] ?? 1)
-      const uniqueKey = candidate.uniqueKey?.trim() || `${candidate.groupId ?? 'none'}:${candidate.value}`
+      const uniqueKey = candidateText(candidate.uniqueKey).trim() || `${candidate.groupId ?? 'none'}:${value}`
       const fairnessMultiplier = fairnessMultiplierFor(
         candidate,
         uniqueKey,
@@ -305,7 +322,7 @@ function prepareRandomPool<T>(
       return {
         id: candidate.id,
         groupId: candidate.groupId ?? null,
-        value: candidate.value,
+        value,
         weight: effectiveWeight,
         uniqueKey,
         item: candidate.item,
@@ -349,7 +366,7 @@ function groupWeightTotals<T>(candidates: RandomCandidate<T>[], rule: Normalized
   if (rule.weightMode !== 'groupRatio') return totals
 
   for (const candidate of candidates) {
-    if (candidate.enabled === false || !candidate.value.trim()) continue
+    if (candidate.enabled === false || !candidateText(candidate.value).trim()) continue
     const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
     const weight = normalizeRandomWeight(candidate.weight ?? 1)
     if (groupRatio <= 0 || weight <= 0) continue
@@ -489,6 +506,10 @@ function snapshotPool<T>(pool: PreparedCandidate<T>[], limit = 200): RandomPoolS
 
 function toStringSet(values: Array<number | string> | Set<number | string> | string[] | Set<string> | undefined) {
   return new Set([...(values ?? [])].map((value) => String(value)))
+}
+
+function candidateText(value: unknown) {
+  return `${value ?? ''}`
 }
 
 function clamp(value: number, min: number, max: number) {

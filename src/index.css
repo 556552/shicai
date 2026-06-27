@@ -25,6 +25,36 @@ body {
   min-height: 100vh;
 }
 
+.app-error-fallback {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--apple-text, #1d1d1f);
+  background: var(--apple-bg, #f5f5f7);
+  font-family: var(--apple-font, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif);
+}
+
+.app-error-card {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--apple-separator, rgba(60, 60, 67, 0.18));
+  border-radius: var(--apple-radius-panel, 8px);
+  background: var(--apple-surface, #ffffff);
+  box-shadow: var(--apple-shadow-strong, 0 18px 48px rgba(0, 0, 0, 0.12));
+}
+
+.app-error-card strong {
+  font-size: 18px;
+}
+
+.app-error-card span {
+  color: var(--apple-text-secondary, rgba(60, 60, 67, 0.78));
+  line-height: 1.5;
+}
+
 ::selection {
   color: #ffffff;
   background: var(--apple-accent, #fa243c);
