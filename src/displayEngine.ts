@@ -665,7 +665,7 @@ export function displayModeLabel(mode: ResultDisplayMode) {
 export function normalizeDisplayConfig(
   config: MaterialGroupDisplayConfig | null | undefined = {},
 ): Required<MaterialGroupDisplayConfig> {
-  const source = isDisplayRecord(config) ? config : {}
+  const source: Partial<MaterialGroupDisplayConfig> = isDisplayRecord(config) ? config : {}
   const preset = DISPLAY_PRESETS.find((item) => item.id === source.presetId)?.config ?? DISPLAY_PRESETS[0].config
   const fieldLabels = normalizeConfigStringList(source.fieldLabels ?? preset.fieldLabels, 12)
   const fieldMappings = normalizeFieldMappings(source.fieldMappings ?? preset.fieldMappings)
