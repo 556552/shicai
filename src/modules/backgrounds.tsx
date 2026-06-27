@@ -225,18 +225,34 @@ export function BackgroundLibraryPanel({
   }
 
   return (
-    <div className="background-library-backdrop" role="dialog" aria-modal="true" aria-label="图片背景库" onDrop={handleDrop} onDragOver={handleDragOver} onDragLeave={handleDragLeave}>
+    <div
+      className="background-library-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="background-library-title"
+      aria-describedby="background-library-description"
+      onDrop={handleDrop}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
       <section className="background-library-panel">
         <header className="background-library-header">
           <div>
-            <span className="eyebrow">背景库</span>
-            <strong>{assets.length} 张</strong>
-            <p>{selectedAsset ? `当前：${backgroundAssetDisplayTitle(selectedAsset)}` : '全屏结果页会从启用图片里随机取色'}</p>
+            <span className="eyebrow">全屏结果页</span>
+            <strong id="background-library-title">图片背景库 · {assets.length} 张</strong>
+            <p id="background-library-description">
+              {selectedAsset
+                ? `当前背景：${backgroundAssetDisplayTitle(selectedAsset)}。仅影响全屏结果页背景，不影响素材库图片。`
+                : '用于全屏结果页背景随机取色，不影响素材库图片。'}
+            </p>
           </div>
           <div className="button-row">
             <label className="text-button primary">
               <ImagePlus size={17} />
-              <span>{uploading ? '导入中' : '导入图片'}</span>
+              <span>{uploading ? '导入中' : '导入背景图片'}</span>
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
@@ -286,7 +302,7 @@ export function BackgroundLibraryPanel({
 
         <div className={isDragging ? 'background-library-dropzone dragging' : 'background-library-dropzone'}>
           <ImagePlus size={18} />
-          <span>{uploading ? '正在导入并取色' : '拖拽图片到这里，或使用右上角导入'}</span>
+          <span>{uploading ? '正在导入并取色' : '拖拽全屏背景图片到这里，或使用右上角导入'}</span>
         </div>
 
         <div className="background-library-grid">
@@ -362,8 +378,8 @@ export function BackgroundLibraryPanel({
           )) : (
             <div className="background-library-empty">
               <ImagePlus size={24} />
-              <strong>{loading ? '正在加载' : assets.length ? '没有匹配背景' : '暂无背景图'}</strong>
-              <span>{assets.length ? '可以调整搜索或筛选条件' : '导入图片后会自动取色并参与全屏背景随机'}</span>
+              <strong>{loading ? '正在加载' : assets.length ? '没有匹配背景' : '暂无全屏背景图'}</strong>
+              <span>{assets.length ? '可以调整搜索或筛选条件' : '导入背景图片后会自动取色并参与全屏背景随机'}</span>
             </div>
           )}
         </div>

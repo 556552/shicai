@@ -889,6 +889,10 @@ function App() {
   }, [selectedGroupId])
 
   const closeTopDialog = useCallback((root: HTMLElement) => {
+    if (root.classList.contains('background-library-backdrop')) {
+      setBackgroundLibraryOpen(false)
+      return
+    }
     if (root.classList.contains('document-import-overlay')) {
       setDocumentImportOpen(false)
       return
@@ -937,6 +941,7 @@ function App() {
       return
     }
     if (root.classList.contains('result-fullscreen')) {
+      setBackgroundLibraryOpen(false)
       setIsResultFullscreen(false)
       return
     }
@@ -985,6 +990,7 @@ function App() {
         imageViewer ||
         importPreview ||
         importReportSession ||
+        backgroundLibraryOpen ||
         isResultFullscreen ||
         materialDetailViewer ||
         memoryTimeline.length ||
@@ -1002,6 +1008,7 @@ function App() {
       imageViewer?.index ?? '',
       importPreview?.fileName ?? '',
       importReportSession?.id ?? '',
+      backgroundLibraryOpen,
       isResultFullscreen,
       materialDetailViewer?.item.id ?? '',
       memoryTimeline.length,
@@ -2016,6 +2023,12 @@ function App() {
     pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
     void pickFullscreenBackground()
   }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])
+
+  useEffect(() => {
+    if (!isResultFullscreen && backgroundLibraryOpen) {
+      setBackgroundLibraryOpen(false)
+    }
+  }, [backgroundLibraryOpen, isResultFullscreen])
 
   function loadMoreResults() {
     setResultMediaVisibleLimit((current) =>
@@ -6713,7 +6726,10 @@ function App() {
                     type="button"
                     title="关闭全屏预览"
                     aria-label="关闭全屏预览"
-                    onClick={() => setIsResultFullscreen(false)}
+                    onClick={() => {
+                      setBackgroundLibraryOpen(false)
+                      setIsResultFullscreen(false)
+                    }}
                   >
                     <X size={20} />
                   </button>

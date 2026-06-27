@@ -11,6 +11,7 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.memory-study-overlay',
   '.image-viewer-overlay',
   '.result-fullscreen',
+  '.background-library-backdrop',
   '.native-dialog-overlay',
   '.native-sheet-overlay',
 ]
