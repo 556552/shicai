@@ -1049,7 +1049,6 @@ body,
   overflow: hidden;
 }
 
-.material-library-dialog-body > .panel-heading,
 .material-library-dialog-body > .bulk-area,
 .material-library-dialog-body > .batch-tools {
   flex: 0 0 auto;

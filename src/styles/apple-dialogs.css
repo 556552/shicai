@@ -911,10 +911,6 @@
     var(--apple-surface-solid);
 }
 
-.material-library-dialog-body > .panel-heading {
-  display: none;
-}
-
 .material-library-dialog-body > .bulk-area {
   max-height: min(420px, 46dvh);
   min-height: 0;

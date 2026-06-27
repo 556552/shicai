@@ -5299,17 +5299,6 @@ function App() {
                   description={`${materialTotalCount} 条素材 · ${materialLoadedCount} 已载入`}
                   onClose={closeMaterialLibraryDialog}
                 >
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">素材内容</span>
-              <strong>{selectedGroup?.name ?? '未连接'}</strong>
-            </div>
-            <div className="stat-strip">
-              <span>{materialTotalCount} 条</span>
-              <span>{materialLoadedCount} 已载入</span>
-            </div>
-          </div>
-
           <div className="bulk-area">
             <div className="material-input-tabs" role="tablist" aria-label="素材添加方式">
               <NativeButton

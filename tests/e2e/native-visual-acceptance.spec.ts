@@ -476,6 +476,7 @@ test.describe('native visual acceptance', () => {
       const row = document.querySelector<HTMLElement>('.material-library-dialog .material-row')
       const rowDisplay = row?.querySelector<HTMLElement>('.material-display')
       const rowActions = row?.querySelector<HTMLElement>('.row-actions')
+      const legacyHeader = document.querySelector<HTMLElement>('.material-library-dialog-body > .panel-heading')
       const bodyStyle = body ? getComputedStyle(body) : null
       const bulkStyle = bulk ? getComputedStyle(bulk) : null
       const toolsStyle = tools ? getComputedStyle(tools) : null
@@ -485,6 +486,7 @@ test.describe('native visual acceptance', () => {
       const actionsRect = rowActions?.getBoundingClientRect()
 
       if (!dialog || !body || !bulk || !tools || !list || !row || !rowDisplay || !rowActions) issues.push('material dialog native regions missing')
+      if (legacyHeader) issues.push('material dialog still renders legacy panel heading')
       if (bodyStyle?.display !== 'flex') issues.push('material dialog body is not flex shell')
       if (bulkStyle?.display !== 'grid') issues.push('material bulk editor is not grid')
       if (toolsStyle?.display !== 'grid') issues.push('material tools are not grid')
