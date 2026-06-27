@@ -28,6 +28,10 @@ function listSourceFiles(dir) {
   })
 }
 
+function isPrimitiveFile(file) {
+  return relative(SRC_ROOT, file).split('/')[0] === 'ui'
+}
+
 function lineNumberAt(source, index) {
   let line = 1
   for (let offset = 0; offset < index; offset += 1) {
@@ -52,6 +56,7 @@ function extractStringLiterals(source) {
 }
 
 const violations = []
+const rawControlViolations = []
 
 for (const file of listSourceFiles(SRC_ROOT)) {
   const source = readFileSync(file, 'utf8')
@@ -68,13 +73,40 @@ for (const file of listSourceFiles(SRC_ROOT)) {
       })
     }
   }
+
+  if (!isPrimitiveFile(file)) {
+    const rawControlPattern = /<\/?(button|input|select|textarea)\b/g
+    let match
+
+    while ((match = rawControlPattern.exec(source))) {
+      rawControlViolations.push({
+        file: relative(ROOT, file),
+        line: lineNumberAt(source, match.index),
+        token: match[0],
+      })
+    }
+  }
+}
+
+if (violations.length || rawControlViolations.length) {
+  console.error('Native UI contract failed.')
 }
 
 if (violations.length) {
-  console.error('Native UI contract failed: legacy class tokens are not allowed in business code.')
+  console.error('Legacy class tokens are not allowed in business code.')
   for (const violation of violations) {
     console.error(`- ${violation.file}:${violation.line} uses ${violation.tokens.join(', ')}`)
   }
+}
+
+if (rawControlViolations.length) {
+  console.error('Raw form/control elements are not allowed outside src/ui primitives.')
+  for (const violation of rawControlViolations) {
+    console.error(`- ${violation.file}:${violation.line} uses ${violation.token}`)
+  }
+}
+
+if (violations.length || rawControlViolations.length) {
   process.exit(1)
 }
 

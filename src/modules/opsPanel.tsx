@@ -6,6 +6,9 @@ import {
   type RecycleEntry,
   type ServerOpsStatus,
 } from './appSupport'
+import {
+  NativeButton
+} from '../ui/native'
 
 export type OpsGovernancePanelProps = {
   statusOk: boolean
@@ -57,14 +60,14 @@ export function OpsGovernancePanel({
           <span>导出或恢复全部素材库、图片素材、历史、规则和设置。</span>
         </div>
         <div className="button-row stretch">
-          <button className="native-action-button" onClick={onExportBackup} disabled={!statusOk || busy}>
+          <NativeButton className="native-action-button" onClick={onExportBackup} disabled={!statusOk || busy}>
             <Download size={17} />
             <span>导出备份</span>
-          </button>
-          <button className="native-action-button" onClick={onImportBackup} disabled={!statusOk || busy}>
+          </NativeButton>
+          <NativeButton className="native-action-button" onClick={onImportBackup} disabled={!statusOk || busy}>
             <Upload size={17} />
             <span>导入恢复</span>
-          </button>
+          </NativeButton>
         </div>
       </div>
 
@@ -75,15 +78,15 @@ export function OpsGovernancePanel({
             <strong>{opsStatus?.ok ? '运行正常' : '状态待检查'}</strong>
           </div>
           <div className="button-row">
-            <button className="native-icon-action" title="刷新服务器状态" onClick={onRefreshOpsStatus} disabled={busy}>
+            <NativeButton className="native-icon-action" title="刷新服务器状态" onClick={onRefreshOpsStatus} disabled={busy}>
               <RefreshCw size={17} />
-            </button>
-            <button className="native-action-button" onClick={onRefreshGovernance} disabled={busy || !statusOk}>
+            </NativeButton>
+            <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy || !statusOk}>
               <span>刷新治理</span>
-            </button>
-            <button className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
+            </NativeButton>
+            <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
               <span>媒体巡检</span>
-            </button>
+            </NativeButton>
           </div>
         </div>
         {opsStatus ? (
@@ -165,14 +168,14 @@ export function OpsGovernancePanel({
             <div className="ops-list">
               <div className="button-row">
                 <strong>数据治理</strong>
-                <button className="native-action-button" onClick={onRefreshGovernance} disabled={busy}>
+                <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy}>
                   <RefreshCw size={15} />
                   <span>刷新治理</span>
-                </button>
-                <button className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy}>
+                </NativeButton>
+                <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy}>
                   <Search size={15} />
                   <span>媒体巡检</span>
-                </button>
+                </NativeButton>
               </div>
               <span>回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条</span>
               {mediaConsistencyReport ? (
@@ -184,14 +187,14 @@ export function OpsGovernancePanel({
               {recycleBin.slice(0, 3).map((entry) => (
                 <span key={`${entry.targetType}:${entry.targetId}`}>
                   回收：{entry.label} · {entry.deletedAt.slice(0, 16)}
-                  <button className="native-action-button inline" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>恢复</button>
+                  <NativeButton className="native-action-button inline" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>恢复</NativeButton>
                 </span>
               ))}
               {operationJournal.slice(0, 3).map((entry) => (
                 <span key={entry.id}>
                   操作：{entry.action} · {entry.summary ?? entry.targetType} · {entry.createdAt.slice(0, 16)}
                   {entry.reversible && entry.status === 'active' ? (
-                    <button className="native-action-button inline" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>撤销</button>
+                    <NativeButton className="native-action-button inline" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>撤销</NativeButton>
                   ) : null}
                 </span>
               ))}
@@ -223,14 +226,14 @@ export function OpsGovernancePanel({
               <div className="ops-list">
                 <strong>数据保护</strong>
                 <div className="button-row">
-                  <button className="native-action-button" onClick={onRefreshGovernance} disabled={!statusOk || busy}>
+                  <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={!statusOk || busy}>
                     <RefreshCw size={17} />
                     <span>刷新治理状态</span>
-                  </button>
-                  <button className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={!statusOk || busy}>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={!statusOk || busy}>
                     <Search size={17} />
                     <span>媒体巡检</span>
-                  </button>
+                  </NativeButton>
                 </div>
                 {mediaConsistencyReport ? (
                   <span>
@@ -243,14 +246,14 @@ export function OpsGovernancePanel({
                     <span key={entry.id}>
                       {entry.createdAt.slice(0, 16)} · {entry.summary ?? entry.action} ·{' '}
                       {entry.status === 'active' && entry.reversible ? (
-                        <button
+                        <NativeButton
                           className="native-action-button compact"
                           onClick={() => void onUndoOperationEntry(entry)}
                           disabled={busy}
                         >
                           <Undo2 size={14} />
                           <span>撤销</span>
-                        </button>
+                        </NativeButton>
                       ) : entry.status === 'undone' ? '已撤销' : '不可撤销'}
                     </span>
                   ))
@@ -262,14 +265,14 @@ export function OpsGovernancePanel({
                     <span key={`${entry.targetType}:${entry.targetId}`}>
                       {entry.deletedAt.slice(0, 16)} · {recycleTypeLabel(entry.targetType)} ·{' '}
                       {entry.label || `#${entry.targetId}`} · {entry.summary}
-                      <button
+                      <NativeButton
                         className="native-action-button compact"
                         onClick={() => void onRestoreRecycleEntry(entry)}
                         disabled={busy}
                       >
                         <Undo2 size={14} />
                         <span>恢复</span>
-                      </button>
+                      </NativeButton>
                     </span>
                   ))
                 ) : (
@@ -329,9 +332,9 @@ export function OpsGovernancePanel({
                 {recycleBin.slice(0, 5).map((entry) => (
                   <span key={`${entry.targetType}:${entry.targetId}`}>
                     {entry.deletedAt.slice(0, 16)} · {entry.label} · {entry.summary}
-                    <button className="native-action-button compact" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>
+                    <NativeButton className="native-action-button compact" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>
                       恢复
-                    </button>
+                    </NativeButton>
                   </span>
                 ))}
               </div>
@@ -344,9 +347,9 @@ export function OpsGovernancePanel({
                   <span key={entry.id}>
                     {entry.createdAt.slice(0, 16)} · {entry.action} · {entry.summary ?? entry.operationKey}
                     {entry.reversible && entry.status === 'active' ? (
-                      <button className="native-action-button compact" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>
+                      <NativeButton className="native-action-button compact" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>
                         撤销
-                      </button>
+                      </NativeButton>
                     ) : null}
                   </span>
                 ))}

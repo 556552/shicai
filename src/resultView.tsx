@@ -39,7 +39,12 @@ import type {
   ImageViewerState,
   ResultDensity,
 } from './resultTypes'
-import { NativeEmptyState, NativeSegmentedControl, NativeSelectField } from './ui/native'
+import {
+  NativeButton,
+  NativeEmptyState,
+  NativeSegmentedControl,
+  NativeSelectField
+} from './ui/native'
 
 const DISPLAY_CACHE_LIMIT = 1600
 const VIRTUAL_RESULT_THRESHOLD = 30
@@ -777,14 +782,14 @@ function ResultDisplayCard({
             </div>
             <div className="display-card-tools">
               {onCopyDisplay ? (
-                <button type="button" onClick={onCopyDisplay}>
+                <NativeButton type="button" onClick={onCopyDisplay}>
                   复制
-                </button>
+                </NativeButton>
               ) : null}
               {onFeedback ? (
-                <button type="button" onClick={onFeedback}>
+                <NativeButton type="button" onClick={onFeedback}>
                   展示不好
-                </button>
+                </NativeButton>
               ) : null}
             </div>
           </div>
@@ -818,7 +823,7 @@ function ResultDisplayCard({
           ) : null}
 
           {canExpand ? (
-            <button
+            <NativeButton
               className="result-expand-button"
               type="button"
               aria-expanded={isExpanded}
@@ -826,7 +831,7 @@ function ResultDisplayCard({
             >
               {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               <span>{isExpanded ? '收起原文' : '查看原文'}</span>
-            </button>
+            </NativeButton>
           ) : null}
 
           {showDiagnostics ? <DisplayDiagnosticsPanel display={display} /> : null}
@@ -951,7 +956,7 @@ function ResultImageThumb({
         event.stopPropagation()
       }}
     >
-      <button
+      <NativeButton
         className="media-result-image-button"
         type="button"
         title={asset.fileName}
@@ -971,7 +976,7 @@ function ResultImageThumb({
           }}
         />
         <span>{asset.fileName}</span>
-      </button>
+      </NativeButton>
     </div>
   )
 }
@@ -1164,7 +1169,7 @@ export function ImagePreviewViewer({
           ) : null}
         </div>
         <div className="button-row">
-          <button
+          <NativeButton
             className="image-viewer-group-button"
             title="上一条素材"
             onClick={() => moveTo(previousResultImageIndex)}
@@ -1172,8 +1177,8 @@ export function ImagePreviewViewer({
           >
             <ChevronLeft size={16} />
             <span>上一条素材</span>
-          </button>
-          <button
+          </NativeButton>
+          <NativeButton
             className="image-viewer-group-button"
             title="下一条素材"
             onClick={() => moveTo(nextResultImageIndex)}
@@ -1181,28 +1186,28 @@ export function ImagePreviewViewer({
           >
             <span>下一条素材</span>
             <ChevronRight size={16} />
-          </button>
-          <button className="native-icon-action" title="缩小" onClick={() => updateScale(scale - 0.25)}>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="缩小" onClick={() => updateScale(scale - 0.25)}>
             -
-          </button>
-          <button className="native-icon-action" title="重置" onClick={() => updateScale(1)}>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="重置" onClick={() => updateScale(1)}>
             {Math.round(scale * 100)}%
-          </button>
-          <button className="native-icon-action" title="放大" onClick={() => updateScale(scale + 0.25)}>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="放大" onClick={() => updateScale(scale + 0.25)}>
             +
-          </button>
-          <button className="native-icon-action" title="关闭" onClick={onClose}>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="关闭" onClick={onClose}>
             <X size={20} />
-          </button>
+          </NativeButton>
         </div>
       </div>
-      <button
+      <NativeButton
         className="image-viewer-nav previous"
         onClick={() => moveTo(viewer.index - 1)}
         disabled={viewer.index === 0}
       >
         ‹
-      </button>
+      </NativeButton>
       <div
         className="image-viewer-stage"
         onClick={(event) => {
@@ -1238,7 +1243,7 @@ export function ImagePreviewViewer({
             thumbIndex < 0 ? (
               <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span>
             ) : (
-              <button
+              <NativeButton
                 className={thumbIndex === viewer.index ? 'image-viewer-thumb active' : 'image-viewer-thumb'}
                 type="button"
                 title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName}
@@ -1252,18 +1257,18 @@ export function ImagePreviewViewer({
                   decoding="async"
                 />
                 <span>{thumbIndex + 1}</span>
-              </button>
+              </NativeButton>
             ),
           )}
         </div>
       ) : null}
-      <button
+      <NativeButton
         className="image-viewer-nav next"
         onClick={() => moveTo(viewer.index + 1)}
         disabled={viewer.index >= viewer.images.length - 1}
       >
         ›
-      </button>
+      </NativeButton>
     </section>
   )
 }

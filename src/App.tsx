@@ -102,9 +102,13 @@ import {
   ContentPane,
   InspectorPane,
   MobileTabBar,
+  NativeButton,
   NativeEmptyState,
+  NativeMenu,
   NativeSelectField,
-  Workspace,
+  NativeTextArea,
+  NativeTextField,
+  Workspace
 } from './ui/native'
 import { useDialogA11y } from './modules/dialogA11y'
 import {
@@ -221,14 +225,11 @@ import {
   memorySourceName,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
-  AmbientArtwork,
   BackgroundLibraryPanel,
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
-  FullscreenDynamicBackground,
+  FullscreenBackground,
   backgroundAssetImageSrc,
-  backgroundRenderProfileStyle,
   backgroundPaletteStyle,
-  createBackgroundRenderProfile,
   AmbientSurface,
   moveArrayItem,
   nextMemoryNotifyDateTime,
@@ -2084,17 +2085,6 @@ function App() {
   const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
   const fullscreenBackgroundMotionActive =
     isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback
-  const fullscreenBackgroundRenderProfile = useMemo(
-    () => createBackgroundRenderProfile(fullscreenBackground?.palette),
-    [fullscreenBackground?.palette],
-  )
-  const fullscreenBackgroundStyle = useMemo(
-    () => ({
-      ...backgroundPaletteStyle(fullscreenBackground?.palette),
-      ...backgroundRenderProfileStyle(fullscreenBackgroundRenderProfile),
-    }),
-    [fullscreenBackground?.palette, fullscreenBackgroundRenderProfile],
-  )
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return
@@ -2134,8 +2124,7 @@ function App() {
 
   useEffect(() => {
     if (!isResultFullscreen || !statusOk || !resultText) return
-    if (fullscreenBackground) return
-    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed) return
+    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed && fullscreenBackground) return
     pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
     void pickFullscreenBackground()
   }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])
@@ -4879,7 +4868,7 @@ function App() {
 
           {accessState === 'locked' ? (
             <>
-              <input
+              <NativeTextField
                 type="password"
                 value={accessPassword}
                 onChange={(event) => setAccessPassword(event.target.value)}
@@ -4889,10 +4878,10 @@ function App() {
                 placeholder="访问密码"
                 autoFocus
               />
-              <button className="generate-button" onClick={verifyAccess} disabled={busy}>
+              <NativeButton className="generate-button" onClick={verifyAccess} disabled={busy}>
                 <Play size={18} fill="currentColor" />
                 <span>进入</span>
-              </button>
+              </NativeButton>
             </>
           ) : null}
 
@@ -4921,7 +4910,7 @@ function App() {
             <span>{selectedQuoteGroup?.name ?? '语录库'}</span>
             <strong>{currentQuote?.value ?? '暂无语录，点击管理添加'}</strong>
           </div>
-          <select
+          <NativeMenu
             value={selectedQuoteGroupId ?? ''}
             onChange={(event) => {
               setSelectedQuoteGroupId(Number(event.target.value) || null)
@@ -4939,60 +4928,60 @@ function App() {
             ) : (
               <option value="">暂无语录库</option>
             )}
-          </select>
-          <button
+          </NativeMenu>
+          <NativeButton
             className="native-icon-action"
             title="随机刷新语录"
             onClick={() => refreshQuote(true)}
             disabled={!statusOk || busy || !enabledQuoteItems.length}
           >
             <RefreshCw size={17} />
-          </button>
-          <button
+          </NativeButton>
+          <NativeButton
             className="native-icon-action"
             title="每日一句"
             onClick={refreshDailyQuote}
             disabled={!statusOk || busy || !enabledQuoteItems.length}
           >
             <CalendarDays size={17} />
-          </button>
-          <button
+          </NativeButton>
+          <NativeButton
             className="native-icon-action"
             title="复制当前语录"
             onClick={copyCurrentQuote}
             disabled={!currentQuote}
           >
             <Copy size={17} />
-          </button>
-          <button
+          </NativeButton>
+          <NativeButton
             className="native-icon-action"
             title="管理语录库"
             onClick={() => setQuoteManagerOpen(true)}
             disabled={!statusOk || busy}
           >
             <BookOpen size={17} />
-          </button>
+          </NativeButton>
         </section>
         <div className="topbar-actions">
           {browserMode ? (
-            <button className="native-action-button" title="安装到桌面或主屏幕" onClick={installPwa}>
+            <NativeButton className="native-action-button" title="安装到桌面或主屏幕" onClick={installPwa}>
               <Download size={17} />
               <span>安装</span>
-            </button>
+            </NativeButton>
           ) : null}
-          <button className="native-icon-action" title="刷新" onClick={refreshData} disabled={busy}>
+          <NativeButton className="native-icon-action" title="刷新" onClick={refreshData} disabled={busy}>
             <RefreshCw size={18} />
-          </button>
+          </NativeButton>
         </div>
       </AppToolbar>
 
       {!isOnline ? (
         <div className="connection-banner offline" role="alert" aria-live="polite">
           <span>网络已断开，当前只能浏览已缓存页面；恢复网络后会自动重试刷新。</span>
-          <button className="native-action-button" onClick={refreshData} disabled={busy}>
+          <NativeButton className="native-action-button" onClick={refreshData} disabled={busy}>
             <RefreshCw size={17} />
             <span>重试</span>
-          </button>
+          </NativeButton>
         </div>
       ) : null}
 
@@ -5004,10 +4993,10 @@ function App() {
           </span>
           <progress value={uploadProgress.done} max={Math.max(1, uploadProgress.total)} />
           {uploadProgress.cancelable ? (
-            <button className="native-action-button danger-text" onClick={cancelCurrentSave}>
+            <NativeButton className="native-action-button danger-text" onClick={cancelCurrentSave}>
               <X size={15} />
               <span>取消</span>
-            </button>
+            </NativeButton>
           ) : null}
         </div>
       ) : null}
@@ -5015,9 +5004,9 @@ function App() {
       {notice ? (
         <div className="notice" role={liveRegionRole(notice)} aria-live="polite">
           <span>{notice}</span>
-          <button className="native-icon-action quiet" title="关闭" onClick={() => setNotice('')}>
+          <NativeButton className="native-icon-action quiet" title="关闭" onClick={() => setNotice('')}>
             <X size={16} />
-          </button>
+          </NativeButton>
         </div>
       ) : null}
 
@@ -5047,7 +5036,7 @@ function App() {
             <nav className="workspace-module-nav" aria-label="工作区模块">
               <div className="module-nav-group">
                 <span>功能</span>
-                <button
+                <NativeButton
                   className={activeWorkspaceModule === 'generator' ? 'module-nav-row active' : 'module-nav-row'}
                   type="button"
                   aria-current={activeWorkspaceModule === 'generator' ? 'page' : undefined}
@@ -5056,8 +5045,8 @@ function App() {
                   <Shuffle size={20} />
                   <strong>生成</strong>
                   <small>{randomCandidateSummary}</small>
-                </button>
-                <button
+                </NativeButton>
+                <NativeButton
                   className={activeWorkspaceModule === 'history' ? 'module-nav-row active' : 'module-nav-row'}
                   type="button"
                   aria-current={activeWorkspaceModule === 'history' ? 'page' : undefined}
@@ -5066,8 +5055,8 @@ function App() {
                   <History size={20} />
                   <strong>历史</strong>
                   <small>{data?.historyPage?.total ?? selectedHistory.length} 条</small>
-                </button>
-                <button
+                </NativeButton>
+                <NativeButton
                   className={activeWorkspaceModule === 'memory' ? 'module-nav-row active' : 'module-nav-row'}
                   type="button"
                   aria-current={activeWorkspaceModule === 'memory' ? 'page' : undefined}
@@ -5076,11 +5065,11 @@ function App() {
                   <Brain size={20} />
                   <strong>记忆</strong>
                   <small>{data?.memory.dueReviews.length ?? 0} 待复习</small>
-                </button>
+                </NativeButton>
               </div>
               <div className="module-nav-group">
                 <span>资料库</span>
-                <button
+                <NativeButton
                   className={activeWorkspaceModule === 'materials' ? 'module-nav-row active' : 'module-nav-row'}
                   type="button"
                   aria-current={activeWorkspaceModule === 'materials' ? 'page' : undefined}
@@ -5089,8 +5078,8 @@ function App() {
                   <Layers size={20} />
                   <strong>素材库</strong>
                   <small>{libraryMaterialTotalCount} 条素材</small>
-                </button>
-                <button
+                </NativeButton>
+                <NativeButton
                   className={activeWorkspaceModule === 'backgrounds' ? 'module-nav-row active' : 'module-nav-row'}
                   type="button"
                   aria-current={activeWorkspaceModule === 'backgrounds' ? 'page' : undefined}
@@ -5099,8 +5088,8 @@ function App() {
                   <ImagePlus size={20} />
                   <strong>背景库</strong>
                   <small>{backgroundAssetTotalCount} 张背景</small>
-                </button>
-                <button
+                </NativeButton>
+                <NativeButton
                   className={activeWorkspaceModule === 'imports' ? 'module-nav-row active' : 'module-nav-row'}
                   type="button"
                   aria-current={activeWorkspaceModule === 'imports' ? 'page' : undefined}
@@ -5109,13 +5098,13 @@ function App() {
                   <Upload size={20} />
                   <strong>导入任务</strong>
                   <small>活动 {runningImportSessions.length}</small>
-                </button>
+                </NativeButton>
               </div>
             </nav>
           )}
           footer={(
             <div className="sidebar-system-launcher">
-              <button
+              <NativeButton
                 className="native-icon-action sidebar-system-button"
                 type="button"
                 title="MySQL 与运维设置"
@@ -5124,7 +5113,7 @@ function App() {
                 disabled={busy}
               >
                 <Settings size={20} />
-              </button>
+              </NativeButton>
             </div>
           )}
           onNewGroupNameChange={setNewGroupName}
@@ -5151,7 +5140,7 @@ function App() {
                     <small>{materialLibraryGroups.length} 个素材库 · {libraryMaterialTotalCount} 条素材</small>
                   </div>
                   <div className="material-library-create">
-                    <input
+                    <NativeTextField
                       value={newGroupName}
                       onChange={(event) => setNewGroupName(event.target.value)}
                       onKeyDown={(event) => {
@@ -5160,27 +5149,22 @@ function App() {
                       placeholder="新素材库"
                       disabled={!statusOk || busy}
                     />
-                    <button className="native-icon-action primary" title="新增素材库" onClick={createGroup} disabled={!statusOk || busy}>
+                    <NativeButton className="native-icon-action primary" title="新增素材库" onClick={createGroup} disabled={!statusOk || busy}>
                       <Plus size={18} />
-                    </button>
+                    </NativeButton>
                   </div>
                 </div>
 
                 <div className="material-library-grid" aria-label="素材库列表">
                   {materialLibraryGroups.length ? visibleMaterialLibraryGroups.map((group) => {
                     const active = group.id === selectedGroupId
-                    const visual = buildGroupAmbientVisual(group, {
-                      itemCount: group.itemCount,
-                      enabledCount: group.enabledCount,
-                    })
 
                     return (
                       <article className={active ? 'material-library-card active' : 'material-library-card'} key={group.id}>
                         {renamingGroupId === group.id ? (
                           <div className="material-library-card-main editing">
-                            <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
                             <span className="material-library-card-copy">
-                              <input
+                              <NativeTextField
                                 className="native-inline-input"
                                 value={renameValue}
                                 onChange={(event) => setRenameValue(event.target.value)}
@@ -5194,41 +5178,40 @@ function App() {
                             </span>
                           </div>
                         ) : (
-                          <button
+                          <NativeButton
                             className="material-library-card-main"
                             type="button"
                             aria-current={active ? 'page' : undefined}
                             onClick={() => void openMaterialLibrary(group.id)}
                             disabled={!statusOk || busy}
                           >
-                            <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
                             <span className="material-library-card-copy">
                               <strong>{group.name}</strong>
                               <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材</small>
                             </span>
-                          </button>
+                          </NativeButton>
                         )}
                         <div className="material-library-card-actions">
                           {renamingGroupId === group.id ? (
                             <>
-                              <button className="native-icon-action compact" title="保存" onClick={renameGroup} disabled={busy}>
+                              <NativeButton className="native-icon-action compact" title="保存" onClick={renameGroup} disabled={busy}>
                                 <Check size={15} />
-                              </button>
-                              <button className="native-icon-action compact" title="取消" onClick={() => setRenamingGroupId(null)} disabled={busy}>
+                              </NativeButton>
+                              <NativeButton className="native-icon-action compact" title="取消" onClick={() => setRenamingGroupId(null)} disabled={busy}>
                                 <X size={15} />
-                              </button>
+                              </NativeButton>
                             </>
                           ) : (
                             <>
-                              <button
+                              <NativeButton
                                 className="native-action-button"
                                 type="button"
                                 onClick={() => void openMaterialLibrary(group.id)}
                                 disabled={!statusOk || busy}
                               >
                                 打开
-                              </button>
-                              <button
+                              </NativeButton>
+                              <NativeButton
                                 className="native-icon-action compact"
                                 title="重命名"
                                 onClick={() => {
@@ -5238,15 +5221,15 @@ function App() {
                                 disabled={busy}
                               >
                                 <Pencil size={15} />
-                              </button>
-                              <button
+                              </NativeButton>
+                              <NativeButton
                                 className="native-icon-action compact danger"
                                 title="删除"
                                 onClick={() => setPendingDeleteGroup(group)}
                                 disabled={busy}
                               >
                                 <Trash2 size={15} />
-                              </button>
+                              </NativeButton>
                             </>
                           )}
                         </div>
@@ -5259,16 +5242,16 @@ function App() {
                       title="暂无素材库"
                       description="先创建一个素材库，再导入文本、图片或文档素材。"
                       action={(
-                        <button className="native-action-button primary" type="button" onClick={createGroup} disabled={!statusOk || busy || !newGroupName.trim()}>
+                        <NativeButton className="native-action-button primary" type="button" onClick={createGroup} disabled={!statusOk || busy || !newGroupName.trim()}>
                           <Plus size={16} />
                           <span>创建素材库</span>
-                        </button>
+                        </NativeButton>
                       )}
                     />
                   )}
                 </div>
                 {hasMoreMaterialLibraries ? (
-                  <button
+                  <NativeButton
                     className="load-more-button material-library-load-more"
                     type="button"
                     onClick={() =>
@@ -5278,7 +5261,7 @@ function App() {
                     }
                   >
                     继续显示 {Math.min(MATERIAL_LIBRARY_PAGE_SIZE, materialLibraryGroups.length - visibleMaterialLibraryCount)} 个素材库
-                  </button>
+                  </NativeButton>
                 ) : null}
               </section>
 
@@ -5302,27 +5285,27 @@ function App() {
 
           <div className="bulk-area">
             <div className="material-input-tabs" role="tablist" aria-label="素材添加方式">
-              <button
+              <NativeButton
                 className={materialInputMode === 'lines' ? 'active' : ''}
                 onClick={() => setMaterialInputMode('lines')}
                 type="button"
               >
                 <ListPlus size={16} />
                 <span>按行添加</span>
-              </button>
-              <button
+              </NativeButton>
+              <NativeButton
                 className={materialInputMode === 'complex' ? 'active' : ''}
                 onClick={() => setMaterialInputMode('complex')}
                 type="button"
               >
                 <ImagePlus size={16} />
                 <span>复杂素材</span>
-              </button>
+              </NativeButton>
             </div>
 
             {materialInputMode === 'lines' ? (
               <>
-                <textarea
+                <NativeTextArea
                   ref={bulkTextareaRef}
                   value={bulkInput}
                   onChange={(event) => setBulkInput(event.target.value)}
@@ -5331,7 +5314,7 @@ function App() {
                 />
                 <div className="toolbar split">
                   <label className="native-toggle">
-                    <input
+                    <NativeTextField
                       type="checkbox"
                       checked={autoDeduplicate}
                       onChange={(event) => {
@@ -5342,12 +5325,12 @@ function App() {
                     <span>自动去重</span>
                   </label>
                   <div className="button-row">
-                    <button className="native-action-button" onClick={importText} disabled={!statusOk || busy}>
+                    <NativeButton className="native-action-button" onClick={importText} disabled={!statusOk || busy}>
                       <Upload size={17} />
                       <span>导入</span>
-                    </button>
+                    </NativeButton>
                     {lastSave?.groupId === selectedGroupId && lastSave.itemIds.length ? (
-                      <button
+                      <NativeButton
                         className="native-action-button"
                         onClick={undoLastSave}
                         disabled={!statusOk || busy}
@@ -5355,22 +5338,22 @@ function App() {
                       >
                         <Undo2 size={17} />
                         <span>撤回保存</span>
-                      </button>
+                      </NativeButton>
                     ) : null}
-                    <button
+                    <NativeButton
                       className="native-action-button primary"
                       onClick={addMaterials}
                       disabled={!statusOk || busy}
                     >
                       <Save size={17} />
                       <span>保存</span>
-                    </button>
+                    </NativeButton>
                   </div>
                 </div>
               </>
             ) : (
               <div className="complex-material-editor" onPaste={handleComplexPaste}>
-                <input
+                <NativeTextField
                   value={complexTitle}
                   onChange={(event) => setComplexTitle(event.target.value)}
                   onKeyDown={handleComplexTitleKeyDown}
@@ -5383,7 +5366,7 @@ function App() {
                     <span>文本内容</span>
                     <em>{complexTextSummary}</em>
                   </div>
-                  <textarea
+                  <NativeTextArea
                     ref={complexTextAreaRef}
                     className="code-textarea"
                     value={complexText}
@@ -5396,14 +5379,14 @@ function App() {
                 </div>
 
                 <div className="complex-split-row">
-                  <input
+                  <NativeTextField
                     value={complexSeparator}
                     onChange={(event) => setComplexSeparator(event.target.value)}
                     onKeyDown={handleComplexSeparatorKeyDown}
                     placeholder="分隔符"
                     disabled={!statusOk || busy}
                   />
-                  <button
+                  <NativeButton
                     className="native-action-button"
                     onClick={smartSeparateComplexText}
                     disabled={!statusOk || busy || !complexText.trim()}
@@ -5411,26 +5394,26 @@ function App() {
                   >
                     <Brain size={17} />
                     <span>智能分隔</span>
-                  </button>
-                  <button
+                  </NativeButton>
+                  <NativeButton
                     className="native-action-button"
                     onClick={splitComplexTextIntoDrafts}
                     disabled={!statusOk || busy || !complexText.trim()}
                   >
                     <ListPlus size={17} />
                     <span>按分隔符拆分加入</span>
-                  </button>
+                  </NativeButton>
                 </div>
 
                 <div className="complex-document-import">
-                  <button
+                  <NativeButton
                     className="native-action-button"
                     onClick={() => setDocumentImportOpen(true)}
                     disabled={!statusOk || busy}
                   >
                     <FileText size={17} />
                     <span>导入 Markdown / PDF 拆分</span>
-                  </button>
+                  </NativeButton>
                   <small>支持文本块、PDF 整页图片、框选裁剪、固定高度切片和打乱后保存。</small>
                 </div>
 
@@ -5454,7 +5437,7 @@ function App() {
                 >
                   <ImagePlus size={22} />
                   <span>拖拽图片到这里，点击后也可以直接粘贴图片，或从电脑/手机相册选择多张图片</span>
-                  <button
+                  <NativeButton
                     className="native-action-button"
                     type="button"
                     onClick={() => complexImageInputRef.current?.click()}
@@ -5462,8 +5445,8 @@ function App() {
                   >
                     <ImagePlus size={17} />
                     <span>选择图片</span>
-                  </button>
-                  <input
+                  </NativeButton>
+                  <NativeTextField
                     ref={complexImageInputRef}
                     className="visually-hidden"
                     type="file"
@@ -5482,7 +5465,7 @@ function App() {
                       <div key={`${file.name}-${file.size}-${file.lastModified}`}>
                         <span>{file.name}</span>
                         <small>{formatFileSize(file.size)}</small>
-                        <button
+                        <NativeButton
                           className="native-icon-action compact danger"
                           title="移除图片"
                           onClick={() =>
@@ -5492,20 +5475,20 @@ function App() {
                           }
                         >
                           <X size={14} />
-                        </button>
+                        </NativeButton>
                       </div>
                     ))}
                   </div>
                 ) : null}
 
-                <button
+                <NativeButton
                   className="native-action-button"
                   onClick={addCurrentComplexDraft}
                   disabled={!statusOk || busy || (!complexText.trim() && !complexImages.length)}
                 >
                   <Plus size={17} />
                   <span>作为一条素材加入待保存列表</span>
-                </button>
+                </NativeButton>
 
                 {complexDrafts.length ? (
                   <div
@@ -5531,7 +5514,7 @@ function App() {
                             title={complexDraftTooltip(draft)}
                           >
                             <div className="complex-draft-title-field">
-                              <input
+                              <NativeTextField
                                 className="complex-draft-title-input"
                                 value={draft.title}
                                 placeholder={draftTitle}
@@ -5545,22 +5528,22 @@ function App() {
                                 {draft.images.length ? `${draft.images.length} 张图片` : ''}
                               </small>
                             </div>
-                            <button
+                            <NativeButton
                               className="native-icon-action compact"
                               type="button"
                               title={isExpanded ? '收起预览' : '展开预览'}
                               onClick={() => toggleComplexDraftPreview(draft.id)}
                             >
                               {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                            </button>
+                            </NativeButton>
                           </div>
-                          <button
+                          <NativeButton
                             className="native-icon-action compact danger"
                             title="移除待保存素材"
                             onClick={() => removeComplexDraft(draft.id)}
                           >
                             <Trash2 size={15} />
-                          </button>
+                          </NativeButton>
                           {isExpanded ? (
                             <div className="complex-draft-preview">
                               {draft.text ? <pre>{draft.text}</pre> : null}
@@ -5583,7 +5566,7 @@ function App() {
 
                 <div className="toolbar split">
                   <label className="native-toggle">
-                    <input
+                    <NativeTextField
                       type="checkbox"
                       checked={autoDeduplicate}
                       onChange={(event) => {
@@ -5593,14 +5576,14 @@ function App() {
                     />
                     <span>自动去重</span>
                   </label>
-                  <button
+                  <NativeButton
                     className="native-action-button primary"
                     onClick={saveComplexMaterials}
                     disabled={!statusOk || busy || !complexDrafts.length}
                   >
                     <Save size={17} />
                     <span>保存 {complexDrafts.length} 条</span>
-                  </button>
+                  </NativeButton>
                 </div>
               </div>
             )}
@@ -5649,7 +5632,7 @@ function App() {
                 title="当前列表没有素材"
                 description={currentItems.length ? '可以清空搜索或筛选条件查看当前素材库的全部内容。' : '可以粘贴文本、拖拽图片，或导入 Markdown / PDF 批量拆分。'}
                 action={currentItems.length ? (
-                  <button
+                  <NativeButton
                     className="native-action-button"
                     type="button"
                     onClick={() => {
@@ -5662,26 +5645,26 @@ function App() {
                   >
                     <RefreshCw size={16} />
                     <span>重置筛选</span>
-                  </button>
+                  </NativeButton>
                 ) : (
-                  <button className="native-action-button primary" type="button" onClick={() => setMaterialInputMode('complex')}>
+                  <NativeButton className="native-action-button primary" type="button" onClick={() => setMaterialInputMode('complex')}>
                     <FileText size={16} />
                     <span>导入文档</span>
-                  </button>
+                  </NativeButton>
                 )}
               />
             ) : (
               visibleMaterialItems.map((item) => (
                 <div className={item.enabled ? 'material-row' : 'material-row muted'} key={item.id}>
                   <label className="select-box" title="选择素材">
-                    <input
+                    <NativeTextField
                       type="checkbox"
                       checked={selectedItemIds.has(item.id)}
                       onChange={() => toggleSelectItem(item.id)}
                     />
                   </label>
                   <label className="native-switch" title="是否参与随机">
-                    <input
+                    <NativeTextField
                       type="checkbox"
                       checked={item.enabled}
                       onChange={() => toggleItem(item)}
@@ -5690,7 +5673,7 @@ function App() {
                   </label>
 
                   {editingItemId === item.id ? (
-                    <input
+                    <NativeTextField
                       className="native-inline-input material-edit"
                       value={editingValue}
                       onChange={(event) => setEditingValue(event.target.value)}
@@ -5729,7 +5712,7 @@ function App() {
                   )}
 
                   {editingItemId === item.id ? (
-                    <input
+                    <NativeTextField
                       className="native-inline-input weight-edit"
                       type="number"
                       min={0}
@@ -5743,37 +5726,37 @@ function App() {
                   <div className="row-actions">
                     {editingItemId === item.id ? (
                       <>
-                        <button
+                        <NativeButton
                           className="native-icon-action compact"
                           title="保存"
                           onClick={() => saveItem(item.id, item.enabled)}
                         >
                           <Check size={15} />
-                        </button>
-                        <button
+                        </NativeButton>
+                        <NativeButton
                           className="native-icon-action compact"
                           title="取消"
                           onClick={() => setEditingItemId(null)}
                         >
                           <X size={15} />
-                        </button>
+                        </NativeButton>
                       </>
                     ) : (
                       <>
-                        <button
+                        <NativeButton
                           className="native-icon-action compact"
                           title={isComplexMaterial(item) ? '编辑并预览复杂素材' : '编辑'}
                           onClick={() => beginMaterialEdit(item)}
                         >
                           <Pencil size={15} />
-                        </button>
-                        <button
+                        </NativeButton>
+                        <NativeButton
                           className="native-icon-action compact danger"
                           title="删除"
                           onClick={() => requestDeleteItem(item)}
                         >
                           <Trash2 size={15} />
-                        </button>
+                        </NativeButton>
                       </>
                     )}
                   </div>
@@ -5782,11 +5765,11 @@ function App() {
             )}
             {materialVirtual.after ? <div className="list-virtual-spacer" style={{ height: materialVirtual.after }} /> : null}
             {data?.materialPage?.hasMore ? (
-              <button className="load-more-button" onClick={loadMoreMaterials} disabled={materialPageLoading}>
+              <NativeButton className="load-more-button" onClick={loadMoreMaterials} disabled={materialPageLoading}>
                 {materialPageLoading
                   ? '加载中'
                   : `继续加载 ${Math.min(MATERIAL_PAGE_SIZE, Math.max(0, data.materialPage.total - currentItems.length))} 条`}
-              </button>
+              </NativeButton>
             ) : null}
           </div>
                 </MaterialLibraryDialog>
@@ -5803,7 +5786,7 @@ function App() {
                   <small>{backgroundAssetTotalCount} 张背景 · {enabledBackgroundAssetCount} 张参与随机</small>
                 </div>
                 <div className="button-row background-workspace-actions">
-                  <button
+                  <NativeButton
                     className="native-action-button"
                     type="button"
                     onClick={() => void loadBackgroundAssets()}
@@ -5811,8 +5794,8 @@ function App() {
                   >
                     <RefreshCw size={16} />
                     <span>{backgroundAssetsLoading ? '刷新中' : '刷新'}</span>
-                  </button>
-                  <button
+                  </NativeButton>
+                  <NativeButton
                     className="native-action-button primary"
                     type="button"
                     onClick={() => setBackgroundLibraryOpen(true)}
@@ -5820,7 +5803,7 @@ function App() {
                   >
                     <ImagePlus size={16} />
                     <span>管理背景库</span>
-                  </button>
+                  </NativeButton>
                 </div>
               </div>
 
@@ -5899,7 +5882,7 @@ function App() {
                   )}
                   <small>{randomCandidateSummary}</small>
                 </div>
-                <button
+                <NativeButton
                   className="generate-button"
                   onClick={generate}
                   disabled={
@@ -5910,7 +5893,7 @@ function App() {
                 >
                   <Play size={20} fill="currentColor" />
                   <span>生成</span>
-                </button>
+                </NativeButton>
               </div>
               <AmbientSurface
                 className="result-ambient-panel"
@@ -5926,38 +5909,38 @@ function App() {
                   <div className="button-row result-actions">
                     <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
                     <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
-                    <button
+                    <NativeButton
                       className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
                       type="button"
                       onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
                     >
                       <Settings size={17} />
                       <span>诊断</span>
-                    </button>
-                    <button
+                    </NativeButton>
+                    <NativeButton
                       className="native-icon-action"
                       title="全屏预览"
                       onClick={() => setIsResultFullscreen(true)}
                       disabled={!resultText}
                     >
                       <Maximize2 size={18} />
-                    </button>
-                    <button
+                    </NativeButton>
+                    <NativeButton
                       className="native-icon-action"
                       title="复制"
                       onClick={() => copyResult()}
                       disabled={!resultText}
                     >
                       <Copy size={18} />
-                    </button>
-                    <button
+                    </NativeButton>
+                    <NativeButton
                       className="native-icon-action"
                       title="导出"
                       onClick={() => exportResult()}
                       disabled={!resultText}
                     >
                       <Download size={18} />
-                    </button>
+                    </NativeButton>
                   </div>
                 </div>
 
@@ -5999,7 +5982,7 @@ function App() {
                       onToggleExpanded={toggleResultExpanded}
                       emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
                       emptyAction={(
-                        <button
+                        <NativeButton
                           className="native-action-button primary"
                           type="button"
                           onClick={generate}
@@ -6011,7 +5994,7 @@ function App() {
                         >
                           <Play size={16} fill="currentColor" />
                           <span>立即生成</span>
-                        </button>
+                        </NativeButton>
                       )}
                     />
                     <LoadMoreButton
@@ -6033,10 +6016,10 @@ function App() {
                   <strong>导入任务</strong>
                   <small>活动 {runningImportSessions.length} · 最近 {recentImportSessions.length}</small>
                 </div>
-                <button className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
                   <FileText size={16} />
                   <span>导入文档</span>
-                </button>
+                </NativeButton>
               </div>
               {visibleImportSessions.length || importTaskSearch.trim() ? (
                 <ImportTaskPanel
@@ -6066,10 +6049,10 @@ function App() {
                   title="暂无导入任务"
                   description="导入 Markdown / PDF 或图片后，任务进度、报告和回滚入口会显示在这里。"
                   action={(
-                    <button className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
                       <FileText size={16} />
                       <span>导入文档</span>
-                    </button>
+                    </NativeButton>
                   )}
                 />
               )}
@@ -6131,9 +6114,9 @@ function App() {
                     <span className="eyebrow">今日与逾期</span>
                     <strong>{data?.memory.dueReviews.length ?? 0} 条待处理</strong>
                   </div>
-                  <button className="native-icon-action" title="刷新" onClick={refreshData} disabled={busy}>
+                  <NativeButton className="native-icon-action" title="刷新" onClick={refreshData} disabled={busy}>
                     <RefreshCw size={17} />
-                  </button>
+                  </NativeButton>
                 </div>
 
                 <div className="memory-review-list">
@@ -6141,14 +6124,14 @@ function App() {
                     <div className="memory-action-notice" role="status">
                       <Clock3 size={16} />
                       <span>{memoryActionNotice}</span>
-                      <button
+                      <NativeButton
                         className="native-icon-action quiet"
                         title="关闭提示"
                         aria-label="关闭提示"
                         onClick={() => setMemoryActionNotice('')}
                       >
                         <X size={15} />
-                      </button>
+                      </NativeButton>
                     </div>
                   ) : null}
                   {data?.memory.dueReviews.length ? (
@@ -6170,7 +6153,7 @@ function App() {
                           </div>
                         </div>
                         <div className="button-row memory-review-actions">
-                          <button
+                          <NativeButton
                             className="native-action-button primary"
                             title="开始主动回忆"
                             aria-label="开始主动回忆"
@@ -6179,8 +6162,8 @@ function App() {
                           >
                             <Play size={17} />
                             <span>开始复习</span>
-                          </button>
-                          <button
+                          </NativeButton>
+                          <NativeButton
                             className="native-icon-action"
                             title="查看完整复习时间轴"
                             aria-label="查看完整复习时间轴"
@@ -6188,8 +6171,8 @@ function App() {
                             disabled={busy}
                           >
                             <CalendarDays size={17} />
-                          </button>
-                          <button
+                          </NativeButton>
+                          <NativeButton
                             className="native-action-button memory-postpone-button"
                             title={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
                             aria-label={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
@@ -6198,8 +6181,8 @@ function App() {
                           >
                             <Clock3 size={17} />
                             <span>明日 {data?.settings.memoryNotifyTime ?? '19:00'}</span>
-                          </button>
-                          <button
+                          </NativeButton>
+                          <NativeButton
                             className="native-action-button"
                             title="暂停这条记忆"
                             aria-label="暂停这条记忆"
@@ -6208,7 +6191,7 @@ function App() {
                           >
                             <X size={17} />
                             <span>暂停</span>
-                          </button>
+                          </NativeButton>
                         </div>
                       </article>
                     ))
@@ -6219,10 +6202,10 @@ function App() {
                       title="当前没有到期复习"
                       description="可以刷新数据，或把旧历史加入记忆后等待系统安排下一次复习。"
                       action={(
-                        <button className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
+                        <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
                           <RefreshCw size={16} />
                           <span>刷新复习</span>
-                        </button>
+                        </NativeButton>
                       )}
                     />
                   )}
@@ -6308,7 +6291,7 @@ function App() {
                       <strong>素材库展示配置</strong>
                       <small>{selectedGroup.name} · 影响自动展示算法</small>
                     </div>
-                    <button
+                    <NativeButton
                       className="native-action-button"
                       type="button"
                       onClick={applySelectedDisplayPreset}
@@ -6316,8 +6299,8 @@ function App() {
                     >
                       <Undo2 size={16} />
                       <span>应用预设</span>
-                    </button>
-                    <button
+                    </NativeButton>
+                    <NativeButton
                       className="native-action-button"
                       type="button"
                       onClick={saveGroupDisplayConfig}
@@ -6325,12 +6308,12 @@ function App() {
                     >
                       <Save size={16} />
                       <span>保存</span>
-                    </button>
+                    </NativeButton>
                   </div>
                   <div className="display-config-grid">
                     <label>
                       <span>展示预设</span>
-                      <select
+                      <NativeMenu
                         value={activeGroupDisplayConfig.presetId ?? 'default'}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6344,11 +6327,11 @@ function App() {
                             {preset.label}
                           </option>
                         ))}
-                      </select>
+                      </NativeMenu>
                     </label>
                     <label>
                       <span>默认模式</span>
-                      <select
+                      <NativeMenu
                         value={activeGroupDisplayConfig.defaultMode ?? 'auto'}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6362,10 +6345,10 @@ function App() {
                             {displayModeLabel(mode)}
                           </option>
                         ))}
-                      </select>
+                      </NativeMenu>
                     </label>
                     <label className="native-toggle">
-                      <input
+                      <NativeTextField
                         type="checkbox"
                         checked={activeGroupDisplayConfig.preferReaderForLongText !== false}
                         onChange={(event) =>
@@ -6378,7 +6361,7 @@ function App() {
                       <span>长文本优先阅读模式</span>
                     </label>
                     <label className="native-toggle">
-                      <input
+                      <NativeTextField
                         type="checkbox"
                         checked={Boolean(activeGroupDisplayConfig.forceRawWhenLowConfidence)}
                         onChange={(event) =>
@@ -6392,7 +6375,7 @@ function App() {
                     </label>
                     <label>
                       <span>字段标签</span>
-                      <input
+                      <NativeTextField
                         value={(activeGroupDisplayConfig.fieldLabels ?? []).join('，')}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6405,7 +6388,7 @@ function App() {
                     </label>
                     <label>
                       <span>字段映射</span>
-                      <input
+                      <NativeTextField
                         value={formatFieldMappings(activeGroupDisplayConfig.fieldMappings)}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6418,7 +6401,7 @@ function App() {
                     </label>
                     <label>
                       <span>字段来源</span>
-                      <select
+                      <NativeMenu
                         value={activeGroupDisplayConfig.fieldSource?.type ?? 'auto'}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => {
@@ -6438,11 +6421,11 @@ function App() {
                         <option value="line">按行</option>
                         <option value="regex">按正则</option>
                         <option value="json">按 JSON</option>
-                      </select>
+                      </NativeMenu>
                     </label>
                     <label>
                       <span>分隔符</span>
-                      <select
+                      <NativeMenu
                         value={activeGroupDisplayConfig.fieldSource?.separator ?? 'auto'}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => {
@@ -6464,11 +6447,11 @@ function App() {
                         <option value="comma">逗号</option>
                         <option value="pipe">竖线</option>
                         <option value="custom">自定义</option>
-                      </select>
+                      </NativeMenu>
                     </label>
                     <label>
                       <span>自定义分隔/正则</span>
-                      <input
+                      <NativeTextField
                         value={displayFieldSourceDetail(activeGroupDisplayConfig)}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => updateDisplayFieldSourceDetail(current, event.target.value))
@@ -6478,7 +6461,7 @@ function App() {
                     </label>
                     <label>
                       <span>动作词</span>
-                      <input
+                      <NativeTextField
                         value={(activeGroupDisplayConfig.actionWords ?? []).join('，')}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6491,7 +6474,7 @@ function App() {
                     </label>
                     <label>
                       <span>结果词</span>
-                      <input
+                      <NativeTextField
                         value={(activeGroupDisplayConfig.resultWords ?? []).join('，')}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6504,7 +6487,7 @@ function App() {
                     </label>
                     <label>
                       <span>标题模板</span>
-                      <input
+                      <NativeTextField
                         value={activeGroupDisplayConfig.templates?.title ?? ''}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6520,7 +6503,7 @@ function App() {
                     </label>
                     <label>
                       <span>摘要模板</span>
-                      <input
+                      <NativeTextField
                         value={activeGroupDisplayConfig.templates?.summary ?? ''}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6536,7 +6519,7 @@ function App() {
                     </label>
                     <label>
                       <span>复制模板</span>
-                      <input
+                      <NativeTextField
                         value={activeGroupDisplayConfig.templates?.copy ?? ''}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6552,7 +6535,7 @@ function App() {
                     </label>
                     <label>
                       <span>阅读行距</span>
-                      <select
+                      <NativeMenu
                         value={activeGroupDisplayConfig.reader?.lineHeight ?? 'standard'}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6567,11 +6550,11 @@ function App() {
                         <option value="compact">紧凑</option>
                         <option value="standard">标准</option>
                         <option value="relaxed">舒展</option>
-                      </select>
+                      </NativeMenu>
                     </label>
                     <label>
                       <span>阅读字号</span>
-                      <select
+                      <NativeMenu
                         value={activeGroupDisplayConfig.reader?.fontScale ?? 'standard'}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6586,11 +6569,11 @@ function App() {
                         <option value="small">小</option>
                         <option value="standard">标准</option>
                         <option value="large">大</option>
-                      </select>
+                      </NativeMenu>
                     </label>
                     <label>
                       <span>高亮词</span>
-                      <input
+                      <NativeTextField
                         value={(activeGroupDisplayConfig.reader?.highlightKeywords ?? []).join('，')}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6605,7 +6588,7 @@ function App() {
                       />
                     </label>
                     <label className="native-toggle">
-                      <input
+                      <NativeTextField
                         type="checkbox"
                         checked={Boolean(activeGroupDisplayConfig.featureFlags?.diagnostics)}
                         onChange={(event) =>
@@ -6621,7 +6604,7 @@ function App() {
                       <span>素材库默认诊断</span>
                     </label>
                     <label className="native-toggle">
-                      <input
+                      <NativeTextField
                         type="checkbox"
                         checked={activeGroupDisplayConfig.featureFlags?.visualScoring !== false}
                         onChange={(event) =>
@@ -6637,7 +6620,7 @@ function App() {
                       <span>启用视觉质量评分</span>
                     </label>
                     <label className="native-toggle">
-                      <input
+                      <NativeTextField
                         type="checkbox"
                         checked={activeGroupDisplayConfig.featureFlags?.worker !== false}
                         onChange={(event) =>
@@ -6653,7 +6636,7 @@ function App() {
                       <span>Web Worker 异步排版</span>
                     </label>
                     <label className="native-toggle">
-                      <input
+                      <NativeTextField
                         type="checkbox"
                         checked={activeGroupDisplayConfig.featureFlags?.safeRenderer !== false}
                         onChange={(event) =>
@@ -6670,7 +6653,7 @@ function App() {
                     </label>
                     <label>
                       <span>算法版本</span>
-                      <select
+                      <NativeMenu
                         value={activeGroupDisplayConfig.algorithmVariant ?? 'stable'}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6681,7 +6664,7 @@ function App() {
                       >
                         <option value="stable">稳定版</option>
                         <option value="next">下一版灰度</option>
-                      </select>
+                      </NativeMenu>
                     </label>
                   </div>
                   {activeDisplayConfigIssues.length ? (
@@ -6748,7 +6731,7 @@ function App() {
                 onRun={runRandomSimulation}
               />
 
-              <button
+              <NativeButton
                 className="generate-button"
                 onClick={generate}
                 disabled={
@@ -6759,7 +6742,7 @@ function App() {
               >
                 <Play size={20} fill="currentColor" />
                 <span>生成</span>
-              </button>
+              </NativeButton>
               <p className="helper-text">
                 {randomCandidateSummary}
               </p>
@@ -6785,7 +6768,7 @@ function App() {
                 <strong>MySQL 与运维设置</strong>
                 <small>{statusOk ? '数据库已连接' : '请先配置并初始化数据库'}</small>
               </div>
-              <button
+              <NativeButton
                 className="native-icon-action"
                 type="button"
                 title="关闭"
@@ -6793,7 +6776,7 @@ function App() {
                 onClick={() => setMysqlSettingsOpen(false)}
               >
                 <X size={18} />
-              </button>
+              </NativeButton>
             </header>
 
             <div className="system-settings-body mysql-page">
@@ -6801,7 +6784,7 @@ function App() {
                 <div className="form-grid mysql-grid">
                   <label>
                     <span>主机</span>
-                    <input
+                    <NativeTextField
                       value={dbConfig.host}
                       onChange={(event) =>
                         setDbConfig((current) => ({ ...current, host: event.target.value }))
@@ -6810,7 +6793,7 @@ function App() {
                   </label>
                   <label>
                     <span>端口</span>
-                    <input
+                    <NativeTextField
                       type="number"
                       min={1}
                       max={65535}
@@ -6825,7 +6808,7 @@ function App() {
                   </label>
                   <label>
                     <span>用户</span>
-                    <input
+                    <NativeTextField
                       value={dbConfig.user}
                       onChange={(event) =>
                         setDbConfig((current) => ({ ...current, user: event.target.value }))
@@ -6834,7 +6817,7 @@ function App() {
                   </label>
                   <label>
                     <span>密码</span>
-                    <input
+                    <NativeTextField
                       type="password"
                       value={dbConfig.password}
                       onChange={(event) =>
@@ -6844,7 +6827,7 @@ function App() {
                   </label>
                   <label className="wide">
                     <span>数据库</span>
-                    <input
+                    <NativeTextField
                       value={dbConfig.database}
                       onChange={(event) =>
                         setDbConfig((current) => ({ ...current, database: event.target.value }))
@@ -6854,14 +6837,14 @@ function App() {
                 </div>
 
                 <div className="button-row stretch">
-                  <button className="native-action-button" onClick={testDb} disabled={busy}>
+                  <NativeButton className="native-action-button" onClick={testDb} disabled={busy}>
                     <RefreshCw size={17} />
                     <span>测试</span>
-                  </button>
-                  <button className="native-action-button primary" onClick={initializeDb} disabled={busy}>
+                  </NativeButton>
+                  <NativeButton className="native-action-button primary" onClick={initializeDb} disabled={busy}>
                     <Database size={17} />
                     <span>保存并初始化</span>
-                  </button>
+                  </NativeButton>
                 </div>
 
                 <div className="schema-box">
@@ -6915,15 +6898,14 @@ function App() {
       {isResultFullscreen ? (
         <section
           className="result-fullscreen"
-          style={fullscreenBackgroundStyle}
+          style={backgroundPaletteStyle(fullscreenBackground?.palette)}
           role="dialog"
           aria-modal="true"
           aria-label="结果预览"
         >
-          <FullscreenDynamicBackground
+          <FullscreenBackground
             asset={fullscreenBackground}
             motionEnabled={fullscreenBackgroundMotionActive}
-            profile={fullscreenBackgroundRenderProfile}
           />
           <div className="result-fullscreen-panel">
             <header className="result-fullscreen-header">
@@ -6937,15 +6919,15 @@ function App() {
                   <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
                 </div>
                 <div className="result-fullscreen-control-group" role="group" aria-label="效果设置">
-                  <button
+                  <NativeButton
                     className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
                     type="button"
                     onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
                   >
                     <Settings size={17} />
                     <span>诊断</span>
-                  </button>
-                  <button
+                  </NativeButton>
+                  <NativeButton
                     className="native-action-button"
                     type="button"
                     title="随机切换背景"
@@ -6954,8 +6936,8 @@ function App() {
                   >
                     <RefreshCw size={17} />
                     <span>换背景</span>
-                  </button>
-                  <button
+                  </NativeButton>
+                  <NativeButton
                     className="native-action-button"
                     type="button"
                     title="打开图片背景库"
@@ -6963,8 +6945,8 @@ function App() {
                   >
                     <ImagePlus size={17} />
                     <span>背景库</span>
-                  </button>
-                  <button
+                  </NativeButton>
+                  <NativeButton
                     className={fullscreenBackgroundMotionActive ? 'native-action-button active' : 'native-action-button'}
                     type="button"
                     title={fullscreenBackgroundViewportFallback ? '当前设备使用静态背景' : '全屏背景动态'}
@@ -6974,10 +6956,10 @@ function App() {
                   >
                     <Sparkles size={17} />
                     <span>动态</span>
-                  </button>
+                  </NativeButton>
                 </div>
                 <div className="result-fullscreen-control-group result-fullscreen-action-group" role="group" aria-label="结果操作">
-                  <button
+                  <NativeButton
                     className="native-action-button"
                     type="button"
                     title="复制结果"
@@ -6986,8 +6968,8 @@ function App() {
                   >
                     <Copy size={17} />
                     <span>复制</span>
-                  </button>
-                  <button
+                  </NativeButton>
+                  <NativeButton
                     className="native-action-button"
                     type="button"
                     title="导出结果"
@@ -6996,8 +6978,8 @@ function App() {
                   >
                     <Download size={17} />
                     <span>导出</span>
-                  </button>
-                  <button
+                  </NativeButton>
+                  <NativeButton
                     className="native-icon-action"
                     type="button"
                     title="关闭全屏预览"
@@ -7008,7 +6990,7 @@ function App() {
                     }}
                   >
                     <X size={20} />
-                  </button>
+                  </NativeButton>
                 </div>
               </div>
             </header>
@@ -7032,10 +7014,10 @@ function App() {
                   <div className="result-fullscreen-ambient-empty">
                     <ImagePlus size={24} />
                     <strong>图片背景库</strong>
-                    <button className="native-action-button primary" type="button" onClick={() => setBackgroundLibraryOpen(true)}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => setBackgroundLibraryOpen(true)}>
                       <ImagePlus size={16} />
                       <span>导入图片</span>
-                    </button>
+                    </NativeButton>
                   </div>
                 )}
               </aside>
@@ -7145,22 +7127,22 @@ function App() {
               </div>
               <div className="button-row">
                 {importReportSession.failedCount ? (
-                  <button className="native-action-button" onClick={() => retryFailedImportSession(importReportSession)} disabled={busy}>
+                  <NativeButton className="native-action-button" onClick={() => retryFailedImportSession(importReportSession)} disabled={busy}>
                     <RefreshCw size={17} />
                     <span>重试失败</span>
-                  </button>
+                  </NativeButton>
                 ) : null}
-                <button className="native-action-button" onClick={() => exportImportSessionReport(importReportSession, 'json')}>
+                <NativeButton className="native-action-button" onClick={() => exportImportSessionReport(importReportSession, 'json')}>
                   <Download size={17} />
                   <span>JSON</span>
-                </button>
-                <button className="native-action-button" onClick={() => exportImportSessionReport(importReportSession, 'csv', importReportItems)}>
+                </NativeButton>
+                <NativeButton className="native-action-button" onClick={() => exportImportSessionReport(importReportSession, 'csv', importReportItems)}>
                   <Download size={17} />
                   <span>CSV</span>
-                </button>
-                <button className="native-icon-action" title="关闭" onClick={() => setImportReportSession(null)}>
+                </NativeButton>
+                <NativeButton className="native-icon-action" title="关闭" onClick={() => setImportReportSession(null)}>
                   <X size={20} />
-                </button>
+                </NativeButton>
               </div>
             </header>
             <div className="import-report-stats">
@@ -7179,13 +7161,13 @@ function App() {
             <div className="import-report-tools">
               <label className="search-box">
                 <Search size={17} />
-                <input
+                <NativeTextField
                   value={importReportSearch}
                   onChange={(event) => setImportReportSearch(event.target.value)}
                   placeholder="搜索来源、页码、错误或标题"
                 />
               </label>
-              <select
+              <NativeMenu
                 className="filter-select"
                 value={importReportFilter}
                 onChange={(event) => setImportReportFilter(event.target.value as ImportReportFilter)}
@@ -7196,7 +7178,7 @@ function App() {
                 <option value="saved">已保存 {importReportCounts.saved}</option>
                 <option value="skipped">已跳过 {importReportCounts.skipped}</option>
                 <option value="rolled_back">已撤回 {importReportCounts.rolled_back}</option>
-              </select>
+              </NativeMenu>
               <small>
                 {importReportItems.length} 条明细
                 {importReportSession.lockedBy ? ` · ${importReportSession.lockedBy}` : ''}
@@ -7224,10 +7206,10 @@ function App() {
                     </small>
                   </div>
                   {item.status === 'failed' ? (
-                    <button className="native-action-button" onClick={() => retryImportItem(importReportSession, item)} disabled={busy}>
+                    <NativeButton className="native-action-button" onClick={() => retryImportItem(importReportSession, item)} disabled={busy}>
                       <RefreshCw size={15} />
                       <span>重试此项</span>
-                    </button>
+                    </NativeButton>
                   ) : null}
                   {item.errorMessage ? <p role="alert">{item.errorMessage}</p> : item.textPreview ? <p>{item.textPreview}</p> : null}
                 </article>
@@ -7238,7 +7220,7 @@ function App() {
                   title="没有匹配的导入明细"
                   description="可以清空搜索或切换为全部状态查看完整报告。"
                   action={(
-                    <button
+                    <NativeButton
                       className="native-action-button"
                       type="button"
                       onClick={() => {
@@ -7248,7 +7230,7 @@ function App() {
                     >
                       <RefreshCw size={16} />
                       <span>重置筛选</span>
-                    </button>
+                    </NativeButton>
                   )}
                 />
               )}
@@ -7290,21 +7272,21 @@ function App() {
                 </small>
               </div>
               <div className="button-row">
-                <button className="native-action-button" type="button" onClick={editMaterialFromDetail}>
+                <NativeButton className="native-action-button" type="button" onClick={editMaterialFromDetail}>
                   <Pencil size={17} />
                   <span>编辑</span>
-                </button>
-                <button
+                </NativeButton>
+                <NativeButton
                   className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
                   type="button"
                   onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
                 >
                   <Settings size={17} />
                   <span>诊断</span>
-                </button>
-                <button className="native-icon-action" title="关闭" onClick={() => closeMaterialDetailViewer()}>
+                </NativeButton>
+                <NativeButton className="native-icon-action" title="关闭" onClick={() => closeMaterialDetailViewer()}>
                   <X size={20} />
-                </button>
+                </NativeButton>
               </div>
             </header>
 
@@ -7315,10 +7297,10 @@ function App() {
                     <strong>素材详情读取失败</strong>
                     <span>{materialDetailViewer.errorMessage}</span>
                   </div>
-                  <button className="native-action-button" type="button" onClick={retryMaterialDetailViewer}>
+                  <NativeButton className="native-action-button" type="button" onClick={retryMaterialDetailViewer}>
                     <RefreshCw size={16} />
                     <span>重试</span>
-                  </button>
+                  </NativeButton>
                 </div>
               ) : null}
               {materialDetailViewer.loading ? (
@@ -7361,16 +7343,16 @@ function App() {
                 <span className="eyebrow">{materialTypeLabel(complexEditorItem)}</span>
                 <strong>编辑复杂素材</strong>
               </div>
-              <button className="native-icon-action" title="关闭" onClick={closeComplexMaterialEditor}>
+              <NativeButton className="native-icon-action" title="关闭" onClick={closeComplexMaterialEditor}>
                 <X size={20} />
-              </button>
+              </NativeButton>
             </header>
 
             <div className="material-editor-body">
               <div className="material-editor-fields">
                 <label>
                   <span>素材标题</span>
-                  <input
+                  <NativeTextField
                     value={complexEditorTitle}
                     onChange={(event) => setComplexEditorTitle(event.target.value)}
                     placeholder="素材标题，可不填"
@@ -7384,7 +7366,7 @@ function App() {
                     <em>{complexEditorTextSummary}</em>
                   </div>
                   <div className="code-input-shell">
-                    <textarea
+                    <NativeTextArea
                       className="code-textarea"
                       value={complexEditorText}
                       onChange={(event) => setComplexEditorText(event.target.value)}
@@ -7396,7 +7378,7 @@ function App() {
                 </label>
                 <div className="material-editor-options">
                   <label className="check-option">
-                    <input
+                    <NativeTextField
                       type="checkbox"
                       checked={complexEditorEnabled}
                       onChange={(event) => setComplexEditorEnabled(event.target.checked)}
@@ -7405,7 +7387,7 @@ function App() {
                   </label>
                   <label>
                     <span>权重</span>
-                    <input
+                    <NativeTextField
                       type="number"
                       min={0}
                       step={0.1}
@@ -7422,14 +7404,14 @@ function App() {
                     <span className="eyebrow">图片内容</span>
                     <strong>{complexEditorAssets.length + complexEditorNewImages.length} 张</strong>
                   </div>
-                  <button
+                  <NativeButton
                     className="native-action-button"
                     onClick={() => complexEditorImageInputRef.current?.click()}
                     disabled={complexEditorLoading || complexEditorAssets.length + complexEditorNewImages.length >= 30}
                   >
                     <ImagePlus size={17} />
                     <span>添加图片</span>
-                  </button>
+                  </NativeButton>
                 </div>
 
                 {complexEditorLoading ? (
@@ -7463,24 +7445,24 @@ function App() {
                           <small>{formatFileSize(asset.fileSize)}</small>
                         </figcaption>
                         <div className="image-order-actions">
-                          <button
+                          <NativeButton
                             className="native-icon-action compact"
                             title="上移图片"
                             onClick={() => moveComplexEditorAsset(index, -1)}
                             disabled={index === 0}
                           >
                             <ArrowUp size={14} />
-                          </button>
-                          <button
+                          </NativeButton>
+                          <NativeButton
                             className="native-icon-action compact"
                             title="下移图片"
                             onClick={() => moveComplexEditorAsset(index, 1)}
                             disabled={index === complexEditorAssets.length - 1}
                           >
                             <ArrowDown size={14} />
-                          </button>
+                          </NativeButton>
                         </div>
-                        <button
+                        <NativeButton
                           className="native-icon-action compact danger"
                           title="移除图片"
                           onClick={() =>
@@ -7498,7 +7480,7 @@ function App() {
                           }
                         >
                           <Trash2 size={15} />
-                        </button>
+                        </NativeButton>
                       </figure>
                       )
                     })}
@@ -7521,24 +7503,24 @@ function App() {
                           <small>新图片 · {formatFileSize(file.size)}</small>
                         </figcaption>
                         <div className="image-order-actions">
-                          <button
+                          <NativeButton
                             className="native-icon-action compact"
                             title="上移图片"
                             onClick={() => moveComplexEditorNewImage(index, -1)}
                             disabled={index === 0}
                           >
                             <ArrowUp size={14} />
-                          </button>
-                          <button
+                          </NativeButton>
+                          <NativeButton
                             className="native-icon-action compact"
                             title="下移图片"
                             onClick={() => moveComplexEditorNewImage(index, 1)}
                             disabled={index === complexEditorNewImages.length - 1}
                           >
                             <ArrowDown size={14} />
-                          </button>
+                          </NativeButton>
                         </div>
-                        <button
+                        <NativeButton
                           className="native-icon-action compact danger"
                           title="移除图片"
                           onClick={() =>
@@ -7548,7 +7530,7 @@ function App() {
                           }
                         >
                           <Trash2 size={15} />
-                        </button>
+                        </NativeButton>
                       </figure>
                     ))}
                   </div>
@@ -7559,10 +7541,10 @@ function App() {
                     title="当前没有图片"
                     description="可以拖拽图片、粘贴图片，或从设备选择图片加入这条素材。"
                     action={(
-                      <button className="native-action-button" type="button" onClick={() => complexEditorImageInputRef.current?.click()}>
+                      <NativeButton className="native-action-button" type="button" onClick={() => complexEditorImageInputRef.current?.click()}>
                         <Upload size={16} />
                         <span>选择图片</span>
-                      </button>
+                      </NativeButton>
                     )}
                   />
                 )}
@@ -7587,11 +7569,11 @@ function App() {
                 >
                   <Upload size={22} />
                   <span>拖拽图片到这里，点击后也可以直接粘贴图片，或从电脑、手机相册选择</span>
-                  <button className="native-action-button" onClick={() => complexEditorImageInputRef.current?.click()}>
+                  <NativeButton className="native-action-button" onClick={() => complexEditorImageInputRef.current?.click()}>
                     选择图片
-                  </button>
+                  </NativeButton>
                 </div>
-                <input
+                <NativeTextField
                   ref={complexEditorImageInputRef}
                   className="visually-hidden"
                   type="file"
@@ -7608,17 +7590,17 @@ function App() {
             <footer className="material-editor-footer">
               <span>删除图片、追加图片等修改仅在保存后生效</span>
               <div className="button-row">
-                <button className="native-action-button" onClick={closeComplexMaterialEditor}>
+                <NativeButton className="native-action-button" onClick={closeComplexMaterialEditor}>
                   取消
-                </button>
-                <button
+                </NativeButton>
+                <NativeButton
                   className="native-action-button primary"
                   onClick={saveComplexMaterialEditor}
                   disabled={busy || complexEditorLoading}
                 >
                   <Save size={17} />
                   <span>保存修改</span>
-                </button>
+                </NativeButton>
               </div>
             </footer>
           </div>
@@ -7640,19 +7622,19 @@ function App() {
                 <span className="eyebrow">语录库</span>
                 <strong>随机语录管理</strong>
               </div>
-              <button
+              <NativeButton
                 className="native-icon-action"
                 title="关闭"
                 onClick={() => setQuoteManagerOpen(false)}
               >
                 <X size={20} />
-              </button>
+              </NativeButton>
             </header>
 
             <div className="quote-manager-body">
               <aside className="quote-group-panel">
                 <div className="group-create">
-                  <input
+                  <NativeTextField
                     value={newQuoteGroupName}
                     onChange={(event) => setNewQuoteGroupName(event.target.value)}
                     onKeyDown={(event) => {
@@ -7660,14 +7642,14 @@ function App() {
                     }}
                     placeholder="新语录库"
                   />
-                  <button
+                  <NativeButton
                     className="native-icon-action primary"
                     title="新增语录库"
                     onClick={createQuoteGroup}
                     disabled={busy || !newQuoteGroupName.trim()}
                   >
                     <Plus size={18} />
-                  </button>
+                  </NativeButton>
                 </div>
 
                 <div className="quote-group-list">
@@ -7692,7 +7674,7 @@ function App() {
                     >
                       <div className="quote-group-main">
                         {renamingQuoteGroupId === group.id ? (
-                          <input
+                          <NativeTextField
                             value={renameQuoteGroupValue}
                             onChange={(event) => setRenameQuoteGroupValue(event.target.value)}
                             onKeyDown={(event) => {
@@ -7710,7 +7692,7 @@ function App() {
                       <div className="row-actions">
                         {renamingQuoteGroupId === group.id ? (
                           <>
-                            <button
+                            <NativeButton
                               className="native-icon-action compact primary"
                               title="保存"
                               onClick={(event) => {
@@ -7719,8 +7701,8 @@ function App() {
                               }}
                             >
                               <Check size={15} />
-                            </button>
-                            <button
+                            </NativeButton>
+                            <NativeButton
                               className="native-icon-action compact"
                               title="取消"
                               onClick={(event) => {
@@ -7729,11 +7711,11 @@ function App() {
                               }}
                             >
                               <X size={15} />
-                            </button>
+                            </NativeButton>
                           </>
                         ) : (
                           <>
-                            <button
+                            <NativeButton
                               className="native-icon-action compact"
                               title="重命名"
                               onClick={(event) => {
@@ -7743,8 +7725,8 @@ function App() {
                               }}
                             >
                               <Pencil size={15} />
-                            </button>
-                            <button
+                            </NativeButton>
+                            <NativeButton
                               className="native-icon-action compact danger"
                               title="删除语录库"
                               onClick={(event) => {
@@ -7754,7 +7736,7 @@ function App() {
                               disabled={busy || (data?.quoteGroups.length ?? 0) <= 1}
                             >
                               <Trash2 size={15} />
-                            </button>
+                            </NativeButton>
                           </>
                         )}
                       </div>
@@ -7777,7 +7759,7 @@ function App() {
                   </div>
                 </div>
 
-                <textarea
+                <NativeTextArea
                   ref={quoteInputRef}
                   className="quote-input"
                   value={quoteInput}
@@ -7789,43 +7771,43 @@ function App() {
                 <div className="toolbar split">
                   <span className="helper-text">保存时自动跳过当前语录库内重复内容</span>
                   <div className="button-row">
-                    <button
+                    <NativeButton
                       className="native-action-button"
                       onClick={importQuotes}
                       disabled={busy || !selectedQuoteGroup}
                     >
                       <Upload size={17} />
                       <span>导入</span>
-                    </button>
-                    <button
+                    </NativeButton>
+                    <NativeButton
                       className="native-action-button"
                       onClick={exportQuoteGroup}
                       disabled={busy || !quoteItemsForGroup.length}
                     >
                       <Download size={17} />
                       <span>导出</span>
-                    </button>
-                    <button
+                    </NativeButton>
+                    <NativeButton
                       className="native-action-button primary"
                       onClick={addQuotes}
                       disabled={busy || !selectedQuoteGroup || !quoteInput.trim()}
                     >
                       <Save size={17} />
                       <span>保存语录</span>
-                    </button>
+                    </NativeButton>
                   </div>
                 </div>
 
                 <div className="list-tools quote-list-tools">
                   <label className="search-box">
                     <Search size={17} />
-                    <input
+                    <NativeTextField
                       value={quoteSearchTerm}
                       onChange={(event) => setQuoteSearchTerm(event.target.value)}
                       placeholder="搜索语录"
                     />
                   </label>
-                  <select
+                  <NativeMenu
                     className="filter-select"
                     value={quoteStatusFilter}
                     onChange={(event) => setQuoteStatusFilter(event.target.value as QuoteStatusFilter)}
@@ -7835,8 +7817,8 @@ function App() {
                     <option value="enabled">仅启用</option>
                     <option value="disabled">仅停用</option>
                     <option value="pinned">仅固定</option>
-                  </select>
-                  <select
+                  </NativeMenu>
+                  <NativeMenu
                     className="filter-select"
                     value={quoteTagFilter}
                     onChange={(event) => setQuoteTagFilter(event.target.value)}
@@ -7848,8 +7830,8 @@ function App() {
                         #{tag}
                       </option>
                     ))}
-                  </select>
-                  <select
+                  </NativeMenu>
+                  <NativeMenu
                     className="filter-select"
                     value={quoteSortMode}
                     onChange={(event) => setQuoteSortMode(event.target.value as QuoteSortMode)}
@@ -7860,15 +7842,15 @@ function App() {
                     <option value="weight_desc">权重高到低</option>
                     <option value="weight_asc">权重低到高</option>
                     <option value="pinned_first">固定优先</option>
-                  </select>
-                  <button
+                  </NativeMenu>
+                  <NativeButton
                     className="native-action-button"
                     onClick={() => refreshQuote(true)}
                     disabled={!enabledQuoteItems.length}
                   >
                     <Shuffle size={17} />
                     <span>随机</span>
-                  </button>
+                  </NativeButton>
                 </div>
 
                 <div className="quote-item-list">
@@ -7876,7 +7858,7 @@ function App() {
                     filteredQuoteItems.map((quote) => (
                       <article className="quote-item-row" key={quote.id}>
                         <label className="native-switch">
-                          <input
+                          <NativeTextField
                             type="checkbox"
                             checked={quote.enabled}
                             onChange={(event) =>
@@ -7890,7 +7872,7 @@ function App() {
                         <div className="quote-item-content">
                           {editingQuoteId === quote.id ? (
                             <div className="quote-edit-form">
-                              <textarea
+                              <NativeTextArea
                                 value={editingQuoteValue}
                                 onChange={(event) => setEditingQuoteValue(event.target.value)}
                                 spellCheck={false}
@@ -7898,7 +7880,7 @@ function App() {
                               />
                               <label>
                                 <span>权重</span>
-                                <input
+                                <NativeTextField
                                   type="number"
                                   min={0}
                                   step={0.1}
@@ -7926,49 +7908,49 @@ function App() {
                         <div className="row-actions">
                           {editingQuoteId === quote.id ? (
                             <>
-                              <button
+                              <NativeButton
                                 className="native-icon-action compact primary"
                                 title="保存"
                                 onClick={() => saveEditingQuote(quote)}
                                 disabled={busy || !editingQuoteValue.trim()}
                               >
                                 <Check size={15} />
-                              </button>
-                              <button
+                              </NativeButton>
+                              <NativeButton
                                 className="native-icon-action compact"
                                 title="取消"
                                 onClick={() => setEditingQuoteId(null)}
                                 disabled={busy}
                               >
                                 <X size={15} />
-                              </button>
+                              </NativeButton>
                             </>
                           ) : (
                             <>
-                              <button
+                              <NativeButton
                                 className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'}
                                 title={quote.pinned ? '取消固定' : '固定显示'}
                                 onClick={() => updateQuoteItem(quote, { pinned: !quote.pinned })}
                                 disabled={busy}
                               >
                                 <Pin size={15} />
-                              </button>
-                              <button
+                              </NativeButton>
+                              <NativeButton
                                 className="native-icon-action compact"
                                 title="编辑"
                                 onClick={() => startEditQuote(quote)}
                                 disabled={busy}
                               >
                                 <Pencil size={15} />
-                              </button>
-                              <button
+                              </NativeButton>
+                              <NativeButton
                                 className="native-icon-action compact danger"
                                 title="删除"
                                 onClick={() => requestDeleteQuoteItem(quote)}
                                 disabled={busy}
                               >
                                 <Trash2 size={15} />
-                              </button>
+                              </NativeButton>
                             </>
                           )}
                         </div>
@@ -7981,7 +7963,7 @@ function App() {
                       title="当前没有匹配语录"
                       description={quoteItemsForGroup.length ? '可以重置搜索和筛选条件查看全部语录。' : '可以在上方输入语录内容后保存到当前语录库。'}
                       action={quoteItemsForGroup.length ? (
-                        <button
+                        <NativeButton
                           className="native-action-button"
                           type="button"
                           onClick={() => {
@@ -7992,12 +7974,12 @@ function App() {
                         >
                           <RefreshCw size={16} />
                           <span>重置筛选</span>
-                        </button>
+                        </NativeButton>
                       ) : (
-                        <button className="native-action-button primary" type="button" onClick={() => quoteInputRef.current?.focus()}>
+                        <NativeButton className="native-action-button primary" type="button" onClick={() => quoteInputRef.current?.focus()}>
                           <Plus size={16} />
                           <span>添加语录</span>
-                        </button>
+                        </NativeButton>
                       )}
                     />
                   )}
@@ -8115,7 +8097,7 @@ function App() {
                   {activeMemoryReview.reviewCount} 次
                 </p>
               </div>
-              <button
+              <NativeButton
                 className="native-icon-action"
                 title="关闭复习"
                 aria-label="关闭复习"
@@ -8123,7 +8105,7 @@ function App() {
                 disabled={busy}
               >
                 <X size={20} />
-              </button>
+              </NativeButton>
             </header>
 
             {!memoryAnswerVisible ? (
@@ -8131,7 +8113,7 @@ function App() {
                 <Brain size={40} />
                 <strong>先不要看内容</strong>
                 <p>请回忆这次历史中包含的知识点。完成回忆后再显示答案。</p>
-                <button
+                <NativeButton
                   className="native-action-button primary"
                   onClick={() => {
                     setMemoryAnswerVisible(true)
@@ -8141,7 +8123,7 @@ function App() {
                 >
                   <BookOpen size={18} />
                   <span>显示内容</span>
-                </button>
+                </NativeButton>
               </div>
             ) : (
               <>
@@ -8164,7 +8146,7 @@ function App() {
                       onOpenImage={openImageViewer}
                     />
                     {visibleMemoryPayloadCount < memoryPayloadTotal ? (
-                      <button
+                      <NativeButton
                         className="memory-show-more"
                         onClick={() =>
                           setMemoryReviewVisibleLimit((limit) => limit + MEDIA_RESULT_PAGE_SIZE)
@@ -8173,7 +8155,7 @@ function App() {
                         继续显示{' '}
                         {Math.min(MEDIA_RESULT_PAGE_SIZE, memoryPayloadTotal - visibleMemoryPayloadCount)}{' '}
                         条，剩余 {memoryPayloadTotal - visibleMemoryPayloadCount} 条
-                      </button>
+                      </NativeButton>
                     ) : null}
                   </div>
                 ) : (
@@ -8192,7 +8174,7 @@ function App() {
                       fullscreen
                     />
                     {hiddenMemoryReviewCount ? (
-                      <button
+                      <NativeButton
                         className="memory-show-more"
                         onClick={() =>
                           setMemoryReviewVisibleLimit((limit) => limit + MEMORY_REVIEW_PAGE_SIZE)
@@ -8200,7 +8182,7 @@ function App() {
                       >
                         继续显示 {Math.min(MEMORY_REVIEW_PAGE_SIZE, hiddenMemoryReviewCount)} 条，
                         剩余 {hiddenMemoryReviewCount} 条
-                      </button>
+                      </NativeButton>
                     ) : null}
                   </div>
                 )}
@@ -8216,26 +8198,26 @@ function App() {
                     {memoryStudyError ? <em role="alert">{memoryStudyError}</em> : null}
                   </div>
                   <div className="memory-rating-buttons">
-                    <button className="memory-rating again" onClick={() => rateMemoryReview('again')} disabled={busy}>
+                    <NativeButton className="memory-rating again" onClick={() => rateMemoryReview('again')} disabled={busy}>
                       <X size={17} />
                       <span>忘记</span>
                       <em>10 分钟</em>
-                    </button>
-                    <button className="memory-rating hard" onClick={() => rateMemoryReview('hard')} disabled={busy}>
+                    </NativeButton>
+                    <NativeButton className="memory-rating hard" onClick={() => rateMemoryReview('hard')} disabled={busy}>
                       <Clock3 size={17} />
                       <span>困难</span>
                       <em>较快再练</em>
-                    </button>
-                    <button className="memory-rating good" onClick={() => rateMemoryReview('good')} disabled={busy}>
+                    </NativeButton>
+                    <NativeButton className="memory-rating good" onClick={() => rateMemoryReview('good')} disabled={busy}>
                       <Check size={17} />
                       <span>记得</span>
                       <em>正常间隔</em>
-                    </button>
-                    <button className="memory-rating easy" onClick={() => rateMemoryReview('easy')} disabled={busy}>
+                    </NativeButton>
+                    <NativeButton className="memory-rating easy" onClick={() => rateMemoryReview('easy')} disabled={busy}>
                       <Brain size={17} />
                       <span>熟练</span>
                       <em>延长间隔</em>
-                    </button>
+                    </NativeButton>
                   </div>
                 </footer>
               </>
@@ -8252,7 +8234,7 @@ function App() {
                 <span className="eyebrow">完整时间轴</span>
                 <strong>{memoryTimelineTitle}</strong>
               </div>
-              <button
+              <NativeButton
                 className="native-icon-action"
                 title="关闭时间轴"
                 aria-label="关闭时间轴"
@@ -8262,7 +8244,7 @@ function App() {
                 }}
               >
                 <X size={17} />
-              </button>
+              </NativeButton>
             </div>
             <div className="memory-timeline">
               {memoryTimeline.map((review) => (

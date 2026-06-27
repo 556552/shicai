@@ -39,7 +39,12 @@ import {
   type SmartSeparatorMode,
   type SmartSeparatorResult,
 } from './documentImport'
-import { NativeButton, NativeEmptyState } from './ui/native'
+import {
+  NativeButton,
+  NativeEmptyState,
+  NativeMenu,
+  NativeTextField
+} from './ui/native'
 import { liveRegionRole } from './modules/a11yStatus'
 
 type DocumentImportDialogProps = {
@@ -1282,7 +1287,7 @@ export function DocumentImportDialog({
 	                </small>
 	              </div>
               <label className="native-toggle">
-                <input
+                <NativeTextField
                   type="checkbox"
                   checked={items.length > 0 && selectedItems.length === items.length}
                   onChange={(event) => toggleAll(event.target.checked)}
@@ -1292,13 +1297,13 @@ export function DocumentImportDialog({
             </div>
 
 	            <div className="document-random-row">
-	              <input
+	              <NativeTextField
 	                value={previewSearch}
 	                onChange={(event) => setPreviewSearch(event.target.value)}
 	                placeholder="搜索标题、正文或来源"
 	                disabled={loading}
 	              />
-	              <select
+	              <NativeMenu
 	                value={previewFilter}
 	                onChange={(event) => setPreviewFilter(event.target.value as PreviewFilter)}
 	                disabled={loading}
@@ -1310,8 +1315,8 @@ export function DocumentImportDialog({
 	                <option value="image">图片</option>
 	                <option value="duplicate">重复</option>
 	                <option value="warning">需检查</option>
-	              </select>
-	              <input
+	              </NativeMenu>
+	              <NativeTextField
 	                value={shuffleSeed}
 	                onChange={(event) => setShuffleSeed(event.target.value)}
 	                placeholder="固定随机种子，可留空"
@@ -1388,7 +1393,7 @@ export function DocumentImportDialog({
 	                return (
                   <article className={item.selected ? 'document-preview-item selected' : 'document-preview-item'} key={item.id}>
                     <label className="document-preview-check">
-                      <input
+                      <NativeTextField
                         type="checkbox"
                         checked={item.selected}
                         onChange={() => toggleItem(item.id)}
@@ -1401,10 +1406,10 @@ export function DocumentImportDialog({
                       <FileText size={18} />
                     )}
                     <div className="document-preview-main">
-                      <button type="button" onClick={() => toggleExpanded(item.id)}>
+                      <NativeButton type="button" onClick={() => toggleExpanded(item.id)}>
                         {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                         <strong>{item.title}</strong>
-                      </button>
+                      </NativeButton>
 	                      <small>
                         {item.kind === 'text' ? formatTextStats(item.text) : imageItemStats(item)}
                         {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
@@ -1414,7 +1419,7 @@ export function DocumentImportDialog({
 	                      </small>
 	                    </div>
 	                    <div className="document-preview-actions">
-                      <select
+                      <NativeMenu
                         className="document-preview-target"
                         title="目标素材库"
                         value={item.targetGroupId ?? ''}
@@ -1425,16 +1430,16 @@ export function DocumentImportDialog({
                         {targetGroups.map((group) => (
                           <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
-                      </select>
-                      <button className="native-icon-action compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
+                      </NativeMenu>
+                      <NativeButton className="native-icon-action compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
                         <ArrowUp size={14} />
-                      </button>
-                      <button className="native-icon-action compact" title="下移" onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1}>
+                      </NativeButton>
+                      <NativeButton className="native-icon-action compact" title="下移" onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1}>
                         <ArrowDown size={14} />
-                      </button>
-                      <button className="native-icon-action compact danger" title="删除" onClick={() => removeItem(item.id)}>
+                      </NativeButton>
+                      <NativeButton className="native-icon-action compact danger" title="删除" onClick={() => removeItem(item.id)}>
                         <Trash2 size={14} />
-                      </button>
+                      </NativeButton>
                     </div>
                     {expanded ? (
                       <div className="document-preview-detail">
@@ -1483,7 +1488,7 @@ export function DocumentImportDialog({
             <div className="pdf-range-row">
               <label>
                 <span>起始页</span>
-                <input
+                <NativeTextField
                   type="number"
                   min={1}
                   max={pdfState?.pageCount ?? 1}
@@ -1494,7 +1499,7 @@ export function DocumentImportDialog({
               </label>
               <label>
                 <span>结束页</span>
-                <input
+                <NativeTextField
                   type="number"
                   min={1}
                   max={pdfState?.pageCount ?? 1}
@@ -1512,7 +1517,7 @@ export function DocumentImportDialog({
               <>
                 <div className="pdf-page-strip">
                   {pdfPages.map((page) => (
-                    <button
+                    <NativeButton
                       className={page.id === activePage?.id ? 'active' : ''}
                       key={page.id}
                       onClick={() => {
@@ -1523,7 +1528,7 @@ export function DocumentImportDialog({
                     >
 	                      <img src={page.previewUrl} alt={`第 ${page.pageNumber} 页`} loading="lazy" />
                       <span>{page.pageNumber}</span>
-                    </button>
+                    </NativeButton>
                   ))}
                 </div>
 
@@ -1614,7 +1619,7 @@ export function DocumentImportDialog({
                   </NativeButton>
 	                  <label>
                     <span>切片高度</span>
-                    <input
+                    <NativeTextField
                       type="number"
                       min={MIN_CROP_SIZE}
                       value={autoSliceHeight}
@@ -1663,7 +1668,7 @@ export function DocumentImportDialog({
               <div className="document-inspector-grid">
                 <label>
                   <span>拆分方式</span>
-                  <select
+                  <NativeMenu
                     value={splitOptions.mode}
                     onChange={(event) =>
                       setSplitOptions((current) => ({
@@ -1683,11 +1688,11 @@ export function DocumentImportDialog({
                     <option value="separator">自定义分隔符</option>
                     <option value="page">PDF 页</option>
                     <option value="fixed">整段按长度</option>
-                  </select>
+                  </NativeMenu>
                 </label>
                 <label>
                   <span>智能模式</span>
-                  <select
+                  <NativeMenu
                     value={splitOptions.smartMode ?? 'balanced'}
                     onChange={(event) =>
                       setSplitOptions((current) => ({
@@ -1700,11 +1705,11 @@ export function DocumentImportDialog({
                     <option value="conservative">保守</option>
                     <option value="balanced">均衡</option>
                     <option value="aggressive">激进</option>
-                  </select>
+                  </NativeMenu>
                 </label>
                 <label className="wide">
                   <span>分隔符</span>
-                  <input
+                  <NativeTextField
                     value={splitOptions.separator}
                     onChange={(event) =>
                       setSplitOptions((current) => ({ ...current, separator: event.target.value }))
@@ -1714,7 +1719,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>最小字数</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={0}
                     value={splitOptions.minChars}
@@ -1726,7 +1731,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>最大字数</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={80}
                     value={splitOptions.maxChars}
@@ -1747,7 +1752,7 @@ export function DocumentImportDialog({
               <div className="document-distribution-panel">
                 <label>
                   <span>默认目标库</span>
-                  <select
+                  <NativeMenu
                     value={defaultTargetGroupId}
                     onChange={(event) => setDefaultTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
@@ -1755,11 +1760,11 @@ export function DocumentImportDialog({
                     {targetGroups.map((group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
                 <label>
                   <span>页码从</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={1}
                     value={rangeStart}
@@ -1769,7 +1774,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>页码到</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={1}
                     value={rangeEnd}
@@ -1779,7 +1784,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>分发到</span>
-                  <select
+                  <NativeMenu
                     value={rangeTargetGroupId}
                     onChange={(event) => setRangeTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
@@ -1787,14 +1792,14 @@ export function DocumentImportDialog({
                     {targetGroups.map((group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
                 <NativeButton className="native-action-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
                   按页码分发
                 </NativeButton>
                 <label className="wide">
                   <span>标题/正文关键词</span>
-                  <input
+                  <NativeTextField
                     value={keywordRule}
                     onChange={(event) => setKeywordRule(event.target.value)}
                     placeholder="例如：核心方法"
@@ -1803,7 +1808,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>分发到</span>
-                  <select
+                  <NativeMenu
                     value={keywordTargetGroupId}
                     onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
@@ -1811,14 +1816,14 @@ export function DocumentImportDialog({
                     {targetGroups.map((group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
                 <NativeButton className="native-action-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
                   按关键词分发
                 </NativeButton>
                 <label>
                   <span>选中分发到</span>
-                  <select
+                  <NativeMenu
                     value={selectedTargetGroupId}
                     onChange={(event) => setSelectedTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
@@ -1826,7 +1831,7 @@ export function DocumentImportDialog({
                     {targetGroups.map((group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
                 <NativeButton className="native-action-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
                   应用选中
@@ -1842,7 +1847,7 @@ export function DocumentImportDialog({
               <div className="pdf-slice-actions document-inspector-grid">
                 <label>
                   <span>渲染倍率</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={0.8}
                     max={3}
@@ -1854,7 +1859,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>图片格式</span>
-                  <select
+                  <NativeMenu
                     value={imageOutputFormat}
                     onChange={(event) => setImageOutputFormat(event.target.value as ImageOutputFormat)}
                     disabled={loading}
@@ -1862,11 +1867,11 @@ export function DocumentImportDialog({
                     <option value="image/webp">WebP</option>
                     <option value="image/jpeg">JPEG</option>
                     <option value="image/png">PNG</option>
-                  </select>
+                  </NativeMenu>
                 </label>
                 <label>
                   <span>图片质量</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={0.5}
                     max={1}
@@ -1878,7 +1883,7 @@ export function DocumentImportDialog({
                 </label>
                 <label className="wide">
                   <span>标题模板</span>
-                  <input
+                  <NativeTextField
                     value={titleTemplate}
                     onChange={(event) => setTitleTemplate(event.target.value)}
                     disabled={loading}
@@ -1886,7 +1891,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>预设名</span>
-                  <input
+                  <NativeTextField
                     value={presetName}
                     onChange={(event) => setPresetName(event.target.value)}
                     placeholder="保存导入参数"
@@ -1895,7 +1900,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>当前预设</span>
-                  <select
+                  <NativeMenu
                     value={selectedPreset}
                     onChange={(event) => {
                       setSelectedPreset(event.target.value)
@@ -1907,10 +1912,10 @@ export function DocumentImportDialog({
                     {importPresets.map((preset) => (
                       <option key={preset.id} value={preset.id}>{preset.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
                 <label className="native-toggle">
-                  <input
+                  <NativeTextField
                     type="checkbox"
                     checked={skipBlankSlices}
                     onChange={(event) => setSkipBlankSlices(event.target.checked)}
@@ -1919,7 +1924,7 @@ export function DocumentImportDialog({
                   <span>跳过空白</span>
                 </label>
                 <label className="native-toggle">
-                  <input
+                  <NativeTextField
                     type="checkbox"
                     checked={trimBlankMargins}
                     onChange={(event) => setTrimBlankMargins(event.target.checked)}

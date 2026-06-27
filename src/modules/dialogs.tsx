@@ -13,7 +13,11 @@ import {
   type SmartSeparatorPreviewState,
   type SmartSeparatorSettings,
 } from './appSupport'
-import { NativeButton } from '../ui/native'
+import {
+  NativeButton,
+  NativeMenu,
+  NativeTextField
+} from '../ui/native'
 
 export function BrandTitle() {
   return (
@@ -56,25 +60,25 @@ export function SmartSeparatorPreviewDialog({
         <div className="smart-separator-controls">
           <label>
             <span>拆分模式</span>
-            <select
+            <NativeMenu
               value={settings.smartMode}
               onChange={(event) => onChange({ smartMode: event.target.value as SmartSeparatorMode })}
             >
               <option value="conservative">{smartSeparatorModeLabel('conservative')}</option>
               <option value="balanced">{smartSeparatorModeLabel('balanced')}</option>
               <option value="aggressive">{smartSeparatorModeLabel('aggressive')}</option>
-            </select>
+            </NativeMenu>
           </label>
           <label>
             <span>分隔符</span>
-            <input
+            <NativeTextField
               value={settings.separator}
               onChange={(event) => onChange({ separator: event.target.value })}
             />
           </label>
           <label>
             <span>最小字数</span>
-            <input
+            <NativeTextField
               type="number"
               min={0}
               value={settings.minChars}
@@ -83,7 +87,7 @@ export function SmartSeparatorPreviewDialog({
           </label>
           <label>
             <span>最大字数</span>
-            <input
+            <NativeTextField
               type="number"
               min={80}
               value={settings.maxChars}
@@ -220,7 +224,7 @@ export function ImportPreviewDialog({
 
         <label className="template-box">
           <span>冲突处理</span>
-          <select
+          <NativeMenu
             value={preview.strategy}
             onChange={(event) => onStrategyChange(event.target.value as ImportConflictStrategy)}
           >
@@ -228,7 +232,7 @@ export function ImportPreviewDialog({
             <option value="keep">保留重复并直接导入</option>
             <option value="merge">合并已有项标签</option>
             <option value="replace">覆盖已有项文本</option>
-          </select>
+          </NativeMenu>
         </label>
 
         <div className="import-preview-list">

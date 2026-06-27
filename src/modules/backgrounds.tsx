@@ -5,6 +5,11 @@ import { backendResourceUrl } from '../backend'
 import type { AmbientPalette } from './visualIdentity'
 import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
 import { formatFileSize } from './appSupport'
+import {
+  NativeButton,
+  NativeMenu,
+  NativeTextField
+} from '../ui/native'
 
 export type BackgroundMotionPreset = 'still' | 'slow' | 'soft'
 
@@ -348,7 +353,7 @@ export function BackgroundLibraryPanel({
             <label className="native-action-button primary">
               <ImagePlus size={17} />
               <span>{uploading ? '导入中' : '导入背景图片'}</span>
-              <input
+              <NativeTextField
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 multiple
@@ -356,12 +361,12 @@ export function BackgroundLibraryPanel({
                 disabled={uploading}
               />
             </label>
-            <button className="native-icon-action" type="button" title="刷新" onClick={onRefresh} disabled={loading}>
+            <NativeButton className="native-icon-action" type="button" title="刷新" onClick={onRefresh} disabled={loading}>
               <RefreshCw size={17} />
-            </button>
-            <button className="native-icon-action" type="button" title="关闭" aria-label="关闭背景库" onClick={onClose}>
+            </NativeButton>
+            <NativeButton className="native-icon-action" type="button" title="关闭" aria-label="关闭背景库" onClick={onClose}>
               <X size={18} />
-            </button>
+            </NativeButton>
           </div>
         </header>
 
@@ -375,13 +380,13 @@ export function BackgroundLibraryPanel({
         <div className="background-library-toolbar">
           <label className="search-box background-library-search">
             <Search size={17} />
-            <input
+            <NativeTextField
               value={draftQuery}
               onChange={(event) => setDraftQuery(event.target.value)}
               placeholder="搜索名称、文件、标签"
             />
           </label>
-          <select
+          <NativeMenu
             value={query.statusFilter}
             onChange={(event) => onQueryChange({ statusFilter: event.target.value as BackgroundAssetStatusFilter, offset: 0 })}
             title="背景状态"
@@ -389,8 +394,8 @@ export function BackgroundLibraryPanel({
             <option value="all">全部状态</option>
             <option value="enabled">仅可随机</option>
             <option value="disabled">仅停用</option>
-          </select>
-          <select
+          </NativeMenu>
+          <NativeMenu
             value={query.motionFilter}
             onChange={(event) => onQueryChange({ motionFilter: event.target.value as BackgroundAssetMotionFilter, offset: 0 })}
             title="动态方式"
@@ -399,8 +404,8 @@ export function BackgroundLibraryPanel({
             <option value="soft">柔和</option>
             <option value="slow">缓慢</option>
             <option value="still">静态</option>
-          </select>
-          <select
+          </NativeMenu>
+          <NativeMenu
             value={query.sortMode}
             onChange={(event) => onQueryChange({ sortMode: event.target.value as BackgroundAssetSortMode, offset: 0 })}
             title="排序"
@@ -410,7 +415,7 @@ export function BackgroundLibraryPanel({
             <option value="weight_desc">权重高到低</option>
             <option value="weight_asc">权重低到高</option>
             <option value="title_asc">名称 A-Z</option>
-          </select>
+          </NativeMenu>
           <span>{assets.length} / {page?.total ?? summary.total}</span>
         </div>
 
@@ -427,7 +432,7 @@ export function BackgroundLibraryPanel({
               key={asset.id}
               style={backgroundPaletteStyle(asset.palette)}
             >
-              <button className="background-library-preview" type="button" onClick={() => onSelect(asset)}>
+              <NativeButton className="background-library-preview" type="button" onClick={() => onSelect(asset)}>
                 <img
                   src={backgroundAssetImageSrc(asset, 'thumbnail')}
                   alt={asset.title || asset.fileName}
@@ -439,11 +444,11 @@ export function BackgroundLibraryPanel({
                 <span className={asset.enabled && asset.weight > 0 ? 'background-library-status enabled' : 'background-library-status disabled'}>
                   {asset.enabled && asset.weight > 0 ? '参与随机' : '停用'}
                 </span>
-              </button>
+              </NativeButton>
               <div className="background-library-meta">
                 <label className="background-library-title-field">
                   <span>名称</span>
-                  <input
+                  <NativeTextField
                     value={draftTitles[asset.id] ?? backgroundAssetDisplayTitle(asset)}
                     onChange={(event) => setDraftTitles((current) => ({ ...current, [asset.id]: event.target.value }))}
                     onBlur={() => commitTitle(asset)}
@@ -457,7 +462,7 @@ export function BackgroundLibraryPanel({
               <div className="background-library-controls">
                 <label>
                   <span>启用</span>
-                  <input
+                  <NativeTextField
                     type="checkbox"
                     checked={asset.enabled}
                     onChange={(event) => onUpdate(asset, { enabled: event.target.checked })}
@@ -465,7 +470,7 @@ export function BackgroundLibraryPanel({
                 </label>
                 <label>
                   <span>权重</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={0}
                     step={0.1}
@@ -475,25 +480,25 @@ export function BackgroundLibraryPanel({
                 </label>
                 <label>
                   <span>动态</span>
-                  <select
+                  <NativeMenu
                     value={asset.motionPreset}
                     onChange={(event) => onUpdate(asset, { motionPreset: event.target.value as BackgroundMotionPreset })}
                   >
                     <option value="soft">柔和</option>
                     <option value="slow">缓慢</option>
                     <option value="still">静态</option>
-                  </select>
+                  </NativeMenu>
                 </label>
-                <button
+                <NativeButton
                   className={asset.id === selectedId ? 'native-action-button primary' : 'native-action-button'}
                   type="button"
                   onClick={() => onSelect(asset)}
                 >
                   {asset.id === selectedId ? '使用中' : '设为当前'}
-                </button>
-                <button className="native-icon-action danger" type="button" title="删除" onClick={() => onDelete(asset)}>
+                </NativeButton>
+                <NativeButton className="native-icon-action danger" type="button" title="删除" onClick={() => onDelete(asset)}>
                   <Trash2 size={15} />
-                </button>
+                </NativeButton>
               </div>
             </article>
           )) : (
@@ -505,9 +510,9 @@ export function BackgroundLibraryPanel({
           )}
           {gridWindow.after ? <div className="background-library-virtual-spacer" style={{ height: gridWindow.after }} /> : null}
           {page?.hasMore ? (
-            <button className="load-more-button background-library-load-more" type="button" onClick={onLoadMore} disabled={loading}>
+            <NativeButton className="load-more-button background-library-load-more" type="button" onClick={onLoadMore} disabled={loading}>
               {loading ? '加载中' : `继续加载 ${Math.min(query.limit, Math.max(0, page.total - assets.length))} 张`}
-            </button>
+            </NativeButton>
           ) : null}
         </div>
       </section>
