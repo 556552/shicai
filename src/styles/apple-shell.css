@@ -812,6 +812,7 @@ body,
 .workspace-module-memory .memory-due-panel {
   grid-column: 1;
   grid-row: 3 / span 2;
+  min-height: 0;
 }
 
 .workspace-module-memory .memory-leech-panel {
@@ -841,8 +842,30 @@ body,
 }
 
 .workspace-module-memory .memory-due-panel .memory-review-list {
-  max-height: min(58dvh, 620px);
-  overflow: auto;
+  /* Keep the due queue scrollable without pushing the memory curve downward. */
+  max-height: clamp(320px, 44dvh, 520px);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-color: rgba(114, 128, 145, 0.55) transparent;
+  scrollbar-width: thin;
+}
+
+.workspace-module-memory .memory-due-panel .memory-review-list::-webkit-scrollbar {
+  width: 10px;
+}
+
+.workspace-module-memory .memory-due-panel .memory-review-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.workspace-module-memory .memory-due-panel .memory-review-list::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: rgba(114, 128, 145, 0.55);
+  background-clip: content-box;
 }
 
 .workspace-module-memory .memory-leech-panel .memory-upcoming-list,
