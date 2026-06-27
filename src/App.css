@@ -2486,6 +2486,16 @@ select:focus {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.media-result-images.count-1 .media-result-image-button,
+.media-result-images.count-1 .material-image-missing {
+  aspect-ratio: auto;
+  min-height: 180px;
+  max-height: min(68vh, 760px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .media-result-image-button,
 .media-result-images .material-image-missing {
   min-width: 0;
@@ -2509,6 +2519,12 @@ select:focus {
   display: block;
   object-fit: contain;
   user-select: none;
+}
+
+.media-result-images.count-1 .media-result-image-button img {
+  width: 100%;
+  height: auto;
+  max-height: min(68vh, 760px);
 }
 
 .media-result-image-button span {

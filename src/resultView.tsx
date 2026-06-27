@@ -991,7 +991,8 @@ function ResultImages({
     <div className={`media-result-images count-${Math.min(assetSlots.length, 4)}`}>
       {assetSlots.length ? (
         assetSlots.map((asset, assetIndex) => {
-          const src = materialAssetImageSrc(asset, 'thumbnail')
+          const preferredSize = assetSlots.length === 1 ? 'full' : 'thumbnail'
+          const src = materialAssetImageSrc(asset, preferredSize)
           return src && asset ? (
             <ResultImageThumb
               asset={asset}
