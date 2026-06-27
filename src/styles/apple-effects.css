@@ -1092,7 +1092,7 @@
   min-height: 320px;
   overflow: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   align-content: start;
   gap: 14px;
   padding: 14px 16px 16px;
@@ -1101,7 +1101,9 @@
 .background-library-card {
   min-width: 0;
   display: grid;
+  align-content: start;
   gap: 11px;
+  overflow: hidden;
   padding: 10px;
   border: 1px solid var(--apple-separator);
   border-radius: 8px;
@@ -1109,6 +1111,10 @@
     linear-gradient(180deg, color-mix(in srgb, var(--background-surface), transparent 16%), transparent 58%),
     var(--apple-surface-secondary);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.background-library-card > * {
+  min-width: 0;
 }
 
 .background-library-card.selected {
@@ -1121,6 +1127,8 @@
 .background-library-preview {
   position: relative;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   aspect-ratio: 16 / 9;
   display: grid;
   place-items: center;
