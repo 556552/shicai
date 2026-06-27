@@ -4939,7 +4939,7 @@ function App() {
         activeValue={mobileView}
         onChange={showMobileView}
         items={[
-          { value: 'groups', label: '素材库', icon: <Layers size={18} /> },
+          { value: 'groups', label: '导航', icon: <Layers size={18} /> },
           { value: 'materials', label: '素材', icon: <FileText size={18} /> },
           { value: 'generator', label: '生成', icon: <Shuffle size={18} /> },
           { value: 'history', label: '历史', icon: <History size={18} /> },
@@ -4952,6 +4952,7 @@ function App() {
         <MaterialGroupPanel
           groups={data?.groups ?? []}
           selectedGroupId={selectedGroupId}
+          showGroupList={false}
           newGroupName={newGroupName}
           renamingGroupId={renamingGroupId}
           renameValue={renameValue}
