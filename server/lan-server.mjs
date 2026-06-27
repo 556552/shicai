@@ -17,6 +17,7 @@ const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
 const DEFAULT_BACKGROUND_PAGE_SIZE = 80
 const MAX_BACKGROUND_PAGE_SIZE = 240
+const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
 const ASSET_DATA_URL_CACHE_LIMIT = 300
 const MAX_THUMBNAIL_BYTES = 1024 * 1024
 const MEDIA_CACHE_SECONDS = 30 * 24 * 60 * 60
@@ -82,6 +83,9 @@ const DEFAULT_SETTINGS = {
 }
 const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 const MEMORY_FORGETTING_FACTOR = 0.2345679012
+const MAX_MEMORY_COUNTER = MAX_MYSQL_UNSIGNED_INT - 1
+const MAX_MEMORY_STABILITY_DAYS = 365
+const MAX_MEMORY_INTERVAL_MINUTES = 365 * 24 * 60
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 30
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -4597,8 +4601,7 @@ function normalizeDailyReviewLimit(value) {
 }
 
 function normalizeDesiredRetention(value) {
-  const retention = Number(value)
-  if (!Number.isFinite(retention)) return 0.9
+  const retention = finiteMemoryNumber(value, 0.9)
   return Math.min(0.95, Math.max(0.8, Math.round(retention * 100) / 100))
 }
 
@@ -4609,16 +4612,16 @@ function normalizeMemoryRating(value) {
 }
 
 function memoryRetrievability(elapsedDays, stabilityDays) {
-  const elapsed = Math.max(0, Number(elapsedDays) || 0)
-  const stability = Math.max(0.05, Number(stabilityDays) || 1)
+  const elapsed = normalizeMemoryElapsedDays(elapsedDays)
+  const stability = normalizeMemoryStabilityDays(stabilityDays)
   return Math.pow(1 + MEMORY_FORGETTING_FACTOR * (elapsed / stability), -0.5)
 }
 
 function adaptiveMemoryOutcome(plan, rating) {
-  const previousDifficulty = Math.min(10, Math.max(1, Number(plan.difficulty) || 5))
-  const previousStability = Math.max(0.05, Number(plan.stability_days) || 1)
-  const reviewCount = Number(plan.review_count) || 0
-  const lapseCount = Number(plan.lapse_count) || 0
+  const previousDifficulty = normalizeMemoryDifficulty(plan.difficulty)
+  const previousStability = normalizeMemoryStabilityDays(plan.stability_days)
+  const reviewCount = normalizeMemoryCounter(plan.review_count)
+  const lapseCount = normalizeMemoryCounter(plan.lapse_count)
   const retrievability = memoryRetrievability(plan.elapsed_days, previousStability)
   const desiredRetention = normalizeDesiredRetention(plan.desired_retention)
 
@@ -4638,7 +4641,7 @@ function adaptiveMemoryOutcome(plan, rating) {
     intervalMinutes = initial.minutes
   } else if (rating === 'again') {
     difficulty = Math.min(10, previousDifficulty + 0.8)
-    stability = Math.max(0.15, previousStability * 0.45)
+    stability = Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(0.15, previousStability * 0.45))
     intervalMinutes = 10
   } else {
     const difficultyChange = rating === 'hard' ? 0.3 : rating === 'good' ? -0.15 : -0.45
@@ -4651,24 +4654,60 @@ function adaptiveMemoryOutcome(plan, rating) {
         : rating === 'good'
           ? 1.7 + 1.5 * recallGap * ease
           : 2.6 + 2 * recallGap * ease
-    stability = Math.min(365, Math.max(previousStability, previousStability * growth))
+    stability = Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(previousStability, previousStability * growth))
     const targetDays =
       (stability / MEMORY_FORGETTING_FACTOR) * (Math.pow(desiredRetention, -2) - 1)
     const modifier = rating === 'hard' ? 0.7 : rating === 'easy' ? 1.2 : 1
     intervalMinutes = Math.round(targetDays * modifier * 24 * 60)
-    intervalMinutes = Math.min(365 * 24 * 60, Math.max(rating === 'hard' ? 30 : 24 * 60, intervalMinutes))
+    intervalMinutes = Math.min(MAX_MEMORY_INTERVAL_MINUTES, Math.max(rating === 'hard' ? 30 : 24 * 60, intervalMinutes))
   }
 
+  intervalMinutes = normalizeMemoryIntervalMinutes(intervalMinutes)
   return {
     difficulty: Math.round(difficulty * 1000) / 1000,
     stabilityDays: Math.round(stability * 1000) / 1000,
     intervalMinutes,
     intervalLabel: memoryIntervalLabel(intervalMinutes),
     state: rating === 'again' ? 'relearning' : 'review',
-    reviewCount: reviewCount + 1,
-    lapseCount: lapseCount + (rating === 'again' ? 1 : 0),
+    reviewCount: incrementMemoryCounter(reviewCount),
+    lapseCount: rating === 'again' ? incrementMemoryCounter(lapseCount) : lapseCount,
     retrievability,
   }
+}
+
+function finiteMemoryNumber(value, fallback) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function normalizeMemoryDifficulty(value) {
+  return Math.min(10, Math.max(1, finiteMemoryNumber(value, 5)))
+}
+
+function normalizeMemoryStabilityDays(value) {
+  return Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(0.05, finiteMemoryNumber(value, 1)))
+}
+
+function normalizeMemoryElapsedDays(value) {
+  return Math.max(0, finiteMemoryNumber(value, 0))
+}
+
+function normalizeMemoryCounter(value) {
+  const count = Math.floor(finiteMemoryNumber(value, 0))
+  return Math.min(MAX_MEMORY_COUNTER, Math.max(0, count))
+}
+
+function incrementMemoryCounter(value) {
+  return Math.min(MAX_MYSQL_UNSIGNED_INT, normalizeMemoryCounter(value) + 1)
+}
+
+function normalizeMemoryIntervalMinutes(value) {
+  const minutes = Math.round(finiteMemoryNumber(value, 24 * 60))
+  return Math.min(MAX_MEMORY_INTERVAL_MINUTES, Math.max(1, minutes))
 }
 
 function memoryIntervalLabel(minutes) {
@@ -8849,10 +8888,13 @@ const commands = {
           'SELECT COALESCE(MAX(stage), 0) AS max_stage FROM memory_reviews WHERE plan_id = ?',
           [row.plan_id],
         )
-        const nextStage = Math.max(
-          Number(stageRow?.max_stage ?? 0) + 1,
-          Number(row.stage) + 1,
-          outcome.reviewCount + 1,
+        const nextStage = Math.min(
+          MAX_MYSQL_UNSIGNED_INT,
+          Math.max(
+            incrementMemoryCounter(stageRow?.max_stage),
+            incrementMemoryCounter(row.stage),
+            incrementMemoryCounter(outcome.reviewCount),
+          ),
         )
 
         await conn.execute(
@@ -8907,12 +8949,12 @@ const commands = {
             nextResult.insertId,
             row.history_id,
             rating,
-            Number(row.elapsed_days),
+            normalizeMemoryElapsedDays(row.elapsed_days),
             row.state,
-            Number(row.difficulty),
-            Number(row.stability_days),
-            Number(row.review_count),
-            Number(row.lapse_count),
+            normalizeMemoryDifficulty(row.difficulty),
+            normalizeMemoryStabilityDays(row.stability_days),
+            normalizeMemoryCounter(row.review_count),
+            normalizeMemoryCounter(row.lapse_count),
             row.previous_due_at,
             outcome.state,
             outcome.difficulty,

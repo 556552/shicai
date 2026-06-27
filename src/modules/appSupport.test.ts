@@ -8,5 +8,7 @@ describe('app support random helpers', () => {
     expect(normalizedWeight(Number.NaN)).toBe(0)
     expect(normalizedWeight(-1)).toBe(0)
     expect(normalizedWeight(2_000_000)).toBe(1_000_000)
+    expect(normalizedWeight(Symbol('bad-weight'))).toBe(0)
+    expect(normalizedWeight({ valueOf: () => { throw new Error('bad weight') } })).toBe(0)
   })
 })

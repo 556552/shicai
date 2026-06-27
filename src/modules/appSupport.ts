@@ -1425,9 +1425,18 @@ export function focusableElements(root: HTMLElement) {
 }
 
 export function normalizedWeight(value: unknown) {
-  const weight = Number(value)
+  const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight < 0) return 0
   return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
 }
 
 export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate<MaterialItem>[] {
