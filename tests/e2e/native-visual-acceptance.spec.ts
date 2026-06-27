@@ -335,8 +335,12 @@ test.describe('native visual acceptance', () => {
       if (!page || pageStyle?.display !== 'grid') issues.push('memory page is not grid')
       if (!settings || settingsStyle?.display !== 'grid') issues.push('memory settings is not grid')
       if (!reviewRow || reviewStyle?.display !== 'grid') issues.push('memory review row is not grid')
+      if (reviewStyle && (reviewStyle.overflowX === 'hidden' || reviewStyle.overflowY === 'hidden')) issues.push('memory review row clips content')
       if (!preview || previewStyle?.whiteSpace !== 'pre-wrap') issues.push('memory preview does not wrap')
+      if (!preview || previewStyle?.maxHeight !== 'none') issues.push(`memory preview is height constrained: ${previewStyle?.maxHeight ?? 'missing'}`)
+      if (previewStyle && ['auto', 'scroll', 'hidden'].includes(previewStyle.overflowY)) issues.push(`memory preview uses inner scrolling: ${previewStyle.overflowY}`)
       if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('memory preview overflows horizontally')
+      if (preview && preview.scrollHeight > preview.clientHeight + 2) issues.push(`memory preview is vertically clipped: ${preview.clientHeight}/${preview.scrollHeight}`)
       if (!upcoming || upcomingStyle?.display !== 'grid') issues.push('memory upcoming row is not grid')
       return issues
     })
