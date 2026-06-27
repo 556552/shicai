@@ -506,12 +506,16 @@ test.describe('native visual acceptance', () => {
       const splitRow = document.querySelector<HTMLElement>('.material-library-dialog .complex-split-row')
       const importEntry = document.querySelector<HTMLElement>('.material-library-dialog .complex-document-import')
       const dropZone = document.querySelector<HTMLElement>('.material-library-dialog .image-drop-zone')
+      const dropCopy = document.querySelector<HTMLElement>('.material-library-dialog .image-drop-copy')
+      const dropAction = document.querySelector<HTMLElement>('.material-library-dialog .image-drop-action')
       const fileInputs = Array.from(document.querySelectorAll<HTMLInputElement>('.material-library-dialog input[type="file"]'))
 
       if (!editor || getComputedStyle(editor).display !== 'grid') issues.push('complex material editor is not grid')
       if (!splitRow || getComputedStyle(splitRow).display !== 'grid') issues.push('complex split row is not grid')
       if (!importEntry || getComputedStyle(importEntry).display !== 'grid') issues.push('complex import entry is not grid')
       if (!dropZone || getComputedStyle(dropZone).display !== 'grid') issues.push('complex image drop zone is not grid')
+      if (!dropCopy || getComputedStyle(dropCopy).display !== 'grid') issues.push('complex image copy is not native grid')
+      if (!dropAction || !dropAction.classList.contains('native-action-button')) issues.push('complex image action is not native button')
       if (fileInputs.some((input) => {
         const rect = input.getBoundingClientRect()
         return rect.width > 2 || rect.height > 2

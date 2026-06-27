@@ -5466,22 +5466,27 @@ function App() {
                   }}
                 >
                   <ImagePlus size={22} />
-                  <span>拖拽图片到这里，点击后也可以直接粘贴图片，或从电脑/手机相册选择多张图片</span>
+                  <div className="image-drop-copy">
+                    <strong>添加图片素材</strong>
+                    <span>拖拽图片、粘贴截图，或从电脑/手机相册选择多张图片。</span>
+                  </div>
                   <NativeButton
-                    className="native-action-button"
+                    className="native-action-button image-drop-action"
                     type="button"
+                    leadingIcon={<ImagePlus size={16} />}
                     onClick={() => complexImageInputRef.current?.click()}
                     disabled={!statusOk || busy}
                   >
-                    <ImagePlus size={17} />
-                    <span>选择图片</span>
+                    选择图片
                   </NativeButton>
                   <NativeTextField
                     ref={complexImageInputRef}
-                    className="visually-hidden"
+                    className="visually-hidden native-file-input"
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/gif"
                     multiple
+                    tabIndex={-1}
+                    aria-hidden="true"
                     onChange={(event) => {
                       addComplexImages(Array.from(event.target.files ?? []))
                       event.target.value = ''
@@ -7942,17 +7947,26 @@ function App() {
                   }}
                 >
                   <Upload size={22} />
-                  <span>拖拽图片到这里，点击后也可以直接粘贴图片，或从电脑、手机相册选择</span>
-                  <NativeButton className="native-action-button" onClick={() => complexEditorImageInputRef.current?.click()}>
+                  <div className="image-drop-copy">
+                    <strong>添加图片</strong>
+                    <span>拖拽图片、粘贴截图，或从电脑/手机相册选择。</span>
+                  </div>
+                  <NativeButton
+                    className="native-action-button image-drop-action"
+                    leadingIcon={<Upload size={16} />}
+                    onClick={() => complexEditorImageInputRef.current?.click()}
+                  >
                     选择图片
                   </NativeButton>
                 </div>
                 <NativeTextField
                   ref={complexEditorImageInputRef}
-                  className="visually-hidden"
+                  className="visually-hidden native-file-input"
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif"
                   multiple
+                  tabIndex={-1}
+                  aria-hidden="true"
                   onChange={(event) => {
                     addComplexEditorImages(Array.from(event.target.files ?? []))
                     event.currentTarget.value = ''
