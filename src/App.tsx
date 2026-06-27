@@ -212,6 +212,8 @@ import {
   materialValuePreview,
   materialsTextForGroup,
   memoryRatingLabel,
+  memoryReviewPreviewText,
+  memoryReviewStateLabel,
   MemoryCurveCard,
   MemoryFuturePanel,
   MemoryLeechPanel,
@@ -6144,7 +6146,9 @@ function App() {
                             第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期{' '}
                             {review.effectiveDueAt}
                           </span>
+                          <p className="memory-review-preview">{memoryReviewPreviewText(review)}</p>
                           <div className="memory-review-metrics">
+                            <span>{memoryReviewStateLabel(review)}</span>
                             <span>记忆概率 {Math.round(review.retrievability)}%</span>
                             <span>难度 {review.difficulty.toFixed(1)}</span>
                             <span>稳定性 {review.stabilityDays.toFixed(1)} 天</span>
@@ -6152,7 +6156,7 @@ function App() {
                           </div>
                           <p className="memory-hidden-answer">内容已隐藏，请先尝试主动回忆。</p>
                         </div>
-                        <div className="button-row">
+                        <div className="button-row memory-review-actions">
                           <button
                             className="text-button primary"
                             title="开始主动回忆"

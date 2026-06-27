@@ -4567,8 +4567,9 @@ select:focus {
 }
 
 .memory-review-row {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 10px;
   padding: 10px;
   border: 1px solid #e0e7ef;
@@ -4585,6 +4586,17 @@ select:focus {
   margin-top: 3px;
   color: #657481;
   font-size: 12px;
+}
+
+.memory-review-preview {
+  display: -webkit-box;
+  margin: 7px 0 0;
+  overflow: hidden;
+  color: #2f3b46;
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .memory-review-main pre {
@@ -4627,6 +4639,19 @@ select:focus {
   margin: 8px 0 0;
   color: #657481;
   font-size: 12px;
+}
+
+.memory-review-actions {
+  width: 170px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+}
+
+.memory-review-actions .text-button,
+.memory-review-actions .icon-button {
+  width: 100%;
+  justify-content: center;
 }
 
 .memory-study-overlay {
@@ -4868,6 +4893,17 @@ select:focus {
   color: #657481;
   font-size: 12px;
   font-style: normal;
+}
+
+.memory-upcoming-row small {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: #7a8792;
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .memory-timeline {
@@ -5181,6 +5217,22 @@ select:focus {
 
   .memory-upcoming-row {
     grid-template-columns: 1fr;
+  }
+
+  .memory-review-row {
+    grid-template-columns: 1fr;
+  }
+
+  .memory-review-actions {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .memory-review-actions .text-button,
+  .memory-review-actions .icon-button {
+    width: auto;
   }
 
   .memory-intervals {

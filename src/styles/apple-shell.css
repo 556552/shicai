@@ -710,32 +710,32 @@ body,
 
 .workspace-module-memory .memory-page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
+  grid-template-columns: minmax(520px, 1.35fr) minmax(320px, 0.78fr);
   grid-auto-rows: min-content;
   align-content: start;
-  gap: 12px;
+  gap: 14px;
   overflow: auto;
 }
 
 .workspace-module-memory .memory-settings {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(220px, 0.52fr) minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: minmax(190px, 0.34fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
 }
 
 .workspace-module-memory .memory-setting-grid {
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 .workspace-module-memory .memory-settings > .button-row {
-  grid-column: 1 / -1;
+  grid-column: auto;
+  justify-content: flex-end;
   flex-wrap: wrap;
 }
 
-.workspace-module-memory .memory-summary-grid,
-.workspace-module-memory .memory-curve-card,
-.workspace-module-memory .memory-due-panel {
+.workspace-module-memory .memory-summary-grid {
   grid-column: 1 / -1;
 }
 
@@ -746,7 +746,7 @@ body,
 
 .workspace-module-memory .memory-due-panel {
   grid-column: 1;
-  grid-row: 3;
+  grid-row: 3 / span 2;
 }
 
 .workspace-module-memory .memory-leech-panel {
@@ -755,15 +755,18 @@ body,
 }
 
 .workspace-module-memory .memory-curve-card {
-  grid-row: 4;
+  grid-column: 1;
+  grid-row: 5;
 }
 
 .workspace-module-memory .memory-future-panel {
-  grid-column: 1;
+  grid-column: 2;
+  grid-row: 5;
 }
 
 .workspace-module-memory .memory-upcoming-panel {
   grid-column: 2;
+  grid-row: 4;
 }
 
 .workspace-module-memory .memory-leech-panel,
@@ -772,11 +775,39 @@ body,
   min-height: 0;
 }
 
-.workspace-module-memory .memory-due-panel .memory-review-list,
-.workspace-module-memory .memory-leech-panel .memory-review-list,
-.workspace-module-memory .memory-upcoming-panel .memory-review-list {
-  max-height: 560px;
+.workspace-module-memory .memory-due-panel .memory-review-list {
+  max-height: min(58dvh, 620px);
   overflow: auto;
+}
+
+.workspace-module-memory .memory-leech-panel .memory-upcoming-list,
+.workspace-module-memory .memory-upcoming-panel .memory-upcoming-list {
+  max-height: 280px;
+  overflow: auto;
+}
+
+.workspace-module-memory .memory-future-panel .memory-bars {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.workspace-module-memory .memory-curve {
+  height: 108px;
+}
+
+.workspace-module-memory .memory-intervals {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1480px) {
+  .workspace-module-memory .memory-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-module-memory .memory-settings > .button-row {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
 }
 
 @media (max-width: 1280px) {

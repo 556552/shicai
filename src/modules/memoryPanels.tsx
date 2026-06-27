@@ -11,6 +11,22 @@ function scrollMemoryPageToTop() {
   document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+function compactMemoryText(value: string, maxLength = 72) {
+  const compact = value.trim().replace(/\s+/g, ' ')
+  if (!compact) return ''
+  return compact.length > maxLength ? `${compact.slice(0, maxLength)}...` : compact
+}
+
+export function memoryReviewPreviewText(review: MemoryReview) {
+  return compactMemoryText(review.resultPreview) || `${review.countRequested} 条 · ${review.resultLength} 字符`
+}
+
+export function memoryReviewStateLabel(review: MemoryReview) {
+  if (review.memoryState === 'learning') return '学习中'
+  if (review.memoryState === 'relearning') return '重新学习'
+  return '长期复习'
+}
+
 export type MemorySettingsPanelProps = {
   settings: AppSettings | null
   statusOk: boolean
@@ -127,7 +143,10 @@ export function MemoryLeechPanel({ className, reviews, onLoadTimeline }: MemoryL
               onClick={() => void onLoadTimeline(review)}
             >
               <span>{review.effectiveDueAt}</span>
-              <strong>{memorySourceName(review)}</strong>
+              <strong>
+                {memorySourceName(review)}
+                <small>{memoryReviewPreviewText(review)}</small>
+              </strong>
               <em>忘记 {review.lapseCount} 次</em>
             </button>
           ))
@@ -277,7 +296,10 @@ export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: Memo
               onClick={() => void onLoadTimeline(review)}
             >
               <span>{review.effectiveDueAt}</span>
-              <strong>{memorySourceName(review)}</strong>
+              <strong>
+                {memorySourceName(review)}
+                <small>{memoryReviewPreviewText(review)}</small>
+              </strong>
               <em>预计记忆 {Math.round(review.retrievability)}%</em>
             </button>
           ))

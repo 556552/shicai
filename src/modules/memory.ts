@@ -12,6 +12,8 @@ export {
   MemorySettingsPanel,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
+  memoryReviewPreviewText,
+  memoryReviewStateLabel,
 } from './memoryPanels'
 export type {
   MemoryFuturePanelProps,
