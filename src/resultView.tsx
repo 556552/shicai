@@ -1023,7 +1023,7 @@ function ResultImages({
           )
         })
       ) : (
-        <div className="material-image-missing">图片加载中</div>
+        <div className="material-image-missing">图片资产缺失</div>
       )}
     </div>
   )

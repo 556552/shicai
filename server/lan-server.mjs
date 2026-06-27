@@ -48,6 +48,7 @@ const missingMediaCache = new Map()
 const mediaAssetRowCache = new Map()
 let accessConfig = null
 let importQueueRunning = false
+let importAssetRepairRunning = false
 const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
 const IMPORT_QUEUE_BATCH_LIMIT = 30
 const startedAt = new Date().toISOString()
@@ -1439,6 +1440,17 @@ async function addThumbnailCacheSchema(conn) {
   await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
 }
 
+async function addMaterialSourceMetaSchema(conn) {
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+
+  await addColumn('ALTER TABLE material_items ADD COLUMN source_meta_json LONGTEXT NULL')
+  await addColumn('ALTER TABLE material_assets ADD COLUMN source_meta_json LONGTEXT NULL')
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1509,6 +1521,11 @@ const SCHEMA_MIGRATIONS = [
     version: 14,
     name: 'background_asset_library',
     up: createBackgroundAssetSchema,
+  },
+  {
+    version: 15,
+    name: 'material_source_meta_columns',
+    up: addMaterialSourceMetaSchema,
   },
 ]
 
@@ -3780,6 +3797,180 @@ function materialAssetInsertValues(asset) {
     asset.thumbnailSize,
     asset.sortOrder,
   ]
+}
+
+async function insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta) {
+  const assets = []
+  const writtenPaths = []
+  for (const [index, image] of images.entries()) {
+    const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), sourceMeta, index)
+    writtenPaths.push(...assetStoredPaths(asset))
+    assets.push(asset)
+  }
+  if (!assets.length) return { assets, writtenPaths }
+  try {
+    await conn.query(
+      `INSERT INTO material_assets
+        (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+         source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+       VALUES ?`,
+      [assets.map(materialAssetInsertValues)],
+    )
+  } catch (error) {
+    await removeMaterialFiles(writtenPaths)
+    throw error
+  }
+  return { assets, writtenPaths }
+}
+
+// Repair interrupted imports that created material rows before asset rows were committed.
+async function restoreMissingImportMaterialAssets(conn, limit = 50) {
+  const [rows] = await conn.query(
+    `SELECT
+       mi.id AS material_item_id,
+       mi.import_session_id,
+       mi.client_request_index,
+       mi.value AS material_value,
+       mi.tags_json AS material_tags_json,
+       mi.source_meta_json AS material_source_meta_json,
+       ii.id AS import_item_id,
+       ii.client_item_id,
+       ii.status AS import_item_status,
+       ii.staging_file_path AS import_staging_file_path,
+       ii.original_size AS import_original_size,
+       ii.compressed_size AS import_compressed_size,
+       ii.content_hash AS import_content_hash,
+       ii.tags_json AS import_tags_json,
+       ii.source_meta_json AS import_source_meta_json
+     FROM material_items mi
+     INNER JOIN import_sessions s ON s.id = mi.import_session_id
+     INNER JOIN import_items ii
+       ON ii.session_id = mi.import_session_id
+      AND ii.sort_order = mi.client_request_index
+     WHERE mi.deleted_at IS NULL
+       AND mi.item_type IN ('image', 'gallery', 'mixed')
+       AND mi.import_session_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM material_assets ma WHERE ma.item_id = mi.id)
+       AND (
+         ii.staging_file_path IS NOT NULL
+         OR EXISTS (
+         SELECT 1
+         FROM import_item_assets ia
+         WHERE ia.session_id = ii.session_id
+           AND ia.client_item_id = ii.client_item_id
+         )
+       )
+     ORDER BY mi.id ASC
+     LIMIT ${Math.max(1, Math.min(200, Number(limit) || 50))}`,
+  )
+  const repaired = []
+  for (const row of rows) {
+    const materialItemId = Number(row.material_item_id)
+    const sessionId = Number(row.import_session_id)
+    const clientItemId = row.client_item_id
+    const assetsByClientId = await loadImportAssets(conn, sessionId, [clientItemId])
+    const stagedAssets = assetsByClientId.get(clientItemId) ?? []
+    if (!stagedAssets.length && row.import_staging_file_path) {
+      const fallbackFileName =
+        `${row.material_value ?? ''}`.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ||
+        path.basename(row.import_staging_file_path)
+      stagedAssets.push({
+        fileName: fallbackFileName,
+        mimeType: mimeTypes.get(path.extname(row.import_staging_file_path).toLowerCase()) ?? 'image/webp',
+        fileSize: Number(row.import_compressed_size || row.import_original_size || 0),
+        contentHash: row.import_content_hash ?? '',
+        stagingFilePath: row.import_staging_file_path,
+        thumbnailStagingFilePath: '',
+        thumbnailMimeType: '',
+        thumbnailSize: 0,
+        sortOrder: 0,
+      })
+    }
+    if (!stagedAssets.length) continue
+    const images = []
+    for (const asset of stagedAssets) {
+      images.push(await stagedAssetToMaterialImage(asset))
+    }
+    const sourceMeta =
+      parseJsonObject(row.material_source_meta_json) ??
+      parseJsonObject(row.import_source_meta_json) ??
+      {}
+    const { assets } = await insertMaterialAssetsFromImages(conn, materialItemId, images, sourceMeta)
+    const tags = parseJsonStringArray(row.material_tags_json).length
+      ? parseJsonStringArray(row.material_tags_json)
+      : parseJsonStringArray(row.import_tags_json)
+    await syncItemTags(conn, 'material', materialItemId, tags)
+    await conn.execute(
+      `UPDATE import_items
+       SET status = 'saved',
+           material_item_id = ?,
+           error_message = NULL
+       WHERE id = ?`,
+      [materialItemId, Number(row.import_item_id)],
+    )
+    repaired.push({ sessionId, clientItemId, materialItemId, assetCount: assets.length })
+  }
+  if (!repaired.length) return repaired
+  const sessionIds = [...new Set(repaired.map((item) => item.sessionId))]
+  for (const sessionId of sessionIds) {
+    const [countRows] = await conn.execute(
+      `SELECT
+         SUM(status = 'saved') AS saved_count,
+         SUM(status = 'skipped') AS skipped_count,
+         SUM(status = 'failed') AS failed_count,
+         SUM(status NOT IN ('saved', 'skipped', 'rolled_back')) AS remaining_count
+       FROM import_items
+       WHERE session_id = ?`,
+      [sessionId],
+    )
+    const savedCount = Number(countRows[0]?.saved_count ?? 0)
+    const skippedCount = Number(countRows[0]?.skipped_count ?? 0)
+    const failedCount = Number(countRows[0]?.failed_count ?? 0)
+    const remainingCount = Number(countRows[0]?.remaining_count ?? 0)
+    const status = remainingCount === 0 && failedCount === 0 ? 'completed' : failedCount ? 'failed' : 'running'
+    await conn.execute(
+      `UPDATE import_sessions
+       SET status = ?,
+           saved_count = ?,
+           skipped_count = ?,
+           failed_count = ?,
+           checkpoint_json = ?,
+           error_message = CASE WHEN ? = 0 THEN NULL ELSE error_message END,
+           completed_at = CASE WHEN ? IN ('completed', 'failed') THEN COALESCE(completed_at, CURRENT_TIMESTAMP) ELSE completed_at END
+       WHERE id = ?`,
+      [
+        status,
+        savedCount,
+        skippedCount,
+        failedCount,
+        jsonText({ savedCount, skippedCount, failedCount, remainingCount, repairedAssetCount: repaired.filter((item) => item.sessionId === sessionId).length }),
+        failedCount,
+        status,
+        sessionId,
+      ],
+    )
+    await writeImportAudit(conn, sessionId, 'repair_assets', null, status, {
+      repaired: repaired.filter((item) => item.sessionId === sessionId),
+    })
+  }
+  return repaired
+}
+
+async function repairMissingImportMaterialAssetsOnce() {
+  if (importAssetRepairRunning) return
+  importAssetRepairRunning = true
+  try {
+    await withConfiguredConn(async (conn) => {
+      const repaired = await restoreMissingImportMaterialAssets(conn)
+      if (repaired.length) {
+        console.log(`[import-repair] restored ${repaired.reduce((sum, item) => sum + item.assetCount, 0)} asset(s) for ${repaired.length} material item(s)`)
+      }
+    })
+  } catch (error) {
+    console.error(`[import-repair] ${errorMessage(error)}`)
+  } finally {
+    importAssetRepairRunning = false
+  }
 }
 
 function historyAssetInsertValues(historyId, sourceItemId, asset) {
@@ -6808,6 +6999,9 @@ const commands = {
         )
         for (const item of items) {
           const targetGroupId = item.targetGroupId || defaultGroupId
+          const itemWrittenPaths = []
+          let itemId = 0
+          let createdMaterialItem = false
           try {
             if (!targetGroupId) throw new Error('导入项缺少目标素材库')
             const stagedAssets = assetsByClientId.get(item.clientItemId) ?? []
@@ -6853,7 +7047,6 @@ const commands = {
             const requestHash = requestId
               ? sha256(JSON.stringify({ sessionId, targetGroupId, clientItemId: item.clientItemId, contentHash }))
               : ''
-            let itemId = 0
             try {
               const [result] = await conn.execute(
                 `INSERT INTO material_items
@@ -6880,6 +7073,7 @@ const commands = {
                 ],
               )
               itemId = Number(result.insertId)
+              createdMaterialItem = true
             } catch (error) {
               if (error?.code !== 'ER_DUP_ENTRY') throw error
               const [existingRows] = await conn.execute(
@@ -6893,21 +7087,9 @@ const commands = {
               if (!itemId) throw error
             }
 
-            const assets = []
-            for (const [index, image] of images.entries()) {
-              const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), sourceMeta, index)
-              writtenPaths.push(...assetStoredPaths(asset))
-              assets.push(asset)
-            }
-            if (assets.length) {
-              await conn.query(
-                `INSERT INTO material_assets
-                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                   source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-                 VALUES ?`,
-                [assets.map(materialAssetInsertValues)],
-              )
-            }
+            const { writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta)
+            itemWrittenPaths.push(...savedAssetPaths)
+            writtenPaths.push(...savedAssetPaths)
             await syncItemTags(conn, 'material', itemId, tags)
             await conn.execute(
               "UPDATE import_items SET status = 'saved', material_item_id = ?, target_group_id = ?, error_message = NULL WHERE id = ?",
@@ -6917,6 +7099,12 @@ const commands = {
             savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
           } catch (error) {
             const message = errorMessage(error)
+            if (itemId && createdMaterialItem) {
+              await conn.execute('DELETE FROM material_items WHERE id = ?', [itemId])
+            }
+            if (itemWrittenPaths.length) {
+              await removeMaterialFiles(itemWrittenPaths)
+            }
             await conn.execute(
               "UPDATE import_items SET status = 'failed', error_message = ?, retry_count = retry_count + 1 WHERE id = ?",
               [message.slice(0, 2000), item.id],
@@ -9376,6 +9564,7 @@ const server = http.createServer(async (req, res) => {
 
 accessConfig = await readAccessConfig()
 void cleanupExpiredImportStaging()
+void repairMissingImportMaterialAssetsOnce()
 void runImportQueueOnce()
 setInterval(() => void runImportQueueOnce(), 3000)
 setInterval(() => void cleanupExpiredImportStaging(), 60 * 60 * 1000)
