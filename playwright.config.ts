@@ -1,6 +1,9 @@
 import { defineConfig } from '@playwright/test'
+import net from 'node:net'
 
-const port = readPort(process.env.E2E_PORT, 4286)
+const DEFAULT_E2E_PORT = 4197
+const preferredPort = readPort(process.env.E2E_PORT, DEFAULT_E2E_PORT)
+const port = process.env.E2E_PORT ? preferredPort : await findAvailablePort(preferredPort)
 const serverTimeout = Number(process.env.E2E_SERVER_TIMEOUT ?? 45_000)
 
 function readPort(value: string | undefined, fallback: number) {
@@ -8,6 +11,25 @@ function readPort(value: string | undefined, fallback: number) {
   if (Number.isInteger(port) && port > 0 && port <= 65535) return port
   console.warn(`E2E_PORT=${value} 无效，已使用默认端口 ${fallback}`)
   return fallback
+}
+
+async function findAvailablePort(start: number) {
+  for (let offset = 0; offset < 50; offset += 1) {
+    const candidate = start + offset
+    if (await canListen(candidate)) return candidate
+  }
+  return start
+}
+
+function canListen(port: number) {
+  return new Promise<boolean>((resolve) => {
+    const server = net.createServer()
+    server.unref()
+    server.once('error', () => resolve(false))
+    server.listen({ host: '0.0.0.0', port }, () => {
+      server.close(() => resolve(true))
+    })
+  })
 }
 
 export default defineConfig({
