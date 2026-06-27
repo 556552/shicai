@@ -235,6 +235,7 @@ async function mockApp(
     backgroundAssets?: BackgroundFixtureAsset[]
     pickAsset?: BackgroundFixtureAsset | null
     onPickBackground?: () => void
+    onUploadBackground?: () => void
   } = {},
 ) {
   const backgroundAssets = options.backgroundAssets ?? [backgroundAsset]
@@ -282,6 +283,13 @@ async function mockApp(
   await page.route('**/api/pick_background_asset', (route) => {
     options.onPickBackground?.()
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(options.pickAsset ?? backgroundAsset) })
+  })
+  await page.route('**/api/upload_background_asset', (route) => {
+    options.onUploadBackground?.()
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ ...backgroundAsset, id: 99, title: '粘贴背景', fileName: 'pasted-background.png' }),
+    })
   })
   await page.route('**/api/list_background_assets', (route) =>
     route.fulfill({
@@ -585,6 +593,68 @@ test('fullscreen keeps the selected background until switch background is clicke
   await page.locator('.result-fullscreen').getByTitle('随机切换背景').click()
   await expectFullscreenBackgroundSource(page, alternateBackgroundAsset)
   expect(pickCount).toBe(1)
+})
+
+test('background library keeps a dedicated scroll region and handles duplicate paste events once', async ({ page }) => {
+  const backgroundAssets = Array.from({ length: 10 }, (_, index) => ({
+    ...backgroundAsset,
+    id: index + 1,
+    title: `背景 ${index + 1}`,
+    fileName: `background-${index + 1}.svg`,
+    contentHash: `background-library-${index + 1}`,
+  }))
+  let uploadCount = 0
+  await mockApp(page, {
+    backgroundAssets,
+    onUploadBackground: () => {
+      uploadCount += 1
+    },
+  })
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
+  })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/')
+
+  await openBackgroundWorkspace(page)
+  await page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first().click()
+  const dialog = page.locator('.background-library-backdrop')
+  await expect(dialog).toBeVisible()
+
+  const scrollReport = await dialog.locator('.background-library-grid').evaluate((grid) => {
+    const element = grid as HTMLElement
+    const before = element.scrollTop
+    element.scrollTop = element.scrollHeight
+    return {
+      before,
+      after: element.scrollTop,
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+      overflowY: getComputedStyle(element).overflowY,
+    }
+  })
+  expect(scrollReport.overflowY).toBe('scroll')
+  expect(scrollReport.scrollHeight).toBeGreaterThan(scrollReport.clientHeight)
+  expect(scrollReport.after).toBeGreaterThan(scrollReport.before)
+
+  await dialog.evaluate((root) => {
+    const bytes = Uint8Array.from(
+      atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+      (value) => value.charCodeAt(0),
+    )
+    const file = new File([bytes], 'clipboard.png', { type: 'image/png', lastModified: 1 })
+    for (let index = 0; index < 2; index += 1) {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(file)
+      root.dispatchEvent(new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData,
+      }))
+    }
+  })
+
+  await expect.poll(() => uploadCount).toBe(1)
 })
 
 test('fullscreen background uses static fallback when reduced motion is requested', async ({ page }) => {

@@ -536,6 +536,21 @@ test.describe('native visual acceptance', () => {
     const backgroundDialog = page.locator('.background-library-backdrop')
     await expect(backgroundDialog).toBeVisible()
     await expect(backgroundDialog).toHaveAttribute('aria-modal', 'true')
+    const backgroundScrollIssues = await backgroundDialog.evaluate((root) => {
+      const panel = root.querySelector<HTMLElement>('.background-library-panel')
+      const grid = root.querySelector<HTMLElement>('.background-library-grid')
+      const panelRect = panel?.getBoundingClientRect()
+      const gridRect = grid?.getBoundingClientRect()
+      const gridStyle = grid ? getComputedStyle(grid) : null
+      const issues: string[] = []
+
+      if (!panel || !grid || !panelRect || !gridRect) return ['background dialog scroll regions missing']
+      if (gridStyle?.overflowY !== 'scroll') issues.push(`background grid is not a scroll container: ${gridStyle?.overflowY}`)
+      if (gridRect.bottom > panelRect.bottom + 1) issues.push('background grid is clipped outside dialog')
+      if (grid.clientHeight < 120) issues.push(`background grid is too short: ${grid.clientHeight}`)
+      return issues
+    })
+    expect(backgroundScrollIssues).toEqual([])
     await page.keyboard.press('Tab')
     await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Escape')

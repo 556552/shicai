@@ -109,7 +109,10 @@ function backgroundAssetUpdatedText(asset: BackgroundAsset) {
   return asset.updatedAt || asset.createdAt || '未记录时间'
 }
 
-function clipboardBackgroundImageFiles(event: ClipboardEvent) {
+// Clipboard implementations may expose the same image through both files and
+// items with different metadata. Prefer files and only fall back to items.
+// eslint-disable-next-line react-refresh/only-export-components
+export function clipboardBackgroundImageFiles(event: Pick<ClipboardEvent, 'clipboardData'>) {
   const clipboardData = event.clipboardData
   const files: File[] = []
   const seen = new Set<string>()
@@ -123,11 +126,14 @@ function clipboardBackgroundImageFiles(event: ClipboardEvent) {
     files.push(new File([file], fileName, { type: file.type, lastModified: Date.now() }))
   }
 
-  Array.from(clipboardData?.items ?? []).forEach((item) => {
-    if (item.kind === 'file' && item.type.startsWith('image/')) appendFile(item.getAsFile())
-  })
-  // macOS and some browsers expose pasted images only through the files list.
-  Array.from(clipboardData?.files ?? []).forEach(appendFile)
+  const clipboardFiles = Array.from(clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+  if (clipboardFiles.length) {
+    clipboardFiles.forEach(appendFile)
+  } else {
+    Array.from(clipboardData?.items ?? []).forEach((item) => {
+      if (item.kind === 'file' && item.type.startsWith('image/')) appendFile(item.getAsFile())
+    })
+  }
 
   return files
 }

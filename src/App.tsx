@@ -740,6 +740,7 @@ function App() {
   const syncedCompletedImportRef = useRef<Set<string>>(new Set())
   const importSessionFailureRef = useRef({ count: 0, lastAt: 0 })
   const pickedBackgroundSeedRef = useRef('')
+  const backgroundUploadInFlightRef = useRef(false)
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
@@ -2309,7 +2310,10 @@ function App() {
 
   async function uploadBackgroundFiles(files: File[]) {
     const imageFiles = files.filter((file) => file.type.startsWith('image/'))
-    if (!imageFiles.length) return
+    if (!imageFiles.length || backgroundUploadInFlightRef.current) return
+    // State updates are asynchronous; the ref closes the gap between duplicate
+    // native paste events before the disabled uploading state reaches the dialog.
+    backgroundUploadInFlightRef.current = true
     setBackgroundUploading(true)
     try {
       const uploaded: BackgroundAsset[] = []
@@ -2332,6 +2336,7 @@ function App() {
     } catch (error) {
       setNotice(errorMessage(error))
     } finally {
+      backgroundUploadInFlightRef.current = false
       setBackgroundUploading(false)
     }
   }
