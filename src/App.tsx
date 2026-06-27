@@ -2216,7 +2216,16 @@ function App() {
   }
 
   async function refreshData() {
-    await loadDataForGroup(selectedGroupId)
+    const workspaceModule = activeWorkspaceModule
+    const currentMobileView = mobileView
+    const currentRightTab = rightTab
+    const backgroundLibraryWasOpen = backgroundLibraryOpen
+    const loaded = await loadDataForGroup(selectedGroupId)
+    if (!loaded) return
+    setActiveWorkspaceModule(workspaceModule)
+    setMobileView(currentMobileView)
+    setRightTab(currentRightTab)
+    setBackgroundLibraryOpen(backgroundLibraryWasOpen)
   }
 
   async function initializeDb() {
