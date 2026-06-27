@@ -1445,11 +1445,11 @@
 
 .material-library-dialog-body > .list-tools {
   display: grid;
-  grid-template-columns: minmax(180px, 1.25fr) repeat(5, minmax(112px, 0.72fr)) auto auto;
+  grid-template-columns: minmax(180px, 1.25fr) repeat(auto-fit, minmax(112px, 1fr));
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  overflow: hidden;
+  overflow: visible;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: blur(20px) saturate(1.55);

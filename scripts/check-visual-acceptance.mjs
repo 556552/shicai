@@ -194,6 +194,13 @@ check(
   '待处理行必须保持自然高度，长素材内容交给外层列表滚动',
 )
 check(
+  '素材库弹窗工具栏不裁剪',
+  blocksFor('.material-library-dialog-body > .list-tools').some(
+    (block) => /repeat\(auto-fit,\s*minmax\(112px,\s*1fr\)\)/.test(block) && /overflow:\s*visible/.test(block),
+  ),
+  '筛选工具栏必须自动换行，不能隐藏中等宽度下的控件',
+)
+check(
   '语录管理左右布局',
   blocksFor('.quote-manager-body').some(
     (block) => /grid-template-columns:\s*minmax\(260px,\s*300px\)\s+minmax\(0,\s*1fr\)/.test(block) && /overflow:\s*hidden/.test(block),

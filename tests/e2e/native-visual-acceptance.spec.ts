@@ -561,6 +561,7 @@ test.describe('native visual acceptance', () => {
       if (rowStyle?.display !== 'grid') issues.push('material row is not grid')
       if ((rowStyle?.gridTemplateColumns.split(' ').length ?? 0) < 4) issues.push(`material row columns collapsed: ${rowStyle?.gridTemplateColumns}`)
       if (dialog && dialog.scrollWidth > dialog.clientWidth + 2) issues.push('material dialog has horizontal overflow')
+      if (tools && tools.scrollWidth > tools.clientWidth + 2) issues.push('material tools have horizontal overflow')
       if (list && list.scrollWidth > list.clientWidth + 2) issues.push('material list has horizontal overflow')
       if (rowRect && displayRect && actionsRect && (displayRect.left <= rowRect.left || actionsRect.left <= displayRect.left)) issues.push('material row visual order is invalid')
       return issues
