@@ -121,6 +121,22 @@ describe('display engine', () => {
     expect(display.rules.some((rule) => rule.id === 'field-mappings')).toBe(true)
   })
 
+  it('ignores unsafe runtime display mapping numbers', () => {
+    const throwingNumber = {
+      valueOf() {
+        throw new Error('bad display number')
+      },
+    }
+    const config = normalizeDisplayConfig({
+      fieldMappings: [
+        { index: Symbol('bad-index'), label: '坏字段' },
+        { index: 0, label: '编号', maxLines: throwingNumber },
+      ],
+    } as never)
+
+    expect(config.fieldMappings).toEqual([{ index: 0, label: '编号', visible: true }])
+  })
+
   it('uses explicit field source config before automatic field splitting', () => {
     const config = normalizeDisplayConfig({
       fieldSource: { type: 'json' },
