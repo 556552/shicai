@@ -19,9 +19,13 @@ describe('import worker runtime guards', () => {
 
     try {
       await import('./importWorker')
-      listener?.({ data: null } as MessageEvent<unknown>)
-      listener?.({ data: { type: 'unknown' } } as MessageEvent<unknown>)
-      listener?.({ data: { type: 'analyzeDrafts', drafts: [null, { text: Symbol('bad-text'), images: ['bad-file'] }] } } as MessageEvent<unknown>)
+      const emit = (data: unknown) => {
+        if (!listener) throw new Error('worker listener was not registered')
+        listener({ data } as MessageEvent<unknown>)
+      }
+      emit(null)
+      emit({ type: 'unknown' })
+      emit({ type: 'analyzeDrafts', drafts: [null, { text: Symbol('bad-text'), images: ['bad-file'] }] })
       await waitForMessages(messages, 3)
     } finally {
       if (previousSelf === undefined) {

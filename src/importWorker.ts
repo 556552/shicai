@@ -119,11 +119,11 @@ async function analyzeDrafts(drafts: unknown) {
 }
 
 async function optimizeImage(request: OptimizeImageRequest) {
-  const file = request.file
+  const file = safeGet(request, 'file')
   if (!isFile(file)) throw new Error('图片文件无效')
-  const minBytes = Math.max(0, Math.floor(safeNumber(request.minBytes) ?? 0))
-  const maxDimension = Math.min(8192, Math.max(1, Math.floor(safeNumber(request.maxDimension) ?? 1920)))
-  const quality = clampNumber(safeNumber(request.quality) ?? 0.86, 0.1, 1)
+  const minBytes = Math.max(0, Math.floor(safeNumber(safeGet(request, 'minBytes')) ?? 0))
+  const maxDimension = Math.min(8192, Math.max(1, Math.floor(safeNumber(safeGet(request, 'maxDimension')) ?? 1920)))
+  const quality = clampNumber(safeNumber(safeGet(request, 'quality')) ?? 0.86, 0.1, 1)
   if (file.type === 'image/gif' || file.size < minBytes) {
     self.postMessage({
       type: 'optimizedImage',
@@ -167,13 +167,13 @@ async function optimizeImage(request: OptimizeImageRequest) {
 }
 
 async function cropImage(request: CropImageRequest) {
-  const file = request.file
+  const file = safeGet(request, 'file')
   if (!isFile(file)) throw new Error('图片文件无效')
-  const mimeType = normalizeImageMimeType(request.mimeType, file.type || 'image/png')
-  const quality = clampNumber(safeNumber(request.quality) ?? 0.92, 0.1, 1)
+  const mimeType = normalizeImageMimeType(safeGet(request, 'mimeType'), file.type || 'image/png')
+  const quality = clampNumber(safeNumber(safeGet(request, 'quality')) ?? 0.92, 0.1, 1)
   const bitmap = await createImageBitmap(file)
   try {
-    const rect = normalizeCropRect(request.rect, bitmap.width, bitmap.height)
+    const rect = normalizeCropRect(safeGet(request, 'rect'), bitmap.width, bitmap.height)
     const canvas = new OffscreenCanvas(rect.width, rect.height)
     const context = canvas.getContext('2d')
     if (!context) throw new Error('当前环境不支持 Worker 图片裁剪')
@@ -191,7 +191,7 @@ async function cropImage(request: CropImageRequest) {
     const blob = await canvas.convertToBlob({ type: mimeType, quality })
     self.postMessage({
       type: 'croppedImage',
-      fileName: replaceImageExtension(request.fileName, blob.type || mimeType),
+      fileName: replaceImageExtension(safeGet(request, 'fileName'), blob.type || mimeType),
       mimeType: blob.type || mimeType,
       blob,
     })
@@ -201,12 +201,12 @@ async function cropImage(request: CropImageRequest) {
 }
 
 async function analyzeImageRect(request: AnalyzeImageRectRequest) {
-  const file = request.file
+  const file = safeGet(request, 'file')
   if (!isFile(file)) throw new Error('图片文件无效')
   const bitmap = await createImageBitmap(file)
   try {
-    const rect = normalizeCropRect(request.rect, bitmap.width, bitmap.height)
-    const trim = Boolean(request.trim)
+    const rect = normalizeCropRect(safeGet(request, 'rect'), bitmap.width, bitmap.height)
+    const trim = Boolean(safeGet(request, 'trim'))
     const sampleWidth = Math.min(trim ? 260 : 120, rect.width)
     const sampleHeight = Math.min(trim ? 260 : 120, rect.height)
     const canvas = new OffscreenCanvas(sampleWidth, sampleHeight)
