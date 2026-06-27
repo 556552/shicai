@@ -6,6 +6,7 @@ import {
   shuffleWithRandom,
   type RandomCandidate,
 } from './randomEngine'
+import { normalizedWeight } from './modules/appSupport'
 
 type TestItem = {
   id: number
@@ -204,6 +205,26 @@ describe('random engine', () => {
     expect(result.selections).toHaveLength(1)
     expect(result.meta.weightMode).toBe('item')
     expect(result.diagnostics.inputCount).toBe(candidates.length)
+  })
+
+  it('skips malformed candidates and ignores malformed group ratios', () => {
+    const result = inspectRandomSelectionPool(
+      {
+        count: 1,
+        allowRepeat: false,
+        weightMode: 'groupRatio',
+        groupRatios: 'broken',
+      } as never,
+      [null, ...candidates] as never,
+    )
+
+    expect(result.diagnostics.inputCount).toBe(candidates.length + 1)
+    expect(result.diagnostics.emptyValueCount).toBe(1)
+    expect(result.candidateCount).toBe(candidates.length)
+  })
+
+  it('bounds extreme material weights before they enter random pools', () => {
+    expect(normalizedWeight(Number.MAX_SAFE_INTEGER)).toBe(1_000_000)
   })
 
   it('normalizes runtime seed and invalid shuffle random values', () => {

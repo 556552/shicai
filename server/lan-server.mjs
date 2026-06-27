@@ -10,6 +10,7 @@ import mysql from 'mysql2/promise'
 import { generateRandomSelection } from './random-engine.mjs'
 
 const MAX_GENERATION_COUNT = 10000
+const MAX_RANDOM_WEIGHT = 1_000_000
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
 const DEFAULT_HISTORY_PAGE_SIZE = 100
@@ -2404,7 +2405,7 @@ function parseLines(rawText) {
 function normalizedWeight(value) {
   const weight = Number(value)
   if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(weight * 1000) / 1000
+  return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
 function materialRandomCandidates(items) {
@@ -2453,7 +2454,7 @@ function normalizeRandomFairnessPayload(fairness = {}) {
     cooldownRounds: Math.max(0, Math.floor(Number(fairness.cooldownRounds ?? 1) || 0)),
     recentPenalty: Math.min(0.95, Math.max(0, Number(fairness.recentPenalty ?? 0.5) || 0)),
     longMissedBoost: Math.max(0, Number(fairness.longMissedBoost ?? 0.2) || 0),
-    maxBoost: Math.max(1, Number(fairness.maxBoost ?? 3) || 3),
+    maxBoost: Math.min(MAX_RANDOM_WEIGHT, Math.max(1, Number(fairness.maxBoost ?? 3) || 3)),
     pityAfterMisses: Math.max(1, Math.floor(Number(fairness.pityAfterMisses ?? 8) || 8)),
   }
 }

@@ -3,11 +3,13 @@ import { randomBytes } from 'node:crypto'
 export const RANDOM_ENGINE_VERSION = 'weighted-v3'
 
 const DEFAULT_RANDOM_RULE = { count: 1, allowRepeat: false }
+const MAX_RANDOM_SELECTION_COUNT = 10_000
+const MAX_RANDOM_WEIGHT = 1_000_000
 
 export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates = [], previous = {}) {
   const normalizedRule = normalizeRule(rule)
   const prepared = prepareRandomPool(normalizedRule, candidates, previous)
-  const count = Math.max(1, Math.floor(normalizedRule.count || 1))
+  const count = normalizedRule.count
   const pool = normalizedRule.allowRepeat ? prepared.pool : prepared.uniquePool
 
   if (!prepared.pool.length) throw new Error('没有可随机抽取的素材')
@@ -51,16 +53,21 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
 }
 
 function randomFloat() {
-  if (!globalThis.crypto?.getRandomValues) {
+  try {
+    if (globalThis.crypto?.getRandomValues) {
+      const array = new Uint32Array(1)
+      globalThis.crypto.getRandomValues(array)
+      return array[0] / 0x100000000
+    }
+  } catch {
     return randomBytes(4).readUInt32BE(0) / 0x100000000
   }
-  const array = new Uint32Array(1)
-  globalThis.crypto.getRandomValues(array)
-  return array[0] / 0x100000000
+
+  return randomBytes(4).readUInt32BE(0) / 0x100000000
 }
 
 function createSeededRandom(seed) {
-  let state = hashSeed(seed)
+  let state = hashSeed(candidateText(seed))
   return () => {
     state = (state + 0x6d2b79f5) | 0
     let value = Math.imul(state ^ (state >>> 15), 1 | state)
@@ -96,7 +103,7 @@ function safeRandomUnit(random) {
 function normalizeRandomWeight(value) {
   const weight = Number(value)
   if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(weight * 1000) / 1000
+  return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
 function normalizeRule(rule = DEFAULT_RANDOM_RULE) {
@@ -104,7 +111,7 @@ function normalizeRule(rule = DEFAULT_RANDOM_RULE) {
   const fairness = normalizeFairness(safeRule.fairness)
   const groupRatios = isRecord(safeRule.groupRatios) ? safeRule.groupRatios : undefined
   return {
-    count: Math.max(1, Math.floor(Number(safeRule.count) || 1)),
+    count: normalizeSelectionCount(safeRule.count),
     allowRepeat: Boolean(safeRule.allowRepeat),
     seed: candidateText(safeRule.seed).trim() || undefined,
     weightMode: ['item', 'groupRatio', 'equal'].includes(safeRule.weightMode) ? safeRule.weightMode : 'item',
@@ -127,7 +134,7 @@ function normalizeFairness(fairness = {}) {
     cooldownRounds: Math.max(0, Math.floor(Number(safeFairness.cooldownRounds ?? 1) || 0)),
     recentPenalty: clamp(Number(safeFairness.recentPenalty ?? 0.5), 0, 0.95),
     longMissedBoost: clamp(Number(safeFairness.longMissedBoost ?? 0.2), 0, 10),
-    maxBoost: Math.max(1, Number(safeFairness.maxBoost ?? 3) || 3),
+    maxBoost: clamp(Number(safeFairness.maxBoost ?? 3) || 3, 1, MAX_RANDOM_WEIGHT),
     pityAfterMisses: Math.max(1, Math.floor(Number(safeFairness.pityAfterMisses ?? 8) || 8)),
   }
 }
@@ -294,17 +301,20 @@ function aggregateUniqueCandidates(pool) {
 }
 
 function createWeightedSampler(items, random) {
+  const pool = items
+    .map((item) => ({ item, weight: boundedPositiveWeight(item.weight) }))
+    .filter((entry) => entry.weight > 0)
   const cumulativeWeights = []
   let totalWeight = 0
-  for (const item of items) {
-    totalWeight += Math.max(0, item.weight)
+  for (const entry of pool) {
+    totalWeight += entry.weight
     cumulativeWeights.push(totalWeight)
   }
 
   return {
     pick() {
       if (!items.length) throw new Error('没有可随机抽取的素材')
-      if (totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
+      if (!pool.length || totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
 
       const cursor = safeRandomUnit(random) * totalWeight
       let left = 0
@@ -314,18 +324,25 @@ function createWeightedSampler(items, random) {
         if (cursor < cumulativeWeights[middle]) right = middle
         else left = middle + 1
       }
-      return items[left] ?? items[items.length - 1]
+      const selected = pool[left] ?? pool[pool.length - 1]
+      if (!selected) throw new Error('当前随机策略没有可用素材')
+      return selected.item
     },
   }
 }
 
 function weightedSampleWithoutRepeat(items, count, random) {
   return items
-    .filter((item) => item.weight > 0)
     .map((item, order) => ({
       item,
       order,
-      score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(random))) / item.weight,
+      weight: boundedPositiveWeight(item.weight),
+    }))
+    .filter((entry) => entry.weight > 0)
+    .map((entry) => ({
+      item: entry.item,
+      order: entry.order,
+      score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(random))) / entry.weight,
     }))
     .sort((left, right) => left.score - right.score || left.order - right.order)
     .slice(0, count)
@@ -386,6 +403,12 @@ function candidateText(value) {
   return `${value ?? ''}`
 }
 
+function normalizeSelectionCount(value) {
+  const count = Math.floor(Number(value) || 1)
+  if (!Number.isFinite(count)) return 1
+  return Math.min(MAX_RANDOM_SELECTION_COUNT, Math.max(1, count))
+}
+
 function isRecord(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
@@ -397,4 +420,10 @@ function clamp(value, min, max) {
 
 function roundSnapshotNumber(value) {
   return Math.round(value * 1_000_000) / 1_000_000
+}
+
+function boundedPositiveWeight(value) {
+  const weight = Number(value)
+  if (!Number.isFinite(weight) || weight <= 0) return 0
+  return Math.min(weight, MAX_RANDOM_WEIGHT)
 }

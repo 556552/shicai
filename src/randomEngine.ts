@@ -247,13 +247,12 @@ function normalizeRule(rule: RandomSelectionRule = DEFAULT_RANDOM_RULE): Normali
   const excludeScope: RandomExcludeScope = RANDOM_EXCLUDE_SCOPES.has(safeRule.excludeScope as RandomExcludeScope)
     ? safeRule.excludeScope as RandomExcludeScope
     : 'itemId'
-  const groupRatios = isRecord(safeRule.groupRatios) ? safeRule.groupRatios as Record<number, number> : undefined
   return {
     count: normalizeSelectionCount(safeRule.count),
     allowRepeat: Boolean(safeRule.allowRepeat),
     seed: candidateText(safeRule.seed).trim() || undefined,
     weightMode,
-    groupRatios,
+    groupRatios: normalizeGroupRatios(safeRule.groupRatios),
     excludePrevious: Boolean(safeRule.excludePrevious),
     excludeScope,
     fairness,
@@ -415,8 +414,11 @@ function fairnessMultiplierFor<T>(
   previousUniqueKeys: Set<string>,
 ) {
   if (!fairness.enabled) return 1
-  const stats = previous.statsByItemId?.[String(candidate.id)] ?? previous.statsByUniqueKey?.[uniqueKey]
-  const recent = previousItemIds.has(String(candidate.id)) ||
+  const itemId = candidateText(candidate.id)
+  const stats =
+    recordValue<RandomItemStats>(previous.statsByItemId, itemId) ??
+    recordValue<RandomItemStats>(previous.statsByUniqueKey, uniqueKey)
+  const recent = previousItemIds.has(itemId) ||
     previousUniqueKeys.has(uniqueKey) ||
     Number(stats?.lastHitRound ?? Infinity) < fairness.cooldownRounds
   let multiplier = 1
@@ -443,9 +445,10 @@ function isPreviousExcluded<T>(
   previousUniqueKeys: Set<string>,
 ) {
   if (!rule.excludePrevious) return false
-  if (rule.excludeScope === 'itemId') return previousItemIds.has(String(candidate.id))
+  const itemId = candidateText(candidate.id)
+  if (rule.excludeScope === 'itemId') return previousItemIds.has(itemId)
   if (rule.excludeScope === 'uniqueKey') return previousUniqueKeys.has(candidate.uniqueKey)
-  return previousItemIds.has(String(candidate.id)) || previousUniqueKeys.has(candidate.uniqueKey)
+  return previousItemIds.has(itemId) || previousUniqueKeys.has(candidate.uniqueKey)
 }
 
 function aggregateUniqueCandidates<T>(pool: PreparedCandidate<T>[]) {
@@ -486,7 +489,7 @@ function stableCandidateSort<T>(left: PreparedCandidate<T>, right: PreparedCandi
   return (
     Number(left.groupId ?? 0) - Number(right.groupId ?? 0) ||
     left.uniqueKey.localeCompare(right.uniqueKey) ||
-    String(left.id).localeCompare(String(right.id)) ||
+    candidateText(left.id).localeCompare(candidateText(right.id)) ||
     left.order - right.order
   )
 }
@@ -494,7 +497,7 @@ function stableCandidateSort<T>(left: PreparedCandidate<T>, right: PreparedCandi
 function fingerprintPool<T>(pool: PreparedCandidate<T>[]) {
   let hash = 0x811c9dc5
   for (const item of pool) {
-    const token = `${item.id}|${item.groupId ?? ''}|${item.uniqueKey}|${item.weight.toFixed(8)};`
+    const token = `${candidateText(item.id)}|${candidateText(item.groupId)}|${item.uniqueKey}|${item.weight.toFixed(8)};`
     for (let index = 0; index < token.length; index += 1) {
       hash ^= token.charCodeAt(index)
       hash = Math.imul(hash, 0x01000193)
@@ -522,13 +525,33 @@ function snapshotPool<T>(pool: PreparedCandidate<T>[], limit = 200): RandomPoolS
 
 function toStringSet(values: unknown) {
   if (Array.isArray(values) || values instanceof Set) {
-    return new Set([...values].map((value) => String(value)))
+    return new Set([...values].map(candidateText))
   }
   return new Set<string>()
 }
 
 function candidateText(value: unknown) {
-  return `${value ?? ''}`
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
+}
+
+function normalizeGroupRatios(value: unknown) {
+  if (!isRecord(value)) return undefined
+  const ratios: Record<number, number> = {}
+  Object.entries(value).forEach(([key, ratio]) => {
+    const groupId = Number(key)
+    if (Number.isFinite(groupId)) ratios[groupId] = normalizeRandomWeight(ratio)
+  })
+  return Object.keys(ratios).length ? ratios : undefined
+}
+
+function recordValue<T>(record: unknown, key: string): T | undefined {
+  if (!isRecord(record)) return undefined
+  return record[key] as T | undefined
 }
 
 function normalizeSelectionCount(value: unknown) {

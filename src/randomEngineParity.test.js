@@ -3,6 +3,7 @@ import { generateRandomSelection as generateClientRandomSelection } from './rand
 import { generateRandomSelection as generateServerRandomSelection } from '../server/random-engine.mjs'
 
 const candidates = [
+  null,
   material(1, 1, 'A', 1),
   material(2, 1, 123, 2, null),
   material(3, 2, 'C', 3, 'dup'),

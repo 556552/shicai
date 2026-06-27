@@ -806,6 +806,7 @@ export const SAMPLE_TEXT = [
 ].join('\n')
 
 export const MAX_GENERATION_COUNT = 10000
+const MAX_RANDOM_WEIGHT = 1_000_000
 export const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 export const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
 export const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
@@ -1425,7 +1426,7 @@ export function focusableElements(root: HTMLElement) {
 export function normalizedWeight(value: unknown) {
   const weight = Number(value)
   if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(weight * 1000) / 1000
+  return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
 export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate<MaterialItem>[] {
