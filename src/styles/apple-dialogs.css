@@ -905,6 +905,353 @@
   background: var(--apple-control);
 }
 
+.material-library-dialog-body {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--apple-surface), transparent 18%), transparent),
+    var(--apple-surface-solid);
+}
+
+.material-library-dialog-body > .panel-heading {
+  display: none;
+}
+
+.material-library-dialog-body > .bulk-area {
+  max-height: min(420px, 46dvh);
+  min-height: 0;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  overflow: auto;
+  border-bottom: 1px solid var(--apple-separator);
+  background: color-mix(in srgb, var(--apple-surface), transparent 28%);
+  scrollbar-gutter: stable;
+}
+
+.material-library-dialog-body > .list-tools,
+.material-library-dialog-body > .batch-tools {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.material-library-dialog-body > .list-tools {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.25fr) repeat(5, minmax(112px, 0.72fr)) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(20px) saturate(1.55);
+  backdrop-filter: blur(20px) saturate(1.55);
+}
+
+.material-library-dialog-body > .list-tools .search-box,
+.material-library-dialog-body > .list-tools .material-filter-field,
+.material-library-dialog-body > .list-tools .native-action-button,
+.material-library-dialog-body > .list-tools .native-icon-action {
+  min-width: 0;
+}
+
+.material-library-dialog-body > .list-tools .material-filter-field {
+  flex: initial;
+}
+
+.material-library-dialog-body > .list-tools .native-select-field label {
+  min-width: 0;
+}
+
+.material-library-dialog-body > .batch-tools {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-surface-secondary);
+}
+
+.material-library-dialog-body > .material-list {
+  min-height: 0;
+  padding: 10px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.material-library-dialog .bulk-area > textarea {
+  min-height: 96px;
+  max-height: 160px;
+}
+
+.material-library-dialog .toolbar.split {
+  padding: 8px 0 0;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.material-library-dialog .material-input-tabs {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.material-library-dialog .complex-material-editor {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.material-library-dialog .complex-split-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(110px, 0.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.material-library-dialog .complex-split-row .native-action-button {
+  min-width: 0;
+}
+
+.material-library-dialog .complex-document-import {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px;
+}
+
+.material-library-dialog .complex-document-import small {
+  color: var(--apple-text-secondary);
+  line-height: 1.45;
+}
+
+.material-library-dialog .image-drop-zone {
+  min-height: 64px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.material-library-dialog .image-drop-zone > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.material-library-dialog .selected-image-list,
+.material-library-dialog .complex-draft-list {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.material-library-dialog .selected-image-list > div,
+.material-library-dialog .complex-draft-row {
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface);
+}
+
+.material-library-dialog .selected-image-list > div {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.material-library-dialog .selected-image-list span,
+.material-library-dialog .selected-image-list small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-library-dialog .complex-draft-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.material-library-dialog .complex-draft-row.expanded {
+  align-items: start;
+}
+
+.material-library-dialog .complex-draft-summary,
+.material-library-dialog .complex-draft-title-field {
+  min-width: 0;
+}
+
+.material-library-dialog .complex-draft-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.material-library-dialog .complex-draft-title-field {
+  display: grid;
+  gap: 4px;
+}
+
+.material-library-dialog .complex-draft-preview {
+  grid-column: 1 / -1;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.material-library-dialog .complex-draft-preview pre {
+  min-width: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.material-library-dialog .material-row {
+  min-height: 72px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  background: var(--apple-surface);
+}
+
+.material-library-dialog .material-row.editing {
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(76px, 90px) auto;
+}
+
+.material-library-dialog .select-box,
+.material-library-dialog .native-switch {
+  justify-self: center;
+}
+
+.material-library-dialog .material-display-button {
+  min-width: 0;
+  padding: 4px 6px;
+}
+
+.material-library-dialog .material-display-button small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--apple-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-library-dialog .material-edit,
+.material-library-dialog .weight-edit {
+  width: 100%;
+}
+
+.material-library-dialog .row-actions {
+  min-width: max-content;
+  justify-content: flex-end;
+}
+
+.document-random-row,
+.document-import-meta {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--apple-separator);
+}
+
+.document-random-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+}
+
+.document-random-row > .native-text-field:first-child {
+  grid-column: 1 / -1;
+}
+
+.document-random-row .native-text-field,
+.document-random-row .native-menu,
+.document-random-row .native-action-button,
+.document-random-row .native-icon-action {
+  min-width: 0;
+}
+
+.document-import-meta {
+  background: color-mix(in srgb, var(--apple-surface), transparent 32%);
+}
+
+.document-import-meta .document-import-estimate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.pdf-range-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 10px 12px;
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+}
+
+.pdf-range-row label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.pdf-range-row label span {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.document-pdf-workbench > .pdf-slice-actions {
+  max-height: 190px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 8px;
+  margin: 10px 12px;
+  padding: 10px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.document-pdf-workbench > .pdf-slice-actions label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.document-pdf-workbench > .pdf-slice-actions label span {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.document-pdf-workbench > .pdf-slice-actions .native-action-button {
+  min-width: 0;
+}
+
+.document-import-footer {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.document-import-footer > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-import-footer > .button-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 @media (max-width: 1120px) {
   .document-import-body {
     grid-template-areas:

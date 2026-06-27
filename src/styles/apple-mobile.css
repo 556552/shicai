@@ -15,7 +15,16 @@
       "preview workbench"
       "inspector inspector";
     grid-template-columns: minmax(300px, 0.95fr) minmax(420px, 1.05fr);
+    grid-template-rows: minmax(300px, auto) auto;
     overflow: auto;
+  }
+
+  .document-random-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .document-random-row .native-action-button {
+    grid-column: auto;
   }
 
   .document-import-inspector {
@@ -206,6 +215,19 @@
     align-items: flex-start;
   }
 
+  .material-library-dialog-body > .bulk-area {
+    max-height: min(380px, 42dvh);
+  }
+
+  .material-library-dialog-body > .list-tools {
+    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(110px, 0.7fr)) auto auto;
+    overflow: auto hidden;
+  }
+
+  .material-library-dialog-body > .list-tools .material-filter-field:nth-of-type(n + 3) {
+    display: none;
+  }
+
   .background-workspace-page .module-page-header {
     align-items: stretch;
     flex-direction: column;
@@ -290,6 +312,13 @@
       "workbench"
       "inspector";
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+  }
+
+  .document-random-row,
+  .pdf-range-row,
+  .document-pdf-workbench > .pdf-slice-actions {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .document-import-toolbar {
@@ -309,6 +338,42 @@
 
   .document-import-inspector {
     min-height: 0;
+  }
+
+  .document-import-footer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .document-import-footer > .button-row,
+  .document-import-footer .native-action-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .material-library-dialog-body > .bulk-area {
+    max-height: min(360px, 46dvh);
+  }
+
+  .material-library-dialog-body > .list-tools {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .material-library-dialog-body > .list-tools .material-filter-field {
+    display: none;
+  }
+
+  .material-library-dialog .complex-split-row,
+  .material-library-dialog .complex-document-import,
+  .material-library-dialog .image-drop-zone,
+  .material-library-dialog .material-row,
+  .material-library-dialog .material-row.editing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .material-library-dialog .select-box,
+  .material-library-dialog .native-switch,
+  .material-library-dialog .row-actions {
+    justify-self: start;
   }
 
   .pdf-crop-selection-panel {

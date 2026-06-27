@@ -5682,7 +5682,10 @@ function App() {
               />
             ) : (
               visibleMaterialItems.map((item) => (
-                <div className={item.enabled ? 'material-row' : 'material-row muted'} key={item.id}>
+                <div
+                  className={`${item.enabled ? 'material-row' : 'material-row muted'}${editingItemId === item.id ? ' editing' : ''}`}
+                  key={item.id}
+                >
                   <label className="select-box" title="选择素材">
                     <NativeTextField
                       type="checkbox"

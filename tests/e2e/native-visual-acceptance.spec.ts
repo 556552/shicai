@@ -409,6 +409,34 @@ test.describe('native visual acceptance', () => {
     const importDialog = page.locator('.document-import-overlay')
     await expect(importDialog).toBeVisible()
     await expect(importDialog).toHaveAttribute('aria-modal', 'true')
+
+    const importLayoutIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const dialog = document.querySelector<HTMLElement>('.document-import-dialog')
+      const body = document.querySelector<HTMLElement>('.document-import-body')
+      const preview = document.querySelector<HTMLElement>('.document-import-preview')
+      const randomRow = document.querySelector<HTMLElement>('.document-random-row')
+      const workbench = document.querySelector<HTMLElement>('.document-pdf-workbench')
+      const inspector = document.querySelector<HTMLElement>('.document-import-inspector')
+      const footer = document.querySelector<HTMLElement>('.document-import-footer')
+      const bodyStyle = body ? getComputedStyle(body) : null
+      const randomRowStyle = randomRow ? getComputedStyle(randomRow) : null
+      const footerStyle = footer ? getComputedStyle(footer) : null
+
+      if (!dialog || !body || !preview || !randomRow || !workbench || !inspector || !footer) issues.push('document import native regions missing')
+      if (bodyStyle?.display !== 'grid') issues.push('document import body is not grid')
+      if ((bodyStyle?.gridTemplateColumns.split(' ').length ?? 0) < 3) issues.push(`document import desktop columns collapsed: ${bodyStyle?.gridTemplateColumns}`)
+      if (randomRowStyle?.display !== 'grid') issues.push('document random row is not grid')
+      if (footerStyle?.display !== 'grid') issues.push('document footer is not grid')
+      if (dialog && dialog.scrollWidth > dialog.clientWidth + 2) issues.push('document dialog has horizontal overflow')
+      if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('document preview column has horizontal overflow')
+      if (workbench && workbench.scrollWidth > workbench.clientWidth + 2) issues.push('document workbench has horizontal overflow')
+      if (inspector && inspector.scrollWidth > inspector.clientWidth + 2) issues.push('document inspector has horizontal overflow')
+      if (footer && dialog && footer.getBoundingClientRect().bottom > dialog.getBoundingClientRect().bottom + 2) issues.push('document footer is clipped outside dialog')
+      return issues
+    })
+    expect(importLayoutIssues).toEqual([])
+
     await page.keyboard.press('Tab')
     await expect.poll(async () => importDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await importDialog.evaluate((root) => root.setAttribute('data-dialog-busy', 'true'))
@@ -437,6 +465,55 @@ test.describe('native visual acceptance', () => {
     const materialDialog = page.locator('.material-library-dialog-overlay')
     await expect(materialDialog).toBeVisible()
     await expect(materialDialog).toHaveAttribute('aria-modal', 'true')
+
+    const materialLayoutIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const dialog = document.querySelector<HTMLElement>('.material-library-dialog')
+      const body = document.querySelector<HTMLElement>('.material-library-dialog-body')
+      const bulk = document.querySelector<HTMLElement>('.material-library-dialog-body > .bulk-area')
+      const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')
+      const list = document.querySelector<HTMLElement>('.material-library-dialog-body > .material-list')
+      const row = document.querySelector<HTMLElement>('.material-library-dialog .material-row')
+      const rowDisplay = row?.querySelector<HTMLElement>('.material-display')
+      const rowActions = row?.querySelector<HTMLElement>('.row-actions')
+      const bodyStyle = body ? getComputedStyle(body) : null
+      const bulkStyle = bulk ? getComputedStyle(bulk) : null
+      const toolsStyle = tools ? getComputedStyle(tools) : null
+      const rowStyle = row ? getComputedStyle(row) : null
+      const rowRect = row?.getBoundingClientRect()
+      const displayRect = rowDisplay?.getBoundingClientRect()
+      const actionsRect = rowActions?.getBoundingClientRect()
+
+      if (!dialog || !body || !bulk || !tools || !list || !row || !rowDisplay || !rowActions) issues.push('material dialog native regions missing')
+      if (bodyStyle?.display !== 'flex') issues.push('material dialog body is not flex shell')
+      if (bulkStyle?.display !== 'grid') issues.push('material bulk editor is not grid')
+      if (toolsStyle?.display !== 'grid') issues.push('material tools are not grid')
+      if (rowStyle?.display !== 'grid') issues.push('material row is not grid')
+      if ((rowStyle?.gridTemplateColumns.split(' ').length ?? 0) < 4) issues.push(`material row columns collapsed: ${rowStyle?.gridTemplateColumns}`)
+      if (dialog && dialog.scrollWidth > dialog.clientWidth + 2) issues.push('material dialog has horizontal overflow')
+      if (list && list.scrollWidth > list.clientWidth + 2) issues.push('material list has horizontal overflow')
+      if (rowRect && displayRect && actionsRect && (displayRect.left <= rowRect.left || actionsRect.left <= displayRect.left)) issues.push('material row visual order is invalid')
+      return issues
+    })
+    expect(materialLayoutIssues).toEqual([])
+
+    await materialDialog.getByRole('button', { name: '复杂素材', exact: true }).click()
+    const complexLayoutIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const editor = document.querySelector<HTMLElement>('.material-library-dialog .complex-material-editor')
+      const splitRow = document.querySelector<HTMLElement>('.material-library-dialog .complex-split-row')
+      const importEntry = document.querySelector<HTMLElement>('.material-library-dialog .complex-document-import')
+      const dropZone = document.querySelector<HTMLElement>('.material-library-dialog .image-drop-zone')
+
+      if (!editor || getComputedStyle(editor).display !== 'grid') issues.push('complex material editor is not grid')
+      if (!splitRow || getComputedStyle(splitRow).display !== 'grid') issues.push('complex split row is not grid')
+      if (!importEntry || getComputedStyle(importEntry).display !== 'grid') issues.push('complex import entry is not grid')
+      if (!dropZone || getComputedStyle(dropZone).display !== 'grid') issues.push('complex image drop zone is not grid')
+      if (editor && editor.scrollWidth > editor.clientWidth + 2) issues.push('complex material editor has horizontal overflow')
+      return issues
+    })
+    expect(complexLayoutIssues).toEqual([])
+
     await page.keyboard.press('Tab')
     await expect.poll(async () => materialDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Escape')
