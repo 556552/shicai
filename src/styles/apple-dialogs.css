@@ -277,6 +277,33 @@
   line-height: 1.45;
 }
 
+.document-target-summary {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(10, 132, 255, 0.22);
+  border-radius: var(--apple-radius-control);
+  background: color-mix(in srgb, var(--apple-blue), transparent 92%);
+}
+
+.document-target-summary div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.document-target-summary span {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.document-target-summary strong {
+  min-width: 0;
+  color: var(--apple-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .document-inspector-grid,
 .document-import-inspector .document-distribution-panel {
   display: grid;

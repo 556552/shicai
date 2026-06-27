@@ -287,6 +287,11 @@ export function DocumentImportDialog({
   const cropTargetGroupName = resolvedDefaultTargetGroupId
     ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}`
     : '未指定素材库'
+  const isPdfImportMode = Boolean(pdfState)
+  const selectedTargetSummary = selectedItems.length
+    ? summarizeSelectedTargets(selectedItems, targetGroupNames, resolvedDefaultTargetGroupId)
+    : `新加入图片默认保存到 ${cropTargetGroupName}`
+  const selectedImageCount = selectedItems.reduce((sum, item) => sum + item.images.length, 0)
   const cropSelectionSummary = activePage && cropRect
     ? `第 ${activePage.pageNumber} 页 · ${Math.round(cropRect.width)} x ${Math.round(cropRect.height)} px`
     : ''
@@ -1707,99 +1712,113 @@ export function DocumentImportDialog({
             <div className="document-import-section-head">
               <div>
                 <strong>导入设置</strong>
-                <small>拆分、分发和输出预设</small>
+                <small>{isPdfImportMode ? 'PDF 图片保存、页码分发和输出预设' : '拆分、分发和输出预设'}</small>
               </div>
             </div>
 
-            <section className="document-inspector-section">
-              <div className="document-inspector-title">
-                <strong>拆分策略</strong>
-                <small>{splitOptions.mode === 'smart' ? '智能分隔会生成解释和置信度' : '导入后可随时重新拆分'}</small>
-              </div>
-              <div className="document-inspector-grid">
-                <label>
-                  <span>拆分方式</span>
-                  <NativeMenu
-                    value={splitOptions.mode}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({
-                        ...current,
-                        mode: event.target.value as DocumentSplitMode,
-                        minChars: event.target.value === 'smart' && current.mode !== 'smart' && current.minChars === DEFAULT_DOCUMENT_SPLIT_OPTIONS.minChars
-                          ? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars
-                          : current.minChars,
-                      }))
-                    }
-                    disabled={loading}
-                  >
-                    <option value="auto">自动</option>
-                    <option value="heading">Markdown 标题</option>
-                    <option value="blank">空行段落</option>
-                    <option value="smart">智能分隔</option>
-                    <option value="separator">自定义分隔符</option>
-                    <option value="page">PDF 页</option>
-                    <option value="fixed">整段按长度</option>
-                  </NativeMenu>
-                </label>
-                <label>
-                  <span>智能模式</span>
-                  <NativeMenu
-                    value={splitOptions.smartMode ?? 'balanced'}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({
-                        ...current,
-                        smartMode: event.target.value as SmartSeparatorMode,
-                      }))
-                    }
-                    disabled={loading || splitOptions.mode !== 'smart'}
-                  >
-                    <option value="conservative">保守</option>
-                    <option value="balanced">均衡</option>
-                    <option value="aggressive">激进</option>
-                  </NativeMenu>
-                </label>
-                <label className="wide">
-                  <span>分隔符</span>
-                  <NativeTextField
-                    value={splitOptions.separator}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({ ...current, separator: event.target.value }))
-                    }
-                    disabled={loading}
-                  />
-                </label>
-                <label>
-                  <span>最小字数</span>
-                  <NativeTextField
-                    type="number"
-                    min={0}
-                    value={splitOptions.minChars}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({ ...current, minChars: Number(event.target.value) }))
-                    }
-                    disabled={loading}
-                  />
-                </label>
-                <label>
-                  <span>最大字数</span>
-                  <NativeTextField
-                    type="number"
-                    min={80}
-                    value={splitOptions.maxChars}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
-                    }
-                    disabled={loading}
-                  />
-                </label>
-              </div>
-            </section>
+            {!isPdfImportMode ? (
+              <section className="document-inspector-section">
+                <div className="document-inspector-title">
+                  <strong>拆分策略</strong>
+                  <small>{splitOptions.mode === 'smart' ? '智能分隔会生成解释和置信度' : '导入后可随时重新拆分'}</small>
+                </div>
+                <div className="document-inspector-grid">
+                  <label>
+                    <span>拆分方式</span>
+                    <NativeMenu
+                      value={splitOptions.mode}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({
+                          ...current,
+                          mode: event.target.value as DocumentSplitMode,
+                          minChars: event.target.value === 'smart' && current.mode !== 'smart' && current.minChars === DEFAULT_DOCUMENT_SPLIT_OPTIONS.minChars
+                            ? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars
+                            : current.minChars,
+                        }))
+                      }
+                      disabled={loading}
+                    >
+                      <option value="auto">自动</option>
+                      <option value="heading">Markdown 标题</option>
+                      <option value="blank">空行段落</option>
+                      <option value="smart">智能分隔</option>
+                      <option value="separator">自定义分隔符</option>
+                      <option value="page">PDF 页</option>
+                      <option value="fixed">整段按长度</option>
+                    </NativeMenu>
+                  </label>
+                  <label>
+                    <span>智能模式</span>
+                    <NativeMenu
+                      value={splitOptions.smartMode ?? 'balanced'}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({
+                          ...current,
+                          smartMode: event.target.value as SmartSeparatorMode,
+                        }))
+                      }
+                      disabled={loading || splitOptions.mode !== 'smart'}
+                    >
+                      <option value="conservative">保守</option>
+                      <option value="balanced">均衡</option>
+                      <option value="aggressive">激进</option>
+                    </NativeMenu>
+                  </label>
+                  <label className="wide">
+                    <span>分隔符</span>
+                    <NativeTextField
+                      value={splitOptions.separator}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({ ...current, separator: event.target.value }))
+                      }
+                      disabled={loading}
+                    />
+                  </label>
+                  <label>
+                    <span>最小字数</span>
+                    <NativeTextField
+                      type="number"
+                      min={0}
+                      value={splitOptions.minChars}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({ ...current, minChars: Number(event.target.value) }))
+                      }
+                      disabled={loading}
+                    />
+                  </label>
+                  <label>
+                    <span>最大字数</span>
+                    <NativeTextField
+                      type="number"
+                      min={80}
+                      value={splitOptions.maxChars}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
+                      }
+                      disabled={loading}
+                    />
+                  </label>
+                </div>
+              </section>
+            ) : null}
 
             <section className="document-inspector-section">
               <div className="document-inspector-title">
-                <strong>分发规则</strong>
-                <small>按默认库、页码、关键词或当前选择批量指定目标</small>
+                <strong>{isPdfImportMode ? 'PDF 保存目标' : '分发规则'}</strong>
+                <small>{isPdfImportMode ? '确认图片保存素材库，支持按页码或选中项批量指定' : '按默认库、页码、关键词或当前选择批量指定目标'}</small>
               </div>
+              {isPdfImportMode ? (
+                <div className="document-target-summary">
+                  <div>
+                    <span>默认保存到</span>
+                    <strong>{cropTargetGroupName}</strong>
+                  </div>
+                  <div>
+                    <span>{selectedItems.length ? `已选 ${selectedItems.length} 块 / ${selectedImageCount} 张图` : '当前选择'}</span>
+                    <strong>{selectedTargetSummary}</strong>
+                  </div>
+                </div>
+              ) : null}
               <div className="document-distribution-panel">
                 <label>
                   <span>默认目标库</span>
@@ -1848,30 +1867,34 @@ export function DocumentImportDialog({
                 <NativeButton className="native-action-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
                   按页码分发
                 </NativeButton>
-                <label className="wide">
-                  <span>标题/正文关键词</span>
-                  <NativeTextField
-                    value={keywordRule}
-                    onChange={(event) => setKeywordRule(event.target.value)}
-                    placeholder="例如：核心方法"
-                    disabled={loading}
-                  />
-                </label>
-                <label>
-                  <span>分发到</span>
-                  <NativeMenu
-                    value={keywordTargetGroupId}
-                    onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
-                    disabled={loading || !targetGroups.length}
-                  >
-                    {targetGroups.map((group) => (
-                      <option key={group.id} value={group.id}>{group.name}</option>
-                    ))}
-                  </NativeMenu>
-                </label>
-                <NativeButton className="native-action-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
-                  按关键词分发
-                </NativeButton>
+                {!isPdfImportMode ? (
+                  <>
+                    <label className="wide">
+                      <span>标题/正文关键词</span>
+                      <NativeTextField
+                        value={keywordRule}
+                        onChange={(event) => setKeywordRule(event.target.value)}
+                        placeholder="例如：核心方法"
+                        disabled={loading}
+                      />
+                    </label>
+                    <label>
+                      <span>分发到</span>
+                      <NativeMenu
+                        value={keywordTargetGroupId}
+                        onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
+                        disabled={loading || !targetGroups.length}
+                      >
+                        {targetGroups.map((group) => (
+                          <option key={group.id} value={group.id}>{group.name}</option>
+                        ))}
+                      </NativeMenu>
+                    </label>
+                    <NativeButton className="native-action-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
+                      按关键词分发
+                    </NativeButton>
+                  </>
+                ) : null}
                 <label>
                   <span>选中分发到</span>
                   <NativeMenu
@@ -2603,6 +2626,24 @@ function sourceTags(item: DocumentPreviewItem) {
   const tags = item.kind === 'text' ? ['来源_文档'] : item.pageNumber ? ['来源_pdf'] : ['来源_图片']
   if (item.pageNumber) tags.push(`第${item.pageNumber}页`)
   return tags
+}
+
+function summarizeSelectedTargets(
+  items: DocumentPreviewItem[],
+  groupNames: Map<number, string>,
+  fallbackGroupId: number | null,
+) {
+  const counts = new Map<string, number>()
+  items.forEach((item) => {
+    const targetGroupId = item.targetGroupId ?? fallbackGroupId
+    const targetName = targetGroupId ? groupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}` : '未指定素材库'
+    counts.set(targetName, (counts.get(targetName) ?? 0) + 1)
+  })
+  const parts = [...counts.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, 2)
+    .map(([name, count]) => `${name} ${count} 块`)
+  return counts.size > 2 ? `${parts.join('，')}，另 ${counts.size - 2} 个素材库` : parts.join('，')
 }
 
 function withSourceTags(title: string, tags: string[]) {
