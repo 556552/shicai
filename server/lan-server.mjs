@@ -5632,7 +5632,15 @@ async function restoreBackupZip(conn, buffer) {
   const files = parseZipArchive(buffer)
   const manifest = files.get('manifest.json')
   if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
-  const backup = JSON.parse(manifest.toString('utf8'))
+  let backup
+  try {
+    backup = JSON.parse(manifest.toString('utf8'))
+  } catch {
+    throw new Error('备份 ZIP manifest.json 格式不正确')
+  }
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
+    throw new Error('备份 ZIP manifest.json 内容不正确')
+  }
   const defaultGroupId = await restoreBackupData(conn, backup, {
     readAssetBase64: async (asset) => {
       const assetPath = safeZipPath(asset.assetPath)
@@ -9134,16 +9142,20 @@ const commands = {
   async restore_backup(payload, req) {
     return withConfiguredConn(async (conn) => {
       const actor = actorLabel(req, payload)
+      const backup = payload?.backup
+      if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
+        throw new Error('备份文件格式不正确')
+      }
       const before = await createBackupData(conn)
-      const defaultGroupId = await restoreBackupData(conn, payload.backup)
+      const defaultGroupId = await restoreBackupData(conn, backup)
       await writeOperationJournal(conn, {
         action: 'restore_backup',
         targetType: 'backup',
         actorLabel: actor,
         summary: '恢复 JSON 备份',
-        payload: { version: payload.backup?.version ?? null },
+        payload: { version: backup.version ?? null },
         before: { backup: before },
-        after: { restoredAt: new Date().toISOString(), version: payload.backup?.version ?? null },
+        after: { restoredAt: new Date().toISOString(), version: backup.version ?? null },
       })
       return {
         message: '备份已恢复',

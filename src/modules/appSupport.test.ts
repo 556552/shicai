@@ -1,10 +1,46 @@
 import { describe, expect, it } from 'vitest'
 import {
+  complexDraftTitle,
+  complexDraftTooltip,
   displayConfigStringList,
+  displayFieldSourceDetail,
+  editableDisplayConfig,
+  formatFieldMappings,
+  formatFileSize,
+  formatQuoteSaveNotice,
+  formatSaveNotice,
+  formatTextStats,
+  formatValuePreview,
+  historySourceName,
+  imageFileExtension,
+  importCellValue,
   importSessionOcrQuality,
+  isComplexMaterial,
+  materialAssetImageSrc,
+  materialListPreview,
+  materialListTooltip,
+  materialRandomCandidates,
+  materialTags,
+  materialTypeLabel,
+  materialValuePreview,
+  materialsTextForGroup,
+  memorySourceName,
+  normalizeImportedText,
   normalizeEditableFieldMappings,
   normalizedWeight,
   normalizeSmartSeparatorSettings,
+  normalizeTagInput,
+  parseFieldMappings,
+  parseMaterialLines,
+  quoteTags,
+  repeatedValues,
+  splitDisplayConfigList,
+  taggedWords,
+  templatePlaceholders,
+  timeValue,
+  uniqueTags,
+  uniqueValues,
+  updateDisplayFieldSourceDetail,
 } from './appSupport'
 
 describe('app support random helpers', () => {
@@ -45,5 +81,11 @@ describe('app support random helpers', () => {
       { sourceMeta: { ocr: { imageCount: 1_000_000_000_000, status: 'recognized' } } },
     ] as never)
     expect(ocrSummary.ocrItems).toBe(1)
+    expect(materialAssetImageSrc({ thumbnailUrl: Symbol('bad-src') } as never, 'thumbnail')).toBe('')
+    expect(materialAssetImageSrc({
+      get thumbnailUrl() {
+        throw new Error('bad asset source')
+      },
+    } as never, 'thumbnail')).toBe('')
   })
 })

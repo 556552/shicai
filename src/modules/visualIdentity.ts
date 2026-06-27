@@ -43,11 +43,11 @@ export function buildGroupAmbientVisual(
 ): AmbientVisual {
   if (!group || typeof group !== 'object') return DEFAULT_AMBIENT_VISUAL
   const safeOptions = options && typeof options === 'object' ? options : {}
-  const groupId = safeText(group.id) || 'group'
-  const groupName = safeText(group.name) || '未命名素材库'
-  const updatedAt = safeText(group.updatedAt)
-  const itemCount = Math.max(0, Math.floor(safeNumber(safeOptions.itemCount) ?? safeNumber(group.itemCount) ?? 0))
-  const enabledCount = Math.max(0, Math.floor(safeNumber(safeOptions.enabledCount) ?? safeNumber(group.enabledCount) ?? 0))
+  const groupId = safeText(safeGet(group, 'id')) || 'group'
+  const groupName = safeText(safeGet(group, 'name')) || '未命名素材库'
+  const updatedAt = safeText(safeGet(group, 'updatedAt'))
+  const itemCount = Math.max(0, Math.floor(safeNumber(safeGet(safeOptions, 'itemCount')) ?? safeNumber(safeGet(group, 'itemCount')) ?? 0))
+  const enabledCount = Math.max(0, Math.floor(safeNumber(safeGet(safeOptions, 'enabledCount')) ?? safeNumber(safeGet(group, 'enabledCount')) ?? 0))
   const countText = `${enabledCount} 可用 / ${itemCount} 条素材`
   const seed = `group:${groupId}:${groupName}:${updatedAt}:${countText}`
   return {
@@ -69,12 +69,12 @@ export function buildResultAmbientVisual(input: {
   sourceLabel?: string | null
 }): AmbientVisual {
   const source = (input && typeof input === 'object' ? input : {}) as Partial<typeof input>
-  const groupName = safeText(source.groupName)
-  const resultText = safeText(source.resultText)
-  const resultCount = Math.max(0, Math.floor(safeNumber(source.resultCount) ?? 0))
-  const payload = safeMediaPayload(source.payload)
-  const assets = normalizeMaterialAssets(source.assets)
-  const sourceLabel = safeText(source.sourceLabel)
+  const groupName = safeText(safeGet(source, 'groupName'))
+  const resultText = safeText(safeGet(source, 'resultText'))
+  const resultCount = Math.max(0, Math.floor(safeNumber(safeGet(source, 'resultCount')) ?? 0))
+  const payload = safeMediaPayload(safeGet(source, 'payload'))
+  const assets = normalizeMaterialAssets(safeGet(source, 'assets'))
+  const sourceLabel = safeText(safeGet(source, 'sourceLabel'))
   const artworkUrl = resultArtworkUrl(payload, assets)
   const title = firstResultTitle(payload, resultText) || groupName || '随机结果'
   const subtitle = sourceLabel || (groupName ? `${groupName} · ${resultCount} 条` : `${resultCount} 条结果`)
@@ -82,8 +82,8 @@ export function buildResultAmbientVisual(input: {
     'result',
     groupName,
     resultCount,
-    safeText(payload?.meta?.seed),
-    safeText(payload?.meta?.poolHash),
+    safeText(safeGet(safeGet(payload, 'meta'), 'seed')),
+    safeText(safeGet(safeGet(payload, 'meta'), 'poolHash')),
     resultText.slice(0, 1200),
   ].join(':')
 
@@ -108,7 +108,7 @@ export function withAmbientPalette(visual: AmbientVisual, palette: AmbientPalett
 }
 
 export function ambientVisualStyle(visual: AmbientVisual): CSSProperties {
-  const palette = normalizeAmbientPalette(visual?.palette)
+  const palette = normalizeAmbientPalette(safeGet(visual, 'palette'))
   return {
     '--ambient-primary': palette.primarySoft,
     '--ambient-secondary': palette.secondarySoft,
@@ -191,11 +191,14 @@ export async function resolveAmbientImagePalette(source: string): Promise<Ambien
 function resultArtworkUrl(payload: MediaHistoryPayload | null, assets: MaterialAsset[]) {
   const safeAssets = normalizeMaterialAssets(assets)
   if (!safeAssets.length) return undefined
-  const assetMap = new Map(safeAssets.map((asset) => [asset.id, asset]))
+  const assetEntries = safeAssets
+    .map((asset): [string, MaterialAsset] => [materialAssetKey(asset), asset])
+    .filter(([key]) => Boolean(key))
+  const assetMap = new Map(assetEntries)
   const orderedAssets = (payload?.sequence ?? []).flatMap((itemId) => {
-    const item = payload?.items?.[safeText(itemId)]
-    const assetIds = Array.isArray(item?.assetIds) ? item.assetIds : []
-    return assetIds.map((assetId) => assetMap.get(assetId)).filter((asset): asset is MaterialAsset => Boolean(asset))
+    const item = safeGet(safeGet(payload, 'items'), safeText(itemId))
+    const assetIds = Array.isArray(safeGet(item, 'assetIds')) ? safeGet(item, 'assetIds') as unknown[] : []
+    return assetIds.map((assetId) => assetMap.get(safeText(assetId))).filter((asset): asset is MaterialAsset => Boolean(asset))
   }) ?? []
   const candidate = [...orderedAssets, ...safeAssets].find((asset) => materialAssetImageSrc(asset, 'thumbnail'))
   return candidate ? materialAssetImageSrc(candidate, 'thumbnail') : undefined
@@ -203,8 +206,8 @@ function resultArtworkUrl(payload: MediaHistoryPayload | null, assets: MaterialA
 
 function firstResultTitle(payload: MediaHistoryPayload | null, resultText: string) {
   const firstId = payload?.sequence[0]
-  const firstItem = firstId === undefined ? null : payload?.items[safeText(firstId)] ?? null
-  const title = safeText(firstItem?.title).trim() || safeText(firstItem?.text).trim()
+  const firstItem = firstId === undefined ? null : safeGet(safeGet(payload, 'items'), safeText(firstId))
+  const title = safeText(safeGet(firstItem, 'title')).trim() || safeText(safeGet(firstItem, 'text')).trim()
   if (title) return title.slice(0, 80)
   return resultText.split(/\r\n|\r|\n/).map((line) => line.trim()).find(Boolean)?.slice(0, 80) ?? ''
 }
@@ -277,12 +280,12 @@ function safeMediaPayload(value: unknown): MediaHistoryPayload | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const source = value as Partial<MediaHistoryPayload>
   return {
-    version: Math.max(1, Math.floor(safeNumber(source.version) ?? 1)),
-    sequence: Array.isArray(source.sequence)
-      ? source.sequence.map(safeNumber).filter((item): item is number => item !== null)
+    version: Math.max(1, Math.floor(safeNumber(safeGet(source, 'version')) ?? 1)),
+    sequence: Array.isArray(safeGet(source, 'sequence'))
+      ? (safeGet(source, 'sequence') as unknown[]).map(safeNumber).filter((item): item is number => item !== null)
       : [],
-    items: source.items && typeof source.items === 'object' && !Array.isArray(source.items) ? source.items as MediaHistoryPayload['items'] : {},
-    meta: source.meta && typeof source.meta === 'object' ? source.meta : undefined,
+    items: safeGet(source, 'items') && typeof safeGet(source, 'items') === 'object' && !Array.isArray(safeGet(source, 'items')) ? safeGet(source, 'items') as MediaHistoryPayload['items'] : {},
+    meta: safeGet(source, 'meta') && typeof safeGet(source, 'meta') === 'object' ? safeGet(source, 'meta') as MediaHistoryPayload['meta'] : undefined,
   }
 }
 
@@ -292,40 +295,58 @@ function normalizeMaterialAssets(value: unknown): MaterialAsset[] {
     : []
 }
 
+function materialAssetKey(asset: MaterialAsset) {
+  return safeText(safeGet(asset, 'id')) ||
+    safeText(safeGet(asset, 'url')) ||
+    safeText(safeGet(asset, 'dataUrl')) ||
+    safeText(safeGet(asset, 'thumbnailUrl'))
+}
+
 function normalizeAmbientPalette(value: unknown): AmbientPalette {
   const source = value && typeof value === 'object' ? value as Partial<AmbientPalette> : {}
   const fallback = DEFAULT_AMBIENT_VISUAL.palette
   return {
-    primary: safeText(source.primary) || fallback.primary,
-    secondary: safeText(source.secondary) || fallback.secondary,
-    accent: safeText(source.accent) || fallback.accent,
-    primarySoft: safeText(source.primarySoft) || fallback.primarySoft,
-    secondarySoft: safeText(source.secondarySoft) || fallback.secondarySoft,
-    accentSoft: safeText(source.accentSoft) || fallback.accentSoft,
-    surface: safeText(source.surface) || fallback.surface,
-    ink: safeText(source.ink) || fallback.ink,
+    primary: safeText(safeGet(source, 'primary')) || fallback.primary,
+    secondary: safeText(safeGet(source, 'secondary')) || fallback.secondary,
+    accent: safeText(safeGet(source, 'accent')) || fallback.accent,
+    primarySoft: safeText(safeGet(source, 'primarySoft')) || fallback.primarySoft,
+    secondarySoft: safeText(safeGet(source, 'secondarySoft')) || fallback.secondarySoft,
+    accentSoft: safeText(safeGet(source, 'accentSoft')) || fallback.accentSoft,
+    surface: safeText(safeGet(source, 'surface')) || fallback.surface,
+    ink: safeText(safeGet(source, 'ink')) || fallback.ink,
   }
 }
 
 function normalizeAmbientVisual(value: unknown): AmbientVisual {
   const source = value && typeof value === 'object' ? value as Partial<AmbientVisual> : {}
-  const sourceType = source.sourceType === 'group' ||
-    source.sourceType === 'result' ||
-    source.sourceType === 'history' ||
-    source.sourceType === 'material'
-    ? source.sourceType
+  const sourceTypeValue = safeGet(source, 'sourceType')
+  const sourceType = sourceTypeValue === 'group' ||
+    sourceTypeValue === 'result' ||
+    sourceTypeValue === 'history' ||
+    sourceTypeValue === 'material'
+    ? sourceTypeValue
     : DEFAULT_AMBIENT_VISUAL.sourceType
-  const intensity = source.intensity === 'focus' || source.intensity === 'presentation'
-    ? source.intensity
+  const intensityValue = safeGet(source, 'intensity')
+  const intensity = intensityValue === 'focus' || intensityValue === 'presentation' || intensityValue === 'quiet'
+    ? intensityValue
     : DEFAULT_AMBIENT_VISUAL.intensity
   return {
-    key: safeText(source.key) || DEFAULT_AMBIENT_VISUAL.key,
-    title: safeText(source.title) || DEFAULT_AMBIENT_VISUAL.title,
-    subtitle: safeText(source.subtitle) || undefined,
+    key: safeText(safeGet(source, 'key')) || DEFAULT_AMBIENT_VISUAL.key,
+    title: safeText(safeGet(source, 'title')) || DEFAULT_AMBIENT_VISUAL.title,
+    subtitle: safeText(safeGet(source, 'subtitle')) || undefined,
     sourceType,
-    artworkUrl: safeText(source.artworkUrl) || undefined,
-    palette: normalizeAmbientPalette(source.palette),
+    artworkUrl: safeText(safeGet(source, 'artworkUrl')) || undefined,
+    palette: normalizeAmbientPalette(safeGet(source, 'palette')),
     intensity,
+  }
+}
+
+function safeGet(value: unknown, key: PropertyKey) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  try {
+    return (value as Record<PropertyKey, unknown>)[key]
+  } catch {
+    return undefined
   }
 }
 

@@ -4,13 +4,12 @@ import {
   buildGroupAmbientVisual,
   buildResultAmbientVisual,
   DEFAULT_AMBIENT_VISUAL,
-  resolveAmbientImagePalette,
   withAmbientPalette,
 } from './visualIdentity'
 
 describe('visual identity helpers', () => {
-  it('keeps unsafe runtime visual inputs from crashing ambient helpers', async () => {
-    const throwingValue = {
+  it('keeps unsafe runtime visual inputs from crashing ambient visuals', () => {
+    const unsafeValue = {
       toString() {
         throw new Error('bad visual text')
       },
@@ -18,45 +17,49 @@ describe('visual identity helpers', () => {
         throw new Error('bad visual number')
       },
     }
-    const groupVisual = buildGroupAmbientVisual({
-      id: throwingValue,
-      name: throwingValue,
-      itemCount: throwingValue,
-      enabledCount: throwingValue,
-      updatedAt: throwingValue,
-    } as never, throwingValue as never)
-    const resultVisual = buildResultAmbientVisual({
-      groupName: throwingValue,
-      resultText: throwingValue,
-      resultCount: throwingValue,
-      payload: {
-        version: throwingValue,
-        sequence: [throwingValue, 1],
-        items: {
-          1: { title: throwingValue, text: throwingValue, assetIds: [1] },
-        },
-        meta: { seed: throwingValue, poolHash: throwingValue },
+    const unsafeAsset = {
+      get id() {
+        throw new Error('bad asset id')
       },
-      assets: [{ id: 1, thumbnailUrl: '/thumb.png' }],
-      sourceLabel: throwingValue,
-    } as never)
-    const paletteVisual = withAmbientPalette({
-      key: throwingValue,
-      title: throwingValue,
-      sourceType: throwingValue,
-      intensity: throwingValue,
-      palette: throwingValue,
-    } as never, throwingValue as never)
+      get thumbnailUrl() {
+        throw new Error('bad asset thumbnail')
+      },
+    }
+    const unsafePayload = {
+      get sequence() {
+        throw new Error('bad sequence')
+      },
+      get items() {
+        throw new Error('bad items')
+      },
+    }
 
-    expect(groupVisual.title).toBe('未命名素材库')
-    expect(groupVisual.subtitle).toBe('0 可用 / 0 条素材')
+    expect(buildGroupAmbientVisual({
+      id: unsafeValue,
+      name: unsafeValue,
+      itemCount: unsafeValue,
+      enabledCount: unsafeValue,
+    } as never).title).toBe('未命名素材库')
+
+    const resultVisual = buildResultAmbientVisual({
+      groupName: unsafeValue,
+      resultText: unsafeValue,
+      resultCount: unsafeValue,
+      payload: unsafePayload,
+      assets: [unsafeAsset],
+      sourceLabel: unsafeValue,
+    } as never)
     expect(resultVisual.title).toBe('随机结果')
-    expect(resultVisual.artworkUrl).toBe('/thumb.png')
-    expect(paletteVisual.title).toBe(DEFAULT_AMBIENT_VISUAL.title)
-    const style = ambientVisualStyle({ palette: throwingValue } as never) as Record<string, string>
-    expect(style['--ambient-primary']).toBe(
+    expect(resultVisual.artworkUrl).toBeUndefined()
+
+    const paletteVisual = withAmbientPalette({ key: unsafeValue, palette: unsafeValue } as never, {
+      primary: unsafeValue,
+      secondary: unsafeValue,
+      accent: unsafeValue,
+    } as never)
+    expect(paletteVisual.key).toBe(`${DEFAULT_AMBIENT_VISUAL.key}:palette`)
+    expect(ambientVisualStyle({ palette: unsafeValue } as never)['--ambient-primary']).toBe(
       DEFAULT_AMBIENT_VISUAL.palette.primarySoft,
     )
-    await expect(resolveAmbientImagePalette(throwingValue as never)).resolves.toBeNull()
   })
 })

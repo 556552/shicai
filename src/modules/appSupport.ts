@@ -661,7 +661,7 @@ export function materialAssetImageSrc(asset: MaterialAsset | null | undefined, p
       preferred === 'thumbnail'
         ? asset.thumbnailUrl || asset.url || asset.dataUrl
         : asset.url || asset.dataUrl || asset.thumbnailUrl
-    return backendResourceUrl(safeText(source))
+    return typeof source === 'string' ? backendResourceUrl(source) : ''
   } catch {
     return ''
   }
@@ -1157,38 +1157,41 @@ export function displayFieldRole(value: string | undefined): DisplayFieldMapping
 }
 
 export function displayFieldSourceDetail(config: MaterialGroupDisplayConfig) {
-  const source = config.fieldSource ?? {}
-  return source.type === 'regex' ? source.pattern ?? '' : source.customSeparator ?? ''
+  const sourceConfig = config && typeof config === 'object' ? config : {} as MaterialGroupDisplayConfig
+  const source = sourceConfig.fieldSource && typeof sourceConfig.fieldSource === 'object' ? sourceConfig.fieldSource : {}
+  return source.type === 'regex' ? safeText(source.pattern) : safeText(source.customSeparator)
 }
 
 export function updateDisplayFieldSourceDetail(config: MaterialGroupDisplayConfig, value: string): MaterialGroupDisplayConfig {
   const editable = editableDisplayConfig(config)
   const type = editable.fieldSource?.type ?? 'auto'
+  const detail = safeText(value)
   return {
     ...editable,
     fieldSource: {
       ...editable.fieldSource,
-      pattern: type === 'regex' ? value : editable.fieldSource?.pattern ?? '',
-      customSeparator: type === 'regex' ? editable.fieldSource?.customSeparator ?? '' : value,
+      pattern: type === 'regex' ? detail : editable.fieldSource?.pattern ?? '',
+      customSeparator: type === 'regex' ? editable.fieldSource?.customSeparator ?? '' : detail,
     },
   }
 }
 
 export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undefined): MaterialGroupDisplayConfig {
+  const source = config && typeof config === 'object' ? config : undefined
   const base = normalizeDisplayConfig({
-    version: config?.version,
-    presetId: config?.presetId,
-    defaultMode: config?.defaultMode,
-    preferReaderForLongText: config?.preferReaderForLongText,
-    forceRawWhenLowConfidence: config?.forceRawWhenLowConfidence,
+    version: source?.version,
+    presetId: source?.presetId,
+    defaultMode: source?.defaultMode,
+    preferReaderForLongText: source?.preferReaderForLongText,
+    forceRawWhenLowConfidence: source?.forceRawWhenLowConfidence,
     actionWords: [],
     resultWords: [],
     fieldLabels: [],
     fieldMappings: [],
-    fieldSource: config?.fieldSource,
-    templates: config?.templates,
-    reader: config?.reader,
-    featureFlags: config?.featureFlags,
+    fieldSource: source?.fieldSource,
+    templates: source?.templates,
+    reader: source?.reader,
+    featureFlags: source?.featureFlags,
   })
   return {
     version: base.version,
@@ -1196,29 +1199,29 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
     defaultMode: base.defaultMode,
     preferReaderForLongText: base.preferReaderForLongText,
     forceRawWhenLowConfidence: base.forceRawWhenLowConfidence,
-    actionWords: displayConfigStringList(config?.actionWords, 80),
-    resultWords: displayConfigStringList(config?.resultWords, 80),
-    fieldLabels: displayConfigStringList(config?.fieldLabels, 12),
-    fieldMappings: normalizeEditableFieldMappings(config?.fieldMappings),
+    actionWords: displayConfigStringList(source?.actionWords, 80),
+    resultWords: displayConfigStringList(source?.resultWords, 80),
+    fieldLabels: displayConfigStringList(source?.fieldLabels, 12),
+    fieldMappings: normalizeEditableFieldMappings(source?.fieldMappings),
     fieldSource: base.fieldSource,
     templates: {
-      title: config?.templates?.title ?? '',
-      summary: config?.templates?.summary ?? '',
-      copy: config?.templates?.copy ?? '',
+      title: safeText(source?.templates?.title),
+      summary: safeText(source?.templates?.summary),
+      copy: safeText(source?.templates?.copy),
     },
     reader: {
       fontScale: base.reader.fontScale,
       lineHeight: base.reader.lineHeight,
-      highlightKeywords: displayConfigStringList(config?.reader?.highlightKeywords, 24),
-      showOutline: Boolean(config?.reader?.showOutline),
+      highlightKeywords: displayConfigStringList(source?.reader?.highlightKeywords, 24),
+      showOutline: Boolean(source?.reader?.showOutline),
     },
     featureFlags: {
-      diagnostics: Boolean(config?.featureFlags?.diagnostics),
-      visualScoring: config?.featureFlags?.visualScoring !== false,
-      worker: config?.featureFlags?.worker !== false,
-      safeRenderer: config?.featureFlags?.safeRenderer !== false,
+      diagnostics: Boolean(source?.featureFlags?.diagnostics),
+      visualScoring: source?.featureFlags?.visualScoring !== false,
+      worker: source?.featureFlags?.worker !== false,
+      safeRenderer: source?.featureFlags?.safeRenderer !== false,
     },
-    algorithmVariant: config?.algorithmVariant === 'next' ? 'next' : 'stable',
+    algorithmVariant: source?.algorithmVariant === 'next' ? 'next' : 'stable',
   }
 }
 
@@ -1469,52 +1472,66 @@ function safeText(value: unknown) {
   return ''
 }
 
+function safeJsonStringify(value: unknown) {
+  try {
+    return JSON.stringify(value ?? {})
+  } catch {
+    return '{}'
+  }
+}
+
 export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate<MaterialItem>[] {
-  return items.map((item) => ({
+  const sourceItems = Array.isArray(items) ? items.filter((item): item is MaterialItem => Boolean(item && typeof item === 'object')) : []
+  return sourceItems.map((item) => ({
     id: item.id,
     groupId: item.groupId,
-    value: item.value,
+    value: safeText(item.value),
     weight: item.weight,
     enabled: item.enabled,
-    uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
+    uniqueKey: safeText(item.contentHash) || `${safeText(item.itemType)}:${safeText(item.value)}`,
     item,
   }))
 }
 
 export function materialsTextForGroup(items: MaterialItem[], groupId: number | null) {
   if (groupId === null) return ''
-  return items
+  const sourceItems = Array.isArray(items) ? items.filter((item): item is MaterialItem => Boolean(item && typeof item === 'object')) : []
+  return sourceItems
     .filter((item) => item.groupId === groupId && item.itemType === 'text')
     .slice()
     .reverse()
-    .map((item) => item.value)
+    .map((item) => safeText(item.value))
     .join('\n')
 }
 
 export function materialTypeLabel(item: Pick<MaterialItem, 'itemType' | 'value'>) {
-  if (item.itemType === 'image') return '单图素材'
-  if (item.itemType === 'gallery') return '多图素材'
-  if (item.itemType === 'mixed') return '图文素材'
-  return item.value.includes('\n') ? '多行文本' : '文本'
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'value'>
+  if (source.itemType === 'image') return '单图素材'
+  if (source.itemType === 'gallery') return '多图素材'
+  if (source.itemType === 'mixed') return '图文素材'
+  return safeText(source.value).includes('\n') ? '多行文本' : '文本'
 }
 
 export function isComplexMaterial(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  return item.itemType !== 'text' || Boolean(item.title) || /\r|\n/.test(item.value)
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'title' | 'value'>
+  return source.itemType !== 'text' || Boolean(safeText(source.title)) || /\r|\n/.test(safeText(source.value))
 }
 
 export function materialListPreview(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  const value = item.value.trim()
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'title' | 'value'>
+  const value = safeText(source.value).trim()
   if (value) return value
-  return item.title?.trim() || materialTypeLabel(item)
+  return safeText(source.title).trim() || materialTypeLabel(source)
 }
 
 export function materialListTooltip(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  return [item.title?.trim(), item.value.trim()].filter(Boolean).join('\n\n') || materialTypeLabel(item)
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'title' | 'value'>
+  return [safeText(source.title).trim(), safeText(source.value).trim()].filter(Boolean).join('\n\n') || materialTypeLabel(source)
 }
 
 export function materialValuePreview(value: string) {
   return (
-    value
+    safeText(value)
       .split(/\r\n|\r|\n/)
       .map((line) => line.trim())
       .find(Boolean) ?? '未命名素材'
@@ -1522,37 +1539,44 @@ export function materialValuePreview(value: string) {
 }
 
 export function complexDraftTitle(draft: ComplexMaterialDraft) {
-  if (draft.text) return materialValuePreview(draft.text).slice(0, 80)
-  if (draft.images.length === 1) return draft.images[0].name
-  if (draft.images.length > 1) return `图片组 ${draft.images.length} 张`
+  const source = draft && typeof draft === 'object' ? draft : {} as ComplexMaterialDraft
+  const images = Array.isArray(source.images) ? source.images : []
+  if (safeText(source.text)) return materialValuePreview(source.text).slice(0, 80)
+  if (images.length === 1) return safeText(images[0]?.name) || '未命名素材'
+  if (images.length > 1) return `图片组 ${images.length} 张`
   return '未命名素材'
 }
 
 export function complexDraftTooltip(draft: ComplexMaterialDraft) {
+  const source = draft && typeof draft === 'object' ? draft : {} as ComplexMaterialDraft
+  const images = Array.isArray(source.images) ? source.images : []
   return [
-    draft.title.trim(),
-    draft.text.trim(),
-    ...draft.images.map((image) => image.name),
+    safeText(source.title).trim(),
+    safeText(source.text).trim(),
+    ...images.map((image) => safeText(image?.name)),
   ].filter(Boolean).join('\n\n')
 }
 
 export function formatFileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const value = Math.max(0, safeNumber(bytes) ?? 0)
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function formatTextStats(text: string) {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
+  const sourceText = safeText(text)
+  const normalized = sourceText.replace(/\r\n|\r/g, '\n')
   const lineCount = normalized ? normalized.split('\n').length : 0
-  return `${lineCount} 行 / ${text.length} 字符`
+  return `${lineCount} 行 / ${sourceText.length} 字符`
 }
 
 export function imageFileExtension(mimeType: string) {
-  if (mimeType === 'image/jpeg') return '.jpg'
-  if (mimeType === 'image/png') return '.png'
-  if (mimeType === 'image/webp') return '.webp'
-  if (mimeType === 'image/gif') return '.gif'
+  const type = safeText(mimeType)
+  if (type === 'image/jpeg') return '.jpg'
+  if (type === 'image/png') return '.png'
+  if (type === 'image/webp') return '.webp'
+  if (type === 'image/gif') return '.gif'
   return '.png'
 }
 
@@ -2144,31 +2168,32 @@ function importItemOcrLike(sourceMeta: Record<string, unknown> | null): Document
 }
 
 function normalizeSearchTerm(term: string) {
-  return term.trim().toLowerCase()
+  return safeText(term).trim().toLowerCase()
 }
 
 function importTaskItemSearchParts(item: ImportTaskItem) {
+  const source = item && typeof item === 'object' ? item : {} as ImportTaskItem
   return [
-    item.id,
-    item.sessionId,
-    item.clientItemId,
-    item.status,
-    item.itemType,
-    item.title,
-    item.textPreview,
-    item.tags.join(' '),
-    item.targetGroupId,
-    item.materialItemId,
-    item.stagingFilePath,
-    item.errorMessage,
-    item.retryCount,
-    item.sortOrder,
-    JSON.stringify(item.sourceMeta ?? {}),
+    source.id,
+    source.sessionId,
+    source.clientItemId,
+    source.status,
+    source.itemType,
+    source.title,
+    source.textPreview,
+    Array.isArray(source.tags) ? source.tags.join(' ') : '',
+    source.targetGroupId,
+    source.materialItemId,
+    source.stagingFilePath,
+    source.errorMessage,
+    source.retryCount,
+    source.sortOrder,
+    safeJsonStringify(source.sourceMeta),
   ].filter((value) => value !== undefined && value !== null)
 }
 
 export function parseMaterialLines(rawText: string) {
-  return rawText
+  return safeText(rawText)
     .split(/\r\n|\r|\n/)
     .map((line) => line.trim())
     .filter(Boolean)
@@ -2176,38 +2201,46 @@ export function parseMaterialLines(rawText: string) {
 
 export function formatSaveNotice(addedCount: number, duplicateValues: string[]) {
   const parts: string[] = []
-  if (addedCount > 0) {
-    parts.push(`已新增 ${addedCount} 条素材`)
+  const added = Math.max(0, Math.floor(safeNumber(addedCount) ?? 0))
+  const duplicates = Array.isArray(duplicateValues) ? duplicateValues : []
+  if (added > 0) {
+    parts.push(`已新增 ${added} 条素材`)
   }
-  if (duplicateValues.length) {
-    parts.push(`已跳过重复 ${duplicateValues.length} 条：${formatValuePreview(duplicateValues)}`)
+  if (duplicates.length) {
+    parts.push(`已跳过重复 ${duplicates.length} 条：${formatValuePreview(duplicates)}`)
   }
   return parts.join('；') || '没有新增素材'
 }
 
 export function formatQuoteSaveNotice(addedCount: number, duplicateValues: string[]) {
   const parts: string[] = []
-  if (addedCount > 0) {
-    parts.push(`已新增 ${addedCount} 条语录`)
+  const added = Math.max(0, Math.floor(safeNumber(addedCount) ?? 0))
+  const duplicates = Array.isArray(duplicateValues) ? duplicateValues : []
+  if (added > 0) {
+    parts.push(`已新增 ${added} 条语录`)
   }
-  if (duplicateValues.length) {
-    parts.push(`已跳过重复 ${duplicateValues.length} 条：${formatValuePreview(duplicateValues)}`)
+  if (duplicates.length) {
+    parts.push(`已跳过重复 ${duplicates.length} 条：${formatValuePreview(duplicates)}`)
   }
   return parts.join('；') || '没有新增语录'
 }
 
 export function formatValuePreview(values: string[], limit = 8) {
-  const preview = values.slice(0, limit).join('、')
-  if (values.length <= limit) return preview
-  return `${preview} 等 ${values.length} 条`
+  const sourceValues = Array.isArray(values) ? values.map(safeText).filter(Boolean) : []
+  const safeLimit = Math.max(1, Math.floor(safeNumber(limit) ?? 8))
+  const preview = sourceValues.slice(0, safeLimit).join('、')
+  if (sourceValues.length <= safeLimit) return preview
+  return `${preview} 等 ${sourceValues.length} 条`
 }
 
 export function historySourceName(entry: GenerationHistory) {
-  return entry.sourceLabel ?? entry.groupName ?? '未知来源'
+  const source = entry && typeof entry === 'object' ? entry : {} as GenerationHistory
+  return safeText(source.sourceLabel) || safeText(source.groupName) || '未知来源'
 }
 
 export function memorySourceName(review: MemoryReview) {
-  return review.sourceLabel ?? review.groupName ?? '未知来源'
+  const source = review && typeof review === 'object' ? review : {} as MemoryReview
+  return safeText(source.sourceLabel) || safeText(source.groupName) || '未知来源'
 }
 
 export function memoryRatingLabel(rating: MemoryRating) {
