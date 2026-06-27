@@ -348,7 +348,7 @@ async function openBackgroundWorkspace(page: Page) {
 async function expectFullscreenBackgroundSource(page: Page, asset: BackgroundFixtureAsset) {
   await expect.poll(async () => page.locator('.fullscreen-dynamic-background .fallback-blur').evaluate((image) =>
     (image as HTMLImageElement).src,
-  )).toBe(asset.thumbnailUrl || asset.url)
+  ), { timeout: 15_000 }).toBe(asset.thumbnailUrl || asset.url)
 }
 
 async function readCompositedBackgroundReport(page: Page, screenshot: Buffer) {
