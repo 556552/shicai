@@ -92,6 +92,7 @@ for (const [module, pageClass, summaryLabel] of workspacePages) {
 
 check('系统设置页面覆盖', includesAll(sources.app, ['system-settings-overlay', 'system-settings-summary', 'OpsGovernancePanel']))
 check('Inspector 覆盖所有模块', sources.app.includes('module-inspector-${activeWorkspaceModule}'))
+check('左侧素材库重复列表隐藏', sources.app.includes('showGroupList={false}'))
 
 check(
   '系统字体 token',
