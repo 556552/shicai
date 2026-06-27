@@ -8,6 +8,7 @@ import {
   createBackgroundRenderProfile,
   type BackgroundRenderQuality,
   type BackgroundRenderProfile,
+  type BackgroundRenderStyle,
 } from './backgroundColorPipeline'
 
 const VERTEX_SHADER = `
@@ -20,7 +21,7 @@ void main() {
 }
 `
 
-const FRAGMENT_SHADER = `
+const IMAGE_FRAGMENT_SHADER = `
 precision mediump float;
 
 uniform sampler2D u_image;
@@ -146,6 +147,124 @@ void main() {
 }
 `
 
+const APPLE_AMBIENT_FRAGMENT_SHADER = `
+precision mediump float;
+
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform float u_strength;
+uniform float u_scrim;
+uniform float u_exposure;
+uniform float u_saturation;
+uniform float u_contrast;
+uniform float u_gamma;
+uniform float u_tone_map;
+uniform vec3 u_left_field;
+uniform vec3 u_right_field;
+uniform vec3 u_center_field;
+uniform vec3 u_highlight;
+uniform vec3 u_shadow;
+uniform vec3 u_average;
+uniform float u_warmth;
+uniform float u_ambient_brightness;
+varying vec2 v_uv;
+
+float hash(vec2 point) {
+  return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float noise(vec2 point) {
+  vec2 cell = floor(point);
+  vec2 local = fract(point);
+  vec2 curve = local * local * (3.0 - 2.0 * local);
+  float a = hash(cell);
+  float b = hash(cell + vec2(1.0, 0.0));
+  float c = hash(cell + vec2(0.0, 1.0));
+  float d = hash(cell + vec2(1.0, 1.0));
+  return mix(mix(a, b, curve.x), mix(c, d, curve.x), curve.y);
+}
+
+float fbm(vec2 point) {
+  float value = 0.0;
+  float amplitude = 0.5;
+  for (int octave = 0; octave < 4; octave++) {
+    value += amplitude * noise(point);
+    point = point * 2.02 + vec2(9.4, 6.7);
+    amplitude *= 0.5;
+  }
+  return value;
+}
+
+float luma(vec3 color) {
+  return dot(color, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec3 srgbToLinear(vec3 color) {
+  vec3 low = color / 12.92;
+  vec3 high = pow((color + 0.055) / 1.055, vec3(2.4));
+  return mix(high, low, step(color, vec3(0.04045)));
+}
+
+vec3 linearToSrgb(vec3 color) {
+  vec3 low = color * 12.92;
+  vec3 high = 1.055 * pow(max(color, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+  return mix(high, low, step(color, vec3(0.0031308)));
+}
+
+vec3 toneMap(vec3 color) {
+  vec3 mapped = color / (color + vec3(1.0));
+  return mix(color, mapped, clamp(u_tone_map, 0.0, 1.0));
+}
+
+float ellipse(vec2 uv, vec2 center, vec2 radius) {
+  vec2 point = (uv - center) / radius;
+  return pow(smoothstep(1.0, 0.0, dot(point, point)), 1.45);
+}
+
+void main() {
+  vec2 uv = v_uv;
+  float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+  vec2 fieldUv = vec2((uv.x - 0.5) * aspect + 0.5, uv.y);
+  float time = u_time * 0.055;
+  float breathe = 0.5 + 0.5 * sin(time * 0.72);
+
+  vec2 leftCenter = vec2(0.26, 0.46) + vec2(sin(time * 0.83), cos(time * 0.67)) * 0.045 * u_strength;
+  vec2 rightCenter = vec2(0.72, 0.42) + vec2(cos(time * 0.58), sin(time * 0.76)) * 0.052 * u_strength;
+  vec2 centerPoint = vec2(0.5, 0.64) + vec2(sin(time * 0.42 + 1.7), cos(time * 0.53)) * 0.034 * u_strength;
+  vec2 highlightPoint = vec2(0.26 + 0.08 * sin(time * 0.49), 0.18 + 0.04 * cos(time * 0.61));
+
+  float leftBlob = ellipse(fieldUv, leftCenter, vec2(0.56, 0.62));
+  float rightBlob = ellipse(fieldUv, rightCenter, vec2(0.62, 0.7));
+  float centerBlob = ellipse(fieldUv, centerPoint, vec2(0.48, 0.5));
+  float highlightBlob = ellipse(fieldUv, highlightPoint, vec2(0.48, 0.42));
+  float grain = fbm(fieldUv * 1.35 + vec2(time * 0.18, -time * 0.14));
+
+  vec3 average = srgbToLinear(u_average);
+  vec3 color = average;
+  color = mix(color, srgbToLinear(u_left_field), clamp(leftBlob * (0.48 + breathe * 0.1), 0.0, 0.72));
+  color = mix(color, srgbToLinear(u_right_field), clamp(rightBlob * (0.52 + (1.0 - breathe) * 0.08), 0.0, 0.76));
+  color = mix(color, srgbToLinear(u_center_field), clamp(centerBlob * 0.38, 0.0, 0.55));
+  color = mix(color, srgbToLinear(u_highlight), clamp(highlightBlob * (0.18 + breathe * 0.08), 0.0, 0.32));
+  color = mix(color, srgbToLinear(u_shadow), clamp((1.0 - centerBlob) * 0.1 + u_scrim * 0.12, 0.0, 0.24));
+  color = mix(color, average, 0.16 + grain * 0.08);
+
+  float gray = luma(color);
+  color = mix(vec3(gray), color, clamp(u_saturation * 0.86, 0.0, 1.2));
+  color = (color - 0.24) * clamp(u_contrast * 0.92, 0.88, 1.12) + 0.24;
+  color *= u_exposure * mix(0.96, 1.08, u_ambient_brightness);
+  color = toneMap(color);
+  color = linearToSrgb(max(color, vec3(0.0)));
+  color = pow(max(color, vec3(0.0)), vec3(max(u_gamma, 0.01)));
+
+  float edge = smoothstep(0.22, 0.94, distance(uv, vec2(0.5)));
+  float rightReadability = smoothstep(0.45, 1.0, uv.x);
+  color = mix(color, u_shadow, edge * 0.08 + rightReadability * u_scrim * 0.14);
+  float finalGray = luma(color);
+  color = mix(color, vec3(finalGray), clamp((1.0 - u_warmth) * 0.04, 0.0, 0.08));
+  gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}
+`
+
 export type FullscreenDynamicBackgroundQuality = BackgroundRenderQuality
 
 type DynamicRenderSettings = {
@@ -157,19 +276,50 @@ type DynamicRenderSettings = {
   animate: boolean
 }
 
+type RgbUnit = [number, number, number]
+
+type AppleAmbientPalette = {
+  average: RgbUnit
+  leftField: RgbUnit
+  rightField: RgbUnit
+  centerField: RgbUnit
+  highlight: RgbUnit
+  shadow: RgbUnit
+  warmth: number
+  brightness: number
+  contrast: number
+}
+
+const DEFAULT_APPLE_AMBIENT_PALETTE: AppleAmbientPalette = {
+  average: [0.46, 0.42, 0.34],
+  leftField: [0.58, 0.56, 0.48],
+  rightField: [0.72, 0.46, 0.18],
+  centerField: [0.54, 0.48, 0.36],
+  highlight: [0.82, 0.78, 0.68],
+  shadow: [0.16, 0.14, 0.1],
+  warmth: 0.64,
+  brightness: 0.58,
+  contrast: 0.32,
+}
+
+const appleAmbientPaletteCache = new Map<string, AppleAmbientPalette>()
+
 export function FullscreenDynamicBackground({
   asset,
   motionEnabled,
   profile,
   quality = 'auto',
+  renderStyle,
 }: {
   asset: BackgroundAsset | null
   motionEnabled: boolean
   profile?: BackgroundRenderProfile
   quality?: FullscreenDynamicBackgroundQuality
+  renderStyle?: BackgroundRenderStyle
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [ready, setReady] = useState(false)
+  const [appleAmbientPalette, setAppleAmbientPalette] = useState(DEFAULT_APPLE_AMBIENT_PALETTE)
   const src = backgroundAssetImageSrc(asset, 'full')
   const thumbnailSrc = backgroundAssetImageSrc(asset, 'thumbnail')
   const renderSettings = useMemo(
@@ -180,12 +330,14 @@ export function FullscreenDynamicBackground({
     () => profile ?? createBackgroundRenderProfile(asset?.palette),
     [asset?.palette, profile],
   )
+  const resolvedRenderStyle = renderStyle ?? renderProfile.renderStyle
   const style = useMemo(
     () => ({
       ...backgroundPaletteStyle(asset?.palette),
+      ...appleAmbientPaletteStyle(appleAmbientPalette),
       ...backgroundRenderProfileStyle(renderProfile),
     }) as CSSProperties,
-    [asset?.palette, renderProfile],
+    [appleAmbientPalette, asset?.palette, renderProfile],
   )
   const motionClass = motionEnabled && asset?.motionPreset !== 'still'
     ? `motion-${asset?.motionPreset ?? 'soft'} motion-dynamic`
@@ -196,9 +348,37 @@ export function FullscreenDynamicBackground({
     src ? 'has-image' : 'fallback',
     motionClass,
     `quality-${quality}`,
+    `render-style-${resolvedRenderStyle}`,
     backgroundRenderProfileClassName(renderProfile),
     ready ? 'webgl-ready' : 'webgl-fallback',
   ].join(' ')
+
+  useEffect(() => {
+    if (!src) {
+      setAppleAmbientPalette(DEFAULT_APPLE_AMBIENT_PALETTE)
+      return
+    }
+    const cacheKey = appleAmbientCacheKey(asset, src)
+    const cached = appleAmbientPaletteCache.get(cacheKey)
+    if (cached) {
+      setAppleAmbientPalette(cached)
+      return
+    }
+    let disposed = false
+    void loadDynamicImage([src, thumbnailSrc].filter(Boolean))
+      .then((image) => analyzeAppleAmbientPalette(image, renderProfile.colorSpace))
+      .then((palette) => {
+        if (disposed) return
+        cacheAppleAmbientPalette(cacheKey, palette)
+        setAppleAmbientPalette(palette)
+      })
+      .catch(() => {
+        if (!disposed) setAppleAmbientPalette(DEFAULT_APPLE_AMBIENT_PALETTE)
+      })
+    return () => {
+      disposed = true
+    }
+  }, [asset?.contentHash, asset?.id, renderProfile.colorSpace, src, thumbnailSrc])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -238,7 +418,11 @@ export function FullscreenDynamicBackground({
         return
       }
 
-      const program = createProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER)
+      const program = createProgram(
+        gl,
+        VERTEX_SHADER,
+        resolvedRenderStyle === 'appleAmbient' ? APPLE_AMBIENT_FRAGMENT_SHADER : IMAGE_FRAGMENT_SHADER,
+      )
       const positionBuffer = gl.createBuffer()
       if (!program || !positionBuffer) {
         if (program) gl.deleteProgram(program)
@@ -247,11 +431,13 @@ export function FullscreenDynamicBackground({
         return
       }
 
-      let imageTexture: WebGLTexture
-      let flow: { texture: WebGLTexture; hasFlow: boolean }
+      let imageTexture: WebGLTexture | null = null
+      let flow: { texture: WebGLTexture; hasFlow: boolean } | null = null
       try {
-        imageTexture = createImageTexture(gl, image)
-        flow = createFlowTexture(gl, image, renderSettings.flowSize, renderProfile.colorSpace)
+        if (resolvedRenderStyle === 'image') {
+          imageTexture = createImageTexture(gl, image)
+          flow = createFlowTexture(gl, image, renderSettings.flowSize, renderProfile.colorSpace)
+        }
       } catch {
         gl.deleteBuffer(positionBuffer)
         gl.deleteProgram(program)
@@ -276,6 +462,14 @@ export function FullscreenDynamicBackground({
         primary: gl.getUniformLocation(program, 'u_primary'),
         secondary: gl.getUniformLocation(program, 'u_secondary'),
         accent: gl.getUniformLocation(program, 'u_accent'),
+        leftField: gl.getUniformLocation(program, 'u_left_field'),
+        rightField: gl.getUniformLocation(program, 'u_right_field'),
+        centerField: gl.getUniformLocation(program, 'u_center_field'),
+        highlight: gl.getUniformLocation(program, 'u_highlight'),
+        shadow: gl.getUniformLocation(program, 'u_shadow'),
+        average: gl.getUniformLocation(program, 'u_average'),
+        warmth: gl.getUniformLocation(program, 'u_warmth'),
+        ambientBrightness: gl.getUniformLocation(program, 'u_ambient_brightness'),
       }
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const animate = !reduceMotion && renderSettings.animate
@@ -319,16 +513,20 @@ export function FullscreenDynamicBackground({
         gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
         gl.enableVertexAttribArray(positionLocation)
         gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0)
-        gl.activeTexture(gl.TEXTURE0)
-        gl.bindTexture(gl.TEXTURE_2D, imageTexture)
-        gl.activeTexture(gl.TEXTURE1)
-        gl.bindTexture(gl.TEXTURE_2D, flow.texture)
-        gl.uniform1i(uniforms.image, 0)
-        gl.uniform1i(uniforms.flow, 1)
+        if (imageTexture && uniforms.image) {
+          gl.activeTexture(gl.TEXTURE0)
+          gl.bindTexture(gl.TEXTURE_2D, imageTexture)
+          gl.uniform1i(uniforms.image, 0)
+        }
+        if (flow && uniforms.flow) {
+          gl.activeTexture(gl.TEXTURE1)
+          gl.bindTexture(gl.TEXTURE_2D, flow.texture)
+          gl.uniform1i(uniforms.flow, 1)
+        }
         gl.uniform2f(uniforms.resolution, width, height)
         gl.uniform2f(uniforms.imageResolution, image.naturalWidth || 1, image.naturalHeight || 1)
         gl.uniform1f(uniforms.time, animate ? time / 1000 : 0)
-        gl.uniform1f(uniforms.hasFlow, flow.hasFlow ? 1 : 0)
+        gl.uniform1f(uniforms.hasFlow, flow?.hasFlow ? 1 : 0)
         gl.uniform1f(uniforms.strength, renderProfile.dynamicStrength * renderSettings.strengthScale)
         gl.uniform1f(uniforms.scrim, renderProfile.scrimOpacity)
         gl.uniform1f(uniforms.exposure, renderProfile.shaderExposure)
@@ -339,6 +537,14 @@ export function FullscreenDynamicBackground({
         gl.uniform3fv(uniforms.primary, renderProfile.primary)
         gl.uniform3fv(uniforms.secondary, renderProfile.secondary)
         gl.uniform3fv(uniforms.accent, renderProfile.accent)
+        gl.uniform3fv(uniforms.leftField, appleAmbientPalette.leftField)
+        gl.uniform3fv(uniforms.rightField, appleAmbientPalette.rightField)
+        gl.uniform3fv(uniforms.centerField, appleAmbientPalette.centerField)
+        gl.uniform3fv(uniforms.highlight, appleAmbientPalette.highlight)
+        gl.uniform3fv(uniforms.shadow, appleAmbientPalette.shadow)
+        gl.uniform3fv(uniforms.average, appleAmbientPalette.average)
+        gl.uniform1f(uniforms.warmth, appleAmbientPalette.warmth)
+        gl.uniform1f(uniforms.ambientBrightness, appleAmbientPalette.brightness)
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
         if (!didSetReady) {
           didSetReady = true
@@ -365,8 +571,8 @@ export function FullscreenDynamicBackground({
         document.removeEventListener('visibilitychange', handleVisibilityChange)
         observer?.disconnect()
         if (frame) window.cancelAnimationFrame(frame)
-        gl.deleteTexture(imageTexture)
-        gl.deleteTexture(flow.texture)
+        if (imageTexture) gl.deleteTexture(imageTexture)
+        if (flow) gl.deleteTexture(flow.texture)
         gl.deleteBuffer(positionBuffer)
         gl.deleteProgram(program)
       }
@@ -389,6 +595,14 @@ export function FullscreenDynamicBackground({
       canvas.removeEventListener('webglcontextlost', handleContextLost)
     }
   }, [
+    appleAmbientPalette.average,
+    appleAmbientPalette.brightness,
+    appleAmbientPalette.centerField,
+    appleAmbientPalette.highlight,
+    appleAmbientPalette.leftField,
+    appleAmbientPalette.rightField,
+    appleAmbientPalette.shadow,
+    appleAmbientPalette.warmth,
     asset?.motionPreset,
     motionEnabled,
     renderProfile.accent,
@@ -403,6 +617,7 @@ export function FullscreenDynamicBackground({
     renderProfile.primary,
     renderProfile.shaderToneMap,
     renderSettings,
+    resolvedRenderStyle,
     src,
     thumbnailSrc,
   ])
@@ -417,6 +632,196 @@ export function FullscreenDynamicBackground({
       <span className="fullscreen-background-vignette vignette" />
     </div>
   )
+}
+
+function appleAmbientPaletteStyle(palette: AppleAmbientPalette): CSSProperties {
+  return {
+    '--apple-ambient-average': rgbUnitCss(palette.average),
+    '--apple-ambient-left': rgbUnitCss(palette.leftField),
+    '--apple-ambient-right': rgbUnitCss(palette.rightField),
+    '--apple-ambient-center': rgbUnitCss(palette.centerField),
+    '--apple-ambient-highlight': rgbUnitCss(palette.highlight),
+    '--apple-ambient-shadow': rgbUnitCss(palette.shadow),
+    '--apple-ambient-warmth': palette.warmth.toFixed(3),
+    '--apple-ambient-brightness': palette.brightness.toFixed(3),
+    '--apple-ambient-contrast': palette.contrast.toFixed(3),
+  } as CSSProperties
+}
+
+function appleAmbientCacheKey(asset: BackgroundAsset | null, source: string) {
+  return `${asset?.id ?? 'source'}:${asset?.contentHash ?? source}`
+}
+
+function cacheAppleAmbientPalette(key: string, palette: AppleAmbientPalette) {
+  if (appleAmbientPaletteCache.size > 80) {
+    const oldest = appleAmbientPaletteCache.keys().next().value
+    if (oldest) appleAmbientPaletteCache.delete(oldest)
+  }
+  appleAmbientPaletteCache.set(key, palette)
+}
+
+function analyzeAppleAmbientPalette(
+  image: HTMLImageElement,
+  colorSpace: BackgroundRenderProfile['colorSpace'],
+): AppleAmbientPalette {
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = managed2dContext(canvas, colorSpace)
+  if (!context) return DEFAULT_APPLE_AMBIENT_PALETTE
+  try {
+    context.drawImage(image, 0, 0, size, size)
+    const data = context.getImageData(0, 0, size, size).data
+    const average = createAccumulator()
+    const left = createAccumulator()
+    const right = createAccumulator()
+    const center = createAccumulator()
+    const highlight = createAccumulator()
+    const shadow = createAccumulator()
+    let warmth = 0
+    let brightness = 0
+    let contrast = 0
+    let totalWeight = 0
+
+    for (let index = 0; index < data.length; index += 4) {
+      const alpha = data[index + 3] / 255
+      if (alpha < 0.45) continue
+      const pixelIndex = index / 4
+      const x = pixelIndex % size
+      const y = Math.floor(pixelIndex / size)
+      const nx = x / Math.max(1, size - 1)
+      const ny = y / Math.max(1, size - 1)
+      const color: RgbUnit = [data[index] / 255, data[index + 1] / 255, data[index + 2] / 255]
+      const lumaValue = unitLuma(color)
+      const chroma = unitChroma(color)
+      const warm = clamp((color[0] - color[2]) * 1.4 + 0.5, 0, 1)
+      const baseWeight = alpha * (0.58 + chroma * 0.42)
+      const leftWeight = baseWeight * clamp((0.7 - nx) / 0.7, 0, 1)
+      const rightWeight = baseWeight * clamp((nx - 0.3) / 0.7, 0, 1)
+      const centerWeight = baseWeight * clamp(1 - Math.abs(nx - 0.5) * 2.2, 0, 1) * clamp(1 - Math.abs(ny - 0.52) * 1.8, 0, 1)
+      const highlightWeight = baseWeight * smoothstep(0.54, 0.94, lumaValue) * (0.62 + warm * 0.38)
+      const shadowWeight = baseWeight * (1 - smoothstep(0.1, 0.62, lumaValue)) * (0.68 + chroma * 0.32)
+
+      addColor(average, color, baseWeight)
+      addColor(left, color, leftWeight)
+      addColor(right, color, rightWeight)
+      addColor(center, color, centerWeight)
+      addColor(highlight, color, highlightWeight)
+      addColor(shadow, color, shadowWeight)
+      warmth += warm * baseWeight
+      brightness += lumaValue * baseWeight
+      contrast += Math.abs(lumaValue - 0.5) * baseWeight
+      totalWeight += baseWeight
+    }
+
+    const resolvedAverage = resolveAccumulator(average, DEFAULT_APPLE_AMBIENT_PALETTE.average)
+    const warmBias = totalWeight ? clamp(warmth / totalWeight, 0, 1) : DEFAULT_APPLE_AMBIENT_PALETTE.warmth
+    const blueBias = clamp((resolvedAverage[2] - resolvedAverage[0]) * 1.8 + 0.12, 0, 1)
+    const resolvedBrightness = totalWeight ? clamp(brightness / totalWeight, 0, 1) : DEFAULT_APPLE_AMBIENT_PALETTE.brightness
+    const resolvedContrast = totalWeight ? clamp(contrast / totalWeight * 2, 0, 1) : DEFAULT_APPLE_AMBIENT_PALETTE.contrast
+    const leftField = mixRgb(
+      softenRgb(resolveAccumulator(left, resolvedAverage), 0.62, resolvedBrightness > 0.68 ? -0.04 : 0.02),
+      warmBias > 0.5 ? [0.58, 0.58, 0.5] : [0.24, 0.34, 0.42],
+      warmBias > 0.5 ? 0.2 : blueBias * 0.18,
+    )
+    const rightBase = softenRgb(resolveAccumulator(right, resolvedAverage), 0.72, resolvedBrightness > 0.68 ? -0.02 : 0.04)
+    const rightField = mixRgb(
+      mixRgb(rightBase, [0.82, 0.48, 0.16], warmBias * 0.22),
+      [0.1, 0.28, 0.48],
+      blueBias * 0.2,
+    )
+    const centerField = mixRgb(softenRgb(resolveAccumulator(center, resolvedAverage), 0.58, 0), resolvedAverage, 0.34)
+    const highlightField = mixRgb(
+      softenRgb(resolveAccumulator(highlight, resolvedAverage), 0.42, resolvedBrightness > 0.68 ? -0.06 : 0.08),
+      [0.92, 0.86, 0.72],
+      warmBias * 0.18,
+    )
+    const shadowField = mixRgb(
+      softenRgb(resolveAccumulator(shadow, resolvedAverage), 0.48, -0.12),
+      warmBias > 0.5 ? [0.14, 0.11, 0.07] : [0.06, 0.08, 0.1],
+      0.42,
+    )
+
+    return {
+      average: softenRgb(resolvedAverage, 0.58, resolvedBrightness > 0.7 ? -0.05 : 0.02),
+      leftField,
+      rightField,
+      centerField,
+      highlight: highlightField,
+      shadow: shadowField,
+      warmth: warmBias,
+      brightness: resolvedBrightness,
+      contrast: resolvedContrast,
+    }
+  } catch {
+    return DEFAULT_APPLE_AMBIENT_PALETTE
+  }
+}
+
+type ColorAccumulator = { r: number; g: number; b: number; weight: number }
+
+function createAccumulator(): ColorAccumulator {
+  return { r: 0, g: 0, b: 0, weight: 0 }
+}
+
+function addColor(accumulator: ColorAccumulator, color: RgbUnit, weight: number) {
+  if (weight <= 0) return
+  accumulator.r += color[0] * weight
+  accumulator.g += color[1] * weight
+  accumulator.b += color[2] * weight
+  accumulator.weight += weight
+}
+
+function resolveAccumulator(accumulator: ColorAccumulator, fallback: RgbUnit): RgbUnit {
+  if (accumulator.weight <= 0.0001) return fallback
+  return [
+    clamp(accumulator.r / accumulator.weight, 0, 1),
+    clamp(accumulator.g / accumulator.weight, 0, 1),
+    clamp(accumulator.b / accumulator.weight, 0, 1),
+  ]
+}
+
+function softenRgb(color: RgbUnit, saturation: number, brightnessShift: number): RgbUnit {
+  const gray = unitLuma(color)
+  const softened: RgbUnit = [
+    gray + (color[0] - gray) * saturation,
+    gray + (color[1] - gray) * saturation,
+    gray + (color[2] - gray) * saturation,
+  ]
+  if (!brightnessShift) return softened.map((channel) => clamp(channel, 0, 1)) as RgbUnit
+  const target: RgbUnit = brightnessShift > 0 ? [1, 1, 1] : [0, 0, 0]
+  return mixRgb(softened, target, Math.abs(brightnessShift))
+}
+
+function mixRgb(left: RgbUnit, right: RgbUnit, amount: number): RgbUnit {
+  const t = clamp(amount, 0, 1)
+  return [
+    clamp(left[0] + (right[0] - left[0]) * t, 0, 1),
+    clamp(left[1] + (right[1] - left[1]) * t, 0, 1),
+    clamp(left[2] + (right[2] - left[2]) * t, 0, 1),
+  ]
+}
+
+function unitLuma(color: RgbUnit) {
+  return color[0] * 0.2126 + color[1] * 0.7152 + color[2] * 0.0722
+}
+
+function unitChroma(color: RgbUnit) {
+  return Math.max(...color) - Math.min(...color)
+}
+
+function smoothstep(edge0: number, edge1: number, value: number) {
+  const x = clamp((value - edge0) / Math.max(edge1 - edge0, 0.0001), 0, 1)
+  return x * x * (3 - 2 * x)
+}
+
+function rgbUnitCss(color: RgbUnit) {
+  return `rgb(${Math.round(color[0] * 255)} ${Math.round(color[1] * 255)} ${Math.round(color[2] * 255)})`
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value))
 }
 
 function loadDynamicImage(sources: string[]) {

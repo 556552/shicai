@@ -9,6 +9,7 @@ export type BackgroundRenderDynamicRange = 'standard' | 'high'
 export type BackgroundRenderMaterialMode = 'glass' | 'solid'
 export type BackgroundRenderContrastMode = 'standard' | 'high'
 export type BackgroundRenderQuality = 'auto' | 'balanced' | 'high' | 'static'
+export type BackgroundRenderStyle = 'image' | 'appleAmbient'
 
 export type BackgroundRenderEnvironment = {
   colorSpace: BackgroundRenderColorSpace
@@ -53,6 +54,7 @@ export type BackgroundRenderProfile = {
   vibrancy: number
   powerMode: 'standard' | 'constrained'
   reducedMotion: boolean
+  renderStyle: BackgroundRenderStyle
 }
 
 export const DEFAULT_BACKGROUND_RENDER_ENVIRONMENT: BackgroundRenderEnvironment = {
@@ -72,6 +74,7 @@ export const DEFAULT_BACKGROUND_RENDER_ENVIRONMENT: BackgroundRenderEnvironment 
 export function createBackgroundRenderProfile(
   palette: AmbientPalette | null | undefined,
   environment: BackgroundRenderEnvironment = DEFAULT_BACKGROUND_RENDER_ENVIRONMENT,
+  renderStyle: BackgroundRenderStyle = 'appleAmbient',
 ): BackgroundRenderProfile {
   const resolved = palette ?? DEFAULT_AMBIENT_VISUAL.palette
   const primary = cssColorToRgb(resolved.primary, [255, 55, 95])
@@ -120,6 +123,7 @@ export function createBackgroundRenderProfile(
     vibrancy: solidMaterial ? clamp(baseVibrancy - 0.18, 1, 1.36) : baseVibrancy,
     powerMode: constrainedPower ? 'constrained' : 'standard',
     reducedMotion: environment.reducedMotion,
+    renderStyle,
   }
 }
 
@@ -153,6 +157,7 @@ export function backgroundRenderProfileClassName(profile: BackgroundRenderProfil
     `render-material-${profile.materialMode}`,
     `render-contrast-${profile.contrastMode}`,
     `render-power-${profile.powerMode}`,
+    `render-style-${profile.renderStyle}`,
     profile.reducedMotion ? 'render-motion-reduced' : 'render-motion-dynamic',
   ].join(' ')
 }

@@ -1613,3 +1613,109 @@
     font-size: 18px;
   }
 }
+
+/* AppleAmbient mode samples artwork into soft color fields instead of showing the image texture. */
+.fullscreen-background.render-style-appleAmbient {
+  background:
+    radial-gradient(ellipse at 20% 28%, color-mix(in srgb, var(--apple-ambient-left), transparent 16%), transparent 46%),
+    radial-gradient(ellipse at 82% 24%, color-mix(in srgb, var(--apple-ambient-right), transparent 12%), transparent 48%),
+    linear-gradient(115deg, var(--apple-ambient-average), var(--apple-ambient-shadow));
+}
+
+.fullscreen-background.render-style-appleAmbient canvas {
+  filter:
+    saturate(calc(var(--fullscreen-vibrancy, 1.35) * 0.9))
+    contrast(calc(var(--fullscreen-background-contrast, 1.06) * 0.94));
+}
+
+.fullscreen-background.render-style-appleAmbient > img {
+  inset: -16%;
+  width: 132%;
+  height: 132%;
+  opacity: 0.16;
+  filter:
+    blur(calc(var(--fullscreen-background-blur, 64px) + 58px))
+    saturate(1.12)
+    contrast(0.82)
+    brightness(calc(var(--fullscreen-background-brightness, 0.92) * 0.92));
+  transform: scale(1.12);
+}
+
+.fullscreen-background.render-style-appleAmbient.webgl-ready > img {
+  opacity: 0.08;
+}
+
+.fullscreen-background.render-style-appleAmbient .fullscreen-background-color {
+  background:
+    radial-gradient(ellipse at 18% 30%, color-mix(in srgb, var(--apple-ambient-left), transparent 10%), transparent 44%),
+    radial-gradient(ellipse at 78% 28%, color-mix(in srgb, var(--apple-ambient-right), transparent 8%), transparent 48%),
+    radial-gradient(ellipse at 52% 74%, color-mix(in srgb, var(--apple-ambient-center), transparent 18%), transparent 52%);
+  mix-blend-mode: soft-light;
+  opacity: 0.5;
+}
+
+.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-color {
+  opacity: 0.18;
+}
+
+.fullscreen-background.render-style-appleAmbient .fullscreen-background-flow {
+  inset: -24%;
+  opacity: 0.44;
+  background:
+    radial-gradient(ellipse at 20% 36%, color-mix(in srgb, var(--apple-ambient-left), transparent 12%), transparent 38%),
+    radial-gradient(ellipse at 76% 24%, color-mix(in srgb, var(--apple-ambient-right), transparent 8%), transparent 42%),
+    radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--apple-ambient-highlight), transparent 18%), transparent 44%);
+  filter: blur(72px) saturate(1.18);
+  mix-blend-mode: soft-light;
+}
+
+.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-flow {
+  opacity: 0.24;
+}
+
+.fullscreen-background.render-style-appleAmbient .fullscreen-background-scrim {
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.02), color-mix(in srgb, var(--apple-ambient-shadow), transparent 76%) 70%, color-mix(in srgb, var(--apple-ambient-shadow), transparent 62%)),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.04), transparent 40%, color-mix(in srgb, var(--apple-ambient-shadow), transparent 72%));
+}
+
+.fullscreen-background.render-style-appleAmbient .fullscreen-background-vignette {
+  background:
+    radial-gradient(ellipse at 50% 46%, transparent 30%, color-mix(in srgb, var(--apple-ambient-shadow), transparent 86%) 74%, color-mix(in srgb, var(--apple-ambient-shadow), transparent 68%)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.08), transparent 44%, rgba(0, 0, 0, 0.22));
+}
+
+.fullscreen-background.render-style-appleAmbient.quality-static > img,
+.fullscreen-background.render-style-appleAmbient.render-motion-reduced > img {
+  opacity: 0.18;
+}
+
+.fullscreen-background.render-style-appleAmbient.quality-static .fullscreen-background-flow,
+.fullscreen-background.render-style-appleAmbient.render-motion-reduced .fullscreen-background-flow {
+  animation: none;
+  opacity: 0.28;
+  transform: translate3d(0, 0, 0) scale(1.08);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fullscreen-background.render-style-appleAmbient.motion-dynamic .fullscreen-background-flow {
+    animation: fullscreen-apple-ambient-flow 28s var(--apple-ease) infinite alternate;
+  }
+}
+
+@keyframes fullscreen-apple-ambient-flow {
+  0% {
+    filter: blur(80px) saturate(1.08);
+    transform: translate3d(-4%, -2%, 0) scale(1.08);
+  }
+
+  46% {
+    filter: blur(64px) saturate(1.2);
+    transform: translate3d(4%, 2%, 0) scale(1.14);
+  }
+
+  100% {
+    filter: blur(88px) saturate(1.14);
+    transform: translate3d(1%, 5%, 0) scale(1.1);
+  }
+}
