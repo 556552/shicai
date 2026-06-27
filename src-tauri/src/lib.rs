@@ -3304,6 +3304,8 @@ const THUMBNAIL_CACHE_SCHEMA_VERSION: u64 = 13;
 const THUMBNAIL_CACHE_SCHEMA_NAME: &str = "thumbnail_cache_assets";
 const BACKGROUND_ASSET_SCHEMA_VERSION: u64 = 14;
 const BACKGROUND_ASSET_SCHEMA_NAME: &str = "background_asset_library";
+const MATERIAL_SOURCE_META_SCHEMA_VERSION: u64 = 15;
+const MATERIAL_SOURCE_META_SCHEMA_NAME: &str = "material_source_meta_columns";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -3417,6 +3419,11 @@ fn add_import_staging_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(err) => return Err(format!("无法更新导入来源索引：{err}")),
     }
     create_schema(conn)
+}
+
+fn add_material_source_meta_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "material_items", "source_meta_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "material_assets", "source_meta_json LONGTEXT NULL")
 }
 
 fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
@@ -3813,6 +3820,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             BACKGROUND_ASSET_SCHEMA_VERSION,
             BACKGROUND_ASSET_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, MATERIAL_SOURCE_META_SCHEMA_VERSION)? {
+        add_material_source_meta_schema(conn)?;
+        record_schema_migration(
+            conn,
+            MATERIAL_SOURCE_META_SCHEMA_VERSION,
+            MATERIAL_SOURCE_META_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -9793,6 +9808,7 @@ fn add_complex_items(
 fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
     let item = conn
         .exec_first::<Row, _, _>(
             r#"
