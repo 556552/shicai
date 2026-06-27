@@ -364,14 +364,25 @@ export function FullscreenDynamicBackground({
     () => profile ?? createBackgroundRenderProfile(asset?.palette),
     [asset?.palette, profile],
   )
+  const appleAmbientAssetKey = useMemo(
+    () => (src ? appleAmbientCacheKey(asset, src) : ''),
+    [asset, src],
+  )
+  const effectiveAppleAmbientPalette = src ? appleAmbientPalette : DEFAULT_APPLE_AMBIENT_PALETTE
   const resolvedRenderStyle = renderStyle ?? renderProfile.renderStyle
   const style = useMemo(
     () => ({
       ...backgroundPaletteStyle(asset?.palette),
-      ...appleAmbientPaletteStyle(appleAmbientPalette),
+      ...appleAmbientPaletteStyle(effectiveAppleAmbientPalette),
       ...backgroundRenderProfileStyle(renderProfile),
     }) as CSSProperties,
-    [appleAmbientPalette, asset?.palette, renderProfile],
+    [asset?.palette, effectiveAppleAmbientPalette, renderProfile],
+  )
+  const fallbackImageStyle = useMemo(
+    () => (quality === 'static' || renderProfile.reducedMotion
+      ? { opacity: resolvedRenderStyle === 'appleAmbient' ? 0.62 : 0.84 } as CSSProperties
+      : undefined),
+    [quality, renderProfile.reducedMotion, resolvedRenderStyle],
   )
   const motionClass = motionEnabled && asset?.motionPreset !== 'still'
     ? `motion-${asset?.motionPreset ?? 'soft'} motion-dynamic`
@@ -388,15 +399,12 @@ export function FullscreenDynamicBackground({
   ].join(' ')
 
   useEffect(() => {
-    if (!src) {
-      setAppleAmbientPalette(DEFAULT_APPLE_AMBIENT_PALETTE)
-      return
-    }
-    const cacheKey = appleAmbientCacheKey(asset, src)
+    if (!src) return undefined
+    const cacheKey = appleAmbientAssetKey
     const cached = appleAmbientPaletteCache.get(cacheKey)
     if (cached) {
-      setAppleAmbientPalette(cached)
-      return
+      const timer = window.setTimeout(() => setAppleAmbientPalette(cached), 0)
+      return () => window.clearTimeout(timer)
     }
     let disposed = false
     void loadDynamicImage([src, thumbnailSrc].filter(Boolean))
@@ -412,7 +420,7 @@ export function FullscreenDynamicBackground({
     return () => {
       disposed = true
     }
-  }, [asset?.contentHash, asset?.id, renderProfile.colorSpace, src, thumbnailSrc])
+  }, [appleAmbientAssetKey, renderProfile.colorSpace, src, thumbnailSrc])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -661,7 +669,9 @@ export function FullscreenDynamicBackground({
   return (
     <div className={classes} style={style} aria-hidden="true">
       <canvas ref={canvasRef} />
-      {src || thumbnailSrc ? <img className="fallback-blur" src={thumbnailSrc || src} alt="" draggable={false} /> : null}
+      {src || thumbnailSrc ? (
+        <img className="fallback-blur" src={thumbnailSrc || src} alt="" draggable={false} style={fallbackImageStyle} />
+      ) : null}
       <span className="fullscreen-background-color" />
       <span className="fullscreen-background-flow" />
       <span className="fullscreen-background-scrim readability-scrim" />

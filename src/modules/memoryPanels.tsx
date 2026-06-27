@@ -20,10 +20,12 @@ function normalizeMemoryText(value: string) {
   return value.trim()
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function memoryReviewPreviewText(review: MemoryReview) {
   return normalizeMemoryText(review.resultPreview) || `${review.countRequested} 条 · ${review.resultLength} 字符`
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function memoryReviewStateLabel(review: MemoryReview) {
   if (review.memoryState === 'learning') return '学习中'
   if (review.memoryState === 'relearning') return '重新学习'

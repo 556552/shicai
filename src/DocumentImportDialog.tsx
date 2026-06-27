@@ -875,7 +875,6 @@ export function DocumentImportDialog({
     if (target) {
       appendImagesToItem(target.id, incomingImages, incomingSources, incomingSourceLabel, incomingPreviewUrls)
       setActivePdfGalleryItemId(target.id)
-      setExpandedIds((current) => new Set(current).add(target.id))
       setStatusText(message)
       return true
     }
@@ -888,7 +887,6 @@ export function DocumentImportDialog({
     }
     if (appendPreviewItems([galleryItem], message)) {
       setActivePdfGalleryItemId(galleryItem.id)
-      setExpandedIds((current) => new Set(current).add(galleryItem.id))
       return true
     }
     return false
@@ -929,7 +927,6 @@ export function DocumentImportDialog({
     if (!item.images.length) return
     setActivePdfGalleryItemId(item.id)
     setPreviewFilter('all')
-    setExpandedIds((current) => new Set(current).add(item.id))
     setStatusText(`当前裁切会继续加入「${item.title}」`)
   }
 
@@ -2341,16 +2338,16 @@ export function DocumentImportDialog({
 
                 <div className="pdf-slice-actions">
 	                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
-	                    {pdfGalleryTarget ? '加入当前素材' : '创建多图素材'}
+	                    {pdfGalleryTarget ? '加入当前' : '创建素材'}
 	                  </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || selectedImageItems.length !== 1} leadingIcon={<ImagePlus size={17} />} onClick={appendCurrentCropToSelectedImageItem}>
-                    追加到左侧选中
+                    追加选中
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
-                    多页加入当前素材
+                    多页加入
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || totalRenderedPdfPages < 1} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToAllPdfSources}>
-                    全部来源加入当前素材
+                    全部来源
                   </NativeButton>
 	                  <label>
                     <span>切片高度</span>
@@ -2363,16 +2360,16 @@ export function DocumentImportDialog({
                     />
                   </label>
                   <NativeButton className="native-action-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={autoSliceActivePage}>
-                    切当前页到预览
+                    切当前页
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={autoSliceRenderedPages}>
-                    切已渲染页到预览
+                    切已渲染页
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={smartSliceActivePage}>
-                    智能切当前页到预览
+                    智能当前页
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={smartSliceRenderedPages}>
-                    智能切已渲染页到预览
+                    智能已渲染页
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || selectedImageItems.length < 2} leadingIcon={<ImagePlus size={17} />} onClick={mergeSelectedImages}>
                     合并选中

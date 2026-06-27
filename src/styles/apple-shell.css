@@ -693,6 +693,7 @@ body,
 }
 
 .generator-library-select label {
+  position: relative;
   width: 100%;
   min-height: var(--apple-touch-height);
   padding: 0 12px;

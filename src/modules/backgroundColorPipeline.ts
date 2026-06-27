@@ -90,7 +90,7 @@ export function createBackgroundRenderProfile(
   const constrainedPower = environment.lowPower || environment.coarsePointer || environment.devicePixelRatio > 2.2
   const lowPowerScale = constrainedPower ? 0.82 : 1
   const baseDynamicStrength = clamp(0.66 + chroma * 0.4 + (brightBackground ? 0.04 : 0.1), 0.52, 1.08)
-  const baseMaterialOpacity = clamp(brightBackground ? 0.42 : 0.5, 0.36, 0.66)
+  const baseMaterialOpacity = clamp(brightBackground ? 0.46 : 0.58, 0.4, 0.7)
   const baseVibrancy = clamp(1.28 + chroma * 0.36 - (brightBackground ? 0.02 : 0), 1.18, 1.58)
   const toneMap = clamp((highRange ? 0.12 : 0.06) + (brightBackground ? 0.03 : 0) + (wideGamut ? 0.03 : 0), 0.04, 0.22)
 
@@ -252,7 +252,7 @@ function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
 
   const rgbMatch = color.match(/^rgba?\(([^)]+)\)$/i)
   if (rgbMatch) {
-    const channels = rgbMatch[1].split(/[\s,\/]+/).filter(Boolean).slice(0, 3).map(Number)
+    const channels = rgbMatch[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(Number)
     if (channels.length === 3 && channels.every(Number.isFinite)) {
       return channels.map((channel) => clamp(Math.round(channel), 0, 255)) as Rgb
     }
@@ -260,7 +260,7 @@ function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
 
   const hslMatch = color.match(/^hsla?\(([^)]+)\)$/i)
   if (hslMatch) {
-    const parts = hslMatch[1].split(/[\s,\/]+/).filter(Boolean)
+    const parts = hslMatch[1].split(/[\s,/]+/).filter(Boolean)
     const hue = Number(parts[0])
     const saturation = Number(parts[1]?.replace('%', '')) / 100
     const lightness = Number(parts[2]?.replace('%', '')) / 100

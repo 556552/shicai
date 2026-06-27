@@ -65,6 +65,8 @@ export type BackgroundAssetPage = {
   summary: BackgroundAssetSummary
 }
 
+// Shared background helpers live with the panel to keep the feature surface small.
+// eslint-disable-next-line react-refresh/only-export-components
 export const DEFAULT_BACKGROUND_ASSET_SUMMARY: BackgroundAssetSummary = {
   total: 0,
   enabledCount: 0,
@@ -72,11 +74,13 @@ export const DEFAULT_BACKGROUND_ASSET_SUMMARY: BackgroundAssetSummary = {
   totalWeight: 0,
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function backgroundAssetImageSrc(asset: BackgroundAsset | null | undefined, size: 'full' | 'thumbnail' = 'full') {
   if (!asset) return ''
   return backendResourceUrl(size === 'thumbnail' ? asset.thumbnailUrl || asset.url : asset.url || asset.thumbnailUrl)
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function backgroundPaletteStyle(palette: AmbientPalette | null | undefined): CSSProperties {
   const resolved = palette ?? DEFAULT_AMBIENT_VISUAL.palette
   return {
@@ -122,8 +126,10 @@ function useBackgroundGridWindow(
   useEffect(() => {
     const grid = gridRef.current
     if (!grid || !enabled) {
-      setRange({ start: 0, end: total, before: 0, after: 0 })
-      return
+      const timer = window.setTimeout(() => {
+        setRange({ start: 0, end: total, before: 0, after: 0 })
+      }, 0)
+      return () => window.clearTimeout(timer)
     }
     let frame = 0
     const update = () => {
@@ -241,15 +247,23 @@ export function BackgroundLibraryPanel({
   const [draftQuery, setDraftQuery] = useState(query.searchTerm)
   const [isDragging, setIsDragging] = useState(false)
   const [draftTitles, setDraftTitles] = useState<Record<number, string>>({})
-  const gridWindow = useBackgroundGridWindow(assets.length)
-  const visibleAssets = gridWindow.enabled ? assets.slice(gridWindow.start, gridWindow.end) : assets
+  const {
+    gridRef,
+    enabled: gridWindowEnabled,
+    start: gridStart,
+    end: gridEnd,
+    before: gridBefore,
+    after: gridAfter,
+  } = useBackgroundGridWindow(assets.length)
+  const visibleAssets = gridWindowEnabled ? assets.slice(gridStart, gridEnd) : assets
   const hasActiveFilter =
     Boolean(query.searchTerm.trim()) ||
     query.statusFilter !== 'all' ||
     query.motionFilter !== 'all'
 
   useEffect(() => {
-    setDraftQuery(query.searchTerm)
+    const timer = window.setTimeout(() => setDraftQuery(query.searchTerm), 0)
+    return () => window.clearTimeout(timer)
   }, [query.searchTerm])
 
   useEffect(() => {
@@ -260,16 +274,19 @@ export function BackgroundLibraryPanel({
   }, [draftQuery, onQueryChange, query.searchTerm])
 
   useEffect(() => {
-    setDraftTitles((current) => {
-      let changed = false
-      const next: Record<number, string> = {}
-      assets.forEach((asset) => {
-        next[asset.id] = current[asset.id] ?? backgroundAssetDisplayTitle(asset)
-        if (!(asset.id in current)) changed = true
+    const timer = window.setTimeout(() => {
+      setDraftTitles((current) => {
+        let changed = false
+        const next: Record<number, string> = {}
+        assets.forEach((asset) => {
+          next[asset.id] = current[asset.id] ?? backgroundAssetDisplayTitle(asset)
+          if (!(asset.id in current)) changed = true
+        })
+        if (Object.keys(current).length !== assets.length) changed = true
+        return changed ? next : current
       })
-      if (Object.keys(current).length !== assets.length) changed = true
-      return changed ? next : current
-    })
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [assets])
 
   const enabledCount = summary.enabledCount
@@ -424,8 +441,8 @@ export function BackgroundLibraryPanel({
           <span>{uploading ? '正在导入并取色' : '拖拽全屏背景图片到这里，或使用右上角导入'}</span>
         </div>
 
-        <div className="background-library-grid" ref={gridWindow.gridRef}>
-          {gridWindow.before ? <div className="background-library-virtual-spacer" style={{ height: gridWindow.before }} /> : null}
+        <div className="background-library-grid" ref={gridRef}>
+          {gridBefore ? <div className="background-library-virtual-spacer" style={{ height: gridBefore }} /> : null}
           {assets.length ? visibleAssets.map((asset) => (
             <article
               className={asset.id === selectedId ? 'background-library-card selected' : 'background-library-card'}
@@ -508,7 +525,7 @@ export function BackgroundLibraryPanel({
               <span>{hasActiveFilter || summary.total ? '可以调整搜索或筛选条件' : '导入背景图片后会自动取色并参与全屏背景随机'}</span>
             </div>
           )}
-          {gridWindow.after ? <div className="background-library-virtual-spacer" style={{ height: gridWindow.after }} /> : null}
+          {gridAfter ? <div className="background-library-virtual-spacer" style={{ height: gridAfter }} /> : null}
           {page?.hasMore ? (
             <NativeButton className="load-more-button background-library-load-more" type="button" onClick={onLoadMore} disabled={loading}>
               {loading ? '加载中' : `继续加载 ${Math.min(query.limit, Math.max(0, page.total - assets.length))} 张`}

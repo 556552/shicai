@@ -7,7 +7,7 @@ type ImportResult = {
   content: string
 }
 
-type BinaryImportResult = {
+export type BinaryImportResult = {
   fileName: string
   content: ArrayBuffer
   type: string
@@ -343,7 +343,7 @@ function pickFilesFromBrowser<T>(
         fail(error)
       }
     })
-    input.addEventListener('cancel', () => settle([]))
+    input.addEventListener('cancel', scheduleCancelCheck)
 
     document.body.appendChild(input)
     window.addEventListener('focus', handleFocus)

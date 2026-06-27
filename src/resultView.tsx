@@ -937,7 +937,8 @@ function ResultImageThumb({
   const [failedSrc, setFailedSrc] = useState(() => (failedImageSrcCache.has(src) ? src : ''))
 
   useEffect(() => {
-    setFailedSrc(failedImageSrcCache.has(src) ? src : '')
+    const timer = window.setTimeout(() => setFailedSrc(failedImageSrcCache.has(src) ? src : ''), 0)
+    return () => window.clearTimeout(timer)
   }, [src])
 
   if (failedSrc === src) {
@@ -1077,7 +1078,13 @@ export function ImagePreviewViewer({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
+        onClose()
+        return
+      }
       if (event.key === 'ArrowLeft' && viewer.index > 0) onMove(viewer.index - 1)
       if (event.key === 'ArrowRight' && viewer.index < viewer.images.length - 1) onMove(viewer.index + 1)
       if (event.key === '[' && previousResultImageIndex >= 0) onMove(previousResultImageIndex)
@@ -1087,8 +1094,8 @@ export function ImagePreviewViewer({
         setOffset({ x: 0, y: 0 })
       }
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [
     nextResultImageIndex,
     onClose,

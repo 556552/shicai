@@ -47,10 +47,13 @@ function baseAppData() {
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
       itemCount: items.length,
+      enabledCount: items.length,
     }],
     activeGroupId: 1,
     items,
+    materialPage: { total: items.length, limit: 120, offset: 0, hasMore: false },
     history: [],
+    historyPage: { total: 0, limit: 100, offset: 0, hasMore: false },
     presets: [],
     quoteGroups: [{ id: 1, name: '默认语录库', createdAt: FIXTURE_DATE, updatedAt: FIXTURE_DATE, itemCount: 0 }],
     quoteItems: [],
@@ -93,6 +96,15 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
   )
   await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/import_text_file', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        fileName: 'backup.json',
+        content: JSON.stringify({ version: 4, exportedAt: FIXTURE_DATE }),
+      }),
+    }),
   )
   await page.route('**/api/load_material_page', (route) => {
     const body = route.request().postDataJSON() as { groupId?: number; limit?: number; offset?: number }
@@ -150,7 +162,11 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
     data = {
       ...data,
       items: [...inserted, ...data.items],
-      groups: data.groups.map((group) => ({ ...group, itemCount: group.itemCount + inserted.length })),
+      groups: data.groups.map((group) => ({
+        ...group,
+        itemCount: group.itemCount + inserted.length,
+        enabledCount: (group.enabledCount ?? group.itemCount) + inserted.length,
+      })),
     }
     route.fulfill({
       contentType: 'application/json',
@@ -161,7 +177,7 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
     const restoredItem = material(200, '恢复后的素材')
     data = {
       ...baseAppData(),
-      groups: [{ ...baseAppData().groups[0], name: '恢复素材库', itemCount: 1 }],
+      groups: [{ ...baseAppData().groups[0], name: '恢复素材库', itemCount: 1, enabledCount: 1 }],
       items: [restoredItem],
     }
     route.fulfill({
@@ -171,6 +187,28 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
   })
   await page.route('**/api/ops_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(opsStatus()) }),
+  )
+  await page.route('**/api/load_recycle_bin', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/load_operation_journal', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/list_background_assets', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [],
+        total: 0,
+        limit: 80,
+        offset: 0,
+        hasMore: false,
+        summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
+      }),
+    }),
+  )
+  await page.route('**/api/pick_background_asset', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(null) }),
   )
 
   return {
@@ -182,9 +220,12 @@ test('import preview keeps state after failed save and succeeds on retry', async
   const api = await mockApp(page, { failFirstImport: true })
   await page.goto('/')
 
+  await page.getByRole('button', { name: /打开当前库/ }).click()
+  const libraryDialog = page.locator('.material-library-dialog')
+  await expect(libraryDialog).toBeVisible()
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.locator('.material-panel').getByRole('button', { name: '导入' }).click(),
+    libraryDialog.getByRole('button', { name: '导入' }).click(),
   ])
   await chooser.setFiles({
     name: 'materials.txt',
@@ -207,21 +248,28 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
   await mockApp(page)
   await page.goto('/')
 
-  await page.locator('.tabs').getByRole('button', { name: 'MySQL' }).click()
-  await page.getByRole('button', { name: '导入恢复' }).click()
-  await expect(page.getByRole('dialog')).toContainText('恢复备份')
+  await page.getByLabel('打开 MySQL 与运维设置').click()
+  const settingsDialog = page.getByRole('dialog', { name: /MySQL 与运维设置/ })
+  await expect(settingsDialog).toBeVisible()
+  await settingsDialog.getByRole('button', { name: /导入恢复/ }).click()
+  const restoreDialog = page.locator('.confirm-overlay').filter({ hasText: '覆盖当前数据' })
+  await expect(restoreDialog).toContainText('覆盖当前数据')
 
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: '确认恢复' }).click(),
-  ])
-  await chooser.setFiles({
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await restoreDialog.getByRole('button', { name: '确认恢复' }).click()
+  const fileChooser = await fileChooserPromise
+  const restoreResponse = page.waitForResponse('**/api/restore_backup')
+  await fileChooser.setFiles({
     name: 'backup.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ version: 4, exportedAt: FIXTURE_DATE })),
   })
+  await restoreResponse
 
+  await page.getByRole('button', { name: '关闭 MySQL 与运维设置' }).click()
   await expect(page.getByText('恢复素材库').first()).toBeVisible()
+  await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+  await page.getByRole('button', { name: /打开当前库/ }).click()
   await expect(page.getByRole('button', { name: '查看素材详情：恢复后的素材' })).toBeVisible()
 })
 
@@ -237,11 +285,29 @@ test('mobile viewport can switch to generator and complete generation', async ({
   await page.getByPlaceholder('留空则每次随机').fill('mobile-critical')
   await page.locator('.generator-page label').filter({ hasText: '生成数量' }).locator('input').fill('1')
   await page.locator('.generator-page .generate-button').click()
-  await expect(page.locator('.generator-page .result-header strong')).toContainText('1 条')
-  await expect(page.locator('.generator-page .media-result-card').first()).toContainText(/既有素材|移动端关键路径素材/)
+  await expect(page.locator('.generator-workspace-page .result-header strong')).toContainText('1 条')
+  await expect(page.locator('.generator-workspace-page .media-result-card').first()).toContainText(/既有素材|移动端关键路径素材/)
 
-  const overflow = await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)
-  expect(overflow).toBeLessThanOrEqual(2)
+  const overflowReport = await page.locator('main').evaluate((main) => {
+    const viewportWidth = window.innerWidth
+    const pageOverflow = main.scrollWidth - main.clientWidth
+    const offenders = [main, ...Array.from(main.querySelectorAll<HTMLElement>('*'))]
+      .map((element) => {
+        const rect = element.getBoundingClientRect()
+        const overflow = Math.max(rect.right - viewportWidth, -rect.left)
+        return {
+          className: element.className.toString(),
+          tagName: element.tagName.toLowerCase(),
+          text: element.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80) ?? '',
+          overflow: Math.round(overflow),
+        }
+      })
+      .filter((item) => item.overflow > 2)
+      .sort((left, right) => right.overflow - left.overflow)
+      .slice(0, 8)
+    return { pageOverflow, offenders }
+  })
+  expect(overflowReport.pageOverflow, JSON.stringify(overflowReport.offenders)).toBeLessThanOrEqual(2)
 })
 
 function material(id: number, value: string) {

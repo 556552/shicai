@@ -229,7 +229,6 @@ import {
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
   FullscreenDynamicBackground,
   backgroundAssetImageSrc,
-  backgroundRenderEnvironmentKey,
   backgroundRenderProfileClassName,
   backgroundRenderProfileStyle,
   backgroundPaletteStyle,
@@ -335,6 +334,8 @@ import type {
   SmartSeparatorSettings,
   UploadProgress,
 } from './modules'
+
+type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 
 const IMPORT_REPORT_VIRTUAL_THRESHOLD = 350
 const IMPORT_REPORT_ROW_HEIGHT = 92
@@ -962,6 +963,26 @@ function App() {
     setComplexEditorItem(null)
   }, [selectedGroupId])
 
+  const closeMaterialLibraryDialog = useCallback(() => {
+    if (busy) return
+    setMaterialLibraryDialogOpen(false)
+    setSelectedItemIds(new Set())
+    setEditingItemId(null)
+    setEditingValue('')
+    setEditingWeight(1)
+    setRenamingGroupId(null)
+    setRenameValue('')
+    setMoveTargetGroupId(null)
+    setBatchTagValue('')
+    setMaterialInputMode('lines')
+    setComplexTitle('')
+    setComplexText('')
+    setComplexImages([])
+    setComplexDrafts([])
+    setExpandedComplexDraftIds(new Set())
+    setIsDraggingImages(false)
+  }, [busy])
+
   const closeTopDialog = useCallback((root: HTMLElement) => {
     if (root.classList.contains('background-library-backdrop')) {
       setBackgroundLibraryOpen(false)
@@ -1057,6 +1078,7 @@ function App() {
       setPendingClearGroup(null)
     }
   }, [
+    closeMaterialLibraryDialog,
     confirmAction,
     pendingBatchDeleteIds.length,
     pendingClearGroup,
@@ -1526,7 +1548,7 @@ function App() {
     ],
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
-  const materialLibraryGroups = data?.groups ?? []
+  const materialLibraryGroups = useMemo(() => data?.groups ?? [], [data?.groups])
   const visibleMaterialLibraryGroups = materialLibraryGroups.slice(0, visibleMaterialLibraryCount)
   const hasMoreMaterialLibraries = visibleMaterialLibraryCount < materialLibraryGroups.length
   const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
@@ -1549,7 +1571,8 @@ function App() {
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
 
   useEffect(() => {
-    setVisibleMaterialLibraryCount(MATERIAL_LIBRARY_PAGE_SIZE)
+    const timer = window.setTimeout(() => setVisibleMaterialLibraryCount(MATERIAL_LIBRARY_PAGE_SIZE), 0)
+    return () => window.clearTimeout(timer)
   }, [materialLibraryGroups.length])
 
   const activeMixedGroupIds = useMemo(() => {
@@ -2097,13 +2120,9 @@ function App() {
   const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
   const fullscreenBackgroundMotionActive =
     isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback && !backgroundLibraryOpen
-  const fullscreenBackgroundRenderEnvironmentKey = useMemo(
-    () => backgroundRenderEnvironmentKey(fullscreenBackgroundRenderEnvironment),
-    [fullscreenBackgroundRenderEnvironment],
-  )
   const fullscreenBackgroundRenderProfile = useMemo(
     () => createBackgroundRenderProfile(fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment),
-    [fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment, fullscreenBackgroundRenderEnvironmentKey],
+    [fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment],
   )
   const fullscreenBackgroundClassName = useMemo(
     () => `result-fullscreen ${backgroundRenderProfileClassName(fullscreenBackgroundRenderProfile)}`,
@@ -2118,7 +2137,7 @@ function App() {
   )
   const fullscreenBackgroundQuality = useMemo(
     () => resolveBackgroundRenderQuality(fullscreenBackgroundRenderEnvironment, fullscreenBackgroundMotionActive),
-    [fullscreenBackgroundMotionActive, fullscreenBackgroundRenderEnvironment, fullscreenBackgroundRenderEnvironmentKey],
+    [fullscreenBackgroundMotionActive, fullscreenBackgroundRenderEnvironment],
   )
 
   useEffect(() => {
@@ -2147,20 +2166,23 @@ function App() {
   )
 
   useEffect(() => {
-    if (!statusOk) {
+    if (statusOk) return
+    const timer = window.setTimeout(() => {
       setBackgroundAssets([])
       setBackgroundPage(null)
       setBackgroundSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setFullscreenBackground(null)
       pickedBackgroundSeedRef.current = ''
-      return
-    }
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [statusOk])
 
   useEffect(() => {
     if (!statusOk) return
     if (activeWorkspaceModule !== 'backgrounds' && !backgroundLibraryOpen) return
     void loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
+    // 这里显式传入 query，避免分页状态更新后因函数依赖变化重复拉取。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWorkspaceModule, backgroundLibraryOpen, backgroundQuery, statusOk])
 
   useEffect(() => {
@@ -2169,12 +2191,16 @@ function App() {
     if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed) return
     pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
     void pickFullscreenBackground()
+    // pickFullscreenBackground 会合并当前背景状态，加入依赖会在状态落库后重复随机。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])
 
   useEffect(() => {
     if (!isResultFullscreen && activeWorkspaceModule !== 'backgrounds' && backgroundLibraryOpen) {
-      setBackgroundLibraryOpen(false)
+      const timer = window.setTimeout(() => setBackgroundLibraryOpen(false), 0)
+      return () => window.clearTimeout(timer)
     }
+    return undefined
   }, [activeWorkspaceModule, backgroundLibraryOpen, isResultFullscreen])
 
   function loadMoreResults() {
@@ -4569,32 +4595,16 @@ function App() {
   }
 
   async function restoreBackupFromFile() {
+    if (browserMode) {
+      const imported = await pickBinaryFileFromBrowser(
+        '.zip,.json,application/zip,application/json,text/plain',
+      )
+      if (!imported) return
+      await restoreBrowserBackupImport(imported)
+      return
+    }
+
     await runAction(async () => {
-      if (browserMode) {
-        const imported = await pickBinaryFileFromBrowser(
-          '.zip,.json,application/zip,application/json,text/plain',
-        )
-        if (!imported) return
-
-        if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
-          const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
-          applyData(result.data)
-          setNotice(result.message)
-          return
-        }
-
-        let backup: BackupData
-        try {
-          backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
-        } catch {
-          throw new Error('备份文件格式不正确')
-        }
-        const result = await callBackend<MutationResult>('restore_backup', { backup })
-        applyData(result.data)
-        setNotice(result.message)
-        return
-      }
-
       const imported = await callBackend<ImportResult | null>('import_text_file')
       if (!imported) return
 
@@ -4605,6 +4615,27 @@ function App() {
         throw new Error('备份文件格式不正确')
       }
 
+      const result = await callBackend<MutationResult>('restore_backup', { backup })
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function restoreBrowserBackupImport(imported: BrowserBackupImport) {
+    await runAction(async () => {
+      if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
+        const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
+        applyData(result.data)
+        setNotice(result.message)
+        return
+      }
+
+      let backup: BackupData
+      try {
+        backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
+      } catch {
+        throw new Error('备份文件格式不正确')
+      }
       const result = await callBackend<MutationResult>('restore_backup', { backup })
       applyData(result.data)
       setNotice(result.message)
@@ -4846,26 +4877,6 @@ function App() {
       : await loadDataForGroup(groupId)
     if (!loaded) return
     setMaterialLibraryDialogOpen(true)
-  }
-
-  function closeMaterialLibraryDialog() {
-    if (busy) return
-    setMaterialLibraryDialogOpen(false)
-    setSelectedItemIds(new Set())
-    setEditingItemId(null)
-    setEditingValue('')
-    setEditingWeight(1)
-    setRenamingGroupId(null)
-    setRenameValue('')
-    setMoveTargetGroupId(null)
-    setBatchTagValue('')
-    setMaterialInputMode('lines')
-    setComplexTitle('')
-    setComplexText('')
-    setComplexImages([])
-    setComplexDrafts([])
-    setExpandedComplexDraftIds(new Set())
-    setIsDraggingImages(false)
   }
 
   function showMobileView(view: MobileView) {
@@ -7282,6 +7293,12 @@ function App() {
                 <span className="eyebrow">结果预览</span>
                 <strong>{resultCount} 条</strong>
               </div>
+              {fullscreenBackground ? (
+                <div className="result-fullscreen-ambient">
+                  <span className="eyebrow">当前背景</span>
+                  <strong>{fullscreenBackground.title || fullscreenBackground.fileName}</strong>
+                </div>
+              ) : null}
               <div className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
                 <div className="result-fullscreen-control-group" role="group" aria-label="视图设置">
                   <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />

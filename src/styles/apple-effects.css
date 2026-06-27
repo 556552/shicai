@@ -1496,6 +1496,81 @@
   padding: 0;
 }
 
+/* Fullscreen density needs visible layout differences, not only small typography changes. */
+.result-fullscreen .media-result-grid.fullscreen.comfortable,
+.result-fullscreen .text-result-preview.fullscreen.comfortable .text-result-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+  gap: 18px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.standard,
+.result-fullscreen .text-result-preview.fullscreen.standard .text-result-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+  gap: 14px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.compact,
+.result-fullscreen .text-result-preview.fullscreen.compact .text-result-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 8px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.presentation,
+.result-fullscreen .text-result-preview.fullscreen.presentation .text-result-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(720px, 100%), 1fr));
+  gap: 22px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.comfortable.mode-card,
+.result-fullscreen .text-result-preview.fullscreen.comfortable.mode-card .text-result-list {
+  column-width: 520px;
+  column-gap: 18px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.standard.mode-card,
+.result-fullscreen .text-result-preview.fullscreen.standard.mode-card .text-result-list {
+  column-width: 440px;
+  column-gap: 14px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.compact.mode-card,
+.result-fullscreen .text-result-preview.fullscreen.compact.mode-card .text-result-list {
+  column-width: 320px;
+  column-gap: 8px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.presentation.mode-card,
+.result-fullscreen .text-result-preview.fullscreen.presentation.mode-card .text-result-list {
+  column-width: 720px;
+  column-gap: 22px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.comfortable .media-result-card,
+.result-fullscreen .text-result-preview.fullscreen.comfortable .text-result-card {
+  gap: 12px;
+  padding: 14px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.standard .media-result-card,
+.result-fullscreen .text-result-preview.fullscreen.standard .text-result-card {
+  gap: 10px;
+  padding: 11px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.compact .media-result-card,
+.result-fullscreen .text-result-preview.fullscreen.compact .text-result-card {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.presentation .media-result-card,
+.result-fullscreen .text-result-preview.fullscreen.presentation .text-result-card {
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 16px;
+  padding: 20px;
+}
+
 .result-fullscreen .media-result-card,
 .result-fullscreen .text-result-card {
   color: rgba(245, 245, 247, 0.9);
@@ -1635,7 +1710,7 @@
 
 .fullscreen-background.render-style-appleAmbient.quality-static > img,
 .fullscreen-background.render-style-appleAmbient.render-motion-reduced > img {
-  opacity: 0.06;
+  opacity: 0.62;
 }
 
 .fullscreen-background.render-style-appleAmbient.quality-static .fullscreen-background-flow,

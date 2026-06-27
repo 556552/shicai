@@ -75,10 +75,13 @@ function appData() {
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
       itemCount: items.length,
+      enabledCount: items.length,
     }],
     activeGroupId: 1,
     items,
+    materialPage: { total: items.length, limit: 120, offset: 0, hasMore: false },
     history: [],
+    historyPage: { total: 0, limit: 100, offset: 0, hasMore: false },
     presets: [],
     quoteGroups: [{ id: 1, name: '默认语录库', createdAt: FIXTURE_DATE, updatedAt: FIXTURE_DATE, itemCount: 0 }],
     quoteItems: [],
@@ -109,6 +112,14 @@ function appData() {
 async function mockApp(page: Page, options: { failFirstDetail?: boolean } = {}) {
   const data = appData()
   let detailRequests = 0
+  const backgroundPage = {
+    items: [],
+    total: 0,
+    limit: 80,
+    offset: 0,
+    hasMore: false,
+    summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
+  }
 
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
@@ -116,8 +127,32 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean } = {}) 
   await page.route('**/api/load_app_data', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
+  await page.route('**/api/load_material_page', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: data.items, total: data.items.length, limit: 120, offset: 0, hasMore: false }) }),
+  )
+  await page.route('**/api/load_items_for_groups', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data.items) }),
+  )
+  await page.route('**/api/load_history_page', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [], total: 0, limit: 100, offset: 0, hasMore: false }) }),
+  )
   await page.route('**/api/list_import_sessions', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/load_recycle_bin', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/load_operation_journal', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/ops_status', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, service: 'fixture', startedAt: FIXTURE_DATE, time: FIXTURE_DATE, uptimeSeconds: 1, database: { ok: true }, disk: { ok: true }, backup: null }) }),
+  )
+  await page.route('**/api/list_background_assets', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(backgroundPage) }),
+  )
+  await page.route('**/api/pick_background_asset', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(null) }),
   )
   await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
@@ -171,6 +206,8 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean } = {}) 
 test('material detail closes from keyboard and overlay, then jumps to edit', async ({ page }) => {
   await mockApp(page)
   await page.goto('/')
+  await page.getByRole('button', { name: /打开当前库/ }).click()
+  await expect(page.locator('.material-library-dialog')).toBeVisible()
 
   const textMaterial = page.locator('.material-display-button').first()
   await expect(textMaterial).toBeVisible()
@@ -194,6 +231,8 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
 test('material detail retries failed asset loading and reopens from cache', async ({ page }) => {
   const api = await mockApp(page, { failFirstDetail: true })
   await page.goto('/')
+  await page.getByRole('button', { name: /打开当前库/ }).click()
+  await expect(page.locator('.material-library-dialog')).toBeVisible()
 
   const mixedMaterial = page.locator('.material-display-button').nth(1)
   await expect(mixedMaterial).toBeVisible()

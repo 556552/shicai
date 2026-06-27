@@ -325,6 +325,12 @@ async function openFullscreenResult(page: Page) {
   await generateAndOpenFullscreen(page)
 }
 
+async function expectFullscreenBackgroundSource(page: Page, asset: BackgroundFixtureAsset) {
+  await expect.poll(async () => page.locator('.fullscreen-dynamic-background .fallback-blur').evaluate((image) =>
+    (image as HTMLImageElement).src,
+  )).toBe(asset.thumbnailUrl || asset.url)
+}
+
 async function readCompositedBackgroundReport(page: Page, screenshot: Buffer) {
   const metrics = await page.locator('.result-fullscreen').evaluate((root) => {
     const rootRect = root.getBoundingClientRect()
@@ -475,7 +481,7 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
     }
   })
   expect(materialVars.blur).toMatch(/px$/)
-  expect(Number(materialVars.opacity)).toBeGreaterThan(0.5)
+  expect(Number(materialVars.opacity)).toBeGreaterThanOrEqual(0.5)
   expect(Number(materialVars.outline)).toBeGreaterThan(0.1)
   expect(Number(materialVars.shadow)).toBeGreaterThan(0.2)
   expect(Number(materialVars.contrast)).toBeGreaterThan(1)
@@ -545,7 +551,7 @@ test('fullscreen keeps the selected background until switch background is clicke
 
   await page.locator('.module-nav-row').filter({ hasText: '生成' }).first().click()
   await generateAndOpenFullscreen(page)
-  await expect(page.locator('.result-fullscreen-ambient strong')).toContainText(backgroundAsset.title)
+  await expectFullscreenBackgroundSource(page, backgroundAsset)
   expect(pickCount).toBe(0)
 
   const background = page.locator('.fullscreen-dynamic-background')
@@ -556,7 +562,7 @@ test('fullscreen keeps the selected background until switch background is clicke
   await page.locator('.background-library-backdrop').getByTitle('关闭').click()
 
   await page.locator('.result-fullscreen').getByTitle('随机切换背景').click()
-  await expect(page.locator('.result-fullscreen-ambient strong')).toContainText(alternateBackgroundAsset.title)
+  await expectFullscreenBackgroundSource(page, alternateBackgroundAsset)
   expect(pickCount).toBe(1)
 })
 

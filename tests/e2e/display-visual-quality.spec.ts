@@ -120,12 +120,13 @@ async function mockApp(page: Page) {
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
   )
   await page.route('**/api/generate_random_selection', async (route) => {
-    let body: { rule?: { count?: number } } = {}
-    try {
-      body = route.request().postDataJSON() as { rule?: { count?: number } }
-    } catch {
-      body = {}
-    }
+    const body = (() => {
+      try {
+        return route.request().postDataJSON() as { rule?: { count?: number } }
+      } catch {
+        return {}
+      }
+    })()
     const count = Math.max(1, Math.min(1000, Number(body.rule?.count ?? 1000)))
     const selections = Array.from({ length: count }, (_, index) => {
       const item = data.items[index % data.items.length]

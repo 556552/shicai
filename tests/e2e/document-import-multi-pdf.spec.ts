@@ -144,7 +144,7 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
 
   await expect(dialog.getByText(/2 个来源/)).toBeVisible({ timeout: 20_000 })
   await expect(dialog.locator('.pdf-source-pane')).toHaveCount(2)
-  await expect(dialog.getByRole('button', { name: /全部来源加入当前素材/ }).first()).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
   await dialog.getByRole('button', { name: /全屏编辑/ }).click()
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toBeVisible()
   await expect(dialog.locator('.document-import-preview')).toBeHidden()
