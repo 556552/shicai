@@ -4713,7 +4713,6 @@ function App() {
     else if (module === 'memory') setMobileView('memory')
     else if (module === 'system') setMobileView('mysql')
     else setMobileView('materials')
-    if (module === 'backgrounds') setBackgroundLibraryOpen(true)
   }
 
   async function openMaterialLibrary(groupId: number) {
