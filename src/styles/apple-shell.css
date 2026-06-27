@@ -405,6 +405,113 @@ body,
   flex: 0 0 auto;
 }
 
+.background-workspace-page {
+  overflow: hidden;
+}
+
+.background-workspace-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.background-workspace-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  align-content: start;
+  gap: 12px;
+  overflow: auto;
+}
+
+.background-workspace-card {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.background-workspace-card.featured {
+  grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1fr);
+  align-items: center;
+}
+
+.background-workspace-card strong,
+.background-workspace-card small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.background-workspace-card strong {
+  color: var(--apple-text);
+  font-size: 18px;
+}
+
+.background-workspace-card small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.background-workspace-preview {
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: 8px;
+  background: var(--apple-control);
+}
+
+.background-workspace-preview img,
+.background-workspace-strip img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.background-workspace-preview svg {
+  color: var(--apple-text-secondary);
+}
+
+.background-workspace-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.background-workspace-stats span {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 10px;
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.background-workspace-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.background-workspace-strip img {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: 7px;
+  background: var(--apple-control);
+}
+
 .material-library-dialog-overlay {
   position: fixed;
   inset: 0;

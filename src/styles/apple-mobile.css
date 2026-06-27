@@ -127,6 +127,20 @@
     align-items: flex-start;
   }
 
+  .background-workspace-page .module-page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .background-workspace-actions {
+    justify-content: stretch;
+  }
+
+  .background-workspace-card.featured,
+  .background-workspace-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .mobile-nav {
     border-top: 1px solid var(--apple-separator);
     background: var(--apple-toolbar);

@@ -335,7 +335,7 @@ const IMPORT_SESSION_IDLE_POLL_MS = 30000
 const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
 const FULLSCREEN_BACKGROUND_MOTION_KEY = 'random-token-studio-fullscreen-background-motion'
 
-type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'imports' | 'system'
+type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports' | 'system'
 
 function materialQueryKey(query: MaterialQueryPayload) {
   return [
@@ -1457,6 +1457,11 @@ function App() {
   const visibleMaterialLibraryGroups = materialLibraryGroups.slice(0, visibleMaterialLibraryCount)
   const hasMoreMaterialLibraries = visibleMaterialLibraryCount < materialLibraryGroups.length
   const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
+  const enabledBackgroundAssetCount = backgroundAssets.filter((asset) => asset.enabled && asset.weight > 0).length
+  const backgroundAssetWeightTotal = backgroundAssets.reduce(
+    (total, asset) => total + (asset.enabled ? Math.max(0, Number(asset.weight) || 0) : 0),
+    0,
+  )
   const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
@@ -2048,10 +2053,10 @@ function App() {
   }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])
 
   useEffect(() => {
-    if (!isResultFullscreen && backgroundLibraryOpen) {
+    if (!isResultFullscreen && activeWorkspaceModule !== 'backgrounds' && backgroundLibraryOpen) {
       setBackgroundLibraryOpen(false)
     }
-  }, [backgroundLibraryOpen, isResultFullscreen])
+  }, [activeWorkspaceModule, backgroundLibraryOpen, isResultFullscreen])
 
   function loadMoreResults() {
     setResultMediaVisibleLimit((current) =>
@@ -4660,6 +4665,7 @@ function App() {
   function openWorkspaceModule(module: WorkspaceModule) {
     setActiveWorkspaceModule(module)
     setMaterialLibraryDialogOpen(false)
+    if (module !== 'backgrounds') setBackgroundLibraryOpen(false)
     if (module === 'generator') setRightTab('generator')
     if (module === 'system') setRightTab('mysql')
     if (module === 'generator') setMobileView('generator')
@@ -4667,6 +4673,7 @@ function App() {
     else if (module === 'memory') setMobileView('memory')
     else if (module === 'system') setMobileView('mysql')
     else setMobileView('materials')
+    if (module === 'backgrounds') setBackgroundLibraryOpen(true)
   }
 
   async function openMaterialLibrary(groupId: number) {
@@ -4957,6 +4964,16 @@ function App() {
                   <Layers size={20} />
                   <strong>素材库</strong>
                   <small>{libraryMaterialTotalCount} 条素材</small>
+                </button>
+                <button
+                  className={activeWorkspaceModule === 'backgrounds' ? 'module-nav-row active' : 'module-nav-row'}
+                  type="button"
+                  aria-current={activeWorkspaceModule === 'backgrounds' ? 'page' : undefined}
+                  onClick={() => openWorkspaceModule('backgrounds')}
+                >
+                  <ImagePlus size={20} />
+                  <strong>背景库</strong>
+                  <small>{backgroundAssets.length} 张背景</small>
                 </button>
                 <button
                   className={activeWorkspaceModule === 'imports' ? 'module-nav-row active' : 'module-nav-row'}
@@ -5636,6 +5653,87 @@ function App() {
                 </MaterialLibraryDialog>
               ) : null}
             </>
+          ) : null}
+
+          {activeWorkspaceModule === 'backgrounds' ? (
+            <section className="workspace-module-page background-workspace-page">
+              <div className="module-page-header">
+                <div>
+                  <span className="eyebrow">资料库</span>
+                  <strong>图片背景库</strong>
+                  <small>{backgroundAssets.length} 张背景 · {enabledBackgroundAssetCount} 张参与随机</small>
+                </div>
+                <div className="button-row background-workspace-actions">
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => void loadBackgroundAssets()}
+                    disabled={!statusOk || backgroundAssetsLoading}
+                  >
+                    <RefreshCw size={16} />
+                    <span>{backgroundAssetsLoading ? '刷新中' : '刷新'}</span>
+                  </button>
+                  <button
+                    className="text-button primary"
+                    type="button"
+                    onClick={() => setBackgroundLibraryOpen(true)}
+                    disabled={!statusOk || busy}
+                  >
+                    <ImagePlus size={16} />
+                    <span>管理背景库</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="background-workspace-grid">
+                <section className="background-workspace-card featured">
+                  <div className="background-workspace-preview">
+                    {fullscreenBackground ? (
+                      <img
+                        src={backgroundAssetImageSrc(fullscreenBackground, 'thumbnail')}
+                        alt={fullscreenBackground.title || fullscreenBackground.fileName}
+                        draggable={false}
+                      />
+                    ) : (
+                      <ImagePlus size={32} />
+                    )}
+                  </div>
+                  <div>
+                    <span className="eyebrow">当前全屏背景</span>
+                    <strong>{fullscreenBackground?.title || fullscreenBackground?.fileName || '尚未选择'}</strong>
+                    <small>{fullscreenBackground ? '进入全屏结果页时会作为当前背景候选。' : '打开背景库后可选择一张图片作为当前背景。'}</small>
+                  </div>
+                </section>
+
+                <section className="background-workspace-card">
+                  <span className="eyebrow">随机池</span>
+                  <strong>{enabledBackgroundAssetCount} / {backgroundAssets.length} 张</strong>
+                  <small>启用且权重大于 0 的图片会参与全屏结果页随机取色与背景展示。</small>
+                  <div className="background-workspace-stats">
+                    <span>总权重 {backgroundAssetWeightTotal.toFixed(1)}</span>
+                    <span>停用 {Math.max(0, backgroundAssets.length - enabledBackgroundAssetCount)} 张</span>
+                  </div>
+                </section>
+
+                <section className="background-workspace-card">
+                  <span className="eyebrow">最近背景</span>
+                  {backgroundAssets.length ? (
+                    <div className="background-workspace-strip" aria-label="最近背景图片">
+                      {backgroundAssets.slice(0, 4).map((asset) => (
+                        <img
+                          src={backgroundAssetImageSrc(asset, 'thumbnail')}
+                          alt={asset.title || asset.fileName}
+                          draggable={false}
+                          key={asset.id}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <small>还没有背景图片，点击管理背景库导入。</small>
+                  )}
+                </section>
+              </div>
+            </section>
           ) : null}
 
           {activeWorkspaceModule === 'generator' ? (
