@@ -20,16 +20,16 @@ import {
   materialListPreview,
   materialListTooltip,
   materialRandomCandidates,
+  materialsTextForGroup,
   materialTags,
   materialTypeLabel,
   materialValuePreview,
-  materialsTextForGroup,
   memorySourceName,
   normalizeImportedText,
   normalizeEditableFieldMappings,
   normalizedWeight,
-  normalizeSmartSeparatorSettings,
   normalizeTagInput,
+  normalizeSmartSeparatorSettings,
   parseFieldMappings,
   parseMaterialLines,
   quoteTags,
@@ -70,6 +70,7 @@ describe('app support random helpers', () => {
       separator: unsafeValue,
     } as never).maxChars).toBe(1600)
     expect(displayConfigStringList([unsafeValue, ' 可用 '], 5)).toEqual(['可用'])
+    expect(displayConfigStringList(['可用'], Symbol('bad-limit') as never)).toEqual([])
     const mappings = normalizeEditableFieldMappings([
       { index: unsafeValue, label: '坏字段' },
       { index: 0, label: '编号', maxLines: unsafeValue },
@@ -81,11 +82,61 @@ describe('app support random helpers', () => {
       { sourceMeta: { ocr: { imageCount: 1_000_000_000_000, status: 'recognized' } } },
     ] as never)
     expect(ocrSummary.ocrItems).toBe(1)
+    expect(importSessionOcrQuality(null as never).totalItems).toBe(0)
     expect(materialAssetImageSrc({ thumbnailUrl: Symbol('bad-src') } as never, 'thumbnail')).toBe('')
     expect(materialAssetImageSrc({
       get thumbnailUrl() {
         throw new Error('bad asset source')
       },
     } as never, 'thumbnail')).toBe('')
+  })
+
+  it('keeps unsafe runtime text helpers from crashing', () => {
+    const unsafeValue = {
+      toString() {
+        throw new Error('bad text')
+      },
+      valueOf() {
+        throw new Error('bad number')
+      },
+    }
+
+    expect(timeValue(unsafeValue as never)).toBe(0)
+    expect(uniqueTags(null as never)).toEqual([])
+    expect(taggedWords('#重点', unsafeValue)).toEqual(['重点'])
+    expect(normalizeTagInput(unsafeValue as never)).toBe('')
+    expect(splitDisplayConfigList(unsafeValue as never)).toEqual([])
+    expect(templatePlaceholders(unsafeValue as never)).toEqual([])
+    expect(repeatedValues(null as never)).toEqual([])
+    expect(uniqueValues([unsafeValue, 'A', 'A'] as never)).toEqual(['A'])
+    expect(parseFieldMappings(unsafeValue as never)).toEqual([])
+    expect(formatFieldMappings(null as never)).toBe('')
+    expect(displayFieldSourceDetail(null as never)).toBe('')
+    expect(updateDisplayFieldSourceDetail(null as never, unsafeValue as never).fieldSource?.customSeparator).toBe('')
+    expect(editableDisplayConfig(Symbol('bad-config') as never).presetId).toBe('default')
+    expect(materialTags({ tags: [unsafeValue, '保留'], value: '#题目' } as never)).toContain('题目')
+    expect(quoteTags(null as never)).toEqual([])
+    expect(materialRandomCandidates(null as never)).toEqual([])
+    expect(materialRandomCandidates([null, { id: 1, groupId: 1, itemType: unsafeValue, value: unsafeValue }] as never)[0]?.uniqueKey).toBe(':')
+    expect(materialsTextForGroup(null as never, 1)).toBe('')
+    expect(materialsTextForGroup([null, { groupId: 1, itemType: 'text', value: unsafeValue }] as never, 1)).toBe('')
+    expect(materialTypeLabel(null as never)).toBe('文本')
+    expect(isComplexMaterial(null as never)).toBe(true)
+    expect(materialListPreview(null as never)).toBe('文本')
+    expect(materialListTooltip(null as never)).toBe('文本')
+    expect(materialValuePreview(unsafeValue as never)).toBe('未命名素材')
+    expect(complexDraftTitle(null as never)).toBe('未命名素材')
+    expect(complexDraftTooltip(null as never)).toBe('')
+    expect(formatFileSize(Symbol('bad-size') as never)).toBe('0 B')
+    expect(formatTextStats(Symbol('bad-text') as never)).toBe('0 行 / 0 字符')
+    expect(imageFileExtension(Symbol('bad-mime') as never)).toBe('.png')
+    expect(normalizeImportedText(unsafeValue as never, 'demo.json')).toBe('')
+    expect(importCellValue(Symbol('bad-cell'))).toBe('')
+    expect(parseMaterialLines(unsafeValue as never)).toEqual([])
+    expect(formatSaveNotice(Symbol('bad-count') as never, null as never)).toBe('没有新增素材')
+    expect(formatQuoteSaveNotice(null as never, null as never)).toBe('没有新增语录')
+    expect(formatValuePreview([unsafeValue, '可用'] as never, Symbol('bad-limit') as never)).toBe('可用')
+    expect(historySourceName(null as never)).toBe('未知来源')
+    expect(memorySourceName(null as never)).toBe('未知来源')
   })
 })

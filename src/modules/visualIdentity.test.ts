@@ -58,7 +58,8 @@ describe('visual identity helpers', () => {
       accent: unsafeValue,
     } as never)
     expect(paletteVisual.key).toBe(`${DEFAULT_AMBIENT_VISUAL.key}:palette`)
-    expect(ambientVisualStyle({ palette: unsafeValue } as never)['--ambient-primary']).toBe(
+    const style = ambientVisualStyle({ palette: unsafeValue } as never) as Record<string, string>
+    expect(style['--ambient-primary']).toBe(
       DEFAULT_AMBIENT_VISUAL.palette.primarySoft,
     )
   })

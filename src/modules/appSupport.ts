@@ -1227,10 +1227,11 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
 
 export function displayConfigStringList(value: unknown, limit: number) {
   if (!Array.isArray(value)) return []
+  const safeLimit = Math.max(0, Math.floor(safeNumber(limit) ?? 0))
   return value
     .map((item) => safeText(item).trim())
     .filter(Boolean)
-    .slice(0, limit)
+    .slice(0, safeLimit)
 }
 
 export function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapping[] {
@@ -1474,7 +1475,7 @@ function safeText(value: unknown) {
 
 function safeJsonStringify(value: unknown) {
   try {
-    return JSON.stringify(value ?? {})
+    return JSON.stringify(value ?? {}) ?? '{}'
   } catch {
     return '{}'
   }
@@ -2142,7 +2143,8 @@ export function importItemOcrLabel(sourceMeta: Record<string, unknown> | null) {
 }
 
 export function importSessionOcrQuality(items: ImportTaskItem[]) {
-  return summarizeDocumentOcrQuality(items.map((item) => importItemOcrLike(item.sourceMeta)))
+  const sourceItems = Array.isArray(items) ? items : []
+  return summarizeDocumentOcrQuality(sourceItems.map((item) => importItemOcrLike(item?.sourceMeta ?? null)))
 }
 
 function importItemOcrLike(sourceMeta: Record<string, unknown> | null): DocumentOcrItemLike {

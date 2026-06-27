@@ -295,7 +295,7 @@ function normalizeMaterialAssets(value: unknown): MaterialAsset[] {
     : []
 }
 
-function materialAssetKey(asset: MaterialAsset) {
+const materialAssetKey = (asset: MaterialAsset) => {
   return safeText(safeGet(asset, 'id')) ||
     safeText(safeGet(asset, 'url')) ||
     safeText(safeGet(asset, 'dataUrl')) ||
@@ -341,7 +341,7 @@ function normalizeAmbientVisual(value: unknown): AmbientVisual {
   }
 }
 
-function safeGet(value: unknown, key: PropertyKey) {
+const safeGet = (value: unknown, key: PropertyKey) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
   try {
     return (value as Record<PropertyKey, unknown>)[key]

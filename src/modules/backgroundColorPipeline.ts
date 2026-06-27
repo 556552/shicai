@@ -248,7 +248,8 @@ export function listenBackgroundRenderEnvironmentChange(listener: () => void) {
 }
 
 export function cssColorToRgbUnit(value: string | null | undefined, fallback: Rgb): Rgb {
-  return rgbUnit(cssColorToRgb(value, fallback.map((channel) => Math.round(channel * 255)) as Rgb))
+  const safeFallback = normalizeRgbUnit(fallback, [1, 1, 1])
+  return rgbUnit(cssColorToRgb(value, safeFallback.map((channel) => Math.round(channel * 255)) as Rgb))
 }
 
 function cssSupports(property: string, value: string) {
@@ -256,8 +257,9 @@ function cssSupports(property: string, value: string) {
 }
 
 function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
+  const safeFallback = normalizeRgb(fallback, [255, 255, 255])
   const color = safeText(value).trim()
-  if (!color) return fallback
+  if (!color) return safeFallback
 
   const rgbMatch = color.match(/^rgba?\(([^)]+)\)$/i)
   if (rgbMatch) {
@@ -287,7 +289,7 @@ function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
     return [0, 2, 4].map((offset) => Number.parseInt(normalized.slice(offset, offset + 2), 16)) as Rgb
   }
 
-  return fallback
+  return safeFallback
 }
 
 function hslToRgb(hue: number, saturation: number, lightness: number): Rgb {
@@ -305,11 +307,11 @@ function hslToRgb(hue: number, saturation: number, lightness: number): Rgb {
 }
 
 function rgbUnit(color: Rgb): Rgb {
-  return color.map((channel) => clamp(channel / 255, 0, 1)) as Rgb
+  return normalizeRgb(color, [255, 255, 255]).map((channel) => clamp(channel / 255, 0, 1)) as Rgb
 }
 
 function relativeLuma(color: Rgb) {
-  const [red, green, blue] = color.map((channel) => {
+  const [red, green, blue] = normalizeRgb(color, [255, 255, 255]).map((channel) => {
     const value = channel / 255
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   })
@@ -317,7 +319,8 @@ function relativeLuma(color: Rgb) {
 }
 
 function rgbChroma(color: Rgb) {
-  return (Math.max(...color) - Math.min(...color)) / 255
+  const source = normalizeRgb(color, [255, 255, 255])
+  return (Math.max(...source) - Math.min(...source)) / 255
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -342,6 +345,16 @@ function normalizeBackgroundRenderEnvironment(environment: unknown): BackgroundR
     lowPower: Boolean(source.lowPower),
     devicePixelRatio: Math.max(0.1, Math.min(8, safeNumber(source.devicePixelRatio) ?? fallback.devicePixelRatio)),
   }
+}
+
+function normalizeRgb(value: unknown, fallback: Rgb): Rgb {
+  const source = Array.isArray(value) ? value : fallback
+  return [0, 1, 2].map((index) => clamp(Math.round(safeNumber(source[index]) ?? fallback[index]), 0, 255)) as Rgb
+}
+
+function normalizeRgbUnit(value: unknown, fallback: Rgb): Rgb {
+  const source = Array.isArray(value) ? value : fallback
+  return [0, 1, 2].map((index) => clamp(safeNumber(source[index]) ?? fallback[index], 0, 1)) as Rgb
 }
 
 function safeText(value: unknown) {

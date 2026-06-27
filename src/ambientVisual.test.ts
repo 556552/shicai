@@ -4,6 +4,7 @@ import {
   backgroundRenderProfileClassName,
   backgroundRenderProfileStyle,
   createBackgroundRenderProfile,
+  cssColorToRgbUnit,
   resolveBackgroundRenderQuality,
 } from './modules/backgroundColorPipeline'
 import {
@@ -11,11 +12,12 @@ import {
   buildGroupAmbientVisual,
   buildResultAmbientVisual,
   DEFAULT_AMBIENT_VISUAL,
+  resolveAmbientImagePalette,
   withAmbientPalette,
 } from './modules/visualIdentity'
 
 describe('ambient visual algorithms', () => {
-  it('keeps unsafe runtime visual inputs on stable fallbacks', () => {
+  it('keeps unsafe runtime visual inputs on stable fallbacks', async () => {
     const unsafeValue = {
       toString() {
         throw new Error('bad visual text')
@@ -46,11 +48,26 @@ describe('ambient visual algorithms', () => {
       assets: null,
       sourceLabel: unsafeValue,
     } as never)
+    const resultWithAsset = buildResultAmbientVisual({
+      resultText: '',
+      resultCount: 1,
+      payload: {
+        version: unsafeValue,
+        sequence: [unsafeValue, 1],
+        items: {
+          1: { title: unsafeValue, text: unsafeValue, assetIds: [1] },
+        },
+        meta: { seed: unsafeValue, poolHash: unsafeValue },
+      },
+      assets: [{ id: 1, thumbnailUrl: '/thumb.png' }],
+    } as never)
     const styled = ambientVisualStyle(withAmbientPalette(null as never, { primary: unsafeValue } as never)) as Record<string, string>
 
     expect(groupVisual.title).toBe('未命名素材库')
     expect(resultVisual.title).toBe('随机结果')
+    expect(resultWithAsset.artworkUrl).toBe('/thumb.png')
     expect(styled['--ambient-primary-solid']).toBe(DEFAULT_AMBIENT_VISUAL.palette.primary)
+    await expect(resolveAmbientImagePalette(unsafeValue as never)).resolves.toBeNull()
   })
 
   it('keeps unsafe runtime background profile inputs bounded', () => {
@@ -82,5 +99,7 @@ describe('ambient visual algorithms', () => {
     expect(profileStyle['--fullscreen-dynamic-strength']).toBe('0.000')
     expect(backgroundRenderEnvironmentKey({ devicePixelRatio: unsafeValue } as never)).toContain(':1.00')
     expect(resolveBackgroundRenderQuality({ reducedMotion: true } as never, true)).toBe('static')
+    expect(cssColorToRgbUnit(unsafeValue as never, unsafeValue as never)).toEqual([1, 1, 1])
+    expect(cssColorToRgbUnit('', [0.5, 0.25, 0])).toEqual([128 / 255, 64 / 255, 0])
   })
 })

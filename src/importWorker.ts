@@ -3,6 +3,8 @@ type AnalyzeDraft = {
   images: File[]
 }
 
+export {}
+
 type AnalyzeRequest = {
   type: 'analyzeDrafts'
   drafts: AnalyzeDraft[]
@@ -64,41 +66,49 @@ self.addEventListener('message', (event: MessageEvent<ImportWorkerRequest>) => {
   void handleRequest(event.data)
 })
 
-async function handleRequest(request: ImportWorkerRequest) {
+async function handleRequest(request: unknown) {
   try {
-    if (request.type === 'analyzeDrafts') {
-      await analyzeDrafts(request.drafts)
+    if (!isRecord(request)) throw new Error('导入 Worker 请求无效')
+    const type = safeGet(request, 'type')
+    if (type === 'analyzeDrafts') {
+      await analyzeDrafts(safeGet(request, 'drafts'))
       return
     }
-    if (request.type === 'optimizeImage') {
-      await optimizeImage(request)
+    if (type === 'optimizeImage') {
+      await optimizeImage(request as OptimizeImageRequest)
       return
     }
-    if (request.type === 'cropImage') {
-      await cropImage(request)
+    if (type === 'cropImage') {
+      await cropImage(request as CropImageRequest)
       return
     }
-    if (request.type === 'analyzeImageRect') {
-      await analyzeImageRect(request)
+    if (type === 'analyzeImageRect') {
+      await analyzeImageRect(request as AnalyzeImageRectRequest)
+      return
     }
+    throw new Error('导入 Worker 请求类型无效')
   } catch (error) {
     self.postMessage({
       type: 'error',
-      message: error instanceof Error ? error.message : String(error),
+      message: error instanceof Error ? error.message : safeText(error) || '导入 Worker 执行失败',
     })
   }
 }
 
-async function analyzeDrafts(drafts: AnalyzeDraft[]) {
+async function analyzeDrafts(drafts: unknown) {
   const items = []
-  for (const draft of drafts) {
+  const sourceDrafts = Array.isArray(drafts) ? drafts : []
+  for (const draft of sourceDrafts) {
+    const source = isRecord(draft) ? draft : {}
     const images = []
-    for (const file of draft.images) {
+    const draftImages = safeGet(source, 'images')
+    const sourceImages = Array.isArray(draftImages) ? draftImages.filter(isFile) : []
+    for (const file of sourceImages) {
       images.push(await imageSignature(file))
     }
     items.push({
       contentHash: await sha256Hex(JSON.stringify({
-        text: draft.text,
+        text: safeText(safeGet(source, 'text')),
         imageHashes: images.map((image) => image.hash),
       })),
       originalSize: images.reduce((sum, image) => sum + image.size, 0),
@@ -109,40 +119,45 @@ async function analyzeDrafts(drafts: AnalyzeDraft[]) {
 }
 
 async function optimizeImage(request: OptimizeImageRequest) {
-  if (request.file.type === 'image/gif' || request.file.size < request.minBytes) {
+  const file = request.file
+  if (!isFile(file)) throw new Error('图片文件无效')
+  const minBytes = Math.max(0, Math.floor(safeNumber(request.minBytes) ?? 0))
+  const maxDimension = Math.min(8192, Math.max(1, Math.floor(safeNumber(request.maxDimension) ?? 1920)))
+  const quality = clampNumber(safeNumber(request.quality) ?? 0.86, 0.1, 1)
+  if (file.type === 'image/gif' || file.size < minBytes) {
     self.postMessage({
       type: 'optimizedImage',
-      fileName: request.file.name,
-      mimeType: request.file.type,
-      blob: request.file,
+      fileName: file.name,
+      mimeType: file.type,
+      blob: file,
     })
     return
   }
-  const bitmap = await createImageBitmap(request.file)
+  const bitmap = await createImageBitmap(file)
   try {
-    const scale = Math.min(1, request.maxDimension / Math.max(bitmap.width, bitmap.height))
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
     const width = Math.max(1, Math.round(bitmap.width * scale))
     const height = Math.max(1, Math.round(bitmap.height * scale))
     const canvas = new OffscreenCanvas(width, height)
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context) throw new Error('当前环境不支持 Worker 图片压缩')
     context.drawImage(bitmap, 0, 0, width, height)
-    const targetMimeType = request.file.type === 'image/png' && canvasHasTransparency(canvas)
+    const targetMimeType = file.type === 'image/png' && canvasHasTransparency(canvas)
       ? 'image/png'
       : 'image/webp'
-    const blob = await canvas.convertToBlob({ type: targetMimeType, quality: request.quality })
-    if (!blob || blob.size >= request.file.size) {
+    const blob = await canvas.convertToBlob({ type: targetMimeType, quality })
+    if (!blob || blob.size >= file.size) {
       self.postMessage({
         type: 'optimizedImage',
-        fileName: request.file.name,
-        mimeType: request.file.type,
-        blob: request.file,
+        fileName: file.name,
+        mimeType: file.type,
+        blob: file,
       })
       return
     }
     self.postMessage({
       type: 'optimizedImage',
-      fileName: replaceImageExtension(request.file.name, blob.type || targetMimeType),
+      fileName: replaceImageExtension(file.name, blob.type || targetMimeType),
       mimeType: blob.type || targetMimeType,
       blob,
     })
@@ -152,7 +167,11 @@ async function optimizeImage(request: OptimizeImageRequest) {
 }
 
 async function cropImage(request: CropImageRequest) {
-  const bitmap = await createImageBitmap(request.file)
+  const file = request.file
+  if (!isFile(file)) throw new Error('图片文件无效')
+  const mimeType = normalizeImageMimeType(request.mimeType, file.type || 'image/png')
+  const quality = clampNumber(safeNumber(request.quality) ?? 0.92, 0.1, 1)
+  const bitmap = await createImageBitmap(file)
   try {
     const rect = normalizeCropRect(request.rect, bitmap.width, bitmap.height)
     const canvas = new OffscreenCanvas(rect.width, rect.height)
@@ -169,11 +188,11 @@ async function cropImage(request: CropImageRequest) {
       rect.width,
       rect.height,
     )
-    const blob = await canvas.convertToBlob({ type: request.mimeType, quality: request.quality })
+    const blob = await canvas.convertToBlob({ type: mimeType, quality })
     self.postMessage({
       type: 'croppedImage',
-      fileName: replaceImageExtension(request.fileName, blob.type || request.mimeType),
-      mimeType: blob.type || request.mimeType,
+      fileName: replaceImageExtension(request.fileName, blob.type || mimeType),
+      mimeType: blob.type || mimeType,
       blob,
     })
   } finally {
@@ -182,11 +201,14 @@ async function cropImage(request: CropImageRequest) {
 }
 
 async function analyzeImageRect(request: AnalyzeImageRectRequest) {
-  const bitmap = await createImageBitmap(request.file)
+  const file = request.file
+  if (!isFile(file)) throw new Error('图片文件无效')
+  const bitmap = await createImageBitmap(file)
   try {
     const rect = normalizeCropRect(request.rect, bitmap.width, bitmap.height)
-    const sampleWidth = Math.min(request.trim ? 260 : 120, rect.width)
-    const sampleHeight = Math.min(request.trim ? 260 : 120, rect.height)
+    const trim = Boolean(request.trim)
+    const sampleWidth = Math.min(trim ? 260 : 120, rect.width)
+    const sampleHeight = Math.min(trim ? 260 : 120, rect.height)
     const canvas = new OffscreenCanvas(sampleWidth, sampleHeight)
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context) throw new Error('当前环境不支持 Worker 图片采样')
@@ -203,7 +225,7 @@ async function analyzeImageRect(request: AnalyzeImageRectRequest) {
         const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
         if (gray < 245) {
           dark += 1
-          if (request.trim) {
+          if (trim) {
             minX = Math.min(minX, x)
             minY = Math.min(minY, y)
             maxX = Math.max(maxX, x)
@@ -216,7 +238,7 @@ async function analyzeImageRect(request: AnalyzeImageRectRequest) {
     self.postMessage({
       type: 'imageRectAnalysis',
       darkRatio,
-      trimRect: request.trim && minX <= maxX && minY <= maxY
+      trimRect: trim && minX <= maxX && minY <= maxY
         ? scaledTrimRect(rect, sampleWidth, sampleHeight, minX, minY, maxX, maxY)
         : rect,
     })
@@ -236,14 +258,17 @@ function canvasHasTransparency(canvas: OffscreenCanvas) {
 }
 
 function normalizeCropRect(
-  rect: CropImageRequest['rect'],
+  rect: unknown,
   imageWidth: number,
   imageHeight: number,
 ) {
-  const x = clampNumber(Math.round(rect.x), 0, imageWidth - 1)
-  const y = clampNumber(Math.round(rect.y), 0, imageHeight - 1)
-  const width = clampNumber(Math.round(rect.width), 1, imageWidth - x)
-  const height = clampNumber(Math.round(rect.height), 1, imageHeight - y)
+  const source = isRecord(rect) ? rect : {}
+  const safeImageWidth = Math.max(1, Math.floor(safeNumber(imageWidth) ?? 1))
+  const safeImageHeight = Math.max(1, Math.floor(safeNumber(imageHeight) ?? 1))
+  const x = clampNumber(Math.round(safeNumber(safeGet(source, 'x')) ?? 0), 0, safeImageWidth - 1)
+  const y = clampNumber(Math.round(safeNumber(safeGet(source, 'y')) ?? 0), 0, safeImageHeight - 1)
+  const width = clampNumber(Math.round(safeNumber(safeGet(source, 'width')) ?? safeImageWidth), 1, safeImageWidth - x)
+  const height = clampNumber(Math.round(safeNumber(safeGet(source, 'height')) ?? safeImageHeight), 1, safeImageHeight - y)
   return { x, y, width, height }
 }
 
@@ -272,11 +297,54 @@ function scaledTrimRect(
 }
 
 function clampNumber(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value))
+  const safeValue = Number.isFinite(value) ? value : min
+  return Math.min(max, Math.max(min, safeValue))
 }
 
-function replaceImageExtension(fileName: string, mimeType: string) {
-  const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/jpeg' ? 'jpg' : 'webp'
-  const baseName = fileName.replace(/\.[^.]+$/, '')
+function replaceImageExtension(fileName: unknown, mimeType: unknown) {
+  const safeMimeType = normalizeImageMimeType(mimeType)
+  const extension = safeMimeType === 'image/png' ? 'png' : safeMimeType === 'image/jpeg' ? 'jpg' : 'webp'
+  const baseName = safeText(fileName).replace(/\.[^.]+$/, '')
   return `${baseName || 'image'}.${extension}`
+}
+
+function normalizeImageMimeType(value: unknown, fallback = 'image/png') {
+  const mimeType = safeText(value).toLowerCase()
+  if (mimeType === 'image/png' || mimeType === 'image/jpeg' || mimeType === 'image/webp') return mimeType
+  return fallback === 'image/jpeg' || fallback === 'image/webp' ? fallback : 'image/png'
+}
+
+function safeGet(value: unknown, key: PropertyKey) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || typeof key === 'symbol') return undefined
+  const safeKey = typeof key === 'number' ? key : String(key)
+  try {
+    return (value as Record<string | number, unknown>)[safeKey]
+  } catch {
+    return undefined
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isFile(value: unknown): value is File {
+  return typeof File !== 'undefined' && value instanceof File
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value)
+  }
+  return ''
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : undefined
+  } catch {
+    return undefined
+  }
 }
