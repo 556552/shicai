@@ -8994,6 +8994,24 @@ function sendBinary(res, statusCode, body, headers = {}) {
   res.end(body)
 }
 
+function pipeFileResponse(filePath, res) {
+  const stream = createReadStream(filePath)
+  stream.on('error', () => {
+    if (res.destroyed || res.writableEnded) return
+    if (!res.headersSent) {
+      res.writeHead(404, {
+        ...SECURITY_HEADERS,
+        'content-type': 'text/plain;charset=utf-8',
+        'cache-control': 'no-store',
+      })
+      res.end('Not Found')
+      return
+    }
+    res.destroy()
+  })
+  stream.pipe(res)
+}
+
 function sendMissingMedia(res, message) {
   res.extraHeaders = {
     ...(res.extraHeaders ?? {}),
@@ -9060,7 +9078,7 @@ async function serveMediaAsset(req, res, url) {
     res.end()
     return true
   }
-  createReadStream(absolutePath).pipe(res)
+  pipeFileResponse(absolutePath, res)
   return true
 }
 
@@ -9162,7 +9180,7 @@ async function serveStatic(req, res) {
       res.end()
       return
     }
-    createReadStream(actualFilePath).pipe(res)
+    pipeFileResponse(actualFilePath, res)
   } catch {
     if (normalized.startsWith('assets/')) {
       res.writeHead(404, {
@@ -9176,6 +9194,8 @@ async function serveStatic(req, res) {
 
     const indexPath = path.join(distDir, 'index.html')
     try {
+      const indexStat = await stat(indexPath)
+      if (!indexStat.isFile()) throw new Error('not a file')
       res.writeHead(200, {
         ...SECURITY_HEADERS,
         'content-type': 'text/html;charset=utf-8',
@@ -9185,7 +9205,7 @@ async function serveStatic(req, res) {
         res.end()
         return
       }
-      createReadStream(indexPath).pipe(res)
+      pipeFileResponse(indexPath, res)
     } catch {
       res.writeHead(404)
       res.end('dist not found. Run npm run build first.')
