@@ -46,6 +46,8 @@ import {
   NativeTextField
 } from './ui/native'
 import { liveRegionRole } from './modules/a11yStatus'
+import { ImagePreviewViewer } from './resultView'
+import type { ImageViewerState, PreviewImage } from './resultTypes'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -227,6 +229,7 @@ export function DocumentImportDialog({
   const [loading, setLoading] = useState(false)
   const [statusText, setStatusText] = useState('请选择 Markdown、文本、PDF 或图片文件')
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
+  const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const cropImageRef = useRef<HTMLImageElement | null>(null)
   const pdfDocumentRef = useRef<PdfDocumentLike | null>(null)
   const pageUrlsRef = useRef<string[]>([])
@@ -672,6 +675,7 @@ export function DocumentImportDialog({
 
   function removeSelectedItems() {
     const selectedIds = new Set(selectedItems.map((item) => item.id))
+    setImageViewer(null)
     revokePreviewItems(selectedItems)
     setItems((current) => current.filter((item) => !selectedIds.has(item.id)))
     setStatusText(`已删除 ${selectedIds.size} 个预览块`)
@@ -679,6 +683,7 @@ export function DocumentImportDialog({
 
   function removeItem(itemId: string) {
     const removed = items.find((item) => item.id === itemId)
+    setImageViewer(null)
     if (removed) revokePreviewItems([removed])
     setItems((current) => current.filter((item) => item.id !== itemId))
   }
@@ -735,6 +740,41 @@ export function DocumentImportDialog({
     const targetId = itemTargetGroupId(item)
     if (!targetId) return '未指定素材库'
     return targetGroupNames.get(targetId) ?? `素材库 ${targetId}`
+  }
+
+  function openPreviewItem(item: DocumentPreviewItem, imageIndex = 0) {
+    if (!item.images.length) {
+      toggleExpanded(item.id)
+      return
+    }
+
+    const imageItems = filteredItems.map((entry) => entry.item).filter((entry) => entry.images.length)
+    const sourceItems = imageItems.some((entry) => entry.id === item.id) ? imageItems : [item]
+    const images: PreviewImage[] = []
+    let targetIndex = 0
+
+    sourceItems.forEach((sourceItem, itemIndex) => {
+      sourceItem.images.forEach((file, fileIndex) => {
+        const src = fileIndex === 0 && sourceItem.previewUrl ? sourceItem.previewUrl : previewUrlForFile(file)
+        if (sourceItem.id === item.id && fileIndex === imageIndex) targetIndex = images.length
+        images.push({
+          src,
+          thumbnailSrc: sourceItem.previewUrl ?? src,
+          fileName: file.name || sourceItem.title,
+          fileSize: file.size,
+          caption: sourceItem.title,
+          resultIndex: itemIndex,
+          imageIndex: fileIndex,
+          imageCount: sourceItem.images.length,
+        })
+      })
+    })
+
+    if (images.length) setImageViewer({ images, index: targetIndex })
+  }
+
+  function moveImageViewer(index: number) {
+    setImageViewer((current) => (current ? { ...current, index } : current))
   }
 
   function updateItemTarget(itemId: string, targetGroupId: number | '') {
@@ -918,6 +958,7 @@ export function DocumentImportDialog({
 
   function resetImportState() {
     startDocumentJob()
+    setImageViewer(null)
     resetTrackedUrls()
     void pdfDocumentRef.current?.destroy?.()
     pdfDocumentRef.current = null
@@ -1401,12 +1442,37 @@ export function DocumentImportDialog({
                       <span>{index + 1}</span>
                     </label>
 	                    {item.previewUrl ? (
-	                      <img src={item.previewUrl} alt={item.title} loading="lazy" />
+                      <NativeButton
+                        className="document-preview-thumb-button"
+                        onClick={() => openPreviewItem(item)}
+                        style={{
+                          width: 42,
+                          height: 42,
+                          overflow: 'hidden',
+                          padding: 0,
+                          border: '1px solid #dce4eb',
+                          borderRadius: 6,
+                          background: '#f8fafc',
+                          cursor: 'zoom-in',
+                        }}
+                        title="预览图片"
+                      >
+                        <img
+                          src={item.previewUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      </NativeButton>
                     ) : (
                       <FileText size={18} />
                     )}
                     <div className="document-preview-main">
-                      <NativeButton type="button" onClick={() => toggleExpanded(item.id)}>
+                      <NativeButton
+                        type="button"
+                        onClick={() => openPreviewItem(item)}
+                        title={item.images.length ? '预览图片' : '展开详情'}
+                      >
                         {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                         <strong>{item.title}</strong>
                       </NativeButton>
@@ -1963,6 +2029,13 @@ export function DocumentImportDialog({
           </div>
         </footer>
       </div>
+      {imageViewer ? (
+        <ImagePreviewViewer
+          viewer={imageViewer}
+          onClose={() => setImageViewer(null)}
+          onMove={moveImageViewer}
+        />
+      ) : null}
     </section>
   )
 
