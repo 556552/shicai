@@ -150,6 +150,91 @@ body,
   box-shadow: inset -1px 0 0 var(--apple-separator);
 }
 
+.workspace-module-materials .workspace,
+.workspace-module-imports .workspace,
+.workspace-module-history .workspace,
+.workspace-module-memory .workspace {
+  grid-template-areas: "library content";
+  grid-template-columns: minmax(232px, 280px) minmax(0, 1fr);
+}
+
+.workspace-module-materials .inspector-pane,
+.workspace-module-imports .inspector-pane,
+.workspace-module-history .inspector-pane,
+.workspace-module-memory .inspector-pane {
+  display: none;
+}
+
+.workspace-module-nav {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--apple-separator);
+}
+
+.module-nav-group {
+  display: grid;
+  gap: 4px;
+}
+
+.module-nav-group > span {
+  padding: 0 10px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  font-weight: 760;
+}
+
+.module-nav-row {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--apple-text);
+  background: transparent;
+  text-align: left;
+}
+
+.module-nav-row svg {
+  grid-row: 1 / 3;
+  color: currentColor;
+}
+
+.module-nav-row strong,
+.module-nav-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-nav-row strong {
+  font-size: 15px;
+  font-weight: 760;
+}
+
+.module-nav-row small {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-weight: 620;
+}
+
+.module-nav-row:hover,
+.module-nav-row:focus-visible {
+  background: var(--apple-surface-secondary);
+}
+
+.module-nav-row.active {
+  color: var(--apple-accent);
+  background: var(--apple-red-soft);
+}
+
 .material-panel {
   border-color: rgba(60, 60, 67, 0.12);
   background: var(--apple-surface);
@@ -189,6 +274,65 @@ body,
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+
+.workspace-module-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+}
+
+.module-page-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 4px 2px 10px;
+}
+
+.module-page-header > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.module-page-header strong {
+  color: var(--apple-text);
+  font-size: 24px;
+  line-height: 1.12;
+}
+
+.module-page-header small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.generator-workspace-page .result-ambient-panel,
+.import-workspace-page .import-task-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+}
+
+.workspace-module-history .history-page,
+.workspace-module-memory .memory-page {
+  padding: 0;
+}
+
+.workspace-module-history .history-tools {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
 }
 
 .access-shell {

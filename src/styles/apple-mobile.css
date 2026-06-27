@@ -46,6 +46,14 @@
     padding: 10px;
   }
 
+  .workspace-module-materials .workspace,
+  .workspace-module-imports .workspace,
+  .workspace-module-history .workspace,
+  .workspace-module-memory .workspace {
+    grid-template-areas: "content";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .group-panel,
   .material-panel,
   .side-panel {
@@ -56,6 +64,21 @@
 
   .tab-page {
     width: 100%;
+  }
+
+  .workspace-module-imports .material-panel,
+  .workspace-module-history .material-panel,
+  .workspace-module-memory .material-panel {
+    display: flex;
+  }
+
+  .workspace-module-imports .group-panel,
+  .workspace-module-history .group-panel,
+  .workspace-module-memory .group-panel,
+  .workspace-module-imports .side-panel,
+  .workspace-module-history .side-panel,
+  .workspace-module-memory .side-panel {
+    display: none;
   }
 
   .mobile-nav {

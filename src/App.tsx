@@ -332,6 +332,8 @@ const IMPORT_SESSION_IDLE_POLL_MS = 30000
 const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
 const FULLSCREEN_BACKGROUND_MOTION_KEY = 'random-token-studio-fullscreen-background-motion'
 
+type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'imports' | 'system'
+
 function materialQueryKey(query: MaterialQueryPayload) {
   return [
     query.groupId ?? '',
@@ -591,6 +593,7 @@ function App() {
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [rightTab, setRightTab] = useState<RightTab>('generator')
+  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>('materials')
   const [historySearchTerm, setHistorySearchTerm] = useState('')
   const [historySearchQuery, setHistorySearchQuery] = useState('')
   const [historyGroupFilter, setHistoryGroupFilter] = useState('current')
@@ -3662,6 +3665,7 @@ function App() {
         historyId: null,
         label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
       })
+      setActiveWorkspaceModule('generator')
       setNotice(`已生成 ${values.length} 条`)
 
       if (statusOk) {
@@ -4139,6 +4143,7 @@ function App() {
       )
     }
     setRightTab('generator')
+    setActiveWorkspaceModule('generator')
     setNotice('已应用历史规则，可直接重新生成')
   }
 
@@ -4615,8 +4620,32 @@ function App() {
     })
   }
 
+  function openWorkspaceModule(module: WorkspaceModule) {
+    setActiveWorkspaceModule(module)
+    if (module === 'generator' || module === 'history' || module === 'memory') {
+      setRightTab(module)
+    }
+    if (module === 'system') {
+      setRightTab('mysql')
+    }
+    if (module === 'generator') setMobileView('generator')
+    else if (module === 'history') setMobileView('history')
+    else if (module === 'memory') setMobileView('memory')
+    else if (module === 'system') setMobileView('mysql')
+    else setMobileView('materials')
+  }
+
   function showMobileView(view: MobileView) {
     setMobileView(view)
+    if (view === 'groups' || view === 'materials') {
+      setActiveWorkspaceModule('materials')
+    }
+    if (view === 'generator' || view === 'history' || view === 'memory') {
+      setActiveWorkspaceModule(view)
+    }
+    if (view === 'mysql') {
+      setActiveWorkspaceModule('system')
+    }
     if (view === 'generator' || view === 'mysql' || view === 'history' || view === 'memory') {
       setRightTab(view)
     }
@@ -4670,7 +4699,7 @@ function App() {
 
   return (
     <AppShell
-      className={`ambient-workbench mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`}
+      className={`ambient-workbench workspace-module-${activeWorkspaceModule} mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`}
       aria-busy={!data || busy}
     >
       <AppToolbar>
@@ -4786,27 +4815,6 @@ function App() {
         </div>
       ) : null}
 
-      <ImportTaskPanel
-        sessions={visibleImportSessions}
-        runningCount={runningImportSessions.length}
-        recentCount={recentImportSessions.length}
-        searchTerm={importTaskSearch}
-        cleanupScope={importCleanupScope}
-        busy={busy}
-        onSearchTermChange={setImportTaskSearch}
-        onCleanupScopeChange={setImportCleanupScope}
-        onCleanup={cleanupImportSessions}
-        onRefresh={() => void refreshImportSessions()}
-        onPriorityChange={updateImportSessionPriority}
-        onResume={resumeImportSession}
-        onPause={pauseImportSession}
-        onCancel={cancelImportSession}
-        onRetryFailed={retryFailedImportSession}
-        onOpenReport={setImportReportSession}
-        onOpenTargetGroup={openImportTargetGroup}
-        onRollback={rollbackImportSession}
-      />
-
       {notice ? (
         <div className="notice" role={liveRegionRole(notice)} aria-live="polite">
           <span>{notice}</span>
@@ -4838,6 +4846,66 @@ function App() {
           renameValue={renameValue}
           statusOk={statusOk}
           busy={busy}
+          navigation={(
+            <nav className="workspace-module-nav" aria-label="工作区模块">
+              <div className="module-nav-group">
+                <span>功能</span>
+                <button
+                  className={activeWorkspaceModule === 'generator' ? 'module-nav-row active' : 'module-nav-row'}
+                  type="button"
+                  aria-current={activeWorkspaceModule === 'generator' ? 'page' : undefined}
+                  onClick={() => openWorkspaceModule('generator')}
+                >
+                  <Shuffle size={20} />
+                  <strong>生成</strong>
+                  <small>{randomCandidateSummary}</small>
+                </button>
+                <button
+                  className={activeWorkspaceModule === 'history' ? 'module-nav-row active' : 'module-nav-row'}
+                  type="button"
+                  aria-current={activeWorkspaceModule === 'history' ? 'page' : undefined}
+                  onClick={() => openWorkspaceModule('history')}
+                >
+                  <History size={20} />
+                  <strong>历史</strong>
+                  <small>{data?.historyPage?.total ?? selectedHistory.length} 条</small>
+                </button>
+                <button
+                  className={activeWorkspaceModule === 'memory' ? 'module-nav-row active' : 'module-nav-row'}
+                  type="button"
+                  aria-current={activeWorkspaceModule === 'memory' ? 'page' : undefined}
+                  onClick={() => openWorkspaceModule('memory')}
+                >
+                  <Brain size={20} />
+                  <strong>记忆</strong>
+                  <small>{data?.memory.dueReviews.length ?? 0} 待复习</small>
+                </button>
+              </div>
+              <div className="module-nav-group">
+                <span>资料库</span>
+                <button
+                  className={activeWorkspaceModule === 'materials' ? 'module-nav-row active' : 'module-nav-row'}
+                  type="button"
+                  aria-current={activeWorkspaceModule === 'materials' ? 'page' : undefined}
+                  onClick={() => openWorkspaceModule('materials')}
+                >
+                  <Layers size={20} />
+                  <strong>素材库</strong>
+                  <small>{materialTotalCount} 条素材</small>
+                </button>
+                <button
+                  className={activeWorkspaceModule === 'imports' ? 'module-nav-row active' : 'module-nav-row'}
+                  type="button"
+                  aria-current={activeWorkspaceModule === 'imports' ? 'page' : undefined}
+                  onClick={() => openWorkspaceModule('imports')}
+                >
+                  <Upload size={20} />
+                  <strong>导入任务</strong>
+                  <small>活动 {runningImportSessions.length}</small>
+                </button>
+              </div>
+            </nav>
+          )}
           onNewGroupNameChange={setNewGroupName}
           onCreateGroup={createGroup}
           onSelectGroup={selectGroup}
@@ -4852,6 +4920,8 @@ function App() {
         />
 
         <ContentPane>
+          {activeWorkspaceModule === 'materials' ? (
+            <>
           <div className="panel-heading">
             <div>
               <span className="eyebrow">素材内容</span>
@@ -5352,13 +5422,382 @@ function App() {
               </button>
             ) : null}
           </div>
+            </>
+          ) : null}
+
+          {activeWorkspaceModule === 'generator' ? (
+            <section className="workspace-module-page generator-workspace-page">
+              <div className="module-page-header">
+                <div>
+                  <span className="eyebrow">生成</span>
+                  <strong>{useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}</strong>
+                  <small>{randomCandidateSummary}</small>
+                </div>
+                <button
+                  className="generate-button"
+                  onClick={generate}
+                  disabled={
+                    !statusOk ||
+                    busy ||
+                    (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+                  }
+                >
+                  <Play size={20} fill="currentColor" />
+                  <span>生成</span>
+                </button>
+              </div>
+              <AmbientSurface
+                className="result-ambient-panel"
+                visual={activeAmbientVisual}
+                intensity={resultText ? 'focus' : 'quiet'}
+              >
+                <div className="result-header">
+                  <div>
+                    <span className="eyebrow">结果</span>
+                    <strong>{resultCount} 条</strong>
+                    {resultSource ? <span className="result-source">{resultSource.label}</span> : null}
+                  </div>
+                  <div className="button-row result-actions">
+                    <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
+                    <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
+                    <button
+                      className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
+                      type="button"
+                      onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                    >
+                      <Settings size={17} />
+                      <span>诊断</span>
+                    </button>
+                    <button
+                      className="icon-button"
+                      title="全屏预览"
+                      onClick={() => setIsResultFullscreen(true)}
+                      disabled={!resultText}
+                    >
+                      <Maximize2 size={18} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      title="复制"
+                      onClick={() => copyResult()}
+                      disabled={!resultText}
+                    >
+                      <Copy size={18} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      title="导出"
+                      onClick={() => exportResult()}
+                      disabled={!resultText}
+                    >
+                      <Download size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                {hasStructuredResult && resultMediaPayload ? (
+                  <div className="media-result-box">
+                    <MediaResultGrid
+                      payload={resultMediaPayload}
+                      assets={resultMediaAssets}
+                      visibleLimit={resultMediaVisibleLimit}
+                      density={resultDensity}
+                      displayMode={resultDisplayMode}
+                      displayConfig={activeResultDisplayConfig}
+                      displayConfigs={groupDisplayConfigs}
+                      expandedKeys={expandedResultKeys}
+                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      onFeedback={reportDisplayProblem}
+                      onCopyDisplay={copyDisplayItem}
+                      onToggleExpanded={toggleResultExpanded}
+                      onOpenImage={openImageViewer}
+                    />
+                    <LoadMoreButton
+                      hiddenCount={hiddenResultCount}
+                      pageSize={resultPageSize}
+                      onLoad={loadMoreResults}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <TextResultPreview
+                      items={fallbackResultItems}
+                      visibleLimit={resultMediaVisibleLimit}
+                      density={resultDensity}
+                      displayMode={resultDisplayMode}
+                      displayConfig={activeResultDisplayConfig}
+                      expandedKeys={expandedResultKeys}
+                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      onFeedback={reportDisplayProblem}
+                      onCopyDisplay={copyDisplayItem}
+                      onToggleExpanded={toggleResultExpanded}
+                      emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
+                      emptyAction={(
+                        <button
+                          className="text-button primary"
+                          type="button"
+                          onClick={generate}
+                          disabled={
+                            !statusOk ||
+                            busy ||
+                            (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+                          }
+                        >
+                          <Play size={16} fill="currentColor" />
+                          <span>立即生成</span>
+                        </button>
+                      )}
+                    />
+                    <LoadMoreButton
+                      hiddenCount={hiddenResultCount}
+                      pageSize={resultPageSize}
+                      onLoad={loadMoreResults}
+                    />
+                  </>
+                )}
+              </AmbientSurface>
+            </section>
+          ) : null}
+
+          {activeWorkspaceModule === 'imports' ? (
+            <section className="workspace-module-page import-workspace-page">
+              <div className="module-page-header">
+                <div>
+                  <span className="eyebrow">资料库</span>
+                  <strong>导入任务</strong>
+                  <small>活动 {runningImportSessions.length} · 最近 {recentImportSessions.length}</small>
+                </div>
+                <button className="text-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                  <FileText size={16} />
+                  <span>导入文档</span>
+                </button>
+              </div>
+              {visibleImportSessions.length || importTaskSearch.trim() ? (
+                <ImportTaskPanel
+                  sessions={visibleImportSessions}
+                  runningCount={runningImportSessions.length}
+                  recentCount={recentImportSessions.length}
+                  searchTerm={importTaskSearch}
+                  cleanupScope={importCleanupScope}
+                  busy={busy}
+                  onSearchTermChange={setImportTaskSearch}
+                  onCleanupScopeChange={setImportCleanupScope}
+                  onCleanup={cleanupImportSessions}
+                  onRefresh={() => void refreshImportSessions()}
+                  onPriorityChange={updateImportSessionPriority}
+                  onResume={resumeImportSession}
+                  onPause={pauseImportSession}
+                  onCancel={cancelImportSession}
+                  onRetryFailed={retryFailedImportSession}
+                  onOpenReport={setImportReportSession}
+                  onOpenTargetGroup={openImportTargetGroup}
+                  onRollback={rollbackImportSession}
+                />
+              ) : (
+                <NativeEmptyState
+                  className="empty-state"
+                  icon={<Upload size={22} />}
+                  title="暂无导入任务"
+                  description="导入 Markdown / PDF 或图片后，任务进度、报告和回滚入口会显示在这里。"
+                  action={(
+                    <button className="text-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                      <FileText size={16} />
+                      <span>导入文档</span>
+                    </button>
+                  )}
+                />
+              )}
+            </section>
+          ) : null}
+
+          {activeWorkspaceModule === 'history' ? (
+            <HistoryPanel
+              groups={data?.groups ?? []}
+              histories={selectedHistory}
+              visibleHistories={visibleHistoryItems}
+              favoriteHistoryIds={favoriteHistoryIds}
+              virtualWindow={historyVirtual}
+              totalCount={data?.historyPage?.total}
+              searchTerm={historySearchTerm}
+              groupFilter={historyGroupFilter}
+              dateFilter={historyDateFilter}
+              sortMode={historySortMode}
+              favoriteOnly={historyFavoriteOnly}
+              hasMore={Boolean(data?.historyPage?.hasMore)}
+              loadingMore={historyPageLoading}
+              nextPageSize={Math.min(HISTORY_PAGE_SIZE, Math.max(0, (data?.historyPage?.total ?? 0) - selectedHistory.length))}
+              onSearchTermChange={setHistorySearchTerm}
+              onGroupFilterChange={setHistoryGroupFilter}
+              onDateFilterChange={setHistoryDateFilter}
+              onSortModeChange={setHistorySortMode}
+              onFavoriteOnlyChange={setHistoryFavoriteOnly}
+              onExportFiltered={exportFilteredHistory}
+              onClearHistory={requestClearHistory}
+              onToggleFavorite={toggleHistoryFavorite}
+              onApplyRule={applyHistoryRule}
+              onOpenHistory={openHistory}
+              onCopyHistory={copyHistory}
+              onExportHistory={exportHistory}
+              onDeleteHistory={requestDeleteHistory}
+              onLoadMore={loadMoreHistory}
+            />
+          ) : null}
+
+          {activeWorkspaceModule === 'memory' ? (
+            <div className="tab-page memory-page workspace-module-page">
+              <MemorySettingsPanel
+                settings={data?.settings ?? null}
+                statusOk={statusOk}
+                busy={busy}
+                onPersistSettings={persistSettings}
+                onRequestNotificationPermission={requestMemoryNotificationPermission}
+                onBackfillMemory={backfillMemory}
+                onUndoLastReview={undoLastMemoryReview}
+              />
+
+              <MemoryLeechPanel reviews={leechReviews} onLoadTimeline={loadMemoryTimeline} />
+              <MemorySummaryGrid summary={memorySummary} />
+              <MemoryCurveCard />
+
+              <section className="memory-section">
+                <div className="memory-section-head">
+                  <div>
+                    <span className="eyebrow">今日与逾期</span>
+                    <strong>{data?.memory.dueReviews.length ?? 0} 条待处理</strong>
+                  </div>
+                  <button className="icon-button" title="刷新" onClick={refreshData} disabled={busy}>
+                    <RefreshCw size={17} />
+                  </button>
+                </div>
+
+                <div className="memory-review-list">
+                  {memoryActionNotice ? (
+                    <div className="memory-action-notice" role="status">
+                      <Clock3 size={16} />
+                      <span>{memoryActionNotice}</span>
+                      <button
+                        className="icon-button quiet"
+                        title="关闭提示"
+                        aria-label="关闭提示"
+                        onClick={() => setMemoryActionNotice('')}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : null}
+                  {data?.memory.dueReviews.length ? (
+                    data.memory.dueReviews.map((review) => (
+                      <article className="memory-review-row" key={review.id}>
+                        <div className="memory-review-main">
+                          <strong>{memorySourceName(review)}</strong>
+                          <span>
+                            第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期{' '}
+                            {review.effectiveDueAt}
+                          </span>
+                          <div className="memory-review-metrics">
+                            <span>记忆概率 {Math.round(review.retrievability)}%</span>
+                            <span>难度 {review.difficulty.toFixed(1)}</span>
+                            <span>稳定性 {review.stabilityDays.toFixed(1)} 天</span>
+                            {review.lapseCount >= 5 ? <strong>难记项</strong> : null}
+                          </div>
+                          <p className="memory-hidden-answer">内容已隐藏，请先尝试主动回忆。</p>
+                        </div>
+                        <div className="button-row">
+                          <button
+                            className="text-button primary"
+                            title="开始主动回忆"
+                            aria-label="开始主动回忆"
+                            onClick={() => beginMemoryReview(review)}
+                            disabled={busy}
+                          >
+                            <Play size={17} />
+                            <span>开始复习</span>
+                          </button>
+                          <button
+                            className="icon-button"
+                            title="查看完整复习时间轴"
+                            aria-label="查看完整复习时间轴"
+                            onClick={() => loadMemoryTimeline(review)}
+                            disabled={busy}
+                          >
+                            <CalendarDays size={17} />
+                          </button>
+                          <button
+                            className="text-button memory-postpone-button"
+                            title={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
+                            aria-label={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
+                            onClick={() => updateMemoryReview(review, 'postponed')}
+                            disabled={busy}
+                          >
+                            <Clock3 size={17} />
+                            <span>明日 {data?.settings.memoryNotifyTime ?? '19:00'}</span>
+                          </button>
+                          <button
+                            className="text-button"
+                            title="暂停这条记忆"
+                            aria-label="暂停这条记忆"
+                            onClick={() => updateMemoryReview(review, 'skipped')}
+                            disabled={busy}
+                          >
+                            <X size={17} />
+                            <span>暂停</span>
+                          </button>
+                        </div>
+                      </article>
+                    ))
+                  ) : (
+                    <NativeEmptyState
+                      className="empty-state"
+                      icon={<Brain size={22} />}
+                      title="当前没有到期复习"
+                      description="可以刷新数据，或把旧历史加入记忆后等待系统安排下一次复习。"
+                      action={(
+                        <button className="text-button" type="button" onClick={refreshData} disabled={busy}>
+                          <RefreshCw size={16} />
+                          <span>刷新复习</span>
+                        </button>
+                      )}
+                    />
+                  )}
+                </div>
+              </section>
+
+              <MemoryFuturePanel
+                dayCounts={data?.memory.dayCounts ?? []}
+                maxCount={maxMemoryDayCount}
+              />
+
+              <MemoryUpcomingPanel
+                reviews={data?.memory.upcomingReviews ?? []}
+                onLoadTimeline={loadMemoryTimeline}
+              />
+            </div>
+          ) : null}
+
+          {activeWorkspaceModule === 'system' ? (
+            <section className="workspace-module-page system-workspace-page">
+              <div className="module-page-header">
+                <div>
+                  <span className="eyebrow">系统</span>
+                  <strong>MySQL 与运维设置</strong>
+                  <small>{statusOk ? '数据库已连接，右侧可调整连接和运维项。' : '请先在右侧配置并初始化数据库。'}</small>
+                </div>
+              </div>
+              <NativeEmptyState
+                className="empty-state"
+                icon={<Database size={22} />}
+                title="系统设置在右侧 Inspector"
+                description="连接测试、初始化、备份、回收站和一致性检查仍保留在右侧，避免和素材工作流混在一起。"
+              />
+            </section>
+          ) : null}
         </ContentPane>
 
         <InspectorPane>
           <div className="tabs">
             <button
-              className={rightTab === 'generator' ? 'tab active' : 'tab'}
-              onClick={() => setRightTab('generator')}
+              className={activeWorkspaceModule === 'generator' ? 'tab active' : 'tab'}
+              onClick={() => openWorkspaceModule('generator')}
             >
               <Shuffle size={16} />
               <span>生成</span>
@@ -5371,15 +5810,15 @@ function App() {
               <span>MySQL</span>
             </button>
             <button
-              className={rightTab === 'history' ? 'tab active' : 'tab'}
-              onClick={() => setRightTab('history')}
+              className={activeWorkspaceModule === 'history' ? 'tab active' : 'tab'}
+              onClick={() => openWorkspaceModule('history')}
             >
               <History size={16} />
               <span>历史</span>
             </button>
             <button
-              className={rightTab === 'memory' ? 'tab active' : 'tab'}
-              onClick={() => setRightTab('memory')}
+              className={activeWorkspaceModule === 'memory' ? 'tab active' : 'tab'}
+              onClick={() => openWorkspaceModule('memory')}
             >
               <Brain size={16} />
               <span>记忆</span>
@@ -5904,117 +6343,6 @@ function App() {
               <p className="helper-text">
                 {randomCandidateSummary}
               </p>
-
-              <AmbientSurface
-                className="result-ambient-panel"
-                visual={activeAmbientVisual}
-                intensity={resultText ? 'focus' : 'quiet'}
-              >
-                <div className="result-header">
-                  <div>
-                    <span className="eyebrow">结果</span>
-                    <strong>{resultCount} 条</strong>
-                    {resultSource ? <span className="result-source">{resultSource.label}</span> : null}
-                  </div>
-                  <div className="button-row result-actions">
-                    <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
-                    <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
-                    <button
-                      className={displayDiagnosticsVisible ? 'text-button active' : 'text-button'}
-                      type="button"
-                      onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
-                    >
-                      <Settings size={17} />
-                      <span>诊断</span>
-                    </button>
-                    <button
-                      className="icon-button"
-                      title="全屏预览"
-                      onClick={() => setIsResultFullscreen(true)}
-                      disabled={!resultText}
-                    >
-                      <Maximize2 size={18} />
-                    </button>
-                    <button
-                      className="icon-button"
-                      title="复制"
-                      onClick={() => copyResult()}
-                      disabled={!resultText}
-                    >
-                      <Copy size={18} />
-                    </button>
-                    <button
-                      className="icon-button"
-                      title="导出"
-                      onClick={() => exportResult()}
-                      disabled={!resultText}
-                    >
-                      <Download size={18} />
-                    </button>
-                  </div>
-                </div>
-
-                {hasStructuredResult && resultMediaPayload ? (
-                  <div className="media-result-box">
-                    <MediaResultGrid
-                      payload={resultMediaPayload}
-                      assets={resultMediaAssets}
-                      visibleLimit={resultMediaVisibleLimit}
-                      density={resultDensity}
-                      displayMode={resultDisplayMode}
-                      displayConfig={activeResultDisplayConfig}
-                      displayConfigs={groupDisplayConfigs}
-                      expandedKeys={expandedResultKeys}
-                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                      onFeedback={reportDisplayProblem}
-                      onCopyDisplay={copyDisplayItem}
-                      onToggleExpanded={toggleResultExpanded}
-                      onOpenImage={openImageViewer}
-                    />
-                    <LoadMoreButton
-                      hiddenCount={hiddenResultCount}
-                      pageSize={resultPageSize}
-                      onLoad={loadMoreResults}
-                    />
-                  </div>
-                ) : (
-                  <>
-                    <TextResultPreview
-                      items={fallbackResultItems}
-                      visibleLimit={resultMediaVisibleLimit}
-                      density={resultDensity}
-                      displayMode={resultDisplayMode}
-                      displayConfig={activeResultDisplayConfig}
-                      expandedKeys={expandedResultKeys}
-                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                      onFeedback={reportDisplayProblem}
-                      onCopyDisplay={copyDisplayItem}
-                      onToggleExpanded={toggleResultExpanded}
-                      emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
-                      emptyAction={(
-                        <button
-                          className="text-button primary"
-                          type="button"
-                          onClick={generate}
-                          disabled={
-                            !statusOk ||
-                            busy ||
-                            (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
-                          }
-                        >
-                          <Play size={16} fill="currentColor" />
-                          <span>立即生成</span>
-                        </button>
-                      )}
-                    />
-                    <LoadMoreButton
-                      hiddenCount={hiddenResultCount}
-                      pageSize={resultPageSize}
-                      onLoad={loadMoreResults}
-                    />
-                  </>
-                )}
-              </AmbientSurface>
             </div>
           ) : null}
 
