@@ -1,5 +1,5 @@
-import { Check, Layers, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import { Check, Layers, Plus, Search, Trash2, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type {
   MaterialGroup,
   MaterialSortMode,
@@ -47,176 +47,17 @@ const materialSortOptions: NativeSelectOption<MaterialSortMode>[] = [
 ]
 
 export type MaterialGroupPanelProps = {
-  groups: MaterialGroup[]
-  selectedGroupId: number | null
   navigation?: ReactNode
   footer?: ReactNode
-  showGroupList?: boolean
-  newGroupName: string
-  renamingGroupId: number | null
-  renameValue: string
-  statusOk: boolean
-  busy: boolean
-  onNewGroupNameChange: (value: string) => void
-  onCreateGroup: () => void | Promise<void>
-  onSelectGroup: (groupId: number) => void | boolean | Promise<void | boolean>
-  onStartRename: (group: MaterialGroup) => void
-  onRenameValueChange: (value: string) => void
-  onRenameGroup: () => void | Promise<void>
-  onCancelRename: () => void
-  onRequestDeleteGroup: (group: MaterialGroup) => void
 }
 
 export function MaterialGroupPanel({
-  groups,
-  selectedGroupId,
   navigation,
   footer,
-  showGroupList = true,
-  newGroupName,
-  renamingGroupId,
-  renameValue,
-  statusOk,
-  busy,
-  onNewGroupNameChange,
-  onCreateGroup,
-  onSelectGroup,
-  onStartRename,
-  onRenameValueChange,
-  onRenameGroup,
-  onCancelRename,
-  onRequestDeleteGroup,
 }: MaterialGroupPanelProps) {
-  function handleGroupListKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (renamingGroupId !== null) return
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-    const listElement = event.currentTarget
-    const buttons = Array.from(
-      listElement.querySelectorAll<HTMLButtonElement>('.group-main[data-group-id]'),
-    ).filter((button) => !button.disabled)
-    if (!buttons.length) return
-
-    const focusedIndex = buttons.indexOf(document.activeElement as HTMLButtonElement)
-    const selectedIndex = buttons.findIndex((button) => Number(button.dataset.groupId) === selectedGroupId)
-    let nextIndex = focusedIndex >= 0 ? focusedIndex : selectedIndex
-
-    if (nextIndex < 0) {
-      nextIndex = event.key === 'ArrowUp' || event.key === 'End' ? buttons.length - 1 : 0
-    } else {
-      if (event.key === 'ArrowDown') nextIndex = Math.min(buttons.length - 1, nextIndex + 1)
-      if (event.key === 'ArrowUp') nextIndex = Math.max(0, nextIndex - 1)
-      if (event.key === 'Home') nextIndex = 0
-      if (event.key === 'End') nextIndex = buttons.length - 1
-    }
-
-    event.preventDefault()
-    const nextButton = buttons[nextIndex]
-    listElement.focus()
-    const nextGroupId = Number(nextButton.dataset.groupId)
-    if (Number.isFinite(nextGroupId)) void onSelectGroup(nextGroupId)
-  }
-
   return (
     <LibrarySidebar className="panel group-panel" aria-label="素材库">
       {navigation}
-      {showGroupList ? (
-        <>
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">素材库</span>
-              <strong>{groups.length}</strong>
-            </div>
-            <Layers size={18} />
-          </div>
-
-          <div className="group-create">
-            <NativeTextField
-              value={newGroupName}
-              onChange={(event) => onNewGroupNameChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') void onCreateGroup()
-              }}
-              placeholder="新素材库"
-              disabled={!statusOk || busy}
-            />
-            <NativeButton className="native-icon-action primary" title="新增素材库" onClick={onCreateGroup}>
-              <Plus size={18} />
-            </NativeButton>
-          </div>
-
-          <div className="group-list" aria-label="素材库列表" onKeyDown={handleGroupListKeyDown} tabIndex={0}>
-            {groups.map((group) => {
-              const active = group.id === selectedGroupId
-
-              return (
-                <div
-                  className={active ? 'group-row ambient-group-row active' : 'group-row ambient-group-row'}
-                  key={group.id}
-                >
-                  {renamingGroupId === group.id ? (
-                    <NativeTextField
-                      className="native-inline-input"
-                      value={renameValue}
-                      onChange={(event) => onRenameValueChange(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') void onRenameGroup()
-                        if (event.key === 'Escape') onCancelRename()
-                      }}
-                      autoFocus
-                    />
-                  ) : (
-                    <NativeButton
-                      className="group-main"
-                      data-group-id={group.id}
-                      aria-current={active ? 'page' : undefined}
-                      onClick={() => void onSelectGroup(group.id)}
-                      disabled={busy}
-                    >
-                      <span>{group.name}</span>
-                      <small>{group.itemCount}</small>
-                    </NativeButton>
-                  )}
-
-                  <div className="row-actions">
-                    {renamingGroupId === group.id ? (
-                      <>
-                        <NativeButton className="native-icon-action compact" title="保存" onClick={onRenameGroup}>
-                          <Check size={15} />
-                        </NativeButton>
-                        <NativeButton
-                          className="native-icon-action compact"
-                          title="取消"
-                          onClick={onCancelRename}
-                        >
-                          <X size={15} />
-                        </NativeButton>
-                      </>
-                    ) : (
-                      <>
-                        <NativeButton
-                          className="native-icon-action compact"
-                          title="重命名"
-                          onClick={() => onStartRename(group)}
-                        >
-                          <Pencil size={15} />
-                        </NativeButton>
-                        <NativeButton
-                          className="native-icon-action compact danger"
-                          title="删除"
-                          disabled={busy}
-                          onClick={() => onRequestDeleteGroup(group)}
-                        >
-                          <Trash2 size={15} />
-                        </NativeButton>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </>
-      ) : null}
       {footer}
     </LibrarySidebar>
   )

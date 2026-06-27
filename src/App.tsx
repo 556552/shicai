@@ -5063,14 +5063,6 @@ function App() {
 
       <Workspace>
         <MaterialGroupPanel
-          groups={data?.groups ?? []}
-          selectedGroupId={selectedGroupId}
-          newGroupName={newGroupName}
-          renamingGroupId={renamingGroupId}
-          renameValue={renameValue}
-          statusOk={statusOk}
-          busy={busy}
-          showGroupList={false}
           navigation={(
             <nav className="workspace-module-nav" aria-label="工作区模块">
               <div className="module-nav-group">
@@ -5155,17 +5147,6 @@ function App() {
               </NativeButton>
             </div>
           )}
-          onNewGroupNameChange={setNewGroupName}
-          onCreateGroup={createGroup}
-          onSelectGroup={selectGroup}
-          onStartRename={(group) => {
-            setRenamingGroupId(group.id)
-            setRenameValue(group.name)
-          }}
-          onRenameValueChange={setRenameValue}
-          onRenameGroup={renameGroup}
-          onCancelRename={() => setRenamingGroupId(null)}
-          onRequestDeleteGroup={setPendingDeleteGroup}
         />
 
         <ContentPane>
