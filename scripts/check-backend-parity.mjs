@@ -33,10 +33,7 @@ const tauriCommands = new Set(
 const browserOnly = new Set([
   'access_status',
   'verify_access',
-  'generate_random_selection',
-  'load_history_page',
   'load_material_versions',
-  'load_material_page',
   'load_operation_journal',
   'load_recycle_bin',
   'restore_recycle_entry',
@@ -134,17 +131,17 @@ if (frontendRandomVersion !== serverRandomVersion) {
 assertSameList(
   'RandomFairnessMode',
   quotedValues(frontendRandomSource, /export type RandomFairnessMode = ([^\n]+)/, 'frontend RandomFairnessMode'),
-  quotedValues(serverRandomSource, /const mode = \[([^\]]+)\]\.includes\(fairness\.mode\)/, 'server RandomFairnessMode'),
+  quotedValues(serverRandomSource, /const mode = \[([^\]]+)\]\.includes\((?:safeFairness|fairness)\.mode\)/, 'server RandomFairnessMode'),
 )
 assertSameList(
   'RandomWeightMode',
   quotedValues(frontendRandomSource, /export type RandomWeightMode = ([^\n]+)/, 'frontend RandomWeightMode'),
-  quotedValues(serverRandomSource, /weightMode: \[([^\]]+)\]\.includes\(rule\.weightMode\)/, 'server RandomWeightMode'),
+  quotedValues(serverRandomSource, /weightMode: \[([^\]]+)\]\.includes\((?:safeRule|rule)\.weightMode\)/, 'server RandomWeightMode'),
 )
 assertSameList(
   'RandomExcludeScope',
   quotedValues(frontendRandomSource, /export type RandomExcludeScope = ([^\n]+)/, 'frontend RandomExcludeScope'),
-  quotedValues(serverRandomSource, /excludeScope: \[([^\]]+)\]\.includes\(rule\.excludeScope\)/, 'server RandomExcludeScope'),
+  quotedValues(serverRandomSource, /excludeScope: \[([^\]]+)\]\.includes\((?:safeRule|rule)\.excludeScope\)/, 'server RandomExcludeScope'),
 )
 
 function objectKeys(source, pattern, label) {

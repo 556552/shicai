@@ -2,12 +2,15 @@ import {
   createSeededRandom,
   createWeightedSampler,
   randomFloat,
+  safeRandomUnit,
   type RandomSource,
   type WeightedValue,
   weightedSampleWithoutRepeat,
 } from './random'
 
 export const RANDOM_ENGINE_VERSION = 'weighted-v3'
+const MAX_RANDOM_SELECTION_COUNT = 10_000
+const MAX_RANDOM_WEIGHT = 1_000_000
 
 export type RandomWeightMode = 'item' | 'groupRatio' | 'equal'
 export type RandomExcludeScope = 'itemId' | 'uniqueKey' | 'both'
@@ -129,6 +132,7 @@ export type RandomSelectionResult<T> = {
 const RANDOM_WEIGHT_MODES = new Set<RandomWeightMode>(['item', 'groupRatio', 'equal'])
 const RANDOM_EXCLUDE_SCOPES = new Set<RandomExcludeScope>(['itemId', 'uniqueKey', 'both'])
 const RANDOM_FAIRNESS_MODES = new Set<RandomFairnessMode>(['off', 'cooldown', 'decay', 'pity', 'balanced'])
+const DEFAULT_RANDOM_RULE: RandomSelectionRule = { count: 1, allowRepeat: false }
 
 type PreparedCandidate<T> = RandomSelection<T> & {
   order: number
@@ -149,7 +153,7 @@ type NormalizedRandomSelectionRule = {
 export function normalizeRandomWeight(value: unknown) {
   const weight = Number(value)
   if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(weight * 1000) / 1000
+  return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
 export function seededShuffle<T>(items: T[], seed: string) {
@@ -159,7 +163,7 @@ export function seededShuffle<T>(items: T[], seed: string) {
 export function shuffleWithRandom<T>(items: T[], random: RandomSource = randomFloat) {
   const next = [...items]
   for (let index = next.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(random() * (index + 1))
+    const target = Math.floor(safeRandomUnit(random) * (index + 1))
     const item = next[index]
     next[index] = next[target]
     next[target] = item
@@ -168,8 +172,8 @@ export function shuffleWithRandom<T>(items: T[], random: RandomSource = randomFl
 }
 
 export function inspectRandomSelectionPool<T>(
-  rule: RandomSelectionRule,
-  candidates: RandomCandidate<T>[],
+  rule: RandomSelectionRule = DEFAULT_RANDOM_RULE,
+  candidates: RandomCandidate<T>[] = [],
   previous: RandomPreviousState = {},
   snapshotLimit = 200,
 ) {
@@ -184,13 +188,13 @@ export function inspectRandomSelectionPool<T>(
 }
 
 export function generateRandomSelection<T>(
-  rule: RandomSelectionRule,
-  candidates: RandomCandidate<T>[],
+  rule: RandomSelectionRule = DEFAULT_RANDOM_RULE,
+  candidates: RandomCandidate<T>[] = [],
   previous: RandomPreviousState = {},
 ): RandomSelectionResult<T> {
   const normalizedRule = normalizeRule(rule)
   const prepared = prepareRandomPool(normalizedRule, candidates, previous)
-  const count = Math.max(1, Math.floor(normalizedRule.count || 1))
+  const count = normalizedRule.count
   const pool = normalizedRule.allowRepeat ? prepared.pool : prepared.uniquePool
 
   if (!prepared.pool.length) throw new Error('没有可随机抽取的素材')
@@ -234,37 +238,42 @@ export function generateRandomSelection<T>(
   }
 }
 
-function normalizeRule(rule: RandomSelectionRule): NormalizedRandomSelectionRule {
-  const fairness = normalizeFairness(rule.fairness)
-  const weightMode: RandomWeightMode = RANDOM_WEIGHT_MODES.has(rule.weightMode as RandomWeightMode)
-    ? rule.weightMode as RandomWeightMode
+function normalizeRule(rule: RandomSelectionRule = DEFAULT_RANDOM_RULE): NormalizedRandomSelectionRule {
+  const safeRule = isRecord(rule) ? rule : DEFAULT_RANDOM_RULE
+  const fairness = normalizeFairness(safeRule.fairness as RandomFairnessRule)
+  const weightMode: RandomWeightMode = RANDOM_WEIGHT_MODES.has(safeRule.weightMode as RandomWeightMode)
+    ? safeRule.weightMode as RandomWeightMode
     : 'item'
-  const excludeScope: RandomExcludeScope = RANDOM_EXCLUDE_SCOPES.has(rule.excludeScope as RandomExcludeScope)
-    ? rule.excludeScope as RandomExcludeScope
+  const excludeScope: RandomExcludeScope = RANDOM_EXCLUDE_SCOPES.has(safeRule.excludeScope as RandomExcludeScope)
+    ? safeRule.excludeScope as RandomExcludeScope
     : 'itemId'
+  const groupRatios = isRecord(safeRule.groupRatios) ? safeRule.groupRatios as Record<number, number> : undefined
   return {
-    count: Math.max(1, Math.floor(Number(rule.count) || 1)),
-    allowRepeat: Boolean(rule.allowRepeat),
-    seed: rule.seed?.trim() || undefined,
+    count: normalizeSelectionCount(safeRule.count),
+    allowRepeat: Boolean(safeRule.allowRepeat),
+    seed: candidateText(safeRule.seed).trim() || undefined,
     weightMode,
-    groupRatios: rule.groupRatios,
-    excludePrevious: Boolean(rule.excludePrevious),
+    groupRatios,
+    excludePrevious: Boolean(safeRule.excludePrevious),
     excludeScope,
     fairness,
-    engine: rule.engine === 'server' ? 'server' : 'client',
+    engine: safeRule.engine === 'server' ? 'server' : 'client',
   }
 }
 
 function normalizeFairness(fairness?: RandomFairnessRule): Required<RandomFairnessRule> {
-  const mode = RANDOM_FAIRNESS_MODES.has(fairness?.mode as RandomFairnessMode) ? fairness?.mode ?? 'off' : 'off'
+  const safeFairness = isRecord(fairness) ? fairness : {}
+  const mode = RANDOM_FAIRNESS_MODES.has(safeFairness.mode as RandomFairnessMode)
+    ? safeFairness.mode as RandomFairnessMode
+    : 'off'
   return {
-    enabled: Boolean(fairness?.enabled && mode !== 'off'),
+    enabled: Boolean(safeFairness.enabled && mode !== 'off'),
     mode,
-    cooldownRounds: Math.max(0, Math.floor(Number(fairness?.cooldownRounds ?? 1) || 0)),
-    recentPenalty: clamp(Number(fairness?.recentPenalty ?? 0.5), 0, 0.95),
-    longMissedBoost: clamp(Number(fairness?.longMissedBoost ?? 0.2), 0, 10),
-    maxBoost: Math.max(1, Number(fairness?.maxBoost ?? 3) || 3),
-    pityAfterMisses: Math.max(1, Math.floor(Number(fairness?.pityAfterMisses ?? 8) || 8)),
+    cooldownRounds: Math.max(0, Math.floor(Number(safeFairness.cooldownRounds ?? 1) || 0)),
+    recentPenalty: clamp(Number(safeFairness.recentPenalty ?? 0.5), 0, 0.95),
+    longMissedBoost: clamp(Number(safeFairness.longMissedBoost ?? 0.2), 0, 10),
+    maxBoost: clamp(Number(safeFairness.maxBoost ?? 3) || 3, 1, MAX_RANDOM_WEIGHT),
+    pityAfterMisses: Math.max(1, Math.floor(Number(safeFairness.pityAfterMisses ?? 8) || 8)),
   }
 }
 
@@ -274,11 +283,13 @@ function prepareRandomPool<T>(
   previous: RandomPreviousState,
 ) {
   const normalizedRule = normalizeRule(rule)
-  const previousItemIds = toStringSet(previous.selectedItemIds)
-  const previousUniqueKeys = toStringSet(previous.selectedUniqueKeys)
-  const groupTotals = groupWeightTotals(candidates, normalizedRule)
+  const safeCandidates = Array.isArray(candidates) ? candidates : []
+  const safePrevious: RandomPreviousState = isRecord(previous) ? previous : {}
+  const previousItemIds = toStringSet(safePrevious.selectedItemIds)
+  const previousUniqueKeys = toStringSet(safePrevious.selectedUniqueKeys)
+  const groupTotals = groupWeightTotals(safeCandidates, normalizedRule)
   const diagnostics: RandomSelectionDiagnostics = {
-    inputCount: candidates.length,
+    inputCount: safeCandidates.length,
     disabledCount: 0,
     emptyValueCount: 0,
     zeroWeightCount: 0,
@@ -289,9 +300,13 @@ function prepareRandomPool<T>(
     uniqueCandidateCount: 0,
   }
 
-  const pool = candidates
+  const pool = safeCandidates
     .map((candidate, order) => ({ candidate, order }))
     .filter(({ candidate }) => {
+      if (!isRecord(candidate)) {
+        diagnostics.emptyValueCount += 1
+        return false
+      }
       if (candidate.enabled === false) {
         diagnostics.disabledCount += 1
         return false
@@ -311,7 +326,7 @@ function prepareRandomPool<T>(
         candidate,
         uniqueKey,
         normalizedRule.fairness,
-        previous,
+        safePrevious,
         previousItemIds,
         previousUniqueKeys,
       )
@@ -366,6 +381,7 @@ function groupWeightTotals<T>(candidates: RandomCandidate<T>[], rule: Normalized
   if (rule.weightMode !== 'groupRatio') return totals
 
   for (const candidate of candidates) {
+    if (!isRecord(candidate)) continue
     if (candidate.enabled === false || !candidateText(candidate.value).trim()) continue
     const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
     const weight = normalizeRandomWeight(candidate.weight ?? 1)
@@ -504,12 +520,25 @@ function snapshotPool<T>(pool: PreparedCandidate<T>[], limit = 200): RandomPoolS
   }
 }
 
-function toStringSet(values: Array<number | string> | Set<number | string> | string[] | Set<string> | undefined) {
-  return new Set([...(values ?? [])].map((value) => String(value)))
+function toStringSet(values: unknown) {
+  if (Array.isArray(values) || values instanceof Set) {
+    return new Set([...values].map((value) => String(value)))
+  }
+  return new Set<string>()
 }
 
 function candidateText(value: unknown) {
   return `${value ?? ''}`
+}
+
+function normalizeSelectionCount(value: unknown) {
+  const count = Math.floor(Number(value) || 1)
+  if (!Number.isFinite(count)) return 1
+  return Math.min(MAX_RANDOM_SELECTION_COUNT, Math.max(1, count))
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function clamp(value: number, min: number, max: number) {

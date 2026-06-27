@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto'
 
 export const RANDOM_ENGINE_VERSION = 'weighted-v3'
 
-export function generateRandomSelection(rule, candidates, previous = {}) {
+const DEFAULT_RANDOM_RULE = { count: 1, allowRepeat: false }
+
+export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates = [], previous = {}) {
   const normalizedRule = normalizeRule(rule)
   const prepared = prepareRandomPool(normalizedRule, candidates, previous)
   const count = Math.max(1, Math.floor(normalizedRule.count || 1))
@@ -76,48 +78,68 @@ function hashSeed(seed) {
   return hash || 0x9e3779b9
 }
 
+function safeRandomUnit(random) {
+  let value
+  try {
+    value = random()
+  } catch {
+    return 0
+  }
+  if (Number.isNaN(value)) return 0
+  if (value === Number.POSITIVE_INFINITY) return 1 - Number.EPSILON
+  if (!Number.isFinite(value)) return 0
+  if (value <= 0) return 0
+  if (value >= 1) return 1 - Number.EPSILON
+  return value
+}
+
 function normalizeRandomWeight(value) {
   const weight = Number(value)
   if (!Number.isFinite(weight) || weight < 0) return 0
   return Math.round(weight * 1000) / 1000
 }
 
-function normalizeRule(rule = {}) {
-  const fairness = normalizeFairness(rule.fairness)
+function normalizeRule(rule = DEFAULT_RANDOM_RULE) {
+  const safeRule = isRecord(rule) ? rule : DEFAULT_RANDOM_RULE
+  const fairness = normalizeFairness(safeRule.fairness)
+  const groupRatios = isRecord(safeRule.groupRatios) ? safeRule.groupRatios : undefined
   return {
-    count: Math.max(1, Math.floor(Number(rule.count) || 1)),
-    allowRepeat: Boolean(rule.allowRepeat),
-    seed: `${rule.seed ?? ''}`.trim() || undefined,
-    weightMode: ['item', 'groupRatio', 'equal'].includes(rule.weightMode) ? rule.weightMode : 'item',
-    groupRatios: rule.groupRatios,
-    excludePrevious: Boolean(rule.excludePrevious),
-    excludeScope: ['itemId', 'uniqueKey', 'both'].includes(rule.excludeScope) ? rule.excludeScope : 'itemId',
+    count: Math.max(1, Math.floor(Number(safeRule.count) || 1)),
+    allowRepeat: Boolean(safeRule.allowRepeat),
+    seed: candidateText(safeRule.seed).trim() || undefined,
+    weightMode: ['item', 'groupRatio', 'equal'].includes(safeRule.weightMode) ? safeRule.weightMode : 'item',
+    groupRatios,
+    excludePrevious: Boolean(safeRule.excludePrevious),
+    excludeScope: ['itemId', 'uniqueKey', 'both'].includes(safeRule.excludeScope) ? safeRule.excludeScope : 'itemId',
     fairness,
-    engine: rule.engine === 'client' ? 'client' : 'server',
+    engine: safeRule.engine === 'client' ? 'client' : 'server',
   }
 }
 
 function normalizeFairness(fairness = {}) {
-  const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(fairness.mode)
-    ? fairness.mode
+  const safeFairness = isRecord(fairness) ? fairness : {}
+  const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(safeFairness.mode)
+    ? safeFairness.mode
     : 'off'
   return {
-    enabled: Boolean(fairness.enabled && mode !== 'off'),
+    enabled: Boolean(safeFairness.enabled && mode !== 'off'),
     mode,
-    cooldownRounds: Math.max(0, Math.floor(Number(fairness.cooldownRounds ?? 1) || 0)),
-    recentPenalty: clamp(Number(fairness.recentPenalty ?? 0.5), 0, 0.95),
-    longMissedBoost: clamp(Number(fairness.longMissedBoost ?? 0.2), 0, 10),
-    maxBoost: Math.max(1, Number(fairness.maxBoost ?? 3) || 3),
-    pityAfterMisses: Math.max(1, Math.floor(Number(fairness.pityAfterMisses ?? 8) || 8)),
+    cooldownRounds: Math.max(0, Math.floor(Number(safeFairness.cooldownRounds ?? 1) || 0)),
+    recentPenalty: clamp(Number(safeFairness.recentPenalty ?? 0.5), 0, 0.95),
+    longMissedBoost: clamp(Number(safeFairness.longMissedBoost ?? 0.2), 0, 10),
+    maxBoost: Math.max(1, Number(safeFairness.maxBoost ?? 3) || 3),
+    pityAfterMisses: Math.max(1, Math.floor(Number(safeFairness.pityAfterMisses ?? 8) || 8)),
   }
 }
 
 function prepareRandomPool(rule, candidates, previous) {
-  const previousItemIds = toStringSet(previous.selectedItemIds)
-  const previousUniqueKeys = toStringSet(previous.selectedUniqueKeys)
-  const groupTotals = groupWeightTotals(candidates, rule)
+  const safeCandidates = Array.isArray(candidates) ? candidates : []
+  const safePrevious = isRecord(previous) ? previous : {}
+  const previousItemIds = toStringSet(safePrevious.selectedItemIds)
+  const previousUniqueKeys = toStringSet(safePrevious.selectedUniqueKeys)
+  const groupTotals = groupWeightTotals(safeCandidates, rule)
   const diagnostics = {
-    inputCount: candidates.length,
+    inputCount: safeCandidates.length,
     disabledCount: 0,
     emptyValueCount: 0,
     zeroWeightCount: 0,
@@ -128,28 +150,33 @@ function prepareRandomPool(rule, candidates, previous) {
     uniqueCandidateCount: 0,
   }
 
-  const pool = candidates
+  const pool = safeCandidates
     .map((candidate, order) => ({ candidate, order }))
     .filter(({ candidate }) => {
+      if (!isRecord(candidate)) {
+        diagnostics.emptyValueCount += 1
+        return false
+      }
       if (candidate.enabled === false) {
         diagnostics.disabledCount += 1
         return false
       }
-      if (!`${candidate.value ?? ''}`.trim()) {
+      if (!candidateText(candidate.value).trim()) {
         diagnostics.emptyValueCount += 1
         return false
       }
       return true
     })
     .map(({ candidate, order }) => {
+      const value = candidateText(candidate.value)
       const baseWeight = baseCandidateWeight(candidate, rule, groupTotals)
       const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
-      const uniqueKey = `${candidate.uniqueKey ?? ''}`.trim() || `${candidate.groupId ?? 'none'}:${candidate.value}`
+      const uniqueKey = candidateText(candidate.uniqueKey).trim() || `${candidate.groupId ?? 'none'}:${value}`
       const fairnessMultiplier = fairnessMultiplierFor(
         candidate,
         uniqueKey,
         rule.fairness,
-        previous,
+        safePrevious,
         previousItemIds,
         previousUniqueKeys,
       )
@@ -157,7 +184,7 @@ function prepareRandomPool(rule, candidates, previous) {
       return {
         id: candidate.id,
         groupId: candidate.groupId ?? null,
-        value: candidate.value,
+        value,
         weight: effectiveWeight,
         uniqueKey,
         item: candidate.item,
@@ -201,7 +228,8 @@ function groupWeightTotals(candidates, rule) {
   if (rule.weightMode !== 'groupRatio') return totals
 
   for (const candidate of candidates) {
-    if (candidate.enabled === false || !`${candidate.value ?? ''}`.trim()) continue
+    if (!isRecord(candidate)) continue
+    if (candidate.enabled === false || !candidateText(candidate.value).trim()) continue
     const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
     const weight = normalizeRandomWeight(candidate.weight ?? 1)
     if (groupRatio <= 0 || weight <= 0) continue
@@ -278,7 +306,7 @@ function createWeightedSampler(items, random) {
       if (!items.length) throw new Error('没有可随机抽取的素材')
       if (totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
 
-      const cursor = random() * totalWeight
+      const cursor = safeRandomUnit(random) * totalWeight
       let left = 0
       let right = cumulativeWeights.length - 1
       while (left < right) {
@@ -297,7 +325,7 @@ function weightedSampleWithoutRepeat(items, count, random) {
     .map((item, order) => ({
       item,
       order,
-      score: -Math.log(Math.max(Number.MIN_VALUE, random())) / item.weight,
+      score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(random))) / item.weight,
     }))
     .sort((left, right) => left.score - right.score || left.order - right.order)
     .slice(0, count)
@@ -348,7 +376,18 @@ function snapshotPool(pool, limit = 200) {
 }
 
 function toStringSet(values) {
-  return new Set([...(values ?? [])].map((value) => String(value)))
+  if (Array.isArray(values) || values instanceof Set) {
+    return new Set([...values].map((value) => String(value)))
+  }
+  return new Set()
+}
+
+function candidateText(value) {
+  return `${value ?? ''}`
+}
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function clamp(value, min, max) {

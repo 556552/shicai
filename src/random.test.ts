@@ -5,6 +5,7 @@ import {
   createWeightedSampler,
   formatResult,
   parseResultForFullscreen,
+  safeRandomUnit,
   weightedSampleWithoutRepeat,
 } from './random'
 
@@ -63,6 +64,22 @@ describe('random core', () => {
     )
 
     expect(selected.map((item) => item.value).sort()).toEqual(['A', 'B'])
+  })
+
+  it('normalizes invalid custom random source values', () => {
+    expect(safeRandomUnit(() => {
+      throw new Error('rng failed')
+    })).toBe(0)
+    expect(safeRandomUnit(() => Number.NaN)).toBe(0)
+    expect(safeRandomUnit(() => -1)).toBe(0)
+    expect(safeRandomUnit(() => 1)).toBeLessThan(1)
+
+    const sampler = createWeightedSampler([
+      { value: 'A', weight: 1 },
+      { value: 'B', weight: 1 },
+    ], () => Number.POSITIVE_INFINITY)
+
+    expect(sampler.pick().value).toBe('B')
   })
 })
 

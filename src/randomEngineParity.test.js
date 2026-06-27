@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { generateRandomSelection as generateClientRandomSelection } from './randomEngine'
+import { generateRandomSelection as generateServerRandomSelection } from '../server/random-engine.mjs'
+
+const candidates = [
+  material(1, 1, 'A', 1),
+  material(2, 1, 123, 2, null),
+  material(3, 2, 'C', 3, 'dup'),
+  material(4, 2, 'C copy', 1, 'dup'),
+  material(5, 3, 'zero group', 1),
+  { ...material(6, 2, '', 1), value: '   ' },
+  { ...material(7, 2, 'disabled', 1), enabled: false },
+]
+
+describe('random engine parity', () => {
+  it('keeps browser and service engines aligned for weighted seeded selection', () => {
+    const rule = {
+      count: 2,
+      allowRepeat: false,
+      seed: 'engine-parity',
+      weightMode: 'groupRatio',
+      groupRatios: { 1: 2, 2: 1, 3: 0 },
+      excludePrevious: true,
+      excludeScope: 'both',
+      fairness: {
+        enabled: true,
+        mode: 'balanced',
+        cooldownRounds: 1,
+        recentPenalty: 0.25,
+        longMissedBoost: 0.5,
+        maxBoost: 3,
+        pityAfterMisses: 3,
+      },
+      engine: 'server',
+    }
+    const previous = {
+      selectedItemIds: ['1'],
+      selectedUniqueKeys: ['missing'],
+      statsByItemId: {
+        2: { missRounds: 4 },
+        3: { lastHitRound: 0, missRounds: 1 },
+      },
+    }
+
+    expect(stableResult(generateServerRandomSelection(rule, candidates, previous))).toEqual(
+      stableResult(generateClientRandomSelection(rule, candidates, previous)),
+    )
+  })
+
+  it('keeps malformed runtime payloads on safe defaults in both engines', () => {
+    const previous = { selectedItemIds: 1, selectedUniqueKeys: { broken: true } }
+    const serverResult = generateServerRandomSelection(null, candidates, previous)
+    const clientResult = generateClientRandomSelection(null, candidates, previous)
+
+    expect(serverResult.selections).toHaveLength(1)
+    expect(clientResult.selections).toHaveLength(1)
+    expect(stablePool(serverResult)).toEqual(stablePool(clientResult))
+  })
+
+  it('keeps seeded malformed runtime rule values aligned in both engines', () => {
+    const rule = {
+      count: '2',
+      allowRepeat: false,
+      seed: 123,
+      weightMode: 'broken',
+      groupRatios: 'broken',
+      excludePrevious: true,
+      excludeScope: 'broken',
+      fairness: 'broken',
+      engine: 'broken',
+    }
+    const previous = { selectedItemIds: 1, selectedUniqueKeys: { broken: true } }
+
+    expect(stableResult(generateServerRandomSelection(rule, candidates, previous))).toEqual(
+      stableResult(generateClientRandomSelection(rule, candidates, previous)),
+    )
+  })
+})
+
+function stableResult(result) {
+  return {
+    values: result.values,
+    itemIds: result.itemIds,
+    diagnostics: result.diagnostics,
+    poolHash: result.meta.poolHash,
+    poolSnapshot: result.meta.poolSnapshot,
+    weightMode: result.meta.weightMode,
+    fairnessMode: result.meta.fairnessMode,
+    excludeScope: result.meta.excludeScope,
+  }
+}
+
+function stablePool(result) {
+  return {
+    diagnostics: result.diagnostics,
+    poolHash: result.meta.poolHash,
+    poolSnapshot: result.meta.poolSnapshot,
+    weightMode: result.meta.weightMode,
+    fairnessMode: result.meta.fairnessMode,
+    excludeScope: result.meta.excludeScope,
+  }
+}
+
+function material(id, groupId, value, weight, uniqueKey = String(value)) {
+  return {
+    id,
+    groupId,
+    value,
+    weight,
+    enabled: true,
+    uniqueKey,
+    item: { id, groupId, value, weight, enabled: true },
+  }
+}

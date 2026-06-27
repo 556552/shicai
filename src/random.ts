@@ -9,18 +9,24 @@ export type WeightedValue = {
 export type RandomSource = () => number
 
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
+const MAX_WEIGHTED_VALUE = 1_000_000
 
 export function randomFloat() {
-  if (!globalThis.crypto?.getRandomValues) {
+  try {
+    if (globalThis.crypto?.getRandomValues) {
+      const array = new Uint32Array(1)
+      globalThis.crypto.getRandomValues(array)
+      return array[0] / 0x100000000
+    }
+  } catch {
     return Math.random()
   }
-  const array = new Uint32Array(1)
-  globalThis.crypto.getRandomValues(array)
-  return array[0] / 0x100000000
+
+  return Math.random()
 }
 
 export function createSeededRandom(seed: string) {
-  let state = hashSeed(seed)
+  let state = hashSeed(String(seed ?? ''))
   return () => {
     state = (state + 0x6d2b79f5) | 0
     let value = Math.imul(state ^ (state >>> 15), 1 | state)
@@ -39,7 +45,22 @@ function hashSeed(seed: string) {
 }
 
 function randomOpenFloat(random: RandomSource) {
-  return Math.max(Number.MIN_VALUE, random())
+  return Math.max(Number.MIN_VALUE, safeRandomUnit(random))
+}
+
+export function safeRandomUnit(random: RandomSource) {
+  let value: number
+  try {
+    value = random()
+  } catch {
+    return 0
+  }
+  if (Number.isNaN(value)) return 0
+  if (value === Number.POSITIVE_INFINITY) return 1 - Number.EPSILON
+  if (!Number.isFinite(value)) return 0
+  if (value <= 0) return 0
+  if (value >= 1) return 1 - Number.EPSILON
+  return value
 }
 
 export function aggregateWeightedItems<T extends WeightedValue & { uniqueKey: string }>(items: T[]) {
@@ -47,9 +68,9 @@ export function aggregateWeightedItems<T extends WeightedValue & { uniqueKey: st
   items.forEach((item) => {
     const current = values.get(item.uniqueKey)
     if (current) {
-      current.weight += item.weight
+      current.weight += boundedPositiveWeight(item.weight)
     } else {
-      values.set(item.uniqueKey, { ...item })
+      values.set(item.uniqueKey, { ...item, weight: boundedPositiveWeight(item.weight) })
     }
   })
   return [...values.values()]
@@ -59,12 +80,14 @@ export function createWeightedSampler<T extends WeightedValue>(
   items: T[],
   random: RandomSource = randomFloat,
 ) {
-  const pool = items.filter((item) => item.weight > 0)
+  const pool = items
+    .map((item) => ({ item, weight: boundedPositiveWeight(item.weight) }))
+    .filter((entry) => entry.weight > 0)
   const cumulativeWeights: number[] = []
   let totalWeight = 0
 
-  pool.forEach((item) => {
-    totalWeight += Math.max(0, item.weight)
+  pool.forEach((entry) => {
+    totalWeight += entry.weight
     cumulativeWeights.push(totalWeight)
   })
 
@@ -73,7 +96,7 @@ export function createWeightedSampler<T extends WeightedValue>(
       if (!items.length) throw new Error('没有可随机抽取的素材')
       if (!pool.length || totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
 
-      const cursor = random() * totalWeight
+      const cursor = safeRandomUnit(random) * totalWeight
       let left = 0
       let right = cumulativeWeights.length - 1
       while (left < right) {
@@ -84,7 +107,9 @@ export function createWeightedSampler<T extends WeightedValue>(
           left = middle + 1
         }
       }
-      return pool[left] ?? pool[pool.length - 1]
+      const selected = pool[left] ?? pool[pool.length - 1]
+      if (!selected) throw new Error('当前随机策略没有可用素材')
+      return selected.item
     },
   }
 }
@@ -102,11 +127,16 @@ export function weightedSampleWithoutRepeat<T extends WeightedValue>(
   random: RandomSource = randomFloat,
 ) {
   return items
-    .filter((item) => item.weight > 0)
     .map((item, order) => ({
       item,
       order,
-      score: -Math.log(randomOpenFloat(random)) / item.weight,
+      weight: boundedPositiveWeight(item.weight),
+    }))
+    .filter((entry) => entry.weight > 0)
+    .map((entry) => ({
+      item: entry.item,
+      order: entry.order,
+      score: -Math.log(randomOpenFloat(random)) / entry.weight,
     }))
     .sort((left, right) => left.score - right.score || left.order - right.order)
     .slice(0, count)
@@ -215,4 +245,10 @@ function parseIndexedResult(text: string, format: ExtendedOutputFormat) {
 
 function stripResultIndex(value: string, includeIndex: boolean) {
   return includeIndex ? value.replace(/^\d+\.\s*/, '').trim() : value
+}
+
+function boundedPositiveWeight(value: unknown) {
+  const weight = Number(value)
+  if (!Number.isFinite(weight) || weight <= 0) return 0
+  return Math.min(weight, MAX_WEIGHTED_VALUE)
 }

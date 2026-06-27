@@ -3,6 +3,7 @@ import {
   generateRandomSelection,
   inspectRandomSelectionPool,
   seededShuffle,
+  shuffleWithRandom,
   type RandomCandidate,
 } from './randomEngine'
 
@@ -191,6 +192,32 @@ describe('random engine', () => {
 
     expect(result.values).toEqual(['123'])
     expect(result.selections[0].uniqueKey).toBe('1:123')
+  })
+
+  it('uses safe defaults for missing rule and malformed previous state', () => {
+    const result = generateRandomSelection(
+      null as never,
+      candidates,
+      { selectedItemIds: 1, selectedUniqueKeys: { broken: true } } as never,
+    )
+
+    expect(result.selections).toHaveLength(1)
+    expect(result.meta.weightMode).toBe('item')
+    expect(result.diagnostics.inputCount).toBe(candidates.length)
+  })
+
+  it('normalizes runtime seed and invalid shuffle random values', () => {
+    const result = generateRandomSelection(
+      { count: 1, allowRepeat: false, seed: 123 } as never,
+      candidates,
+    )
+
+    expect(result.meta.seed).toBe('123')
+    expect(shuffleWithRandom([1, 2, 3], () => {
+      throw new Error('rng failed')
+    })).toEqual([2, 3, 1])
+    expect(shuffleWithRandom([1, 2, 3], () => 1)).toEqual([1, 2, 3])
+    expect(shuffleWithRandom([1, 2, 3], () => Number.NaN)).toEqual([2, 3, 1])
   })
 
   it('uses seeded Fisher-Yates shuffle for deterministic document reorder', () => {

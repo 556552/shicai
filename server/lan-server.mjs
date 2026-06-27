@@ -268,41 +268,72 @@ function verifyPasswordHash(password, config) {
   return timingSafeCompare(legacyHashPassword(password, config.salt), config.passwordHash)
 }
 
+function createAccessConfig(password, source) {
+  const salt = randomBytes(16).toString('hex')
+  return {
+    required: true,
+    source,
+    salt,
+    algorithm: ACCESS_PASSWORD_ALGORITHM,
+    iterations: ACCESS_PASSWORD_ITERATIONS,
+    passwordHash: hashPassword(password, salt),
+    ...(source === 'generated' ? { createdAt: new Date().toISOString() } : {}),
+  }
+}
+
+function normalizeStoredAccessConfig(value) {
+  if (!value || typeof value !== 'object') return null
+  if (value.required === false) {
+    return {
+      required: false,
+      source: `${value.source ?? 'file'}`.slice(0, 40),
+    }
+  }
+  if (value.required !== true) return null
+
+  const salt = typeof value.salt === 'string' ? value.salt : ''
+  const passwordHash = typeof value.passwordHash === 'string' ? value.passwordHash : ''
+  if (!salt || !/^[a-f0-9]{32,}$/i.test(passwordHash)) return null
+
+  const algorithm = value.algorithm === ACCESS_PASSWORD_ALGORITHM ? ACCESS_PASSWORD_ALGORITHM : 'legacy-sha256'
+  const iterations = algorithm === ACCESS_PASSWORD_ALGORITHM
+    ? Math.max(1, Math.trunc(Number(value.iterations) || ACCESS_PASSWORD_ITERATIONS))
+    : undefined
+  return {
+    required: true,
+    source: `${value.source ?? 'file'}`.slice(0, 40),
+    salt,
+    algorithm,
+    ...(iterations ? { iterations } : {}),
+    passwordHash,
+    ...(value.createdAt ? { createdAt: `${value.createdAt}` } : {}),
+  }
+}
+
 async function readAccessConfig() {
   const envPassword = process.env.MOBILE_ACCESS_PASSWORD
   if (envPassword) {
-    const salt = randomBytes(16).toString('hex')
-    return {
-      required: true,
-      source: 'env',
-      salt,
-      algorithm: ACCESS_PASSWORD_ALGORITHM,
-      iterations: ACCESS_PASSWORD_ITERATIONS,
-      passwordHash: hashPassword(envPassword, salt),
-    }
+    return createAccessConfig(envPassword, 'env')
   }
 
   try {
     const content = await readFile(accessPath, 'utf8')
-    return JSON.parse(content)
-  } catch {
-    const password = randomBytes(4).toString('hex')
-    const salt = randomBytes(16).toString('hex')
-    const config = {
-      required: true,
-      source: 'generated',
-      salt,
-      algorithm: ACCESS_PASSWORD_ALGORITHM,
-      iterations: ACCESS_PASSWORD_ITERATIONS,
-      passwordHash: hashPassword(password, salt),
-      createdAt: new Date().toISOString(),
+    const normalized = normalizeStoredAccessConfig(JSON.parse(content))
+    if (normalized) return normalized
+    console.warn('[config] server-data/access.json 无效，已重新生成手机访问密码')
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      console.warn(`[config] 无法读取访问配置，已重新生成手机访问密码：${errorMessage(error)}`)
     }
-    await mkdir(dataDir, { recursive: true })
-    await writeFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
-    return {
-      ...config,
-      generatedPassword: password,
-    }
+  }
+
+  const password = randomBytes(4).toString('hex')
+  const config = createAccessConfig(password, 'generated')
+  await mkdir(dataDir, { recursive: true })
+  await writeFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
+  return {
+    ...config,
+    generatedPassword: password,
   }
 }
 
@@ -8339,7 +8370,8 @@ const commands = {
     })
   },
 
-  async generate_random_selection(payload) {
+  async generate_random_selection(payload = {}) {
+    if (!payload || typeof payload !== 'object') payload = {}
     const rule = normalizeRandomRulePayload(payload.rule)
     const requestedGroupIds = Array.isArray(payload.groupIds)
       ? [...new Set(payload.groupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
