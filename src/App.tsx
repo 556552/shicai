@@ -103,6 +103,7 @@ import {
   InspectorPane,
   MobileTabBar,
   NativeEmptyState,
+  NativeSelectField,
   Workspace,
 } from './ui/native'
 import { useDialogA11y } from './modules/dialogA11y'
@@ -1512,6 +1513,17 @@ function App() {
   const visibleMaterialLibraryGroups = materialLibraryGroups.slice(0, visibleMaterialLibraryCount)
   const hasMoreMaterialLibraries = visibleMaterialLibraryCount < materialLibraryGroups.length
   const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
+  const generationMaterialOptions = useMemo(() => {
+    const options = materialLibraryGroups.map((group) => ({
+      value: String(group.id),
+      label: group.name,
+    }))
+    return selectedGroupId === null
+      ? [{ value: '', label: options.length ? '选择素材库' : '暂无素材库' }, ...options]
+      : options.length
+        ? options
+        : [{ value: '', label: '暂无素材库' }]
+  }, [materialLibraryGroups, selectedGroupId])
   const backgroundAssetTotalCount = backgroundSummary.total || backgroundPage?.total || backgroundAssets.length
   const enabledBackgroundAssetCount = backgroundSummary.enabledCount
   const backgroundAssetWeightTotal = backgroundSummary.totalWeight
@@ -2489,6 +2501,12 @@ function App() {
       const next = await callBackend<AppData>('save_app_settings', { settings })
       applyData(next)
     })
+  }
+
+  async function selectGenerationGroup(groupValue: string) {
+    const groupId = Number(groupValue)
+    if (!Number.isFinite(groupId) || groupId <= 0) return
+    await selectGroup(groupId)
   }
 
   async function openImportTargetGroup(session: ImportTaskSession) {
@@ -5848,9 +5866,21 @@ function App() {
           {activeWorkspaceModule === 'generator' ? (
             <section className="workspace-module-page generator-workspace-page">
               <div className="module-page-header">
-                <div>
+                <div className="generator-source-heading">
                   <span className="eyebrow">生成</span>
-                  <strong>{useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}</strong>
+                  {useMixedGroups ? (
+                    <strong>混合素材库</strong>
+                  ) : (
+                    <NativeSelectField
+                      className="generator-library-select"
+                      label="素材库"
+                      value={selectedGroupId?.toString() ?? ''}
+                      options={generationMaterialOptions}
+                      onChange={(value) => void selectGenerationGroup(value)}
+                      disabled={!statusOk || busy || !materialLibraryGroups.length}
+                      title="选择生成素材库"
+                    />
+                  )}
                   <small>{randomCandidateSummary}</small>
                 </div>
                 <button

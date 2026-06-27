@@ -356,6 +356,27 @@ body,
   font-size: 12px;
 }
 
+.generator-source-heading {
+  width: min(520px, 100%);
+}
+
+.generator-library-select {
+  width: min(360px, 100%);
+}
+
+.generator-library-select label {
+  width: 100%;
+  min-height: 38px;
+  background: var(--apple-surface);
+}
+
+.generator-library-select .native-select {
+  width: 100%;
+  font-size: 20px;
+  font-weight: 760;
+  line-height: 1.12;
+}
+
 .material-library-page {
   overflow: hidden;
 }
