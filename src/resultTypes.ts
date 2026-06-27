@@ -7,6 +7,7 @@ export type MaterialAsset = {
   mimeType: string
   fileSize: number
   sortOrder: number
+  sourceMeta?: Record<string, unknown> | null
   dataUrl: string | null
   url?: string | null
   thumbnailUrl?: string | null

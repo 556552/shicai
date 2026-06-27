@@ -556,6 +556,7 @@ export type ComplexMaterialPayload = {
   title: string
   text: string
   tags?: string[]
+  sourceMeta?: Record<string, unknown>
   images: Array<{
     fileName: string
     mimeType: string

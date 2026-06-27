@@ -657,6 +657,7 @@ async function createSchema(conn) {
       mime_type VARCHAR(120) NOT NULL,
       file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
       content_hash CHAR(64) NULL,
+      source_meta_json LONGTEXT NULL,
       thumbnail_path VARCHAR(512) NULL,
       thumbnail_mime_type VARCHAR(120) NULL,
       thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -1427,6 +1428,7 @@ async function addThumbnailCacheSchema(conn) {
   await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_path VARCHAR(512) NULL')
   await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
   await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
+  await addColumn('ALTER TABLE material_assets ADD COLUMN source_meta_json LONGTEXT NULL')
   await addIndex('ALTER TABLE material_assets ADD KEY idx_material_assets_thumbnail_path (thumbnail_path(191))')
   await addColumn('ALTER TABLE generation_history_assets ADD COLUMN thumbnail_path VARCHAR(512) NULL')
   await addColumn('ALTER TABLE generation_history_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
@@ -2613,6 +2615,32 @@ function jsonText(value) {
   return JSON.stringify(value)
 }
 
+function assetSourceMeta(sourceMeta, index) {
+  if (!sourceMeta || typeof sourceMeta !== 'object' || Array.isArray(sourceMeta)) return null
+  const sources = Array.isArray(sourceMeta.sources) ? sourceMeta.sources : []
+  const source = sources[index] && typeof sources[index] === 'object' && !Array.isArray(sources[index])
+    ? sources[index]
+    : null
+  if (source) {
+    return {
+      ...source,
+      imageIndex: index,
+      sourceLabel: source.sourceLabel ?? sourceMeta.sourceLabel ?? null,
+    }
+  }
+  return {
+    ...sourceMeta,
+    imageIndex: index,
+  }
+}
+
+function withAssetSourceMeta(asset, sourceMeta, index) {
+  return {
+    ...asset,
+    sourceMeta: assetSourceMeta(sourceMeta, index),
+  }
+}
+
 function actorLabel(req, payload = {}) {
   const explicit = optionalLabel(payload.actorLabel)
   if (explicit) return explicit
@@ -2691,7 +2719,7 @@ async function loadMaterialSnapshots(conn, ids) {
     itemIds,
   )
   const [assetRows] = await conn.query(
-    `SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+    `SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json,
        thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order,
        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
      FROM material_assets
@@ -2712,6 +2740,7 @@ async function loadMaterialSnapshots(conn, ids) {
       mimeType: row.mime_type,
       fileSize: Number(row.file_size ?? 0),
       contentHash: row.content_hash,
+      sourceMeta: parseJsonObject(row.source_meta_json),
       thumbnailPath: row.thumbnail_path ?? null,
       thumbnailMimeType: row.thumbnail_mime_type ?? null,
       thumbnailSize: Number(row.thumbnail_size ?? 0),
@@ -3745,6 +3774,7 @@ function materialAssetInsertValues(asset) {
     asset.mimeType,
     asset.fileSize,
     asset.contentHash,
+    jsonText(asset.sourceMeta),
     asset.thumbnailPath,
     asset.thumbnailMimeType,
     asset.thumbnailSize,
@@ -3855,6 +3885,7 @@ function mediaAssetFromRow(row, scope) {
     mimeType: row.mime_type,
     fileSize: Number(row.file_size),
     sortOrder: Number(row.sort_order),
+    sourceMeta: parseJsonObject(row.source_meta_json),
     dataUrl: null,
     url: assetMediaPath(scope, row, 'original'),
     thumbnailUrl: assetMediaPath(scope, row, thumbnailVariant),
@@ -5792,8 +5823,8 @@ async function restoreBackupData(conn, backup, options = {}) {
           await conn.execute(
             `INSERT INTO material_assets
               (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-               thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             materialAssetInsertValues(savedAsset),
           )
         }
@@ -6864,7 +6895,7 @@ const commands = {
 
             const assets = []
             for (const [index, image] of images.entries()) {
-              const asset = await saveMaterialAsset(itemId, image, index)
+              const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), sourceMeta, index)
               writtenPaths.push(...assetStoredPaths(asset))
               assets.push(asset)
             }
@@ -6872,7 +6903,7 @@ const commands = {
               await conn.query(
                 `INSERT INTO material_assets
                   (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                   thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                   source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
                  VALUES ?`,
                 [assets.map(materialAssetInsertValues)],
               )
@@ -7583,6 +7614,9 @@ const commands = {
         const itemType = materialItemType(text, images.length)
         const title = materialTitle(entry?.title, text, images)
         const value = materialValue(text, images)
+        const sourceMeta = entry?.sourceMeta && typeof entry.sourceMeta === 'object' && !Array.isArray(entry.sourceMeta)
+          ? entry.sourceMeta
+          : null
         const contentHash = sha256(
           JSON.stringify({
             text,
@@ -7598,6 +7632,7 @@ const commands = {
           tagsJson,
           contentHash,
           imageHashes,
+          sourceMeta,
         })
         if (payload.autoDeduplicate && seen.has(contentHash)) {
           duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
@@ -7611,6 +7646,7 @@ const commands = {
           value,
           tagsJson,
           contentHash,
+          sourceMeta,
           images,
         })
       }
@@ -7652,8 +7688,8 @@ const commands = {
           const [result] = await conn.execute(
             `INSERT INTO material_items
               (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-               client_request_id, client_request_hash, client_request_index)
-             VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`,
+               source_meta_json, client_request_id, client_request_hash, client_request_index)
+             VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?)`,
             [
               groupId,
               entry.itemType,
@@ -7661,6 +7697,7 @@ const commands = {
               entry.value,
               entry.tagsJson,
               entry.contentHash,
+              jsonText(entry.sourceMeta),
               requestId || null,
               requestHash || null,
               requestId ? entry.requestIndex : null,
@@ -7671,7 +7708,7 @@ const commands = {
 
           const assets = []
           for (const [index, image] of entry.images.entries()) {
-            const asset = await saveMaterialAsset(itemId, image, index)
+            const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), entry.sourceMeta, index)
             writtenPaths.push(...assetStoredPaths(asset))
             assets.push(asset)
           }
@@ -7679,7 +7716,7 @@ const commands = {
             await conn.query(
               `INSERT INTO material_assets
                 (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                 thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                 source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
                VALUES ?`,
               [assets.map(materialAssetInsertValues)],
             )
@@ -7715,7 +7752,7 @@ const commands = {
       const item = await loadMaterialItem(conn, id)
       if (!item) throw new Error('素材不存在')
       const [rows] = await conn.execute(
-        `SELECT id, item_id, file_name, file_path, mime_type, file_size, content_hash,
+        `SELECT id, item_id, file_name, file_path, mime_type, file_size, content_hash, source_meta_json,
            thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
          FROM material_assets
          WHERE item_id = ?
@@ -7803,8 +7840,8 @@ const commands = {
           await conn.execute(
             `INSERT INTO material_assets
               (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-               thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             materialAssetInsertValues(asset),
           )
           sortOrder += 1

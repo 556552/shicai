@@ -686,6 +686,8 @@ struct ComplexMaterialEntry {
     #[serde(default)]
     tags: Vec<String>,
     #[serde(default)]
+    source_meta: Option<serde_json::Value>,
+    #[serde(default)]
     images: Vec<MaterialImageUpload>,
 }
 
@@ -723,6 +725,7 @@ struct MaterialAsset {
     mime_type: String,
     file_size: u64,
     sort_order: u64,
+    source_meta: Option<serde_json::Value>,
     data_url: Option<String>,
     url: Option<String>,
     thumbnail_url: Option<String>,
@@ -2059,6 +2062,35 @@ struct StagedImportAsset {
     sort_order: u64,
 }
 
+fn asset_source_meta(
+    source_meta: &Option<serde_json::Value>,
+    image_index: usize,
+) -> Option<serde_json::Value> {
+    let object = source_meta.as_ref()?.as_object()?;
+    if let Some(source) = object
+        .get("sources")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|sources| sources.get(image_index))
+        .and_then(serde_json::Value::as_object)
+    {
+        let mut meta = source.clone();
+        meta.insert("imageIndex".to_string(), serde_json::json!(image_index));
+        if !meta.contains_key("sourceLabel") {
+            meta.insert(
+                "sourceLabel".to_string(),
+                object
+                    .get("sourceLabel")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null),
+            );
+        }
+        return Some(serde_json::Value::Object(meta));
+    }
+    let mut meta = object.clone();
+    meta.insert("imageIndex".to_string(), serde_json::json!(image_index));
+    Some(serde_json::Value::Object(meta))
+}
+
 fn import_source_tags(source_meta: &Option<serde_json::Value>) -> Vec<String> {
     let mut tags = vec!["导入".to_string()];
     let source_label = source_meta
@@ -2737,6 +2769,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             mime_type VARCHAR(120) NOT NULL,
             file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
             content_hash CHAR(64) NULL,
+            source_meta_json LONGTEXT NULL,
             sort_order INT UNSIGNED NOT NULL DEFAULT 0,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
@@ -3557,6 +3590,7 @@ fn create_random_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
 
 fn add_thumbnail_cache_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "material_assets", "thumbnail_path VARCHAR(512) NULL")?;
+    add_column_if_missing(conn, "material_assets", "source_meta_json LONGTEXT NULL")?;
     add_column_if_missing(
         conn,
         "material_assets",
@@ -6916,7 +6950,7 @@ fn restore_backup_data(
                     )?;
                     written_file_paths.push(stored.file_path.clone());
                     conn.exec_drop(
-                        "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                        "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
                         params! {
                             "item_id" => item_id,
                             "file_name" => stored.file_name,
@@ -6924,6 +6958,7 @@ fn restore_backup_data(
                             "mime_type" => stored.mime_type,
                             "file_size" => stored.file_size,
                             "content_hash" => stored.content_hash,
+                            "source_meta_json" => Option::<String>::None,
                             "sort_order" => stored.sort_order,
                         },
                     )
@@ -8175,7 +8210,7 @@ fn commit_import_session(
                             .map_err(|err| format!("无法保存图片 {}：{err}", asset.file_name))?;
                         written_paths.push(absolute_path);
                         conn.exec_drop(
-                            "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                            "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
                             params! {
                                 "item_id" => item_id,
                                 "file_name" => asset.file_name.trim(),
@@ -8183,6 +8218,7 @@ fn commit_import_session(
                                 "mime_type" => &asset.mime_type,
                                 "file_size" => bytes.len() as u64,
                                 "content_hash" => &content_hash,
+                                "source_meta_json" => json_text(asset_source_meta(&item.source_meta, image_index)),
                                 "sort_order" => asset.sort_order,
                             },
                         )
@@ -9606,6 +9642,7 @@ fn add_complex_items(
             "tagsJson": tags_json.clone(),
             "contentHash": content_hash.clone(),
             "imageHashes": image_hashes,
+            "sourceMeta": entry.source_meta.clone(),
         }));
         if auto_deduplicate && !seen.insert(content_hash.clone()) {
             duplicate_count += 1;
@@ -9618,6 +9655,7 @@ fn add_complex_items(
             value,
             tags_json,
             content_hash,
+            entry.source_meta.clone(),
             images,
         ));
     }
@@ -9676,11 +9714,11 @@ fn add_complex_items(
         .map_err(|err| format!("无法开始保存素材：{err}"))?;
 
     let save_result: AppResult<usize> = (|| {
-        for (entry_index, (request_index, item_type, title, value, tags_json, content_hash, images)) in
+        for (entry_index, (request_index, item_type, title, value, tags_json, content_hash, source_meta, images)) in
             normalized.iter().enumerate()
         {
             conn.exec_drop(
-                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, client_request_id, client_request_hash, client_request_index) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash, :client_request_id, :client_request_hash, :client_request_index)",
+                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json, client_request_id, client_request_hash, client_request_index) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash, :source_meta_json, :client_request_id, :client_request_hash, :client_request_index)",
                 params! {
                     "group_id" => group_id,
                     "item_type" => item_type,
@@ -9688,6 +9726,7 @@ fn add_complex_items(
                     "value" => value,
                     "tags_json" => tags_json,
                     "content_hash" => content_hash,
+                    "source_meta_json" => json_text(source_meta.clone()),
                     "client_request_id" => request_id.as_deref(),
                     "client_request_hash" => request_hash.as_deref(),
                     "client_request_index" => request_id.as_ref().map(|_| *request_index),
@@ -9708,7 +9747,7 @@ fn add_complex_items(
                 written_paths.push(absolute_path);
                 let relative_path = format!("uploads/materials/{stored_name}");
                 conn.exec_drop(
-                    "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                    "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
                     params! {
                         "item_id" => item_id,
                         "file_name" => image.file_name.trim(),
@@ -9716,6 +9755,7 @@ fn add_complex_items(
                         "mime_type" => mime_type,
                         "file_size" => bytes.len() as u64,
                         "content_hash" => image_hash,
+                        "source_meta_json" => json_text(asset_source_meta(source_meta, image_index)),
                         "sort_order" => image_index as u64,
                     },
                 )
@@ -9781,10 +9821,10 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
         .map_err(|err| format!("无法读取素材：{err}"))?
         .map(material_item_from_row)
         .ok_or_else(|| "素材不存在".to_string())?;
-    let rows: Vec<(u64, u64, String, String, String, u64, Option<String>, u64)> = conn
+    let rows: Vec<(u64, u64, String, String, String, u64, Option<String>, Option<String>, u64)> = conn
         .exec(
             r#"
-            SELECT id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, sort_order
+            SELECT id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, source_meta_json, sort_order
             FROM material_assets
             WHERE item_id = :item_id
             ORDER BY sort_order ASC, id ASC
@@ -9795,7 +9835,7 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     let assets = rows
         .into_iter()
         .map(
-            |(asset_id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, sort_order)| {
+            |(asset_id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, source_meta_json, sort_order)| {
                 let url = material_asset_url(&app, &file_path);
                 let thumbnail_url = thumbnail_path
                     .as_deref()
@@ -9807,6 +9847,7 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
                     mime_type,
                     file_size,
                     sort_order,
+                    source_meta: parse_json_object_value(source_meta_json),
                     data_url: None,
                     url,
                     thumbnail_url,
@@ -9956,7 +9997,7 @@ fn update_complex_item(
                 .map_err(|err| format!("无法保存图片 {}：{err}", image.file_name))?;
             written_paths.push(absolute_path);
             conn.exec_drop(
-                "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
                 params! {
                     "item_id" => id,
                     "file_name" => image.file_name.trim(),
@@ -9964,6 +10005,7 @@ fn update_complex_item(
                     "mime_type" => mime_type,
                     "file_size" => bytes.len() as u64,
                     "content_hash" => image_hash,
+                    "source_meta_json" => Option::<String>::None,
                     "sort_order" => sort_order,
                 },
             )
@@ -10521,6 +10563,7 @@ fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail
                     mime_type,
                     file_size,
                     sort_order,
+                    source_meta: None,
                     data_url: None,
                     url,
                     thumbnail_url,
