@@ -1764,38 +1764,25 @@ export function DocumentImportDialog({
     return order
   }
 
-  function renderPdfSourcePane(source: PdfSource, label: string) {
+  function renderPdfSourcePane(source: PdfSource) {
     const sourcePage = source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
     const sourceCropRect = source.cropRect
     return (
       <div className={source.id === activePdfSource?.id ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
-        <div className="pdf-source-pane-head">
-          <div>
-            <strong>{label}</strong>
-            <small>{source.fileName} · 已渲染 {source.pages.length}/{source.pageCount} 页</small>
-          </div>
-          <NativeButton
-            className="native-action-button"
-            disabled={loading}
-            onClick={() => {
-              setActivePdfSourceId(source.id)
-              setDragStart(null)
-            }}
-          >
-            设为当前
-          </NativeButton>
-        </div>
-
-        <div className="pdf-page-strip compact">
+        <div className="pdf-page-strip compact" aria-label={`${source.fileName} 页码缩略图`}>
           {source.pages.map((page) => (
             <NativeButton
-              className={page.id === sourcePage?.id ? 'active' : ''}
+              aria-label={`选择第 ${page.pageNumber} 页`}
+              aria-pressed={page.id === sourcePage?.id}
+              className={page.id === sourcePage?.id ? 'pdf-page-thumb active' : 'pdf-page-thumb'}
               key={page.id}
               onClick={() => {
                 setActivePdfSourceId(source.id)
                 setActivePageIdForSource(source.id, page.id)
                 setCropRectForSource(source.id, null)
+                setDragStart(null)
               }}
+              title={`${source.fileName} 第 ${page.pageNumber} 页`}
               type="button"
             >
               <img src={page.previewUrl} alt={`${source.fileName} 第 ${page.pageNumber} 页`} loading="lazy" />
@@ -2268,8 +2255,8 @@ export function DocumentImportDialog({
                 </div>
 
                 <div className={comparisonPdfSource ? 'pdf-dual-editor' : 'pdf-dual-editor single'}>
-                  {activePdfSource ? renderPdfSourcePane(activePdfSource, '当前 PDF') : null}
-                  {comparisonPdfSource ? renderPdfSourcePane(comparisonPdfSource, '对照 PDF') : null}
+                  {activePdfSource ? renderPdfSourcePane(activePdfSource) : null}
+                  {comparisonPdfSource ? renderPdfSourcePane(comparisonPdfSource) : null}
                 </div>
 
                 {activePage && cropRect ? (
