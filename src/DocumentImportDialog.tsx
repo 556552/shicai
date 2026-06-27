@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import {
   type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useMemo,
@@ -223,6 +224,7 @@ export function DocumentImportDialog({
   const [shuffleRound, setShuffleRound] = useState(0)
   const [pdfSources, setPdfSources] = useState<PdfSource[]>([])
   const [activePdfSourceId, setActivePdfSourceId] = useState('')
+  const [primaryPdfSourceId, setPrimaryPdfSourceId] = useState('')
   const [comparisonPdfSourceId, setComparisonPdfSourceId] = useState('')
   const [dragStart, setDragStart] = useState<{ sourceId: string; x: number; y: number } | null>(null)
   const [draggedItemImage, setDraggedItemImage] = useState<{ itemId: string; imageIndex: number } | null>(null)
@@ -289,11 +291,15 @@ export function DocumentImportDialog({
     () => pdfSources.find((source) => source.id === activePdfSourceId) ?? pdfSources[0] ?? null,
     [activePdfSourceId, pdfSources],
   )
+  const primaryPdfSource = useMemo(
+    () => pdfSources.find((source) => source.id === primaryPdfSourceId) ?? activePdfSource ?? pdfSources[0] ?? null,
+    [activePdfSource, pdfSources, primaryPdfSourceId],
+  )
   const comparisonPdfSource = useMemo(() => {
-    if (!activePdfSource) return null
-    const selected = pdfSources.find((source) => source.id === comparisonPdfSourceId && source.id !== activePdfSource.id)
-    return selected ?? pdfSources.find((source) => source.id !== activePdfSource.id) ?? null
-  }, [activePdfSource, comparisonPdfSourceId, pdfSources])
+    if (!primaryPdfSource) return null
+    const selected = pdfSources.find((source) => source.id === comparisonPdfSourceId && source.id !== primaryPdfSource.id)
+    return selected ?? pdfSources.find((source) => source.id !== primaryPdfSource.id) ?? null
+  }, [comparisonPdfSourceId, pdfSources, primaryPdfSource])
   const totalRenderedPdfPages = useMemo(
     () => pdfSources.reduce((sum, source) => sum + source.pages.length, 0),
     [pdfSources],
@@ -412,6 +418,56 @@ export function DocumentImportDialog({
     updatePdfSource(sourceId, (source) => ({ ...source, cropRect: value }))
   }
 
+  async function selectPdfPageForSource(sourceId: string, pageNumber: number) {
+    const source = pdfSources.find((entry) => entry.id === sourceId)
+    if (!source) return
+    const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
+    setActivePdfSourceId(sourceId)
+    setCropRectForSource(sourceId, null)
+    setDragStart(null)
+    if (renderedPage) {
+      setActivePageIdForSource(sourceId, renderedPage.id)
+      return
+    }
+    const pdf = pdfDocumentsRef.current.get(sourceId)
+    if (!pdf) return
+    const jobId = startDocumentJob()
+    setLoading(true)
+    setStatusText(`正在渲染 ${source.fileName} 第 ${pageNumber}/${source.pageCount} 页`)
+    try {
+      const pages = await renderPdfPages(pdf, sourceId, source.fileName, pageNumber, pageNumber, () => isCurrentDocumentJob(jobId))
+      const page = pages[0]
+      if (!isCurrentDocumentJob(jobId) || !page) {
+        revokePdfPages(pages)
+        return
+      }
+      setPdfSources((current) => current.map((entry) => {
+        if (entry.id !== sourceId) return entry
+        const nextPages = [...entry.pages.filter((candidate) => candidate.pageNumber !== pageNumber), page]
+          .sort((left, right) => left.pageNumber - right.pageNumber)
+        return {
+          ...entry,
+          pages: nextPages,
+          activePageId: page.id,
+          cropRect: null,
+        }
+      }))
+      setStatusText(`${source.fileName} 第 ${pageNumber} 页已加载，可框选节选`)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
+    }
+  }
+
+  function handlePdfPageThumbClick(event: ReactMouseEvent<HTMLButtonElement>) {
+    const sourceId = event.currentTarget.dataset.sourceId ?? ''
+    const pageNumber = Number(event.currentTarget.dataset.pageNumber ?? 0)
+    if (!sourceId || !Number.isFinite(pageNumber) || pageNumber < 1) return
+    void selectPdfPageForSource(sourceId, pageNumber)
+  }
+
   function removePdfSource(sourceId: string) {
     const source = pdfSources.find((entry) => entry.id === sourceId)
     if (!source) return
@@ -420,9 +476,11 @@ export function DocumentImportDialog({
     pdfDocumentsRef.current.delete(sourceId)
     void pdf?.destroy?.()
     const nextSources = pdfSources.filter((entry) => entry.id !== sourceId)
+    const nextPrimarySourceId = primaryPdfSourceId === sourceId ? nextSources[0]?.id ?? '' : primaryPdfSourceId
     setPdfSources(nextSources)
     if (activePdfSourceId === sourceId) setActivePdfSourceId(nextSources[0]?.id ?? '')
-    if (comparisonPdfSourceId === sourceId) setComparisonPdfSourceId(nextSources.find((entry) => entry.id !== activePdfSourceId)?.id ?? '')
+    if (primaryPdfSourceId === sourceId) setPrimaryPdfSourceId(nextPrimarySourceId)
+    if (comparisonPdfSourceId === sourceId) setComparisonPdfSourceId(nextSources.find((entry) => entry.id !== nextPrimarySourceId)?.id ?? '')
     if (!nextSources.length) setPdfFullscreen(false)
     setDragStart(null)
     setStatusText(nextSources.length ? `已移除 PDF 来源：${source.fileName}` : '已移除所有 PDF 来源，可继续选择文档')
@@ -541,8 +599,14 @@ export function DocumentImportDialog({
       activePageId: '',
       cropRect: null,
     }
+    if (!append) {
+      setActivePdfSourceId(sourceId)
+      setPrimaryPdfSourceId(sourceId)
+    } else {
+      setActivePdfSourceId((current) => current || sourceId)
+      setPrimaryPdfSourceId((current) => current || sourceId)
+    }
     setPdfSources((current) => append ? [...current, source] : [source])
-    setActivePdfSourceId(sourceId)
     setStatusText(`正在渲染 ${name} 前 ${initialLimit} 页`)
 
     const pages = await renderPdfPages(pdf, sourceId, name, 1, initialLimit, () => isCurrentDocumentJob(jobId), (pageNumber) => {
@@ -1432,6 +1496,7 @@ export function DocumentImportDialog({
     setShuffleRound(0)
     setPdfSources([])
     setActivePdfSourceId('')
+    setPrimaryPdfSourceId('')
     setComparisonPdfSourceId('')
     setDragStart(null)
     setDraggedItemImage(null)
@@ -1767,28 +1832,39 @@ export function DocumentImportDialog({
   function renderPdfSourcePane(source: PdfSource) {
     const sourcePage = source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
     const sourceCropRect = source.cropRect
+    const sourcePageNumbers = Array.from({ length: source.pageCount }, (_, index) => index + 1)
     return (
       <div className={source.id === activePdfSource?.id ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
         <div className="pdf-page-strip compact" aria-label={`${source.fileName} 页码缩略图`}>
-          {source.pages.map((page) => (
-            <NativeButton
-              aria-label={`选择第 ${page.pageNumber} 页`}
-              aria-pressed={page.id === sourcePage?.id}
-              className={page.id === sourcePage?.id ? 'pdf-page-thumb active' : 'pdf-page-thumb'}
-              key={page.id}
-              onClick={() => {
-                setActivePdfSourceId(source.id)
-                setActivePageIdForSource(source.id, page.id)
-                setCropRectForSource(source.id, null)
-                setDragStart(null)
-              }}
-              title={`${source.fileName} 第 ${page.pageNumber} 页`}
-              type="button"
-            >
-              <img src={page.previewUrl} alt={`${source.fileName} 第 ${page.pageNumber} 页`} loading="lazy" />
-              <span>{page.pageNumber}</span>
-            </NativeButton>
-          ))}
+          {sourcePageNumbers.map((pageNumber) => {
+            const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
+            const isActivePage = renderedPage?.id === sourcePage?.id
+            return (
+              <NativeButton
+                aria-label={renderedPage ? `选择第 ${pageNumber} 页` : `加载并选择第 ${pageNumber} 页`}
+                aria-pressed={isActivePage}
+                className={[
+                  'pdf-page-thumb',
+                  renderedPage ? '' : 'pending',
+                  isActivePage ? 'active' : '',
+                ].filter(Boolean).join(' ')}
+                data-page-number={pageNumber}
+                data-source-id={source.id}
+                disabled={loading && !renderedPage}
+                key={`${source.id}-${pageNumber}`}
+                onClick={handlePdfPageThumbClick}
+                title={`${source.fileName} 第 ${pageNumber} 页`}
+                type="button"
+              >
+                {renderedPage ? (
+                  <img src={renderedPage.previewUrl} alt={`${source.fileName} 第 ${pageNumber} 页`} loading="lazy" />
+                ) : (
+                  <em className="pdf-page-thumb-placeholder">第 {pageNumber} 页</em>
+                )}
+                <span className="pdf-page-thumb-index">{pageNumber}</span>
+              </NativeButton>
+            )
+          })}
         </div>
 
         <div className="pdf-crop-stage">
@@ -2150,6 +2226,7 @@ export function DocumentImportDialog({
                   <div className={source.id === activePdfSource?.id ? 'pdf-source-tab active' : 'pdf-source-tab'} key={source.id}>
                     <NativeButton type="button" onClick={() => {
                       setActivePdfSourceId(source.id)
+                      setPrimaryPdfSourceId(source.id)
                       setDragStart(null)
                     }}>
                       <strong>{source.fileName}</strong>
@@ -2168,7 +2245,7 @@ export function DocumentImportDialog({
                       onChange={(event) => setComparisonPdfSourceId(event.target.value)}
                       disabled={loading}
                     >
-                      {pdfSources.filter((source) => source.id !== activePdfSource?.id).map((source) => (
+                      {pdfSources.filter((source) => source.id !== primaryPdfSource?.id).map((source) => (
                         <option key={source.id} value={source.id}>{source.fileName}</option>
                       ))}
                     </NativeMenu>
@@ -2255,7 +2332,7 @@ export function DocumentImportDialog({
                 </div>
 
                 <div className={comparisonPdfSource ? 'pdf-dual-editor' : 'pdf-dual-editor single'}>
-                  {activePdfSource ? renderPdfSourcePane(activePdfSource) : null}
+                  {primaryPdfSource ? renderPdfSourcePane(primaryPdfSource) : null}
                   {comparisonPdfSource ? renderPdfSourcePane(comparisonPdfSource) : null}
                 </div>
 

@@ -3,15 +3,23 @@ import { writeFileSync } from 'node:fs'
 
 const createdAt = '2026-06-27 09:00:00'
 
-function tinyPdfBuffer(label: string) {
-  const stream = `BT /F1 18 Tf 48 160 Td (${label}) Tj ET`
+function tinyPdfBuffer(label: string, pageCount = 1) {
+  const count = Math.max(1, pageCount)
+  const pageIds = Array.from({ length: count }, (_, index) => 4 + index * 2)
   const objects = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 240] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
-    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-    `5 0 obj\n<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream\nendobj\n`,
+    `2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${count} >>\nendobj\n`,
+    '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
   ]
+  for (let index = 0; index < count; index += 1) {
+    const pageId = 4 + index * 2
+    const contentId = pageId + 1
+    const stream = `BT /F1 18 Tf 48 160 Td (${label} ${index + 1}) Tj ET`
+    objects.push(
+      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 240] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`,
+      `${contentId} 0 obj\n<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream\nendobj\n`,
+    )
+  }
   let content = '%PDF-1.4\n'
   const offsets = objects.map((object) => {
     const offset = Buffer.byteLength(content, 'latin1')
@@ -121,7 +129,7 @@ async function mockApp(page: Page) {
 test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }, testInfo) => {
   const pdfA = testInfo.outputPath('multi-a.pdf')
   const pdfB = testInfo.outputPath('multi-b.pdf')
-  writeFileSync(pdfA, tinyPdfBuffer('PDF A'))
+  writeFileSync(pdfA, tinyPdfBuffer('PDF A', 7))
   writeFileSync(pdfB, tinyPdfBuffer('PDF B'))
 
   await mockApp(page)
@@ -143,17 +151,28 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await (await chooser).setFiles([pdfA, pdfB])
 
   await expect(dialog.getByText(/2 个来源/)).toBeVisible({ timeout: 20_000 })
-  await expect(dialog.locator('.pdf-source-pane')).toHaveCount(2)
+  const sourcePanes = dialog.locator('.pdf-source-pane')
+  await expect(sourcePanes).toHaveCount(2)
   await expect(dialog.locator('.pdf-source-pane-head')).toHaveCount(0)
-  await expect(dialog.locator('.pdf-page-thumb')).toHaveCount(2)
-  await expect(dialog.locator('.pdf-source-pane').first().getByRole('button', { name: /选择第 1 页/ })).toBeVisible()
+  await expect(dialog.locator('.pdf-page-thumb')).toHaveCount(8)
+  await expect(dialog.locator('.pdf-page-thumb.pending')).toHaveCount(1)
+  await expect(sourcePanes.nth(0).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-a\.pdf/)
+  await expect(sourcePanes.nth(1).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-b\.pdf/)
+  await expect(sourcePanes.first().getByRole('button', { name: /选择第 1 页/ })).toBeVisible()
+  await dialog.getByRole('button', { name: /加载并选择第 7 页/ }).click()
+  await expect(dialog.getByRole('button', { name: '选择第 7 页' })).toBeVisible({ timeout: 10_000 })
+  await expect(dialog.locator('.pdf-page-thumb.pending')).toHaveCount(0)
+  await sourcePanes.nth(1).getByRole('button', { name: '选择第 1 页' }).click()
+  await expect(sourcePanes.nth(0).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-a\.pdf/)
+  await expect(sourcePanes.nth(1).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-b\.pdf/)
+  await expect(sourcePanes.nth(1)).toHaveClass(/active/)
   await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
   await dialog.getByRole('button', { name: /全屏编辑/ }).click()
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toBeVisible()
   await expect(dialog.locator('.document-import-preview')).toBeHidden()
   await expect(dialog.locator('.document-import-inspector')).toBeHidden()
   await expect(dialog.locator('.pdf-source-pane')).toHaveCount(2)
-  await expect(dialog.locator('.pdf-page-thumb')).toHaveCount(2)
+  await expect(dialog.locator('.pdf-page-thumb')).toHaveCount(8)
   await page.keyboard.press('Escape')
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
