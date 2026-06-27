@@ -5,6 +5,7 @@ export const RANDOM_ENGINE_VERSION = 'weighted-v3'
 const DEFAULT_RANDOM_RULE = { count: 1, allowRepeat: false }
 const MAX_RANDOM_SELECTION_COUNT = 10_000
 const MAX_RANDOM_WEIGHT = 1_000_000
+const MAX_RANDOM_POOL_SNAPSHOT = 10_000
 
 export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates = [], previous = {}) {
   const normalizedRule = normalizeRule(rule)
@@ -377,7 +378,8 @@ function fingerprintPool(pool) {
 }
 
 function snapshotPool(pool, limit = 200) {
-  const items = pool.slice(0, limit).map((item) => ({
+  const snapshotLimit = normalizeSnapshotLimit(limit)
+  const items = pool.slice(0, snapshotLimit).map((item) => ({
     id: item.id,
     groupId: item.groupId,
     uniqueKey: item.uniqueKey,
@@ -452,6 +454,12 @@ function normalizeSelectionCount(value) {
   const count = Math.floor(safeNumber(value) ?? 1)
   if (!Number.isFinite(count)) return 1
   return Math.min(MAX_RANDOM_SELECTION_COUNT, Math.max(1, count))
+}
+
+function normalizeSnapshotLimit(value) {
+  const count = Math.floor(safeNumber(value) ?? 200)
+  if (!Number.isFinite(count)) return 200
+  return Math.min(MAX_RANDOM_POOL_SNAPSHOT, Math.max(0, count))
 }
 
 function isRecord(value) {

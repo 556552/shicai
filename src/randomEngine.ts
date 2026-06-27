@@ -11,6 +11,7 @@ import {
 export const RANDOM_ENGINE_VERSION = 'weighted-v3'
 const MAX_RANDOM_SELECTION_COUNT = 10_000
 const MAX_RANDOM_WEIGHT = 1_000_000
+const MAX_RANDOM_POOL_SNAPSHOT = 10_000
 
 export type RandomWeightMode = 'item' | 'groupRatio' | 'equal'
 export type RandomExcludeScope = 'itemId' | 'uniqueKey' | 'both'
@@ -161,7 +162,7 @@ export function seededShuffle<T>(items: T[], seed: string) {
 }
 
 export function shuffleWithRandom<T>(items: T[], random: RandomSource = randomFloat) {
-  const next = [...items]
+  const next = Array.isArray(items) ? [...items] : []
   for (let index = next.length - 1; index > 0; index -= 1) {
     const target = Math.floor(safeRandomUnit(random) * (index + 1))
     const item = next[index]
@@ -507,7 +508,8 @@ function fingerprintPool<T>(pool: PreparedCandidate<T>[]) {
 }
 
 function snapshotPool<T>(pool: PreparedCandidate<T>[], limit = 200): RandomPoolSnapshot {
-  const items = pool.slice(0, limit).map((item) => ({
+  const snapshotLimit = normalizeSnapshotLimit(limit)
+  const items = pool.slice(0, snapshotLimit).map((item) => ({
     id: item.id,
     groupId: item.groupId,
     uniqueKey: item.uniqueKey,
@@ -582,6 +584,12 @@ function normalizeSelectionCount(value: unknown) {
   const count = Math.floor(safeNumber(value) ?? 1)
   if (!Number.isFinite(count)) return 1
   return Math.min(MAX_RANDOM_SELECTION_COUNT, Math.max(1, count))
+}
+
+function normalizeSnapshotLimit(value: unknown) {
+  const count = Math.floor(safeNumber(value) ?? 200)
+  if (!Number.isFinite(count)) return 200
+  return Math.min(MAX_RANDOM_POOL_SNAPSHOT, Math.max(0, count))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

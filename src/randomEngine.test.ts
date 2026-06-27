@@ -304,6 +304,8 @@ describe('random engine', () => {
     )
 
     expect(result.meta.seed).toBe('123')
+    expect(shuffleWithRandom(null as never, () => 0)).toEqual([])
+    expect(seededShuffle(null as never, 'shuffle')).toEqual([])
     expect(shuffleWithRandom([1, 2, 3], () => {
       throw new Error('rng failed')
     })).toEqual([2, 3, 1])
@@ -315,6 +317,24 @@ describe('random engine', () => {
     expect(seededShuffle([1, 2, 3, 4, 5], 'shuffle')).toEqual(
       seededShuffle([1, 2, 3, 4, 5], 'shuffle'),
     )
+  })
+
+  it('bounds unsafe random pool snapshot limits', () => {
+    const pool = inspectRandomSelectionPool(
+      { count: 1, allowRepeat: false },
+      candidates,
+      {},
+      Symbol('bad-limit') as never,
+    )
+    const capped = inspectRandomSelectionPool(
+      { count: 1, allowRepeat: false },
+      candidates,
+      {},
+      Number.MAX_SAFE_INTEGER,
+    )
+
+    expect(pool.poolSnapshot.sampleSize).toBe(candidates.length)
+    expect(capped.poolSnapshot.sampleSize).toBe(candidates.length)
   })
 })
 

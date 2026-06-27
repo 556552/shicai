@@ -76,18 +76,20 @@ export function createBackgroundRenderProfile(
   environment: BackgroundRenderEnvironment = DEFAULT_BACKGROUND_RENDER_ENVIRONMENT,
   renderStyle: BackgroundRenderStyle = 'appleAmbient',
 ): BackgroundRenderProfile {
-  const resolved = palette ?? DEFAULT_AMBIENT_VISUAL.palette
+  const resolved = palette && typeof palette === 'object' ? palette : DEFAULT_AMBIENT_VISUAL.palette
+  const safeEnvironment = normalizeBackgroundRenderEnvironment(environment)
+  const safeRenderStyle = renderStyle === 'image' || renderStyle === 'appleAmbient' ? renderStyle : 'appleAmbient'
   const primary = cssColorToRgb(resolved.primary, [255, 55, 95])
   const secondary = cssColorToRgb(resolved.secondary, [10, 132, 255])
   const accent = cssColorToRgb(resolved.accent, [255, 214, 10])
   const lumaMid = clamp((relativeLuma(primary) + relativeLuma(secondary) + relativeLuma(accent)) / 3, 0, 1)
   const chroma = clamp((rgbChroma(primary) + rgbChroma(secondary) + rgbChroma(accent)) / 3, 0, 1)
   const brightBackground = lumaMid > 0.58
-  const solidMaterial = environment.materialMode === 'solid'
-  const highContrast = environment.contrastMode === 'high'
-  const wideGamut = environment.colorSpace === 'p3'
-  const highRange = environment.dynamicRange === 'high'
-  const constrainedPower = environment.lowPower || environment.coarsePointer || environment.devicePixelRatio > 2.2
+  const solidMaterial = safeEnvironment.materialMode === 'solid'
+  const highContrast = safeEnvironment.contrastMode === 'high'
+  const wideGamut = safeEnvironment.colorSpace === 'p3'
+  const highRange = safeEnvironment.dynamicRange === 'high'
+  const constrainedPower = safeEnvironment.lowPower || safeEnvironment.coarsePointer || safeEnvironment.devicePixelRatio > 2.2
   const lowPowerScale = constrainedPower ? 0.82 : 1
   const baseDynamicStrength = clamp(0.66 + chroma * 0.4 + (brightBackground ? 0.04 : 0.1), 0.52, 1.08)
   const baseMaterialOpacity = clamp(brightBackground ? 0.46 : 0.58, 0.4, 0.7)
@@ -98,13 +100,13 @@ export function createBackgroundRenderProfile(
     primary: rgbUnit(primary),
     secondary: rgbUnit(secondary),
     accent: rgbUnit(accent),
-    colorSpace: environment.colorSpace,
-    dynamicRange: environment.dynamicRange,
-    materialMode: environment.materialMode,
-    contrastMode: environment.contrastMode,
+    colorSpace: safeEnvironment.colorSpace,
+    dynamicRange: safeEnvironment.dynamicRange,
+    materialMode: safeEnvironment.materialMode,
+    contrastMode: safeEnvironment.contrastMode,
     lumaMid,
     chroma,
-    dynamicStrength: environment.reducedMotion ? 0 : clamp(baseDynamicStrength * lowPowerScale * (solidMaterial ? 0.68 : 1), 0.42, 1.08),
+    dynamicStrength: safeEnvironment.reducedMotion ? 0 : clamp(baseDynamicStrength * lowPowerScale * (solidMaterial ? 0.68 : 1), 0.42, 1.08),
     scrimOpacity: clamp((brightBackground ? 0.2 : 0.28) + chroma * 0.04 + (solidMaterial ? 0.18 : 0), 0.16, 0.58),
     materialOpacity: solidMaterial ? clamp(baseMaterialOpacity + 0.18, 0.78, 0.92) : baseMaterialOpacity,
     surfaceTintOpacity: solidMaterial ? 0.08 : clamp(0.18 + chroma * 0.08 + (wideGamut ? 0.03 : 0), 0.16, 0.32),
@@ -122,43 +124,48 @@ export function createBackgroundRenderProfile(
     shaderToneMap: toneMap,
     vibrancy: solidMaterial ? clamp(baseVibrancy - 0.18, 1, 1.36) : baseVibrancy,
     powerMode: constrainedPower ? 'constrained' : 'standard',
-    reducedMotion: environment.reducedMotion,
-    renderStyle,
+    reducedMotion: safeEnvironment.reducedMotion,
+    renderStyle: safeRenderStyle,
   }
 }
 
 export function backgroundRenderProfileStyle(profile: BackgroundRenderProfile): CSSProperties {
+  const safeProfile = profile && typeof profile === 'object'
+    ? profile
+    : createBackgroundRenderProfile(DEFAULT_AMBIENT_VISUAL.palette)
+  const numeric = (value: unknown, fallback: number) => safeNumber(value) ?? fallback
   return {
     colorScheme: 'dark',
-    '--fullscreen-dynamic-strength': profile.dynamicStrength.toFixed(3),
-    '--fullscreen-scrim-opacity': profile.scrimOpacity.toFixed(3),
-    '--fullscreen-material-opacity': profile.materialOpacity.toFixed(3),
-    '--fullscreen-surface-tint-opacity': profile.surfaceTintOpacity.toFixed(3),
-    '--fullscreen-material-outline-opacity': profile.materialOutlineOpacity.toFixed(3),
-    '--fullscreen-material-shadow-opacity': profile.materialShadowOpacity.toFixed(3),
-    '--fullscreen-material-saturation': profile.materialSaturation.toFixed(3),
-    '--fullscreen-background-brightness': profile.backgroundBrightness.toFixed(3),
-    '--fullscreen-background-contrast': profile.backgroundContrast.toFixed(3),
-    '--fullscreen-background-blur': `${profile.backgroundBlurPx}px`,
-    '--fullscreen-material-blur': `${profile.materialBlurPx}px`,
-    '--fullscreen-shader-exposure': profile.shaderExposure.toFixed(3),
-    '--fullscreen-shader-saturation': profile.shaderSaturation.toFixed(3),
-    '--fullscreen-shader-contrast': profile.shaderContrast.toFixed(3),
-    '--fullscreen-shader-gamma': profile.shaderGamma.toFixed(3),
-    '--fullscreen-shader-tone-map': profile.shaderToneMap.toFixed(3),
-    '--fullscreen-vibrancy': profile.vibrancy.toFixed(3),
+    '--fullscreen-dynamic-strength': numeric(safeProfile.dynamicStrength, 0).toFixed(3),
+    '--fullscreen-scrim-opacity': numeric(safeProfile.scrimOpacity, 0.28).toFixed(3),
+    '--fullscreen-material-opacity': numeric(safeProfile.materialOpacity, 0.58).toFixed(3),
+    '--fullscreen-surface-tint-opacity': numeric(safeProfile.surfaceTintOpacity, 0.18).toFixed(3),
+    '--fullscreen-material-outline-opacity': numeric(safeProfile.materialOutlineOpacity, 0.14).toFixed(3),
+    '--fullscreen-material-shadow-opacity': numeric(safeProfile.materialShadowOpacity, 0.48).toFixed(3),
+    '--fullscreen-material-saturation': numeric(safeProfile.materialSaturation, 1.36).toFixed(3),
+    '--fullscreen-background-brightness': numeric(safeProfile.backgroundBrightness, 0.9).toFixed(3),
+    '--fullscreen-background-contrast': numeric(safeProfile.backgroundContrast, 1).toFixed(3),
+    '--fullscreen-background-blur': `${numeric(safeProfile.backgroundBlurPx, 52)}px`,
+    '--fullscreen-material-blur': `${numeric(safeProfile.materialBlurPx, 30)}px`,
+    '--fullscreen-shader-exposure': numeric(safeProfile.shaderExposure, 1).toFixed(3),
+    '--fullscreen-shader-saturation': numeric(safeProfile.shaderSaturation, 1).toFixed(3),
+    '--fullscreen-shader-contrast': numeric(safeProfile.shaderContrast, 1).toFixed(3),
+    '--fullscreen-shader-gamma': numeric(safeProfile.shaderGamma, 0.96).toFixed(3),
+    '--fullscreen-shader-tone-map': numeric(safeProfile.shaderToneMap, 0.06).toFixed(3),
+    '--fullscreen-vibrancy': numeric(safeProfile.vibrancy, 1.28).toFixed(3),
   } as CSSProperties
 }
 
 export function backgroundRenderProfileClassName(profile: BackgroundRenderProfile) {
+  const safeProfile = profile && typeof profile === 'object' ? profile : createBackgroundRenderProfile(DEFAULT_AMBIENT_VISUAL.palette)
   return [
-    `render-color-${profile.colorSpace}`,
-    `render-range-${profile.dynamicRange}`,
-    `render-material-${profile.materialMode}`,
-    `render-contrast-${profile.contrastMode}`,
-    `render-power-${profile.powerMode}`,
-    `render-style-${profile.renderStyle}`,
-    profile.reducedMotion ? 'render-motion-reduced' : 'render-motion-dynamic',
+    `render-color-${safeProfile.colorSpace === 'p3' ? 'p3' : 'srgb'}`,
+    `render-range-${safeProfile.dynamicRange === 'high' ? 'high' : 'standard'}`,
+    `render-material-${safeProfile.materialMode === 'solid' ? 'solid' : 'glass'}`,
+    `render-contrast-${safeProfile.contrastMode === 'high' ? 'high' : 'standard'}`,
+    `render-power-${safeProfile.powerMode === 'constrained' ? 'constrained' : 'standard'}`,
+    `render-style-${safeProfile.renderStyle === 'image' ? 'image' : 'appleAmbient'}`,
+    safeProfile.reducedMotion ? 'render-motion-reduced' : 'render-motion-dynamic',
   ].join(' ')
 }
 
@@ -193,25 +200,27 @@ export function resolveBackgroundRenderQuality(
   environment: BackgroundRenderEnvironment,
   motionEnabled: boolean,
 ): BackgroundRenderQuality {
-  if (!motionEnabled || environment.reducedMotion) return 'static'
-  if (environment.lowPower || environment.coarsePointer || environment.narrowViewport || environment.devicePixelRatio > 2.2) return 'balanced'
-  if (environment.colorSpace === 'p3' || environment.dynamicRange === 'high') return 'high'
+  const safeEnvironment = normalizeBackgroundRenderEnvironment(environment)
+  if (!motionEnabled || safeEnvironment.reducedMotion) return 'static'
+  if (safeEnvironment.lowPower || safeEnvironment.coarsePointer || safeEnvironment.narrowViewport || safeEnvironment.devicePixelRatio > 2.2) return 'balanced'
+  if (safeEnvironment.colorSpace === 'p3' || safeEnvironment.dynamicRange === 'high') return 'high'
   return 'balanced'
 }
 
 export function backgroundRenderEnvironmentKey(environment: BackgroundRenderEnvironment) {
+  const safeEnvironment = normalizeBackgroundRenderEnvironment(environment)
   return [
-    environment.colorSpace,
-    environment.dynamicRange,
-    environment.materialMode,
-    environment.contrastMode,
-    environment.supportsBackdropFilter ? 'blur' : 'solid',
-    environment.reducedTransparency ? 'reduce-transparency' : 'transparency',
-    environment.reducedMotion ? 'reduce-motion' : 'motion',
-    environment.coarsePointer ? 'coarse' : 'fine',
-    environment.narrowViewport ? 'narrow' : 'wide',
-    environment.lowPower ? 'low-power' : 'standard-power',
-    environment.devicePixelRatio.toFixed(2),
+    safeEnvironment.colorSpace,
+    safeEnvironment.dynamicRange,
+    safeEnvironment.materialMode,
+    safeEnvironment.contrastMode,
+    safeEnvironment.supportsBackdropFilter ? 'blur' : 'solid',
+    safeEnvironment.reducedTransparency ? 'reduce-transparency' : 'transparency',
+    safeEnvironment.reducedMotion ? 'reduce-motion' : 'motion',
+    safeEnvironment.coarsePointer ? 'coarse' : 'fine',
+    safeEnvironment.narrowViewport ? 'narrow' : 'wide',
+    safeEnvironment.lowPower ? 'low-power' : 'standard-power',
+    safeEnvironment.devicePixelRatio.toFixed(2),
   ].join(':')
 }
 
@@ -247,7 +256,7 @@ function cssSupports(property: string, value: string) {
 }
 
 function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
-  const color = value?.trim()
+  const color = safeText(value).trim()
   if (!color) return fallback
 
   const rgbMatch = color.match(/^rgba?\(([^)]+)\)$/i)
@@ -313,4 +322,42 @@ function rgbChroma(color: Rgb) {
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
+}
+
+function normalizeBackgroundRenderEnvironment(environment: unknown): BackgroundRenderEnvironment {
+  const source = environment && typeof environment === 'object'
+    ? environment as Partial<BackgroundRenderEnvironment>
+    : {}
+  const fallback = DEFAULT_BACKGROUND_RENDER_ENVIRONMENT
+  return {
+    colorSpace: source.colorSpace === 'p3' ? 'p3' : 'srgb',
+    dynamicRange: source.dynamicRange === 'high' ? 'high' : 'standard',
+    materialMode: source.materialMode === 'solid' ? 'solid' : 'glass',
+    contrastMode: source.contrastMode === 'high' ? 'high' : 'standard',
+    supportsBackdropFilter: typeof source.supportsBackdropFilter === 'boolean' ? source.supportsBackdropFilter : fallback.supportsBackdropFilter,
+    reducedTransparency: Boolean(source.reducedTransparency),
+    reducedMotion: Boolean(source.reducedMotion),
+    coarsePointer: Boolean(source.coarsePointer),
+    narrowViewport: Boolean(source.narrowViewport),
+    lowPower: Boolean(source.lowPower),
+    devicePixelRatio: Math.max(0.1, Math.min(8, safeNumber(source.devicePixelRatio) ?? fallback.devicePixelRatio)),
+  }
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
 }

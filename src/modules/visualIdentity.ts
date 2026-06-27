@@ -73,7 +73,7 @@ export function buildResultAmbientVisual(input: {
   const resultText = safeText(source.resultText)
   const resultCount = Math.max(0, Math.floor(safeNumber(source.resultCount) ?? 0))
   const payload = safeMediaPayload(source.payload)
-  const assets = Array.isArray(source.assets) ? source.assets : []
+  const assets = normalizeMaterialAssets(source.assets)
   const sourceLabel = safeText(source.sourceLabel)
   const artworkUrl = resultArtworkUrl(payload, assets)
   const title = firstResultTitle(payload, resultText) || groupName || '随机结果'
@@ -99,11 +99,11 @@ export function buildResultAmbientVisual(input: {
 }
 
 export function withAmbientPalette(visual: AmbientVisual, palette: AmbientPalette): AmbientVisual {
-  const source = visual && typeof visual === 'object' ? visual : DEFAULT_AMBIENT_VISUAL
+  const source = normalizeAmbientVisual(visual)
   return {
     ...source,
     palette: normalizeAmbientPalette(palette),
-    key: `${safeText(source.key) || DEFAULT_AMBIENT_VISUAL.key}:palette`,
+    key: `${source.key}:palette`,
   }
 }
 
@@ -189,14 +189,15 @@ export async function resolveAmbientImagePalette(source: string): Promise<Ambien
 }
 
 function resultArtworkUrl(payload: MediaHistoryPayload | null, assets: MaterialAsset[]) {
-  if (!assets.length) return undefined
-  const assetMap = new Map(assets.map((asset) => [asset.id, asset]))
+  const safeAssets = normalizeMaterialAssets(assets)
+  if (!safeAssets.length) return undefined
+  const assetMap = new Map(safeAssets.map((asset) => [asset.id, asset]))
   const orderedAssets = (payload?.sequence ?? []).flatMap((itemId) => {
     const item = payload?.items?.[safeText(itemId)]
     const assetIds = Array.isArray(item?.assetIds) ? item.assetIds : []
     return assetIds.map((assetId) => assetMap.get(assetId)).filter((asset): asset is MaterialAsset => Boolean(asset))
   }) ?? []
-  const candidate = [...orderedAssets, ...assets].find((asset) => materialAssetImageSrc(asset, 'thumbnail'))
+  const candidate = [...orderedAssets, ...safeAssets].find((asset) => materialAssetImageSrc(asset, 'thumbnail'))
   return candidate ? materialAssetImageSrc(candidate, 'thumbnail') : undefined
 }
 
@@ -277,10 +278,18 @@ function safeMediaPayload(value: unknown): MediaHistoryPayload | null {
   const source = value as Partial<MediaHistoryPayload>
   return {
     version: Math.max(1, Math.floor(safeNumber(source.version) ?? 1)),
-    sequence: Array.isArray(source.sequence) ? source.sequence.filter((item) => safeText(item)) as number[] : [],
+    sequence: Array.isArray(source.sequence)
+      ? source.sequence.map(safeNumber).filter((item): item is number => item !== null)
+      : [],
     items: source.items && typeof source.items === 'object' && !Array.isArray(source.items) ? source.items as MediaHistoryPayload['items'] : {},
     meta: source.meta && typeof source.meta === 'object' ? source.meta : undefined,
   }
+}
+
+function normalizeMaterialAssets(value: unknown): MaterialAsset[] {
+  return Array.isArray(value)
+    ? value.filter((asset): asset is MaterialAsset => Boolean(asset) && typeof asset === 'object' && !Array.isArray(asset))
+    : []
 }
 
 function normalizeAmbientPalette(value: unknown): AmbientPalette {
@@ -295,6 +304,28 @@ function normalizeAmbientPalette(value: unknown): AmbientPalette {
     accentSoft: safeText(source.accentSoft) || fallback.accentSoft,
     surface: safeText(source.surface) || fallback.surface,
     ink: safeText(source.ink) || fallback.ink,
+  }
+}
+
+function normalizeAmbientVisual(value: unknown): AmbientVisual {
+  const source = value && typeof value === 'object' ? value as Partial<AmbientVisual> : {}
+  const sourceType = source.sourceType === 'group' ||
+    source.sourceType === 'result' ||
+    source.sourceType === 'history' ||
+    source.sourceType === 'material'
+    ? source.sourceType
+    : DEFAULT_AMBIENT_VISUAL.sourceType
+  const intensity = source.intensity === 'focus' || source.intensity === 'presentation'
+    ? source.intensity
+    : DEFAULT_AMBIENT_VISUAL.intensity
+  return {
+    key: safeText(source.key) || DEFAULT_AMBIENT_VISUAL.key,
+    title: safeText(source.title) || DEFAULT_AMBIENT_VISUAL.title,
+    subtitle: safeText(source.subtitle) || undefined,
+    sourceType,
+    artworkUrl: safeText(source.artworkUrl) || undefined,
+    palette: normalizeAmbientPalette(source.palette),
+    intensity,
   }
 }
 

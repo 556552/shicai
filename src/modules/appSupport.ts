@@ -655,12 +655,16 @@ export function previewImagesFromAssets(assets: MaterialAsset[]): PreviewImage[]
 }
 
 export function materialAssetImageSrc(asset: MaterialAsset | null | undefined, preferred: 'full' | 'thumbnail' = 'full') {
-  if (!asset) return ''
-  const source =
-    preferred === 'thumbnail'
-      ? asset.thumbnailUrl || asset.url || asset.dataUrl
-      : asset.url || asset.dataUrl || asset.thumbnailUrl
-  return backendResourceUrl(source)
+  if (!asset || typeof asset !== 'object') return ''
+  try {
+    const source =
+      preferred === 'thumbnail'
+        ? asset.thumbnailUrl || asset.url || asset.dataUrl
+        : asset.url || asset.dataUrl || asset.thumbnailUrl
+    return backendResourceUrl(safeText(source))
+  } catch {
+    return ''
+  }
 }
 
 export type AccessStatus = {
@@ -995,18 +999,19 @@ export function moveArrayItem<T>(items: T[], fromIndex: number, toIndex: number)
 }
 
 export function timeValue(value: string) {
-  const timestamp = Date.parse(value.replace(' ', 'T'))
+  const timestamp = Date.parse(safeText(value).replace(' ', 'T'))
   return Number.isFinite(timestamp) ? timestamp : 0
 }
 
 export function uniqueTags(tags: string[]) {
-  return [...new Set(tags.filter(Boolean))].sort((left, right) =>
+  const sourceTags = Array.isArray(tags) ? tags : []
+  return [...new Set(sourceTags.map(safeText).filter(Boolean))].sort((left, right) =>
     left.localeCompare(right, 'zh-Hans-CN'),
   )
 }
 
-export function taggedWords(...parts: Array<string | null | undefined>) {
-  const text = parts.filter(Boolean).join('\n')
+export function taggedWords(...parts: unknown[]) {
+  const text = parts.map(safeText).filter(Boolean).join('\n')
   const tags: string[] = []
   const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
   let match = pattern.exec(text)
@@ -1018,12 +1023,12 @@ export function taggedWords(...parts: Array<string | null | undefined>) {
 }
 
 export function normalizeTagInput(value: string) {
-  const tag = value.trim().replace(/^#+/, '').toLowerCase()
+  const tag = safeText(value).trim().replace(/^#+/, '').toLowerCase()
   return /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$/.test(tag) ? tag : ''
 }
 
 export function splitDisplayConfigList(value: string) {
-  return value
+  return safeText(value)
     .split(/[\n,，、;；|]/)
     .map((item) => item.trim())
     .filter(Boolean)
@@ -1035,20 +1040,22 @@ export type DisplayConfigIssue = {
 }
 
 export function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): DisplayConfigIssue[] {
+  const source = config && typeof config === 'object' ? config : {} as MaterialGroupDisplayConfig
   const issues: DisplayConfigIssue[] = []
-  const mappings = config.fieldMappings ?? []
-  const labels = [...(config.fieldLabels ?? []), ...mappings.map((mapping) => mapping.label)].filter(Boolean)
+  const mappings = normalizeEditableFieldMappings(source.fieldMappings)
+  const fieldLabels = displayConfigStringList(source.fieldLabels, 40)
+  const labels = [...fieldLabels, ...mappings.map((mapping) => mapping.label)].filter(Boolean)
   const duplicateIndexes = repeatedValues(mappings.map((mapping) => String(mapping.index)))
   const duplicateLabels = repeatedValues(labels)
-  const templates = [config.templates?.title, config.templates?.summary, config.templates?.copy].filter(Boolean) as string[]
+  const templates = [source.templates?.title, source.templates?.summary, source.templates?.copy].map(safeText).filter(Boolean)
   const placeholders = templates.flatMap(templatePlaceholders)
   const knownPlaceholders = new Set(['index', 'title', 'rawText', 'kind', '序号', '标题', '原文', '类型', ...labels])
-  const fieldSource = config.fieldSource ?? {}
+  const fieldSource = source.fieldSource && typeof source.fieldSource === 'object' ? source.fieldSource : {}
 
-  if (config.defaultMode === 'raw' && (mappings.length || templates.length || (config.fieldLabels ?? []).length)) {
+  if (source.defaultMode === 'raw' && (mappings.length || templates.length || fieldLabels.length)) {
     issues.push({ level: 'warning', message: '默认原文模式会弱化字段映射和模板效果，只有复制模板仍会生效。' })
   }
-  if (config.defaultMode === 'table' && !mappings.length && !(config.fieldLabels ?? []).length) {
+  if (source.defaultMode === 'table' && !mappings.length && !fieldLabels.length) {
     issues.push({ level: 'warning', message: '表格模式建议配置字段标签或字段映射，否则只能按自动分列兜底。' })
   }
   if (duplicateIndexes.length) {
@@ -1061,16 +1068,16 @@ export function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): 
   if (unknownPlaceholders.length) {
     issues.push({ level: 'warning', message: `模板占位符未匹配字段：${unknownPlaceholders.join('、')}。` })
   }
-  if (config.algorithmVariant === 'next' && config.featureFlags?.safeRenderer === false) {
+  if (source.algorithmVariant === 'next' && source.featureFlags?.safeRenderer === false) {
     issues.push({ level: 'warning', message: '灰度算法建议保持安全渲染兜底开启，便于单条异常时回退原文。' })
   }
-  if (fieldSource.type === 'regex' && !fieldSource.pattern?.trim()) {
+  if (fieldSource.type === 'regex' && !safeText(fieldSource.pattern).trim()) {
     issues.push({ level: 'warning', message: '正则字段来源需要填写捕获表达式，否则会退回自动识别。' })
   }
-  if (fieldSource.type === 'separator' && fieldSource.separator === 'custom' && !fieldSource.customSeparator?.trim()) {
+  if (fieldSource.type === 'separator' && fieldSource.separator === 'custom' && !safeText(fieldSource.customSeparator).trim()) {
     issues.push({ level: 'warning', message: '自定义分隔符为空时会退回自动分隔。' })
   }
-  if (config.forceRawWhenLowConfidence === false && config.defaultMode !== 'raw') {
+  if (source.forceRawWhenLowConfidence === false && source.defaultMode !== 'raw') {
     issues.push({ level: 'warning', message: '低置信度原文兜底关闭后，复杂内容可能需要手动查看原文。' })
   }
   return issues
@@ -1079,7 +1086,7 @@ export function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): 
 export function templatePlaceholders(template: string) {
   const names: string[] = []
   const pattern = /\{\{\s*([^{}\s]+)\s*\}\}/g
-  let match = pattern.exec(template)
+  let match = pattern.exec(safeText(template))
   while (match) {
     names.push(match[1])
     match = pattern.exec(template)
@@ -1089,19 +1096,21 @@ export function templatePlaceholders(template: string) {
 
 export function repeatedValues(values: string[]) {
   const counts = new Map<string, number>()
-  values.map((value) => value.trim()).filter(Boolean).forEach((value) => {
+  const sourceValues = Array.isArray(values) ? values : []
+  sourceValues.map((value) => safeText(value).trim()).filter(Boolean).forEach((value) => {
     counts.set(value, (counts.get(value) ?? 0) + 1)
   })
   return [...counts.entries()].filter(([, count]) => count > 1).map(([value]) => value)
 }
 
 export function uniqueValues(values: string[]) {
-  return [...new Set(values)]
+  const sourceValues = Array.isArray(values) ? values : []
+  return [...new Set(sourceValues.map(safeText).filter(Boolean))]
 }
 
 export function parseFieldMappings(value: string): DisplayFieldMapping[] {
   const mappings: DisplayFieldMapping[] = []
-  for (const entry of value.split(/[\n,，、;；|]/)) {
+  for (const entry of safeText(value).split(/[\n,，、;；|]/)) {
     const parts = entry.trim().split(/[:：=]/).map((part) => part.trim()).filter(Boolean)
     if (parts.length < 2) continue
     const index = Number(parts[0])
@@ -1122,13 +1131,17 @@ export function parseFieldMappings(value: string): DisplayFieldMapping[] {
 }
 
 export function formatFieldMappings(value: MaterialGroupDisplayConfig['fieldMappings']) {
-  return (value ?? []).map((mapping) => [
-    mapping.index,
-    mapping.label,
-    mapping.role,
-    mapping.visible === false ? 'hide' : mapping.sourceKey,
-    mapping.maxLines,
-  ].filter((item) => item !== undefined && item !== '').join(':')).join('，')
+  const mappings = Array.isArray(value) ? value : []
+  return mappings.map((mapping) => {
+    const source = mapping && typeof mapping === 'object' ? mapping : {} as DisplayFieldMapping
+    return [
+      source.index,
+      source.label,
+      source.role,
+      source.visible === false ? 'hide' : source.sourceKey,
+      source.maxLines,
+    ].filter((item) => item !== undefined && item !== '').join(':')
+  }).join('，')
 }
 
 export function displayFieldRole(value: string | undefined): DisplayFieldMapping['role'] {
@@ -1245,17 +1258,21 @@ export function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapp
 }
 
 export function materialTags(item: Pick<MaterialItem, 'title' | 'value' | 'tags'>) {
-  return uniqueTags([...(item.tags ?? []), ...taggedWords(item.title, item.value)])
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'title' | 'value' | 'tags'>
+  return uniqueTags([...(Array.isArray(source.tags) ? source.tags : []), ...taggedWords(source.title, source.value)])
 }
 
 export function quoteTags(item: Pick<QuoteItem, 'value' | 'tags'>) {
-  return uniqueTags([...(item.tags ?? []), ...taggedWords(item.value)])
+  const source = item && typeof item === 'object' ? item : {} as Pick<QuoteItem, 'value' | 'tags'>
+  return uniqueTags([...(Array.isArray(source.tags) ? source.tags : []), ...taggedWords(source.value)])
 }
 
 export function matchesMaterialType(item: MaterialItem, filter: MaterialTypeFilter) {
+  const source = item && typeof item === 'object' ? item : {} as MaterialItem
   if (filter === 'all') return true
-  if (filter === 'multiline') return item.itemType === 'text' && /\r|\n/.test(item.value)
-  return item.itemType === filter
+  const value = safeText(source.value)
+  if (filter === 'multiline') return source.itemType === 'text' && /\r|\n/.test(value)
+  return source.itemType === filter
 }
 
 export function matchesWeight(weight: number, filter: MaterialWeightFilter) {
@@ -1267,14 +1284,15 @@ export function matchesWeight(weight: number, filter: MaterialWeightFilter) {
 }
 
 export function normalizeImportedText(content: string, fileName: string) {
-  const trimmed = content.trim()
-  const looksLikeJson = /\.json$/i.test(fileName) || /^[{[]/.test(trimmed)
-  if (!trimmed || !looksLikeJson) return content
+  const sourceContent = safeText(content)
+  const trimmed = sourceContent.trim()
+  const looksLikeJson = /\.json$/i.test(safeText(fileName)) || /^[{[]/.test(trimmed)
+  if (!trimmed || !looksLikeJson) return sourceContent
   try {
     const values = importedTextValues(JSON.parse(trimmed))
-    return values.length ? values.join('\n') : content
+    return values.length ? values.join('\n') : sourceContent
   } catch {
-    return content
+    return sourceContent
   }
 }
 
@@ -1302,7 +1320,7 @@ export async function importedValuesFromBinary(imported: {
 export function importCellValue(value: unknown) {
   if (value === null || value === undefined) return ''
   if (value instanceof Date) return value.toISOString().slice(0, 10)
-  return `${value}`.trim()
+  return safeText(value).trim()
 }
 
 export function importResultMessage(
