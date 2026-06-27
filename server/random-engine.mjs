@@ -261,7 +261,7 @@ function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previou
   const stats = recordValue(previous.statsByItemId, itemId) ?? recordValue(previous.statsByUniqueKey, uniqueKey)
   const recent = previousItemIds.has(itemId) ||
     previousUniqueKeys.has(uniqueKey) ||
-    Number(stats?.lastHitRound ?? Infinity) < fairness.cooldownRounds
+    (safeNumber(stats?.lastHitRound) ?? Infinity) < fairness.cooldownRounds
   let multiplier = 1
 
   if ((fairness.mode === 'cooldown' || fairness.mode === 'balanced') && recent) return 0
@@ -269,7 +269,7 @@ function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previou
     multiplier *= 1 - fairness.recentPenalty
   }
   if (fairness.mode === 'pity' || fairness.mode === 'balanced') {
-    const missRounds = Math.max(0, Number(stats?.missRounds ?? 0))
+    const missRounds = Math.max(0, safeNumber(stats?.missRounds) ?? 0)
     if (missRounds >= fairness.pityAfterMisses) {
       const boost = 1 + (missRounds - fairness.pityAfterMisses + 1) * fairness.longMissedBoost
       multiplier *= Math.min(fairness.maxBoost, boost)
@@ -468,7 +468,7 @@ function roundSnapshotNumber(value) {
 }
 
 function boundedPositiveWeight(value) {
-  const weight = Number(value)
+  const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight <= 0) return 0
   return Math.min(weight, MAX_RANDOM_WEIGHT)
 }

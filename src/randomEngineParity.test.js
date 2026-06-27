@@ -116,6 +116,37 @@ describe('random engine parity', () => {
     )
   })
 
+  it('keeps unsafe fairness stat snapshots from crashing either engine', () => {
+    const throwingNumber = {
+      valueOf() {
+        throw new Error('bad stat')
+      },
+    }
+    const rule = {
+      count: 1,
+      allowRepeat: false,
+      seed: 'unsafe-stats',
+      fairness: {
+        enabled: true,
+        mode: 'balanced',
+        cooldownRounds: 1,
+        longMissedBoost: 0.5,
+        maxBoost: 2,
+        pityAfterMisses: 2,
+      },
+    }
+    const previous = {
+      statsByItemId: {
+        1: { lastHitRound: Symbol('last-hit'), missRounds: throwingNumber },
+        2: { lastHitRound: throwingNumber, missRounds: Symbol('miss') },
+      },
+    }
+
+    expect(stableResult(generateServerRandomSelection(rule, candidates, previous))).toEqual(
+      stableResult(generateClientRandomSelection(rule, candidates, previous)),
+    )
+  })
+
   it('keeps oversized repeat counts capped in both engines', () => {
     const rule = {
       count: 10001,

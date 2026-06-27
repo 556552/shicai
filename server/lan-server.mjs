@@ -1792,14 +1792,23 @@ async function resolveActiveGroupId(conn, requestedGroupId, settings) {
 }
 
 function pageLimit(value, fallback, max) {
-  const limit = Math.trunc(Number(value))
+  const limit = Math.trunc(safeNumber(value) ?? NaN)
   if (!Number.isFinite(limit) || limit <= 0) return fallback
   return Math.min(max, limit)
 }
 
 function pageOffset(value) {
-  const offset = Math.trunc(Number(value))
+  const offset = Math.trunc(safeNumber(value) ?? NaN)
   return Number.isFinite(offset) && offset > 0 ? offset : 0
+}
+
+function safeNumber(value) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
 }
 
 function pagedResult(items, total, limit, offset) {
@@ -1892,7 +1901,7 @@ async function loadItemsForGroups(conn, groupIds) {
 }
 
 function normalizeMaterialQuery(payload = {}) {
-  const groupId = Number(payload.groupId)
+  const groupId = safeNumber(payload.groupId)
   return {
     groupId: Number.isFinite(groupId) && groupId > 0 ? groupId : null,
     searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
@@ -2046,7 +2055,7 @@ function normalizeHistoryQuery(payload = {}) {
   const groupFilter = `${payload.groupFilter ?? 'all'}`.trim() || 'all'
   const selectedGroupId = payload.selectedGroupId === null || payload.selectedGroupId === undefined
     ? null
-    : Number(payload.selectedGroupId)
+    : safeNumber(payload.selectedGroupId)
   const date = `${payload.date ?? ''}`.trim()
   return {
     groupFilter,
@@ -2407,7 +2416,7 @@ function parseLines(rawText) {
 }
 
 function normalizedWeight(value) {
-  const weight = Number(value)
+  const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight < 0) return 0
   return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
@@ -2435,7 +2444,7 @@ function normalizeRandomRulePayload(rule = {}) {
   }
 
   return {
-    count: Math.min(MAX_GENERATION_COUNT, Math.max(1, Math.floor(Number(rule.count) || 1))),
+    count: Math.min(MAX_GENERATION_COUNT, Math.max(1, Math.floor(safeNumber(rule.count) ?? 1))),
     allowRepeat: Boolean(rule.allowRepeat),
     seed: optionalLabel(rule.seed) ?? undefined,
     weightMode: ['item', 'groupRatio', 'equal'].includes(rule.weightMode) ? rule.weightMode : 'item',
@@ -2455,11 +2464,11 @@ function normalizeRandomFairnessPayload(fairness = {}) {
   return {
     enabled: Boolean(fairness.enabled && mode !== 'off'),
     mode,
-    cooldownRounds: Math.max(0, Math.floor(Number(fairness.cooldownRounds ?? 1) || 0)),
-    recentPenalty: Math.min(0.95, Math.max(0, Number(fairness.recentPenalty ?? 0.5) || 0)),
-    longMissedBoost: Math.max(0, Number(fairness.longMissedBoost ?? 0.2) || 0),
-    maxBoost: Math.min(MAX_RANDOM_WEIGHT, Math.max(1, Number(fairness.maxBoost ?? 3) || 3)),
-    pityAfterMisses: Math.max(1, Math.floor(Number(fairness.pityAfterMisses ?? 8) || 8)),
+    cooldownRounds: Math.max(0, Math.floor(safeNumber(fairness.cooldownRounds) ?? 1)),
+    recentPenalty: Math.min(0.95, Math.max(0, safeNumber(fairness.recentPenalty) ?? 0.5)),
+    longMissedBoost: Math.max(0, safeNumber(fairness.longMissedBoost) ?? 0.2),
+    maxBoost: Math.min(MAX_RANDOM_WEIGHT, Math.max(1, safeNumber(fairness.maxBoost) ?? 3)),
+    pityAfterMisses: Math.max(1, Math.floor(safeNumber(fairness.pityAfterMisses) ?? 8)),
   }
 }
 
@@ -3165,13 +3174,13 @@ function normalizeImportItemType(value) {
 }
 
 function numberOrZero(value) {
-  const number = Number(value)
+  const number = safeNumber(value)
   return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0
 }
 
 function boundedPositiveInteger(value, fallback, max) {
-  const number = Number(value)
-  const safeFallback = Math.min(max, Math.max(1, Math.floor(Number(fallback) || 1)))
+  const number = safeNumber(value)
+  const safeFallback = Math.min(max, Math.max(1, Math.floor(safeNumber(fallback) ?? 1)))
   if (!Number.isFinite(number)) return safeFallback
   return Math.min(max, Math.max(1, Math.floor(number)))
 }
@@ -3426,7 +3435,7 @@ function normalizeFieldSource(value) {
 }
 
 function normalizeFieldMaxLines(value) {
-  const lines = Number(value)
+  const lines = safeNumber(value)
   return Number.isInteger(lines) && lines > 0 && lines <= 12 ? lines : undefined
 }
 
@@ -4595,7 +4604,7 @@ function normalizeResultDensity(value) {
 }
 
 function normalizeDailyReviewLimit(value) {
-  const limit = Math.floor(Number(value))
+  const limit = Math.floor(safeNumber(value) ?? NaN)
   if (!Number.isFinite(limit)) return 50
   return Math.min(500, Math.max(10, limit))
 }
