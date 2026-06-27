@@ -197,6 +197,7 @@ const mimeTypes = new Map([
   ['.ico', 'image/x-icon'],
   ['.json', 'application/json;charset=utf-8'],
 ])
+const HASHED_ASSET_PATH_PATTERN = /^assets\/([^/]+-)[A-Za-z0-9_-]+\.(js|mjs|css)$/
 
 async function readDbConfig() {
   try {
@@ -8967,6 +8968,37 @@ async function readRawBody(req, limitBytes) {
   return Buffer.concat(chunks)
 }
 
+async function resolveHashedAssetFallback(normalized) {
+  const match = normalized.match(HASHED_ASSET_PATH_PATTERN)
+  if (!match) return null
+
+  const [, prefix, extension] = match
+  const assetsDir = path.join(distDir, 'assets')
+  let entries
+  try {
+    entries = await readdir(assetsDir, { withFileTypes: true })
+  } catch {
+    return null
+  }
+
+  const candidates = []
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith(`.${extension}`)) {
+      continue
+    }
+    const candidatePath = path.join(assetsDir, entry.name)
+    try {
+      const candidateStat = await stat(candidatePath)
+      if (candidateStat.isFile()) candidates.push({ filePath: candidatePath, mtimeMs: candidateStat.mtimeMs })
+    } catch {
+      // A rebuild can replace files while the LAN server is running.
+    }
+  }
+
+  candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)
+  return candidates[0]?.filePath ?? null
+}
+
 async function serveStatic(req, res) {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   const requestedPath = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)
@@ -8979,12 +9011,24 @@ async function serveStatic(req, res) {
     return
   }
 
+  let actualFilePath = filePath
+  let usedHashedAssetFallback = false
   try {
-    const fileStat = await stat(filePath)
-    if (!fileStat.isFile()) throw new Error('not a file')
+    let fileStat
+    try {
+      fileStat = await stat(actualFilePath)
+      if (!fileStat.isFile()) throw new Error('not a file')
+    } catch (error) {
+      const fallbackPath = normalized.startsWith('assets/') ? await resolveHashedAssetFallback(normalized) : null
+      if (!fallbackPath) throw error
+      actualFilePath = fallbackPath
+      usedHashedAssetFallback = true
+      fileStat = await stat(actualFilePath)
+      if (!fileStat.isFile()) throw new Error('not a file')
+    }
 
     const cacheControl =
-      normalized === 'index.html' || normalized === 'sw.js'
+      usedHashedAssetFallback || normalized === 'index.html' || normalized === 'sw.js'
         ? 'no-store'
         : normalized.startsWith('assets/')
           ? 'public, max-age=31536000, immutable'
@@ -8992,10 +9036,14 @@ async function serveStatic(req, res) {
 
     res.writeHead(200, {
       ...SECURITY_HEADERS,
-      'content-type': mimeTypes.get(path.extname(filePath)) ?? 'application/octet-stream',
+      'content-type': mimeTypes.get(path.extname(actualFilePath)) ?? 'application/octet-stream',
       'cache-control': cacheControl,
     })
-    createReadStream(filePath).pipe(res)
+    if (req.method === 'HEAD') {
+      res.end()
+      return
+    }
+    createReadStream(actualFilePath).pipe(res)
   } catch {
     if (normalized.startsWith('assets/')) {
       res.writeHead(404, {
@@ -9014,6 +9062,10 @@ async function serveStatic(req, res) {
         'content-type': 'text/html;charset=utf-8',
         'cache-control': 'no-store',
       })
+      if (req.method === 'HEAD') {
+        res.end()
+        return
+      }
       createReadStream(indexPath).pipe(res)
     } catch {
       res.writeHead(404)
