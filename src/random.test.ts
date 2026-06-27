@@ -81,6 +81,21 @@ describe('random core', () => {
 
     expect(sampler.pick().value).toBe('B')
   })
+
+  it('keeps extreme weights finite during sampling', () => {
+    const sampler = createWeightedSampler([
+      { value: 'A', weight: Number.MAX_VALUE },
+      { value: 'B', weight: Number.POSITIVE_INFINITY },
+      { value: 'C', weight: 1 },
+    ], () => 0)
+
+    expect(sampler.pick().value).toBe('A')
+    expect(weightedSampleWithoutRepeat([
+      { value: 'A', weight: Number.MAX_VALUE },
+      { value: 'B', weight: Number.POSITIVE_INFINITY },
+      { value: 'C', weight: 1 },
+    ], 3, () => 0.5).map((item) => item.value)).toEqual(['A', 'C'])
+  })
 })
 
 describe('result formatting', () => {

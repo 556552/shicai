@@ -109,13 +109,12 @@ function normalizeRandomWeight(value) {
 function normalizeRule(rule = DEFAULT_RANDOM_RULE) {
   const safeRule = isRecord(rule) ? rule : DEFAULT_RANDOM_RULE
   const fairness = normalizeFairness(safeRule.fairness)
-  const groupRatios = isRecord(safeRule.groupRatios) ? safeRule.groupRatios : undefined
   return {
     count: normalizeSelectionCount(safeRule.count),
     allowRepeat: Boolean(safeRule.allowRepeat),
     seed: candidateText(safeRule.seed).trim() || undefined,
     weightMode: ['item', 'groupRatio', 'equal'].includes(safeRule.weightMode) ? safeRule.weightMode : 'item',
-    groupRatios,
+    groupRatios: normalizeGroupRatios(safeRule.groupRatios),
     excludePrevious: Boolean(safeRule.excludePrevious),
     excludeScope: ['itemId', 'uniqueKey', 'both'].includes(safeRule.excludeScope) ? safeRule.excludeScope : 'itemId',
     fairness,
@@ -177,8 +176,8 @@ function prepareRandomPool(rule, candidates, previous) {
     .map(({ candidate, order }) => {
       const value = candidateText(candidate.value)
       const baseWeight = baseCandidateWeight(candidate, rule, groupTotals)
-      const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
-      const uniqueKey = candidateText(candidate.uniqueKey).trim() || `${candidate.groupId ?? 'none'}:${value}`
+      const groupRatio = groupRatioFor(rule, candidate.groupId)
+      const uniqueKey = candidateText(candidate.uniqueKey).trim() || `${candidateText(candidate.groupId) || 'none'}:${value}`
       const fairnessMultiplier = fairnessMultiplierFor(
         candidate,
         uniqueKey,
@@ -237,7 +236,7 @@ function groupWeightTotals(candidates, rule) {
   for (const candidate of candidates) {
     if (!isRecord(candidate)) continue
     if (candidate.enabled === false || !candidateText(candidate.value).trim()) continue
-    const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
+    const groupRatio = groupRatioFor(rule, candidate.groupId)
     const weight = normalizeRandomWeight(candidate.weight ?? 1)
     if (groupRatio <= 0 || weight <= 0) continue
     const groupId = candidate.groupId ?? null
@@ -251,15 +250,16 @@ function baseCandidateWeight(candidate, rule, groupTotals) {
   if (weight <= 0) return 0
   if (rule.weightMode !== 'groupRatio') return weight
 
-  const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
+  const groupRatio = groupRatioFor(rule, candidate.groupId)
   const groupTotal = groupTotals.get(candidate.groupId ?? null) ?? 0
   return groupTotal > 0 ? (weight / groupTotal) * groupRatio : 0
 }
 
 function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previousItemIds, previousUniqueKeys) {
   if (!fairness.enabled) return 1
-  const stats = previous.statsByItemId?.[String(candidate.id)] ?? previous.statsByUniqueKey?.[uniqueKey]
-  const recent = previousItemIds.has(String(candidate.id)) ||
+  const itemId = candidateText(candidate.id)
+  const stats = recordValue(previous.statsByItemId, itemId) ?? recordValue(previous.statsByUniqueKey, uniqueKey)
+  const recent = previousItemIds.has(itemId) ||
     previousUniqueKeys.has(uniqueKey) ||
     Number(stats?.lastHitRound ?? Infinity) < fairness.cooldownRounds
   let multiplier = 1
@@ -281,9 +281,10 @@ function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previou
 
 function isPreviousExcluded(candidate, rule, previousItemIds, previousUniqueKeys) {
   if (!rule.excludePrevious) return false
-  if (rule.excludeScope === 'itemId') return previousItemIds.has(String(candidate.id))
+  const itemId = candidateText(candidate.id)
+  if (rule.excludeScope === 'itemId') return previousItemIds.has(itemId)
   if (rule.excludeScope === 'uniqueKey') return previousUniqueKeys.has(candidate.uniqueKey)
-  return previousItemIds.has(String(candidate.id)) || previousUniqueKeys.has(candidate.uniqueKey)
+  return previousItemIds.has(itemId) || previousUniqueKeys.has(candidate.uniqueKey)
 }
 
 function aggregateUniqueCandidates(pool) {
@@ -356,9 +357,9 @@ function pickWithRepeat(pool, count, random) {
 
 function stableCandidateSort(left, right) {
   return (
-    Number(left.groupId ?? 0) - Number(right.groupId ?? 0) ||
+    (safeNumber(left.groupId) ?? 0) - (safeNumber(right.groupId) ?? 0) ||
     left.uniqueKey.localeCompare(right.uniqueKey) ||
-    String(left.id).localeCompare(String(right.id)) ||
+    candidateText(left.id).localeCompare(candidateText(right.id)) ||
     left.order - right.order
   )
 }
@@ -366,7 +367,7 @@ function stableCandidateSort(left, right) {
 function fingerprintPool(pool) {
   let hash = 0x811c9dc5
   for (const item of pool) {
-    const token = `${item.id}|${item.groupId ?? ''}|${item.uniqueKey}|${item.weight.toFixed(8)};`
+    const token = `${candidateText(item.id)}|${candidateText(item.groupId)}|${item.uniqueKey}|${item.weight.toFixed(8)};`
     for (let index = 0; index < token.length; index += 1) {
       hash ^= token.charCodeAt(index)
       hash = Math.imul(hash, 0x01000193)
@@ -394,13 +395,47 @@ function snapshotPool(pool, limit = 200) {
 
 function toStringSet(values) {
   if (Array.isArray(values) || values instanceof Set) {
-    return new Set([...values].map((value) => String(value)))
+    return new Set([...values].map(candidateText))
   }
   return new Set()
 }
 
 function candidateText(value) {
-  return `${value ?? ''}`
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
+}
+
+function normalizeGroupRatios(value) {
+  if (!isRecord(value)) return undefined
+  const ratios = {}
+  Object.entries(value).forEach(([key, ratio]) => {
+    const groupId = Number(key)
+    if (Number.isFinite(groupId)) ratios[groupId] = normalizeRandomWeight(ratio)
+  })
+  return Object.keys(ratios).length ? ratios : undefined
+}
+
+function recordValue(record, key) {
+  if (!isRecord(record)) return undefined
+  return record[key]
+}
+
+function groupRatioFor(rule, groupId) {
+  const key = safeNumber(groupId)
+  return normalizeRandomWeight(key === undefined ? 1 : rule.groupRatios?.[key] ?? 1)
+}
+
+function safeNumber(value) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function normalizeSelectionCount(value) {

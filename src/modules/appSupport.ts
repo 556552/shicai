@@ -806,6 +806,7 @@ export const SAMPLE_TEXT = [
 ].join('\n')
 
 export const MAX_GENERATION_COUNT = 10000
+// Keep user-provided weights bounded before they reach sorting and random selection paths.
 const MAX_RANDOM_WEIGHT = 1_000_000
 export const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 export const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120

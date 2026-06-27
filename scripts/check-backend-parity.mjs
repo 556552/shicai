@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 const serverSource = await readFile(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const displaySource = await readFile(new URL('../src/displayEngine.ts', import.meta.url), 'utf8')
+const appSupportSource = await readFile(new URL('../src/modules/appSupport.ts', import.meta.url), 'utf8')
 const frontendRandomSource = await readFile(new URL('../src/randomEngine.ts', import.meta.url), 'utf8')
 const serverRandomSource = await readFile(new URL('../server/random-engine.mjs', import.meta.url), 'utf8')
 const operationsDoc = await readFile(new URL('../docs/operations.md', import.meta.url), 'utf8')
@@ -61,6 +62,7 @@ if (missingInTauri.length || missingInServer.length) {
 
 const checkedConstants = [
   ['MAX_GENERATION_COUNT', /const MAX_GENERATION_COUNT = (\d+)/, /const MAX_GENERATION_COUNT: u64 = ([\d_]+);/],
+  ['MAX_RANDOM_WEIGHT', /const MAX_RANDOM_WEIGHT = ([\d_]+)/, /const MAX_RANDOM_WEIGHT: f64 = ([\d_]+)\.0;/],
   ['MAX_COMPLEX_MATERIAL_ITEMS', /const MAX_COMPLEX_MATERIAL_ITEMS = (\d+)/, /const MAX_COMPLEX_MATERIAL_ITEMS: usize = ([\d_]+);/],
   ['MAX_IMAGES_PER_MATERIAL', /const MAX_IMAGES_PER_MATERIAL = (\d+)/, /const MAX_IMAGES_PER_MATERIAL: usize = ([\d_]+);/],
   ['MAX_IMAGE_BYTES', /const MAX_IMAGE_BYTES = ([\d *]+)/, /const MAX_IMAGE_BYTES: usize = ([\d_ *]+);/],
@@ -81,6 +83,13 @@ for (const [name, serverPattern, tauriPattern] of checkedConstants) {
     console.error(`${name} 不一致：browser=${serverValue}, tauri=${tauriValue}`)
     process.exit(1)
   }
+}
+
+const frontendMaxRandomWeight = normalizedNumber(appSupportSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'frontend MAX_RANDOM_WEIGHT')
+const serverMaxRandomWeight = normalizedNumber(serverSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'browser MAX_RANDOM_WEIGHT')
+if (frontendMaxRandomWeight !== serverMaxRandomWeight) {
+  console.error(`MAX_RANDOM_WEIGHT 前后端不一致：frontend=${frontendMaxRandomWeight}, backend=${serverMaxRandomWeight}`)
+  process.exit(1)
 }
 
 const displayConfigVersion = normalizedNumber(displaySource, /export const DISPLAY_CONFIG_VERSION = (\d+)/, 'frontend DISPLAY_CONFIG_VERSION')
