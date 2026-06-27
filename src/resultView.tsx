@@ -39,7 +39,7 @@ import type {
   ImageViewerState,
   ResultDensity,
 } from './resultTypes'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSelectField } from './ui/native'
+import { NativeEmptyState, NativeSegmentedControl, NativeSelectField } from './ui/native'
 
 const DISPLAY_CACHE_LIMIT = 1600
 const VIRTUAL_RESULT_THRESHOLD = 30
@@ -107,12 +107,42 @@ export function LoadMoreButton({
   pageSize: number
   onLoad: () => void
 }) {
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const nextCount = Math.min(pageSize, hiddenCount)
+  const lastAutoLoadKeyRef = useRef('')
+
+  useEffect(() => {
+    if (hiddenCount <= 0) {
+      lastAutoLoadKeyRef.current = ''
+      return
+    }
+
+    const node = sentinelRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') return
+
+    const autoLoadKey = `${hiddenCount}:${nextCount}`
+    const loadNextPage = () => {
+      if (lastAutoLoadKeyRef.current === autoLoadKey) return
+      lastAutoLoadKeyRef.current = autoLoadKey
+      onLoad()
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadNextPage()
+      },
+      { root: null, rootMargin: '360px 0px', threshold: 0 },
+    )
+
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hiddenCount, nextCount, onLoad])
+
   if (hiddenCount <= 0) return null
 
   return (
-    <NativeButton className="load-more-button" onClick={onLoad} variant="secondary">
-      继续加载 {Math.min(pageSize, hiddenCount)} 条
-    </NativeButton>
+    <div ref={sentinelRef} className="load-more-button load-more-sentinel" role="status" aria-live="polite">
+      自动加载 {nextCount} 条
+    </div>
   )
 }
 
