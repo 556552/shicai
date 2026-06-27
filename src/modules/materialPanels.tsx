@@ -1,5 +1,5 @@
 import { Check, Layers, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type {
   MaterialGroup,
   MaterialSortMode,
@@ -44,7 +44,6 @@ const materialSortOptions: NativeSelectOption<MaterialSortMode>[] = [
 export type MaterialGroupPanelProps = {
   groups: MaterialGroup[]
   selectedGroupId: number | null
-  navigation?: ReactNode
   newGroupName: string
   renamingGroupId: number | null
   renameValue: string
@@ -63,7 +62,6 @@ export type MaterialGroupPanelProps = {
 export function MaterialGroupPanel({
   groups,
   selectedGroupId,
-  navigation,
   newGroupName,
   renamingGroupId,
   renameValue,
@@ -109,7 +107,6 @@ export function MaterialGroupPanel({
 
   return (
     <LibrarySidebar className="panel group-panel" aria-label="素材库">
-      {navigation}
       <div className="panel-heading">
         <div>
           <span className="eyebrow">素材库</span>
