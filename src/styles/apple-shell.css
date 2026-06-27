@@ -1298,6 +1298,37 @@ body,
   margin: 10px 0;
 }
 
+.workspace-module-history .history-list {
+  overflow-x: hidden;
+  overflow-y: scroll;
+  padding-right: 4px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-color: rgba(114, 128, 145, 0.68) rgba(114, 128, 145, 0.12);
+  scrollbar-width: thin;
+}
+
+.workspace-module-history .history-list::-webkit-scrollbar {
+  width: 12px;
+}
+
+.workspace-module-history .history-list::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: rgba(114, 128, 145, 0.12);
+}
+
+.workspace-module-history .history-list::-webkit-scrollbar-thumb {
+  border: 3px solid rgba(0, 0, 0, 0);
+  border-radius: 999px;
+  background: rgba(114, 128, 145, 0.68);
+  background-clip: content-box;
+}
+
+.workspace-module-history .history-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(90, 104, 123, 0.82);
+  background-clip: content-box;
+}
+
 .module-inspector .preset-panel,
 .module-inspector .form-grid,
 .module-inspector .rule-panel,
