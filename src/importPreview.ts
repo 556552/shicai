@@ -24,6 +24,8 @@ export type ImportPreviewCounts = {
   duplicateCount: number
 }
 
+const MAX_IMPORT_PREVIEW_WEIGHT = 1_000_000
+
 export function buildImportPreviewRows(
   values: string[],
   existingEntries: ImportExistingEntry[],
@@ -49,11 +51,12 @@ export function buildImportPreviewRows(
           ? 'duplicate'
           : 'new'
       seen.add(key)
+      const matchedId = safeNumber(matched?.id)
       return {
         value: entry.value,
         status,
-        existingId: matched?.id,
-        existingValue: matched?.value,
+        existingId: matchedId === null ? undefined : matchedId,
+        existingValue: safeText(matched?.value) || undefined,
         enabled: entry.enabled,
         weight: entry.weight,
       }
@@ -72,9 +75,12 @@ export function importPreviewCounts(rows: ImportPreviewRow[]): ImportPreviewCoun
   const sourceRows = Array.isArray(rows) ? rows : []
   return sourceRows.reduce(
     (counts, row) => {
-      if (row.status === 'new') counts.newCount += 1
-      if (row.status === 'existing') counts.existingCount += 1
-      if (row.status === 'duplicate') counts.duplicateCount += 1
+      const status = row && typeof row === 'object'
+        ? (row as Partial<ImportPreviewRow>).status
+        : undefined
+      if (status === 'new') counts.newCount += 1
+      if (status === 'existing') counts.existingCount += 1
+      if (status === 'duplicate') counts.duplicateCount += 1
       return counts
     },
     { newCount: 0, existingCount: 0, duplicateCount: 0 },
@@ -89,9 +95,10 @@ export function importAcceptedCount(
     ? preview
     : { target: 'materials' as const, fileName: '', rows: [], strategy: 'skip' as const }
   const sourceRows = Array.isArray(sourcePreview.rows) ? sourcePreview.rows : []
-  const sourceCounts = counts && typeof counts === 'object' ? counts : importPreviewCounts(sourceRows)
-  if (sourcePreview.strategy === 'keep') return sourceRows.length
-  if (sourcePreview.strategy === 'merge' || sourcePreview.strategy === 'replace') {
+  const sourceCounts = normalizeImportPreviewCounts(counts, sourceRows)
+  const strategy = normalizeConflictStrategy(sourcePreview.strategy)
+  if (strategy === 'keep') return sourceRows.length
+  if (strategy === 'merge' || strategy === 'replace') {
     return sourceCounts.newCount + sourceCounts.existingCount
   }
   return sourceCounts.newCount
@@ -119,7 +126,8 @@ function parseImportLine(rawValue: unknown) {
   for (const part of parts.length ? parts : [rawText.trim()]) {
     const weightMatch = part.match(/^weight\s*=\s*(\d+(?:\.\d+)?)$/i)
     if (weightMatch) {
-      weight = Number(weightMatch[1])
+      const parsedWeight = safeNumber(weightMatch[1])
+      weight = parsedWeight === null ? undefined : Math.min(MAX_IMPORT_PREVIEW_WEIGHT, parsedWeight)
       continue
     }
     const enabledMatch = part.match(/^(enabled|启用)\s*=\s*(true|false|1|0|是|否)$/i)
@@ -159,6 +167,33 @@ function taggedWords(...parts: unknown[]) {
   return [...new Set(tags.filter(Boolean))].sort((left, right) =>
     left.localeCompare(right, 'zh-Hans-CN'),
   )
+}
+
+function normalizeConflictStrategy(value: unknown): ImportConflictStrategy {
+  return value === 'keep' || value === 'merge' || value === 'replace' || value === 'skip' ? value : 'skip'
+}
+
+function normalizeImportPreviewCounts(counts: unknown, rows: ImportPreviewRow[]): ImportPreviewCounts {
+  if (!counts || typeof counts !== 'object') return importPreviewCounts(rows)
+  const source = counts as Partial<Record<keyof ImportPreviewCounts, unknown>>
+  return {
+    newCount: safeCount(source.newCount),
+    existingCount: safeCount(source.existingCount),
+    duplicateCount: safeCount(source.duplicateCount),
+  }
+}
+
+function safeCount(value: unknown) {
+  return Math.max(0, Math.floor(safeNumber(value) ?? 0))
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
 }
 
 function safeText(value: unknown) {

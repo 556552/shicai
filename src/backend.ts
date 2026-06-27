@@ -123,8 +123,8 @@ export function isBrowserRuntime() {
   return !isTauriRuntime()
 }
 
-export function backendResourceUrl(path: string | null | undefined) {
-  if (!path) return ''
+export function backendResourceUrl(path: unknown) {
+  if (typeof path !== 'string' || !path) return ''
   if (path.startsWith(TAURI_ASSET_PREFIX)) {
     const filePath = path.slice(TAURI_ASSET_PREFIX.length)
     return isTauriRuntime() && filePath ? convertFileSrc(filePath) : ''
