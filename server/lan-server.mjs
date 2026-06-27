@@ -2389,6 +2389,7 @@ function materialRandomCandidates(items) {
 }
 
 function normalizeRandomRulePayload(rule = {}) {
+  if (!rule || typeof rule !== 'object') rule = {}
   const groupRatios = {}
   if (rule.groupRatios && typeof rule.groupRatios === 'object' && !Array.isArray(rule.groupRatios)) {
     for (const [groupId, ratio] of Object.entries(rule.groupRatios)) {
@@ -2411,6 +2412,7 @@ function normalizeRandomRulePayload(rule = {}) {
 }
 
 function normalizeRandomFairnessPayload(fairness = {}) {
+  if (!fairness || typeof fairness !== 'object') fairness = {}
   const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(fairness.mode)
     ? fairness.mode
     : 'off'
@@ -2426,6 +2428,7 @@ function normalizeRandomFairnessPayload(fairness = {}) {
 }
 
 function normalizeRandomPreviousPayload(previous = {}) {
+  if (!previous || typeof previous !== 'object') previous = {}
   return {
     selectedItemIds: Array.isArray(previous.selectedItemIds) ? previous.selectedItemIds : [],
     selectedUniqueKeys: Array.isArray(previous.selectedUniqueKeys) ? previous.selectedUniqueKeys : [],
