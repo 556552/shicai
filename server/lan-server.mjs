@@ -14,6 +14,8 @@ const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
+const DEFAULT_BACKGROUND_PAGE_SIZE = 80
+const MAX_BACKGROUND_PAGE_SIZE = 240
 const ASSET_DATA_URL_CACHE_LIMIT = 300
 const MAX_THUMBNAIL_BYTES = 1024 * 1024
 const MEDIA_CACHE_SECONDS = 30 * 24 * 60 * 60
@@ -3902,6 +3904,77 @@ function backgroundAssetFromRow(row) {
     thumbnailUrl: assetMediaPath('background', row, thumbnailVariant),
     createdAt: row.created_at ?? null,
     updatedAt: row.updated_at ?? null,
+  }
+}
+
+function normalizeBackgroundQuery(payload = {}) {
+  return {
+    searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
+    statusFilter: ['enabled', 'disabled'].includes(payload.statusFilter) ? payload.statusFilter : 'all',
+    motionFilter: ['still', 'slow', 'soft'].includes(payload.motionFilter) ? payload.motionFilter : 'all',
+    sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'title_asc'].includes(payload.sortMode)
+      ? payload.sortMode
+      : 'updated_desc',
+    limit: pageLimit(payload.limit, DEFAULT_BACKGROUND_PAGE_SIZE, MAX_BACKGROUND_PAGE_SIZE),
+    offset: pageOffset(payload.offset),
+  }
+}
+
+function backgroundWhereClause(filters = {}) {
+  const query = normalizeBackgroundQuery(filters)
+  const conditions = []
+  const params = []
+
+  if (query.statusFilter === 'enabled') conditions.push('enabled = 1')
+  if (query.statusFilter === 'disabled') conditions.push('enabled = 0')
+  if (query.motionFilter !== 'all') {
+    conditions.push('motion_preset = ?')
+    params.push(query.motionFilter)
+  }
+  if (query.searchTerm) {
+    const keyword = historyLikePattern(query.searchTerm)
+    conditions.push(`(
+      LOWER(COALESCE(title, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(file_name) LIKE ? ESCAPE '\\\\'
+      OR LOWER(mime_type) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(content_hash, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(tags_json, '')) LIKE ? ESCAPE '\\\\'
+    )`)
+    params.push(keyword, keyword, keyword, keyword, keyword)
+  }
+
+  return {
+    sql: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
+    params,
+    limit: query.limit,
+    offset: query.offset,
+    sortMode: query.sortMode,
+  }
+}
+
+function backgroundOrderBy(sortMode) {
+  if (sortMode === 'created_desc') return 'created_at DESC, id DESC'
+  if (sortMode === 'weight_desc') return 'weight DESC, updated_at DESC, id DESC'
+  if (sortMode === 'weight_asc') return 'weight ASC, updated_at DESC, id DESC'
+  if (sortMode === 'title_asc') return "COALESCE(NULLIF(title, ''), file_name) ASC, id ASC"
+  return 'updated_at DESC, id DESC'
+}
+
+async function backgroundAssetSummary(conn) {
+  const [rows] = await conn.query(`
+    SELECT
+      COUNT(*) AS total,
+      COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN 1 ELSE 0 END), 0) AS enabled_count,
+      COALESCE(SUM(CASE WHEN enabled = 0 THEN 1 ELSE 0 END), 0) AS disabled_count,
+      COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN weight ELSE 0 END), 0) AS total_weight
+    FROM background_assets
+  `)
+  const row = rows[0] ?? {}
+  return {
+    total: Number(row.total ?? 0),
+    enabledCount: Number(row.enabled_count ?? 0),
+    disabledCount: Number(row.disabled_count ?? 0),
+    totalWeight: Number(row.total_weight ?? 0),
   }
 }
 
