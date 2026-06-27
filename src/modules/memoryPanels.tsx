@@ -103,13 +103,14 @@ export function MemorySettingsPanel({
 }
 
 export type MemoryLeechPanelProps = {
+  className?: string
   reviews: MemoryReview[]
   onLoadTimeline: (review: MemoryReview) => void | Promise<void>
 }
 
-export function MemoryLeechPanel({ reviews, onLoadTimeline }: MemoryLeechPanelProps) {
+export function MemoryLeechPanel({ className, reviews, onLoadTimeline }: MemoryLeechPanelProps) {
   return (
-    <section className="memory-section">
+    <section className={className ? `memory-section ${className}` : 'memory-section'}>
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">难记项专项</span>
@@ -206,13 +207,14 @@ export function MemoryCurveCard() {
 }
 
 export type MemoryFuturePanelProps = {
+  className?: string
   dayCounts: Array<{ date: string; count: number }>
   maxCount: number
 }
 
-export function MemoryFuturePanel({ dayCounts, maxCount }: MemoryFuturePanelProps) {
+export function MemoryFuturePanel({ className, dayCounts, maxCount }: MemoryFuturePanelProps) {
   return (
-    <section className="memory-section">
+    <section className={className ? `memory-section ${className}` : 'memory-section'}>
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">未来 30 天</span>
@@ -251,13 +253,14 @@ export function MemoryFuturePanel({ dayCounts, maxCount }: MemoryFuturePanelProp
 }
 
 export type MemoryUpcomingPanelProps = {
+  className?: string
   reviews: MemoryReview[]
   onLoadTimeline: (review: MemoryReview) => void | Promise<void>
 }
 
-export function MemoryUpcomingPanel({ reviews, onLoadTimeline }: MemoryUpcomingPanelProps) {
+export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: MemoryUpcomingPanelProps) {
   return (
-    <section className="memory-section">
+    <section className={className ? `memory-section ${className}` : 'memory-section'}>
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">即将到期</span>

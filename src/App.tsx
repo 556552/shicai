@@ -5868,11 +5868,11 @@ function App() {
                 onUndoLastReview={undoLastMemoryReview}
               />
 
-              <MemoryLeechPanel reviews={leechReviews} onLoadTimeline={loadMemoryTimeline} />
+              <MemoryLeechPanel className="memory-leech-panel" reviews={leechReviews} onLoadTimeline={loadMemoryTimeline} />
               <MemorySummaryGrid summary={memorySummary} />
               <MemoryCurveCard />
 
-              <section className="memory-section">
+              <section className="memory-section memory-due-panel">
                 <div className="memory-section-head">
                   <div>
                     <span className="eyebrow">今日与逾期</span>
@@ -5976,11 +5976,13 @@ function App() {
               </section>
 
               <MemoryFuturePanel
+                className="memory-future-panel"
                 dayCounts={data?.memory.dayCounts ?? []}
                 maxCount={maxMemoryDayCount}
               />
 
               <MemoryUpcomingPanel
+                className="memory-upcoming-panel"
                 reviews={data?.memory.upcomingReviews ?? []}
                 onLoadTimeline={loadMemoryTimeline}
               />

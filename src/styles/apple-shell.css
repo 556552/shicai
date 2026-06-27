@@ -492,9 +492,142 @@ body,
   margin: 0;
 }
 
+.generator-workspace-page,
+.import-workspace-page {
+  overflow: hidden;
+}
+
+.generator-workspace-page .module-page-header {
+  align-items: center;
+}
+
+.generator-workspace-page .module-page-header .generate-button {
+  width: auto;
+  min-width: 168px;
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 0 24px;
+}
+
+.import-workspace-page .import-task-panel {
+  display: flex;
+  flex-direction: column;
+  align-content: normal;
+}
+
+.import-workspace-page .import-task-panel-head {
+  flex: 0 0 auto;
+}
+
+.import-workspace-page .import-task-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  overflow: auto;
+}
+
+.import-workspace-page .import-task-item {
+  flex: 0 0 auto;
+}
+
 .workspace-module-history .history-page,
 .workspace-module-memory .memory-page {
   padding: 0;
+}
+
+.workspace-module-memory .memory-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
+  grid-auto-rows: min-content;
+  align-content: start;
+  gap: 12px;
+  overflow: auto;
+}
+
+.workspace-module-memory .memory-settings {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(220px, 0.52fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.workspace-module-memory .memory-setting-grid {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.workspace-module-memory .memory-settings > .button-row {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+}
+
+.workspace-module-memory .memory-summary-grid,
+.workspace-module-memory .memory-curve-card,
+.workspace-module-memory .memory-due-panel {
+  grid-column: 1 / -1;
+}
+
+.workspace-module-memory .memory-summary-grid {
+  grid-row: 2;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.workspace-module-memory .memory-due-panel {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+.workspace-module-memory .memory-leech-panel {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+.workspace-module-memory .memory-curve-card {
+  grid-row: 4;
+}
+
+.workspace-module-memory .memory-future-panel {
+  grid-column: 1;
+}
+
+.workspace-module-memory .memory-upcoming-panel {
+  grid-column: 2;
+}
+
+.workspace-module-memory .memory-leech-panel,
+.workspace-module-memory .memory-future-panel,
+.workspace-module-memory .memory-upcoming-panel {
+  min-height: 0;
+}
+
+.workspace-module-memory .memory-due-panel .memory-review-list,
+.workspace-module-memory .memory-leech-panel .memory-review-list,
+.workspace-module-memory .memory-upcoming-panel .memory-review-list {
+  max-height: 560px;
+  overflow: auto;
+}
+
+@media (max-width: 1280px) {
+  .workspace-module-memory .memory-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-module-memory .memory-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-module-memory .memory-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .workspace-module-memory .memory-summary-grid,
+  .workspace-module-memory .memory-due-panel,
+  .workspace-module-memory .memory-leech-panel,
+  .workspace-module-memory .memory-curve-card,
+  .workspace-module-memory .memory-future-panel,
+  .workspace-module-memory .memory-upcoming-panel {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
 }
 
 .workspace-module-history .history-tools {

@@ -95,6 +95,16 @@
     flex-direction: column;
   }
 
+  .generator-workspace-page .module-page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .generator-workspace-page .module-page-header .generate-button {
+    width: 100%;
+    min-width: 0;
+  }
+
   .material-library-create {
     width: 100%;
     flex-basis: auto;
