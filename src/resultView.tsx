@@ -943,27 +943,35 @@ function ResultImageThumb({
   }
 
   return (
-    <button
-      className="media-result-image-button"
-      type="button"
-      title={asset.fileName}
-      onClick={() => {
-        if (imageIndex >= 0) onOpenImage?.(resultImages, imageIndex)
+    <div
+      className="media-result-image-frame"
+      onWheel={(event) => {
+        // Keep large image scrolling inside the preview viewport.
+        event.stopPropagation()
       }}
-      disabled={imageIndex < 0}
     >
-      <img
-        src={src}
-        alt={asset.fileName}
-        loading="lazy"
-        decoding="async"
-        onError={() => {
-          rememberFailedImageSrc(src)
-          setFailedSrc(src)
+      <button
+        className="media-result-image-button"
+        type="button"
+        title={asset.fileName}
+        onClick={() => {
+          if (imageIndex >= 0) onOpenImage?.(resultImages, imageIndex)
         }}
-      />
-      <span>{asset.fileName}</span>
-    </button>
+        disabled={imageIndex < 0}
+      >
+        <img
+          src={src}
+          alt={asset.fileName}
+          loading="lazy"
+          decoding="async"
+          onError={() => {
+            rememberFailedImageSrc(src)
+            setFailedSrc(src)
+          }}
+        />
+        <span>{asset.fileName}</span>
+      </button>
+    </div>
   )
 }
 

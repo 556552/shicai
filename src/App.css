@@ -2486,20 +2486,18 @@ select:focus {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.media-result-images.count-1 .media-result-image-button,
+.media-result-images.count-1 .media-result-image-frame,
 .media-result-images.count-1 .material-image-missing {
   aspect-ratio: auto;
   min-height: 220px;
   max-height: min(72vh, 820px);
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable both-edges;
+  touch-action: pan-x pan-y;
 }
 
-.media-result-image-button,
+.media-result-image-frame,
 .media-result-images .material-image-missing {
   min-width: 0;
   width: 100%;
@@ -2512,8 +2510,25 @@ select:focus {
 }
 
 .media-result-image-button {
+  width: 100%;
+  height: 100%;
   padding: 0;
+  border: 0;
+  display: block;
+  position: relative;
   cursor: zoom-in;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: initial;
+}
+
+.media-result-images.count-1 .media-result-image-button {
+  width: max-content;
+  height: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  touch-action: pan-x pan-y;
 }
 
 .media-result-image-button img {
@@ -2529,7 +2544,6 @@ select:focus {
   height: auto;
   max-width: none;
   max-height: none;
-  flex: 0 0 auto;
 }
 
 .media-result-image-button span {
@@ -2548,7 +2562,7 @@ select:focus {
   white-space: nowrap;
 }
 
-.media-result-image-button:hover {
+.media-result-image-frame:hover {
   border-color: #1f7a92;
 }
 

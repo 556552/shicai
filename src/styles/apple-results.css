@@ -163,7 +163,7 @@
   background: var(--apple-green-soft);
 }
 
-.media-result-image-button,
+.media-result-image-frame,
 .material-image-tile img,
 .image-viewer-thumb,
 .pdf-page-strip button,
@@ -172,7 +172,7 @@
   border-radius: var(--apple-radius-panel);
 }
 
-.media-result-image-button:hover,
+.media-result-image-frame:hover,
 .pdf-page-strip button.active,
 .image-viewer-thumb.active {
   border-color: var(--apple-accent);

@@ -46,9 +46,15 @@ button,
 select,
 .mobile-nav-item,
 .material-display-button,
+.media-result-image-frame,
 .media-result-image-button,
 .image-viewer-thumb {
   touch-action: manipulation;
+}
+
+.media-result-images.count-1 .media-result-image-frame,
+.media-result-images.count-1 .media-result-image-button {
+  touch-action: pan-x pan-y;
 }
 
 .workspace,
