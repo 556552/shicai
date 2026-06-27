@@ -116,6 +116,8 @@
   width: min(960px, 100%);
   max-height: min(820px, calc(100dvh - 36px));
   min-height: 520px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .confirm-dialog,
@@ -659,9 +661,19 @@
   background: color-mix(in srgb, var(--apple-blue), transparent 94%);
 }
 
+.pdf-page-strip .pdf-page-thumb:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
 .pdf-page-strip .pdf-page-thumb.active {
   border-color: color-mix(in srgb, var(--apple-blue), transparent 18%);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--apple-blue), transparent 72%);
+}
+
+.pdf-page-strip .pdf-page-thumb.pending {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--apple-surface), transparent 34%);
 }
 
 .pdf-page-strip .pdf-page-thumb img {
@@ -675,7 +687,23 @@
   background: #ffffff;
 }
 
-.pdf-page-strip .pdf-page-thumb span {
+.pdf-page-strip .pdf-page-thumb-placeholder {
+  min-width: 0;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0 4px;
+  border-radius: calc(var(--apple-radius-control) - 4px);
+  color: var(--apple-text-secondary);
+  background: color-mix(in srgb, var(--apple-control), transparent 22%);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  text-align: center;
+}
+
+.pdf-page-strip .pdf-page-thumb .pdf-page-thumb-index {
   min-width: 0;
   min-height: 16px;
   display: block;
@@ -692,7 +720,7 @@
   white-space: nowrap;
 }
 
-.pdf-page-strip .pdf-page-thumb.active span {
+.pdf-page-strip .pdf-page-thumb.active .pdf-page-thumb-index {
   color: #ffffff;
   background: var(--apple-blue);
 }
@@ -1018,6 +1046,42 @@
   overflow: auto;
 }
 
+.memory-recall-prompt,
+.memory-answer-grid,
+.memory-answer-media {
+  min-height: 0;
+  overflow: auto;
+}
+
+.memory-recall-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+
+.memory-recall-prompt p {
+  max-width: 520px;
+  margin: 0;
+  color: var(--apple-text-secondary);
+  line-height: 1.6;
+}
+
+.memory-answer-grid,
+.memory-answer-media {
+  padding: 14px;
+}
+
+.memory-answer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  align-content: start;
+  gap: 10px;
+}
+
 .material-editor-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 0.75fr);
@@ -1211,8 +1275,7 @@
 }
 
 .memory-rating-bar {
-  position: sticky;
-  bottom: 0;
+  position: static;
   padding: 12px;
 }
 

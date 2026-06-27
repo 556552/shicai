@@ -185,7 +185,37 @@ async function mockApp(page: Page) {
     if (command === 'list_background_assets') return respond(backgroundPage)
     if (command === 'load_recycle_bin' || command === 'load_operation_journal') return respond([])
     if (command === 'ops_status') return respond({ ok: true, service: 'fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1, database: { ok: true }, disk: { ok: true }, backup: { ok: true } })
-    if (command === 'load_history_detail') return respond({ text: data.history[0].resultPreview, payload: null, assets: [] })
+    if (command === 'load_history_detail') {
+      return respond({
+        text: data.history[0].resultPreview,
+        payload: {
+          version: 2,
+          sequence: [1],
+          items: {
+            1: {
+              itemId: 1,
+              groupId: 1,
+              itemType: 'image',
+              title: '默认素材库',
+              text: '',
+              assetIds: [1],
+            },
+          },
+        },
+        assets: [{
+          id: 1,
+          itemId: 1,
+          fileName: 'memory.webp',
+          mimeType: 'image/webp',
+          fileSize: 128,
+          sortOrder: 0,
+          sourceMeta: null,
+          dataUrl: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 320 180%22%3E%3Crect width=%22320%22 height=%22180%22 fill=%22%230b5ea8%22/%3E%3Ctext x=%2218%22 y=%2240%22 fill=%22white%22 font-size=%2220%22%3EMemory%3C/text%3E%3C/svg%3E',
+          url: null,
+          thumbnailUrl: null,
+        }],
+      })
+    }
     if (command === 'pick_background_asset') return respond(null)
     return respond({ ok: true, message: 'fixture', data })
   })
@@ -305,11 +335,18 @@ test.describe('native visual acceptance', () => {
       const row = document.querySelector<HTMLElement>('.history-row')
       const rowMain = document.querySelector<HTMLElement>('.history-row-main')
       const preview = document.querySelector<HTMLElement>('.history-row pre')
+      const page = document.querySelector<HTMLElement>('.history-page')
+      const list = document.querySelector<HTMLElement>('.history-list')
       const rowStyle = row ? getComputedStyle(row) : null
       const rowMainStyle = rowMain ? getComputedStyle(rowMain) : null
       const previewStyle = preview ? getComputedStyle(preview) : null
+      const pageStyle = page ? getComputedStyle(page) : null
+      const listStyle = list ? getComputedStyle(list) : null
 
       if (!row || (rowStyle?.display !== 'flex' && rowStyle?.display !== 'grid')) issues.push('history row is not a vertical card')
+      if (!page || pageStyle?.overflowY !== 'auto') issues.push(`history page is not the scroll container: ${pageStyle?.overflowY ?? 'missing'}`)
+      if (!list || list.classList.contains('virtualized')) issues.push('history fixture should use standard list')
+      if (listStyle && ['auto', 'scroll'].includes(listStyle.overflowY)) issues.push(`standard history list steals scroll: ${listStyle.overflowY}`)
       if (!rowMain || rowMainStyle?.display !== 'grid') issues.push('history row main is not grid')
       if (!preview || previewStyle?.whiteSpace !== 'pre-wrap') issues.push('history preview does not wrap')
       if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('history preview overflows horizontally')
@@ -323,17 +360,21 @@ test.describe('native visual acceptance', () => {
       const issues: string[] = []
       const page = document.querySelector<HTMLElement>('.memory-page')
       const settings = document.querySelector<HTMLElement>('.memory-settings')
+      const dueList = document.querySelector<HTMLElement>('.memory-due-panel .memory-review-list')
       const reviewRow = document.querySelector<HTMLElement>('.memory-review-row')
       const preview = document.querySelector<HTMLElement>('.memory-review-preview')
       const upcoming = document.querySelector<HTMLElement>('.memory-upcoming-row')
       const pageStyle = page ? getComputedStyle(page) : null
       const settingsStyle = settings ? getComputedStyle(settings) : null
+      const dueListStyle = dueList ? getComputedStyle(dueList) : null
       const reviewStyle = reviewRow ? getComputedStyle(reviewRow) : null
       const previewStyle = preview ? getComputedStyle(preview) : null
       const upcomingStyle = upcoming ? getComputedStyle(upcoming) : null
 
       if (!page || pageStyle?.display !== 'grid') issues.push('memory page is not grid')
       if (!settings || settingsStyle?.display !== 'grid') issues.push('memory settings is not grid')
+      if (!dueList || dueListStyle?.maxHeight !== 'none') issues.push(`memory due list is height constrained: ${dueListStyle?.maxHeight ?? 'missing'}`)
+      if (dueListStyle && ['auto', 'scroll'].includes(dueListStyle.overflowY)) issues.push(`memory due list steals page scroll: ${dueListStyle.overflowY}`)
       if (!reviewRow || reviewStyle?.display !== 'grid') issues.push('memory review row is not grid')
       if (reviewStyle && (reviewStyle.overflowX === 'hidden' || reviewStyle.overflowY === 'hidden')) issues.push('memory review row clips content')
       if (!preview || previewStyle?.whiteSpace !== 'pre-wrap') issues.push('memory preview does not wrap')
@@ -345,6 +386,29 @@ test.describe('native visual acceptance', () => {
       return issues
     })
     expect(memoryIssues).toEqual([])
+
+    await page.getByRole('button', { name: '开始主动回忆' }).first().click()
+    await expect(page.getByRole('dialog', { name: '主动回忆' })).toBeVisible()
+    await page.getByRole('button', { name: /显示内容/ }).click()
+    await expect(page.locator('.memory-answer-media')).toBeVisible()
+    const studyIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const panel = document.querySelector<HTMLElement>('.memory-study-panel')
+      const media = document.querySelector<HTMLElement>('.memory-answer-media')
+      const rating = document.querySelector<HTMLElement>('.memory-rating-bar')
+      const panelStyle = panel ? getComputedStyle(panel) : null
+      const mediaStyle = media ? getComputedStyle(media) : null
+      const ratingStyle = rating ? getComputedStyle(rating) : null
+      const mediaRect = media?.getBoundingClientRect()
+      const ratingRect = rating?.getBoundingClientRect()
+
+      if (!panel || panelStyle?.display !== 'grid') issues.push('memory study panel is not grid')
+      if (!media || mediaStyle?.overflowY !== 'auto') issues.push(`memory answer media is not the scroll container: ${mediaStyle?.overflowY ?? 'missing'}`)
+      if (!rating || ratingStyle?.position !== 'static') issues.push(`memory rating bar overlays content: ${ratingStyle?.position ?? 'missing'}`)
+      if (mediaRect && ratingRect && mediaRect.bottom > ratingRect.top + 1) issues.push('memory answer media overlaps rating bar')
+      return issues
+    })
+    expect(studyIssues).toEqual([])
   })
 
   test('system dialog keeps native accessibility behavior', async ({ page }) => {
