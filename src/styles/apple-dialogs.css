@@ -132,6 +132,14 @@
   min-height: 260px;
 }
 
+.document-import-preview .document-preview-list > .native-empty-state.empty-state {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  align-self: stretch;
+  justify-self: stretch;
+}
+
 .document-import-inspector {
   grid-area: inspector;
   min-width: 0;
