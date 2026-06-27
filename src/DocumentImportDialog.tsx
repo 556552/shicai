@@ -1845,7 +1845,7 @@ export function DocumentImportDialog({
 	                )
 	              }) : (
 	                <NativeEmptyState
-	                  className="empty-state"
+	                  className="document-preview-empty-state"
 	                  icon={<FileText size={24} />}
 	                  title="还没有拆分结果"
 	                  description="选择 Markdown、文本、PDF 或图片后，这里会显示可保存的素材块。"

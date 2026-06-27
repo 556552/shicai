@@ -133,24 +133,32 @@
 }
 
 .document-import-preview .document-preview-list.empty {
-  align-content: stretch;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
   overflow: hidden;
-  padding: 10px;
+  padding: 10px 14px;
 }
 
-.document-import-preview .document-preview-list > .native-empty-state.empty-state {
+.document-import-preview .document-preview-empty-state {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  place-content: center;
   align-content: center;
   margin: 0;
-  align-self: stretch;
-  justify-self: stretch;
   justify-items: center;
   text-align: center;
+}
+
+.document-import-preview .document-preview-empty-state p {
+  width: min(28ch, 100%);
+  max-width: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .document-import-inspector {
