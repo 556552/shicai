@@ -1753,7 +1753,11 @@ export function DocumentImportDialog({
             </div>
 
 	            <div
-                className={virtualPreview.enabled ? 'document-preview-list virtualized' : 'document-preview-list'}
+                className={[
+                  'document-preview-list',
+                  virtualPreview.enabled ? 'virtualized' : '',
+                  filteredItems.length ? '' : 'empty',
+                ].filter(Boolean).join(' ')}
                 ref={virtualPreviewContainerRef}
               >
 	              {virtualPreview.before ? <div className="document-virtual-spacer" style={{ height: virtualPreview.before }} /> : null}
