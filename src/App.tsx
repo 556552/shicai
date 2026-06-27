@@ -4705,7 +4705,7 @@ function App() {
   function openWorkspaceModule(module: WorkspaceModule) {
     setActiveWorkspaceModule(module)
     setMaterialLibraryDialogOpen(false)
-    if (module !== 'backgrounds') setBackgroundLibraryOpen(false)
+    setBackgroundLibraryOpen(false)
     if (module === 'generator') setRightTab('generator')
     if (module === 'system') setRightTab('mysql')
     if (module === 'generator') setMobileView('generator')
