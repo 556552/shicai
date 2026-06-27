@@ -193,6 +193,22 @@ check(
   ),
   '待处理行必须保持自然高度，长素材内容交给外层列表滚动',
 )
+check(
+  '语录管理左右布局',
+  blocksFor('.quote-manager-body').some(
+    (block) => /grid-template-columns:\s*minmax\(260px,\s*300px\)\s+minmax\(0,\s*1fr\)/.test(block) && /overflow:\s*hidden/.test(block),
+  ),
+  '语录库列表必须固定在左侧，编辑区必须占据主区域',
+)
+check(
+  '语录条目三列稳定布局',
+  blocksFor('.quote-item-row').some(
+    (block) => /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)\s+auto/.test(block),
+  ) && blocksFor('.quote-item-content strong').some(
+    (block) => /max-height:\s*74px/.test(block) && /overflow:\s*auto/.test(block) && /white-space:\s*pre-wrap/.test(block),
+  ),
+  '语录条目必须按开关、内容、操作三列展示，长文本在内容区内部滚动',
+)
 
 check('深色模式 token', sources.tokens.includes('@media (prefers-color-scheme: dark)'))
 check('深色模式组件补偿', sources.shell.includes('@media (prefers-color-scheme: dark)') || sources.effects.includes('@media (prefers-color-scheme: dark)'))

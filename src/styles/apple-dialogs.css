@@ -1018,10 +1018,15 @@
   overflow: auto;
 }
 
-.material-editor-body,
-.quote-manager-body {
+.material-editor-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 0.75fr);
+}
+
+.quote-manager-body {
+  display: grid;
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+  overflow: hidden;
 }
 
 .material-editor-fields,
@@ -1042,6 +1047,94 @@
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
   gap: 10px;
   overflow: auto;
+}
+
+.quote-group-panel {
+  border-right: 1px solid var(--apple-separator);
+  background: color-mix(in srgb, var(--apple-sidebar), transparent 18%);
+}
+
+.quote-editor-panel {
+  overflow: hidden;
+}
+
+.quote-input {
+  height: clamp(96px, 18dvh, 148px);
+  min-height: 96px;
+  max-height: 180px;
+  resize: vertical;
+}
+
+.quote-list-tools {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) repeat(3, minmax(112px, auto)) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.quote-list-tools .search-box,
+.quote-list-tools .filter-select,
+.quote-list-tools .native-action-button {
+  min-width: 0;
+}
+
+.quote-item-row {
+  min-width: 0;
+  min-height: 64px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-solid);
+}
+
+.quote-item-row .native-switch {
+  margin-top: 2px;
+}
+
+.quote-item-content {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.quote-item-content strong {
+  max-height: 74px;
+  display: block;
+  overflow: auto;
+  color: var(--apple-text);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  white-space: pre-wrap;
+}
+
+.quote-item-content span {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.quote-item-row .row-actions {
+  justify-self: end;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.quote-edit-form {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  gap: 8px;
+  align-items: end;
 }
 
 .material-image-tile {
@@ -1650,6 +1743,36 @@
 }
 
 @media (max-width: 1120px) {
+  .quote-manager-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .quote-group-panel {
+    max-height: 260px;
+    border-right: 0;
+    border-bottom: 1px solid var(--apple-separator);
+  }
+
+  .quote-list-tools {
+    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(112px, 1fr));
+  }
+
+  .quote-list-tools .native-action-button {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+
+  .quote-item-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .quote-item-row .row-actions {
+    grid-column: 2;
+    justify-self: start;
+    flex-wrap: wrap;
+  }
+
   .document-import-body {
     grid-template-areas:
       "preview"
