@@ -64,6 +64,7 @@ export type ResultDensity = 'comfortable' | 'standard' | 'compact' | 'presentati
 
 export type PreviewImage = {
   src: string
+  thumbnailSrc?: string
   fileName: string
   fileSize?: number
   caption?: string

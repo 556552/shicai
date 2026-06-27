@@ -248,6 +248,7 @@ export function MediaResultGrid({
       itemImageIndex += 1
       resultImages.push({
         src,
+        thumbnailSrc: materialAssetImageSrc(asset, 'thumbnail') || src,
         fileName: asset.fileName,
         fileSize: asset.fileSize,
         caption: `${source.index + 1}. ${display.title || asset.fileName}`,
@@ -999,8 +1000,7 @@ function ResultImages({
     <div className={`media-result-images count-${Math.min(assetSlots.length, 4)}`}>
       {assetSlots.length ? (
         assetSlots.map((asset, assetIndex) => {
-          const preferredSize = assetSlots.length === 1 ? 'full' : 'thumbnail'
-          const src = materialAssetImageSrc(asset, preferredSize)
+          const src = materialAssetImageSrc(asset, 'thumbnail')
           return src && asset ? (
             <ResultImageThumb
               asset={asset}
@@ -1245,7 +1245,12 @@ export function ImagePreviewViewer({
                 onClick={() => moveTo(thumbIndex)}
                 key={thumbIndex}
               >
-                <img src={viewer.images[thumbIndex].src} alt={viewer.images[thumbIndex].fileName} />
+                <img
+                  src={viewer.images[thumbIndex].thumbnailSrc ?? viewer.images[thumbIndex].src}
+                  alt={viewer.images[thumbIndex].fileName}
+                  loading="lazy"
+                  decoding="async"
+                />
                 <span>{thumbIndex + 1}</span>
               </button>
             ),

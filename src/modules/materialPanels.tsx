@@ -45,6 +45,7 @@ export type MaterialGroupPanelProps = {
   groups: MaterialGroup[]
   selectedGroupId: number | null
   navigation?: ReactNode
+  footer?: ReactNode
   showGroupList?: boolean
   newGroupName: string
   renamingGroupId: number | null
@@ -65,6 +66,7 @@ export function MaterialGroupPanel({
   groups,
   selectedGroupId,
   navigation,
+  footer,
   showGroupList = true,
   newGroupName,
   renamingGroupId,
@@ -212,6 +214,7 @@ export function MaterialGroupPanel({
           </div>
         </>
       ) : null}
+      {footer}
     </LibrarySidebar>
   )
 }

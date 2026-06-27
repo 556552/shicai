@@ -647,6 +647,7 @@ export function previewImagesFromAssets(assets: MaterialAsset[]): PreviewImage[]
     .filter((item) => Boolean(item.src))
     .map(({ asset, src }) => ({
       src,
+      thumbnailSrc: materialAssetImageSrc(asset, 'thumbnail') || src,
       fileName: asset.fileName,
       fileSize: asset.fileSize,
     }))

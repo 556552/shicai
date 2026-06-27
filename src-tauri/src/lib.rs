@@ -17,11 +17,14 @@ const DEFAULT_MATERIAL_PAGE_SIZE: u64 = 200;
 const MAX_MATERIAL_PAGE_SIZE: u64 = 500;
 const DEFAULT_HISTORY_PAGE_SIZE: u64 = 100;
 const MAX_HISTORY_PAGE_SIZE: u64 = 300;
+const DEFAULT_BACKGROUND_PAGE_SIZE: u64 = 80;
+const MAX_BACKGROUND_PAGE_SIZE: u64 = 200;
 const MEMORY_ALGORITHM_VERSION: &str = "personal-dsr-v1";
 const MEMORY_FORGETTING_FACTOR: f64 = 0.234_567_901_2;
 const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
 const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+const MAX_THUMBNAIL_BYTES: usize = 1024 * 1024;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
 const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
 const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
@@ -667,6 +670,10 @@ struct MaterialImageUpload {
     file_name: String,
     mime_type: String,
     data_base64: String,
+    #[serde(default)]
+    thumbnail_mime_type: Option<String>,
+    #[serde(default)]
+    thumbnail_data_base64: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -719,6 +726,56 @@ struct MaterialAsset {
     data_url: Option<String>,
     url: Option<String>,
     thumbnail_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackgroundAsset {
+    id: u64,
+    title: String,
+    file_name: String,
+    mime_type: String,
+    file_size: u64,
+    content_hash: String,
+    palette: Option<serde_json::Value>,
+    tags: Vec<String>,
+    weight: f64,
+    enabled: bool,
+    motion_preset: String,
+    url: Option<String>,
+    thumbnail_url: Option<String>,
+    created_at: Option<String>,
+    updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackgroundAssetSummary {
+    total: u64,
+    enabled_count: u64,
+    disabled_count: u64,
+    total_weight: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackgroundAssetPage {
+    items: Vec<BackgroundAsset>,
+    total: u64,
+    limit: u64,
+    offset: u64,
+    has_more: bool,
+    summary: BackgroundAssetSummary,
+}
+
+#[derive(Debug, Clone)]
+struct BackgroundQuery {
+    search_term: String,
+    status_filter: String,
+    motion_filter: String,
+    sort_mode: String,
+    limit: u64,
+    offset: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1712,25 +1769,86 @@ fn image_extension(mime_type: &str) -> AppResult<&'static str> {
     }
 }
 
-fn decode_image_upload(image: &MaterialImageUpload) -> AppResult<(Vec<u8>, String, String)> {
-    let mime_type = image.mime_type.trim().to_lowercase();
-    image_extension(&mime_type)?;
-    let encoded = image
-        .data_base64
+struct DecodedThumbnailUpload {
+    bytes: Vec<u8>,
+    mime_type: String,
+}
+
+struct DecodedImageUpload {
+    file_name: String,
+    bytes: Vec<u8>,
+    mime_type: String,
+    content_hash: String,
+    thumbnail: Option<DecodedThumbnailUpload>,
+}
+
+fn decode_image_base64(
+    data_base64: &str,
+    file_name: &str,
+    max_bytes: usize,
+) -> AppResult<Vec<u8>> {
+    let encoded = data_base64
         .split_once(";base64,")
         .map(|(_, value)| value)
-        .unwrap_or(image.data_base64.as_str());
+        .unwrap_or(data_base64);
     let bytes = BASE64_STANDARD
         .decode(encoded)
-        .map_err(|_| format!("图片内容无法解析：{}", image.file_name))?;
+        .map_err(|_| format!("图片内容无法解析：{file_name}"))?;
     if bytes.is_empty() {
-        return Err(format!("图片内容为空：{}", image.file_name));
+        return Err(format!("图片内容为空：{file_name}"));
     }
-    if bytes.len() > MAX_IMAGE_BYTES {
-        return Err(format!("图片超过 10MB：{}", image.file_name));
+    if bytes.len() > max_bytes {
+        return Err(format!("图片超过 {}MB：{file_name}", max_bytes / 1024 / 1024));
     }
-    let hash = sha256_hex(&bytes);
-    Ok((bytes, mime_type, hash))
+    Ok(bytes)
+}
+
+fn decode_image_upload_full(image: &MaterialImageUpload) -> AppResult<DecodedImageUpload> {
+    let file_name = image
+        .file_name
+        .trim()
+        .chars()
+        .take(255)
+        .collect::<String>();
+    let file_name = if file_name.is_empty() {
+        "image".to_string()
+    } else {
+        file_name
+    };
+    let mime_type = image.mime_type.trim().to_lowercase();
+    image_extension(&mime_type)?;
+    let bytes = decode_image_base64(&image.data_base64, &file_name, MAX_IMAGE_BYTES)?;
+    let thumbnail = match (&image.thumbnail_mime_type, &image.thumbnail_data_base64) {
+        (Some(thumbnail_mime_type), Some(thumbnail_data_base64)) => {
+            let thumbnail_mime_type = thumbnail_mime_type.trim().to_lowercase();
+            if image_extension(&thumbnail_mime_type).is_ok() {
+                let thumbnail_bytes = decode_image_base64(
+                    thumbnail_data_base64,
+                    &format!("{file_name} 缩略图"),
+                    MAX_THUMBNAIL_BYTES,
+                )?;
+                (thumbnail_bytes.len() < bytes.len()).then_some(DecodedThumbnailUpload {
+                    bytes: thumbnail_bytes,
+                    mime_type: thumbnail_mime_type,
+                })
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    Ok(DecodedImageUpload {
+        file_name,
+        content_hash: sha256_hex(&bytes),
+        bytes,
+        mime_type,
+        thumbnail,
+    })
+}
+
+fn decode_image_upload(image: &MaterialImageUpload) -> AppResult<(Vec<u8>, String, String)> {
+    let decoded = decode_image_upload_full(image)?;
+    Ok((decoded.bytes, decoded.mime_type, decoded.content_hash))
 }
 
 fn material_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
@@ -2020,6 +2138,8 @@ fn save_restored_material_asset(
         file_name: asset.file_name.clone(),
         mime_type: asset.mime_type.clone(),
         data_base64: asset.data_base64.clone(),
+        thumbnail_mime_type: None,
+        thumbnail_data_base64: None,
     };
     let (bytes, mime_type, content_hash) = decode_image_upload(&image)?;
     let extension = image_extension(&mime_type)?;
@@ -2151,6 +2271,50 @@ fn material_asset_path(app: &AppHandle, file_path: &str) -> AppResult<PathBuf> {
 fn material_asset_url(app: &AppHandle, file_path: &str) -> Option<String> {
     let path = material_asset_path(app, file_path).ok()?;
     Some(format!("tauri-asset:{}", path.to_string_lossy()))
+}
+
+fn background_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
+    let dir = app_config_dir(app)?.join("uploads").join("backgrounds");
+    fs::create_dir_all(&dir).map_err(|err| format!("无法创建背景图片目录：{err}"))?;
+    Ok(dir)
+}
+
+fn save_background_asset(app: &AppHandle, image: &DecodedImageUpload) -> AppResult<(String, Option<String>)> {
+    let date = chrono_like_date_folder();
+    let extension = image_extension(&image.mime_type)?;
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let stored_name = format!("{}-{timestamp}{extension}", &image.content_hash[..24]);
+    let upload_dir = background_upload_dir(app)?.join(&date);
+    fs::create_dir_all(&upload_dir).map_err(|err| format!("无法创建背景图片目录：{err}"))?;
+    fs::write(upload_dir.join(&stored_name), &image.bytes)
+        .map_err(|err| format!("无法保存背景图片 {}：{err}", image.file_name))?;
+    let file_path = format!("uploads/backgrounds/{date}/{stored_name}");
+    let thumbnail_path = if let Some(thumbnail) = &image.thumbnail {
+        let thumbnail_extension = image_extension(&thumbnail.mime_type)?;
+        let thumbnail_name = format!(
+            "{}-{timestamp}-thumb{thumbnail_extension}",
+            &image.content_hash[..24]
+        );
+        fs::write(upload_dir.join(&thumbnail_name), &thumbnail.bytes)
+            .map_err(|err| format!("无法保存背景缩略图 {}：{err}", image.file_name))?;
+        Some(format!("uploads/backgrounds/{date}/{thumbnail_name}"))
+    } else {
+        None
+    };
+    Ok((file_path, thumbnail_path))
+}
+
+fn chrono_like_date_folder() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    // Enough for stable daily folders without adding a new time dependency to the desktop build.
+    let days = secs / 86_400;
+    format!("day-{days}")
 }
 
 fn remove_material_files(app: &AppHandle, file_paths: &[String]) {
@@ -3105,6 +3269,8 @@ const RANDOM_ITEM_STATS_SCHEMA_VERSION: u64 = 12;
 const RANDOM_ITEM_STATS_SCHEMA_NAME: &str = "random_item_stats";
 const THUMBNAIL_CACHE_SCHEMA_VERSION: u64 = 13;
 const THUMBNAIL_CACHE_SCHEMA_NAME: &str = "thumbnail_cache_assets";
+const BACKGROUND_ASSET_SCHEMA_VERSION: u64 = 14;
+const BACKGROUND_ASSET_SCHEMA_NAME: &str = "background_asset_library";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -3443,6 +3609,76 @@ fn add_thumbnail_cache_schema(conn: &mut PooledConn) -> AppResult<()> {
     )
 }
 
+fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS background_assets (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            title VARCHAR(200) NULL,
+            file_name VARCHAR(255) NOT NULL,
+            file_path VARCHAR(512) NOT NULL,
+            mime_type VARCHAR(120) NOT NULL,
+            file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            content_hash CHAR(64) NULL,
+            thumbnail_path VARCHAR(512) NULL,
+            thumbnail_mime_type VARCHAR(120) NULL,
+            thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            palette_json LONGTEXT NULL,
+            tags_json LONGTEXT NULL,
+            weight DOUBLE NOT NULL DEFAULT 1,
+            enabled TINYINT(1) NOT NULL DEFAULT 1,
+            motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_background_assets_enabled (enabled, weight, updated_at),
+            KEY idx_background_assets_content_hash (content_hash),
+            KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建背景图库表：{err}"))?;
+    add_column_if_missing(conn, "background_assets", "thumbnail_path VARCHAR(512) NULL")?;
+    add_column_if_missing(
+        conn,
+        "background_assets",
+        "thumbnail_mime_type VARCHAR(120) NULL",
+    )?;
+    add_column_if_missing(
+        conn,
+        "background_assets",
+        "thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(conn, "background_assets", "palette_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "background_assets", "tags_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "background_assets", "weight DOUBLE NOT NULL DEFAULT 1")?;
+    add_column_if_missing(
+        conn,
+        "background_assets",
+        "enabled TINYINT(1) NOT NULL DEFAULT 1",
+    )?;
+    add_column_if_missing(
+        conn,
+        "background_assets",
+        "motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft'",
+    )?;
+    add_index_if_missing(
+        conn,
+        "background_assets",
+        "KEY idx_background_assets_enabled (enabled, weight, updated_at)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "background_assets",
+        "KEY idx_background_assets_content_hash (content_hash)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "background_assets",
+        "KEY idx_background_assets_thumbnail_path (thumbnail_path(191))",
+    )
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -3535,6 +3771,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             THUMBNAIL_CACHE_SCHEMA_VERSION,
             THUMBNAIL_CACHE_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, BACKGROUND_ASSET_SCHEMA_VERSION)? {
+        create_background_asset_schema(conn)?;
+        record_schema_migration(
+            conn,
+            BACKGROUND_ASSET_SCHEMA_VERSION,
+            BACKGROUND_ASSET_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -5076,6 +5320,259 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
     }
 
     (format!("WHERE {}", conditions.join(" AND ")), params)
+}
+
+fn normalize_background_motion_preset(value: Option<String>) -> String {
+    let value = value.unwrap_or_default();
+    match value.as_str() {
+        "still" | "slow" | "soft" => value,
+        _ => "soft".to_string(),
+    }
+}
+
+fn normalize_background_palette(value: Option<serde_json::Value>) -> Option<serde_json::Value> {
+    let value = value?;
+    let object = value.as_object()?;
+    let keys = [
+        "primary",
+        "secondary",
+        "accent",
+        "primarySoft",
+        "secondarySoft",
+        "accentSoft",
+        "surface",
+        "ink",
+    ];
+    let mut normalized = serde_json::Map::new();
+    for key in keys {
+        let text = object.get(key)?.as_str()?.trim();
+        if text.is_empty() || text.len() > 96 {
+            return None;
+        }
+        if !text
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch.is_ascii_whitespace() || matches!(ch, '#' | '(' | ')' | ',' | '.' | '%' | '/' | '-'))
+        {
+            return None;
+        }
+        normalized.insert(key.to_string(), serde_json::Value::String(text.to_string()));
+    }
+    Some(serde_json::Value::Object(normalized))
+}
+
+fn normalize_background_query(
+    search_term: Option<String>,
+    status_filter: Option<String>,
+    motion_filter: Option<String>,
+    sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> BackgroundQuery {
+    let status_filter = match status_filter.unwrap_or_default().as_str() {
+        "enabled" => "enabled",
+        "disabled" => "disabled",
+        _ => "all",
+    }
+    .to_string();
+    let motion_filter = match motion_filter.unwrap_or_default().as_str() {
+        "still" => "still",
+        "slow" => "slow",
+        "soft" => "soft",
+        _ => "all",
+    }
+    .to_string();
+    let sort_mode = match sort_mode.unwrap_or_default().as_str() {
+        "created_desc" => "created_desc",
+        "weight_desc" => "weight_desc",
+        "weight_asc" => "weight_asc",
+        "title_asc" => "title_asc",
+        _ => "updated_desc",
+    }
+    .to_string();
+    BackgroundQuery {
+        search_term: search_term
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase()
+            .chars()
+            .take(120)
+            .collect(),
+        status_filter,
+        motion_filter,
+        sort_mode,
+        limit: page_limit(limit, DEFAULT_BACKGROUND_PAGE_SIZE, MAX_BACKGROUND_PAGE_SIZE),
+        offset: page_offset(offset),
+    }
+}
+
+fn background_order_by(sort_mode: &str) -> &'static str {
+    match sort_mode {
+        "created_desc" => "created_at DESC, id DESC",
+        "weight_desc" => "weight DESC, updated_at DESC, id DESC",
+        "weight_asc" => "weight ASC, updated_at DESC, id DESC",
+        "title_asc" => "COALESCE(title, file_name) ASC, id ASC",
+        _ => "updated_at DESC, id DESC",
+    }
+}
+
+fn background_where_clause(query: &BackgroundQuery) -> (String, Vec<Value>) {
+    let mut conditions = Vec::new();
+    let mut params = Vec::new();
+    if query.status_filter == "enabled" {
+        conditions.push("enabled = 1 AND weight > 0".to_string());
+    } else if query.status_filter == "disabled" {
+        conditions.push("(enabled = 0 OR weight <= 0)".to_string());
+    }
+    if query.motion_filter != "all" {
+        conditions.push("motion_preset = ?".to_string());
+        params.push(Value::from(query.motion_filter.clone()));
+    }
+    if !query.search_term.is_empty() {
+        let keyword = history_like_pattern(&query.search_term);
+        conditions.push(
+            r#"
+            (
+                LOWER(COALESCE(title, '')) LIKE ? ESCAPE '\\'
+                OR LOWER(file_name) LIKE ? ESCAPE '\\'
+                OR LOWER(mime_type) LIKE ? ESCAPE '\\'
+                OR LOWER(COALESCE(tags_json, '')) LIKE ? ESCAPE '\\'
+                OR LOWER(motion_preset) LIKE ? ESCAPE '\\'
+            )
+            "#.to_string(),
+        );
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword));
+    }
+    let sql = if conditions.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", conditions.join(" AND "))
+    };
+    (sql, params)
+}
+
+fn background_asset_from_row(app: &AppHandle, mut row: Row) -> BackgroundAsset {
+    let file_path = row_string(&row, "file_path");
+    let thumbnail_path = row_opt_string(&row, "thumbnail_path");
+    BackgroundAsset {
+        id: row.take("id").unwrap_or_default(),
+        title: row_opt_string(&row, "title").unwrap_or_default(),
+        file_name: row_string(&row, "file_name"),
+        mime_type: row_string(&row, "mime_type"),
+        file_size: row.get("file_size").unwrap_or_default(),
+        content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
+        palette: parse_json_object_value(row_opt_string(&row, "palette_json")),
+        tags: parse_json_string_array(row_opt_string(&row, "tags_json")),
+        weight: row.get::<f64, _>("weight").unwrap_or(1.0),
+        enabled: row.get::<u8, _>("enabled").unwrap_or_default() != 0,
+        motion_preset: normalize_background_motion_preset(row_opt_string(&row, "motion_preset")),
+        url: material_asset_url(app, &file_path),
+        thumbnail_url: thumbnail_path
+            .as_deref()
+            .and_then(|path| material_asset_url(app, path))
+            .or_else(|| material_asset_url(app, &file_path)),
+        created_at: row_opt_string(&row, "created_at"),
+        updated_at: row_opt_string(&row, "updated_at"),
+    }
+}
+
+fn background_asset_summary(conn: &mut PooledConn) -> AppResult<BackgroundAssetSummary> {
+    conn.query_first::<(u64, Option<u64>, Option<u64>, Option<f64>), _>(
+        r#"
+        SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN enabled = 1 AND weight > 0 THEN 1 ELSE 0 END) AS enabled_count,
+            SUM(CASE WHEN enabled = 0 OR weight <= 0 THEN 1 ELSE 0 END) AS disabled_count,
+            COALESCE(SUM(CASE WHEN enabled = 1 THEN GREATEST(weight, 0) ELSE 0 END), 0) AS total_weight
+        FROM background_assets
+        "#,
+    )
+    .map_err(|err| format!("无法统计背景图库：{err}"))
+    .map(|row| {
+        let (total, enabled_count, disabled_count, total_weight) = row.unwrap_or((0, Some(0), Some(0), Some(0.0)));
+        BackgroundAssetSummary {
+            total,
+            enabled_count: enabled_count.unwrap_or(0),
+            disabled_count: disabled_count.unwrap_or(0),
+            total_weight: total_weight.unwrap_or(0.0),
+        }
+    })
+}
+
+fn load_background_page_rows(
+    app: &AppHandle,
+    conn: &mut PooledConn,
+    query: &BackgroundQuery,
+) -> AppResult<BackgroundAssetPage> {
+    let (where_sql, params) = background_where_clause(query);
+    let total = conn
+        .exec_first::<u64, _, _>(
+            format!("SELECT COUNT(*) FROM background_assets {where_sql}"),
+            Params::Positional(params.clone()),
+        )
+        .map_err(|err| format!("无法统计背景图库：{err}"))?
+        .unwrap_or_default();
+    let mut page_params = params;
+    page_params.push(Value::from(query.limit));
+    page_params.push(Value::from(query.offset));
+    let rows: Vec<Row> = conn
+        .exec(
+            format!(
+                r#"
+                SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+                    thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+                    weight, enabled, motion_preset,
+                    DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                    DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+                FROM background_assets
+                {where_sql}
+                ORDER BY {}
+                LIMIT ? OFFSET ?
+                "#,
+                background_order_by(&query.sort_mode)
+            ),
+            Params::Positional(page_params),
+        )
+        .map_err(|err| format!("无法读取背景图库：{err}"))?;
+    let items = rows
+        .into_iter()
+        .map(|row| background_asset_from_row(app, row))
+        .collect::<Vec<_>>();
+    let loaded = u64::try_from(items.len()).unwrap_or_default();
+    Ok(BackgroundAssetPage {
+        items,
+        total,
+        limit: query.limit,
+        offset: query.offset,
+        has_more: query.offset.saturating_add(loaded) < total,
+        summary: background_asset_summary(conn)?,
+    })
+}
+
+fn load_background_asset_by_id(
+    app: &AppHandle,
+    conn: &mut PooledConn,
+    id: u64,
+) -> AppResult<Option<BackgroundAsset>> {
+    let row = conn
+        .exec_first::<Row, _, _>(
+            r#"
+            SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+                thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+                weight, enabled, motion_preset,
+                DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM background_assets
+            WHERE id = :id
+            LIMIT 1
+            "#,
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取背景图片：{err}"))?;
+    Ok(row.map(|row| background_asset_from_row(app, row)))
 }
 
 fn load_material_page_rows(conn: &mut PooledConn, query: &MaterialQuery) -> AppResult<PagedResult<MaterialItem>> {
@@ -6966,6 +7463,8 @@ fn stage_import_item_asset(
         file_name,
         mime_type,
         data_base64,
+        thumbnail_mime_type: None,
+        thumbnail_data_base64: None,
     };
     let (bytes, mime_type, content_hash) = decode_image_upload(&image)?;
     let status = import_storage_status(&app, bytes.len() as u64)?;
@@ -8369,6 +8868,223 @@ fn load_material_page(
         offset,
     );
     load_material_page_rows(&mut conn, &query)
+}
+
+#[tauri::command]
+fn list_background_assets(
+    app: AppHandle,
+    search_term: Option<String>,
+    status_filter: Option<String>,
+    motion_filter: Option<String>,
+    sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> AppResult<BackgroundAssetPage> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let query = normalize_background_query(
+        search_term,
+        status_filter,
+        motion_filter,
+        sort_mode,
+        limit,
+        offset,
+    );
+    load_background_page_rows(&app, &mut conn, &query)
+}
+
+#[tauri::command]
+fn upload_background_asset(
+    app: AppHandle,
+    title: Option<String>,
+    image: MaterialImageUpload,
+    palette: Option<serde_json::Value>,
+    tags: Option<Vec<String>>,
+    weight: Option<f64>,
+    enabled: Option<bool>,
+    motion_preset: Option<String>,
+) -> AppResult<BackgroundAsset> {
+    let decoded = decode_image_upload_full(&image)?;
+    let title = optional_title(title).unwrap_or_else(|| {
+        decoded
+            .file_name
+            .rsplit_once('.')
+            .map(|(name, _)| name)
+            .unwrap_or(decoded.file_name.as_str())
+            .chars()
+            .take(200)
+            .collect()
+    });
+    let (file_path, thumbnail_path) = save_background_asset(&app, &decoded)?;
+    let written_paths = [Some(file_path.clone()), thumbnail_path.clone()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let result = conn.exec_drop(
+        r#"
+        INSERT INTO background_assets
+            (title, file_name, file_path, mime_type, file_size, content_hash,
+             thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+             weight, enabled, motion_preset)
+        VALUES
+            (:title, :file_name, :file_path, :mime_type, :file_size, :content_hash,
+             :thumbnail_path, :thumbnail_mime_type, :thumbnail_size, :palette_json, :tags_json,
+             :weight, :enabled, :motion_preset)
+        "#,
+        params! {
+            "title" => title,
+            "file_name" => decoded.file_name,
+            "file_path" => file_path,
+            "mime_type" => decoded.mime_type,
+            "file_size" => decoded.bytes.len() as u64,
+            "content_hash" => decoded.content_hash,
+            "thumbnail_path" => thumbnail_path,
+            "thumbnail_mime_type" => decoded.thumbnail.as_ref().map(|thumbnail| thumbnail.mime_type.as_str()),
+            "thumbnail_size" => decoded.thumbnail.as_ref().map(|thumbnail| thumbnail.bytes.len() as u64).unwrap_or(0),
+            "palette_json" => json_text(normalize_background_palette(palette)),
+            "tags_json" => serde_json::to_string(&normalize_backup_tags(&tags.unwrap_or_default(), &[])).unwrap_or_else(|_| "[]".to_string()),
+            "weight" => normalized_weight(weight.unwrap_or(1.0)),
+            "enabled" => if enabled.unwrap_or(true) { 1 } else { 0 },
+            "motion_preset" => normalize_background_motion_preset(motion_preset),
+        },
+    );
+    if let Err(err) = result {
+        remove_material_files(&app, &written_paths);
+        return Err(format!("无法保存背景图片：{err}"));
+    }
+    let id = conn.last_insert_id();
+    load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
+}
+
+#[tauri::command]
+fn update_background_asset(
+    app: AppHandle,
+    id: u64,
+    title: Option<String>,
+    enabled: Option<bool>,
+    weight: Option<f64>,
+    motion_preset: Option<String>,
+    palette: Option<serde_json::Value>,
+    tags: Option<Vec<String>>,
+) -> AppResult<BackgroundAsset> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let mut fields = Vec::new();
+    let mut params = Vec::new();
+    if let Some(title) = title {
+        fields.push("title = ?");
+        params.push(Value::from(optional_title(Some(title))));
+    }
+    if let Some(enabled) = enabled {
+        fields.push("enabled = ?");
+        params.push(Value::from(if enabled { 1 } else { 0 }));
+    }
+    if let Some(weight) = weight {
+        fields.push("weight = ?");
+        params.push(Value::from(normalized_weight(weight)));
+    }
+    if let Some(motion_preset) = motion_preset {
+        fields.push("motion_preset = ?");
+        params.push(Value::from(normalize_background_motion_preset(Some(motion_preset))));
+    }
+    if let Some(palette) = palette {
+        fields.push("palette_json = ?");
+        params.push(Value::from(json_text(normalize_background_palette(Some(palette)))));
+    }
+    if let Some(tags) = tags {
+        fields.push("tags_json = ?");
+        params.push(Value::from(
+            serde_json::to_string(&normalize_backup_tags(&tags, &[])).unwrap_or_else(|_| "[]".to_string()),
+        ));
+    }
+    if !fields.is_empty() {
+        params.push(Value::from(id));
+        conn.exec_drop(
+            format!("UPDATE background_assets SET {} WHERE id = ?", fields.join(", ")),
+            Params::Positional(params),
+        )
+        .map_err(|err| format!("无法更新背景图片：{err}"))?;
+    }
+    load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
+}
+
+#[tauri::command]
+fn delete_background_asset(app: AppHandle, id: u64) -> AppResult<serde_json::Value> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let paths = conn
+        .exec_first::<(String, Option<String>), _, _>(
+            "SELECT file_path, thumbnail_path FROM background_assets WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取背景图片：{err}"))?;
+    let Some((file_path, thumbnail_path)) = paths else {
+        return Ok(serde_json::json!({ "deletedCount": 0, "message": "背景图片不存在" }));
+    };
+    conn.exec_drop("DELETE FROM background_assets WHERE id = :id", params! { "id" => id })
+        .map_err(|err| format!("无法删除背景图片：{err}"))?;
+    remove_material_files(
+        &app,
+        &[Some(file_path), thumbnail_path]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>(),
+    );
+    Ok(serde_json::json!({ "deletedCount": 1, "message": "已删除背景图片" }))
+}
+
+#[tauri::command]
+fn pick_background_asset(
+    app: AppHandle,
+    previous_id: Option<u64>,
+    seed: Option<String>,
+) -> AppResult<Option<BackgroundAsset>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let mut rows: Vec<(u64, f64)> = conn
+        .exec(
+            r#"
+            SELECT id, weight
+            FROM background_assets
+            WHERE enabled = 1 AND weight > 0 AND (:previous_id IS NULL OR id <> :previous_id)
+            ORDER BY id ASC
+            "#,
+            params! { "previous_id" => previous_id },
+        )
+        .map_err(|err| format!("无法读取背景随机池：{err}"))?;
+    if rows.is_empty() && previous_id.is_some() {
+        rows = conn
+            .query("SELECT id, weight FROM background_assets WHERE enabled = 1 AND weight > 0 ORDER BY id ASC")
+            .map_err(|err| format!("无法读取背景随机池：{err}"))?;
+    }
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let total_weight = rows
+        .iter()
+        .map(|(_, weight)| weight.max(0.0))
+        .sum::<f64>();
+    if total_weight <= 0.0 {
+        return Ok(None);
+    }
+    let mut random = RandomNumberSource::new(seed.as_deref());
+    let mut cursor = random.next_f64() * total_weight;
+    let mut selected_id = rows[0].0;
+    for (id, weight) in rows {
+        cursor -= weight.max(0.0);
+        if cursor <= 0.0 {
+            selected_id = id;
+            break;
+        }
+    }
+    load_background_asset_by_id(&app, &mut conn, selected_id)
 }
 
 #[tauri::command]
@@ -10374,6 +11090,11 @@ pub fn run() {
             load_history,
             load_history_page,
             load_material_page,
+            list_background_assets,
+            pick_background_asset,
+            upload_background_asset,
+            update_background_asset,
+            delete_background_asset,
             initialize_database,
             test_connection,
             save_app_settings,

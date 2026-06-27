@@ -885,6 +885,19 @@ select:focus {
   overflow: auto;
 }
 
+.sidebar-system-launcher {
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding: 10px 12px 12px;
+  border-top: 1px solid #e4e9ee;
+}
+
+.sidebar-system-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
 .material-list.virtualized,
 .history-list.virtualized {
   position: relative;
@@ -1527,6 +1540,60 @@ select:focus {
 
 .mysql-grid .wide {
   grid-column: 1 / -1;
+}
+
+.system-settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1650;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 16px 18px;
+  background: rgba(15, 23, 42, 0.18);
+}
+
+.system-settings-drawer {
+  width: min(430px, calc(100vw - 36px));
+  max-height: min(86vh, 860px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #d8e1ea;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 22px 70px rgba(15, 23, 42, 0.24);
+}
+
+.system-settings-header {
+  flex: 0 0 auto;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e4e9ee;
+}
+
+.system-settings-header strong,
+.system-settings-header small {
+  display: block;
+}
+
+.system-settings-header small {
+  color: #657481;
+  font-size: 12px;
+}
+
+.system-settings-body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  overflow: auto;
 }
 
 .option-grid {

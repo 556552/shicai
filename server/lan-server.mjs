@@ -19,6 +19,8 @@ const MAX_THUMBNAIL_BYTES = 1024 * 1024
 const MEDIA_CACHE_SECONDS = 30 * 24 * 60 * 60
 const MEDIA_MISSING_CACHE_SECONDS = 60
 const MEDIA_MISSING_CACHE_LIMIT = 500
+const MEDIA_ROW_CACHE_MS = 30 * 1000
+const MEDIA_ROW_CACHE_LIMIT = 1000
 const PORT = Number(process.env.MOBILE_PORT ?? 4174)
 const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -41,6 +43,7 @@ const sessionTokens = new Map()
 const accessFailures = new Map()
 const assetDataUrlCache = new Map()
 const missingMediaCache = new Map()
+const mediaAssetRowCache = new Map()
 let accessConfig = null
 let importQueueRunning = false
 const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
@@ -3941,6 +3944,23 @@ async function mediaAssetRow(conn, scope, id) {
   return null
 }
 
+async function cachedMediaAssetRow(conn, scope, id) {
+  const cacheKey = `${scope}:${Number(id)}`
+  const cached = mediaAssetRowCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) {
+    mediaAssetRowCache.delete(cacheKey)
+    mediaAssetRowCache.set(cacheKey, cached)
+    return cached.row
+  }
+  mediaAssetRowCache.delete(cacheKey)
+  const row = await mediaAssetRow(conn, scope, id)
+  mediaAssetRowCache.set(cacheKey, { row, expiresAt: Date.now() + MEDIA_ROW_CACHE_MS })
+  while (mediaAssetRowCache.size > MEDIA_ROW_CACHE_LIMIT) {
+    mediaAssetRowCache.delete(mediaAssetRowCache.keys().next().value)
+  }
+  return row
+}
+
 function resolveImportStagingPath(filePath) {
   const base = path.resolve(importStagingDir)
   const resolved = path.resolve(dataDir, filePath)
@@ -7749,8 +7769,14 @@ const commands = {
     return withConfiguredConn((conn) => loadMaterialPage(conn, payload))
   },
 
-  async list_background_assets() {
+  async list_background_assets(payload) {
     return withConfiguredConn(async (conn) => {
+      const where = backgroundWhereClause(payload)
+      const [countRows] = await conn.query(
+        `SELECT COUNT(*) AS count FROM background_assets ${where.sql}`,
+        where.params,
+      )
+      const total = Number(countRows[0]?.count ?? 0)
       const [rows] = await conn.query(`
         SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
           thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
@@ -7758,9 +7784,14 @@ const commands = {
           DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
           DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
         FROM background_assets
-        ORDER BY enabled DESC, updated_at DESC, id DESC
-      `)
-      return rows.map(backgroundAssetFromRow)
+        ${where.sql}
+        ORDER BY ${backgroundOrderBy(where.sortMode)}
+        LIMIT ${where.limit} OFFSET ${where.offset}
+      `, where.params)
+      return {
+        ...pagedResult(rows.map(backgroundAssetFromRow), total, where.limit, where.offset),
+        summary: await backgroundAssetSummary(conn),
+      }
     })
   },
 
@@ -7769,17 +7800,21 @@ const commands = {
     const seed = `${payload.seed ?? ''}`.trim()
     return withConfiguredConn(async (conn) => {
       const [rows] = await conn.query(`
-        SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
-          thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
-          weight, enabled, motion_preset,
-          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-          DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        SELECT id, title, file_name, content_hash, weight, enabled
         FROM background_assets
         WHERE enabled = 1 AND weight > 0
         ORDER BY id ASC
       `)
-      const assets = rows.map(backgroundAssetFromRow)
-      if (!assets.length) return null
+      if (!rows.length) return null
+      const candidates = rows.map((asset) => ({
+        id: Number(asset.id),
+        groupId: null,
+        value: asset.title || asset.file_name || `background-${asset.id}`,
+        weight: Number(asset.weight) || 0,
+        enabled: Boolean(asset.enabled),
+        uniqueKey: asset.content_hash || `background:${asset.id}`,
+        item: { id: Number(asset.id) },
+      }))
       const previous = Number.isFinite(previousId) && previousId > 0
         ? { selectedItemIds: [previousId] }
         : {}
@@ -7792,15 +7827,28 @@ const commands = {
         excludeScope: 'itemId',
         engine: 'server',
       }
+      let selected = null
       try {
-        return generateRandomSelection(rule, backgroundRandomCandidates(assets), previous).selections[0]?.item ?? null
+        selected = generateRandomSelection(rule, candidates, previous).selections[0]?.item ?? null
       } catch (error) {
         if (!previous.selectedItemIds) throw error
-        return generateRandomSelection(
+        selected = generateRandomSelection(
           { ...rule, allowRepeat: true, excludePrevious: false },
-          backgroundRandomCandidates(assets),
+          candidates,
         ).selections[0]?.item ?? null
       }
+      if (!selected?.id) return null
+      const [assetRows] = await conn.query(`
+        SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+          thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+          weight, enabled, motion_preset,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+          DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM background_assets
+        WHERE id = ?
+        LIMIT 1
+      `, [selected.id])
+      return assetRows[0] ? backgroundAssetFromRow(assetRows[0]) : null
     })
   },
 
@@ -8853,7 +8901,7 @@ async function serveMediaAsset(req, res, url) {
     return true
   }
 
-  const row = await withConfiguredConn((conn) => mediaAssetRow(conn, scope, id))
+  const row = await withConfiguredConn((conn) => cachedMediaAssetRow(conn, scope, id))
   if (!row) {
     rememberMissingMedia(cacheKey)
     sendMissingMedia(res, '图片不存在')

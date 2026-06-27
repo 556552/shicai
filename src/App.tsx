@@ -220,6 +220,7 @@ import {
   MemoryUpcomingPanel,
   AmbientArtwork,
   BackgroundLibraryPanel,
+  DEFAULT_BACKGROUND_ASSET_SUMMARY,
   FullscreenBackground,
   backgroundAssetImageSrc,
   backgroundPaletteStyle,
@@ -266,7 +267,10 @@ import type {
   AppSettings,
   BackupData,
   BackgroundAsset,
+  BackgroundAssetPage,
   BackgroundAssetPatch,
+  BackgroundAssetSummary,
+  BackgroundQueryPayload,
   ComplexMaterialDraft,
   ComplexSaveDraft,
   ConfirmAction,
@@ -312,7 +316,6 @@ import type {
   QuoteSortMode,
   QuoteStatusFilter,
   ResultSource,
-  RightTab,
   SaveGenerationHistoryResult,
   ServerOpsStatus,
   SmartSeparatorPreviewState,
@@ -326,6 +329,7 @@ const IMPORT_REPORT_OVERSCAN = 8
 const MATERIAL_PAGE_SIZE = 120
 const MATERIAL_LIBRARY_PAGE_SIZE = 80
 const HISTORY_PAGE_SIZE = 80
+const BACKGROUND_ASSET_PAGE_SIZE = 80
 const MATERIAL_VIRTUAL_THRESHOLD = 60
 const HISTORY_VIRTUAL_THRESHOLD = 80
 const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
@@ -336,7 +340,7 @@ const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
 const FULLSCREEN_BACKGROUND_MOTION_KEY = 'random-token-studio-fullscreen-background-motion'
 const WORKSPACE_MODULE_KEY = 'random-token-studio-workspace-module'
 
-type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports' | 'system'
+type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
 const WORKSPACE_MODULES = new Set<WorkspaceModule>([
   'generator',
   'history',
@@ -344,7 +348,6 @@ const WORKSPACE_MODULES = new Set<WorkspaceModule>([
   'materials',
   'backgrounds',
   'imports',
-  'system',
 ])
 
 function readStoredWorkspaceModule(): WorkspaceModule {
@@ -360,7 +363,6 @@ function writeStoredWorkspaceModule(module: WorkspaceModule) {
 
 function mobileViewForWorkspace(module: WorkspaceModule): MobileView {
   if (module === 'generator' || module === 'history' || module === 'memory') return module
-  if (module === 'system') return 'mysql'
   return 'materials'
 }
 
@@ -417,6 +419,17 @@ function defaultHistoryQueryKey(groupId: number | null) {
     limit: HISTORY_PAGE_SIZE,
     offset: 0,
   })
+}
+
+function defaultBackgroundQuery(): BackgroundQueryPayload {
+  return {
+    searchTerm: '',
+    statusFilter: 'all',
+    motionFilter: 'all',
+    sortMode: 'updated_desc',
+    limit: BACKGROUND_ASSET_PAGE_SIZE,
+    offset: 0,
+  }
 }
 
 function shouldUseFullscreenBackgroundFallback() {
@@ -614,6 +627,9 @@ function App() {
     readStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, false),
   )
   const [backgroundAssets, setBackgroundAssets] = useState<BackgroundAsset[]>([])
+  const [backgroundPage, setBackgroundPage] = useState<Pick<BackgroundAssetPage, 'total' | 'limit' | 'offset' | 'hasMore'> | null>(null)
+  const [backgroundSummary, setBackgroundSummary] = useState<BackgroundAssetSummary>(DEFAULT_BACKGROUND_ASSET_SUMMARY)
+  const [backgroundQuery, setBackgroundQuery] = useState<BackgroundQueryPayload>(defaultBackgroundQuery)
   const [backgroundAssetsLoading, setBackgroundAssetsLoading] = useState(false)
   const [backgroundUploading, setBackgroundUploading] = useState(false)
   const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false)
@@ -622,8 +638,9 @@ function App() {
   const [fullscreenBackgroundViewportFallback, setFullscreenBackgroundViewportFallback] = useState(shouldUseFullscreenBackgroundFallback)
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
-  const [rightTab, setRightTab] = useState<RightTab>('generator')
-  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => readStoredWorkspaceModule())
+  const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
+  const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
+  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
   const [visibleMaterialLibraryCount, setVisibleMaterialLibraryCount] = useState(MATERIAL_LIBRARY_PAGE_SIZE)
   const [historySearchTerm, setHistorySearchTerm] = useState('')
@@ -682,6 +699,12 @@ function App() {
   const complexDraftGroupRef = useRef<number | null>(null)
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
+
+  function updateActiveWorkspaceModule(module: WorkspaceModule) {
+    activeWorkspaceModuleRef.current = module
+    writeStoredWorkspaceModule(module)
+    setActiveWorkspaceModule(module)
+  }
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
   const syncedCompletedImportRef = useRef<Set<string>>(new Set())
@@ -832,6 +855,7 @@ function App() {
   }, [accessState, loadDataForGroup])
 
   useEffect(() => {
+    activeWorkspaceModuleRef.current = activeWorkspaceModule
     writeStoredWorkspaceModule(activeWorkspaceModule)
   }, [activeWorkspaceModule])
 
@@ -1488,11 +1512,9 @@ function App() {
   const visibleMaterialLibraryGroups = materialLibraryGroups.slice(0, visibleMaterialLibraryCount)
   const hasMoreMaterialLibraries = visibleMaterialLibraryCount < materialLibraryGroups.length
   const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
-  const enabledBackgroundAssetCount = backgroundAssets.filter((asset) => asset.enabled && asset.weight > 0).length
-  const backgroundAssetWeightTotal = backgroundAssets.reduce(
-    (total, asset) => total + (asset.enabled ? Math.max(0, Number(asset.weight) || 0) : 0),
-    0,
-  )
+  const backgroundAssetTotalCount = backgroundSummary.total || backgroundPage?.total || backgroundAssets.length
+  const enabledBackgroundAssetCount = backgroundSummary.enabledCount
+  const backgroundAssetWeightTotal = backgroundSummary.totalWeight
   const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
@@ -2069,12 +2091,19 @@ function App() {
   useEffect(() => {
     if (!statusOk) {
       setBackgroundAssets([])
+      setBackgroundPage(null)
+      setBackgroundSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setFullscreenBackground(null)
       pickedBackgroundSeedRef.current = ''
       return
     }
-    void loadBackgroundAssets(true)
   }, [statusOk])
+
+  useEffect(() => {
+    if (!statusOk) return
+    if (activeWorkspaceModule !== 'backgrounds' && !backgroundLibraryOpen) return
+    void loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
+  }, [activeWorkspaceModule, backgroundLibraryOpen, backgroundQuery, statusOk])
 
   useEffect(() => {
     if (!isResultFullscreen || !statusOk || !resultText) return
@@ -2104,21 +2133,55 @@ function App() {
     setFullscreenBackground((current) => (current?.id === asset.id ? asset : current))
   }
 
-  async function loadBackgroundAssets(quiet = false) {
+  async function loadBackgroundAssets(
+    quiet = false,
+    options: { append?: boolean; offset?: number; query?: BackgroundQueryPayload } = {},
+  ) {
     if (!statusOk) return
+    const query = options.query ?? backgroundQuery
+    const offset = options.offset ?? (options.append ? backgroundAssets.length : 0)
     setBackgroundAssetsLoading(true)
     try {
-      const assets = await callBackend<BackgroundAsset[]>('list_background_assets')
-      setBackgroundAssets(assets)
+      const page = await callBackend<BackgroundAssetPage>('list_background_assets', {
+        ...query,
+        limit: BACKGROUND_ASSET_PAGE_SIZE,
+        offset,
+      })
+      setBackgroundAssets((current) => {
+        if (!options.append) return page.items
+        const existingIds = new Set(current.map((asset) => asset.id))
+        return [...current, ...page.items.filter((asset) => !existingIds.has(asset.id))]
+      })
+      setBackgroundPage({
+        total: page.total,
+        limit: page.limit,
+        offset: page.offset,
+        hasMore: page.hasMore,
+      })
+      setBackgroundSummary(page.summary ?? DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setFullscreenBackground((current) => {
         if (!current) return current
-        return assets.find((asset) => asset.id === current.id) ?? null
+        return page.items.find((asset) => asset.id === current.id) ?? current
       })
     } catch (error) {
       if (!quiet) setNotice(errorMessage(error))
     } finally {
       setBackgroundAssetsLoading(false)
     }
+  }
+
+  function updateBackgroundQuery(patch: Partial<BackgroundQueryPayload>) {
+    setBackgroundQuery((current) => ({
+      ...current,
+      ...patch,
+      limit: BACKGROUND_ASSET_PAGE_SIZE,
+      offset: 0,
+    }))
+  }
+
+  function loadMoreBackgroundAssets() {
+    if (!backgroundPage?.hasMore || backgroundAssetsLoading) return
+    void loadBackgroundAssets(false, { append: true, offset: backgroundAssets.length })
   }
 
   async function pickFullscreenBackground(forceRandom = false) {
@@ -2156,6 +2219,7 @@ function App() {
         mergeBackgroundAsset(asset)
       }
       if (!fullscreenBackground && uploaded[0]) setFullscreenBackground(uploaded[0])
+      await loadBackgroundAssets(true, { offset: 0 })
       setNotice(`已导入背景图 ${uploaded.length} 张`)
     } catch (error) {
       setNotice(errorMessage(error))
@@ -2171,6 +2235,7 @@ function App() {
         ...patch,
       })
       mergeBackgroundAsset(updated)
+      void loadBackgroundAssets(true, { offset: 0 })
     } catch (error) {
       setNotice(errorMessage(error))
     }
@@ -2183,6 +2248,7 @@ function App() {
       })
       setBackgroundAssets((current) => current.filter((item) => item.id !== asset.id))
       setFullscreenBackground((current) => (current?.id === asset.id ? null : current))
+      void loadBackgroundAssets(true, { offset: 0 })
       setNotice(result.message)
     } catch (error) {
       setNotice(errorMessage(error))
@@ -2247,15 +2313,13 @@ function App() {
   }
 
   async function refreshData() {
-    const workspaceModule = activeWorkspaceModule
+    const workspaceModule = activeWorkspaceModuleRef.current
     const currentMobileView = mobileView
-    const currentRightTab = rightTab
     const backgroundLibraryWasOpen = backgroundLibraryOpen
     const loaded = await loadDataForGroup(selectedGroupId)
     if (!loaded) return
-    setActiveWorkspaceModule(workspaceModule)
+    updateActiveWorkspaceModule(workspaceModule)
     setMobileView(currentMobileView)
-    setRightTab(currentRightTab)
     setBackgroundLibraryOpen(backgroundLibraryWasOpen)
   }
 
@@ -3747,7 +3811,7 @@ function App() {
         historyId: null,
         label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
       })
-      setActiveWorkspaceModule('generator')
+      updateActiveWorkspaceModule('generator')
       setNotice(`已生成 ${values.length} 条`)
 
       if (statusOk) {
@@ -4224,8 +4288,7 @@ function App() {
         ),
       )
     }
-    setRightTab('generator')
-    setActiveWorkspaceModule('generator')
+    updateActiveWorkspaceModule('generator')
     setNotice('已应用历史规则，可直接重新生成')
   }
 
@@ -4703,21 +4766,20 @@ function App() {
   }
 
   function openWorkspaceModule(module: WorkspaceModule) {
-    setActiveWorkspaceModule(module)
+    updateActiveWorkspaceModule(module)
     setMaterialLibraryDialogOpen(false)
     setBackgroundLibraryOpen(false)
-    if (module === 'generator') setRightTab('generator')
-    if (module === 'system') setRightTab('mysql')
-    if (module === 'generator') setMobileView('generator')
+    if (module === 'generator') {
+      setMobileView('generator')
+    }
     else if (module === 'history') setMobileView('history')
     else if (module === 'memory') setMobileView('memory')
-    else if (module === 'system') setMobileView('mysql')
     else setMobileView('materials')
   }
 
   async function openMaterialLibrary(groupId: number) {
     if (!statusOk || busy) return
-    setActiveWorkspaceModule('materials')
+    updateActiveWorkspaceModule('materials')
     setMobileView('materials')
     const loaded = groupId !== selectedGroupId
       ? await selectGroup(groupId)
@@ -4747,18 +4809,16 @@ function App() {
   }
 
   function showMobileView(view: MobileView) {
+    if (view === 'mysql') {
+      setMysqlSettingsOpen(true)
+      return
+    }
     setMobileView(view)
     if (view === 'groups' || view === 'materials') {
-      setActiveWorkspaceModule('materials')
+      updateActiveWorkspaceModule('materials')
     }
     if (view === 'generator' || view === 'history' || view === 'memory') {
-      setActiveWorkspaceModule(view)
-    }
-    if (view === 'mysql') {
-      setActiveWorkspaceModule('system')
-    }
-    if (view === 'generator' || view === 'mysql') {
-      setRightTab(view)
+      updateActiveWorkspaceModule(view)
     }
   }
 
@@ -4889,14 +4949,6 @@ function App() {
           <button className="icon-button" title="刷新" onClick={refreshData} disabled={busy}>
             <RefreshCw size={18} />
           </button>
-          <button
-            className="text-button"
-            onClick={() => showMobileView('mysql')}
-            disabled={busy}
-          >
-            <Settings size={17} />
-            <span>MySQL</span>
-          </button>
         </div>
       </AppToolbar>
 
@@ -4944,7 +4996,6 @@ function App() {
           { value: 'generator', label: '生成', icon: <Shuffle size={18} /> },
           { value: 'history', label: '历史', icon: <History size={18} /> },
           { value: 'memory', label: '记忆', icon: <Brain size={18} /> },
-          { value: 'mysql', label: 'MySQL', icon: <Database size={18} /> },
         ]}
       />
 
@@ -5013,7 +5064,7 @@ function App() {
                 >
                   <ImagePlus size={20} />
                   <strong>背景库</strong>
-                  <small>{backgroundAssets.length} 张背景</small>
+                  <small>{backgroundAssetTotalCount} 张背景</small>
                 </button>
                 <button
                   className={activeWorkspaceModule === 'imports' ? 'module-nav-row active' : 'module-nav-row'}
@@ -5027,6 +5078,20 @@ function App() {
                 </button>
               </div>
             </nav>
+          )}
+          footer={(
+            <div className="sidebar-system-launcher">
+              <button
+                className="icon-button sidebar-system-button"
+                type="button"
+                title="MySQL 与运维设置"
+                aria-label="打开 MySQL 与运维设置"
+                onClick={() => setMysqlSettingsOpen(true)}
+                disabled={busy}
+              >
+                <Settings size={20} />
+              </button>
+            </div>
           )}
           onNewGroupNameChange={setNewGroupName}
           onCreateGroup={createGroup}
@@ -5701,7 +5766,7 @@ function App() {
                 <div>
                   <span className="eyebrow">资料库</span>
                   <strong>图片背景库</strong>
-                  <small>{backgroundAssets.length} 张背景 · {enabledBackgroundAssetCount} 张参与随机</small>
+                  <small>{backgroundAssetTotalCount} 张背景 · {enabledBackgroundAssetCount} 张参与随机</small>
                 </div>
                 <div className="button-row background-workspace-actions">
                   <button
@@ -5733,6 +5798,8 @@ function App() {
                         src={backgroundAssetImageSrc(fullscreenBackground, 'thumbnail')}
                         alt={fullscreenBackground.title || fullscreenBackground.fileName}
                         draggable={false}
+                        loading="lazy"
+                        decoding="async"
                       />
                     ) : (
                       <ImagePlus size={32} />
@@ -5747,11 +5814,11 @@ function App() {
 
                 <section className="background-workspace-card">
                   <span className="eyebrow">随机池</span>
-                  <strong>{enabledBackgroundAssetCount} / {backgroundAssets.length} 张</strong>
+                  <strong>{enabledBackgroundAssetCount} / {backgroundAssetTotalCount} 张</strong>
                   <small>启用且权重大于 0 的图片会参与全屏结果页随机取色与背景展示。</small>
                   <div className="background-workspace-stats">
                     <span>总权重 {backgroundAssetWeightTotal.toFixed(1)}</span>
-                    <span>停用 {Math.max(0, backgroundAssets.length - enabledBackgroundAssetCount)} 张</span>
+                    <span>停用 {backgroundSummary.disabledCount} 张</span>
                   </div>
                 </section>
 
@@ -5764,6 +5831,8 @@ function App() {
                           src={backgroundAssetImageSrc(asset, 'thumbnail')}
                           alt={asset.title || asset.fileName}
                           draggable={false}
+                          loading="lazy"
+                          decoding="async"
                           key={asset.id}
                         />
                       ))}
@@ -6127,45 +6196,10 @@ function App() {
             </div>
           ) : null}
 
-          {activeWorkspaceModule === 'system' ? (
-            <section className="workspace-module-page system-workspace-page">
-              <div className="module-page-header">
-                <div>
-                  <span className="eyebrow">系统</span>
-                  <strong>MySQL 与运维设置</strong>
-                  <small>{statusOk ? '数据库已连接，右侧可调整连接和运维项。' : '请先在右侧配置并初始化数据库。'}</small>
-                </div>
-              </div>
-              <NativeEmptyState
-                className="empty-state"
-                icon={<Database size={22} />}
-                title="系统设置在右侧 Inspector"
-                description="连接测试、初始化、备份、回收站和一致性检查仍保留在右侧，避免和素材工作流混在一起。"
-              />
-            </section>
-          ) : null}
         </ContentPane>
 
         <InspectorPane>
-          <div className="tabs">
-            <button
-              className={activeWorkspaceModule === 'generator' ? 'tab active' : 'tab'}
-              onClick={() => openWorkspaceModule('generator')}
-            >
-              <Shuffle size={16} />
-              <span>生成</span>
-            </button>
-            <button
-              className={activeWorkspaceModule === 'system' ? 'tab active' : 'tab'}
-              onClick={() => openWorkspaceModule('system')}
-            >
-              <Database size={16} />
-              <span>MySQL</span>
-            </button>
-          </div>
-
-          {rightTab === 'generator' ? (
-            <div className="tab-page generator-page">
+          <div className="tab-page generator-page">
               <GenerationPresetPanel
                 presets={data?.presets ?? []}
                 selectedPresetId={selectedPresetId}
@@ -6683,10 +6717,39 @@ function App() {
                 {randomCandidateSummary}
               </p>
             </div>
-          ) : null}
 
-          {rightTab === 'mysql' ? (
-            <div className="tab-page mysql-page">
+        </InspectorPane>
+      </Workspace>
+
+      {mysqlSettingsOpen ? (
+        <section
+          className="system-settings-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="MySQL 与运维设置"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setMysqlSettingsOpen(false)
+          }}
+        >
+          <div className="system-settings-drawer">
+            <header className="system-settings-header">
+              <div>
+                <span className="eyebrow">系统</span>
+                <strong>MySQL 与运维设置</strong>
+                <small>{statusOk ? '数据库已连接' : '请先配置并初始化数据库'}</small>
+              </div>
+              <button
+                className="icon-button"
+                type="button"
+                title="关闭"
+                aria-label="关闭 MySQL 与运维设置"
+                onClick={() => setMysqlSettingsOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="system-settings-body mysql-page">
               <div className="form-grid mysql-grid">
                 <label>
                   <span>主机</span>
@@ -6794,10 +6857,9 @@ function App() {
                 onUndoOperationEntry={undoOperationEntry}
               />
             </div>
-          ) : null}
-
-        </InspectorPane>
-      </Workspace>
+          </div>
+        </section>
+      ) : null}
 
       {isResultFullscreen ? (
         <section
@@ -6981,11 +7043,16 @@ function App() {
       {backgroundLibraryOpen ? (
         <BackgroundLibraryPanel
           assets={backgroundAssets}
+          page={backgroundPage}
+          summary={backgroundSummary}
+          query={backgroundQuery}
           selectedId={fullscreenBackground?.id ?? null}
           loading={backgroundAssetsLoading}
           uploading={backgroundUploading}
           onClose={() => setBackgroundLibraryOpen(false)}
           onRefresh={() => loadBackgroundAssets()}
+          onQueryChange={updateBackgroundQuery}
+          onLoadMore={loadMoreBackgroundAssets}
           onUpload={uploadBackgroundFiles}
           onSelect={(asset) => {
             setFullscreenBackground(asset)

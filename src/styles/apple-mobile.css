@@ -70,24 +70,27 @@
     grid-template-rows: auto auto;
   }
 
-  .ambient-workbench.mobile-view-mysql .workspace {
-    grid-template-areas: "inspector";
-  }
-
   .ambient-workbench.mobile-view-groups .group-panel,
   .ambient-workbench.mobile-view-materials .material-panel,
   .ambient-workbench.mobile-view-history .material-panel,
   .ambient-workbench.mobile-view-memory .material-panel,
   .ambient-workbench.mobile-view-generator .material-panel,
-  .ambient-workbench.mobile-view-generator .side-panel,
-  .ambient-workbench.mobile-view-mysql .side-panel {
+  .ambient-workbench.mobile-view-generator .side-panel {
     display: flex;
   }
 
   .ambient-workbench.mobile-view-generator .material-panel,
-  .ambient-workbench.mobile-view-generator .side-panel,
-  .ambient-workbench.mobile-view-mysql .side-panel {
+  .ambient-workbench.mobile-view-generator .side-panel {
     min-height: 0;
+  }
+
+  .system-settings-overlay {
+    padding: 10px;
+  }
+
+  .system-settings-drawer {
+    width: 100%;
+    max-height: calc(100dvh - 20px);
   }
 
   .material-library-page .module-page-header {

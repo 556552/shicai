@@ -172,6 +172,22 @@ body,
   border-bottom: 1px solid var(--apple-separator);
 }
 
+.sidebar-system-launcher {
+  border-top-color: var(--apple-separator);
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.48));
+}
+
+.sidebar-system-button {
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+}
+
+.sidebar-system-button:hover,
+.sidebar-system-button:focus-visible {
+  color: var(--apple-accent);
+  background: var(--apple-control-hover);
+}
+
 .module-nav-group {
   display: grid;
   gap: 4px;
@@ -242,6 +258,34 @@ body,
 
 .side-panel {
   background: rgba(255, 255, 255, 0.72);
+}
+
+.system-settings-overlay {
+  background: rgba(15, 23, 42, 0.18);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.system-settings-drawer {
+  border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow-strong);
+}
+
+.system-settings-header {
+  border-bottom-color: var(--apple-separator);
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+}
+
+.system-settings-header strong {
+  color: var(--apple-text);
+}
+
+.system-settings-header small {
+  color: var(--apple-text-secondary);
 }
 
 .side-panel .tabs {

@@ -1,5 +1,5 @@
-import type { CSSProperties, ChangeEvent, DragEvent, KeyboardEvent } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import type { CSSProperties, ChangeEvent, DragEvent, KeyboardEvent, RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ImagePlus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { backendResourceUrl } from '../backend'
 import type { AmbientPalette } from './visualIdentity'
@@ -10,6 +10,7 @@ export type BackgroundMotionPreset = 'still' | 'slow' | 'soft'
 
 type BackgroundAssetStatusFilter = 'all' | 'enabled' | 'disabled'
 type BackgroundAssetMotionFilter = 'all' | BackgroundMotionPreset
+export type BackgroundAssetSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'title_asc'
 
 export type BackgroundAsset = {
   id: number
@@ -33,6 +34,38 @@ export type BackgroundAssetPatch = Partial<Pick<
   BackgroundAsset,
   'title' | 'enabled' | 'weight' | 'motionPreset' | 'palette' | 'tags'
 >>
+
+export type BackgroundQueryPayload = {
+  searchTerm: string
+  statusFilter: BackgroundAssetStatusFilter
+  motionFilter: BackgroundAssetMotionFilter
+  sortMode: BackgroundAssetSortMode
+  limit: number
+  offset: number
+}
+
+export type BackgroundAssetSummary = {
+  total: number
+  enabledCount: number
+  disabledCount: number
+  totalWeight: number
+}
+
+export type BackgroundAssetPage = {
+  items: BackgroundAsset[]
+  total: number
+  limit: number
+  offset: number
+  hasMore: boolean
+  summary: BackgroundAssetSummary
+}
+
+export const DEFAULT_BACKGROUND_ASSET_SUMMARY: BackgroundAssetSummary = {
+  total: 0,
+  enabledCount: 0,
+  disabledCount: 0,
+  totalWeight: 0,
+}
 
 export function backgroundAssetImageSrc(asset: BackgroundAsset | null | undefined, size: 'full' | 'thumbnail' = 'full') {
   if (!asset) return ''
@@ -63,23 +96,71 @@ function backgroundMotionLabel(preset: BackgroundMotionPreset) {
   return '柔和'
 }
 
-function normalizeBackgroundSearch(value: string) {
-  return value.trim().toLowerCase()
-}
-
-function backgroundAssetSearchText(asset: BackgroundAsset) {
-  return [
-    asset.id,
-    asset.title,
-    asset.fileName,
-    asset.mimeType,
-    asset.tags.join(' '),
-    backgroundMotionLabel(asset.motionPreset),
-  ].join(' ').toLowerCase()
-}
-
 function backgroundAssetUpdatedText(asset: BackgroundAsset) {
   return asset.updatedAt || asset.createdAt || '未记录时间'
+}
+
+function useBackgroundGridWindow(
+  total: number,
+): {
+  gridRef: RefObject<HTMLDivElement | null>
+  start: number
+  end: number
+  before: number
+  after: number
+  enabled: boolean
+} {
+  const gridRef = useRef<HTMLDivElement | null>(null)
+  const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
+  const enabled = total > 60
+
+  useEffect(() => {
+    const grid = gridRef.current
+    if (!grid || !enabled) {
+      setRange({ start: 0, end: total, before: 0, after: 0 })
+      return
+    }
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const columnWidth = 420
+      const gap = 14
+      const rowHeight = 438
+      const columns = Math.max(1, Math.floor((grid.clientWidth + gap) / (columnWidth + gap)))
+      const totalRows = Math.ceil(total / columns)
+      const startRow = Math.max(0, Math.floor(grid.scrollTop / rowHeight) - 2)
+      const visibleRows = Math.ceil(grid.clientHeight / rowHeight) + 4
+      const endRow = Math.min(totalRows, startRow + visibleRows)
+      const next = {
+        start: startRow * columns,
+        end: Math.min(total, endRow * columns),
+        before: startRow * rowHeight,
+        after: Math.max(0, (totalRows - endRow) * rowHeight),
+      }
+      setRange((current) =>
+        current.start === next.start &&
+        current.end === next.end &&
+        current.before === next.before &&
+        current.after === next.after
+          ? current
+          : next,
+      )
+    }
+    const scheduleUpdate = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(update)
+    }
+    scheduleUpdate()
+    grid.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('resize', scheduleUpdate)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      grid.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
+    }
+  }, [enabled, total])
+
+  return { gridRef, ...range, enabled }
 }
 
 function BackgroundPaletteSwatches({ palette }: { palette: AmbientPalette | null }) {
@@ -121,32 +202,57 @@ export function FullscreenBackground({
 
 export function BackgroundLibraryPanel({
   assets,
+  page,
+  summary,
+  query,
   selectedId,
   loading,
   uploading,
   onClose,
   onRefresh,
+  onQueryChange,
+  onLoadMore,
   onUpload,
   onSelect,
   onUpdate,
   onDelete,
 }: {
   assets: BackgroundAsset[]
+  page: Pick<BackgroundAssetPage, 'total' | 'limit' | 'offset' | 'hasMore'> | null
+  summary: BackgroundAssetSummary
+  query: BackgroundQueryPayload
   selectedId: number | null
   loading: boolean
   uploading: boolean
   onClose: () => void
   onRefresh: () => void
+  onQueryChange: (patch: Partial<BackgroundQueryPayload>) => void
+  onLoadMore: () => void
   onUpload: (files: File[]) => void
   onSelect: (asset: BackgroundAsset) => void
   onUpdate: (asset: BackgroundAsset, patch: BackgroundAssetPatch) => void
   onDelete: (asset: BackgroundAsset) => void
 }) {
-  const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<BackgroundAssetStatusFilter>('all')
-  const [motionFilter, setMotionFilter] = useState<BackgroundAssetMotionFilter>('all')
+  const [draftQuery, setDraftQuery] = useState(query.searchTerm)
   const [isDragging, setIsDragging] = useState(false)
   const [draftTitles, setDraftTitles] = useState<Record<number, string>>({})
+  const gridWindow = useBackgroundGridWindow(assets.length)
+  const visibleAssets = gridWindow.enabled ? assets.slice(gridWindow.start, gridWindow.end) : assets
+  const hasActiveFilter =
+    Boolean(query.searchTerm.trim()) ||
+    query.statusFilter !== 'all' ||
+    query.motionFilter !== 'all'
+
+  useEffect(() => {
+    setDraftQuery(query.searchTerm)
+  }, [query.searchTerm])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (draftQuery !== query.searchTerm) onQueryChange({ searchTerm: draftQuery, offset: 0 })
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [draftQuery, onQueryChange, query.searchTerm])
 
   useEffect(() => {
     setDraftTitles((current) => {
@@ -161,21 +267,10 @@ export function BackgroundLibraryPanel({
     })
   }, [assets])
 
-  const normalizedQuery = normalizeBackgroundSearch(query)
-  const enabledCount = useMemo(() => assets.filter((asset) => asset.enabled && asset.weight > 0).length, [assets])
-  const disabledCount = Math.max(0, assets.length - enabledCount)
+  const enabledCount = summary.enabledCount
+  const disabledCount = summary.disabledCount
   const selectedAsset = useMemo(() => assets.find((asset) => asset.id === selectedId) ?? null, [assets, selectedId])
-  const totalWeight = useMemo(
-    () => assets.reduce((sum, asset) => sum + (asset.enabled ? Math.max(0, Number(asset.weight) || 0) : 0), 0),
-    [assets],
-  )
-  const filteredAssets = useMemo(() => assets.filter((asset) => {
-    if (statusFilter === 'enabled' && (!asset.enabled || asset.weight <= 0)) return false
-    if (statusFilter === 'disabled' && asset.enabled && asset.weight > 0) return false
-    if (motionFilter !== 'all' && asset.motionPreset !== motionFilter) return false
-    if (normalizedQuery && !backgroundAssetSearchText(asset).includes(normalizedQuery)) return false
-    return true
-  }), [assets, motionFilter, normalizedQuery, statusFilter])
+  const totalWeight = summary.totalWeight
 
   const handleUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
@@ -242,7 +337,7 @@ export function BackgroundLibraryPanel({
         <header className="background-library-header">
           <div>
             <span className="eyebrow">全屏结果页</span>
-            <strong id="background-library-title">图片背景库 · {assets.length} 张</strong>
+            <strong id="background-library-title">图片背景库 · {summary.total} 张</strong>
             <p id="background-library-description">
               {selectedAsset
                 ? `当前背景：${backgroundAssetDisplayTitle(selectedAsset)}。仅影响全屏结果页背景，不影响素材库图片。`
@@ -281,23 +376,42 @@ export function BackgroundLibraryPanel({
           <label className="search-box background-library-search">
             <Search size={17} />
             <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              value={draftQuery}
+              onChange={(event) => setDraftQuery(event.target.value)}
               placeholder="搜索名称、文件、标签"
             />
           </label>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as BackgroundAssetStatusFilter)} title="背景状态">
+          <select
+            value={query.statusFilter}
+            onChange={(event) => onQueryChange({ statusFilter: event.target.value as BackgroundAssetStatusFilter, offset: 0 })}
+            title="背景状态"
+          >
             <option value="all">全部状态</option>
             <option value="enabled">仅可随机</option>
             <option value="disabled">仅停用</option>
           </select>
-          <select value={motionFilter} onChange={(event) => setMotionFilter(event.target.value as BackgroundAssetMotionFilter)} title="动态方式">
+          <select
+            value={query.motionFilter}
+            onChange={(event) => onQueryChange({ motionFilter: event.target.value as BackgroundAssetMotionFilter, offset: 0 })}
+            title="动态方式"
+          >
             <option value="all">全部动态</option>
             <option value="soft">柔和</option>
             <option value="slow">缓慢</option>
             <option value="still">静态</option>
           </select>
-          <span>{filteredAssets.length} / {assets.length}</span>
+          <select
+            value={query.sortMode}
+            onChange={(event) => onQueryChange({ sortMode: event.target.value as BackgroundAssetSortMode, offset: 0 })}
+            title="排序"
+          >
+            <option value="updated_desc">最近更新</option>
+            <option value="created_desc">最近导入</option>
+            <option value="weight_desc">权重高到低</option>
+            <option value="weight_asc">权重低到高</option>
+            <option value="title_asc">名称 A-Z</option>
+          </select>
+          <span>{assets.length} / {page?.total ?? summary.total}</span>
         </div>
 
         <div className={isDragging ? 'background-library-dropzone dragging' : 'background-library-dropzone'}>
@@ -305,15 +419,22 @@ export function BackgroundLibraryPanel({
           <span>{uploading ? '正在导入并取色' : '拖拽全屏背景图片到这里，或使用右上角导入'}</span>
         </div>
 
-        <div className="background-library-grid">
-          {filteredAssets.length ? filteredAssets.map((asset) => (
+        <div className="background-library-grid" ref={gridWindow.gridRef}>
+          {gridWindow.before ? <div className="background-library-virtual-spacer" style={{ height: gridWindow.before }} /> : null}
+          {assets.length ? visibleAssets.map((asset) => (
             <article
               className={asset.id === selectedId ? 'background-library-card selected' : 'background-library-card'}
               key={asset.id}
               style={backgroundPaletteStyle(asset.palette)}
             >
               <button className="background-library-preview" type="button" onClick={() => onSelect(asset)}>
-                <img src={backgroundAssetImageSrc(asset, 'thumbnail')} alt={asset.title || asset.fileName} draggable={false} />
+                <img
+                  src={backgroundAssetImageSrc(asset, 'thumbnail')}
+                  alt={asset.title || asset.fileName}
+                  draggable={false}
+                  loading="lazy"
+                  decoding="async"
+                />
                 {asset.id === selectedId ? <span className="background-library-selected-badge">当前</span> : null}
                 <span className={asset.enabled && asset.weight > 0 ? 'background-library-status enabled' : 'background-library-status disabled'}>
                   {asset.enabled && asset.weight > 0 ? '参与随机' : '停用'}
@@ -378,10 +499,16 @@ export function BackgroundLibraryPanel({
           )) : (
             <div className="background-library-empty">
               <ImagePlus size={24} />
-              <strong>{loading ? '正在加载' : assets.length ? '没有匹配背景' : '暂无全屏背景图'}</strong>
-              <span>{assets.length ? '可以调整搜索或筛选条件' : '导入背景图片后会自动取色并参与全屏背景随机'}</span>
+              <strong>{loading ? '正在加载' : hasActiveFilter || summary.total ? '没有匹配背景' : '暂无全屏背景图'}</strong>
+              <span>{hasActiveFilter || summary.total ? '可以调整搜索或筛选条件' : '导入背景图片后会自动取色并参与全屏背景随机'}</span>
             </div>
           )}
+          {gridWindow.after ? <div className="background-library-virtual-spacer" style={{ height: gridWindow.after }} /> : null}
+          {page?.hasMore ? (
+            <button className="load-more-button background-library-load-more" type="button" onClick={onLoadMore} disabled={loading}>
+              {loading ? '加载中' : `继续加载 ${Math.min(query.limit, Math.max(0, page.total - assets.length))} 张`}
+            </button>
+          ) : null}
         </div>
       </section>
     </div>
