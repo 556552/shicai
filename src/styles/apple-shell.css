@@ -145,6 +145,7 @@ body,
 }
 
 .group-panel {
+  position: relative;
   border-color: transparent;
   background: var(--apple-sidebar);
   box-shadow: inset -1px 0 0 var(--apple-separator);
@@ -168,13 +169,13 @@ body,
 .workspace-module-nav {
   display: grid;
   gap: 16px;
-  padding-bottom: 16px;
+  padding-bottom: 72px;
   border-bottom: 1px solid var(--apple-separator);
 }
 
 .sidebar-system-launcher {
-  border-top-color: var(--apple-separator);
-  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.48));
+  border-top-color: transparent;
+  background: transparent;
 }
 
 .sidebar-system-button {
