@@ -1024,6 +1024,10 @@ function App() {
       setIsResultFullscreen(false)
       return
     }
+    if (root.classList.contains('system-settings-overlay')) {
+      setMysqlSettingsOpen(false)
+      return
+    }
     if (!root.classList.contains('confirm-overlay')) return
     if (root.classList.contains('smart-separator-overlay')) {
       setSmartSeparatorPreview(null)
@@ -1073,6 +1077,7 @@ function App() {
         isResultFullscreen ||
         materialDetailViewer ||
         materialLibraryDialogOpen ||
+        mysqlSettingsOpen ||
         memoryTimeline.length ||
         pendingBatchDeleteIds.length ||
         pendingClearGroup ||
@@ -1092,6 +1097,7 @@ function App() {
       isResultFullscreen,
       materialDetailViewer?.item.id ?? '',
       materialLibraryDialogOpen,
+      mysqlSettingsOpen,
       memoryTimeline.length,
       pendingBatchDeleteIds.length,
       pendingClearGroup?.id ?? '',
@@ -7092,8 +7098,10 @@ function App() {
           role="dialog"
           aria-modal="true"
           aria-label="MySQL 与运维设置"
+          aria-busy={busy}
+          data-dialog-busy={busy ? 'true' : undefined}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setMysqlSettingsOpen(false)
+            if (!busy && event.target === event.currentTarget) setMysqlSettingsOpen(false)
           }}
         >
           <div className="system-settings-drawer">
@@ -7109,6 +7117,7 @@ function App() {
                 title="关闭"
                 aria-label="关闭 MySQL 与运维设置"
                 onClick={() => setMysqlSettingsOpen(false)}
+                disabled={busy}
               >
                 <X size={18} />
               </NativeButton>

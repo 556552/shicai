@@ -195,8 +195,8 @@
 
 .result-fullscreen {
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  backdrop-filter: blur(18px) saturate(1.45);
 }
 
 .result-fullscreen-panel {

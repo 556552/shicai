@@ -1,6 +1,6 @@
 .native-button {
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--apple-control-height);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -56,7 +56,7 @@
 }
 
 .native-icon-button {
-  width: 34px;
+  width: var(--apple-control-height);
   padding: 0;
 }
 
@@ -166,7 +166,7 @@
 }
 
 .native-switch-track {
-  width: 34px;
+  width: var(--apple-control-height);
   height: 20px;
   position: relative;
   flex: 0 0 auto;
@@ -356,7 +356,7 @@
 
 .native-segmented-option {
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--apple-control-height);
   display: inline-flex;
   flex: 1 1 auto;
   align-items: center;
@@ -398,7 +398,7 @@
 .native-select-field label {
   position: relative;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--apple-control-height);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -567,8 +567,8 @@
   justify-content: center;
   padding: 20px;
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  backdrop-filter: blur(18px) saturate(1.45);
 }
 
 .native-dialog-overlay {
@@ -688,10 +688,10 @@
   .native-select-field label,
   .native-switch-control,
   .native-sidebar-row {
-    min-height: 44px;
+    min-height: var(--apple-touch-height);
   }
 
   .native-icon-button {
-    width: 44px;
+    width: var(--apple-touch-height);
   }
 }

@@ -13,6 +13,7 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.image-viewer-overlay',
   '.result-fullscreen',
   '.background-library-backdrop',
+  '.system-settings-overlay',
   '.native-dialog-overlay',
   '.native-sheet-overlay',
 ]

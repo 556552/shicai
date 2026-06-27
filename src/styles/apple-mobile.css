@@ -36,14 +36,22 @@
 
   .topbar {
     position: sticky;
-    padding: 12px;
+    padding:
+      calc(12px + env(safe-area-inset-top))
+      calc(12px + env(safe-area-inset-right))
+      12px
+      calc(12px + env(safe-area-inset-left));
   }
 
   .ambient-workbench .workspace {
     grid-template-areas: "content";
     grid-template-columns: minmax(0, 1fr);
     overflow-x: hidden;
-    padding: 10px;
+    padding:
+      10px
+      calc(10px + env(safe-area-inset-right))
+      10px
+      calc(10px + env(safe-area-inset-left));
   }
 
   .ambient-workbench .group-panel,
@@ -107,7 +115,11 @@
   }
 
   .system-settings-overlay {
-    padding: 10px;
+    padding:
+      calc(10px + env(safe-area-inset-top))
+      calc(10px + env(safe-area-inset-right))
+      calc(10px + env(safe-area-inset-bottom))
+      calc(10px + env(safe-area-inset-left));
   }
 
   .system-settings-drawer {
@@ -193,6 +205,11 @@
 
   .mobile-nav {
     grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+    padding:
+      0
+      env(safe-area-inset-right)
+      env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
     border-top: 1px solid var(--apple-separator);
     background: var(--apple-toolbar);
     box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.12);
@@ -225,6 +242,18 @@
   .memory-study-panel,
   .result-fullscreen-panel {
     border-radius: var(--apple-radius-panel);
+  }
+
+  .document-import-overlay,
+  .material-library-dialog-overlay,
+  .background-library-backdrop,
+  .native-dialog-overlay,
+  .native-sheet-overlay {
+    padding:
+      calc(8px + env(safe-area-inset-top))
+      calc(8px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom))
+      calc(8px + env(safe-area-inset-left));
   }
 
   .button-row {

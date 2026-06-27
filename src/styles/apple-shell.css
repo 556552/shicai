@@ -198,7 +198,7 @@ body,
   column-gap: 10px;
   padding: 8px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: transparent;
   text-align: left;
@@ -293,8 +293,8 @@ body,
 
 .system-settings-overlay {
   background: rgba(15, 23, 42, 0.18);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  backdrop-filter: blur(18px) saturate(1.45);
 }
 
 .system-settings-drawer {
@@ -428,7 +428,7 @@ body,
 
 .generator-library-select label {
   width: 100%;
-  min-height: 40px;
+  min-height: var(--apple-touch-height);
   padding: 0 12px;
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-control);
@@ -474,7 +474,7 @@ body,
 
 .generator-library-select .native-select {
   width: 100%;
-  min-height: 38px;
+  min-height: var(--apple-control-height);
   font-family: var(--apple-font);
   font-size: 16px;
   font-weight: 600;
@@ -712,7 +712,7 @@ body,
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: 7px;
+  border-radius: var(--apple-radius-panel);
   background: var(--apple-control);
 }
 
@@ -724,8 +724,8 @@ body,
   place-items: center;
   padding: 18px;
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  backdrop-filter: blur(18px) saturate(1.45);
 }
 
 .material-library-dialog {

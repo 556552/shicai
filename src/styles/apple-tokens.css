@@ -29,6 +29,8 @@
   --apple-blue-soft: rgba(0, 122, 255, 0.12);
   --apple-green-soft: rgba(52, 199, 89, 0.14);
   --apple-yellow-soft: rgba(255, 204, 0, 0.18);
+  --apple-control-height: 34px;
+  --apple-touch-height: 44px;
   --apple-radius-control: 8px;
   --apple-radius-panel: 8px;
   --apple-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);

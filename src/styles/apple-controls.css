@@ -39,7 +39,7 @@ select {
 
 input,
 select {
-  height: 38px;
+  height: var(--apple-control-height);
   padding: 0 10px;
 }
 
@@ -75,7 +75,7 @@ select:focus,
 .image-viewer-group-button,
 .memory-show-more,
 .compact-toggle {
-  min-height: 38px;
+  min-height: var(--apple-control-height);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -92,14 +92,14 @@ select:focus,
 }
 
 .native-icon-action {
-  width: 38px;
-  flex: 0 0 38px;
+  width: var(--apple-control-height);
+  flex: 0 0 var(--apple-control-height);
 }
 
 .native-icon-action.compact {
-  width: 30px;
-  min-height: 30px;
-  flex-basis: 30px;
+  width: var(--apple-control-height);
+  min-height: var(--apple-control-height);
+  flex-basis: var(--apple-control-height);
 }
 
 .native-icon-action.quiet {
@@ -114,7 +114,7 @@ select:focus,
 
 .native-action-button.inline {
   min-width: 0;
-  min-height: 24px;
+  min-height: var(--apple-control-height);
   margin-left: 8px;
   padding: 2px 7px;
   font-size: 12px;
@@ -178,7 +178,7 @@ select:focus,
 }
 
 .generate-button {
-  min-height: 50px;
+  min-height: var(--apple-touch-height);
   font-size: 17px;
   letter-spacing: 0;
   box-shadow: 0 10px 28px rgba(250, 36, 60, 0.18);
