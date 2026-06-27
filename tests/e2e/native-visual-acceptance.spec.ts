@@ -506,11 +506,16 @@ test.describe('native visual acceptance', () => {
       const splitRow = document.querySelector<HTMLElement>('.material-library-dialog .complex-split-row')
       const importEntry = document.querySelector<HTMLElement>('.material-library-dialog .complex-document-import')
       const dropZone = document.querySelector<HTMLElement>('.material-library-dialog .image-drop-zone')
+      const fileInputs = Array.from(document.querySelectorAll<HTMLInputElement>('.material-library-dialog input[type="file"]'))
 
       if (!editor || getComputedStyle(editor).display !== 'grid') issues.push('complex material editor is not grid')
       if (!splitRow || getComputedStyle(splitRow).display !== 'grid') issues.push('complex split row is not grid')
       if (!importEntry || getComputedStyle(importEntry).display !== 'grid') issues.push('complex import entry is not grid')
       if (!dropZone || getComputedStyle(dropZone).display !== 'grid') issues.push('complex image drop zone is not grid')
+      if (fileInputs.some((input) => {
+        const rect = input.getBoundingClientRect()
+        return rect.width > 2 || rect.height > 2
+      })) issues.push('native file input is visible in material dialog')
       if (editor && editor.scrollWidth > editor.clientWidth + 2) issues.push('complex material editor has horizontal overflow')
       return issues
     })
