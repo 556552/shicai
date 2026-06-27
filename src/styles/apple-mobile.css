@@ -338,12 +338,12 @@
   }
 
   .material-library-dialog-body > .list-tools {
-    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(110px, 0.7fr)) auto auto;
-    overflow: auto hidden;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+    overflow: visible;
   }
 
   .material-library-dialog-body > .list-tools .material-filter-field:nth-of-type(n + 3) {
-    display: none;
+    display: inline-flex;
   }
 
   .background-workspace-page .module-page-header {
@@ -476,11 +476,11 @@
   }
 
   .material-library-dialog-body > .list-tools {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
   }
 
   .material-library-dialog-body > .list-tools .material-filter-field {
-    display: none;
+    display: inline-flex;
   }
 
   .material-library-dialog .complex-split-row,

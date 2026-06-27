@@ -197,7 +197,7 @@ check(
   '素材库弹窗工具栏不裁剪',
   blocksFor('.material-library-dialog-body > .list-tools').some(
     (block) => /repeat\(auto-fit,\s*minmax\(112px,\s*1fr\)\)/.test(block) && /overflow:\s*visible/.test(block),
-  ),
+  ) && !/\.material-library-dialog-body\s*>\s*\.list-tools\s+\.material-filter-field[^{]*\{[^}]*display:\s*none/.test(sources.mobile),
   '筛选工具栏必须自动换行，不能隐藏中等宽度下的控件',
 )
 check(

@@ -631,5 +631,29 @@ test.describe('native visual acceptance', () => {
     })
 
     expect(report).toEqual([])
+
+    await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
+    await expect(page.locator('.workspace-module-materials')).toBeVisible()
+    await page.locator('.material-library-card').first().getByRole('button', { name: /^打开$/ }).click()
+    await expect(page.locator('.material-library-dialog-overlay')).toBeVisible()
+
+    const materialDialogReport = await page.evaluate(() => {
+      const issues: string[] = []
+      const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')
+      const filters = [...document.querySelectorAll<HTMLElement>('.material-library-dialog-body > .list-tools .material-filter-field')]
+
+      if (!tools) issues.push('mobile material tools missing')
+      if (tools && tools.scrollWidth > tools.clientWidth + 1) issues.push('mobile material tools overflow horizontally')
+      if (filters.length < 5) issues.push(`mobile material filters missing: ${filters.length}`)
+      for (const [index, filter] of filters.entries()) {
+        const rect = filter.getBoundingClientRect()
+        const style = getComputedStyle(filter)
+        if (style.display === 'none' || rect.width < 1 || rect.height < 1) issues.push(`mobile material filter ${index} is hidden`)
+      }
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('mobile material dialog creates horizontal overflow')
+      return issues
+    })
+
+    expect(materialDialogReport).toEqual([])
   })
 })
