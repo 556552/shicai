@@ -224,9 +224,11 @@ import {
   AmbientArtwork,
   BackgroundLibraryPanel,
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
-  FullscreenBackground,
+  FullscreenDynamicBackground,
   backgroundAssetImageSrc,
+  backgroundRenderProfileStyle,
   backgroundPaletteStyle,
+  createBackgroundRenderProfile,
   AmbientSurface,
   moveArrayItem,
   nextMemoryNotifyDateTime,
@@ -2082,6 +2084,17 @@ function App() {
   const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
   const fullscreenBackgroundMotionActive =
     isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback
+  const fullscreenBackgroundRenderProfile = useMemo(
+    () => createBackgroundRenderProfile(fullscreenBackground?.palette),
+    [fullscreenBackground?.palette],
+  )
+  const fullscreenBackgroundStyle = useMemo(
+    () => ({
+      ...backgroundPaletteStyle(fullscreenBackground?.palette),
+      ...backgroundRenderProfileStyle(fullscreenBackgroundRenderProfile),
+    }),
+    [fullscreenBackground?.palette, fullscreenBackgroundRenderProfile],
+  )
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return
@@ -2121,7 +2134,8 @@ function App() {
 
   useEffect(() => {
     if (!isResultFullscreen || !statusOk || !resultText) return
-    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed && fullscreenBackground) return
+    if (fullscreenBackground) return
+    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed) return
     pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
     void pickFullscreenBackground()
   }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])
@@ -6901,14 +6915,15 @@ function App() {
       {isResultFullscreen ? (
         <section
           className="result-fullscreen"
-          style={backgroundPaletteStyle(fullscreenBackground?.palette)}
+          style={fullscreenBackgroundStyle}
           role="dialog"
           aria-modal="true"
           aria-label="结果预览"
         >
-          <FullscreenBackground
+          <FullscreenDynamicBackground
             asset={fullscreenBackground}
             motionEnabled={fullscreenBackgroundMotionActive}
+            profile={fullscreenBackgroundRenderProfile}
           />
           <div className="result-fullscreen-panel">
             <header className="result-fullscreen-header">

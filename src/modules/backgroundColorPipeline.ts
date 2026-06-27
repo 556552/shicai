@@ -1,0 +1,121 @@
+import type { CSSProperties } from 'react'
+import type { AmbientPalette } from './visualIdentity'
+import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
+
+type Rgb = [number, number, number]
+
+export type BackgroundRenderProfile = {
+  primary: Rgb
+  secondary: Rgb
+  accent: Rgb
+  lumaMid: number
+  chroma: number
+  dynamicStrength: number
+  scrimOpacity: number
+  materialOpacity: number
+  vibrancy: number
+}
+
+export function createBackgroundRenderProfile(palette: AmbientPalette | null | undefined): BackgroundRenderProfile {
+  const resolved = palette ?? DEFAULT_AMBIENT_VISUAL.palette
+  const primary = cssColorToRgb(resolved.primary, [255, 55, 95])
+  const secondary = cssColorToRgb(resolved.secondary, [10, 132, 255])
+  const accent = cssColorToRgb(resolved.accent, [255, 214, 10])
+  const lumaMid = clamp((relativeLuma(primary) + relativeLuma(secondary) + relativeLuma(accent)) / 3, 0, 1)
+  const chroma = clamp((rgbChroma(primary) + rgbChroma(secondary) + rgbChroma(accent)) / 3, 0, 1)
+  const brightBackground = lumaMid > 0.58
+
+  return {
+    primary: rgbUnit(primary),
+    secondary: rgbUnit(secondary),
+    accent: rgbUnit(accent),
+    lumaMid,
+    chroma,
+    dynamicStrength: clamp(0.36 + chroma * 0.42 + (brightBackground ? -0.04 : 0.06), 0.28, 0.78),
+    scrimOpacity: clamp((brightBackground ? 0.48 : 0.34) + chroma * 0.08, 0.3, 0.62),
+    materialOpacity: clamp(brightBackground ? 0.72 : 0.6, 0.54, 0.78),
+    vibrancy: clamp(1.22 + chroma * 0.42 - (brightBackground ? 0.08 : 0), 1.15, 1.62),
+  }
+}
+
+export function backgroundRenderProfileStyle(profile: BackgroundRenderProfile): CSSProperties {
+  return {
+    '--fullscreen-dynamic-strength': profile.dynamicStrength.toFixed(3),
+    '--fullscreen-scrim-opacity': profile.scrimOpacity.toFixed(3),
+    '--fullscreen-material-opacity': profile.materialOpacity.toFixed(3),
+    '--fullscreen-vibrancy': profile.vibrancy.toFixed(3),
+  } as CSSProperties
+}
+
+export function cssColorToRgbUnit(value: string | null | undefined, fallback: Rgb): Rgb {
+  return rgbUnit(cssColorToRgb(value, fallback.map((channel) => Math.round(channel * 255)) as Rgb))
+}
+
+function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
+  const color = value?.trim()
+  if (!color) return fallback
+
+  const rgbMatch = color.match(/^rgba?\(([^)]+)\)$/i)
+  if (rgbMatch) {
+    const channels = rgbMatch[1].split(/[\s,\/]+/).filter(Boolean).slice(0, 3).map(Number)
+    if (channels.length === 3 && channels.every(Number.isFinite)) {
+      return channels.map((channel) => clamp(Math.round(channel), 0, 255)) as Rgb
+    }
+  }
+
+  const hslMatch = color.match(/^hsla?\(([^)]+)\)$/i)
+  if (hslMatch) {
+    const parts = hslMatch[1].split(/[\s,\/]+/).filter(Boolean)
+    const hue = Number(parts[0])
+    const saturation = Number(parts[1]?.replace('%', '')) / 100
+    const lightness = Number(parts[2]?.replace('%', '')) / 100
+    if ([hue, saturation, lightness].every(Number.isFinite)) {
+      return hslToRgb(((hue % 360) + 360) % 360, clamp(saturation, 0, 1), clamp(lightness, 0, 1))
+    }
+  }
+
+  const hexMatch = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (hexMatch) {
+    const hex = hexMatch[1]
+    const normalized = hex.length === 3
+      ? hex.split('').map((character) => `${character}${character}`).join('')
+      : hex
+    return [0, 2, 4].map((offset) => Number.parseInt(normalized.slice(offset, offset + 2), 16)) as Rgb
+  }
+
+  return fallback
+}
+
+function hslToRgb(hue: number, saturation: number, lightness: number): Rgb {
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation
+  const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1))
+  const match = lightness - chroma / 2
+  const [red, green, blue] =
+    hue < 60 ? [chroma, x, 0]
+      : hue < 120 ? [x, chroma, 0]
+        : hue < 180 ? [0, chroma, x]
+          : hue < 240 ? [0, x, chroma]
+            : hue < 300 ? [x, 0, chroma]
+              : [chroma, 0, x]
+  return [red, green, blue].map((channel) => Math.round((channel + match) * 255)) as Rgb
+}
+
+function rgbUnit(color: Rgb): Rgb {
+  return color.map((channel) => clamp(channel / 255, 0, 1)) as Rgb
+}
+
+function relativeLuma(color: Rgb) {
+  const [red, green, blue] = color.map((channel) => {
+    const value = channel / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+function rgbChroma(color: Rgb) {
+  return (Math.max(...color) - Math.min(...color)) / 255
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value))
+}
