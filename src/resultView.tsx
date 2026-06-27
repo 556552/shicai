@@ -1099,6 +1099,7 @@ export function ImagePreviewViewer({
   }
 
   const handleWheel = (event: ReactWheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) return
     event.preventDefault()
     updateScale(scale + (event.deltaY > 0 ? -0.2 : 0.2))
   }
@@ -1137,7 +1138,6 @@ export function ImagePreviewViewer({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
-      onWheel={handleWheel}
     >
       <div className="image-viewer-toolbar">
         <div>
@@ -1195,28 +1195,35 @@ export function ImagePreviewViewer({
       >
         ‹
       </button>
-      <img
-        src={image.src}
-        alt={image.fileName}
-        decoding="async"
-        draggable={false}
-        style={{
-          transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
-          cursor: scale > 1 ? 'grab' : 'zoom-out',
-        }}
+      <div
+        className="image-viewer-stage"
         onClick={(event) => {
-          event.stopPropagation()
-          if (scale === 1 && !movedRef.current) onClose()
+          if (event.target === event.currentTarget) onClose()
         }}
-        onDoubleClick={(event) => {
-          event.stopPropagation()
-          updateScale(scale > 1 ? 1 : 2)
-        }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-      />
+        onWheel={handleWheel}
+      >
+        <img
+          src={image.src}
+          alt={image.fileName}
+          decoding="async"
+          draggable={false}
+          style={{
+            transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
+            cursor: scale > 1 ? 'grab' : 'zoom-in',
+          }}
+          onClick={(event) => {
+            event.stopPropagation()
+          }}
+          onDoubleClick={(event) => {
+            event.stopPropagation()
+            updateScale(scale > 1 ? 1 : 2)
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+        />
+      </div>
       {viewer.images.length > 1 ? (
         <div className="image-viewer-strip">
           {thumbIndexes.map((thumbIndex, itemIndex) =>
