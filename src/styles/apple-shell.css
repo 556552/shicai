@@ -150,6 +150,67 @@ body,
   box-shadow: inset -1px 0 0 var(--apple-separator);
 }
 
+.workspace-nav {
+  display: grid;
+  gap: 12px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--apple-separator);
+}
+
+.workspace-nav-section {
+  display: grid;
+  gap: 4px;
+}
+
+.workspace-nav-row {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--apple-text);
+  background: transparent;
+  text-align: left;
+}
+
+.workspace-nav-row:hover,
+.workspace-nav-row:focus-visible {
+  background: var(--apple-surface-secondary);
+}
+
+.workspace-nav-row.active {
+  color: var(--apple-accent);
+  background: var(--apple-red-soft);
+}
+
+.workspace-nav-row svg {
+  color: currentColor;
+}
+
+.workspace-nav-row span {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 730;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-nav-row small {
+  max-width: 92px;
+  overflow: hidden;
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .material-panel {
   border-color: rgba(60, 60, 67, 0.12);
   background: var(--apple-surface);
@@ -189,6 +250,82 @@ body,
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+
+.workspace-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+}
+
+.workspace-results-page .result-ambient-panel,
+.workspace-imports-page .import-task-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.workspace-generator-page,
+.workspace-placeholder-page {
+  justify-content: center;
+}
+
+.workspace-action-hero {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 22px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.workspace-action-hero > svg {
+  color: var(--apple-accent);
+}
+
+.workspace-action-hero strong,
+.workspace-inspector-callout strong {
+  display: block;
+  color: var(--apple-text);
+  font-size: 17px;
+}
+
+.workspace-action-hero span,
+.workspace-inspector-callout small {
+  display: block;
+  margin-top: 4px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.workspace-context-page {
+  gap: 12px;
+}
+
+.workspace-inspector-callout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.workspace-context-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.workspace-context-actions .text-button {
+  width: 100%;
+  justify-content: flex-start;
 }
 
 .access-shell {
