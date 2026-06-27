@@ -947,7 +947,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: 8px;
+  border-radius: 18px;
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow-strong);
 }
@@ -984,7 +984,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 16px 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--apple-separator);
   background: linear-gradient(180deg, var(--apple-surface), rgba(255, 255, 255, 0));
 }
 
@@ -1054,6 +1055,7 @@
 }
 
 .background-library-card {
+  position: relative;
   min-width: 0;
   display: grid;
   align-content: start;
@@ -1061,11 +1063,16 @@
   overflow: hidden;
   padding: 10px;
   border: 1px solid var(--apple-separator);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-panel);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--background-surface), transparent 16%), transparent 58%),
     var(--apple-surface-secondary);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.background-library-card:hover {
+  border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 72%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
 }
 
 .background-library-card > * {

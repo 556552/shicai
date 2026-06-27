@@ -165,6 +165,12 @@ export function HistoryPanel({
           <Trash2 size={18} />
         </NativeButton>
       </div>
+      <div className="history-summary-strip" aria-label="历史摘要">
+        <span>当前 {histories.length}</span>
+        <span>总计 {totalCount ?? histories.length}</span>
+        <span>收藏 {favoriteHistoryIds.size}</span>
+        <span>{virtualEnabled ? '虚拟滚动' : '标准列表'}</span>
+      </div>
       <div className={virtualEnabled ? 'history-list virtualized' : 'history-list'} ref={historyContainerRef}>
         {virtualBefore ? <div className="list-virtual-spacer" style={{ height: virtualBefore }} /> : null}
         {histories.length ? (

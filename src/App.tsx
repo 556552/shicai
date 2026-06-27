@@ -5183,6 +5183,13 @@ function App() {
                   </div>
                 </div>
 
+                <div className="module-page-summary" aria-label="素材库摘要">
+                  <span>素材库 {materialLibraryGroups.length}</span>
+                  <span>素材 {libraryMaterialTotalCount}</span>
+                  <span>当前 {selectedGroup?.name ?? '未选择'}</span>
+                  <span>可用 {selectedGroupEnabledCount}</span>
+                </div>
+
                 <div className="material-library-grid" aria-label="素材库列表">
                   {materialLibraryGroups.length ? visibleMaterialLibraryGroups.map((group) => {
                     const active = group.id === selectedGroupId
@@ -5835,6 +5842,13 @@ function App() {
                 </div>
               </div>
 
+              <div className="module-page-summary" aria-label="背景库摘要">
+                <span>总数 {backgroundAssetTotalCount}</span>
+                <span>可随机 {enabledBackgroundAssetCount}</span>
+                <span>权重 {backgroundAssetWeightTotal.toFixed(1)}</span>
+                <span>当前 {fullscreenBackground?.title || fullscreenBackground?.fileName || '未选择'}</span>
+              </div>
+
               <div className="background-workspace-grid">
                 <section className="background-workspace-card featured">
                   <div className="background-workspace-preview">
@@ -5922,6 +5936,12 @@ function App() {
                   <Play size={20} fill="currentColor" />
                   <span>生成</span>
                 </NativeButton>
+              </div>
+              <div className="module-page-summary generator-summary" aria-label="生成摘要">
+                <span>{randomCandidateSummary}</span>
+                <span>输出 {resultCount} 条</span>
+                <span>{displayModeLabel(resultDisplayMode)}</span>
+                <span>{resultSource ? '历史回放' : '当前会话'}</span>
               </div>
               <AmbientSurface
                 className="result-ambient-panel"
@@ -6049,6 +6069,12 @@ function App() {
                   <span>导入文档</span>
                 </NativeButton>
               </div>
+              <div className="module-page-summary" aria-label="导入任务摘要">
+                <span>活动 {runningImportSessions.length}</span>
+                <span>最近 {recentImportSessions.length}</span>
+                <span>{importTaskSearch.trim() ? `筛选 ${visibleImportSessions.length}` : `展示 ${visibleImportSessions.length}`}</span>
+                <span>{hasLiveImportSession ? '自动刷新' : '队列空闲'}</span>
+              </div>
               {visibleImportSessions.length || importTaskSearch.trim() ? (
                 <ImportTaskPanel
                   sessions={visibleImportSessions}
@@ -6122,6 +6148,23 @@ function App() {
 
           {activeWorkspaceModule === 'memory' ? (
             <div className="tab-page memory-page workspace-module-page">
+              <div className="module-page-header memory-module-header">
+                <div>
+                  <span className="eyebrow">记忆</span>
+                  <strong>主动回忆</strong>
+                  <small>{data?.memory.dueReviews.length ?? 0} 条到期 · {data?.memory.upcomingReviews.length ?? 0} 条即将复习</small>
+                </div>
+                <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
+                  <RefreshCw size={16} />
+                  <span>刷新</span>
+                </NativeButton>
+              </div>
+              <div className="module-page-summary memory-module-summary" aria-label="记忆摘要">
+                <span>计划 {memorySummary?.totalPlans ?? 0}</span>
+                <span>到期 {memorySummary?.dueCount ?? 0}</span>
+                <span>逾期 {memorySummary?.overdueCount ?? 0}</span>
+                <span>记得 {memorySummary?.recallRate ?? 0}%</span>
+              </div>
               <MemorySettingsPanel
                 settings={data?.settings ?? null}
                 statusOk={statusOk}
@@ -7070,6 +7113,13 @@ function App() {
                 <X size={18} />
               </NativeButton>
             </header>
+
+            <div className="system-settings-summary" aria-label="系统状态摘要">
+              <span>{statusOk ? 'MySQL 已连接' : 'MySQL 未就绪'}</span>
+              <span>{browserMode ? '浏览器模式' : '桌面模式'}</span>
+              <span>{opsStatus?.ok ? '运维正常' : '运维待检查'}</span>
+              <span>回收站 {recycleBin.length}</span>
+            </div>
 
             <div className="system-settings-body mysql-page">
               <div className="system-settings-primary">

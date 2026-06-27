@@ -1614,25 +1614,10 @@ export function DocumentImportDialog({
                 </div>
 
                 {activePage && cropRect ? (
-                  <div
-                    className="pdf-crop-selection-panel"
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'minmax(120px, 180px) 1fr',
-                      gap: 12,
-                      alignItems: 'center',
-                      padding: 10,
-                      border: '1px solid #bae6fd',
-                      borderRadius: 8,
-                      background: '#f0f9ff',
-                    }}
-                  >
+                  <div className="pdf-crop-selection-panel">
                     <div
+                      className="pdf-crop-selection-preview"
                       style={{
-                        overflow: 'hidden',
-                        border: '1px solid #7dd3fc',
-                        borderRadius: 6,
-                        background: '#fff',
                         ...cropPreviewFrameStyle,
                       }}
                     >
@@ -1648,12 +1633,12 @@ export function DocumentImportDialog({
                         }}
                       />
                     </div>
-                    <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
-                      <strong style={{ fontSize: 13 }}>当前框选</strong>
+                    <div className="pdf-crop-selection-copy">
+                      <strong>当前框选</strong>
                       <small>{cropSelectionSummary}</small>
                       <small>保存目标：{cropTargetGroupName}</small>
                       <small>加入后会显示在左侧预览，再执行保存。</small>
-                      <div className="button-row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+                      <div className="button-row">
                         <NativeButton
                           className="native-action-button primary"
                           disabled={loading || !cropRect}

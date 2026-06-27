@@ -130,6 +130,21 @@
     flex-direction: column;
   }
 
+  .module-page-summary,
+  .history-summary-strip,
+  .system-settings-summary {
+    padding: 7px;
+    gap: 6px;
+  }
+
+  .module-page-summary span,
+  .history-summary-strip span,
+  .system-settings-summary span {
+    min-height: 26px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
   .generator-workspace-page .module-page-header {
     align-items: stretch;
     flex-direction: column;
@@ -241,6 +256,10 @@
 
   .document-import-inspector {
     min-height: 0;
+  }
+
+  .pdf-crop-selection-panel {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .document-inspector-grid,

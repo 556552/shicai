@@ -351,6 +351,40 @@
   background: var(--apple-surface-secondary);
 }
 
+.import-task-panel {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow);
+}
+
+.import-task-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-toolbar);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+
+.import-task-item progress {
+  overflow: hidden;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--apple-control);
+}
+
+.import-task-item progress::-webkit-progress-bar {
+  background: var(--apple-control);
+}
+
+.import-task-item progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--apple-accent);
+}
+
 .memory-review-row {
   position: relative;
   overflow: hidden;
@@ -380,6 +414,27 @@
 .memory-review-metrics span:first-child {
   color: #0a7f38;
   background: var(--apple-green-soft);
+}
+
+.memory-settings,
+.memory-section,
+.memory-curve-card,
+.ops-panel,
+.backup-panel {
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+}
+
+.memory-summary-grid {
+  gap: 10px;
+}
+
+.memory-stat,
+.ops-grid > div,
+.ops-list,
+.ops-alert-list span {
+  border-color: var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
 }
 
 .memory-rating-bar {
