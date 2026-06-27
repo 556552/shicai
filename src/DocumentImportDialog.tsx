@@ -265,6 +265,23 @@ export function DocumentImportDialog({
         height: `${(cropRect.height / activePage.height) * 100}%`,
       }
     : null
+  const cropPreviewFrameStyle = activePage && cropRect
+    ? { aspectRatio: `${Math.max(1, Math.round(cropRect.width))} / ${Math.max(1, Math.round(cropRect.height))}` }
+    : undefined
+  const cropPreviewImageStyle = activePage && cropRect
+    ? {
+        width: `${(activePage.width / Math.max(1, cropRect.width)) * 100}%`,
+        height: `${(activePage.height / Math.max(1, cropRect.height)) * 100}%`,
+        transform: `translate(-${(cropRect.x / activePage.width) * 100}%, -${(cropRect.y / activePage.height) * 100}%)`,
+        transformOrigin: 'top left',
+      }
+    : undefined
+  const cropTargetGroupName = resolvedDefaultTargetGroupId
+    ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}`
+    : '未指定素材库'
+  const cropSelectionSummary = activePage && cropRect
+    ? `第 ${activePage.pageNumber} 页 · ${Math.round(cropRect.width)} x ${Math.round(cropRect.height)} px`
+    : ''
   const pdfRenderLimit = isSmallScreen() ? MAX_RENDER_PAGES_MOBILE : MAX_RENDER_PAGES_DESKTOP
   const estimatedRenderedSlices = pdfPages.reduce(
     (sum, page) => sum + Math.ceil(page.height / Math.max(MIN_CROP_SIZE, autoSliceHeight || DEFAULT_AUTO_SLICE_HEIGHT)),
@@ -461,8 +478,9 @@ export function DocumentImportDialog({
     setLoading(true)
     try {
       const item = await cropPageToPreviewItem(activePage, cropRect, `裁剪 ${items.length + 1}`)
-      appendPreviewItems([item], `已加入第 ${activePage.pageNumber} 页裁剪块`)
-      setCropRect(null)
+      if (appendPreviewItems([item], `已加入第 ${activePage.pageNumber} 页裁剪块到左侧预览，目标素材库：${itemTargetGroupName(item)}`)) {
+        setCropRect(null)
+      }
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -487,7 +505,7 @@ export function DocumentImportDialog({
         const rect = scaleCropRect(cropRect, activePage, page)
         next.push(await cropPageToPreviewItem(page, rect, `裁剪 ${next.length + 1}`))
       }
-      appendPreviewItems(next, `已按当前裁剪区域应用到 ${next.length} 页`)
+      appendPreviewItems(next, `已按当前裁剪区域生成 ${next.length} 个预览块，目标素材库：${next[0] ? itemTargetGroupName(next[0]) : cropTargetGroupName}`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -941,6 +959,11 @@ export function DocumentImportDialog({
       return false
     }
     setItems((current) => [...current, ...nextItems])
+    setPreviewFilter('all')
+    window.setTimeout(() => {
+      const container = virtualPreviewContainerRef.current
+      if (container) container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+    }, 0)
     setStatusText(message)
     return true
   }
@@ -1519,12 +1542,56 @@ export function DocumentImportDialog({
                   ) : null}
                 </div>
 
+                {activePage && cropRect ? (
+                  <div
+                    className="pdf-crop-selection-panel"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(120px, 180px) 1fr',
+                      gap: 12,
+                      alignItems: 'center',
+                      padding: 10,
+                      border: '1px solid #bae6fd',
+                      borderRadius: 8,
+                      background: '#f0f9ff',
+                    }}
+                  >
+                    <div
+                      style={{
+                        overflow: 'hidden',
+                        border: '1px solid #7dd3fc',
+                        borderRadius: 6,
+                        background: '#fff',
+                        ...cropPreviewFrameStyle,
+                      }}
+                    >
+                      <img
+                        src={activePage.previewUrl}
+                        alt="当前框选预览"
+                        draggable={false}
+                        style={{
+                          display: 'block',
+                          maxWidth: 'none',
+                          objectFit: 'fill',
+                          ...cropPreviewImageStyle,
+                        }}
+                      />
+                    </div>
+                    <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
+                      <strong style={{ fontSize: 13 }}>当前框选</strong>
+                      <small>{cropSelectionSummary}</small>
+                      <small>保存目标：{cropTargetGroupName}</small>
+                      <small>加入后会显示在左侧预览，再执行保存。</small>
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="pdf-slice-actions">
 	                  <NativeButton className="text-button" disabled={loading || !cropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
-	                    加入裁剪
+	                    加入裁剪到预览
 	                  </NativeButton>
                   <NativeButton className="text-button" disabled={loading || !cropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
-                    套用裁剪
+                    套用裁剪到预览
                   </NativeButton>
 	                  <label>
                     <span>切片高度</span>
@@ -1537,16 +1604,16 @@ export function DocumentImportDialog({
                     />
                   </label>
                   <NativeButton className="text-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={autoSliceActivePage}>
-                    切当前页
+                    切当前页到预览
                   </NativeButton>
                   <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={autoSliceRenderedPages}>
-                    切已渲染页
+                    切已渲染页到预览
                   </NativeButton>
                   <NativeButton className="text-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={smartSliceActivePage}>
-                    智能切当前页
+                    智能切当前页到预览
                   </NativeButton>
                   <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={smartSliceRenderedPages}>
-                    智能切已渲染页
+                    智能切已渲染页到预览
                   </NativeButton>
                   <NativeButton className="text-button" disabled={loading || selectedImageItems.length < 2} leadingIcon={<ImagePlus size={17} />} onClick={mergeSelectedImages}>
                     合并选中
