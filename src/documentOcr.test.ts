@@ -184,6 +184,7 @@ describe('document OCR helpers', () => {
     ] as never, throwingValue as never)
     const plan = createDocumentOcrJobPlan([
       null,
+      { sourceMeta: Symbol('bad-source-meta') },
       { sourceMeta: { ocr: { imageCount: Symbol('bad-image-count') } } },
       { clientItemId: throwingValue, sourceMeta: { ocr: { imageCount: '1', pageNumber: throwingValue } } },
     ] as never, providers, { jobId: throwingValue, createdAt: throwingValue } as never)
