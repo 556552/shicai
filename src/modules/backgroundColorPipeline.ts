@@ -4,21 +4,61 @@ import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
 
 type Rgb = [number, number, number]
 
+export type BackgroundRenderColorSpace = 'srgb' | 'p3'
+export type BackgroundRenderDynamicRange = 'standard' | 'high'
+export type BackgroundRenderMaterialMode = 'glass' | 'solid'
+export type BackgroundRenderContrastMode = 'standard' | 'high'
+
+export type BackgroundRenderEnvironment = {
+  colorSpace: BackgroundRenderColorSpace
+  dynamicRange: BackgroundRenderDynamicRange
+  materialMode: BackgroundRenderMaterialMode
+  contrastMode: BackgroundRenderContrastMode
+  supportsBackdropFilter: boolean
+  reducedTransparency: boolean
+  lowPower: boolean
+}
+
 export type BackgroundRenderProfile = {
   primary: Rgb
   secondary: Rgb
   accent: Rgb
+  colorSpace: BackgroundRenderColorSpace
+  dynamicRange: BackgroundRenderDynamicRange
+  materialMode: BackgroundRenderMaterialMode
+  contrastMode: BackgroundRenderContrastMode
   lumaMid: number
   chroma: number
   dynamicStrength: number
   scrimOpacity: number
   materialOpacity: number
+  surfaceTintOpacity: number
+  materialSaturation: number
+  backgroundBrightness: number
+  backgroundContrast: number
   backgroundBlurPx: number
   materialBlurPx: number
+  shaderExposure: number
+  shaderSaturation: number
+  shaderContrast: number
+  shaderGamma: number
   vibrancy: number
 }
 
-export function createBackgroundRenderProfile(palette: AmbientPalette | null | undefined): BackgroundRenderProfile {
+export const DEFAULT_BACKGROUND_RENDER_ENVIRONMENT: BackgroundRenderEnvironment = {
+  colorSpace: 'srgb',
+  dynamicRange: 'standard',
+  materialMode: 'glass',
+  contrastMode: 'standard',
+  supportsBackdropFilter: true,
+  reducedTransparency: false,
+  lowPower: false,
+}
+
+export function createBackgroundRenderProfile(
+  palette: AmbientPalette | null | undefined,
+  environment: BackgroundRenderEnvironment = DEFAULT_BACKGROUND_RENDER_ENVIRONMENT,
+): BackgroundRenderProfile {
   const resolved = palette ?? DEFAULT_AMBIENT_VISUAL.palette
   const primary = cssColorToRgb(resolved.primary, [255, 55, 95])
   const secondary = cssColorToRgb(resolved.secondary, [10, 132, 255])
@@ -26,35 +66,128 @@ export function createBackgroundRenderProfile(palette: AmbientPalette | null | u
   const lumaMid = clamp((relativeLuma(primary) + relativeLuma(secondary) + relativeLuma(accent)) / 3, 0, 1)
   const chroma = clamp((rgbChroma(primary) + rgbChroma(secondary) + rgbChroma(accent)) / 3, 0, 1)
   const brightBackground = lumaMid > 0.58
+  const solidMaterial = environment.materialMode === 'solid'
+  const highContrast = environment.contrastMode === 'high'
+  const wideGamut = environment.colorSpace === 'p3'
+  const highRange = environment.dynamicRange === 'high'
+  const lowPowerScale = environment.lowPower ? 0.82 : 1
+  const baseDynamicStrength = clamp(0.36 + chroma * 0.42 + (brightBackground ? -0.04 : 0.06), 0.28, 0.78)
+  const baseMaterialOpacity = clamp(brightBackground ? 0.72 : 0.6, 0.54, 0.78)
+  const baseVibrancy = clamp(1.22 + chroma * 0.42 - (brightBackground ? 0.08 : 0), 1.15, 1.62)
 
   return {
     primary: rgbUnit(primary),
     secondary: rgbUnit(secondary),
     accent: rgbUnit(accent),
+    colorSpace: environment.colorSpace,
+    dynamicRange: environment.dynamicRange,
+    materialMode: environment.materialMode,
+    contrastMode: environment.contrastMode,
     lumaMid,
     chroma,
-    dynamicStrength: clamp(0.36 + chroma * 0.42 + (brightBackground ? -0.04 : 0.06), 0.28, 0.78),
-    scrimOpacity: clamp((brightBackground ? 0.48 : 0.34) + chroma * 0.08, 0.3, 0.62),
-    materialOpacity: clamp(brightBackground ? 0.72 : 0.6, 0.54, 0.78),
-    backgroundBlurPx: Math.round(clamp(42 + chroma * 18 + (brightBackground ? 6 : 0), 38, 66)),
-    materialBlurPx: Math.round(clamp(30 + chroma * 12 + (brightBackground ? -2 : 3), 28, 46)),
-    vibrancy: clamp(1.22 + chroma * 0.42 - (brightBackground ? 0.08 : 0), 1.15, 1.62),
+    dynamicStrength: clamp(baseDynamicStrength * lowPowerScale * (solidMaterial ? 0.68 : 1), 0.18, 0.78),
+    scrimOpacity: clamp((brightBackground ? 0.48 : 0.34) + chroma * 0.08 + (solidMaterial ? 0.12 : 0), 0.3, 0.74),
+    materialOpacity: solidMaterial ? clamp(baseMaterialOpacity + 0.18, 0.78, 0.92) : baseMaterialOpacity,
+    surfaceTintOpacity: solidMaterial ? 0.08 : clamp(0.18 + chroma * 0.08 + (wideGamut ? 0.03 : 0), 0.16, 0.32),
+    materialSaturation: solidMaterial ? 1 : clamp(1.36 + chroma * 0.32 + (wideGamut ? 0.08 : 0), 1.28, 1.82),
+    backgroundBrightness: clamp((brightBackground ? 0.68 : 0.74) + (highRange ? 0.04 : 0) - (solidMaterial ? 0.08 : 0), 0.56, 0.82),
+    backgroundContrast: clamp(1.04 + chroma * 0.08 + (highContrast ? 0.14 : 0), 1.02, 1.26),
+    backgroundBlurPx: Math.round(clamp((42 + chroma * 18 + (brightBackground ? 6 : 0)) * (solidMaterial ? 0.72 : 1), 28, 66)),
+    materialBlurPx: solidMaterial ? 0 : Math.round(clamp(30 + chroma * 12 + (brightBackground ? -2 : 3), 28, 46)),
+    shaderExposure: clamp((brightBackground ? 0.98 : 1.04) + (highRange ? 0.04 : 0), 0.92, 1.12),
+    shaderSaturation: clamp(1.04 + chroma * 0.24 + (wideGamut ? -0.06 : 0) + (highContrast ? -0.08 : 0), 0.92, 1.32),
+    shaderContrast: clamp(1.03 + chroma * 0.08 + (highContrast ? 0.12 : 0), 1, 1.24),
+    shaderGamma: clamp((wideGamut ? 0.98 : 0.94) + (brightBackground ? 0.03 : 0), 0.9, 1.04),
+    vibrancy: solidMaterial ? clamp(baseVibrancy - 0.18, 1, 1.36) : baseVibrancy,
   }
 }
 
 export function backgroundRenderProfileStyle(profile: BackgroundRenderProfile): CSSProperties {
   return {
+    colorScheme: 'dark',
     '--fullscreen-dynamic-strength': profile.dynamicStrength.toFixed(3),
     '--fullscreen-scrim-opacity': profile.scrimOpacity.toFixed(3),
     '--fullscreen-material-opacity': profile.materialOpacity.toFixed(3),
+    '--fullscreen-surface-tint-opacity': profile.surfaceTintOpacity.toFixed(3),
+    '--fullscreen-material-saturation': profile.materialSaturation.toFixed(3),
+    '--fullscreen-background-brightness': profile.backgroundBrightness.toFixed(3),
+    '--fullscreen-background-contrast': profile.backgroundContrast.toFixed(3),
     '--fullscreen-background-blur': `${profile.backgroundBlurPx}px`,
     '--fullscreen-material-blur': `${profile.materialBlurPx}px`,
+    '--fullscreen-shader-exposure': profile.shaderExposure.toFixed(3),
+    '--fullscreen-shader-saturation': profile.shaderSaturation.toFixed(3),
+    '--fullscreen-shader-contrast': profile.shaderContrast.toFixed(3),
+    '--fullscreen-shader-gamma': profile.shaderGamma.toFixed(3),
     '--fullscreen-vibrancy': profile.vibrancy.toFixed(3),
   } as CSSProperties
 }
 
+export function backgroundRenderProfileClassName(profile: BackgroundRenderProfile) {
+  return [
+    `render-color-${profile.colorSpace}`,
+    `render-range-${profile.dynamicRange}`,
+    `render-material-${profile.materialMode}`,
+    `render-contrast-${profile.contrastMode}`,
+  ].join(' ')
+}
+
+export function readBackgroundRenderEnvironment(): BackgroundRenderEnvironment {
+  if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') {
+    return DEFAULT_BACKGROUND_RENDER_ENVIRONMENT
+  }
+  const forcedColors = window.matchMedia('(forced-colors: active)').matches
+  const contrastMode = window.matchMedia('(prefers-contrast: more)').matches || forcedColors ? 'high' : 'standard'
+  const reducedTransparency = window.matchMedia('(prefers-reduced-transparency: reduce)').matches || forcedColors
+  const supportsBackdropFilter = cssSupports('backdrop-filter', 'blur(1px)') || cssSupports('-webkit-backdrop-filter', 'blur(1px)')
+  return {
+    colorSpace: window.matchMedia('(color-gamut: p3)').matches ? 'p3' : 'srgb',
+    dynamicRange: window.matchMedia('(dynamic-range: high)').matches ? 'high' : 'standard',
+    materialMode: reducedTransparency || contrastMode === 'high' || !supportsBackdropFilter ? 'solid' : 'glass',
+    contrastMode,
+    supportsBackdropFilter,
+    reducedTransparency,
+    lowPower: typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency <= 4 : false,
+  }
+}
+
+export function backgroundRenderEnvironmentKey(environment: BackgroundRenderEnvironment) {
+  return [
+    environment.colorSpace,
+    environment.dynamicRange,
+    environment.materialMode,
+    environment.contrastMode,
+    environment.supportsBackdropFilter ? 'blur' : 'solid',
+    environment.reducedTransparency ? 'reduce-transparency' : 'transparency',
+    environment.lowPower ? 'low-power' : 'standard-power',
+  ].join(':')
+}
+
+export function listenBackgroundRenderEnvironmentChange(listener: () => void) {
+  if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return () => undefined
+  const queries = [
+    window.matchMedia('(color-gamut: p3)'),
+    window.matchMedia('(dynamic-range: high)'),
+    window.matchMedia('(forced-colors: active)'),
+    window.matchMedia('(prefers-contrast: more)'),
+    window.matchMedia('(prefers-reduced-transparency: reduce)'),
+  ]
+  const cleanup = queries.map((query) => {
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', listener)
+      return () => query.removeEventListener('change', listener)
+    }
+    query.addListener(listener)
+    return () => query.removeListener(listener)
+  })
+  return () => cleanup.forEach((dispose) => dispose())
+}
+
 export function cssColorToRgbUnit(value: string | null | undefined, fallback: Rgb): Rgb {
   return rgbUnit(cssColorToRgb(value, fallback.map((channel) => Math.round(channel * 255)) as Rgb))
+}
+
+function cssSupports(property: string, value: string) {
+  return typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports(property, value)
 }
 
 function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {

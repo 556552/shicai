@@ -625,7 +625,7 @@ export type ImportResult = {
 }
 
 export type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
-export type MobileView = 'groups' | 'materials' | RightTab
+export type MobileView = 'groups' | 'materials' | 'backgrounds' | 'imports' | RightTab
 export type AccessState = 'checking' | 'locked' | 'unlocked'
 export type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
 

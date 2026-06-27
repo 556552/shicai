@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BackgroundAsset } from './backgrounds'
 import { backgroundAssetImageSrc, backgroundPaletteStyle } from './backgrounds'
 import {
+  backgroundRenderProfileClassName,
   backgroundRenderProfileStyle,
   createBackgroundRenderProfile,
   type BackgroundRenderProfile,
@@ -29,6 +30,10 @@ uniform float u_time;
 uniform float u_has_flow;
 uniform float u_strength;
 uniform float u_scrim;
+uniform float u_exposure;
+uniform float u_saturation;
+uniform float u_contrast;
+uniform float u_gamma;
 uniform vec3 u_primary;
 uniform vec3 u_secondary;
 uniform vec3 u_accent;
@@ -106,8 +111,11 @@ void main() {
   vec3 palette = mix(u_primary, u_secondary, smoothstep(0.12, 0.92, fbm(uv * 1.4 + time)));
   palette = mix(palette, u_accent, smoothstep(0.42, 0.86, localChroma + noiseFlow.x * 0.34));
   color = mix(color, palette, 0.18 + u_strength * 0.08);
-  color = mix(color, vec3(luma(color)), 0.12);
-  color = pow(max(color, vec3(0.0)), vec3(0.92));
+  float gray = luma(color);
+  color = mix(vec3(gray), color, u_saturation);
+  color = (color - 0.5) * u_contrast + 0.5;
+  color *= u_exposure;
+  color = pow(max(color, vec3(0.0)), vec3(max(u_gamma, 0.01)));
   color *= 0.74 + localLuma * 0.24;
 
   float vignette = smoothstep(0.9, 0.18, distance(v_uv, vec2(0.5)));
@@ -167,6 +175,7 @@ export function FullscreenDynamicBackground({
     src ? 'has-image' : 'fallback',
     motionClass,
     `quality-${quality}`,
+    backgroundRenderProfileClassName(renderProfile),
     ready ? 'webgl-ready' : 'webgl-fallback',
   ].join(' ')
 
@@ -237,6 +246,10 @@ export function FullscreenDynamicBackground({
         hasFlow: gl.getUniformLocation(program, 'u_has_flow'),
         strength: gl.getUniformLocation(program, 'u_strength'),
         scrim: gl.getUniformLocation(program, 'u_scrim'),
+        exposure: gl.getUniformLocation(program, 'u_exposure'),
+        saturation: gl.getUniformLocation(program, 'u_saturation'),
+        contrast: gl.getUniformLocation(program, 'u_contrast'),
+        gamma: gl.getUniformLocation(program, 'u_gamma'),
         primary: gl.getUniformLocation(program, 'u_primary'),
         secondary: gl.getUniformLocation(program, 'u_secondary'),
         accent: gl.getUniformLocation(program, 'u_accent'),
@@ -295,6 +308,10 @@ export function FullscreenDynamicBackground({
         gl.uniform1f(uniforms.hasFlow, flow.hasFlow ? 1 : 0)
         gl.uniform1f(uniforms.strength, renderProfile.dynamicStrength * renderSettings.strengthScale)
         gl.uniform1f(uniforms.scrim, renderProfile.scrimOpacity)
+        gl.uniform1f(uniforms.exposure, renderProfile.shaderExposure)
+        gl.uniform1f(uniforms.saturation, renderProfile.shaderSaturation)
+        gl.uniform1f(uniforms.contrast, renderProfile.shaderContrast)
+        gl.uniform1f(uniforms.gamma, renderProfile.shaderGamma)
         gl.uniform3fv(uniforms.primary, renderProfile.primary)
         gl.uniform3fv(uniforms.secondary, renderProfile.secondary)
         gl.uniform3fv(uniforms.accent, renderProfile.accent)
@@ -352,6 +369,10 @@ export function FullscreenDynamicBackground({
     motionEnabled,
     renderProfile.accent,
     renderProfile.dynamicStrength,
+    renderProfile.shaderContrast,
+    renderProfile.shaderExposure,
+    renderProfile.shaderGamma,
+    renderProfile.shaderSaturation,
     renderProfile.primary,
     renderProfile.scrimOpacity,
     renderProfile.secondary,

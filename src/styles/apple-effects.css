@@ -657,6 +657,9 @@
   color: #f5f5f7;
   background: #050507;
   isolation: isolate;
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 .fullscreen-background {
@@ -678,7 +681,9 @@
   height: 100%;
   display: block;
   opacity: 0;
-  filter: saturate(var(--fullscreen-vibrancy, 1.35)) contrast(1.06);
+  filter:
+    saturate(var(--fullscreen-vibrancy, 1.35))
+    contrast(var(--fullscreen-background-contrast, 1.06));
   transition: opacity 520ms var(--apple-ease);
 }
 
@@ -689,7 +694,11 @@
   height: 116%;
   object-fit: cover;
   opacity: 0.78;
-  filter: blur(var(--fullscreen-background-blur, 46px)) saturate(1.45) brightness(0.72);
+  filter:
+    blur(var(--fullscreen-background-blur, 46px))
+    saturate(var(--fullscreen-vibrancy, 1.45))
+    contrast(var(--fullscreen-background-contrast, 1.06))
+    brightness(var(--fullscreen-background-brightness, 0.72));
   transform: scale(1.04);
 }
 
@@ -706,7 +715,11 @@
 
 .fullscreen-background.webgl-ready > img {
   opacity: 0.24;
-  filter: blur(calc(var(--fullscreen-background-blur, 46px) + 16px)) saturate(1.18) brightness(0.58);
+  filter:
+    blur(calc(var(--fullscreen-background-blur, 46px) + 16px))
+    saturate(1.18)
+    contrast(var(--fullscreen-background-contrast, 1.06))
+    brightness(calc(var(--fullscreen-background-brightness, 0.72) * 0.82));
 }
 
 .fullscreen-background-color {
@@ -737,10 +750,80 @@
   position: relative;
   z-index: 1;
   border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(24, 24, 28, var(--fullscreen-material-opacity, 0.62));
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, var(--fullscreen-surface-tint-opacity, 0.2)),
+      rgba(255, 255, 255, calc(var(--fullscreen-surface-tint-opacity, 0.2) * 0.28))
+    ),
+    rgba(24, 24, 28, var(--fullscreen-material-opacity, 0.62));
   box-shadow: 0 30px 110px rgba(0, 0, 0, 0.48);
-  -webkit-backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-vibrancy, 1.55));
-  backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-vibrancy, 1.55));
+  -webkit-backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-material-saturation, 1.55));
+  backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-material-saturation, 1.55));
+}
+
+.result-fullscreen.render-material-solid .result-fullscreen-panel {
+  border-color: rgba(255, 255, 255, 0.22);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+    rgba(18, 18, 22, var(--fullscreen-material-opacity, 0.9));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.result-fullscreen.render-material-solid .result-fullscreen-header {
+  background: rgba(18, 18, 22, 0.88);
+}
+
+.result-fullscreen.render-contrast-high .result-fullscreen-panel {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.fullscreen-background.render-material-solid .fullscreen-background-color {
+  opacity: 0.22;
+}
+
+.fullscreen-background.render-material-solid .fullscreen-background-scrim {
+  background: rgba(0, 0, 0, calc(var(--fullscreen-scrim-opacity, 0.38) + 0.08));
+}
+
+.fullscreen-background.render-color-p3 canvas {
+  filter:
+    saturate(calc(var(--fullscreen-vibrancy, 1.35) * 0.96))
+    contrast(var(--fullscreen-background-contrast, 1.06));
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .result-fullscreen .result-fullscreen-panel {
+    background: rgba(18, 18, 22, 0.92);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .fullscreen-background,
+  .fullscreen-background canvas,
+  .fullscreen-background > img,
+  .fullscreen-background-color,
+  .fullscreen-background-scrim,
+  .fullscreen-background-vignette {
+    display: none;
+  }
+
+  .result-fullscreen {
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .result-fullscreen .result-fullscreen-panel {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .result-fullscreen .result-fullscreen-header {
