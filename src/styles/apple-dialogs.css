@@ -64,9 +64,13 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent);
 }
 
+.document-import-overlay {
+  padding: 8px;
+}
+
 .document-import-dialog {
-  width: min(1500px, calc(100vw - 24px));
-  height: min(920px, calc(100dvh - 24px));
+  width: min(1680px, calc(100vw - 16px));
+  height: min(960px, calc(100dvh - 16px));
   overflow: hidden;
 }
 
@@ -109,7 +113,8 @@
 
 .document-import-body {
   grid-template-areas: "preview workbench inspector";
-  grid-template-columns: minmax(320px, 0.9fr) minmax(460px, 1.18fr) minmax(300px, 0.82fr);
+  grid-template-columns: minmax(300px, 0.86fr) minmax(520px, 1.24fr) minmax(320px, 0.9fr);
+  overflow: hidden;
 }
 
 .document-import-preview {
@@ -119,7 +124,12 @@
 
 .document-pdf-workbench {
   grid-area: workbench;
+  grid-template-rows: auto auto auto minmax(280px, 1fr) auto;
   border-right: 1px solid var(--apple-separator);
+}
+
+.document-pdf-workbench .pdf-crop-stage {
+  min-height: 260px;
 }
 
 .document-import-inspector {
@@ -134,6 +144,23 @@
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent),
     var(--apple-sidebar);
+}
+
+.document-import-section-head {
+  align-items: flex-start;
+  gap: 8px 10px;
+}
+
+.document-import-section-head small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.document-import-section-head .button-row {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 .document-inspector-section {
@@ -214,6 +241,40 @@
   padding: 7px 9px;
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
+}
+
+@media (min-width: 1121px) and (max-width: 1380px) {
+  .document-import-body {
+    grid-template-areas:
+      "preview workbench"
+      "inspector inspector";
+    grid-template-columns: minmax(300px, 0.88fr) minmax(500px, 1.12fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    overflow: auto;
+  }
+
+  .document-import-preview {
+    border-bottom: 1px solid var(--apple-separator);
+  }
+
+  .document-pdf-workbench {
+    border-right: 0;
+    border-bottom: 1px solid var(--apple-separator);
+  }
+
+  .document-import-inspector {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    overflow: visible;
+    border-top: 0;
+  }
+
+  .document-import-inspector > .document-import-section-head,
+  .document-import-inspector .document-inspector-section:nth-of-type(3),
+  .document-import-inspector .document-inspector-section:nth-of-type(4) {
+    grid-column: 1 / -1;
+  }
 }
 
 .image-viewer-overlay {
