@@ -2106,12 +2106,8 @@ function App() {
     [fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment, fullscreenBackgroundRenderEnvironmentKey],
   )
   const fullscreenBackgroundClassName = useMemo(
-    () => [
-      'result-fullscreen',
-      fullscreenBackground ? 'has-fullscreen-background' : 'no-fullscreen-background',
-      backgroundRenderProfileClassName(fullscreenBackgroundRenderProfile),
-    ].join(' '),
-    [fullscreenBackground, fullscreenBackgroundRenderProfile],
+    () => `result-fullscreen ${backgroundRenderProfileClassName(fullscreenBackgroundRenderProfile)}`,
+    [fullscreenBackgroundRenderProfile],
   )
   const fullscreenBackgroundStyle = useMemo(
     () => ({
@@ -2120,16 +2116,6 @@ function App() {
     }),
     [fullscreenBackground?.palette, fullscreenBackgroundRenderProfile],
   )
-  const fullscreenBackgroundCoverSrc = useMemo(
-    () => backgroundAssetImageSrc(fullscreenBackground, 'full') || backgroundAssetImageSrc(fullscreenBackground, 'thumbnail'),
-    [fullscreenBackground],
-  )
-  const fullscreenBackgroundMetaText = useMemo(() => {
-    const parts = [`${resultCount} 条`]
-    const timestamp = fullscreenBackground?.updatedAt || fullscreenBackground?.createdAt
-    if (timestamp) parts.push(timestamp)
-    return parts.join(' · ')
-  }, [fullscreenBackground?.createdAt, fullscreenBackground?.updatedAt, resultCount])
   const fullscreenBackgroundQuality = useMemo(
     () => resolveBackgroundRenderQuality(fullscreenBackgroundRenderEnvironment, fullscreenBackgroundMotionActive),
     [fullscreenBackgroundMotionActive, fullscreenBackgroundRenderEnvironment, fullscreenBackgroundRenderEnvironmentKey],
@@ -7379,27 +7365,6 @@ function App() {
             </header>
 
             <div className="result-fullscreen-body">
-              {fullscreenBackground && fullscreenBackgroundCoverSrc ? (
-                <aside className="result-fullscreen-ambient" aria-label="当前背景">
-                  <div className="result-fullscreen-cover-stage">
-                    <div className="result-fullscreen-cover-art">
-                      <img
-                        src={fullscreenBackgroundCoverSrc}
-                        alt={fullscreenBackground.title || fullscreenBackground.fileName}
-                        draggable={false}
-                        decoding="async"
-                      />
-                    </div>
-                    <div className="result-fullscreen-cover-meter" aria-hidden="true">
-                      <span />
-                    </div>
-                    <div className="result-fullscreen-cover-meta">
-                      <strong>{fullscreenBackground.title || fullscreenBackground.fileName}</strong>
-                      <p>{fullscreenBackgroundMetaText}</p>
-                    </div>
-                  </div>
-                </aside>
-              ) : null}
               <div className="result-fullscreen-stream">
                 {hasStructuredResult && resultMediaPayload ? (
                   <div className="result-fullscreen-media">
