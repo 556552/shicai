@@ -703,6 +703,7 @@
 }
 
 .fullscreen-background-color,
+.fullscreen-background-flow,
 .fullscreen-background-scrim,
 .fullscreen-background-vignette {
   position: absolute;
@@ -733,6 +734,23 @@
 
 .fullscreen-background.webgl-ready .fullscreen-background-color {
   opacity: 0.22;
+}
+
+.fullscreen-background-flow {
+  inset: -18%;
+  opacity: 0.5;
+  background:
+    radial-gradient(ellipse at 18% 34%, color-mix(in srgb, var(--background-primary), transparent 34%), transparent 35%),
+    radial-gradient(ellipse at 72% 24%, color-mix(in srgb, var(--background-secondary), transparent 42%), transparent 34%),
+    radial-gradient(ellipse at 48% 78%, color-mix(in srgb, var(--background-accent), transparent 44%), transparent 38%);
+  filter: blur(40px) saturate(1.35);
+  mix-blend-mode: screen;
+  transform: translate3d(-4%, -2%, 0) scale(1.08);
+  will-change: transform, opacity, filter;
+}
+
+.fullscreen-background.webgl-ready .fullscreen-background-flow {
+  opacity: 0.62;
 }
 
 .fullscreen-background-scrim {
@@ -807,6 +825,11 @@
   background: rgba(0, 0, 0, calc(var(--fullscreen-scrim-opacity, 0.38) + 0.08));
 }
 
+.fullscreen-background.quality-static .fullscreen-background-flow,
+.fullscreen-background.render-motion-reduced .fullscreen-background-flow {
+  opacity: 0.28;
+}
+
 .fullscreen-background.render-color-p3 canvas {
   filter:
     saturate(calc(var(--fullscreen-vibrancy, 1.35) * 0.96))
@@ -826,6 +849,7 @@
   .fullscreen-background canvas,
   .fullscreen-background > img,
   .fullscreen-background-color,
+  .fullscreen-background-flow,
   .fullscreen-background-scrim,
   .fullscreen-background-vignette {
     display: none;
@@ -1293,6 +1317,10 @@
   .fullscreen-background.motion-slow img {
     animation: fullscreen-background-soft 42s var(--apple-ease) infinite alternate;
   }
+
+  .fullscreen-background.motion-dynamic .fullscreen-background-flow {
+    animation: fullscreen-background-flow 13s var(--apple-ease) infinite alternate;
+  }
 }
 
 @media (max-width: 960px) {
@@ -1379,6 +1407,26 @@
   }
 }
 
+@keyframes fullscreen-background-flow {
+  0% {
+    opacity: 0.48;
+    filter: blur(40px) saturate(1.28);
+    transform: translate3d(-5%, -3%, 0) scale(1.08) rotate(-2deg);
+  }
+
+  48% {
+    opacity: 0.7;
+    filter: blur(34px) saturate(1.52);
+    transform: translate3d(5%, 1.5%, 0) scale(1.14) rotate(1deg);
+  }
+
+  100% {
+    opacity: 0.56;
+    filter: blur(46px) saturate(1.42);
+    transform: translate3d(-1%, 4%, 0) scale(1.1) rotate(3deg);
+  }
+}
+
 /* Apple Music style fullscreen composition: cover foreground, artwork-derived ambience behind it. */
 .result-fullscreen {
   padding: clamp(18px, 2.6vw, 36px);
@@ -1410,14 +1458,14 @@
 }
 
 .result-fullscreen-body {
-  grid-template-columns: minmax(280px, 0.42fr) minmax(360px, 0.58fr);
-  gap: clamp(28px, 5vw, 96px);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
   padding: clamp(18px, 3.8vw, 72px) clamp(6px, 2vw, 28px) 0;
 }
 
 .result-fullscreen-ambient {
-  display: flex !important;
+  display: none !important;
   min-width: 0;
   min-height: 0;
   align-items: center;
@@ -1501,6 +1549,8 @@
 .result-fullscreen-stream {
   align-self: stretch;
   justify-content: center;
+  justify-self: center;
+  width: min(1320px, 100%);
   padding: clamp(8px, 1.5vw, 22px) 0;
   overflow: auto;
   scrollbar-color: rgba(255, 255, 255, 0.34) transparent;
@@ -1547,20 +1597,9 @@
     padding: clamp(14px, 4vw, 24px);
   }
 
-  .result-fullscreen-body {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: 22px;
-    overflow: auto;
-  }
-
-  .result-fullscreen .result-fullscreen-cover-stage {
-    width: min(72vw, 420px);
-  }
-
   .result-fullscreen-stream {
     min-height: 48vh;
-    overflow: visible;
+    overflow: auto;
   }
 }
 
