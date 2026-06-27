@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { MaterialAsset, MediaHistoryPayload } from '../resultTypes'
-import type { GenerationHistory, MaterialGroup } from './appSupport'
+import type { MaterialGroup } from './appSupport'
 import { materialAssetImageSrc } from './appSupport'
 
 export type AmbientIntensity = 'quiet' | 'focus' | 'presentation'
@@ -89,29 +89,6 @@ export function buildResultAmbientVisual({
     artworkUrl,
     palette: paletteFromSeed(seed),
     intensity: 'focus',
-  }
-}
-
-export function buildHistoryAmbientVisual(entry: GenerationHistory): AmbientVisual {
-  const title = entry.sourceLabel ?? entry.groupName ?? '历史结果'
-  const subtitle = `${entry.createdAt} · ${entry.countRequested} 条${entry.hasMedia ? ' · 图文' : ''}`
-  const seed = [
-    'history',
-    entry.id,
-    entry.groupId ?? '',
-    title,
-    entry.outputFormat,
-    entry.resultLength,
-    entry.resultPreview.slice(0, 900),
-  ].join(':')
-
-  return {
-    key: `history:${entry.id}:${hashString(seed)}`,
-    title,
-    subtitle,
-    sourceType: 'history',
-    palette: paletteFromSeed(seed),
-    intensity: 'quiet',
   }
 }
 

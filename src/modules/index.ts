@@ -1,6 +1,5 @@
 export * from './shared'
 export * from './AmbientSurface'
-export * from './AmbientArtwork'
 export * from './AmbientShaderBackdrop'
 export * from './visualIdentity'
 export * from './backgrounds'
