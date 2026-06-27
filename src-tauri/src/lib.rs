@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager};
 
 type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
+const MAX_RANDOM_WEIGHT: f64 = 1_000_000.0;
 const DEFAULT_MATERIAL_PAGE_SIZE: u64 = 200;
 const MAX_MATERIAL_PAGE_SIZE: u64 = 500;
 const DEFAULT_HISTORY_PAGE_SIZE: u64 = 100;
@@ -1286,7 +1287,7 @@ fn normalized_weight(value: f64) -> f64 {
     if !value.is_finite() || value < 0.0 {
         0.0
     } else {
-        (value * 1000.0).round() / 1000.0
+        (value.min(MAX_RANDOM_WEIGHT) * 1000.0).round() / 1000.0
     }
 }
 
@@ -4543,7 +4544,7 @@ fn normalize_random_fairness_payload(fairness: RandomFairnessPayload) -> Normali
         cooldown_rounds: fairness.cooldown_rounds.unwrap_or(1),
         recent_penalty: fairness.recent_penalty.unwrap_or(0.5).clamp(0.0, 0.95),
         long_missed_boost: fairness.long_missed_boost.unwrap_or(0.2).max(0.0),
-        max_boost: fairness.max_boost.unwrap_or(3.0).max(1.0),
+        max_boost: fairness.max_boost.unwrap_or(3.0).clamp(1.0, MAX_RANDOM_WEIGHT),
         pity_after_misses: fairness.pity_after_misses.unwrap_or(8).max(1),
     }
 }

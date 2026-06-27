@@ -76,6 +76,37 @@ describe('random engine parity', () => {
       stableResult(generateClientRandomSelection(rule, candidates, previous)),
     )
   })
+
+  it('keeps extreme runtime weights finite in both engines', () => {
+    const heavyCandidates = [
+      material(1, 1, 'heavy', Number.POSITIVE_INFINITY),
+      material(2, 1, 'next', 1),
+    ]
+    const rule = {
+      count: 1,
+      allowRepeat: false,
+      seed: 'extreme-weight',
+      fairness: { enabled: true, mode: 'balanced', maxBoost: Number.POSITIVE_INFINITY },
+    }
+
+    expect(stablePool(generateServerRandomSelection(rule, heavyCandidates))).toEqual(
+      stablePool(generateClientRandomSelection(rule, heavyCandidates)),
+    )
+  })
+
+  it('keeps oversized repeat counts capped in both engines', () => {
+    const rule = {
+      count: 10001,
+      allowRepeat: true,
+      seed: 'engine-count-cap',
+    }
+    const serverResult = generateServerRandomSelection(rule, candidates)
+    const clientResult = generateClientRandomSelection(rule, candidates)
+
+    expect(serverResult.selections).toHaveLength(10000)
+    expect(clientResult.selections).toHaveLength(10000)
+    expect(serverResult.values).toEqual(clientResult.values)
+  })
 })
 
 function stableResult(result) {
