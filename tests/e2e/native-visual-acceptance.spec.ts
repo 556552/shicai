@@ -223,7 +223,12 @@ async function mockApp(page: Page) {
 
 async function openApp(page: Page) {
   await mockApp(page)
-  await page.goto('/')
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.workspace, .app-error-fallback').first()).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('.app-error-fallback')).toHaveCount(0)
   await expect(page.locator('.workspace')).toBeVisible()
 }
 
@@ -465,10 +470,13 @@ test.describe('native visual acceptance', () => {
     }))
     await systemOverlay.getByTitle('刷新服务器状态').click()
     await expect(dialog.getByText('未读取').first()).toBeVisible()
+    await expect.poll(async () => dialog.evaluate((root) => root.getAttribute('data-dialog-busy') === 'true')).toBe(false)
 
     await page.keyboard.press('Tab')
     await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
 
+    await dialog.focus()
+    await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
