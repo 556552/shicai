@@ -5066,6 +5066,7 @@ function App() {
           renameValue={renameValue}
           statusOk={statusOk}
           busy={busy}
+          showGroupList={activeWorkspaceModule !== 'materials'}
           navigation={(
             <nav className="workspace-module-nav" aria-label="工作区模块">
               <div className="module-nav-group">
