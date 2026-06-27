@@ -225,42 +225,42 @@ void main() {
   vec2 uv = v_uv;
   float aspect = u_resolution.x / max(u_resolution.y, 1.0);
   vec2 fieldUv = vec2((uv.x - 0.5) * aspect + 0.5, uv.y);
-  float time = u_time * 0.055;
+  float time = u_time * 0.086;
   float breathe = 0.5 + 0.5 * sin(time * 0.72);
 
-  vec2 leftCenter = vec2(0.26, 0.46) + vec2(sin(time * 0.83), cos(time * 0.67)) * 0.045 * u_strength;
-  vec2 rightCenter = vec2(0.72, 0.42) + vec2(cos(time * 0.58), sin(time * 0.76)) * 0.052 * u_strength;
-  vec2 centerPoint = vec2(0.5, 0.64) + vec2(sin(time * 0.42 + 1.7), cos(time * 0.53)) * 0.034 * u_strength;
-  vec2 highlightPoint = vec2(0.26 + 0.08 * sin(time * 0.49), 0.18 + 0.04 * cos(time * 0.61));
+  vec2 leftCenter = vec2(0.22, 0.48) + vec2(sin(time * 0.83), cos(time * 0.67)) * 0.082 * u_strength;
+  vec2 rightCenter = vec2(0.78, 0.42) + vec2(cos(time * 0.58), sin(time * 0.76)) * 0.096 * u_strength;
+  vec2 centerPoint = vec2(0.5, 0.65) + vec2(sin(time * 0.42 + 1.7), cos(time * 0.53)) * 0.062 * u_strength;
+  vec2 highlightPoint = vec2(0.26 + 0.12 * sin(time * 0.49), 0.18 + 0.07 * cos(time * 0.61));
 
-  float leftBlob = ellipse(fieldUv, leftCenter, vec2(0.56, 0.62));
-  float rightBlob = ellipse(fieldUv, rightCenter, vec2(0.62, 0.7));
-  float centerBlob = ellipse(fieldUv, centerPoint, vec2(0.48, 0.5));
+  float leftBlob = max(ellipse(fieldUv, leftCenter, vec2(0.6, 0.74)), 1.0 - smoothstep(0.18, 0.74, fieldUv.x));
+  float rightBlob = max(ellipse(fieldUv, rightCenter, vec2(0.66, 0.76)), smoothstep(0.3, 0.9, fieldUv.x));
+  float centerBlob = ellipse(fieldUv, centerPoint, vec2(0.5, 0.56));
   float highlightBlob = ellipse(fieldUv, highlightPoint, vec2(0.48, 0.42));
-  float grain = fbm(fieldUv * 1.35 + vec2(time * 0.18, -time * 0.14));
+  float grain = fbm(fieldUv * 1.12 + vec2(time * 0.14, -time * 0.11));
 
   vec3 average = srgbToLinear(u_average);
-  vec3 color = average;
-  color = mix(color, srgbToLinear(u_left_field), clamp(leftBlob * (0.48 + breathe * 0.1), 0.0, 0.72));
-  color = mix(color, srgbToLinear(u_right_field), clamp(rightBlob * (0.52 + (1.0 - breathe) * 0.08), 0.0, 0.76));
-  color = mix(color, srgbToLinear(u_center_field), clamp(centerBlob * 0.38, 0.0, 0.55));
-  color = mix(color, srgbToLinear(u_highlight), clamp(highlightBlob * (0.18 + breathe * 0.08), 0.0, 0.32));
-  color = mix(color, srgbToLinear(u_shadow), clamp((1.0 - centerBlob) * 0.1 + u_scrim * 0.12, 0.0, 0.24));
-  color = mix(color, average, 0.16 + grain * 0.08);
+  vec3 color = mix(average, srgbToLinear(u_center_field), 0.22);
+  color = mix(color, srgbToLinear(u_left_field), clamp(leftBlob * (0.64 + breathe * 0.12), 0.0, 0.84));
+  color = mix(color, srgbToLinear(u_right_field), clamp(rightBlob * (0.68 + (1.0 - breathe) * 0.14), 0.0, 0.88));
+  color = mix(color, srgbToLinear(u_center_field), clamp(centerBlob * 0.52, 0.0, 0.66));
+  color = mix(color, srgbToLinear(u_highlight), clamp(highlightBlob * (0.28 + breathe * 0.14), 0.0, 0.46));
+  color = mix(color, srgbToLinear(u_shadow), clamp((1.0 - centerBlob) * 0.07 + u_scrim * 0.07, 0.0, 0.16));
+  color = mix(color, average, 0.06 + grain * 0.035);
 
   float gray = luma(color);
-  color = mix(vec3(gray), color, clamp(u_saturation * 0.86, 0.0, 1.2));
-  color = (color - 0.24) * clamp(u_contrast * 0.92, 0.88, 1.12) + 0.24;
-  color *= u_exposure * mix(0.96, 1.08, u_ambient_brightness);
+  color = mix(vec3(gray), color, clamp(u_saturation * 1.04, 0.0, 1.36));
+  color = (color - 0.24) * clamp(u_contrast * 1.03, 0.96, 1.2) + 0.24;
+  color *= u_exposure * mix(1.0, 1.14, u_ambient_brightness);
   color = toneMap(color);
   color = linearToSrgb(max(color, vec3(0.0)));
   color = pow(max(color, vec3(0.0)), vec3(max(u_gamma, 0.01)));
 
   float edge = smoothstep(0.22, 0.94, distance(uv, vec2(0.5)));
   float rightReadability = smoothstep(0.45, 1.0, uv.x);
-  color = mix(color, u_shadow, edge * 0.08 + rightReadability * u_scrim * 0.14);
+  color = mix(color, u_shadow, edge * 0.05 + rightReadability * u_scrim * 0.08);
   float finalGray = luma(color);
-  color = mix(color, vec3(finalGray), clamp((1.0 - u_warmth) * 0.04, 0.0, 0.08));
+  color = mix(color, vec3(finalGray), clamp((1.0 - u_warmth) * 0.018, 0.0, 0.04));
   gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
 `
@@ -696,12 +696,13 @@ function analyzeAppleAmbientPalette(
       const lumaValue = unitLuma(color)
       const chroma = unitChroma(color)
       const warm = clamp((color[0] - color[2]) * 1.4 + 0.5, 0, 1)
-      const baseWeight = alpha * (0.58 + chroma * 0.42)
-      const leftWeight = baseWeight * clamp((0.7 - nx) / 0.7, 0, 1)
-      const rightWeight = baseWeight * clamp((nx - 0.3) / 0.7, 0, 1)
-      const centerWeight = baseWeight * clamp(1 - Math.abs(nx - 0.5) * 2.2, 0, 1) * clamp(1 - Math.abs(ny - 0.52) * 1.8, 0, 1)
-      const highlightWeight = baseWeight * smoothstep(0.54, 0.94, lumaValue) * (0.62 + warm * 0.38)
-      const shadowWeight = baseWeight * (1 - smoothstep(0.1, 0.62, lumaValue)) * (0.68 + chroma * 0.32)
+      const lumaPresence = 0.76 + Math.abs(lumaValue - 0.56) * 0.34
+      const baseWeight = alpha * (0.76 + chroma * 0.58) * lumaPresence
+      const leftWeight = baseWeight * clamp((0.86 - nx) / 0.86, 0, 1) * (0.72 + smoothstep(0.2, 0.86, lumaValue) * 0.28)
+      const rightWeight = baseWeight * clamp((nx - 0.14) / 0.86, 0, 1) * (0.78 + chroma * 0.22)
+      const centerWeight = baseWeight * clamp(1 - Math.abs(nx - 0.5) * 1.78, 0, 1) * clamp(1 - Math.abs(ny - 0.52) * 1.46, 0, 1)
+      const highlightWeight = baseWeight * smoothstep(0.42, 0.92, lumaValue) * (0.74 + warm * 0.26)
+      const shadowWeight = baseWeight * (1 - smoothstep(0.12, 0.68, lumaValue)) * (0.62 + chroma * 0.38)
 
       addColor(average, color, baseWeight)
       addColor(left, color, leftWeight)
@@ -720,31 +721,45 @@ function analyzeAppleAmbientPalette(
     const blueBias = clamp((resolvedAverage[2] - resolvedAverage[0]) * 1.8 + 0.12, 0, 1)
     const resolvedBrightness = totalWeight ? clamp(brightness / totalWeight, 0, 1) : DEFAULT_APPLE_AMBIENT_PALETTE.brightness
     const resolvedContrast = totalWeight ? clamp(contrast / totalWeight * 2, 0, 1) : DEFAULT_APPLE_AMBIENT_PALETTE.contrast
+    const averageField = softenRgb(resolvedAverage, 0.86, resolvedBrightness > 0.72 ? -0.03 : 0.04)
+    const leftSample = resolveAccumulator(left, resolvedAverage)
+    const rightSample = resolveAccumulator(right, resolvedAverage)
+    const centerSample = resolveAccumulator(center, resolvedAverage)
+    const highlightSample = resolveAccumulator(highlight, resolvedAverage)
+    const shadowSample = resolveAccumulator(shadow, resolvedAverage)
     const leftField = mixRgb(
-      softenRgb(resolveAccumulator(left, resolvedAverage), 0.62, resolvedBrightness > 0.68 ? -0.04 : 0.02),
-      warmBias > 0.5 ? [0.58, 0.58, 0.5] : [0.24, 0.34, 0.42],
-      warmBias > 0.5 ? 0.2 : blueBias * 0.18,
+      separateRgb(softenRgb(leftSample, 1.16, resolvedBrightness > 0.7 ? -0.02 : 0.05), averageField, 0.22),
+      warmBias > 0.5 ? [0.64, 0.62, 0.52] : [0.2, 0.36, 0.48],
+      warmBias > 0.5 ? 0.08 : blueBias * 0.12,
     )
-    const rightBase = softenRgb(resolveAccumulator(right, resolvedAverage), 0.72, resolvedBrightness > 0.68 ? -0.02 : 0.04)
+    const rightBase = separateRgb(
+      softenRgb(rightSample, 1.24, resolvedBrightness > 0.7 ? 0 : 0.06),
+      averageField,
+      0.28,
+    )
     const rightField = mixRgb(
-      mixRgb(rightBase, [0.82, 0.48, 0.16], warmBias * 0.22),
+      mixRgb(rightBase, [0.86, 0.5, 0.14], warmBias * 0.14),
       [0.1, 0.28, 0.48],
-      blueBias * 0.2,
+      blueBias * 0.12,
     )
-    const centerField = mixRgb(softenRgb(resolveAccumulator(center, resolvedAverage), 0.58, 0), resolvedAverage, 0.34)
+    const centerField = mixRgb(
+      separateRgb(softenRgb(centerSample, 1.04, resolvedBrightness > 0.7 ? -0.02 : 0.02), averageField, 0.14),
+      averageField,
+      0.16,
+    )
     const highlightField = mixRgb(
-      softenRgb(resolveAccumulator(highlight, resolvedAverage), 0.42, resolvedBrightness > 0.68 ? -0.06 : 0.08),
-      [0.92, 0.86, 0.72],
-      warmBias * 0.18,
+      softenRgb(highlightSample, 0.94, resolvedBrightness > 0.74 ? -0.02 : 0.12),
+      [0.96, 0.88, 0.7],
+      warmBias * 0.1,
     )
     const shadowField = mixRgb(
-      softenRgb(resolveAccumulator(shadow, resolvedAverage), 0.48, -0.12),
+      softenRgb(shadowSample, 0.78, -0.18),
       warmBias > 0.5 ? [0.14, 0.11, 0.07] : [0.06, 0.08, 0.1],
-      0.42,
+      0.24,
     )
 
     return {
-      average: softenRgb(resolvedAverage, 0.58, resolvedBrightness > 0.7 ? -0.05 : 0.02),
+      average: averageField,
       leftField,
       rightField,
       centerField,
@@ -800,6 +815,15 @@ function mixRgb(left: RgbUnit, right: RgbUnit, amount: number): RgbUnit {
     clamp(left[0] + (right[0] - left[0]) * t, 0, 1),
     clamp(left[1] + (right[1] - left[1]) * t, 0, 1),
     clamp(left[2] + (right[2] - left[2]) * t, 0, 1),
+  ]
+}
+
+function separateRgb(color: RgbUnit, anchor: RgbUnit, amount: number): RgbUnit {
+  const t = clamp(amount, 0, 1)
+  return [
+    clamp(color[0] + (color[0] - anchor[0]) * t, 0, 1),
+    clamp(color[1] + (color[1] - anchor[1]) * t, 0, 1),
+    clamp(color[2] + (color[2] - anchor[2]) * t, 0, 1),
   ]
 }
 
