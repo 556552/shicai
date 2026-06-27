@@ -634,7 +634,7 @@
   padding: 10px;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
-  overflow: hidden;
+  overflow: visible;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent),
     var(--apple-surface-solid);
@@ -665,38 +665,18 @@
 }
 
 .memory-review-preview {
-  max-height: 112px;
+  max-height: none;
   margin: 8px 0 0;
   padding: 8px 10px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: visible;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   color: var(--apple-text);
   background: var(--apple-surface-secondary);
   font-size: 13px;
   line-height: 1.45;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.memory-review-preview::-webkit-scrollbar {
-  width: 8px;
-}
-
-.memory-review-preview::-webkit-scrollbar-track {
-  border-radius: 999px;
-  background: transparent;
-}
-
-.memory-review-preview::-webkit-scrollbar-thumb {
-  border: 2px solid rgba(0, 0, 0, 0);
-  border-radius: 999px;
-  background: rgba(114, 128, 145, 0.58);
-  background-clip: content-box;
 }
 
 .memory-review-main pre {

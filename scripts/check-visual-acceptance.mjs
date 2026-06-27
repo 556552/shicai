@@ -185,11 +185,13 @@ check('active 状态', css.includes(':active') && css.includes('.active'))
 check('selected 状态', css.includes('.selected'))
 check('focus 状态', css.includes(':focus-visible') && css.includes(':focus-within'))
 check(
-  '记忆单条素材预览可滚动',
-  blocksFor('.memory-review-preview').some(
-    (block) => /max-height:\s*112px/.test(block) && /overflow-y:\s*auto/.test(block) && /scrollbar-gutter:\s*stable/.test(block),
+  '记忆待处理内容完整展开',
+  blocksFor('.memory-review-row').some(
+    (block) => /flex:\s*0\s+0\s+auto/.test(block) && /overflow:\s*visible/.test(block),
+  ) && blocksFor('.memory-review-preview').some(
+    (block) => /max-height:\s*none/.test(block) && /overflow:\s*visible/.test(block) && /white-space:\s*pre-wrap/.test(block),
   ),
-  '长素材必须限制在单条卡片内部滚动',
+  '待处理行必须保持自然高度，长素材内容交给外层列表滚动',
 )
 
 check('深色模式 token', sources.tokens.includes('@media (prefers-color-scheme: dark)'))
