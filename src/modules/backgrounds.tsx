@@ -4,7 +4,7 @@ import { ImagePlus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { backendResourceUrl } from '../backend'
 import type { AmbientPalette } from './visualIdentity'
 import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
-import { formatFileSize } from './appSupport'
+import { dateStamp, formatFileSize, imageFileExtension } from './appSupport'
 import {
   NativeButton,
   NativeMenu,
@@ -107,6 +107,37 @@ function backgroundMotionLabel(preset: BackgroundMotionPreset) {
 
 function backgroundAssetUpdatedText(asset: BackgroundAsset) {
   return asset.updatedAt || asset.createdAt || '未记录时间'
+}
+
+function clipboardBackgroundImageFiles(event: ClipboardEvent) {
+  const clipboardData = event.clipboardData
+  const files: File[] = []
+  const seen = new Set<string>()
+
+  const appendFile = (file: File | null) => {
+    if (!file || !file.type.startsWith('image/')) return
+    const key = `${file.name}:${file.type}:${file.size}:${file.lastModified}`
+    if (seen.has(key)) return
+    seen.add(key)
+    const fileName = file.name || `pasted-background-${dateStamp()}-${files.length + 1}${imageFileExtension(file.type)}`
+    files.push(new File([file], fileName, { type: file.type, lastModified: Date.now() }))
+  }
+
+  Array.from(clipboardData?.items ?? []).forEach((item) => {
+    if (item.kind === 'file' && item.type.startsWith('image/')) appendFile(item.getAsFile())
+  })
+  // macOS and some browsers expose pasted images only through the files list.
+  Array.from(clipboardData?.files ?? []).forEach(appendFile)
+
+  return files
+}
+
+function shouldHandleBackgroundPaste(root: HTMLElement | null, event: ClipboardEvent) {
+  if (!root) return false
+  if (event.target instanceof Node && root.contains(event.target)) return true
+  const activeElement = document.activeElement
+  if (activeElement instanceof Node && root.contains(activeElement)) return true
+  return activeElement === document.body || activeElement === document.documentElement
 }
 
 function useBackgroundGridWindow(
@@ -244,6 +275,7 @@ export function BackgroundLibraryPanel({
   onUpdate: (asset: BackgroundAsset, patch: BackgroundAssetPatch) => void
   onDelete: (asset: BackgroundAsset) => void
 }) {
+  const backdropRef = useRef<HTMLDivElement | null>(null)
   const [draftQuery, setDraftQuery] = useState(query.searchTerm)
   const [isDragging, setIsDragging] = useState(false)
   const [draftTitles, setDraftTitles] = useState<Record<number, string>>({})
@@ -288,6 +320,20 @@ export function BackgroundLibraryPanel({
     }, 0)
     return () => window.clearTimeout(timer)
   }, [assets])
+
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent) => {
+      if (uploading || !shouldHandleBackgroundPaste(backdropRef.current, event)) return
+      const files = clipboardBackgroundImageFiles(event)
+      if (!files.length) return
+      event.preventDefault()
+      event.stopPropagation()
+      onUpload(files)
+    }
+
+    document.addEventListener('paste', handlePaste, true)
+    return () => document.removeEventListener('paste', handlePaste, true)
+  }, [onUpload, uploading])
 
   const enabledCount = summary.enabledCount
   const disabledCount = summary.disabledCount
@@ -343,6 +389,7 @@ export function BackgroundLibraryPanel({
 
   return (
     <div
+      ref={backdropRef}
       className="background-library-backdrop"
       role="dialog"
       aria-modal="true"
@@ -438,7 +485,7 @@ export function BackgroundLibraryPanel({
 
         <div className={isDragging ? 'background-library-dropzone dragging' : 'background-library-dropzone'}>
           <ImagePlus size={18} />
-          <span>{uploading ? '正在导入并取色' : '拖拽全屏背景图片到这里，或使用右上角导入'}</span>
+          <span>{uploading ? '正在导入并取色' : '拖拽或粘贴全屏背景图片到这里，或使用右上角导入'}</span>
         </div>
 
         <div className="background-library-grid" ref={gridRef}>
