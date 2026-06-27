@@ -137,7 +137,7 @@ export function HistoryPanel({
           <option value="count_desc">数量最多</option>
           <option value="length_desc">内容最长</option>
         </select>
-        <label className="toggle compact-toggle">
+        <label className="native-toggle compact-toggle">
           <input
             type="checkbox"
             checked={favoriteOnly}
@@ -146,7 +146,7 @@ export function HistoryPanel({
           <span>收藏</span>
         </label>
         <button
-          className="icon-button"
+          className="native-icon-action"
           title="导出当前筛选历史"
           onClick={onExportFiltered}
           disabled={!histories.length}
@@ -154,7 +154,7 @@ export function HistoryPanel({
           <Download size={18} />
         </button>
         <button
-          className="icon-button danger"
+          className="native-icon-action danger"
           title="清空历史"
           onClick={onClearHistory}
           disabled={!histories.length}
@@ -189,25 +189,25 @@ export function HistoryPanel({
                   <pre>{entry.resultPreview}</pre>
                   <div className="button-row">
                     <button
-                      className={isFavorite ? 'icon-button primary' : 'icon-button'}
+                      className={isFavorite ? 'native-icon-action primary' : 'native-icon-action'}
                       title={isFavorite ? '取消收藏' : '收藏历史'}
                       onClick={() => void onToggleFavorite(entry)}
                     >
                       <Pin size={17} />
                     </button>
-                    <button className="icon-button" title="应用这次历史的生成规则" onClick={() => void onApplyRule(entry)}>
+                    <button className="native-icon-action" title="应用这次历史的生成规则" onClick={() => void onApplyRule(entry)}>
                       <Settings size={17} />
                     </button>
-                    <button className="icon-button" title="查看完整结果" onClick={() => void onOpenHistory(entry)}>
+                    <button className="native-icon-action" title="查看完整结果" onClick={() => void onOpenHistory(entry)}>
                       <Maximize2 size={17} />
                     </button>
-                    <button className="icon-button" title="复制" onClick={() => void onCopyHistory(entry)}>
+                    <button className="native-icon-action" title="复制" onClick={() => void onCopyHistory(entry)}>
                       <Copy size={17} />
                     </button>
-                    <button className="icon-button" title="导出" onClick={() => void onExportHistory(entry)}>
+                    <button className="native-icon-action" title="导出" onClick={() => void onExportHistory(entry)}>
                       <Download size={17} />
                     </button>
-                    <button className="icon-button danger" title="删除" onClick={() => void onDeleteHistory(entry)}>
+                    <button className="native-icon-action danger" title="删除" onClick={() => void onDeleteHistory(entry)}>
                       <Trash2 size={17} />
                     </button>
                   </div>
@@ -217,13 +217,13 @@ export function HistoryPanel({
           })
         ) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<Search size={22} />}
             title="没有匹配的历史"
             description={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? '可以重置筛选条件查看完整历史。' : '生成结果后，这里会保留可复用的历史记录。'}
             action={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? (
               <button
-                className="text-button"
+                className="native-action-button"
                 type="button"
                 onClick={() => {
                   onSearchTermChange('')

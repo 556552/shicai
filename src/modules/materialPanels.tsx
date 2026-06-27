@@ -134,7 +134,7 @@ export function MaterialGroupPanel({
               placeholder="新素材库"
               disabled={!statusOk || busy}
             />
-            <button className="icon-button primary" title="新增素材库" onClick={onCreateGroup}>
+            <button className="native-icon-action primary" title="新增素材库" onClick={onCreateGroup}>
               <Plus size={18} />
             </button>
           </div>
@@ -152,7 +152,7 @@ export function MaterialGroupPanel({
                   <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
                   {renamingGroupId === group.id ? (
                     <input
-                      className="inline-input"
+                      className="native-inline-input"
                       value={renameValue}
                       onChange={(event) => onRenameValueChange(event.target.value)}
                       onKeyDown={(event) => {
@@ -177,11 +177,11 @@ export function MaterialGroupPanel({
                   <div className="row-actions">
                     {renamingGroupId === group.id ? (
                       <>
-                        <button className="icon-button compact" title="保存" onClick={onRenameGroup}>
+                        <button className="native-icon-action compact" title="保存" onClick={onRenameGroup}>
                           <Check size={15} />
                         </button>
                         <button
-                          className="icon-button compact"
+                          className="native-icon-action compact"
                           title="取消"
                           onClick={onCancelRename}
                         >
@@ -191,14 +191,14 @@ export function MaterialGroupPanel({
                     ) : (
                       <>
                         <button
-                          className="icon-button compact"
+                          className="native-icon-action compact"
                           title="重命名"
                           onClick={() => onStartRename(group)}
                         >
                           <Pencil size={15} />
                         </button>
                         <button
-                          className="icon-button compact danger"
+                          className="native-icon-action compact danger"
                           title="删除"
                           disabled={busy}
                           onClick={() => onRequestDeleteGroup(group)}
@@ -254,7 +254,7 @@ export function MaterialLibraryDialog({
             <small>{description}</small>
           </div>
           <button
-            className="icon-button"
+            className="native-icon-action"
             type="button"
             title="关闭"
             aria-label="关闭素材库内容"
@@ -399,7 +399,7 @@ export function MaterialToolsPanel({
           value={materialSortMode}
         />
         <button
-          className="text-button"
+          className="native-action-button"
           onClick={onSelectAllFiltered}
           disabled={!filteredItemCount}
         >
@@ -407,7 +407,7 @@ export function MaterialToolsPanel({
           <span>全选</span>
         </button>
         <button
-          className="icon-button danger"
+          className="native-icon-action danger"
           title={selectedCount ? `删除已选 ${selectedCount} 条素材` : '清空当前素材库'}
           onClick={onRequestClearGroupItems}
           disabled={!statusOk || busy || currentItemCount === 0}
@@ -420,11 +420,11 @@ export function MaterialToolsPanel({
         <div className="batch-tools">
           <strong>已选 {selectedCount} 条</strong>
           <div className="button-row">
-            <button className="text-button" onClick={() => void onBatchUpdateItems(true)} disabled={busy}>
+            <button className="native-action-button" onClick={() => void onBatchUpdateItems(true)} disabled={busy}>
               <Check size={17} />
               <span>启用</span>
             </button>
-            <button className="text-button" onClick={() => void onBatchUpdateItems(false)} disabled={busy}>
+            <button className="native-action-button" onClick={() => void onBatchUpdateItems(false)} disabled={busy}>
               <X size={17} />
               <span>停用</span>
             </button>
@@ -442,7 +442,7 @@ export function MaterialToolsPanel({
                 ))}
             </select>
             <button
-              className="text-button"
+              className="native-action-button"
               onClick={onMoveSelectedItems}
               disabled={moveTargetGroupId === null || busy}
             >
@@ -450,14 +450,14 @@ export function MaterialToolsPanel({
               <span>移动</span>
             </button>
             <input
-              className="inline-input tag-input"
+              className="native-inline-input tag-input"
               value={batchTagValue}
               onChange={(event) => onBatchTagValueChange(event.target.value)}
               placeholder="标签"
               title="给已选文本素材批量打标签"
             />
             <button
-              className="text-button"
+              className="native-action-button"
               onClick={onTagSelectedItems}
               disabled={!batchTagValue.trim() || busy}
             >
@@ -465,14 +465,14 @@ export function MaterialToolsPanel({
               <span>打标签</span>
             </button>
             <button
-              className="text-button danger-text"
+              className="native-action-button danger-text"
               onClick={onRequestBatchDeleteItems}
               disabled={busy}
             >
               <Trash2 size={17} />
               <span>删除</span>
             </button>
-            <button className="icon-button" title="取消选择" onClick={onClearSelectedItems}>
+            <button className="native-icon-action" title="取消选择" onClick={onClearSelectedItems}>
               <X size={17} />
             </button>
           </div>

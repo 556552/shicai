@@ -8,8 +8,8 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
-.icon-button[aria-label],
-.text-button[aria-label],
+.native-icon-action[aria-label],
+.native-action-button[aria-label],
 .mobile-nav-item {
   -webkit-tap-highlight-color: transparent;
 }

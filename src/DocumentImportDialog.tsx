@@ -1252,15 +1252,15 @@ export function DocumentImportDialog({
               {fileSize ? ` · ${formatFileSize(fileSize)}` : ''}
             </p>
           </div>
-          <NativeButton className="icon-button" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
+          <NativeButton className="native-icon-action" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
         </header>
 
         <div className="document-import-toolbar">
           <div className="document-toolbar-actions">
-            <NativeButton className="text-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
+            <NativeButton className="native-action-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
               选择文档
             </NativeButton>
-            <NativeButton className="text-button" disabled={disabled || loading || !textContent.trim()} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
+            <NativeButton className="native-action-button" disabled={disabled || loading || !textContent.trim()} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
               重新拆分
             </NativeButton>
           </div>
@@ -1281,7 +1281,7 @@ export function DocumentImportDialog({
 	                  {items.length} 块 · 已选 {selectedItems.length} 块 · 预计 {formatFileSize(importEstimate.imageBytes)} · 预设 {storedPresetCount} 个
 	                </small>
 	              </div>
-              <label className="toggle">
+              <label className="native-toggle">
                 <input
                   type="checkbox"
                   checked={items.length > 0 && selectedItems.length === items.length}
@@ -1317,16 +1317,16 @@ export function DocumentImportDialog({
 	                placeholder="固定随机种子，可留空"
                 disabled={loading}
               />
-              <NativeButton className="icon-button" disabled={loading || items.length < 2} leadingIcon={<Shuffle size={17} />} onClick={() => shuffleItems(false)} title="一键打乱" />
-	              <NativeButton className="icon-button" disabled={loading || items.length < 2} leadingIcon={<RefreshCw size={17} />} onClick={() => shuffleItems(true)} title="刷新重排" />
+              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<Shuffle size={17} />} onClick={() => shuffleItems(false)} title="一键打乱" />
+	              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<RefreshCw size={17} />} onClick={() => shuffleItems(true)} title="刷新重排" />
               <NativeButton
-                className="text-button"
+                className="native-action-button"
                 disabled={loading || !filteredItems.length}
                 onClick={() => toggleFiltered(!filteredItems.every(({ item }) => item.selected))}
               >
                 筛选全选
               </NativeButton>
-              <NativeButton className="text-button" disabled={loading || items.length < 2} onClick={restoreOriginalOrder}>
+              <NativeButton className="native-action-button" disabled={loading || items.length < 2} onClick={restoreOriginalOrder}>
                 原顺序
               </NativeButton>
             </div>
@@ -1426,13 +1426,13 @@ export function DocumentImportDialog({
                           <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
                       </select>
-                      <button className="icon-button compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
+                      <button className="native-icon-action compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
                         <ArrowUp size={14} />
                       </button>
-                      <button className="icon-button compact" title="下移" onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1}>
+                      <button className="native-icon-action compact" title="下移" onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1}>
                         <ArrowDown size={14} />
                       </button>
-                      <button className="icon-button compact danger" title="删除" onClick={() => removeItem(item.id)}>
+                      <button className="native-icon-action compact danger" title="删除" onClick={() => removeItem(item.id)}>
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -1452,7 +1452,7 @@ export function DocumentImportDialog({
 	                  description="选择 Markdown、文本、PDF 或图片后，这里会显示可保存的素材块。"
 	                  action={(
 	                    <NativeButton
-	                      className="text-button primary"
+	                      className="native-action-button primary"
 	                      disabled={disabled || loading}
 	                      leadingIcon={<Upload size={17} />}
 	                      onClick={loadDocumentFile}
@@ -1474,7 +1474,7 @@ export function DocumentImportDialog({
 	                <small>{pdfState ? `${pdfState.pageCount} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
-                <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
+                <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
                   整页加入
                 </NativeButton>
               </div>
@@ -1503,7 +1503,7 @@ export function DocumentImportDialog({
                   disabled={!pdfState || loading}
                 />
               </label>
-              <NativeButton className="text-button" disabled={!pdfState || loading} leadingIcon={<RefreshCw size={17} />} onClick={renderCurrentPdfRange}>
+              <NativeButton className="native-action-button" disabled={!pdfState || loading} leadingIcon={<RefreshCw size={17} />} onClick={renderCurrentPdfRange}>
                 渲染页码
               </NativeButton>
             </div>
@@ -1587,10 +1587,10 @@ export function DocumentImportDialog({
                 ) : null}
 
                 <div className="pdf-slice-actions">
-	                  <NativeButton className="text-button" disabled={loading || !cropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
+	                  <NativeButton className="native-action-button" disabled={loading || !cropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
 	                    加入裁剪到预览
 	                  </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || !cropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
+                  <NativeButton className="native-action-button" disabled={loading || !cropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
                     套用裁剪到预览
                   </NativeButton>
 	                  <label>
@@ -1603,19 +1603,19 @@ export function DocumentImportDialog({
                       disabled={loading}
                     />
                   </label>
-                  <NativeButton className="text-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={autoSliceActivePage}>
+                  <NativeButton className="native-action-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={autoSliceActivePage}>
                     切当前页到预览
                   </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={autoSliceRenderedPages}>
+                  <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={autoSliceRenderedPages}>
                     切已渲染页到预览
                   </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={smartSliceActivePage}>
+                  <NativeButton className="native-action-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={smartSliceActivePage}>
                     智能切当前页到预览
                   </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={smartSliceRenderedPages}>
+                  <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={smartSliceRenderedPages}>
                     智能切已渲染页到预览
                   </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || selectedImageItems.length < 2} leadingIcon={<ImagePlus size={17} />} onClick={mergeSelectedImages}>
+                  <NativeButton className="native-action-button" disabled={loading || selectedImageItems.length < 2} leadingIcon={<ImagePlus size={17} />} onClick={mergeSelectedImages}>
                     合并选中
                   </NativeButton>
                 </div>
@@ -1770,7 +1770,7 @@ export function DocumentImportDialog({
                     ))}
                   </select>
                 </label>
-                <NativeButton className="text-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
+                <NativeButton className="native-action-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
                   按页码分发
                 </NativeButton>
                 <label className="wide">
@@ -1794,7 +1794,7 @@ export function DocumentImportDialog({
                     ))}
                   </select>
                 </label>
-                <NativeButton className="text-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
+                <NativeButton className="native-action-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
                   按关键词分发
                 </NativeButton>
                 <label>
@@ -1809,7 +1809,7 @@ export function DocumentImportDialog({
                     ))}
                   </select>
                 </label>
-                <NativeButton className="text-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
+                <NativeButton className="native-action-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
                   应用选中
                 </NativeButton>
               </div>
@@ -1890,7 +1890,7 @@ export function DocumentImportDialog({
                     ))}
                   </select>
                 </label>
-                <label className="toggle">
+                <label className="native-toggle">
                   <input
                     type="checkbox"
                     checked={skipBlankSlices}
@@ -1899,7 +1899,7 @@ export function DocumentImportDialog({
                   />
                   <span>跳过空白</span>
                 </label>
-                <label className="toggle">
+                <label className="native-toggle">
                   <input
                     type="checkbox"
                     checked={trimBlankMargins}
@@ -1908,7 +1908,7 @@ export function DocumentImportDialog({
                   />
                   <span>裁掉空边</span>
                 </label>
-                <NativeButton className="text-button" onClick={saveCurrentPreset} disabled={loading} leadingIcon={<Save size={17} />}>
+                <NativeButton className="native-action-button" onClick={saveCurrentPreset} disabled={loading} leadingIcon={<Save size={17} />}>
                   保存预设
                 </NativeButton>
               </div>
@@ -1922,18 +1922,18 @@ export function DocumentImportDialog({
             {lastReport ? ` · 最近${lastReport.queuedCount ? '提交' : '保存'} ${(lastReport.queuedCount ?? lastReport.savedCount)}/${lastReport.totalCount}` : ''}
           </span>
           <div className="button-row">
-	            <NativeButton className="text-button danger-text" disabled={loading || !selectedItems.length} leadingIcon={<Trash2 size={17} />} onClick={removeSelectedItems} variant="danger">
+	            <NativeButton className="native-action-button danger-text" disabled={loading || !selectedItems.length} leadingIcon={<Trash2 size={17} />} onClick={removeSelectedItems} variant="danger">
 	              删除选中
 	            </NativeButton>
             {lastReport ? (
-              <NativeButton className="text-button" disabled={loading} leadingIcon={<Download size={17} />} onClick={exportLastReport}>
+              <NativeButton className="native-action-button" disabled={loading} leadingIcon={<Download size={17} />} onClick={exportLastReport}>
                 导出报告
               </NativeButton>
             ) : null}
-	            <NativeButton className="text-button" disabled={disabled || loading || !selectedItems.length} leadingIcon={<ListPlus size={17} />} onClick={addSelectedToDrafts}>
+	            <NativeButton className="native-action-button" disabled={disabled || loading || !selectedItems.length} leadingIcon={<ListPlus size={17} />} onClick={addSelectedToDrafts}>
               加入待保存
             </NativeButton>
-            <NativeButton className="text-button primary" disabled={disabled || loading || !selectedItems.length} leadingIcon={<Save size={17} />} onClick={saveSelectedDirectly} variant="primary">
+            <NativeButton className="native-action-button primary" disabled={disabled || loading || !selectedItems.length} leadingIcon={<Save size={17} />} onClick={saveSelectedDirectly} variant="primary">
               直接保存
             </NativeButton>
           </div>

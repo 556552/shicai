@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run check:ui-system && tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run src",
     "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts",
@@ -17,6 +17,7 @@
     "test:visual:snapshot": "npm run build && DISPLAY_SCREENSHOT=1 playwright test tests/e2e/display-visual-quality.spec.ts",
     "test:visual:update": "npm run build && DISPLAY_SCREENSHOT=1 playwright test tests/e2e/display-visual-quality.spec.ts --update-snapshots",
     "check:backend-parity": "node scripts/check-backend-parity.mjs",
+    "check:ui-system": "node scripts/check-native-ui-contract.mjs",
     "validate:ops": "bash scripts/validate-ops.sh",
     "deploy:cloud": "bash scripts/cloud-deploy.sh",
     "backup:verify": "bash scripts/cloud-verify-backup.sh",

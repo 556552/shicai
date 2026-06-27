@@ -345,7 +345,7 @@ export function BackgroundLibraryPanel({
             </p>
           </div>
           <div className="button-row">
-            <label className="text-button primary">
+            <label className="native-action-button primary">
               <ImagePlus size={17} />
               <span>{uploading ? '导入中' : '导入背景图片'}</span>
               <input
@@ -356,10 +356,10 @@ export function BackgroundLibraryPanel({
                 disabled={uploading}
               />
             </label>
-            <button className="icon-button" type="button" title="刷新" onClick={onRefresh} disabled={loading}>
+            <button className="native-icon-action" type="button" title="刷新" onClick={onRefresh} disabled={loading}>
               <RefreshCw size={17} />
             </button>
-            <button className="icon-button" type="button" title="关闭" aria-label="关闭背景库" onClick={onClose}>
+            <button className="native-icon-action" type="button" title="关闭" aria-label="关闭背景库" onClick={onClose}>
               <X size={18} />
             </button>
           </div>
@@ -485,13 +485,13 @@ export function BackgroundLibraryPanel({
                   </select>
                 </label>
                 <button
-                  className={asset.id === selectedId ? 'text-button primary' : 'text-button'}
+                  className={asset.id === selectedId ? 'native-action-button primary' : 'native-action-button'}
                   type="button"
                   onClick={() => onSelect(asset)}
                 >
                   {asset.id === selectedId ? '使用中' : '设为当前'}
                 </button>
-                <button className="icon-button danger" type="button" title="删除" onClick={() => onDelete(asset)}>
+                <button className="native-icon-action danger" type="button" title="删除" onClick={() => onDelete(asset)}>
                   <Trash2 size={15} />
                 </button>
               </div>

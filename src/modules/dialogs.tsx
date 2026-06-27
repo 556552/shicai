@@ -50,7 +50,7 @@ export function SmartSeparatorPreviewDialog({
               新增 {result.insertedCount} 个分隔符 · 置信度 {smartSeparatorConfidenceLabel(result.confidence)}
             </small>
           </div>
-          <NativeButton className="icon-button" leadingIcon={<X size={18} />} title="关闭" onClick={onCancel} />
+          <NativeButton className="native-icon-action" leadingIcon={<X size={18} />} title="关闭" onClick={onCancel} />
         </header>
 
         <div className="smart-separator-controls">
@@ -110,14 +110,14 @@ export function SmartSeparatorPreviewDialog({
         </div>
 
         <div className="button-row stretch">
-          <NativeButton className="text-button" leadingIcon={<X size={17} />} onClick={onCancel}>
+          <NativeButton className="native-action-button" leadingIcon={<X size={17} />} onClick={onCancel}>
             取消
           </NativeButton>
-          <NativeButton className="text-button" leadingIcon={<Save size={17} />} onClick={() => onSaveSettings(settings)}>
+          <NativeButton className="native-action-button" leadingIcon={<Save size={17} />} onClick={() => onSaveSettings(settings)}>
             保存配置
           </NativeButton>
           <NativeButton
-            className="text-button primary"
+            className="native-action-button primary"
             disabled={!result.blockCount}
             leadingIcon={<Check size={17} />}
             onClick={onApply}
@@ -166,11 +166,11 @@ export function ConfirmDialog({
           <p>{description}</p>
         </div>
         <div className="button-row stretch">
-          <NativeButton className="text-button" disabled={busy} leadingIcon={<X size={17} />} onClick={onCancel}>
+          <NativeButton className="native-action-button" disabled={busy} leadingIcon={<X size={17} />} onClick={onCancel}>
             取消
           </NativeButton>
           <NativeButton
-            className={danger ? 'text-button danger-text' : 'text-button primary'}
+            className={danger ? 'native-action-button danger-text' : 'native-action-button primary'}
             disabled={busy}
             leadingIcon={danger ? <Trash2 size={17} /> : <Check size={17} />}
             onClick={onConfirm}
@@ -244,11 +244,11 @@ export function ImportPreviewDialog({
         </div>
 
         <div className="button-row stretch">
-          <NativeButton className="text-button" disabled={busy} leadingIcon={<X size={17} />} onClick={onCancel}>
+          <NativeButton className="native-action-button" disabled={busy} leadingIcon={<X size={17} />} onClick={onCancel}>
             取消
           </NativeButton>
           <NativeButton
-            className="text-button primary"
+            className="native-action-button primary"
             disabled={busy || acceptedCount === 0}
             leadingIcon={<Check size={17} />}
             onClick={onConfirm}

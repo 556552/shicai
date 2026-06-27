@@ -527,7 +527,7 @@ body,
   gap: 7px;
 }
 
-.material-library-card-actions .text-button {
+.material-library-card-actions .native-action-button {
   min-width: 72px;
   min-height: 32px;
 }

@@ -160,8 +160,8 @@ select,
 }
 
 @media (pointer: coarse) {
-  .text-button,
-  .icon-button,
+  .native-action-button,
+  .native-icon-action,
   .tab,
   .compact-toggle,
   .memory-show-more,

@@ -78,10 +78,10 @@ export function ImportTaskPanel({
             <option value={value} key={value}>{config.label}</option>
           ))}
         </select>
-        <button className="icon-button compact" title="批量清理任务" onClick={onCleanup} disabled={busy}>
+        <button className="native-icon-action compact" title="批量清理任务" onClick={onCleanup} disabled={busy}>
           <Trash2 size={14} />
         </button>
-        <button className="icon-button compact" title="刷新任务" onClick={onRefresh} disabled={busy}>
+        <button className="native-icon-action compact" title="刷新任务" onClick={onRefresh} disabled={busy}>
           <RefreshCw size={14} />
         </button>
       </div>
@@ -120,41 +120,41 @@ export function ImportTaskPanel({
                   ))}
                 </select>
                 {session.status === 'failed' || session.status === 'cancelled' || session.status === 'paused' ? (
-                  <button className="text-button" onClick={() => onResume(session)} disabled={busy}>
+                  <button className="native-action-button" onClick={() => onResume(session)} disabled={busy}>
                     <RefreshCw size={15} />
                     <span>后台运行</span>
                   </button>
                 ) : null}
                 {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
-                  <button className="text-button" onClick={() => onPause(session)} disabled={busy}>
+                  <button className="native-action-button" onClick={() => onPause(session)} disabled={busy}>
                     <Pause size={15} />
                     <span>暂停</span>
                   </button>
                 ) : null}
                 {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
-                  <button className="text-button danger-text" onClick={() => onCancel(session)} disabled={busy}>
+                  <button className="native-action-button danger-text" onClick={() => onCancel(session)} disabled={busy}>
                     <X size={15} />
                     <span>取消</span>
                   </button>
                 ) : null}
                 {session.failedCount ? (
-                  <button className="text-button" onClick={() => onRetryFailed(session)} disabled={busy}>
+                  <button className="native-action-button" onClick={() => onRetryFailed(session)} disabled={busy}>
                     <RefreshCw size={15} />
                     <span>重试失败</span>
                   </button>
                 ) : null}
-                <button className="text-button" onClick={() => onOpenReport(session)} disabled={busy}>
+                <button className="native-action-button" onClick={() => onOpenReport(session)} disabled={busy}>
                   <FileText size={15} />
                   <span>报告</span>
                 </button>
                 {session.savedCount > 0 && session.targetGroupId ? (
-                  <button className="text-button" onClick={() => onOpenTargetGroup(session)} disabled={busy}>
+                  <button className="native-action-button" onClick={() => onOpenTargetGroup(session)} disabled={busy}>
                     <Search size={15} />
                     <span>查看素材</span>
                   </button>
                 ) : null}
                 {session.savedCount ? (
-                  <button className="text-button danger-text" onClick={() => onRollback(session)} disabled={busy}>
+                  <button className="native-action-button danger-text" onClick={() => onRollback(session)} disabled={busy}>
                     <Trash2 size={15} />
                     <span>撤回</span>
                   </button>
@@ -164,17 +164,17 @@ export function ImportTaskPanel({
           )
         }) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<Search size={20} />}
             title="没有匹配的导入任务"
             description="可以清空搜索条件，或刷新后台任务状态。"
             action={(
               <div className="button-row">
-                <button className="text-button" type="button" onClick={() => onSearchTermChange('')} disabled={busy || !searchTerm.trim()}>
+                <button className="native-action-button" type="button" onClick={() => onSearchTermChange('')} disabled={busy || !searchTerm.trim()}>
                   <X size={15} />
                   <span>清空搜索</span>
                 </button>
-                <button className="text-button" type="button" onClick={onRefresh} disabled={busy}>
+                <button className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
                   <RefreshCw size={15} />
                   <span>刷新任务</span>
                 </button>

@@ -1182,16 +1182,16 @@ export function ImagePreviewViewer({
             <span>下一条素材</span>
             <ChevronRight size={16} />
           </button>
-          <button className="icon-button" title="缩小" onClick={() => updateScale(scale - 0.25)}>
+          <button className="native-icon-action" title="缩小" onClick={() => updateScale(scale - 0.25)}>
             -
           </button>
-          <button className="icon-button" title="重置" onClick={() => updateScale(1)}>
+          <button className="native-icon-action" title="重置" onClick={() => updateScale(1)}>
             {Math.round(scale * 100)}%
           </button>
-          <button className="icon-button" title="放大" onClick={() => updateScale(scale + 0.25)}>
+          <button className="native-icon-action" title="放大" onClick={() => updateScale(scale + 0.25)}>
             +
           </button>
-          <button className="icon-button" title="关闭" onClick={onClose}>
+          <button className="native-icon-action" title="关闭" onClick={onClose}>
             <X size={20} />
           </button>
         </div>

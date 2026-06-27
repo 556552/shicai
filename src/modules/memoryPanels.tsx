@@ -51,7 +51,7 @@ export function MemorySettingsPanel({
         <strong>主动回忆，自适应间隔，19 点汇总</strong>
       </div>
       <div className="memory-setting-grid">
-        <label className="toggle">
+        <label className="native-toggle">
           <input
             type="checkbox"
             checked={settings?.memoryEnabled ?? true}
@@ -59,7 +59,7 @@ export function MemorySettingsPanel({
           />
           <span>启用记忆</span>
         </label>
-        <label className="toggle">
+        <label className="native-toggle">
           <input
             type="checkbox"
             checked={settings?.memoryAutoAddHistory ?? true}
@@ -99,15 +99,15 @@ export function MemorySettingsPanel({
         </label>
       </div>
       <div className="button-row">
-        <button className="text-button" onClick={onRequestNotificationPermission}>
+        <button className="native-action-button" onClick={onRequestNotificationPermission}>
           <Bell size={17} />
           <span>开启浏览器通知</span>
         </button>
-        <button className="text-button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
+        <button className="native-action-button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
           <Clock3 size={17} />
           <span>旧历史加入记忆</span>
         </button>
-        <button className="text-button" onClick={onUndoLastReview} disabled={!statusOk || busy}>
+        <button className="native-action-button" onClick={onUndoLastReview} disabled={!statusOk || busy}>
           <Undo2 size={17} />
           <span>撤销最近反馈</span>
         </button>
@@ -150,12 +150,12 @@ export function MemoryLeechPanel({ className, reviews, onLoadTimeline }: MemoryL
           ))
         ) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<Brain size={22} />}
             title="暂时没有难记项"
             description="出现多次忘记的内容后，会自动进入这里集中复习。"
             action={(
-              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+              <button className="native-action-button" type="button" onClick={scrollMemoryPageToTop}>
                 <Clock3 size={16} />
                 <span>回到今日复习</span>
               </button>
@@ -252,12 +252,12 @@ export function MemoryFuturePanel({ className, dayCounts, maxCount }: MemoryFutu
           ))
         ) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<BarChart3 size={22} />}
             title="未来 30 天暂无计划"
             description="完成生成或复习反馈后，系统会自动安排后续间隔。"
             action={(
-              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+              <button className="native-action-button" type="button" onClick={scrollMemoryPageToTop}>
                 <Clock3 size={16} />
                 <span>回到今日复习</span>
               </button>
@@ -303,12 +303,12 @@ export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: Memo
           ))
         ) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<Clock3 size={22} />}
             title="暂无即将到期任务"
             description="新的复习任务会按记忆率和反馈结果自动进入这里。"
             action={(
-              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+              <button className="native-action-button" type="button" onClick={scrollMemoryPageToTop}>
                 <Brain size={16} />
                 <span>查看今日复习</span>
               </button>

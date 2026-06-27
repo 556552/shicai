@@ -66,12 +66,12 @@ export function GenerationPresetPanel({
         />
       </label>
       <div className="button-row stretch">
-        <button className="text-button" onClick={onSavePreset} disabled={!statusOk || busy}>
+        <button className="native-action-button" onClick={onSavePreset} disabled={!statusOk || busy}>
           <Save size={17} />
           <span>保存预设</span>
         </button>
         <button
-          className="text-button danger-text"
+          className="native-action-button danger-text"
           onClick={onDeletePreset}
           disabled={!statusOk || busy || !selectedPreset}
         >
@@ -216,7 +216,7 @@ export function RandomRulePanel({
           ))}
         </select>
       </label>
-      <label className="toggle">
+      <label className="native-toggle">
         <input
           type="checkbox"
           checked={excludePreviousResult}
@@ -348,11 +348,11 @@ export function RandomStatsPanel({
           <small>{rows.length ? `${rows.length} 条 · 命中 ${totalHits} · 未中轮数 ${totalMisses}` : '暂无统计'}</small>
         </div>
         <div className="button-row">
-          <button className="text-button" type="button" onClick={onLoad} disabled={disabled || loading}>
+          <button className="native-action-button" type="button" onClick={onLoad} disabled={disabled || loading}>
             <RotateCcw size={16} />
             <span>{loading ? '读取中' : '刷新'}</span>
           </button>
-          <button className="text-button" type="button" onClick={onExport} disabled={disabled || !rows.length}>
+          <button className="native-action-button" type="button" onClick={onExport} disabled={disabled || !rows.length}>
             <Download size={16} />
             <span>导出</span>
           </button>
@@ -377,11 +377,11 @@ export function RandomStatsPanel({
         </div>
       ) : null}
       <div className="button-row stretch">
-        <button className="text-button danger-text" type="button" onClick={onClearCurrent} disabled={disabled || loading}>
+        <button className="native-action-button danger-text" type="button" onClick={onClearCurrent} disabled={disabled || loading}>
           <Trash2 size={16} />
           <span>清空当前库</span>
         </button>
-        <button className="text-button danger-text" type="button" onClick={onClearAll} disabled={disabled || loading}>
+        <button className="native-action-button danger-text" type="button" onClick={onClearAll} disabled={disabled || loading}>
           <Trash2 size={16} />
           <span>清空全部</span>
         </button>
@@ -414,11 +414,11 @@ export function RandomSimulationPanel({
           <small>{rows.length ? `${totalHits} 次命中 · 展示偏差最高项` : '等待模拟'}</small>
         </div>
         <div className="button-row">
-          <button className="text-button" type="button" onClick={() => onRun(1000)} disabled={disabled || running}>
+          <button className="native-action-button" type="button" onClick={() => onRun(1000)} disabled={disabled || running}>
             <BarChart3 size={16} />
             <span>1,000</span>
           </button>
-          <button className="text-button" type="button" onClick={() => onRun(10000)} disabled={disabled || running}>
+          <button className="native-action-button" type="button" onClick={() => onRun(10000)} disabled={disabled || running}>
             <BarChart3 size={16} />
             <span>{running ? '模拟中' : '10,000'}</span>
           </button>
@@ -467,7 +467,7 @@ export function MixedGroupsPanel({
 }: MixedGroupsPanelProps) {
   return (
     <div className="mix-panel">
-      <label className="toggle">
+      <label className="native-toggle">
         <input
           type="checkbox"
           checked={useMixedGroups}
@@ -518,7 +518,7 @@ export function GenerationOptionsPanel({
 }: GenerationOptionsPanelProps) {
   return (
     <div className="option-grid">
-      <label className="toggle">
+      <label className="native-toggle">
         <input
           type="checkbox"
           checked={allowRepeat}
@@ -526,7 +526,7 @@ export function GenerationOptionsPanel({
         />
         <span>允许重复</span>
       </label>
-      <label className="toggle">
+      <label className="native-toggle">
         <input
           type="checkbox"
           checked={includeIndex}
