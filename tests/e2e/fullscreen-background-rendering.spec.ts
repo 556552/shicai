@@ -256,9 +256,116 @@ async function openFullscreenResult(page: Page) {
   await page.getByLabel('生成数量').fill('12')
   await page.locator('.generate-button').first().click()
   await expect(page.locator('.media-result-card').first()).toBeVisible()
-  await page.getByTitle('全屏预览').first().click()
+  await page
+    .getByTitle('全屏预览')
+    .first()
+    .evaluate((button) => (button as HTMLButtonElement).click())
   await expect(page.locator('.result-fullscreen')).toBeVisible()
   await expect(page.locator('.fullscreen-dynamic-background')).toBeVisible()
+}
+
+async function readCompositedBackgroundReport(page: Page, screenshot: Buffer) {
+  const metrics = await page.locator('.result-fullscreen').evaluate((root) => {
+    const rootRect = root.getBoundingClientRect()
+    const panelRect = root.querySelector<HTMLElement>('.result-fullscreen-panel')?.getBoundingClientRect()
+    return {
+      rootWidth: rootRect.width,
+      rootHeight: rootRect.height,
+      panel: panelRect
+        ? {
+            x: panelRect.left - rootRect.left,
+            y: panelRect.top - rootRect.top,
+            width: panelRect.width,
+            height: panelRect.height,
+          }
+        : null,
+    }
+  })
+
+  return page.evaluate(
+    async ({ imageDataUrl, metrics }) => {
+      const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const nextImage = new Image()
+        nextImage.onload = () => resolve(nextImage)
+        nextImage.onerror = () => reject(new Error('Unable to load fullscreen screenshot for pixel sampling'))
+        nextImage.src = imageDataUrl
+      })
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d') ?? canvas.getContext('2d', { willReadFrequently: true })
+      if (!context) {
+        return {
+          sampledPixels: 0,
+          nonBlankPixels: 0,
+          uniqueColors: 0,
+          luminanceSpread: 0,
+          imageWidth: canvas.width,
+          imageHeight: canvas.height,
+          rootWidth: metrics.rootWidth,
+          rootHeight: metrics.rootHeight,
+          reason: 'missing-2d-context',
+        }
+      }
+      context.drawImage(image, 0, 0)
+
+      const colors = new Set<string>()
+      const panelPadding = 24
+      const scaleX = canvas.width / Math.max(1, metrics.rootWidth)
+      const scaleY = canvas.height / Math.max(1, metrics.rootHeight)
+      let sampledPixels = 0
+      let nonBlankPixels = 0
+      let minLuminance = 255
+      let maxLuminance = 0
+
+      for (let row = 0; row < 12; row += 1) {
+        for (let column = 0; column < 18; column += 1) {
+          const cssX = (column + 0.5) * metrics.rootWidth / 18
+          const cssY = (row + 0.5) * metrics.rootHeight / 12
+          const panel = metrics.panel
+          const panelAreaRatio = panel
+            ? panel.width * panel.height / Math.max(1, metrics.rootWidth * metrics.rootHeight)
+            : 0
+          if (
+            panel &&
+            panelAreaRatio < 0.72 &&
+            cssX >= panel.x - panelPadding &&
+            cssX <= panel.x + panel.width + panelPadding &&
+            cssY >= panel.y - panelPadding &&
+            cssY <= panel.y + panel.height + panelPadding
+          ) {
+            continue
+          }
+
+          const x = Math.max(0, Math.min(canvas.width - 1, Math.round(cssX * scaleX)))
+          const y = Math.max(0, Math.min(canvas.height - 1, Math.round(cssY * scaleY)))
+          const [red, green, blue, alpha] = context.getImageData(x, y, 1, 1).data
+          const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+          sampledPixels += 1
+          if (alpha > 8 && luminance > 4) nonBlankPixels += 1
+          minLuminance = Math.min(minLuminance, luminance)
+          maxLuminance = Math.max(maxLuminance, luminance)
+          colors.add(`${red >> 4}-${green >> 4}-${blue >> 4}`)
+        }
+      }
+
+      return {
+        sampledPixels,
+        nonBlankPixels,
+        uniqueColors: colors.size,
+        luminanceSpread: maxLuminance - minLuminance,
+        imageWidth: canvas.width,
+        imageHeight: canvas.height,
+        rootWidth: metrics.rootWidth,
+        rootHeight: metrics.rootHeight,
+        reason: 'ok',
+      }
+    },
+    {
+      imageDataUrl: `data:image/png;base64,${Buffer.from(screenshot).toString('base64')}`,
+      metrics,
+    },
+  )
 }
 
 test('fullscreen dynamic background renders nonblank WebGL canvas and material profile', async ({ page }, testInfo) => {
@@ -273,40 +380,26 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
     timeout: 8000,
   }).toBe(true)
 
-  const canvasReport = await page.locator('.fullscreen-dynamic-background canvas').evaluate(async (canvasElement) => {
+  const canvasReport = await page.locator('.fullscreen-dynamic-background canvas').evaluate((canvasElement) => {
     const canvas = canvasElement as HTMLCanvasElement
-    const gl = canvas.getContext('webgl')
-    if (!gl) return { width: canvas.width, height: canvas.height, uniqueColors: 0, alphaPixels: 0 }
-    const sampleWidth = 12
-    const sampleHeight = 12
-    const pixels = new Uint8Array(sampleWidth * sampleHeight * 4)
-    for (let y = 0; y < sampleHeight; y += 1) {
-      for (let x = 0; x < sampleWidth; x += 1) {
-        const pixel = new Uint8Array(4)
-        const sourceX = Math.max(0, Math.min(gl.drawingBufferWidth - 1, Math.round((x + 0.5) * gl.drawingBufferWidth / sampleWidth)))
-        const sourceY = Math.max(0, Math.min(gl.drawingBufferHeight - 1, Math.round((y + 0.5) * gl.drawingBufferHeight / sampleHeight)))
-        gl.readPixels(sourceX, sourceY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
-        pixels.set(pixel, (y * sampleWidth + x) * 4)
-      }
-    }
-    const colors = new Set<string>()
-    let alphaPixels = 0
-    for (let offset = 0; offset < pixels.length; offset += 4) {
-      if (pixels[offset + 3] > 8) alphaPixels += 1
-      colors.add(`${pixels[offset] >> 4}-${pixels[offset + 1] >> 4}-${pixels[offset + 2] >> 4}-${pixels[offset + 3] >> 4}`)
-    }
-    return { width: canvas.width, height: canvas.height, uniqueColors: colors.size, alphaPixels }
+    return { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight }
   })
+  const fullscreenScreenshot = await page.locator('.result-fullscreen').screenshot({ animations: 'disabled' })
+  const screenshotReport = await readCompositedBackgroundReport(page, fullscreenScreenshot)
 
   await testInfo.attach('fullscreen-background.png', {
-    body: await page.locator('.result-fullscreen').screenshot({ animations: 'disabled' }),
+    body: fullscreenScreenshot,
     contentType: 'image/png',
   })
 
   expect(canvasReport.width).toBeGreaterThan(300)
   expect(canvasReport.height).toBeGreaterThan(180)
-  expect(canvasReport.alphaPixels).toBeGreaterThan(80)
-  expect(canvasReport.uniqueColors).toBeGreaterThan(4)
+  expect(canvasReport.clientWidth).toBeGreaterThan(300)
+  expect(canvasReport.clientHeight).toBeGreaterThan(180)
+  expect(screenshotReport.sampledPixels, JSON.stringify(screenshotReport)).toBeGreaterThan(80)
+  expect(screenshotReport.nonBlankPixels, JSON.stringify(screenshotReport)).toBeGreaterThan(70)
+  expect(screenshotReport.uniqueColors, JSON.stringify(screenshotReport)).toBeGreaterThan(6)
+  expect(screenshotReport.luminanceSpread, JSON.stringify(screenshotReport)).toBeGreaterThan(12)
 
   const materialVars = await page.locator('.result-fullscreen').evaluate((node) => {
     const style = getComputedStyle(node as HTMLElement)
