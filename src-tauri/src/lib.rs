@@ -20,8 +20,12 @@ const DEFAULT_HISTORY_PAGE_SIZE: u64 = 100;
 const MAX_HISTORY_PAGE_SIZE: u64 = 300;
 const DEFAULT_BACKGROUND_PAGE_SIZE: u64 = 80;
 const MAX_BACKGROUND_PAGE_SIZE: u64 = 200;
+const MAX_MYSQL_UNSIGNED_INT: u64 = 4_294_967_295;
 const MEMORY_ALGORITHM_VERSION: &str = "personal-dsr-v1";
 const MEMORY_FORGETTING_FACTOR: f64 = 0.234_567_901_2;
+const MAX_MEMORY_COUNTER: u64 = MAX_MYSQL_UNSIGNED_INT - 1;
+const MAX_MEMORY_STABILITY_DAYS: f64 = 365.0;
+const MAX_MEMORY_INTERVAL_MINUTES: u64 = 365 * 24 * 60;
 const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
 const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
@@ -3907,11 +3911,7 @@ fn normalize_daily_review_limit(value: u64) -> u64 {
 }
 
 fn normalize_desired_retention(value: f64) -> f64 {
-    if value.is_finite() {
-        (value.clamp(0.8, 0.95) * 100.0).round() / 100.0
-    } else {
-        0.9
-    }
+    (finite_memory_number(value, 0.9).clamp(0.8, 0.95) * 100.0).round() / 100.0
 }
 
 fn normalize_memory_rating(rating: &str) -> AppResult<&str> {
@@ -3932,9 +3932,51 @@ struct AdaptiveMemoryOutcome {
 }
 
 fn memory_retrievability(elapsed_days: f64, stability_days: f64) -> f64 {
-    let elapsed = elapsed_days.max(0.0);
-    let stability = stability_days.max(0.05);
+    let elapsed = normalize_memory_elapsed_days(elapsed_days);
+    let stability = normalize_memory_stability_days(stability_days);
     (1.0 + MEMORY_FORGETTING_FACTOR * (elapsed / stability)).powf(-0.5)
+}
+
+fn finite_memory_number(value: f64, fallback: f64) -> f64 {
+    if value.is_finite() {
+        value
+    } else {
+        fallback
+    }
+}
+
+fn normalize_memory_difficulty(value: f64) -> f64 {
+    finite_memory_number(value, 5.0).clamp(1.0, 10.0)
+}
+
+fn normalize_memory_stability_days(value: f64) -> f64 {
+    finite_memory_number(value, 1.0).clamp(0.05, MAX_MEMORY_STABILITY_DAYS)
+}
+
+fn normalize_memory_elapsed_days(value: f64) -> f64 {
+    finite_memory_number(value, 0.0).max(0.0)
+}
+
+fn normalize_memory_counter(value: u64) -> u64 {
+    value.min(MAX_MEMORY_COUNTER)
+}
+
+fn increment_memory_counter(value: u64) -> u64 {
+    normalize_memory_counter(value).saturating_add(1).min(MAX_MYSQL_UNSIGNED_INT)
+}
+
+fn normalize_memory_interval_minutes(minutes: u64) -> u64 {
+    minutes.clamp(1, MAX_MEMORY_INTERVAL_MINUTES)
+}
+
+fn memory_interval_minutes_from_days(target_days: f64, modifier: f64, minimum: u64) -> u64 {
+    let minutes = target_days * modifier * 24.0 * 60.0;
+    let rounded = if minutes.is_finite() && minutes > 0.0 {
+        minutes.round() as u64
+    } else {
+        MAX_MEMORY_INTERVAL_MINUTES
+    };
+    normalize_memory_interval_minutes(rounded).max(minimum)
 }
 
 fn memory_interval_label(minutes: u64) -> String {
@@ -3966,8 +4008,10 @@ fn adaptive_memory_outcome(
     elapsed_days: f64,
     rating: &str,
 ) -> AdaptiveMemoryOutcome {
-    let previous_difficulty = difficulty.clamp(1.0, 10.0);
-    let previous_stability = stability_days.max(0.05);
+    let previous_difficulty = normalize_memory_difficulty(difficulty);
+    let previous_stability = normalize_memory_stability_days(stability_days);
+    let review_count = normalize_memory_counter(review_count);
+    let lapse_count = normalize_memory_counter(lapse_count);
     let retrievability = memory_retrievability(elapsed_days, previous_stability);
     let desired_retention = normalize_desired_retention(desired_retention);
 
@@ -3981,7 +4025,7 @@ fn adaptive_memory_outcome(
     } else if rating == "again" {
         (
             (previous_difficulty + 0.8).min(10.0),
-            (previous_stability * 0.45).max(0.15),
+            (previous_stability * 0.45).clamp(0.15, MAX_MEMORY_STABILITY_DAYS),
             10,
         )
     } else {
@@ -4000,7 +4044,7 @@ fn adaptive_memory_outcome(
         };
         let next_stability = (previous_stability * growth)
             .max(previous_stability)
-            .min(365.0);
+            .min(MAX_MEMORY_STABILITY_DAYS);
         let target_days =
             (next_stability / MEMORY_FORGETTING_FACTOR) * (desired_retention.powf(-2.0) - 1.0);
         let modifier = match rating {
@@ -4009,16 +4053,16 @@ fn adaptive_memory_outcome(
             _ => 1.0,
         };
         let minimum = if rating == "hard" { 30 } else { 24 * 60 };
-        let interval = (target_days * modifier * 24.0 * 60.0).round() as u64;
         (
             next_difficulty,
             next_stability,
-            interval.clamp(minimum, 365 * 24 * 60),
+            memory_interval_minutes_from_days(target_days, modifier, minimum),
         )
     };
 
     let difficulty = (next_difficulty * 1000.0).round() / 1000.0;
     let stability_days = (next_stability * 1000.0).round() / 1000.0;
+    let interval_minutes = normalize_memory_interval_minutes(interval_minutes);
     AdaptiveMemoryOutcome {
         difficulty,
         stability_days,
@@ -4029,8 +4073,12 @@ fn adaptive_memory_outcome(
         } else {
             "review"
         },
-        review_count: review_count + 1,
-        lapse_count: lapse_count + u64::from(rating == "again"),
+        review_count: increment_memory_counter(review_count),
+        lapse_count: if rating == "again" {
+            increment_memory_counter(lapse_count)
+        } else {
+            lapse_count
+        },
     }
 }
 
@@ -10767,7 +10815,10 @@ fn rate_memory_review(
             )
             .map_err(|err| format!("无法读取复习阶段：{err}"))?
             .unwrap_or_default();
-        let next_stage = (max_stage + 1).max((stage + 1).max(outcome.review_count + 1));
+        let next_stage = increment_memory_counter(max_stage)
+            .max(increment_memory_counter(stage))
+            .max(increment_memory_counter(outcome.review_count))
+            .min(MAX_MYSQL_UNSIGNED_INT);
 
         conn.exec_drop(
             "UPDATE memory_reviews SET status = 'superseded', postponed_until = NULL WHERE plan_id = :plan_id AND id <> :id AND status IN ('pending', 'postponed')",
@@ -10846,12 +10897,12 @@ fn rate_memory_review(
                 "next_review_id" => next_review_id,
                 "history_id" => history_id,
                 "rating" => &rating,
-                "elapsed_days" => elapsed_days,
+                "elapsed_days" => normalize_memory_elapsed_days(elapsed_days),
                 "previous_state" => &previous_state,
-                "previous_difficulty" => previous_difficulty,
-                "previous_stability_days" => previous_stability,
-                "previous_review_count" => previous_review_count,
-                "previous_lapse_count" => previous_lapse_count,
+                "previous_difficulty" => normalize_memory_difficulty(previous_difficulty),
+                "previous_stability_days" => normalize_memory_stability_days(previous_stability),
+                "previous_review_count" => normalize_memory_counter(previous_review_count),
+                "previous_lapse_count" => normalize_memory_counter(previous_lapse_count),
                 "previous_due_at" => &previous_due_at,
                 "next_state" => outcome.state,
                 "next_difficulty" => outcome.difficulty,
