@@ -1,10 +1,3 @@
-:root {
-  --apple-motion-fast: 150ms;
-  --apple-motion-standard: 240ms;
-  --apple-motion-slow: 360ms;
-  --apple-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
 html {
   scroll-behavior: smooth;
 }
@@ -58,7 +51,7 @@ select,
 }
 
 .workspace,
-.panel,
+.native-panel,
 .result-box,
 .material-list,
 .group-list,
@@ -172,7 +165,7 @@ select,
   }
 
   .workspace,
-  .panel,
+  .native-panel,
   .document-import-body,
   .result-fullscreen-body {
     -webkit-overflow-scrolling: touch;

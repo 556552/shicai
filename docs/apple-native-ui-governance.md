@@ -1,18 +1,39 @@
 # Apple Native UI Governance
 
-本项目界面以 Apple 原生应用体验为目标，但不得复制 Apple 商标、图标资产、专有素材或品牌内容。所有业务界面必须通过本项目的 native primitives、设计 token 和 `src/styles/apple-*.css` 实现，不允许重新引入旧式全局 UI 体系。
+本项目界面以 Apple 原生应用体验为目标，但不得复制 Apple 商标、图标资产、专有素材或品牌内容。所有 UI 质量要求都必须落到代码门禁，不能只靠口头约定或人工主观判断。
 
-## 唯一入口
+## 核心原则
 
-- `src/App.tsx` 只能引入 `src/styles/apple-system.css` 作为业务界面样式入口。
-- `src/App.css` 只允许作为历史迁移档案存在，不能被入口或 `apple-system.css` 引入。
-- 新增样式必须放入 `src/styles/apple-*.css`，按职责拆到 shell、controls、primitives、panels、dialogs、results、mobile、motion、accessibility。
+- 以后不能再靠“看起来像苹果”，必须让代码层面“不符合 Apple native 设计系统就无法通过构建”。
+- 所有颜色、圆角、高度、阴影、字体、材质、动效 token 只允许从 `src/styles/apple-tokens.css` 定义。
+- `src/App.css` 只允许作为历史迁移档案存在，不能被入口、业务页面或 `src/styles/apple-system.css` 引入。
+- 业务界面样式唯一入口是 `src/styles/apple-system.css`，该文件只能汇总 `src/styles/apple-*.css`。
+- 新增 UI 样式必须进入 `src/styles/apple-*.css`，不得新增非 `apple-*` 的系统 UI 样式文件。
 
-## 组件约束
+## Native Primitives 白名单
 
-- 业务页面不得新增裸 `button`、`select`、`input`、`textarea`、旧 `text-button`、旧 `icon-button`、旧 `toggle`、旧 `switch`。
-- 交互控件必须优先使用 `src/ui` 下的 Native primitives：Button、IconButton、TextField、SearchField、SelectField、SegmentedControl、Switch、Checkbox、Menu、Popover、List、Table、Dialog、Sheet、Toolbar、Sidebar、InspectorSection。
-- 如确实需要新增控件，先扩展 native primitive，再在业务页面使用。
+业务页面禁止新增裸 `button`、`input`、`select`、`textarea`。需要交互控件时必须使用或扩展 `src/ui` 中的 Native primitives：
+
+- `NativeButton`
+- `NativeIconButton`
+- `NativeTextField`
+- `NativeSelectField`
+- `NativeDialog`
+- `NativeSheet`
+- `NativeList`
+- `NativeTable`
+- `NativeInspectorSection`
+- 其他已有 Native primitives：`NativeSearchField`、`NativeSwitch`、`NativeCheckbox`、`NativeMenu`、`NativePopover`、`NativeToolbar`、`NativeSidebar`、`NativeEmptyState`、`NativeSegmentedControl`
+
+禁止继续扩散旧类名：`panel`、`button`、`text-button`、`icon-button`、`toggle`、`switch`、`inline-input`、`empty-state`。如果确实缺控件，先补 Native primitive，再在业务页面使用。
+
+## 结构标准
+
+- AppShell 固定为 `LibrarySidebar + ContentPane + InspectorPane`。
+- 新页面必须先设计成 `LibrarySidebar / ContentPane / InspectorPane` 的模块结构。
+- 生成、素材库、背景库、导入、历史、记忆、MySQL / 系统设置都必须有模块内容区和 Inspector。
+- 左侧 LibrarySidebar 只承载模块导航和系统入口，不再渲染旧素材库列表。
+- 复杂页面必须继续拆分组件，避免 `App.tsx` 继续扩大内联 JSX。
 
 ## 视觉标准
 
@@ -21,28 +42,70 @@
 - 常规控件和面板圆角使用 `--apple-radius-control` / `--apple-radius-panel`。
 - toolbar、sidebar、sheet、dialog、result header 等材质必须使用 blur + saturate。
 - hover、active、selected、focus-visible、disabled、loading 状态必须完整。
-- 深色模式必须通过 token 和媒体查询覆盖，不允许写死浅色前景/背景。
+- 深色模式必须通过 token 和媒体查询覆盖，不允许在业务代码写死浅色前景/背景。
 - 移动端必须覆盖 safe-area，不能出现横向滚动、底部 tab 遮挡和旧三栏叠加。
 
-## 结构标准
+## 动效、密度和图标
 
-- AppShell 固定为 LibrarySidebar + ContentPane + InspectorPane。
-- 生成、素材库、背景库、导入、历史、记忆、MySQL / 系统设置都必须有对应模块内容区和 Inspector。
-- 左侧 LibrarySidebar 只承载模块导航和系统入口，不再渲染旧素材库列表。
-- 复杂页面需要继续拆为可复用组件，避免在 `App.tsx` 继续扩大内联 JSX。
+- 动效时长只使用 `--apple-motion-fast`、`--apple-motion-standard`、`--apple-motion-slow`。
+- easing 只使用 `--apple-ease` / `--apple-spring`。
+- hover 位移、sheet 进入、dialog pop、backdrop 进入必须支持 `prefers-reduced-motion`。
+- 页面 padding、panel gap、toolbar gap、list row height、inspector section spacing 必须来自现有 apple 样式模块，不允许业务局部硬编码。
+- 图标统一使用 `lucide-react` 或项目内合法图标；不得使用 Apple 商标、Apple 图标资产或专有素材。
 
 ## 弹层与可访问性
 
 - 每个弹层必须包含 `role="dialog"` 和 `aria-modal="true"`。
-- 弹层必须注册统一 focus trap，Escape 关闭，关闭后焦点回到触发按钮。
-- busy 状态必须阻断关闭，错误信息使用 `role="alert"`，状态提示使用 `role="status"`。
-- 背景内容必须通过 inert / aria-hidden 隔离，Tab 不得进入背景。
+- 弹层必须注册统一 focus trap，打开后焦点进入弹层，Tab 不得跑到背景。
+- Escape 必须关闭可关闭弹层，busy 状态必须阻断关闭。
+- 关闭后焦点必须回到触发按钮。
+- 背景内容必须通过 inert / aria-hidden 隔离。
+- 错误信息使用 `role="alert"`，状态提示使用 `role="status"` 或统一 live region。
 
-## 验收门禁
+## 自动门禁
 
-- 本地提交前至少运行：
-  - `npm run check:ui-system`
-  - `npm run check:visual-acceptance`
-  - `npx tsc -b --noEmit --pretty false`
-- 涉及布局、弹层、移动端、深色模式时，需要运行 Playwright 原生视觉验收。
-- CI 必须保留 native UI governance 检查，禁止绕过。
+本地、CI / GitHub Actions、构建都必须执行：
+
+- `npm run check:ui-system`
+- `npm run check:visual-acceptance`
+- `npx tsc -b --noEmit --pretty false`
+- 涉及 UI 页面、弹层、移动端、深色模式或布局时执行 `npm run test:native-visual`
+- 涉及结果区展示时执行 `npm run test:visual`
+
+`npm run build` 必须继续接入 UI 合约和视觉合约。CI 必须在 pull_request 和 push 上强制执行，不得只保留 workflow_dispatch。
+
+## 页面级视觉验收
+
+Playwright 必须覆盖：
+
+- 桌面端
+- 移动端
+- 深色模式
+- 生成页
+- 素材库
+- 历史
+- 记忆
+- 导入 Sheet
+- 背景库
+- MySQL / 系统设置
+- 所有通用弹层
+
+验收内容包括系统字体、控件高度、8px 圆角、blur/saturate 材质、hover / active / selected / focus、safe-area、横向溢出、dialog aria、Escape、focus trap、busy 阻断、关闭后焦点恢复。
+
+## 视觉预算
+
+- 页面级 Playwright 需要检查 DOM 数量，防止列表和卡片无限渲染造成卡顿。
+- 需要检查横向滚动溢出、过多 blur/backdrop-filter 层、卡片高度异常和移动端 viewport 溢出。
+- 大数据列表继续使用虚拟滚动或分页，不允许一次性渲染所有行。
+
+## PR / Commit 要求
+
+每次 UI 改动必须在 PR 或 git log 中写清楚：
+
+- 影响页面
+- 使用的 Native primitives
+- 是否通过视觉验收
+- 是否覆盖移动端 / 深色模式 / 弹层 a11y
+- 是否涉及 token、动效、密度、图标或可访问性规则变更
+
+如果有视觉差异，必须说明是通过 token 调整还是新增 Native primitive，不允许在业务页面局部硬编码。

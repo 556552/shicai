@@ -14,11 +14,11 @@ select:focus-visible,
   -webkit-tap-highlight-color: transparent;
 }
 
-.app-loading .panel {
+.app-loading .native-panel {
   position: relative;
 }
 
-.app-loading .panel::after {
+.app-loading .native-panel::after {
   content: '';
   position: absolute;
   inset: 0;

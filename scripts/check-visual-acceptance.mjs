@@ -3,11 +3,23 @@ import { join } from 'node:path'
 
 const ROOT = process.cwd()
 const file = (path) => readFileSync(join(ROOT, path), 'utf8')
+const optionalFile = (path) => {
+  try {
+    return file(path)
+  } catch {
+    return ''
+  }
+}
 
 const sources = {
   app: file('src/App.tsx'),
   governance: file('docs/apple-native-ui-governance.md'),
+  prTemplate: optionalFile('.github/pull_request_template.md'),
+  nativeWorkflow: file('.github/workflows/native-ui-governance.yml'),
+  displayWorkflow: file('.github/workflows/display-regression.yml'),
   packageJson: file('package.json'),
+  nativeVisualTest: file('tests/e2e/native-visual-acceptance.spec.ts'),
+  playwrightConfig: file('playwright.config.ts'),
   dialogA11y: file('src/modules/dialogA11y.ts'),
   documentImport: file('src/DocumentImportDialog.tsx'),
   historyPanel: file('src/modules/historyPanel.tsx'),
@@ -23,6 +35,7 @@ const sources = {
   effects: file('src/styles/apple-effects.css'),
   dialogs: file('src/styles/apple-dialogs.css'),
   mobile: file('src/styles/apple-mobile.css'),
+  motion: file('src/styles/apple-motion.css'),
   accessibility: file('src/styles/apple-accessibility.css'),
 }
 
@@ -36,6 +49,7 @@ const css = [
   sources.effects,
   sources.dialogs,
   sources.mobile,
+  sources.motion,
   sources.accessibility,
 ].join('\n')
 
@@ -105,7 +119,23 @@ check(
     'LibrarySidebar + ContentPane + InspectorPane',
     'focus trap',
     'check:visual-acceptance',
+    'CI / GitHub Actions',
+    'PR / Commit',
+    '视觉预算',
   ]),
+)
+
+check(
+  'PR 模板约束',
+  includesAll(sources.prTemplate, [
+    '影响页面',
+    'Native primitives',
+    '视觉验收',
+    '移动端',
+    '深色模式',
+    '弹层 a11y',
+  ]),
+  '缺少 .github/pull_request_template.md 或关键字段',
 )
 
 check(
@@ -126,6 +156,8 @@ for (const sourceName of ['controls', 'primitives', 'dialogs', 'shell', 'effects
   const disallowedControlSize = /\b(?:height|min-height|width|flex-basis):\s*(?:30|36|38|50)px\b/
   check(`控件尺寸无旧值 ${sourceName}`, !disallowedControlSize.test(source), '发现 30/36/38/50px 控件旧尺寸')
 }
+
+check('旧 panel 精确类已移除', !/(^|[\s,{])\.panel(?:[\s,{:]|$)/m.test(css) && !sources.app.includes('className="panel '))
 
 check('圆角 token 8px', includesAll(sources.tokens, ['--apple-radius-control: 8px;', '--apple-radius-panel: 8px;']))
 const disallowedRadius = /border-radius:\s*(?:4|6|7|10|12|14|16|18)px\b/g
@@ -155,6 +187,10 @@ check('focus 状态', css.includes(':focus-visible') && css.includes(':focus-wit
 
 check('深色模式 token', sources.tokens.includes('@media (prefers-color-scheme: dark)'))
 check('深色模式组件补偿', sources.shell.includes('@media (prefers-color-scheme: dark)') || sources.effects.includes('@media (prefers-color-scheme: dark)'))
+check('动效 token 唯一来源', includesAll(sources.tokens, ['--apple-motion-fast:', '--apple-motion-standard:', '--apple-motion-slow:', '--apple-spring:']) && !sources.motion.includes('--apple-motion-fast:'))
+check('动效使用 token', includesAll(sources.motion, ['var(--apple-motion-fast)', 'var(--apple-motion-standard)', 'var(--apple-spring)', 'prefers-reduced-motion']))
+check('动效标准覆盖 hover transform', sources.motion.includes('transform: translateY(-1px);'))
+check('触控密度标准', includesAll(sources.mobile + sources.motion + sources.controls, ['var(--apple-touch-height)', 'var(--apple-control-height)', 'gap:']))
 
 for (const edge of ['top', 'right', 'bottom', 'left']) {
   check(`移动端 safe-area ${edge}`, sources.mobile.includes(`env(safe-area-inset-${edge})`))
@@ -196,6 +232,61 @@ check('关闭后焦点恢复', sources.dialogA11y.includes('previousActive.focus
 check('背景 inert 隔离', includesAll(sources.dialogA11y, ["setAttribute('inert'", "setAttribute('aria-hidden'"]))
 
 check('构建接入视觉验收', sources.packageJson.includes('check:visual-acceptance'))
+
+check(
+  'CI 强制 native UI 检查',
+  includesAll(sources.nativeWorkflow, [
+    'pull_request:',
+    'push:',
+    'npm run check:ui-system',
+    'npm run check:visual-acceptance',
+    'npm run test:native-visual',
+    'npx playwright install --with-deps chromium',
+  ]) && !sources.nativeWorkflow.includes("if: github.event_name == 'workflow_dispatch'"),
+)
+check(
+  'CI 强制展示视觉检查',
+  includesAll(sources.displayWorkflow, [
+    'pull_request:',
+    'push:',
+    'npm run check:visual-acceptance',
+    'npm run test:visual',
+    'npx playwright install --with-deps chromium',
+  ]) && !sources.displayWorkflow.includes("if: github.event_name == 'workflow_dispatch'"),
+)
+
+const requiredVisualPages = [
+  '.generator-workspace-page',
+  '.material-library-page',
+  '.history-page',
+  '.memory-page',
+  '.import-workspace-page',
+  '.background-workspace-page',
+  '.module-inspector-generator',
+  '.module-inspector-materials',
+  '.module-inspector-history',
+  '.module-inspector-memory',
+  '.module-inspector-imports',
+  '.module-inspector-backgrounds',
+]
+
+for (const selector of requiredVisualPages) {
+  check(`Playwright 页面级验收 ${selector}`, sources.nativeVisualTest.includes(selector))
+}
+
+for (const selector of [
+  '.document-import-overlay',
+  '.background-library-backdrop',
+  '.system-settings-overlay',
+  '.native-dialog-overlay',
+]) {
+  check(`Playwright 弹层验收 ${selector}`, sources.nativeVisualTest.includes(selector))
+}
+
+check('Playwright 移动端验收', includesAll(sources.nativeVisualTest, ['.mobile-nav', 'safe-area', 'horizontal overflow on mobile']))
+check('Playwright 深色模式验收', includesAll(sources.nativeVisualTest, ["colorScheme: 'dark'", 'dark mode']))
+check('Playwright 弹层 focus trap 验收', includesAll(sources.nativeVisualTest, ['Tab', 'Escape', 'toBeFocused', 'data-dialog-busy']))
+check('Playwright 视觉预算验收', includesAll(sources.nativeVisualTest, ['domNodeCount', 'backdropFilterCount', 'scrollWidth']))
 
 if (failures.length) {
   console.error('Visual acceptance contract failed.')

@@ -56,7 +56,7 @@ export function MaterialGroupPanel({
   footer,
 }: MaterialGroupPanelProps) {
   return (
-    <LibrarySidebar className="panel group-panel" aria-label="素材库">
+    <LibrarySidebar className="native-panel group-panel" aria-label="素材库">
       {navigation}
       {footer}
     </LibrarySidebar>

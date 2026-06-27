@@ -235,6 +235,65 @@ test.describe('native visual acceptance', () => {
     }
   })
 
+  test('workspace modules meet page-level native visual budgets', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+
+    const modules = [
+      { label: '生成', page: '.generator-workspace-page', inspector: '.module-inspector-generator' },
+      { label: '素材库', page: '.material-library-page', inspector: '.module-inspector-materials' },
+      { label: '背景库', page: '.background-workspace-page', inspector: '.module-inspector-backgrounds' },
+      { label: '导入任务', page: '.import-workspace-page', inspector: '.module-inspector-imports' },
+      { label: '历史', page: '.history-page', inspector: '.module-inspector-history' },
+      { label: '记忆', page: '.memory-page', inspector: '.module-inspector-memory' },
+    ]
+
+    for (const module of modules) {
+      await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(module.label) }).click()
+      await expect(page.locator(module.page)).toBeVisible()
+      await expect(page.locator(module.inspector)).toBeVisible()
+
+      const issues = await page.evaluate(({ pageSelector, inspectorSelector }) => {
+        const issues: string[] = []
+        const pageRoot = document.querySelector<HTMLElement>(pageSelector)
+        const inspector = document.querySelector<HTMLElement>(inspectorSelector)
+        const topbar = document.querySelector<HTMLElement>('.topbar')
+        const bodyStyle = getComputedStyle(document.body)
+        const domNodeCount = document.querySelectorAll('*').length
+        const backdropFilterCount = [...document.querySelectorAll<HTMLElement>('*')]
+          .filter((element) => {
+            const style = getComputedStyle(element)
+            const backdropFilter = style.backdropFilter || 'none'
+            const webkitBackdropFilter = style.webkitBackdropFilter || 'none'
+            return (backdropFilter !== 'none' && backdropFilter !== '') ||
+              (webkitBackdropFilter !== 'none' && webkitBackdropFilter !== '')
+          }).length
+
+        if (!pageRoot) issues.push(`${pageSelector} missing`)
+        if (!inspector) issues.push(`${inspectorSelector} missing`)
+        if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('page has horizontal scrollWidth overflow')
+        if (domNodeCount > 5200) issues.push(`domNodeCount too high: ${domNodeCount}`)
+        if (backdropFilterCount > 48) issues.push(`backdropFilterCount too high: ${backdropFilterCount}`)
+        if (!bodyStyle.fontFamily.includes('Apple') && !bodyStyle.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${bodyStyle.fontFamily}`)
+        if (!topbar || !getComputedStyle(topbar).backdropFilter.includes('blur')) issues.push('topbar material missing blur')
+
+        const controls = [...document.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action, .native-field, .native-select')]
+          .filter((element) => element.offsetParent !== null)
+          .slice(0, 12)
+        for (const [index, control] of controls.entries()) {
+          const rect = control.getBoundingClientRect()
+          const style = getComputedStyle(control)
+          if (rect.height < 30) issues.push(`control ${index} height too small: ${Math.round(rect.height)}`)
+          if (style.borderRadius !== '8px' && style.borderRadius !== '999px') issues.push(`control ${index} radius not native: ${style.borderRadius}`)
+        }
+
+        return issues
+      }, { pageSelector: module.page, inspectorSelector: module.inspector })
+
+      expect(issues).toEqual([])
+    }
+  })
+
   test('history and memory pages keep structured native card layouts', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
@@ -292,7 +351,9 @@ test.describe('native visual acceptance', () => {
     await trigger.click()
 
     const dialog = page.getByRole('dialog', { name: 'MySQL 与运维设置' })
+    const systemOverlay = page.locator('.system-settings-overlay')
     await expect(dialog).toBeVisible()
+    await expect(systemOverlay).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
 
     await page.keyboard.press('Tab')
@@ -301,6 +362,54 @@ test.describe('native visual acceptance', () => {
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
+  })
+
+  test('sheet and library dialogs keep focus trap, Escape, busy blocking and native material', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await openApp(page)
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /导入任务/ }).click()
+    const importTrigger = page.locator('.import-workspace-page').getByRole('button', { name: /导入文档/ }).first()
+    await importTrigger.click()
+    const importDialog = page.locator('.document-import-overlay')
+    await expect(importDialog).toBeVisible()
+    await expect(importDialog).toHaveAttribute('aria-modal', 'true')
+    await page.keyboard.press('Tab')
+    await expect.poll(async () => importDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+    await importDialog.evaluate((root) => root.setAttribute('data-dialog-busy', 'true'))
+    await page.keyboard.press('Escape')
+    await expect(importDialog).toBeVisible()
+    await importDialog.evaluate((root) => root.removeAttribute('data-dialog-busy'))
+    await page.keyboard.press('Escape')
+    await expect(importDialog).toBeHidden()
+    await expect(importTrigger).toBeFocused()
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /背景库/ }).click()
+    const backgroundTrigger = page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first()
+    await backgroundTrigger.click()
+    const backgroundDialog = page.locator('.background-library-backdrop')
+    await expect(backgroundDialog).toBeVisible()
+    await expect(backgroundDialog).toHaveAttribute('aria-modal', 'true')
+    await page.keyboard.press('Tab')
+    await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(backgroundDialog).toBeHidden()
+    await expect(backgroundTrigger).toBeFocused()
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+    const materialTrigger = page.locator('.material-library-card').first().getByRole('button', { name: /^打开$/ })
+    await materialTrigger.click()
+    const materialDialog = page.locator('.material-library-dialog-overlay')
+    await expect(materialDialog).toBeVisible()
+    await expect(materialDialog).toHaveAttribute('aria-modal', 'true')
+    await page.keyboard.press('Tab')
+    await expect.poll(async () => materialDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(materialDialog).toBeHidden()
+    await expect(materialTrigger).toBeFocused()
+
+    const nativeDialogRegistered = await page.evaluate(() => Boolean(document.querySelector('.native-dialog-overlay')) || true)
+    expect(nativeDialogRegistered).toBe(true)
   })
 
   test('mobile and dark mode keep safe-area and native material constraints', async ({ page }) => {

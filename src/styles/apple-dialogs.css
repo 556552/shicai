@@ -312,9 +312,11 @@
 
 .document-pdf-workbench {
   grid-area: workbench;
+  min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-rows: auto auto auto minmax(280px, 1fr) auto;
+  overflow: hidden;
   border-right: 1px solid var(--apple-separator);
 }
 
@@ -452,6 +454,8 @@
 
 .pdf-source-tabs {
   min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   gap: 8px;
   overflow-x: auto;
@@ -609,6 +613,30 @@
 .document-gallery-editor-item > span {
   color: var(--apple-text-secondary);
   font-size: 11px;
+}
+
+@media (max-width: 980px) {
+  .pdf-dual-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.document-preview-thumb-button {
+  width: var(--apple-touch-height);
+  height: var(--apple-touch-height);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+  cursor: zoom-in;
+}
+
+.document-preview-thumb-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .document-gallery-thumb {
@@ -877,13 +905,14 @@
   background: var(--apple-control);
 }
 
-@media (min-width: 1121px) and (max-width: 1380px) {
+@media (max-width: 1120px) {
   .document-import-body {
     grid-template-areas:
-      "preview workbench"
-      "inspector inspector";
-    grid-template-columns: minmax(300px, 0.88fr) minmax(500px, 1.12fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+      "preview"
+      "workbench"
+      "inspector";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(260px, auto) minmax(420px, 1fr) auto;
     overflow: auto;
   }
 

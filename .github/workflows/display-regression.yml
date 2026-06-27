@@ -13,6 +13,21 @@ on:
       - 'package-lock.json'
       - 'playwright.config.ts'
       - '.github/workflows/display-regression.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/display*.ts'
+      - 'src/display*.tsx'
+      - 'src/resultView.tsx'
+      - 'src/styles/apple-*.css'
+      - 'scripts/check-visual-acceptance.mjs'
+      - 'tests/e2e/display-visual-quality.spec.ts'
+      - 'tests/e2e/native-visual-acceptance.spec.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/display-regression.yml'
   workflow_dispatch:
 
 jobs:
@@ -29,7 +44,6 @@ jobs:
       - run: npm run check:display
 
   visual-quality:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

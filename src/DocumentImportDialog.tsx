@@ -1851,23 +1851,13 @@ export function DocumentImportDialog({
                       <NativeButton
                         className="document-preview-thumb-button"
                         onClick={() => openPreviewItem(item)}
-                        style={{
-                          width: 42,
-                          height: 42,
-                          overflow: 'hidden',
-                          padding: 0,
-                          border: '1px solid #dce4eb',
-                          borderRadius: 6,
-                          background: '#f8fafc',
-                          cursor: 'zoom-in',
-                        }}
                         title="预览图片"
                       >
                         <img
+                          className="document-preview-thumb-image"
                           src={item.previewUrl}
                           alt={item.title}
                           loading="lazy"
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                         />
                       </NativeButton>
                     ) : (

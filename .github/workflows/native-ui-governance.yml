@@ -15,6 +15,23 @@ on:
       - 'package-lock.json'
       - 'playwright.config.ts'
       - '.github/workflows/native-ui-governance.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/App.tsx'
+      - 'src/ui/**'
+      - 'src/styles/apple-*.css'
+      - 'src/modules/dialogA11y.ts'
+      - 'scripts/check-native-ui-contract.mjs'
+      - 'scripts/check-visual-acceptance.mjs'
+      - 'tests/e2e/native-visual-acceptance.spec.ts'
+      - 'docs/apple-native-ui-governance.md'
+      - '.github/pull_request_template.md'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/native-ui-governance.yml'
   workflow_dispatch:
 
 jobs:
@@ -32,7 +49,6 @@ jobs:
       - run: npx tsc -b --noEmit --pretty false
 
   native-visual-acceptance:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
