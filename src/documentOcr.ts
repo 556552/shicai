@@ -124,18 +124,19 @@ export function normalizeOcrProviderConfigs(
   const values = Array.isArray(configs) ? configs : DEFAULT_DOCUMENT_OCR_PROVIDERS
   return values
     .map((config, index): DocumentOcrProviderConfig => {
-      const type = normalizeProviderType(config.type)
+      const safeConfig: DocumentOcrProviderConfigDraft = isOcrProviderConfigDraft(config) ? config : {}
+      const type = normalizeProviderType(safeConfig.type)
       return {
-        id: normalizeProviderId(config.id, index),
-        name: `${config.name ?? config.id ?? `OCR Provider ${index + 1}`}`.slice(0, 80),
+        id: normalizeProviderId(safeConfig.id, index),
+        name: `${safeConfig.name ?? safeConfig.id ?? `OCR Provider ${index + 1}`}`.slice(0, 80),
         type,
-        enabled: config.enabled !== false,
-        priority: clampInteger(Number(config.priority ?? 0), 0, 1000, 0),
-        languages: normalizeLanguages(config.languages),
-        minConfidence: clampNumber(Number(config.minConfidence ?? DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE), 0, 1),
-        timeoutMs: clampInteger(Number(config.timeoutMs ?? DEFAULT_DOCUMENT_OCR_TIMEOUT_MS), 1000, 10 * 60_000, DEFAULT_DOCUMENT_OCR_TIMEOUT_MS),
-        maxRetries: clampInteger(Number(config.maxRetries ?? DEFAULT_DOCUMENT_OCR_MAX_RETRIES), 0, 10, DEFAULT_DOCUMENT_OCR_MAX_RETRIES),
-        endpoint: normalizeProviderEndpoint(config.endpoint, type),
+        enabled: safeConfig.enabled !== false,
+        priority: clampInteger(Number(safeConfig.priority ?? 0), 0, 1000, 0),
+        languages: normalizeLanguages(safeConfig.languages),
+        minConfidence: clampNumber(Number(safeConfig.minConfidence ?? DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE), 0, 1),
+        timeoutMs: clampInteger(Number(safeConfig.timeoutMs ?? DEFAULT_DOCUMENT_OCR_TIMEOUT_MS), 1000, 10 * 60_000, DEFAULT_DOCUMENT_OCR_TIMEOUT_MS),
+        maxRetries: clampInteger(Number(safeConfig.maxRetries ?? DEFAULT_DOCUMENT_OCR_MAX_RETRIES), 0, 10, DEFAULT_DOCUMENT_OCR_MAX_RETRIES),
+        endpoint: normalizeProviderEndpoint(safeConfig.endpoint, type),
       }
     })
     .sort((left, right) => right.priority - left.priority || left.name.localeCompare(right.name, 'zh-Hans-CN'))
@@ -383,6 +384,10 @@ function normalizeOcrStatus(status: string): DocumentOcrStatus {
 function normalizeOcrConfidence(value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null
   return clampNumber(value > 1 ? value / 100 : value, 0, 1)
+}
+
+function isOcrProviderConfigDraft(value: unknown): value is DocumentOcrProviderConfigDraft {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function normalizeProviderId(id: unknown, index: number) {

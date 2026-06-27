@@ -23,6 +23,10 @@ describe('document OCR helpers', () => {
     expect(providers[1]).toMatchObject({ type: 'lan-http', endpoint: 'http://127.0.0.1:8866/ocr' })
     expect(selectOcrProvider(providers)?.id).toBe('paddle')
     expect(normalizeOcrProviderConfigs(null as never)[0].id).toBe('local-runtime')
+    expect(normalizeOcrProviderConfigs([null, 'bad'] as never).map((provider) => provider.id)).toEqual([
+      'ocr-provider-1',
+      'ocr-provider-2',
+    ])
   })
 
   it('only accepts localhost or LAN OCR endpoints', () => {
