@@ -7335,36 +7335,6 @@ function App() {
             </header>
 
             <div className="result-fullscreen-body">
-              <aside className="result-fullscreen-ambient" aria-label="当前背景">
-                {fullscreenBackground ? (
-                  <div className="result-fullscreen-cover-stage">
-                    <div className="result-fullscreen-cover-art">
-                      <img
-                        src={backgroundAssetImageSrc(fullscreenBackground, 'full')}
-                        alt={fullscreenBackground.title || fullscreenBackground.fileName}
-                        draggable={false}
-                      />
-                    </div>
-                    <div className="result-fullscreen-cover-meter" aria-hidden="true">
-                      <span />
-                    </div>
-                    <div className="result-fullscreen-cover-meta">
-                      <span className="eyebrow">当前背景</span>
-                      <strong>{fullscreenBackground.title || fullscreenBackground.fileName}</strong>
-                      <p>{fullscreenBackground.updatedAt ?? fullscreenBackground.createdAt ?? '图片背景库'}</p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="result-fullscreen-ambient-empty">
-                    <ImagePlus size={24} />
-                    <strong>图片背景库</strong>
-                    <NativeButton className="native-action-button primary" type="button" onClick={() => setBackgroundLibraryOpen(true)}>
-                      <ImagePlus size={16} />
-                      <span>导入图片</span>
-                    </NativeButton>
-                  </div>
-                )}
-              </aside>
               <div className="result-fullscreen-stream">
                 {hasStructuredResult && resultMediaPayload ? (
                   <div className="result-fullscreen-media">
