@@ -356,6 +356,41 @@ test.describe('native visual acceptance', () => {
     await expect(systemOverlay).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
 
+    const visualIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const overlay = document.querySelector<HTMLElement>('.system-settings-overlay')
+      const drawer = document.querySelector<HTMLElement>('.system-settings-drawer')
+      const body = document.querySelector<HTMLElement>('.system-settings-body')
+      const summary = document.querySelector<HTMLElement>('.system-settings-summary')
+      const cards = document.querySelectorAll<HTMLElement>('.system-settings-card')
+      const governance = document.querySelector<HTMLElement>('.system-settings-governance')
+      const overlayStyle = overlay ? getComputedStyle(overlay) : null
+      const drawerStyle = drawer ? getComputedStyle(drawer) : null
+      const bodyStyle = body ? getComputedStyle(body) : null
+      const summaryStyle = summary ? getComputedStyle(summary) : null
+      const drawerRect = drawer?.getBoundingClientRect()
+      const governanceRect = governance?.getBoundingClientRect()
+
+      if (!overlayStyle?.backdropFilter.includes('blur') || !overlayStyle.backdropFilter.includes('saturate')) issues.push('system overlay material missing blur/saturate')
+      if (!drawer || !drawerRect || drawerRect.width < 900) issues.push('system drawer is too narrow for desktop settings')
+      if (drawerStyle?.borderRadius !== '8px') issues.push(`system drawer radius not native: ${drawerStyle?.borderRadius}`)
+      if (!body || bodyStyle?.display !== 'grid') issues.push('system settings body is not grid')
+      if (bodyStyle && bodyStyle.gridTemplateColumns.split(' ').length < 2) issues.push('system settings desktop layout is not two columns')
+      if (!summary || summaryStyle?.display !== 'grid') issues.push('system summary is not structured grid')
+      if (cards.length < 2) issues.push('system settings cards are missing')
+      if (!governance || !governanceRect || governanceRect.width < 320) issues.push('system governance inspector is too narrow')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('system dialog creates horizontal overflow')
+
+      const controls = [...document.querySelectorAll<HTMLElement>('.system-settings-drawer .native-action-button, .system-settings-drawer .native-icon-action')]
+        .filter((element) => element.offsetParent !== null)
+      for (const [index, control] of controls.entries()) {
+        const rect = control.getBoundingClientRect()
+        if (rect.height < 30) issues.push(`system control ${index} height too small: ${Math.round(rect.height)}`)
+      }
+      return issues
+    })
+    expect(visualIssues).toEqual([])
+
     await page.keyboard.press('Tab')
     await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
 
