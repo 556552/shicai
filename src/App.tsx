@@ -104,6 +104,7 @@ import {
   MobileTabBar,
   NativeButton,
   NativeEmptyState,
+  NativeInspectorSection,
   NativeMenu,
   NativeSelectField,
   NativeTextArea,
@@ -374,8 +375,7 @@ function writeStoredWorkspaceModule(module: WorkspaceModule) {
 }
 
 function mobileViewForWorkspace(module: WorkspaceModule): MobileView {
-  if (module === 'generator' || module === 'history' || module === 'memory') return module
-  return 'materials'
+  return module
 }
 
 function materialQueryKey(query: MaterialQueryPayload) {
@@ -4824,12 +4824,7 @@ function App() {
     updateActiveWorkspaceModule(module)
     setMaterialLibraryDialogOpen(false)
     setBackgroundLibraryOpen(false)
-    if (module === 'generator') {
-      setMobileView('generator')
-    }
-    else if (module === 'history') setMobileView('history')
-    else if (module === 'memory') setMobileView('memory')
-    else setMobileView('materials')
+    setMobileView(mobileViewForWorkspace(module))
   }
 
   async function openMaterialLibrary(groupId: number) {
@@ -4872,7 +4867,7 @@ function App() {
     if (view === 'groups' || view === 'materials') {
       updateActiveWorkspaceModule('materials')
     }
-    if (view === 'generator' || view === 'history' || view === 'memory') {
+    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'backgrounds' || view === 'imports') {
       updateActiveWorkspaceModule(view)
     }
   }
@@ -5048,9 +5043,11 @@ function App() {
         items={[
           { value: 'groups', label: '导航', icon: <Layers size={18} /> },
           { value: 'materials', label: '素材', icon: <FileText size={18} /> },
+          { value: 'backgrounds', label: '背景', icon: <ImagePlus size={18} /> },
           { value: 'generator', label: '生成', icon: <Shuffle size={18} /> },
           { value: 'history', label: '历史', icon: <History size={18} /> },
           { value: 'memory', label: '记忆', icon: <Brain size={18} /> },
+          { value: 'imports', label: '导入', icon: <Upload size={18} /> },
         ]}
       />
 
@@ -5058,7 +5055,6 @@ function App() {
         <MaterialGroupPanel
           groups={data?.groups ?? []}
           selectedGroupId={selectedGroupId}
-          showGroupList={false}
           newGroupName={newGroupName}
           renamingGroupId={renamingGroupId}
           renameValue={renameValue}
@@ -6260,8 +6256,41 @@ function App() {
 
         </ContentPane>
 
-        <InspectorPane>
-          <div className="tab-page generator-page">
+        <InspectorPane className={`module-inspector module-inspector-${activeWorkspaceModule}`}>
+          {activeWorkspaceModule === 'generator' ? (
+            <div className="tab-page generator-page module-inspector-page">
+              <NativeInspectorSection
+                eyebrow="结果"
+                title={`${resultCount} 条`}
+                actions={(
+                  <NativeButton
+                    className="native-icon-action compact"
+                    type="button"
+                    title="全屏预览"
+                    onClick={() => setIsResultFullscreen(true)}
+                    disabled={!resultText}
+                  >
+                    <Maximize2 size={15} />
+                  </NativeButton>
+                )}
+              >
+                <div className="module-inspector-stats">
+                  <span>来源</span>
+                  <strong>{resultSource?.label ?? '当前生成'}</strong>
+                  <span>展示</span>
+                  <strong>{displayModeLabel(resultDisplayMode)} · {resultDensity === 'comfortable' ? '舒适' : resultDensity === 'compact' ? '紧凑' : '标准'}</strong>
+                </div>
+                <div className="button-row stretch">
+                  <NativeButton className="native-action-button" type="button" onClick={() => copyResult()} disabled={!resultText}>
+                    <Copy size={16} />
+                    <span>复制</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" type="button" onClick={() => exportResult()} disabled={!resultText}>
+                    <Download size={16} />
+                    <span>导出</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
               <GenerationPresetPanel
                 presets={data?.presets ?? []}
                 selectedPresetId={selectedPresetId}
@@ -6779,6 +6808,237 @@ function App() {
                 {randomCandidateSummary}
               </p>
             </div>
+          ) : null}
+
+          {activeWorkspaceModule === 'materials' ? (
+            <div className="tab-page module-inspector-page">
+              <NativeInspectorSection eyebrow="素材库" title={selectedGroup?.name ?? '未选择素材库'}>
+                <div className="module-inspector-stats">
+                  <span>素材库</span>
+                  <strong>{materialLibraryGroups.length} 个</strong>
+                  <span>素材总数</span>
+                  <strong>{libraryMaterialTotalCount} 条</strong>
+                  <span>当前库</span>
+                  <strong>{selectedGroup ? `${selectedGroupEnabledCount} 可用 / ${materialTotalCount} 条` : '未选择'}</strong>
+                  <span>已载入</span>
+                  <strong>{materialLoadedCount} 条</strong>
+                </div>
+                <div className="button-row stretch">
+                  <NativeButton
+                    className="native-action-button primary"
+                    type="button"
+                    onClick={() => selectedGroupId ? void openMaterialLibrary(selectedGroupId) : void createGroup()}
+                    disabled={!statusOk || busy}
+                  >
+                    <Layers size={16} />
+                    <span>{selectedGroupId ? '打开当前库' : '创建素材库'}</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
+                    <RefreshCw size={16} />
+                    <span>刷新</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+
+              <NativeInspectorSection eyebrow="导入" title="素材入口">
+                <div className="module-inspector-action-list">
+                  <NativeButton className="native-action-button" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                    <FileText size={16} />
+                    <span>导入 Markdown / PDF</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" type="button" onClick={() => setMaterialInputMode('complex')} disabled={!statusOk || busy || !selectedGroupId}>
+                    <ImagePlus size={16} />
+                    <span>切到复杂素材</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+
+              <NativeInspectorSection eyebrow="展示" title={activeGroupDisplayConfig ? displayModeLabel(activeGroupDisplayConfig.defaultMode ?? 'auto') : '自动'}>
+                <div className="module-inspector-stats">
+                  <span>阅读模式</span>
+                  <strong>{activeGroupDisplayConfig?.preferReaderForLongText !== false ? '长文本优先' : '按素材判断'}</strong>
+                  <span>诊断</span>
+                  <strong>{activeGroupDisplayConfig?.featureFlags?.diagnostics ? '默认开启' : '按全局设置'}</strong>
+                  <span>渲染</span>
+                  <strong>{activeGroupDisplayConfig?.featureFlags?.worker === false ? '同步渲染' : 'Worker 异步'}</strong>
+                </div>
+                <small className="module-inspector-note">展示配置会影响结果区自动卡片、列表、表格与原文模式的判断。</small>
+              </NativeInspectorSection>
+            </div>
+          ) : null}
+
+          {activeWorkspaceModule === 'backgrounds' ? (
+            <div className="tab-page module-inspector-page">
+              <NativeInspectorSection eyebrow="背景库" title={`${backgroundAssetTotalCount} 张`}>
+                <div className="module-inspector-stats">
+                  <span>参与随机</span>
+                  <strong>{enabledBackgroundAssetCount} 张</strong>
+                  <span>总权重</span>
+                  <strong>{backgroundAssetWeightTotal.toFixed(1)}</strong>
+                  <span>停用</span>
+                  <strong>{backgroundSummary.disabledCount} 张</strong>
+                  <span>当前背景</span>
+                  <strong>{fullscreenBackground?.title || fullscreenBackground?.fileName || '未选择'}</strong>
+                </div>
+                <div className="button-row stretch">
+                  <NativeButton className="native-action-button primary" type="button" onClick={() => setBackgroundLibraryOpen(true)} disabled={!statusOk || busy}>
+                    <ImagePlus size={16} />
+                    <span>管理背景库</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" type="button" onClick={() => void loadBackgroundAssets()} disabled={!statusOk || backgroundAssetsLoading}>
+                    <RefreshCw size={16} />
+                    <span>{backgroundAssetsLoading ? '刷新中' : '刷新'}</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+
+              <NativeInspectorSection eyebrow="全屏" title="结果背景">
+                <div className="module-inspector-action-list">
+                  <NativeButton
+                    className="native-action-button"
+                    type="button"
+                    onClick={() => pickFullscreenBackground(true)}
+                    disabled={!statusOk || backgroundAssetsLoading || !enabledBackgroundAssetCount}
+                  >
+                    <RefreshCw size={16} />
+                    <span>随机切换背景</span>
+                  </NativeButton>
+                  <NativeButton
+                    className={fullscreenBackgroundMotionActive ? 'native-action-button active' : 'native-action-button'}
+                    type="button"
+                    onClick={() => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)}
+                    disabled={fullscreenBackgroundViewportFallback}
+                    aria-pressed={fullscreenBackgroundMotionActive}
+                  >
+                    <Sparkles size={16} />
+                    <span>{fullscreenBackgroundMotionActive ? '动态已开' : '动态关闭'}</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+            </div>
+          ) : null}
+
+          {activeWorkspaceModule === 'imports' ? (
+            <div className="tab-page module-inspector-page">
+              <NativeInspectorSection eyebrow="导入任务" title={`${runningImportSessions.length} 个活动`}>
+                <div className="module-inspector-stats">
+                  <span>活动任务</span>
+                  <strong>{runningImportSessions.length}</strong>
+                  <span>最近任务</span>
+                  <strong>{recentImportSessions.length}</strong>
+                  <span>当前筛选</span>
+                  <strong>{importTaskSearch.trim() || '全部任务'}</strong>
+                  <span>清理范围</span>
+                  <strong>{importCleanupScope}</strong>
+                </div>
+                <div className="button-row stretch">
+                  <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                    <FileText size={16} />
+                    <span>导入文档</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" type="button" onClick={() => void refreshImportSessions()} disabled={!statusOk || busy}>
+                    <RefreshCw size={16} />
+                    <span>刷新任务</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+
+              <NativeInspectorSection eyebrow="维护" title="任务队列">
+                <div className="module-inspector-action-list">
+                  <NativeButton className="native-action-button" type="button" onClick={cleanupImportSessions} disabled={!statusOk || busy || !importSessions.length}>
+                    <Trash2 size={16} />
+                    <span>按当前范围清理</span>
+                  </NativeButton>
+                  <small className="module-inspector-note">导入弹层关闭后，任务仍会在这里持续显示进度、报告与回滚入口。</small>
+                </div>
+              </NativeInspectorSection>
+            </div>
+          ) : null}
+
+          {activeWorkspaceModule === 'history' ? (
+            <div className="tab-page module-inspector-page">
+              <NativeInspectorSection eyebrow="历史" title={`${data?.historyPage?.total ?? selectedHistory.length} 条`}>
+                <div className="module-inspector-stats">
+                  <span>当前显示</span>
+                  <strong>{selectedHistory.length} 条</strong>
+                  <span>收藏</span>
+                  <strong>{favoriteHistoryIds.size} 条</strong>
+                  <span>分组筛选</span>
+                  <strong>{historyGroupFilter === 'all' ? '全部素材库' : historyGroupFilter === 'current' ? '当前素材库' : historyGroupFilter}</strong>
+                  <span>排序</span>
+                  <strong>{historySortMode === 'oldest' ? '最早优先' : '最新优先'}</strong>
+                </div>
+                <div className="button-row stretch">
+                  <NativeButton className="native-action-button" type="button" onClick={exportFilteredHistory} disabled={!selectedHistory.length}>
+                    <Download size={16} />
+                    <span>导出筛选</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button danger-text" type="button" onClick={requestClearHistory} disabled={!selectedHistory.length || busy}>
+                    <Trash2 size={16} />
+                    <span>清理历史</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+
+              <NativeInspectorSection eyebrow="结果" title="回放">
+                <div className="module-inspector-action-list">
+                  <NativeButton
+                    className="native-action-button"
+                    type="button"
+                    onClick={loadMoreHistory}
+                    disabled={!data?.historyPage?.hasMore || historyPageLoading}
+                  >
+                    <Plus size={16} />
+                    <span>{historyPageLoading ? '加载中' : '加载更多历史'}</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
+                    <RefreshCw size={16} />
+                    <span>刷新历史</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+            </div>
+          ) : null}
+
+          {activeWorkspaceModule === 'memory' ? (
+            <div className="tab-page module-inspector-page">
+              <NativeInspectorSection eyebrow="记忆" title={`${data?.memory.dueReviews.length ?? 0} 待复习`}>
+                <div className="module-inspector-stats">
+                  <span>总复习</span>
+                  <strong>{memorySummary?.totalReviews ?? 0}</strong>
+                  <span>到期</span>
+                  <strong>{data?.memory.dueReviews.length ?? 0}</strong>
+                  <span>未来</span>
+                  <strong>{data?.memory.upcomingReviews.length ?? 0}</strong>
+                  <span>难记项</span>
+                  <strong>{leechReviews.length}</strong>
+                </div>
+                <div className="button-row stretch">
+                  <NativeButton className="native-action-button" type="button" onClick={requestMemoryNotificationPermission} disabled={!statusOk || busy}>
+                    <Clock3 size={16} />
+                    <span>浏览器通知</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" type="button" onClick={backfillMemory} disabled={!statusOk || busy}>
+                    <History size={16} />
+                    <span>旧历史加入记忆</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+
+              <NativeInspectorSection eyebrow="复习" title="操作">
+                <div className="module-inspector-action-list">
+                  <NativeButton className="native-action-button" type="button" onClick={undoLastMemoryReview} disabled={!statusOk || busy}>
+                    <Undo2 size={16} />
+                    <span>撤销最近反馈</span>
+                  </NativeButton>
+                  <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
+                    <RefreshCw size={16} />
+                    <span>刷新记忆</span>
+                  </NativeButton>
+                </div>
+              </NativeInspectorSection>
+            </div>
+          ) : null}
 
         </InspectorPane>
       </Workspace>
