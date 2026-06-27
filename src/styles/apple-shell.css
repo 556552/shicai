@@ -225,12 +225,14 @@ body,
 .sidebar-system-button {
   color: var(--apple-text-secondary);
   background: var(--apple-control);
+  box-shadow: none;
 }
 
 .sidebar-system-button:hover,
 .sidebar-system-button:focus-visible {
   color: var(--apple-accent);
   background: var(--apple-control-hover);
+  box-shadow: none;
 }
 
 .module-nav-group {
