@@ -261,16 +261,35 @@ export async function pickBinaryFileFromBrowser(
   }))
 }
 
+export async function pickBinaryFilesFromBrowser(
+  accept = '.zip,application/zip,application/x-zip-compressed',
+): Promise<BinaryImportResult[]> {
+  return pickFilesFromBrowser(accept, async (file) => ({
+    fileName: file.name,
+    content: await file.arrayBuffer(),
+    type: file.type,
+  }))
+}
+
 function pickFileFromBrowser<T>(
   accept: string,
   readFile: (file: File) => Promise<T>,
 ): Promise<T | null> {
+  return pickFilesFromBrowser(accept, readFile, false).then((files) => files[0] ?? null)
+}
+
+function pickFilesFromBrowser<T>(
+  accept: string,
+  readFile: (file: File) => Promise<T>,
+  multiple = true,
+): Promise<T[]> {
   return new Promise((resolve, reject) => {
     let settled = false
     let cancelTimer: number | null = null
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = accept
+    input.multiple = multiple
     input.style.display = 'none'
 
     const cleanup = () => {
@@ -282,7 +301,7 @@ function pickFileFromBrowser<T>(
       input.remove()
     }
 
-    const settle = (value: T | null) => {
+    const settle = (value: T[]) => {
       if (settled) return
       settled = true
       cleanup()
@@ -299,7 +318,7 @@ function pickFileFromBrowser<T>(
     const scheduleCancelCheck = () => {
       if (cancelTimer !== null) window.clearTimeout(cancelTimer)
       cancelTimer = window.setTimeout(() => {
-        if (!input.files?.length) settle(null)
+        if (!input.files?.length) settle([])
       }, FILE_PICKER_CANCEL_DELAY_MS)
     }
 
@@ -312,19 +331,19 @@ function pickFileFromBrowser<T>(
         window.clearTimeout(cancelTimer)
         cancelTimer = null
       }
-      const file = input.files?.[0]
-      if (!file) {
-        settle(null)
+      const files = Array.from(input.files ?? [])
+      if (!files.length) {
+        settle([])
         return
       }
 
       try {
-        settle(await readFile(file))
+        settle(await Promise.all(files.map(readFile)))
       } catch (error) {
         fail(error)
       }
     })
-    input.addEventListener('cancel', () => settle(null))
+    input.addEventListener('cancel', () => settle([]))
 
     document.body.appendChild(input)
     window.addEventListener('focus', handleFocus)

@@ -1180,12 +1180,22 @@ body,
   position: sticky;
   top: 0;
   z-index: 3;
+  justify-content: flex-start;
   padding: 10px;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: blur(22px) saturate(1.7);
   backdrop-filter: blur(22px) saturate(1.7);
+}
+
+.workspace-module-history .history-page {
+  gap: 0;
+  overflow: hidden;
+}
+
+.workspace-module-history .history-tools strong {
+  margin-right: auto;
 }
 
 .workspace-module-history .history-summary-strip {

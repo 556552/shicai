@@ -36,10 +36,41 @@ function appData() {
     favorite: index === 0,
     ruleSnapshot: null,
     hasMedia: false,
-    resultPreview: `历史结果 ${index + 1}：用于检查列表、卡片和 Inspector 的布局。`,
-    resultLength: 42,
+    resultPreview: `历史结果 ${index + 1}：用于检查列表、卡片和 Inspector 的布局。`.repeat(18),
+    resultLength: 756,
     createdAt,
   }))
+  const memoryReview = {
+    id: 1,
+    planId: 1,
+    historyId: 1,
+    stage: 1,
+    intervalMinutes: 10,
+    intervalLabel: '10 分钟',
+    dueAt: createdAt,
+    status: 'pending',
+    reviewedAt: null,
+    postponedUntil: null,
+    effectiveDueAt: createdAt,
+    groupId: 1,
+    groupName: '默认素材库',
+    sourceLabel: '默认素材库',
+    countRequested: 100,
+    outputFormat: 'lines',
+    includeIndex: true,
+    memoryState: 'learning',
+    difficulty: 5,
+    stabilityDays: 1,
+    desiredRetention: 0.9,
+    reviewCount: 1,
+    lapseCount: 0,
+    algorithmVersion: 'fixture',
+    retrievability: 90,
+    rating: null,
+    resultPreview: '主动回忆验收内容：需要保持卡片、指标、操作按钮和预览文本的稳定布局。'.repeat(12),
+    resultLength: 480,
+    historyCreatedAt: createdAt,
+  }
 
   return {
     dbConfig: { host: '127.0.0.1', port: 3306, user: 'root', password: '', database: 'native_visual' },
@@ -86,8 +117,8 @@ function appData() {
         notificationDate: '',
         notificationText: '',
       },
-      dueReviews: [],
-      upcomingReviews: [],
+      dueReviews: [memoryReview],
+      upcomingReviews: [{ ...memoryReview, id: 2, effectiveDueAt: '2026-06-28 19:00:00' }],
       dayCounts: [{ date: '2026-06-27', count: 1 }],
     },
   }
@@ -202,6 +233,55 @@ test.describe('native visual acceptance', () => {
       await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(name) }).click()
       await expect(page.locator('.module-inspector-page')).toBeVisible()
     }
+  })
+
+  test('history and memory pages keep structured native card layouts', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /历史/ }).click()
+    await expect(page.locator('.history-row').first()).toBeVisible()
+    const historyIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const row = document.querySelector<HTMLElement>('.history-row')
+      const rowMain = document.querySelector<HTMLElement>('.history-row-main')
+      const preview = document.querySelector<HTMLElement>('.history-row pre')
+      const rowStyle = row ? getComputedStyle(row) : null
+      const rowMainStyle = rowMain ? getComputedStyle(rowMain) : null
+      const previewStyle = preview ? getComputedStyle(preview) : null
+
+      if (!row || (rowStyle?.display !== 'flex' && rowStyle?.display !== 'grid')) issues.push('history row is not a vertical card')
+      if (!rowMain || rowMainStyle?.display !== 'grid') issues.push('history row main is not grid')
+      if (!preview || previewStyle?.whiteSpace !== 'pre-wrap') issues.push('history preview does not wrap')
+      if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('history preview overflows horizontally')
+      return issues
+    })
+    expect(historyIssues).toEqual([])
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /记忆/ }).click()
+    await expect(page.locator('.memory-review-row').first()).toBeVisible()
+    const memoryIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const page = document.querySelector<HTMLElement>('.memory-page')
+      const settings = document.querySelector<HTMLElement>('.memory-settings')
+      const reviewRow = document.querySelector<HTMLElement>('.memory-review-row')
+      const preview = document.querySelector<HTMLElement>('.memory-review-preview')
+      const upcoming = document.querySelector<HTMLElement>('.memory-upcoming-row')
+      const pageStyle = page ? getComputedStyle(page) : null
+      const settingsStyle = settings ? getComputedStyle(settings) : null
+      const reviewStyle = reviewRow ? getComputedStyle(reviewRow) : null
+      const previewStyle = preview ? getComputedStyle(preview) : null
+      const upcomingStyle = upcoming ? getComputedStyle(upcoming) : null
+
+      if (!page || pageStyle?.display !== 'grid') issues.push('memory page is not grid')
+      if (!settings || settingsStyle?.display !== 'grid') issues.push('memory settings is not grid')
+      if (!reviewRow || reviewStyle?.display !== 'grid') issues.push('memory review row is not grid')
+      if (!preview || previewStyle?.whiteSpace !== 'pre-wrap') issues.push('memory preview does not wrap')
+      if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('memory preview overflows horizontally')
+      if (!upcoming || upcomingStyle?.display !== 'grid') issues.push('memory upcoming row is not grid')
+      return issues
+    })
+    expect(memoryIssues).toEqual([])
   })
 
   test('system dialog keeps native accessibility behavior', async ({ page }) => {

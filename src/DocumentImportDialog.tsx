@@ -16,13 +16,14 @@ import {
   X,
 } from 'lucide-react'
 import {
+  type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
-import { pickBinaryFileFromBrowser } from './backend'
+import { pickBinaryFilesFromBrowser } from './backend'
 import {
   DEFAULT_DOCUMENT_SPLIT_OPTIONS,
   DEFAULT_SMART_SEPARATOR_OPTIONS,
@@ -213,7 +214,9 @@ export function DocumentImportDialog({
   const [shuffleRound, setShuffleRound] = useState(0)
   const [pdfSources, setPdfSources] = useState<PdfSource[]>([])
   const [activePdfSourceId, setActivePdfSourceId] = useState('')
-  const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null)
+  const [comparisonPdfSourceId, setComparisonPdfSourceId] = useState('')
+  const [dragStart, setDragStart] = useState<{ sourceId: string; x: number; y: number } | null>(null)
+  const [draggedItemImage, setDraggedItemImage] = useState<{ itemId: string; imageIndex: number } | null>(null)
   const [autoSliceHeight, setAutoSliceHeight] = useState(DEFAULT_AUTO_SLICE_HEIGHT)
   const [previewSearch, setPreviewSearch] = useState('')
   const [previewFilter, setPreviewFilter] = useState<PreviewFilter>('all')
@@ -238,7 +241,6 @@ export function DocumentImportDialog({
   const [statusText, setStatusText] = useState('请选择 Markdown、文本、PDF 或图片文件')
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
-  const cropImageRef = useRef<HTMLImageElement | null>(null)
   const pdfDocumentsRef = useRef<Map<string, PdfDocumentLike>>(new Map())
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
@@ -273,6 +275,15 @@ export function DocumentImportDialog({
     () => pdfSources.find((source) => source.id === activePdfSourceId) ?? pdfSources[0] ?? null,
     [activePdfSourceId, pdfSources],
   )
+  const comparisonPdfSource = useMemo(() => {
+    if (!activePdfSource) return null
+    const selected = pdfSources.find((source) => source.id === comparisonPdfSourceId && source.id !== activePdfSource.id)
+    return selected ?? pdfSources.find((source) => source.id !== activePdfSource.id) ?? null
+  }, [activePdfSource, comparisonPdfSourceId, pdfSources])
+  const totalRenderedPdfPages = useMemo(
+    () => pdfSources.reduce((sum, source) => sum + source.pages.length, 0),
+    [pdfSources],
+  )
   const pdfState = activePdfSource
     ? {
         fileName: activePdfSource.fileName,
@@ -289,25 +300,8 @@ export function DocumentImportDialog({
     () => pdfPages.find((page) => page.id === activePageId) ?? pdfPages[0] ?? null,
     [activePageId, pdfPages],
   )
-  const cropOverlayStyle = activePage && cropRect
-    ? {
-        left: `${(cropRect.x / activePage.width) * 100}%`,
-        top: `${(cropRect.y / activePage.height) * 100}%`,
-        width: `${(cropRect.width / activePage.width) * 100}%`,
-        height: `${(cropRect.height / activePage.height) * 100}%`,
-      }
-    : null
-  const cropPreviewFrameStyle = activePage && cropRect
-    ? { aspectRatio: `${Math.max(1, Math.round(cropRect.width))} / ${Math.max(1, Math.round(cropRect.height))}` }
-    : undefined
-  const cropPreviewImageStyle = activePage && cropRect
-    ? {
-        width: `${(activePage.width / Math.max(1, cropRect.width)) * 100}%`,
-        height: `${(activePage.height / Math.max(1, cropRect.height)) * 100}%`,
-        transform: `translate(-${(cropRect.x / activePage.width) * 100}%, -${(cropRect.y / activePage.height) * 100}%)`,
-        transformOrigin: 'top left',
-      }
-    : undefined
+  const cropPreviewFrameStyle = cropPreviewFrameStyleFor(activePage, cropRect)
+  const cropPreviewImageStyle = cropPreviewImageStyleFor(activePage, cropRect)
   const cropTargetGroupName = resolvedDefaultTargetGroupId
     ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}`
     : '未指定素材库'
@@ -378,12 +372,16 @@ export function DocumentImportDialog({
     updateActivePdfSource((source) => ({ ...source, pageEnd: value }))
   }
 
-  function setActivePageId(value: string) {
-    updateActivePdfSource((source) => ({ ...source, activePageId: value }))
+  function setActivePageIdForSource(sourceId: string, value: string) {
+    updatePdfSource(sourceId, (source) => ({ ...source, activePageId: value }))
   }
 
   function setCropRect(value: CropRect | null) {
     updateActivePdfSource((source) => ({ ...source, cropRect: value }))
+  }
+
+  function setCropRectForSource(sourceId: string, value: CropRect | null) {
+    updatePdfSource(sourceId, (source) => ({ ...source, cropRect: value }))
   }
 
   function removePdfSource(sourceId: string) {
@@ -396,6 +394,7 @@ export function DocumentImportDialog({
     const nextSources = pdfSources.filter((entry) => entry.id !== sourceId)
     setPdfSources(nextSources)
     if (activePdfSourceId === sourceId) setActivePdfSourceId(nextSources[0]?.id ?? '')
+    if (comparisonPdfSourceId === sourceId) setComparisonPdfSourceId(nextSources.find((entry) => entry.id !== activePdfSourceId)?.id ?? '')
     setDragStart(null)
     setStatusText(nextSources.length ? `已移除 PDF 来源：${source.fileName}` : '已移除所有 PDF 来源，可继续选择文档')
   }
@@ -404,13 +403,23 @@ export function DocumentImportDialog({
     setLoading(true)
     let jobId = 0
     try {
-      const imported = await pickBinaryFileFromBrowser(DOCUMENT_IMPORT_ACCEPT)
-      if (!imported) return
+      const importedFiles = await pickBinaryFilesFromBrowser(DOCUMENT_IMPORT_ACCEPT)
+      if (!importedFiles.length) return
       resetImportState()
       jobId = startDocumentJob()
+      if (importedFiles.length > 1) {
+        if (!importedFiles.every(isPdfImportFile)) {
+          setStatusText('一次选择多个文件时仅支持 PDF，请单独导入 Markdown、文本或图片')
+          return
+        }
+        await loadPdfFiles(importedFiles, jobId, false)
+        return
+      }
+      const imported = importedFiles[0]
+      if (!imported) return
       setFileName(imported.fileName)
       setFileSize(imported.content.byteLength)
-      if (/\.pdf$/i.test(imported.fileName) || imported.type === 'application/pdf') {
+      if (isPdfImportFile(imported)) {
         await loadPdfFile(imported.fileName, imported.content, jobId)
         return
       }
@@ -452,19 +461,30 @@ export function DocumentImportDialog({
     setLoading(true)
     const jobId = startDocumentJob()
     try {
-      const imported = await pickBinaryFileFromBrowser('.pdf,application/pdf')
-      if (!imported) return
-      if (!/\.pdf$/i.test(imported.fileName) && imported.type !== 'application/pdf') {
+      const importedFiles = await pickBinaryFilesFromBrowser('.pdf,application/pdf')
+      if (!importedFiles.length) return
+      if (!importedFiles.every(isPdfImportFile)) {
         setStatusText('请选择 PDF 文件')
         return
       }
-      await loadPdfFile(imported.fileName, imported.content, jobId, true)
+      await loadPdfFiles(importedFiles, jobId, true)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
       if (isCurrentDocumentJob(jobId)) setLoading(false)
     }
+  }
+
+  async function loadPdfFiles(files: Array<{ fileName: string; content: ArrayBuffer; type: string }>, jobId: number, append: boolean) {
+    let loaded = 0
+    for (const [index, file] of files.entries()) {
+      await loadPdfFile(file.fileName, file.content, jobId, append || index > 0)
+      if (!isCurrentDocumentJob(jobId)) return
+      loaded += 1
+      await yieldToBrowser()
+    }
+    if (loaded > 1) setStatusText(`已导入 ${loaded} 个 PDF 来源，可双栏对照裁剪并合成为同一条多图素材`)
   }
 
   async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number, append = false) {
@@ -667,6 +687,33 @@ export function DocumentImportDialog({
     }
   }
 
+  async function applyCurrentCropToAllPdfSources() {
+    if (!activePage || !cropRect) {
+      setStatusText('请先框选一个裁剪区域')
+      return
+    }
+    const targets = pdfSources.flatMap((source) => source.pages)
+    if (!targets.length) {
+      setStatusText('请先渲染 PDF 页面')
+      return
+    }
+    setLoading(true)
+    try {
+      const next: DocumentPreviewItem[] = []
+      for (const page of targets) {
+        const rect = scaleCropRect(cropRect, activePage, page)
+        next.push(await cropPageToPreviewItem(page, rect, `跨来源裁剪 ${next.length + 1}`))
+        if (next.length % 6 === 0) await yieldToBrowser()
+      }
+      appendPreviewItems(next, `已将当前裁剪套用到 ${pdfSources.length} 个 PDF 来源，共生成 ${next.length} 个预览块`)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function autoSliceActivePage() {
     const targets = activePage ? [activePage] : pdfPages
     if (!targets.length) {
@@ -824,11 +871,14 @@ export function DocumentImportDialog({
   }
 
   function moveItemImage(itemId: string, imageIndex: number, direction: -1 | 1) {
+    moveItemImageTo(itemId, imageIndex, imageIndex + direction)
+  }
+
+  function moveItemImageTo(itemId: string, imageIndex: number, targetIndex: number) {
     setImageViewer(null)
     setItems((current) => current.map((item) => {
       if (item.id !== itemId) return item
-      const targetIndex = imageIndex + direction
-      if (targetIndex < 0 || targetIndex >= item.images.length) return item
+      if (imageIndex === targetIndex || targetIndex < 0 || targetIndex >= item.images.length) return item
       const nextImages = [...item.images]
       const [image] = nextImages.splice(imageIndex, 1)
       if (!image) return item
@@ -849,6 +899,20 @@ export function DocumentImportDialog({
         sourceMeta: gallerySourceMeta(nextSources, nextSourceLabel),
       }
     }))
+  }
+
+  function handleItemImageDragStart(event: ReactDragEvent<HTMLElement>, itemId: string, imageIndex: number) {
+    setDraggedItemImage({ itemId, imageIndex })
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', `${itemId}:${imageIndex}`)
+  }
+
+  function handleItemImageDrop(event: ReactDragEvent<HTMLElement>, itemId: string, imageIndex: number) {
+    event.preventDefault()
+    const dragged = draggedItemImage
+    setDraggedItemImage(null)
+    if (!dragged || dragged.itemId !== itemId || dragged.imageIndex === imageIndex) return
+    moveItemImageTo(itemId, dragged.imageIndex, imageIndex)
   }
 
   function removeItemImage(itemId: string, imageIndex: number) {
@@ -1178,18 +1242,23 @@ export function DocumentImportDialog({
     )
   }
 
-  function handleCropPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!activePage || !cropImageRef.current) return
+  function handleCropPointerDown(event: ReactPointerEvent<HTMLDivElement>, page: PdfPageImage) {
+    const image = event.currentTarget.querySelector('img')
+    if (!image) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    const point = imagePoint(event, cropImageRef.current, activePage)
-    setDragStart(point)
-    setCropRect({ x: point.x, y: point.y, width: 1, height: 1 })
+    setActivePdfSourceId(page.sourceId)
+    setActivePageIdForSource(page.sourceId, page.id)
+    const point = imagePoint(event, image, page)
+    setDragStart({ sourceId: page.sourceId, ...point })
+    setCropRectForSource(page.sourceId, { x: point.x, y: point.y, width: 1, height: 1 })
   }
 
-  function handleCropPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!activePage || !dragStart || !cropImageRef.current) return
-    const point = imagePoint(event, cropImageRef.current, activePage)
-    setCropRect(normalizeCropRect(dragStart, point, activePage))
+  function handleCropPointerMove(event: ReactPointerEvent<HTMLDivElement>, page: PdfPageImage) {
+    if (!dragStart || dragStart.sourceId !== page.sourceId) return
+    const image = event.currentTarget.querySelector('img')
+    if (!image) return
+    const point = imagePoint(event, image, page)
+    setCropRectForSource(page.sourceId, normalizeCropRect(dragStart, point, page))
   }
 
   function handleCropPointerUp() {
@@ -1220,7 +1289,9 @@ export function DocumentImportDialog({
     setShuffleRound(0)
     setPdfSources([])
     setActivePdfSourceId('')
+    setComparisonPdfSourceId('')
     setDragStart(null)
+    setDraggedItemImage(null)
     setStatusText('请选择 Markdown、文本、PDF 或图片文件')
   }
 
@@ -1546,6 +1617,71 @@ export function DocumentImportDialog({
     return order
   }
 
+  function renderPdfSourcePane(source: PdfSource, label: string) {
+    const sourcePage = source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
+    const sourceCropRect = source.cropRect
+    return (
+      <div className={source.id === activePdfSource?.id ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
+        <div className="pdf-source-pane-head">
+          <div>
+            <strong>{label}</strong>
+            <small>{source.fileName} · 已渲染 {source.pages.length}/{source.pageCount} 页</small>
+          </div>
+          <NativeButton
+            className="native-action-button"
+            disabled={loading}
+            onClick={() => {
+              setActivePdfSourceId(source.id)
+              setDragStart(null)
+            }}
+          >
+            设为当前
+          </NativeButton>
+        </div>
+
+        <div className="pdf-page-strip compact">
+          {source.pages.map((page) => (
+            <NativeButton
+              className={page.id === sourcePage?.id ? 'active' : ''}
+              key={page.id}
+              onClick={() => {
+                setActivePdfSourceId(source.id)
+                setActivePageIdForSource(source.id, page.id)
+                setCropRectForSource(source.id, null)
+              }}
+              type="button"
+            >
+              <img src={page.previewUrl} alt={`${source.fileName} 第 ${page.pageNumber} 页`} loading="lazy" />
+              <span>{page.pageNumber}</span>
+            </NativeButton>
+          ))}
+        </div>
+
+        <div className="pdf-crop-stage">
+          {sourcePage ? (
+            <div
+              className="pdf-crop-frame"
+              onPointerDown={(event) => handleCropPointerDown(event, sourcePage)}
+              onPointerMove={(event) => handleCropPointerMove(event, sourcePage)}
+              onPointerUp={handleCropPointerUp}
+              onPointerCancel={handleCropPointerUp}
+            >
+              <img src={sourcePage.previewUrl} alt={`${source.fileName} 第 ${sourcePage.pageNumber} 页`} draggable={false} />
+              {cropOverlayStyleFor(sourcePage, sourceCropRect) ? (
+                <span className="pdf-crop-rect" style={cropOverlayStyleFor(sourcePage, sourceCropRect) ?? undefined} />
+              ) : null}
+            </div>
+          ) : (
+            <div className="document-pdf-empty compact">
+              <ImagePlus size={22} />
+              <span>当前来源还没有渲染页，请先设为当前并渲染页码。</span>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <section
       className="document-import-overlay"
@@ -1780,7 +1916,15 @@ export function DocumentImportDialog({
                     {item.images.length > 1 ? (
                       <div className="document-gallery-editor">
                         {item.images.map((image, imageIndex) => (
-                          <div className="document-gallery-editor-item" key={`${item.id}-${image.name}-${imageIndex}`}>
+                          <div
+                            className={draggedItemImage?.itemId === item.id && draggedItemImage.imageIndex === imageIndex ? 'document-gallery-editor-item dragging' : 'document-gallery-editor-item'}
+                            draggable
+                            key={`${item.id}-${image.name}-${imageIndex}`}
+                            onDragStart={(event) => handleItemImageDragStart(event, item.id, imageIndex)}
+                            onDragOver={(event) => event.preventDefault()}
+                            onDrop={(event) => handleItemImageDrop(event, item.id, imageIndex)}
+                            onDragEnd={() => setDraggedItemImage(null)}
+                          >
                             <NativeButton
                               className="document-gallery-thumb"
                               onClick={() => openPreviewItem(item, imageIndex)}
@@ -1839,7 +1983,7 @@ export function DocumentImportDialog({
             <div className="document-import-section-head">
               <div>
                 <strong>PDF 图片切片</strong>
-	                <small>{pdfState ? `${pdfState.fileName} · ${pdfState.pageCount} 页 · ${pdfSources.length} 个来源 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
+	                <small>{pdfState ? `${pdfState.fileName} · ${pdfState.pageCount} 页 · ${pdfSources.length} 个来源 · 已渲染 ${totalRenderedPdfPages} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
                 <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
@@ -1864,6 +2008,20 @@ export function DocumentImportDialog({
                     </NativeButton>
                   </div>
                 ))}
+                {pdfSources.length > 1 ? (
+                  <label className="pdf-compare-select">
+                    <span>对照</span>
+                    <NativeMenu
+                      value={comparisonPdfSource?.id ?? ''}
+                      onChange={(event) => setComparisonPdfSourceId(event.target.value)}
+                      disabled={loading}
+                    >
+                      {pdfSources.filter((source) => source.id !== activePdfSource?.id).map((source) => (
+                        <option key={source.id} value={source.id}>{source.fileName}</option>
+                      ))}
+                    </NativeMenu>
+                  </label>
+                ) : null}
               </div>
             ) : null}
 
@@ -1897,36 +2055,9 @@ export function DocumentImportDialog({
 
             {pdfPages.length ? (
               <>
-                <div className="pdf-page-strip">
-                  {pdfPages.map((page) => (
-                    <NativeButton
-                      className={page.id === activePage?.id ? 'active' : ''}
-                      key={page.id}
-                      onClick={() => {
-                        setActivePageId(page.id)
-                        setCropRect(null)
-                      }}
-                      type="button"
-                    >
-	                      <img src={page.previewUrl} alt={`第 ${page.pageNumber} 页`} loading="lazy" />
-                      <span>{page.pageNumber}</span>
-                    </NativeButton>
-                  ))}
-                </div>
-
-                <div className="pdf-crop-stage">
-                  {activePage ? (
-                    <div
-                      className="pdf-crop-frame"
-                      onPointerDown={handleCropPointerDown}
-                      onPointerMove={handleCropPointerMove}
-                      onPointerUp={handleCropPointerUp}
-                      onPointerCancel={handleCropPointerUp}
-                    >
-                      <img ref={cropImageRef} src={activePage.previewUrl} alt={`第 ${activePage.pageNumber} 页`} draggable={false} />
-                      {cropOverlayStyle ? <span className="pdf-crop-rect" style={cropOverlayStyle} /> : null}
-                    </div>
-                  ) : null}
+                <div className={comparisonPdfSource ? 'pdf-dual-editor' : 'pdf-dual-editor single'}>
+                  {activePdfSource ? renderPdfSourcePane(activePdfSource, '当前 PDF') : null}
+                  {comparisonPdfSource ? renderPdfSourcePane(comparisonPdfSource, '对照 PDF') : null}
                 </div>
 
                 {activePage && cropRect ? (
@@ -1980,6 +2111,14 @@ export function DocumentImportDialog({
                         >
                           套用到已渲染页
                         </NativeButton>
+                        <NativeButton
+                          className="native-action-button"
+                          disabled={loading || !cropRect || totalRenderedPdfPages < 1}
+                          leadingIcon={<ImagePlus size={17} />}
+                          onClick={applyCurrentCropToAllPdfSources}
+                        >
+                          套用到全部来源
+                        </NativeButton>
                       </div>
                     </div>
                   </div>
@@ -1994,6 +2133,9 @@ export function DocumentImportDialog({
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || !cropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
                     套用裁剪到预览
+                  </NativeButton>
+                  <NativeButton className="native-action-button" disabled={loading || !cropRect || totalRenderedPdfPages < 1} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToAllPdfSources}>
+                    套用到全部来源
                   </NativeButton>
 	                  <label>
                     <span>切片高度</span>
@@ -2442,6 +2584,31 @@ function imagePoint(
   return {
     x: clampNumber(x, 0, page.width),
     y: clampNumber(y, 0, page.height),
+  }
+}
+
+function cropOverlayStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
+  if (!page || !rect) return null
+  return {
+    left: `${(rect.x / page.width) * 100}%`,
+    top: `${(rect.y / page.height) * 100}%`,
+    width: `${(rect.width / page.width) * 100}%`,
+    height: `${(rect.height / page.height) * 100}%`,
+  }
+}
+
+function cropPreviewFrameStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
+  if (!page || !rect) return undefined
+  return { aspectRatio: `${Math.max(1, Math.round(rect.width))} / ${Math.max(1, Math.round(rect.height))}` }
+}
+
+function cropPreviewImageStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
+  if (!page || !rect) return undefined
+  return {
+    width: `${(page.width / Math.max(1, rect.width)) * 100}%`,
+    height: `${(page.height / Math.max(1, rect.height)) * 100}%`,
+    transform: `translate(-${(rect.x / page.width) * 100}%, -${(rect.y / page.height) * 100}%)`,
+    transformOrigin: 'top left',
   }
 }
 
@@ -2898,6 +3065,10 @@ function imageItemStats(item: DocumentPreviewItem) {
 
 function isSupportedImageImport(fileName: string, mimeType: string) {
   return isImageMimeType(mimeType) || /\.(?:png|jpe?g|webp)$/i.test(fileName)
+}
+
+function isPdfImportFile(file: { fileName: string; type: string }) {
+  return /\.pdf$/i.test(file.fileName) || file.type === 'application/pdf'
 }
 
 function normalizedImageMimeType(fileName: string, mimeType: string) {

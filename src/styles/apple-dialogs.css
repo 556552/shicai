@@ -503,6 +503,82 @@
   font-size: 11px;
 }
 
+.pdf-compare-select {
+  flex: 0 0 220px;
+  min-width: 180px;
+  display: grid;
+  gap: 4px;
+}
+
+.pdf-compare-select span {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+}
+
+.pdf-dual-editor {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  overflow: hidden;
+  padding: 10px 12px 0;
+}
+
+.pdf-dual-editor.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pdf-source-pane {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(260px, 1fr);
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: color-mix(in srgb, var(--apple-surface), transparent 20%);
+}
+
+.pdf-source-pane.active {
+  border-color: color-mix(in srgb, var(--apple-blue), transparent 48%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--apple-blue), transparent 72%);
+}
+
+.pdf-source-pane-head {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pdf-source-pane-head div {
+  min-width: 0;
+}
+
+.pdf-source-pane-head strong,
+.pdf-source-pane-head small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-source-pane-head small {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+}
+
+.pdf-page-strip.compact {
+  min-height: 58px;
+}
+
+.document-pdf-empty.compact {
+  min-height: 180px;
+}
+
 .document-gallery-editor {
   display: flex;
   gap: 8px;
@@ -519,6 +595,15 @@
   display: grid;
   justify-items: center;
   gap: 5px;
+  cursor: grab;
+}
+
+.document-gallery-editor-item.dragging {
+  opacity: 0.58;
+}
+
+.document-gallery-editor-item:active {
+  cursor: grabbing;
 }
 
 .document-gallery-editor-item > span {
