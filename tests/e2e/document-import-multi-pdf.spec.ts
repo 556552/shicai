@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test'
-import { writeFileSync } from 'node:fs'
 
 const createdAt = '2026-06-27 09:00:00'
 
@@ -126,12 +125,7 @@ async function mockApp(page: Page) {
   })
 }
 
-test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }, testInfo) => {
-  const pdfA = testInfo.outputPath('multi-a.pdf')
-  const pdfB = testInfo.outputPath('multi-b.pdf')
-  writeFileSync(pdfA, tinyPdfBuffer('PDF A', 7))
-  writeFileSync(pdfB, tinyPdfBuffer('PDF B'))
-
+test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }) => {
   await mockApp(page)
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'imports')
@@ -148,7 +142,10 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(dialog).toBeVisible()
   const chooser = page.waitForEvent('filechooser')
   await dialog.getByRole('button', { name: /选择文档/ }).first().click()
-  await (await chooser).setFiles([pdfA, pdfB])
+  await (await chooser).setFiles([
+    { name: 'multi-a.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('PDF A', 7) },
+    { name: 'multi-b.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('PDF B') },
+  ])
 
   await expect(dialog.getByText(/2 个来源/)).toBeVisible({ timeout: 20_000 })
   const sourcePanes = dialog.locator('.pdf-source-pane')
