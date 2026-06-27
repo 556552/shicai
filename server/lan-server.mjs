@@ -23,7 +23,7 @@ const MEDIA_MISSING_CACHE_SECONDS = 60
 const MEDIA_MISSING_CACHE_LIMIT = 500
 const MEDIA_ROW_CACHE_MS = 30 * 1000
 const MEDIA_ROW_CACHE_LIMIT = 1000
-const PORT = Number(process.env.MOBILE_PORT ?? 4174)
+const PORT = readNumberEnv('MOBILE_PORT', 4174, { integer: true, min: 1, max: 65535 })
 const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(projectRoot, 'dist')
@@ -84,9 +84,9 @@ const MEMORY_FORGETTING_FACTOR = 0.2345679012
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 30
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
-const IMPORT_DISK_WATERMARK_BYTES = Number(process.env.IMPORT_DISK_WATERMARK_BYTES ?? 512 * 1024 * 1024)
-const IMPORT_LIBRARY_QUOTA_BYTES = Math.max(0, Number(process.env.IMPORT_LIBRARY_QUOTA_BYTES ?? 0) || 0)
-const IMPORT_STAGING_TTL_MS = Number(process.env.IMPORT_STAGING_TTL_MS ?? 7 * 24 * 60 * 60 * 1000)
+const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
+const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
+const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
 const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
 const MAX_JSON_BODY_BYTES = 80 * 1024 * 1024
@@ -96,12 +96,12 @@ const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
   .split(',')
   .map((value) => value.trim())
   .filter(Boolean)
-const ACCESS_FAILURE_WINDOW_MS = Number(process.env.ACCESS_FAILURE_WINDOW_MS ?? 10 * 60 * 1000)
-const ACCESS_MAX_FAILURES = Number(process.env.ACCESS_MAX_FAILURES ?? 8)
-const ACCESS_TOKEN_TTL_MS = Number(process.env.ACCESS_TOKEN_TTL_MS ?? 7 * 24 * 60 * 60 * 1000)
+const ACCESS_FAILURE_WINDOW_MS = readNumberEnv('ACCESS_FAILURE_WINDOW_MS', 10 * 60 * 1000, { min: 1000 })
+const ACCESS_MAX_FAILURES = readNumberEnv('ACCESS_MAX_FAILURES', 8, { integer: true, min: 1 })
+const ACCESS_TOKEN_TTL_MS = readNumberEnv('ACCESS_TOKEN_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
 const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
-const OPS_ALERT_MIN_INTERVAL_MS = Number(process.env.OPS_ALERT_MIN_INTERVAL_MS ?? 60 * 60 * 1000)
-const OPS_BACKUP_MAX_AGE_HOURS = Number(process.env.OPS_BACKUP_MAX_AGE_HOURS ?? 48)
+const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })
+const OPS_BACKUP_MAX_AGE_HOURS = readNumberEnv('OPS_BACKUP_MAX_AGE_HOURS', 48, { min: 1 })
 const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
 const ACCESS_PASSWORD_ITERATIONS = 120000
 const SECURITY_HEADERS = {
@@ -211,6 +211,26 @@ const mimeTypes = new Map([
   ['.otf', 'font/otf'],
 ])
 const HASHED_ASSET_PATH_PATTERN = /^assets\/([^/]+-)[A-Za-z0-9_-]+\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|json|wasm|woff|woff2|ttf|otf)$/
+
+function readNumberEnv(name, fallback, options = {}) {
+  const raw = process.env[name]
+  if (raw === undefined || raw === '') return fallback
+
+  const value = Number(raw)
+  const min = options.min ?? Number.NEGATIVE_INFINITY
+  const max = options.max ?? Number.POSITIVE_INFINITY
+  const normalized = options.integer ? Math.trunc(value) : value
+  if (!Number.isFinite(value) || normalized < min || normalized > max) {
+    console.warn(`[config] ${name}=${raw} 无效，已使用默认值 ${fallback}`)
+    return fallback
+  }
+  return normalized
+}
+
+function isPathInside(basePath, targetPath) {
+  const relativePath = path.relative(path.resolve(basePath), path.resolve(targetPath))
+  return !relativePath || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath))
+}
 
 async function readDbConfig() {
   try {
@@ -4005,7 +4025,7 @@ function materialTitleFromNames(title, text, imageNames) {
 function resolveMaterialAssetPath(filePath) {
   const base = path.resolve(dataDir)
   const resolved = path.resolve(base, filePath)
-  if (resolved !== base && !resolved.startsWith(`${base}${path.sep}`)) {
+  if (!isPathInside(base, resolved)) {
     throw new Error('素材图片路径无效')
   }
   return resolved
@@ -4282,7 +4302,7 @@ async function cachedMediaAssetRow(conn, scope, id) {
 function resolveImportStagingPath(filePath) {
   const base = path.resolve(importStagingDir)
   const resolved = path.resolve(dataDir, filePath)
-  if (resolved !== base && !resolved.startsWith(`${base}${path.sep}`)) {
+  if (!isPathInside(base, resolved)) {
     throw new Error('导入暂存路径无效')
   }
   return resolved
@@ -9407,7 +9427,7 @@ async function serveStatic(req, res) {
   const normalized = path.normalize(requestedPath).replace(/^(\.\.[/\\])+/, '').replace(/^[/\\]/, '')
   const filePath = path.join(distDir, normalized)
 
-  if (!filePath.startsWith(distDir)) {
+  if (!isPathInside(distDir, filePath)) {
     res.writeHead(403)
     res.end('Forbidden')
     return
