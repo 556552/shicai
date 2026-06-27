@@ -53,7 +53,7 @@ export type MaterialGroupPanelProps = {
   busy: boolean
   onNewGroupNameChange: (value: string) => void
   onCreateGroup: () => void | Promise<void>
-  onSelectGroup: (groupId: number) => void | Promise<void>
+  onSelectGroup: (groupId: number) => void | boolean | Promise<void | boolean>
   onStartRename: (group: MaterialGroup) => void
   onRenameValueChange: (value: string) => void
   onRenameGroup: () => void | Promise<void>

@@ -1121,24 +1121,32 @@
 .background-library-preview {
   position: relative;
   width: 100%;
-  aspect-ratio: 1.38;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
   overflow: hidden;
-  padding: 0;
-  border: 0;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--apple-separator), transparent 22%);
   border-radius: 8px;
-  background: var(--apple-control);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.16)),
+    var(--apple-control);
 }
 
 .background-library-preview img {
+  max-width: 100%;
+  max-height: 100%;
   width: 100%;
   height: 100%;
   display: block;
-  object-fit: cover;
-  transition: transform 240ms var(--apple-ease);
+  border-radius: 6px;
+  object-fit: contain;
+  transition: filter 180ms var(--apple-ease);
 }
 
 .background-library-preview:hover img {
-  transform: scale(1.03);
+  filter: saturate(1.04) contrast(1.02);
 }
 
 .background-library-selected-badge,
