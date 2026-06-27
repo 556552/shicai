@@ -580,8 +580,22 @@ test('fullscreen background uses static fallback when reduced motion is requeste
     const style = getComputedStyle(image)
     return { width: rect.width, height: rect.height, display: style.display, opacity: Number(style.opacity) }
   })
+  const staticFields = await background.evaluate((node) => {
+    const color = node.querySelector<HTMLElement>('.fullscreen-background-color')
+    const flow = node.querySelector<HTMLElement>('.fullscreen-background-flow')
+    const colorStyle = color ? getComputedStyle(color) : null
+    const flowStyle = flow ? getComputedStyle(flow) : null
+    return {
+      colorOpacity: Number(colorStyle?.opacity ?? 0),
+      flowOpacity: Number(flowStyle?.opacity ?? 0),
+      flowAnimation: flowStyle?.animationName ?? '',
+    }
+  })
   expect(fallback.width).toBeGreaterThan(300)
   expect(fallback.height).toBeGreaterThan(180)
   expect(fallback.display).not.toBe('none')
-  expect(fallback.opacity).toBeGreaterThan(0.5)
+  expect(fallback.opacity).toBeLessThanOrEqual(0.1)
+  expect(staticFields.colorOpacity).toBeGreaterThan(0.2)
+  expect(staticFields.flowOpacity).toBeGreaterThan(0.3)
+  expect(staticFields.flowAnimation).toBe('none')
 })

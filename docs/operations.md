@@ -165,6 +165,7 @@ docker image prune -f
 - `12 random_item_stats`：记录素材随机命中次数、未中轮数和最近命中历史，用于公平策略。
 - `13 thumbnail_cache_assets`：为素材、历史媒体和导入暂存图片补充缩略图缓存字段。
 - `14 background_asset_library`：创建图片背景库表、缩略图字段和筛选排序索引。
+- `15 material_source_meta_columns`：确保素材和素材图片保留导入来源元数据字段。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
 

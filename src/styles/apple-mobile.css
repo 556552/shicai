@@ -172,6 +172,12 @@
     grid-template-rows: auto auto;
   }
 
+  .ambient-workbench.mobile-view-materials .workspace {
+    align-content: start;
+    grid-template-rows: max-content max-content;
+    overflow-y: auto;
+  }
+
   .ambient-workbench.mobile-view-groups .group-panel,
   .ambient-workbench.mobile-view-materials .material-panel,
   .ambient-workbench.mobile-view-materials .side-panel,
@@ -201,6 +207,13 @@
   .ambient-workbench.mobile-view-generator .material-panel,
   .ambient-workbench.mobile-view-generator .side-panel {
     min-height: 0;
+  }
+
+  .ambient-workbench.mobile-view-materials .material-panel,
+  .ambient-workbench.mobile-view-materials .material-library-page,
+  .ambient-workbench.mobile-view-materials .material-library-grid {
+    min-height: max-content;
+    overflow: visible;
   }
 
   .system-settings-overlay {
