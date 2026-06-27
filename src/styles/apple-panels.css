@@ -353,7 +353,7 @@
 
 .memory-review-row {
   position: relative;
-  overflow: visible;
+  overflow: hidden;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent),
     var(--apple-surface-solid);

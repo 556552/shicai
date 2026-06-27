@@ -6146,7 +6146,7 @@ function App() {
                             第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期{' '}
                             {review.effectiveDueAt}
                           </span>
-                          <pre className="memory-review-content">{memoryReviewPreviewText(review)}</pre>
+                          <p className="memory-review-preview">{memoryReviewPreviewText(review)}</p>
                           <div className="memory-review-metrics">
                             <span>{memoryReviewStateLabel(review)}</span>
                             <span>记忆概率 {Math.round(review.retrievability)}%</span>

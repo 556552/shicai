@@ -4348,8 +4348,7 @@
   font-size: 12px;
 }
 
-.memory-review-preview,
-.memory-review-content {
+.memory-review-preview {
   margin: 8px 0 0;
   padding: 8px 10px;
   border: 1px solid #e0e7ef;
@@ -4360,10 +4359,6 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.memory-review-content {
-  font-family: inherit;
 }
 
 .memory-review-main pre {
