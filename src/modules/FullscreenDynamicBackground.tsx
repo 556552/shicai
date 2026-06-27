@@ -150,8 +150,10 @@ void main() {
 const APPLE_AMBIENT_FRAGMENT_SHADER = `
 precision mediump float;
 
+uniform sampler2D u_flow;
 uniform vec2 u_resolution;
 uniform float u_time;
+uniform float u_has_flow;
 uniform float u_strength;
 uniform float u_scrim;
 uniform float u_exposure;
@@ -221,37 +223,69 @@ float ellipse(vec2 uv, vec2 center, vec2 radius) {
   return pow(smoothstep(1.0, 0.0, dot(point, point)), 1.45);
 }
 
+vec2 flowAt(vec2 uv) {
+  vec4 data = texture2D(u_flow, clamp(uv, vec2(0.0), vec2(1.0)));
+  vec2 direction = data.rg * 2.0 - 1.0;
+  float energy = clamp(data.b * 0.62 + abs(data.a - 0.5) * 0.76, 0.0, 1.0);
+  vec2 noisePoint = uv * vec2(1.7, 1.25) + vec2(data.a * 2.3, data.b * 1.9);
+  vec2 fallback = vec2(
+    fbm(noisePoint + vec2(1.6, 5.2)),
+    fbm(noisePoint.yx + vec2(7.4, 2.1))
+  ) - 0.5;
+  return mix(fallback, direction * (0.58 + energy * 0.72), clamp(u_has_flow, 0.0, 1.0));
+}
+
+vec2 drifted(vec2 uv, float phase, float amount, float orbit) {
+  vec2 flow = flowAt(uv);
+  vec2 orbitFlow = vec2(sin(phase), cos(phase * 0.83 + orbit)) * orbit;
+  vec2 crossFlow = vec2(-flow.y, flow.x) * sin(phase * 0.74 + orbit) * 0.42;
+  return uv + (flow + crossFlow + orbitFlow) * amount * u_strength;
+}
+
 void main() {
   vec2 uv = v_uv;
   float aspect = u_resolution.x / max(u_resolution.y, 1.0);
   vec2 fieldUv = vec2((uv.x - 0.5) * aspect + 0.5, uv.y);
-  float time = u_time * 0.086;
-  float breathe = 0.5 + 0.5 * sin(time * 0.72);
+  float mainPhase = u_time * 0.196;
+  float highlightPhase = u_time * 0.286 + 1.7;
+  float shadowPhase = u_time * 0.149 + 3.1;
+  float mainBreathe = 0.5 + 0.5 * sin(mainPhase);
+  float highlightBreathe = 0.5 + 0.5 * sin(highlightPhase);
+  float shadowBreathe = 0.5 + 0.5 * sin(shadowPhase);
 
-  vec2 leftCenter = vec2(0.22, 0.48) + vec2(sin(time * 0.83), cos(time * 0.67)) * 0.082 * u_strength;
-  vec2 rightCenter = vec2(0.78, 0.42) + vec2(cos(time * 0.58), sin(time * 0.76)) * 0.096 * u_strength;
-  vec2 centerPoint = vec2(0.5, 0.65) + vec2(sin(time * 0.42 + 1.7), cos(time * 0.53)) * 0.062 * u_strength;
-  vec2 highlightPoint = vec2(0.26 + 0.12 * sin(time * 0.49), 0.18 + 0.07 * cos(time * 0.61));
+  vec2 mainUv = drifted(fieldUv, mainPhase, 0.085, 0.035);
+  vec2 highlightUv = drifted(fieldUv, highlightPhase, 0.058, 0.026);
+  vec2 shadowUv = drifted(fieldUv, shadowPhase, 0.11, 0.042);
 
-  float leftBlob = max(ellipse(fieldUv, leftCenter, vec2(0.6, 0.74)), 1.0 - smoothstep(0.18, 0.74, fieldUv.x));
-  float rightBlob = max(ellipse(fieldUv, rightCenter, vec2(0.66, 0.76)), smoothstep(0.3, 0.9, fieldUv.x));
-  float centerBlob = ellipse(fieldUv, centerPoint, vec2(0.5, 0.56));
-  float highlightBlob = ellipse(fieldUv, highlightPoint, vec2(0.48, 0.42));
-  float grain = fbm(fieldUv * 1.12 + vec2(time * 0.14, -time * 0.11));
+  vec2 leftCenter = vec2(0.2, 0.48) + vec2(sin(mainPhase * 0.62), cos(mainPhase * 0.5)) * 0.07 * u_strength;
+  vec2 rightCenter = vec2(0.8, 0.42) + vec2(cos(mainPhase * 0.54), sin(mainPhase * 0.68)) * 0.078 * u_strength;
+  vec2 centerPoint = vec2(0.5, 0.66) + vec2(sin(mainPhase * 0.42 + 1.7), cos(mainPhase * 0.46)) * 0.054 * u_strength;
+  vec2 highlightPoint = vec2(0.27 + 0.11 * sin(highlightPhase * 0.82), 0.18 + 0.07 * cos(highlightPhase * 0.76));
+  vec2 shadowPoint = vec2(0.72 + 0.08 * cos(shadowPhase * 0.66), 0.74 + 0.06 * sin(shadowPhase * 0.58));
+
+  vec2 mainRadius = vec2(0.6, 0.74) * (0.94 + mainBreathe * 0.16);
+  vec2 highlightRadius = vec2(0.46, 0.4) * (0.9 + highlightBreathe * 0.22);
+  vec2 shadowRadius = vec2(0.66, 0.58) * (0.96 + shadowBreathe * 0.18);
+  float leftBlob = max(ellipse(mainUv, leftCenter, mainRadius), 1.0 - smoothstep(0.18, 0.74, mainUv.x));
+  float rightBlob = max(ellipse(mainUv, rightCenter, vec2(0.66, 0.76) * (0.95 + mainBreathe * 0.15)), smoothstep(0.3, 0.9, mainUv.x));
+  float centerBlob = ellipse(mainUv, centerPoint, vec2(0.5, 0.56) * (0.96 + mainBreathe * 0.12));
+  float highlightBlob = ellipse(highlightUv, highlightPoint, highlightRadius);
+  float shadowBlob = ellipse(shadowUv, shadowPoint, shadowRadius);
+  float grain = fbm(mainUv * 1.02 + vec2(mainPhase * 0.12, -mainPhase * 0.09));
 
   vec3 average = srgbToLinear(u_average);
   vec3 color = mix(average, srgbToLinear(u_center_field), 0.22);
-  color = mix(color, srgbToLinear(u_left_field), clamp(leftBlob * (0.64 + breathe * 0.12), 0.0, 0.84));
-  color = mix(color, srgbToLinear(u_right_field), clamp(rightBlob * (0.68 + (1.0 - breathe) * 0.14), 0.0, 0.88));
+  color = mix(color, srgbToLinear(u_left_field), clamp(leftBlob * (0.66 + mainBreathe * 0.13), 0.0, 0.86));
+  color = mix(color, srgbToLinear(u_right_field), clamp(rightBlob * (0.7 + (1.0 - mainBreathe) * 0.14), 0.0, 0.9));
   color = mix(color, srgbToLinear(u_center_field), clamp(centerBlob * 0.52, 0.0, 0.66));
-  color = mix(color, srgbToLinear(u_highlight), clamp(highlightBlob * (0.28 + breathe * 0.14), 0.0, 0.46));
-  color = mix(color, srgbToLinear(u_shadow), clamp((1.0 - centerBlob) * 0.07 + u_scrim * 0.07, 0.0, 0.16));
+  color = mix(color, srgbToLinear(u_highlight), clamp(highlightBlob * (0.26 + highlightBreathe * 0.2), 0.0, 0.5));
+  color = mix(color, srgbToLinear(u_shadow), clamp(shadowBlob * (0.08 + shadowBreathe * 0.08) + (1.0 - centerBlob) * 0.045 + u_scrim * 0.05, 0.0, 0.2));
   color = mix(color, average, 0.06 + grain * 0.035);
 
   float gray = luma(color);
-  color = mix(vec3(gray), color, clamp(u_saturation * 1.04, 0.0, 1.36));
-  color = (color - 0.24) * clamp(u_contrast * 1.03, 0.96, 1.2) + 0.24;
-  color *= u_exposure * mix(1.0, 1.14, u_ambient_brightness);
+  color = mix(vec3(gray), color, clamp(u_saturation * (1.0 + highlightBreathe * 0.08), 0.0, 1.4));
+  color = (color - 0.24) * clamp(u_contrast * (1.0 + mainBreathe * 0.06), 0.96, 1.22) + 0.24;
+  color *= u_exposure * mix(1.0, 1.15 + highlightBreathe * 0.04, u_ambient_brightness);
   color = toneMap(color);
   color = linearToSrgb(max(color, vec3(0.0)));
   color = pow(max(color, vec3(0.0)), vec3(max(u_gamma, 0.01)));
@@ -436,6 +470,8 @@ export function FullscreenDynamicBackground({
       try {
         if (resolvedRenderStyle === 'image') {
           imageTexture = createImageTexture(gl, image)
+        }
+        if (resolvedRenderStyle === 'image' || resolvedRenderStyle === 'appleAmbient') {
           flow = createFlowTexture(gl, image, renderSettings.flowSize, renderProfile.colorSpace)
         }
       } catch {
@@ -835,6 +871,23 @@ function unitChroma(color: RgbUnit) {
   return Math.max(...color) - Math.min(...color)
 }
 
+function hueUnit(red: number, green: number, blue: number) {
+  const max = Math.max(red, green, blue)
+  const min = Math.min(red, green, blue)
+  const delta = max - min
+  if (delta <= 0.0001) return 0
+  if (max === red) return (((green - blue) / delta + 6) % 6) / 6
+  if (max === green) return ((blue - red) / delta + 2) / 6
+  return ((red - green) / delta + 4) / 6
+}
+
+function hueDelta(right: number, left: number) {
+  const delta = right - left
+  if (delta > 0.5) return delta - 1
+  if (delta < -0.5) return delta + 1
+  return delta
+}
+
 function smoothstep(edge0: number, edge1: number, value: number) {
   const x = clamp((value - edge0) / Math.max(edge1 - edge0, 0.0001), 0, 1)
   return x * x * (3 - 2 * x)
@@ -920,6 +973,7 @@ function flowPixelsFromImage(
     const data = context.getImageData(0, 0, flowSize, flowSize).data
     const lumas = new Float32Array(flowSize * flowSize)
     const chromas = new Float32Array(flowSize * flowSize)
+    const hues = new Float32Array(flowSize * flowSize)
     for (let index = 0; index < lumas.length; index += 1) {
       const offset = index * 4
       const red = data[offset] / 255
@@ -927,24 +981,36 @@ function flowPixelsFromImage(
       const blue = data[offset + 2] / 255
       lumas[index] = 0.2126 * red + 0.7152 * green + 0.0722 * blue
       chromas[index] = Math.max(red, green, blue) - Math.min(red, green, blue)
+      hues[index] = hueUnit(red, green, blue)
     }
     const output = new Uint8Array(flowSize * flowSize * 4)
     for (let y = 0; y < flowSize; y += 1) {
       for (let x = 0; x < flowSize; x += 1) {
         const index = y * flowSize + x
-        const left = lumas[y * flowSize + Math.max(0, x - 1)]
-        const right = lumas[y * flowSize + Math.min(flowSize - 1, x + 1)]
-        const top = lumas[Math.max(0, y - 1) * flowSize + x]
-        const bottom = lumas[Math.min(flowSize - 1, y + 1) * flowSize + x]
-        const dx = right - left
-        const dy = bottom - top
-        const length = Math.hypot(dx, dy) || 1
-        const flowX = -dy / length
-        const flowY = dx / length
+        const leftIndex = y * flowSize + Math.max(0, x - 1)
+        const rightIndex = y * flowSize + Math.min(flowSize - 1, x + 1)
+        const topIndex = Math.max(0, y - 1) * flowSize + x
+        const bottomIndex = Math.min(flowSize - 1, y + 1) * flowSize + x
+        const lumaDx = lumas[rightIndex] - lumas[leftIndex]
+        const lumaDy = lumas[bottomIndex] - lumas[topIndex]
+        const chromaDx = chromas[rightIndex] - chromas[leftIndex]
+        const chromaDy = chromas[bottomIndex] - chromas[topIndex]
+        const hueDx = hueDelta(hues[rightIndex], hues[leftIndex])
+        const hueDy = hueDelta(hues[bottomIndex], hues[topIndex])
+        const edgeX = lumaDx * 0.62 + chromaDx * 0.24 + hueDx * chromas[index] * 0.42
+        const edgeY = lumaDy * 0.62 + chromaDy * 0.24 + hueDy * chromas[index] * 0.42
+        const tangentX = -edgeY
+        const tangentY = edgeX
+        const radialX = (x / Math.max(1, flowSize - 1) - 0.5) * 0.18
+        const radialY = (y / Math.max(1, flowSize - 1) - 0.5) * 0.18
+        const length = Math.hypot(tangentX + radialX, tangentY + radialY) || 1
+        const flowX = (tangentX + radialX) / length
+        const flowY = (tangentY + radialY) / length
+        const edgeEnergy = clamp(Math.hypot(edgeX, edgeY) * 3.4 + chromas[index] * 1.2, 0, 1)
         const offset = index * 4
         output[offset] = Math.round((flowX * 0.5 + 0.5) * 255)
         output[offset + 1] = Math.round((flowY * 0.5 + 0.5) * 255)
-        output[offset + 2] = Math.round(Math.min(1, chromas[index] * 1.7) * 255)
+        output[offset + 2] = Math.round(edgeEnergy * 255)
         output[offset + 3] = Math.round(lumas[index] * 255)
       }
     }
