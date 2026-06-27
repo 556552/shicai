@@ -6796,7 +6796,7 @@ const commands = {
               continue
             }
 
-            const imageHashes = images.map((image) => image.hash).sort()
+            const imageHashes = images.map((image) => image.hash)
             const itemType = materialItemType(text, images.length)
             const title = materialTitle(item.title, text, images)
             const value = materialValue(text, images)
@@ -7579,14 +7579,14 @@ const commands = {
           throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
         }
 
-        const sortedImageHashes = images.map((image) => image.hash).sort()
+        const imageHashes = images.map((image) => image.hash)
         const itemType = materialItemType(text, images.length)
         const title = materialTitle(entry?.title, text, images)
         const value = materialValue(text, images)
         const contentHash = sha256(
           JSON.stringify({
             text,
-            imageHashes: sortedImageHashes,
+            imageHashes,
           }),
         )
         const tagsJson = mergedTagsJson(entry?.tags, title, value)
@@ -7597,7 +7597,7 @@ const commands = {
           value,
           tagsJson,
           contentHash,
-          imageHashes: sortedImageHashes,
+          imageHashes,
         })
         if (payload.autoDeduplicate && seen.has(contentHash)) {
           duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
@@ -7768,7 +7768,7 @@ const commands = {
       const imageHashes = [
         ...keptAssets.map((asset) => asset.content_hash).filter(Boolean),
         ...newImages.map((image) => image.hash),
-      ].sort()
+      ]
       const contentHash = sha256(JSON.stringify({ text, imageHashes }))
       if (payload.autoDeduplicate !== false) {
         const [duplicates] = await conn.execute(

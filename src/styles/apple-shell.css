@@ -13,6 +13,8 @@ body,
 
 .app-shell {
   min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
 
 .app-shell.ambient-workbench {
@@ -24,11 +26,19 @@ body,
   isolation: isolate;
 }
 
+.mobile-nav {
+  display: none;
+}
+
 .topbar {
   position: sticky;
   top: 0;
   z-index: 820;
   min-height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
   padding: 10px 20px;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
@@ -41,10 +51,13 @@ body,
 }
 
 .brand-title {
+  display: flex;
+  align-items: baseline;
   gap: 8px;
-  margin-bottom: 7px;
+  margin: 0 0 7px;
   color: var(--apple-text);
   font-family: var(--apple-font);
+  line-height: 1.1;
 }
 
 .brand-title span {
@@ -73,12 +86,48 @@ body,
 }
 
 .quote-widget {
+  flex: 1 1 auto;
+  min-width: 280px;
+  max-width: 760px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
   min-height: 42px;
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   backdrop-filter: blur(20px) saturate(1.6);
+}
+
+.quote-widget-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.quote-widget-body span,
+.quote-widget-body strong {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quote-widget select {
+  width: 132px;
+  flex: 0 0 132px;
+}
+
+.topbar-actions,
+.button-row,
+.row-actions,
+.tabs,
+.stat-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .quote-widget > svg,
@@ -105,6 +154,7 @@ body,
 }
 
 .workspace {
+  display: grid;
   grid-template-areas: "library content inspector";
   grid-template-columns: minmax(232px, 280px) minmax(520px, 1fr) minmax(340px, 420px);
   flex: 1 1 auto;
@@ -160,8 +210,16 @@ body,
 }
 
 .sidebar-system-launcher {
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding-top: 12px;
   border-top-color: transparent;
   background: transparent;
+}
+
+.sidebar-system-button {
+  width: var(--apple-touch-height);
+  min-height: var(--apple-touch-height);
 }
 
 .sidebar-system-button {
@@ -292,12 +350,24 @@ body,
 }
 
 .system-settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1650;
+  display: grid;
+  place-items: center;
+  padding: 24px;
   background: rgba(15, 23, 42, 0.18);
   -webkit-backdrop-filter: blur(18px) saturate(1.45);
   backdrop-filter: blur(18px) saturate(1.45);
 }
 
 .system-settings-drawer {
+  width: min(1180px, calc(100vw - 48px));
+  height: min(880px, calc(100dvh - 48px));
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
@@ -305,10 +375,116 @@ body,
 }
 
 .system-settings-header {
+  flex: 0 0 auto;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
   border-bottom-color: var(--apple-separator);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: blur(22px) saturate(1.7);
   backdrop-filter: blur(22px) saturate(1.7);
+}
+
+.system-settings-body {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+  gap: 14px;
+  padding: 14px;
+  overflow: hidden;
+}
+
+.system-settings-primary,
+.system-settings-governance {
+  min-height: 0;
+  overflow: auto;
+}
+
+.access-shell {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 18px;
+  isolation: isolate;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(245, 245, 247, 0.88)),
+    var(--apple-bg);
+}
+
+.access-card,
+.access-poem-stage {
+  position: relative;
+  z-index: 1;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+
+.access-card {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  overflow: hidden;
+}
+
+.access-card-head {
+  display: grid;
+  gap: 8px;
+}
+
+.access-card .brand-title {
+  margin-bottom: 0;
+}
+
+.access-card p,
+.access-notice {
+  margin: 0;
+  color: var(--apple-text-secondary);
+}
+
+.access-poem-stage {
+  width: min(760px, 100%);
+  display: grid;
+  gap: 6px;
+  margin-bottom: 30px;
+  padding: 24px 22px 22px;
+  text-align: center;
+}
+
+.access-poem-line,
+.access-poem-line-featured {
+  margin: 0;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+.access-poem-line {
+  font-size: clamp(17px, 1.65vw, 24px);
+  font-weight: 560;
+  line-height: 1.55;
+}
+
+.access-poem-line-featured {
+  color: var(--apple-text);
+  font-size: clamp(25px, 3.1vw, 40px);
+  font-weight: 760;
+  line-height: 1.42;
+}
+
+.access-poem-divider {
+  width: min(260px, 44%);
+  height: 1px;
+  margin: 8px auto 6px;
+  background: linear-gradient(90deg, transparent, var(--apple-separator-strong), transparent);
 }
 
 .system-settings-header strong {

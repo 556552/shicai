@@ -204,7 +204,14 @@
   }
 
   .mobile-nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 900;
+    display: grid;
     grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+    gap: 2px;
     padding:
       0
       env(safe-area-inset-right)

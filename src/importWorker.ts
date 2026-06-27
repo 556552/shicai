@@ -99,7 +99,7 @@ async function analyzeDrafts(drafts: AnalyzeDraft[]) {
     items.push({
       contentHash: await sha256Hex(JSON.stringify({
         text: draft.text,
-        imageHashes: images.map((image) => image.hash).sort(),
+        imageHashes: images.map((image) => image.hash),
       })),
       originalSize: images.reduce((sum, image) => sum + image.size, 0),
       imageTypes: [...new Set(images.map((image) => image.type).filter(Boolean))],

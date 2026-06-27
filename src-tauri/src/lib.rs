@@ -8045,11 +8045,10 @@ fn commit_import_session(
                     }));
                     return Ok(());
                 }
-                let mut image_hashes = assets
+                let image_hashes = assets
                     .iter()
                     .map(|asset| asset.content_hash.clone())
                     .collect::<Vec<_>>();
-                image_hashes.sort();
                 let content_hash = sha256_hex(
                     serde_json::json!({ "text": text, "imageHashes": image_hashes })
                         .to_string()
@@ -9575,11 +9574,10 @@ fn add_complex_items(
             let (bytes, mime_type, hash) = decode_image_upload(image)?;
             images.push((image.clone(), bytes, mime_type, hash));
         }
-        let mut image_hashes = images
+        let image_hashes = images
             .iter()
             .map(|(_, _, _, hash)| hash.clone())
             .collect::<Vec<_>>();
-        image_hashes.sort();
         let hash_source = serde_json::json!({
             "text": text,
             "imageHashes": image_hashes,
@@ -9887,12 +9885,11 @@ fn update_complex_item(
                 .map(|(image, _, _, _)| image.file_name.clone()),
         )
         .collect::<Vec<_>>();
-    let mut image_hashes = kept_assets
+    let image_hashes = kept_assets
         .iter()
         .filter_map(|asset| asset.5.clone())
         .chain(decoded_images.iter().map(|(_, _, _, hash)| hash.clone()))
         .collect::<Vec<_>>();
-    image_hashes.sort();
     let content_hash = sha256_hex(
         serde_json::json!({ "text": text, "imageHashes": image_hashes })
             .to_string()

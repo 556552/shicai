@@ -6,7 +6,8 @@ on:
       - 'src/display*.ts'
       - 'src/display*.tsx'
       - 'src/resultView.tsx'
-      - 'src/App.css'
+      - 'src/styles/apple-*.css'
+      - 'scripts/check-visual-acceptance.mjs'
       - 'tests/e2e/display-visual-quality.spec.ts'
       - 'package.json'
       - 'package-lock.json'
@@ -24,6 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run check:visual-acceptance
       - run: npm run check:display
 
   visual-quality:

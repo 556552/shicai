@@ -42,7 +42,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import './App.css'
 import './styles/apple-system.css'
 import { DocumentImportDialog } from './DocumentImportDialog'
 import {

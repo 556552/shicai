@@ -6,6 +6,7 @@ const file = (path) => readFileSync(join(ROOT, path), 'utf8')
 
 const sources = {
   app: file('src/App.tsx'),
+  governance: file('docs/apple-native-ui-governance.md'),
   packageJson: file('package.json'),
   dialogA11y: file('src/modules/dialogA11y.ts'),
   documentImport: file('src/DocumentImportDialog.tsx'),
@@ -94,6 +95,18 @@ for (const [module, pageClass, summaryLabel] of workspacePages) {
 check('系统设置页面覆盖', includesAll(sources.app, ['system-settings-overlay', 'system-settings-summary', 'OpsGovernancePanel']))
 check('Inspector 覆盖所有模块', sources.app.includes('module-inspector-${activeWorkspaceModule}'))
 check('左侧素材库重复列表清除', !sources.materialPanels.includes('group-list') && !sources.materialPanels.includes('group-create'))
+check('唯一样式入口', !sources.app.includes("import './App.css'") && sources.app.includes("import './styles/apple-system.css'"))
+check(
+  '原生治理文档',
+  includesAll(sources.governance, [
+    'src/App.css',
+    'src/styles/apple-*.css',
+    'Native primitives',
+    'LibrarySidebar + ContentPane + InspectorPane',
+    'focus trap',
+    'check:visual-acceptance',
+  ]),
+)
 
 check(
   '系统字体 token',
