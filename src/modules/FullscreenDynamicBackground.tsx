@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { BackgroundAsset } from './backgrounds'
+import { savedAccessToken } from '../backend'
+import type { BackgroundAsset, BackgroundMotionPreset } from './backgrounds'
 import { backgroundAssetImageSrc, backgroundPaletteStyle } from './backgrounds'
 import {
   backgroundRenderProfileClassName,
@@ -356,9 +357,13 @@ export function FullscreenDynamicBackground({
   const [appleAmbientPalette, setAppleAmbientPalette] = useState(DEFAULT_APPLE_AMBIENT_PALETTE)
   const src = backgroundAssetImageSrc(asset, 'full')
   const thumbnailSrc = backgroundAssetImageSrc(asset, 'thumbnail')
+  const resolvedMotionPreset = useMemo(
+    () => resolveFullscreenMotionPreset(asset?.motionPreset, motionEnabled),
+    [asset?.motionPreset, motionEnabled],
+  )
   const renderSettings = useMemo(
-    () => resolveDynamicRenderSettings(quality, asset?.motionPreset),
-    [asset?.motionPreset, quality],
+    () => resolveDynamicRenderSettings(quality, resolvedMotionPreset),
+    [quality, resolvedMotionPreset],
   )
   const renderProfile = useMemo(
     () => profile ?? createBackgroundRenderProfile(asset?.palette),
@@ -380,13 +385,13 @@ export function FullscreenDynamicBackground({
   )
   const fallbackImageStyle = useMemo(
     () => (quality === 'static' || renderProfile.reducedMotion
-      ? { opacity: resolvedRenderStyle === 'appleAmbient' ? 0.62 : 0.84 } as CSSProperties
+      ? { opacity: resolvedRenderStyle === 'appleAmbient' ? 0.06 : 0.84 } as CSSProperties
       : undefined),
     [quality, renderProfile.reducedMotion, resolvedRenderStyle],
   )
-  const motionClass = motionEnabled && asset?.motionPreset !== 'still'
-    ? `motion-${asset?.motionPreset ?? 'soft'} motion-dynamic`
-    : 'motion-still'
+  const motionClass = resolvedMotionPreset === 'still'
+    ? 'motion-still'
+    : `motion-${resolvedMotionPreset} motion-dynamic`
   const classes = [
     'fullscreen-background',
     'fullscreen-dynamic-background',
@@ -647,7 +652,6 @@ export function FullscreenDynamicBackground({
     appleAmbientPalette.rightField,
     appleAmbientPalette.shadow,
     appleAmbientPalette.warmth,
-    asset?.motionPreset,
     motionEnabled,
     renderProfile.accent,
     renderProfile.colorSpace,
@@ -661,6 +665,7 @@ export function FullscreenDynamicBackground({
     renderProfile.primary,
     renderProfile.shaderToneMap,
     renderSettings,
+    resolvedMotionPreset,
     resolvedRenderStyle,
     src,
     thumbnailSrc,
@@ -918,16 +923,66 @@ function loadDynamicImage(sources: string[]) {
       reject(new Error('missing source'))
       return
     }
-    const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.decoding = 'async'
-    image.onload = () => resolve(image)
-    image.onerror = () => {
-      if (rest.length) void loadDynamicImage(rest).then(resolve, reject)
-      else reject(new Error('image load failed'))
+    void loadDynamicImageSource(source)
+      .then(resolve)
+      .catch(() => {
+        if (rest.length) void loadDynamicImage(rest).then(resolve, reject)
+        else reject(new Error('image load failed'))
+      })
+  })
+}
+
+async function loadDynamicImageSource(source: string) {
+  if (shouldFetchDynamicImage(source)) {
+    const headers: Record<string, string> = {}
+    const token = savedAccessToken()
+    if (token) headers['x-access-token'] = token
+    const response = await fetch(source, {
+      credentials: 'include',
+      headers,
+    })
+    if (!response.ok) throw new Error('image fetch failed')
+    const objectUrl = URL.createObjectURL(await response.blob())
+    try {
+      return await decodeDynamicImage(objectUrl, false, objectUrl)
+    } catch (error) {
+      URL.revokeObjectURL(objectUrl)
+      throw error
     }
+  }
+  return decodeDynamicImage(source, shouldUseAnonymousImage(source), null)
+}
+
+function decodeDynamicImage(source: string, anonymous: boolean, objectUrl: string | null) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image()
+    if (anonymous) image.crossOrigin = 'anonymous'
+    image.decoding = 'async'
+    image.onload = () => {
+      if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0)
+      resolve(image)
+    }
+    image.onerror = () => reject(new Error('image decode failed'))
     image.src = source
   })
+}
+
+function shouldFetchDynamicImage(source: string) {
+  if (typeof window === 'undefined' || !/^https?:/i.test(source)) return false
+  try {
+    return new URL(source, window.location.href).origin !== window.location.origin
+  } catch {
+    return false
+  }
+}
+
+function shouldUseAnonymousImage(source: string) {
+  if (typeof window === 'undefined' || !/^https?:/i.test(source)) return false
+  try {
+    return new URL(source, window.location.href).origin !== window.location.origin
+  } catch {
+    return false
+  }
 }
 
 function createImageTexture(gl: WebGLRenderingContext, image: HTMLImageElement) {
@@ -1063,7 +1118,7 @@ function canvasScale(width: number, height: number, settings: DynamicRenderSetti
 
 function resolveDynamicRenderSettings(
   quality: FullscreenDynamicBackgroundQuality,
-  motionPreset: BackgroundAsset['motionPreset'] | undefined,
+  motionPreset: BackgroundMotionPreset,
 ): DynamicRenderSettings {
   const coarse = typeof window !== 'undefined' && window.matchMedia('(max-width: 780px), (pointer: coarse)').matches
   const resolvedQuality = quality === 'auto' ? (coarse ? 'balanced' : 'high') : quality
@@ -1087,6 +1142,14 @@ function resolveDynamicRenderSettings(
     strengthScale: (high ? 1 : 0.86) * (slowMotion ? 0.72 : 1),
     animate: true,
   }
+}
+
+function resolveFullscreenMotionPreset(
+  motionPreset: BackgroundAsset['motionPreset'] | undefined,
+  motionEnabled: boolean,
+): BackgroundMotionPreset {
+  if (!motionEnabled) return 'still'
+  return motionPreset === 'slow' ? 'slow' : 'soft'
 }
 
 function createProgram(gl: WebGLRenderingContext, vertexSource: string, fragmentSource: string) {

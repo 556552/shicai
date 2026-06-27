@@ -7293,12 +7293,6 @@ function App() {
                 <span className="eyebrow">结果预览</span>
                 <strong>{resultCount} 条</strong>
               </div>
-              {fullscreenBackground ? (
-                <div className="result-fullscreen-ambient">
-                  <span className="eyebrow">当前背景</span>
-                  <strong>{fullscreenBackground.title || fullscreenBackground.fileName}</strong>
-                </div>
-              ) : null}
               <div className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
                 <div className="result-fullscreen-control-group" role="group" aria-label="视图设置">
                   <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />

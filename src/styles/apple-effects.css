@@ -1710,7 +1710,7 @@
 
 .fullscreen-background.render-style-appleAmbient.quality-static > img,
 .fullscreen-background.render-style-appleAmbient.render-motion-reduced > img {
-  opacity: 0.62;
+  opacity: 0.06;
 }
 
 .fullscreen-background.render-style-appleAmbient.quality-static .fullscreen-background-flow,
