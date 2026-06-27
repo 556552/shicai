@@ -269,7 +269,7 @@
 
 .pdf-fullscreen-dialog .document-pdf-workbench {
   position: relative;
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
   border-right: 0;
 }
 
@@ -813,7 +813,7 @@
 .pdf-fullscreen-dialog .pdf-dual-editor {
   min-height: 0;
   height: 100%;
-  padding: 12px 16px 170px;
+  padding: 12px 16px 132px;
 }
 
 .pdf-fullscreen-dialog .pdf-source-pane {
@@ -858,16 +858,16 @@
   right: 16px;
   bottom: 14px;
   z-index: 7;
-  width: min(1040px, calc(100% - 32px));
-  max-height: 48px;
+  width: calc(100% - 32px);
+  max-height: none;
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0;
   padding: 7px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: visible;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: color-mix(in srgb, var(--apple-surface), transparent 10%);
