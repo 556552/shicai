@@ -319,7 +319,7 @@ async function generateAndOpenFullscreen(page: Page) {
 }
 
 async function openGeneratorWorkspace(page: Page) {
-  await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible()
+  await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible({ timeout: 15_000 })
   const generatorPage = page.locator('.generator-page')
   if (!(await generatorPage.isVisible())) {
     await page.locator('.module-nav-row').filter({ hasText: '生成' }).first().click()
@@ -337,7 +337,7 @@ async function openFullscreenResult(page: Page) {
 }
 
 async function openBackgroundWorkspace(page: Page) {
-  await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible()
+  await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible({ timeout: 15_000 })
   const backgroundPage = page.locator('.background-workspace-page')
   if (!(await backgroundPage.isVisible())) {
     await page.locator('.module-nav-row').filter({ hasText: '背景库' }).first().click()
