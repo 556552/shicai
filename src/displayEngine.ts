@@ -698,7 +698,8 @@ function normalizeFieldMappings(value: unknown): DisplayFieldMapping[] {
     const source = item && typeof item === 'object' ? item as Partial<DisplayFieldMapping> : {}
     const index = safeNumber(source.index)
     const label = normalizeInline(`${source.label ?? ''}`)
-    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index > 63 || !label) continue
+    if (typeof index !== 'number') continue
+    if (!Number.isInteger(index) || index < 0 || index > 63 || !label) continue
     mappings.push({
       index,
       label,
@@ -739,7 +740,8 @@ function normalizeFieldSource(value: unknown): DisplayFieldSourceConfig {
 
 function normalizeFieldMaxLines(value: unknown) {
   const lines = safeNumber(value)
-  return typeof lines === 'number' && Number.isInteger(lines) && lines > 0 && lines <= 12 ? lines : undefined
+  if (typeof lines !== 'number') return undefined
+  return Number.isInteger(lines) && lines > 0 && lines <= 12 ? lines : undefined
 }
 
 function safeNumber(value: unknown) {
