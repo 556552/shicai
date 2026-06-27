@@ -4604,7 +4604,11 @@ select:focus {
 }
 
 .memory-review-preview {
-  margin: 7px 0 0;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #e0e7ef;
+  border-radius: 8px;
+  background: #f8fafc;
   color: #2f3b46;
   font-size: 13px;
   line-height: 1.45;
@@ -4916,7 +4920,7 @@ select:focus {
   font-weight: 500;
   line-height: 1.35;
   overflow-wrap: anywhere;
-  white-space: normal;
+  white-space: pre-wrap;
 }
 
 .memory-timeline {

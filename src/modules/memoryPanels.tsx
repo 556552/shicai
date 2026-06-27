@@ -12,7 +12,7 @@ function scrollMemoryPageToTop() {
 }
 
 function normalizeMemoryText(value: string) {
-  return value.trim().replace(/\s+/g, ' ')
+  return value.trim()
 }
 
 export function memoryReviewPreviewText(review: MemoryReview) {

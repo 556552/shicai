@@ -4356,10 +4356,7 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
         1
       ) AS retrievability,
       l.rating,
-      CASE
-        WHEN CHAR_LENGTH(h.result) > 240 THEN CONCAT(SUBSTRING(h.result, 1, 240), '...')
-        ELSE h.result
-      END AS result_preview,
+      h.result AS result_preview,
       CHAR_LENGTH(h.result) AS result_length,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS history_created_at
     FROM memory_reviews r

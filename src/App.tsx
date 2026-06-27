@@ -6154,7 +6154,6 @@ function App() {
                             <span>稳定性 {review.stabilityDays.toFixed(1)} 天</span>
                             {review.lapseCount >= 5 ? <strong>难记项</strong> : null}
                           </div>
-                          <p className="memory-hidden-answer">内容已隐藏，请先尝试主动回忆。</p>
                         </div>
                         <div className="button-row memory-review-actions">
                           <button
