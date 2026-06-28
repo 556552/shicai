@@ -1,6 +1,6 @@
 import type { CSSProperties, ChangeEvent, DragEvent, KeyboardEvent, RefObject } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ImagePlus, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Eye, ImagePlus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { backendResourceUrl } from '../backend'
 import type { AmbientPalette } from './visualIdentity'
 import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
@@ -248,6 +248,96 @@ export function FullscreenBackground({
   )
 }
 
+export function BackgroundAssetDetailDialog({
+  asset,
+  selected,
+  onClose,
+  onSelect,
+}: {
+  asset: BackgroundAsset
+  selected: boolean
+  onClose: () => void
+  onSelect: (asset: BackgroundAsset) => void
+}) {
+  const title = backgroundAssetDisplayTitle(asset)
+  const imageSrc = backgroundAssetImageSrc(asset, 'full') || backgroundAssetImageSrc(asset, 'thumbnail')
+  const metadata = [
+    ['文件名', asset.fileName],
+    ['格式', asset.mimeType || '未知'],
+    ['大小', formatFileSize(asset.fileSize)],
+    ['状态', asset.enabled && asset.weight > 0 ? '参与随机' : '停用'],
+    ['权重', asset.weight.toFixed(1)],
+    ['动态', backgroundMotionLabel(asset.motionPreset)],
+    ['创建时间', asset.createdAt || '未记录'],
+    ['更新时间', asset.updatedAt || '未记录'],
+    ['内容哈希', asset.contentHash || '未记录'],
+  ]
+
+  return (
+    <section
+      className="native-dialog-overlay background-detail-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="background-detail-title"
+      aria-describedby="background-detail-description"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="native-dialog background-detail-dialog" style={backgroundPaletteStyle(asset.palette)}>
+        <header className="native-dialog-header background-detail-header">
+          <div>
+            <span className="eyebrow">背景详情</span>
+            <strong id="background-detail-title">{title}</strong>
+            <p id="background-detail-description">查看背景原图、取色和随机配置。</p>
+          </div>
+          <NativeButton className="native-icon-action" type="button" title="关闭" aria-label="关闭背景详情" onClick={onClose}>
+            <X size={18} />
+          </NativeButton>
+        </header>
+
+        <div className="native-dialog-body background-detail-body">
+          <div className="background-detail-preview">
+            <img src={imageSrc} alt={title} draggable={false} />
+            {selected ? <span className="background-library-selected-badge">当前</span> : null}
+          </div>
+
+          <section className="background-detail-section">
+            <div>
+              <span className="eyebrow">取色</span>
+              <strong>环境色板</strong>
+            </div>
+            <BackgroundPaletteSwatches palette={asset.palette} />
+          </section>
+
+          <dl className="background-detail-meta">
+            {metadata.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+
+        <footer className="native-dialog-footer background-detail-footer">
+          <NativeButton
+            className={selected ? 'native-action-button primary' : 'native-action-button'}
+            type="button"
+            onClick={() => onSelect(asset)}
+          >
+            <CheckCircle2 size={16} />
+            <span>{selected ? '当前使用中' : '设为当前'}</span>
+          </NativeButton>
+          <NativeButton className="native-action-button" type="button" onClick={onClose}>
+            <span>完成</span>
+          </NativeButton>
+        </footer>
+      </div>
+    </section>
+  )
+}
+
 export function BackgroundLibraryPanel({
   assets,
   page,
@@ -262,6 +352,7 @@ export function BackgroundLibraryPanel({
   onLoadMore,
   onUpload,
   onSelect,
+  onViewDetail,
   onUpdate,
   onDelete,
 }: {
@@ -278,6 +369,7 @@ export function BackgroundLibraryPanel({
   onLoadMore: () => void
   onUpload: (files: File[]) => void
   onSelect: (asset: BackgroundAsset) => void
+  onViewDetail: (asset: BackgroundAsset) => void
   onUpdate: (asset: BackgroundAsset, patch: BackgroundAssetPatch) => void
   onDelete: (asset: BackgroundAsset) => void
 }) {
@@ -502,7 +594,13 @@ export function BackgroundLibraryPanel({
               key={asset.id}
               style={backgroundPaletteStyle(asset.palette)}
             >
-              <NativeButton className="background-library-preview" type="button" onClick={() => onSelect(asset)}>
+              <NativeButton
+                className="background-library-preview"
+                type="button"
+                aria-label={`查看背景详情：${backgroundAssetDisplayTitle(asset)}`}
+                title="查看详情"
+                onClick={() => onViewDetail(asset)}
+              >
                 <img
                   src={backgroundAssetImageSrc(asset, 'thumbnail')}
                   alt={asset.title || asset.fileName}
@@ -513,6 +611,10 @@ export function BackgroundLibraryPanel({
                 {asset.id === selectedId ? <span className="background-library-selected-badge">当前</span> : null}
                 <span className={asset.enabled && asset.weight > 0 ? 'background-library-status enabled' : 'background-library-status disabled'}>
                   {asset.enabled && asset.weight > 0 ? '参与随机' : '停用'}
+                </span>
+                <span className="background-library-detail-hint">
+                  <Eye size={14} />
+                  <span>查看详情</span>
                 </span>
               </NativeButton>
               <div className="background-library-meta">

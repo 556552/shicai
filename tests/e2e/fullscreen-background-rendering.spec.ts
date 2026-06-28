@@ -657,6 +657,43 @@ test('background library keeps a dedicated scroll region and handles duplicate p
   await expect.poll(() => uploadCount).toBe(1)
 })
 
+test('background thumbnails open detail without implicitly selecting the asset', async ({ page }) => {
+  await mockApp(page, {
+    backgroundAssets: [backgroundAsset, alternateBackgroundAsset],
+  })
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
+  })
+  await page.goto('/')
+
+  await openBackgroundWorkspace(page)
+  const summary = page.locator('.background-workspace-page .module-page-summary')
+  await expect(summary).toContainText('未选择')
+  await expect(page.locator('.background-workspace-strip')).toBeVisible()
+
+  await page.getByRole('button', { name: `查看背景详情：${backgroundAsset.title}` }).first().click()
+  const detail = page.locator('.background-detail-overlay')
+  await expect(detail).toBeVisible()
+  await expect(detail).toContainText(backgroundAsset.fileName)
+  await expect(detail).toContainText('参与随机')
+  await expect(summary).toContainText('未选择')
+
+  await detail.getByRole('button', { name: '设为当前' }).click()
+  await expect(detail.getByRole('button', { name: '当前使用中' })).toBeVisible()
+  await expect(summary).toContainText(backgroundAsset.title)
+  await detail.getByRole('button', { name: '完成' }).click()
+  await expect(detail).toBeHidden()
+
+  await page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first().click()
+  const libraryDialog = page.locator('.background-library-backdrop')
+  await expect(libraryDialog).toBeVisible()
+  await libraryDialog.getByRole('button', { name: `查看背景详情：${alternateBackgroundAsset.title}` }).click()
+  await expect(detail).toBeVisible()
+  await expect(detail).toContainText(alternateBackgroundAsset.fileName)
+  await expect(libraryDialog).toBeVisible()
+  await expect(summary).toContainText(backgroundAsset.title)
+})
+
 test('fullscreen background uses static fallback when reduced motion is requested', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1280, height: 800 })

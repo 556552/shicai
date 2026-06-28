@@ -225,6 +225,7 @@ import {
   memorySourceName,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
+  BackgroundAssetDetailDialog,
   BackgroundLibraryPanel,
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
   FullscreenDynamicBackground,
@@ -661,6 +662,7 @@ function App() {
   const [backgroundAssetsLoading, setBackgroundAssetsLoading] = useState(false)
   const [backgroundUploading, setBackgroundUploading] = useState(false)
   const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false)
+  const [backgroundDetailAsset, setBackgroundDetailAsset] = useState<BackgroundAsset | null>(null)
   const [fullscreenBackground, setFullscreenBackground] = useState<BackgroundAsset | null>(null)
   const [fullscreenBackgroundMotionEnabled, setFullscreenBackgroundMotionEnabled] = useState(readFullscreenBackgroundMotionPreference)
   const [fullscreenBackgroundViewportFallback, setFullscreenBackgroundViewportFallback] = useState(shouldUseFullscreenBackgroundFallback)
@@ -1011,6 +1013,10 @@ function App() {
       setBackgroundLibraryOpen(false)
       return
     }
+    if (root.classList.contains('background-detail-overlay')) {
+      setBackgroundDetailAsset(null)
+      return
+    }
     if (root.classList.contains('document-import-overlay')) {
       setDocumentImportOpen(false)
       return
@@ -1118,6 +1124,7 @@ function App() {
         imageViewer ||
         importPreview ||
         importReportSession ||
+        backgroundDetailAsset ||
         backgroundLibraryOpen ||
         isResultFullscreen ||
         materialDetailViewer ||
@@ -1138,6 +1145,7 @@ function App() {
       imageViewer?.index ?? '',
       importPreview?.fileName ?? '',
       importReportSession?.id ?? '',
+      backgroundDetailAsset?.id ?? '',
       backgroundLibraryOpen,
       isResultFullscreen,
       materialDetailViewer?.item.id ?? '',
@@ -2240,6 +2248,7 @@ function App() {
       return current.map((item) => (item.id === asset.id ? asset : item))
     })
     setFullscreenBackground((current) => (current?.id === asset.id ? asset : current))
+    setBackgroundDetailAsset((current) => (current?.id === asset.id ? asset : current))
   }
 
   async function loadBackgroundAssets(
@@ -2269,6 +2278,10 @@ function App() {
       })
       setBackgroundSummary(page.summary ?? DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setFullscreenBackground((current) => {
+        if (!current) return current
+        return page.items.find((asset) => asset.id === current.id) ?? current
+      })
+      setBackgroundDetailAsset((current) => {
         if (!current) return current
         return page.items.find((asset) => asset.id === current.id) ?? current
       })
@@ -2361,6 +2374,7 @@ function App() {
       })
       setBackgroundAssets((current) => current.filter((item) => item.id !== asset.id))
       setFullscreenBackground((current) => (current?.id === asset.id ? null : current))
+      setBackgroundDetailAsset((current) => (current?.id === asset.id ? null : current))
       void loadBackgroundAssets(true, { offset: 0 })
       setNotice(result.message)
     } catch (error) {
@@ -5882,13 +5896,22 @@ function App() {
                 <section className="background-workspace-card featured">
                   <div className="background-workspace-preview">
                     {fullscreenBackground ? (
-                      <img
-                        src={backgroundAssetImageSrc(fullscreenBackground, 'thumbnail')}
-                        alt={fullscreenBackground.title || fullscreenBackground.fileName}
-                        draggable={false}
-                        loading="lazy"
-                        decoding="async"
-                      />
+                      <NativeButton
+                        className="background-workspace-preview-button"
+                        type="button"
+                        aria-label={`查看背景详情：${fullscreenBackground.title || fullscreenBackground.fileName}`}
+                        title="查看详情"
+                        onClick={() => setBackgroundDetailAsset(fullscreenBackground)}
+                      >
+                        <img
+                          src={backgroundAssetImageSrc(fullscreenBackground, 'thumbnail')}
+                          alt={fullscreenBackground.title || fullscreenBackground.fileName}
+                          draggable={false}
+                          loading="lazy"
+                          decoding="async"
+                        />
+                        <span>查看详情</span>
+                      </NativeButton>
                     ) : (
                       <ImagePlus size={32} />
                     )}
@@ -5915,14 +5938,23 @@ function App() {
                   {backgroundAssets.length ? (
                     <div className="background-workspace-strip" aria-label="最近背景图片">
                       {backgroundAssets.slice(0, 4).map((asset) => (
-                        <img
-                          src={backgroundAssetImageSrc(asset, 'thumbnail')}
-                          alt={asset.title || asset.fileName}
-                          draggable={false}
-                          loading="lazy"
-                          decoding="async"
+                        <NativeButton
+                          className="background-workspace-thumb-button"
+                          type="button"
+                          aria-label={`查看背景详情：${asset.title || asset.fileName}`}
+                          title="查看详情"
                           key={asset.id}
-                        />
+                          onClick={() => setBackgroundDetailAsset(asset)}
+                        >
+                          <img
+                            src={backgroundAssetImageSrc(asset, 'thumbnail')}
+                            alt={asset.title || asset.fileName}
+                            draggable={false}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                          <span>查看详情</span>
+                        </NativeButton>
                       ))}
                     </div>
                   ) : (
@@ -7476,8 +7508,21 @@ function App() {
             setFullscreenBackground(asset)
             setBackgroundLibraryOpen(false)
           }}
+          onViewDetail={(asset) => setBackgroundDetailAsset(asset)}
           onUpdate={updateBackgroundAsset}
           onDelete={deleteBackgroundAsset}
+        />
+      ) : null}
+
+      {backgroundDetailAsset ? (
+        <BackgroundAssetDetailDialog
+          asset={backgroundDetailAsset}
+          selected={fullscreenBackground?.id === backgroundDetailAsset.id}
+          onClose={() => setBackgroundDetailAsset(null)}
+          onSelect={(asset) => {
+            setFullscreenBackground(asset)
+            setBackgroundDetailAsset(asset)
+          }}
         />
       ) : null}
 
