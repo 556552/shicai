@@ -657,6 +657,77 @@ test('background library keeps a dedicated scroll region and handles duplicate p
   await expect.poll(() => uploadCount).toBe(1)
 })
 
+test('mobile background library and detail keep scrollable, contained layout', async ({ page }) => {
+  const backgroundAssets = Array.from({ length: 12 }, (_, index) => ({
+    ...backgroundAsset,
+    id: index + 1,
+    title: `移动端背景 ${index + 1}`,
+    fileName: `mobile-background-${index + 1}.svg`,
+    contentHash: `mobile-background-library-${index + 1}`,
+  }))
+  const firstAsset = backgroundAssets[0]
+  if (!firstAsset) throw new Error('missing mobile background fixture')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApp(page, { backgroundAssets })
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
+  })
+  await page.goto('/')
+
+  await expect(page.locator('.mobile-nav')).toBeVisible()
+  await expect(page.locator('.background-workspace-page')).toBeVisible()
+  await page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first().click()
+  const dialog = page.locator('.background-library-backdrop')
+  await expect(dialog).toBeVisible()
+
+  const libraryReport = await page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>('.background-library-panel')
+    const grid = document.querySelector<HTMLElement>('.background-library-grid')
+    const nav = document.querySelector<HTMLElement>('.mobile-nav')
+    const panelRect = panel?.getBoundingClientRect()
+    const gridBefore = grid?.scrollTop ?? 0
+    if (grid) grid.scrollTop = grid.scrollHeight
+    return {
+      pageOverflowsX: document.documentElement.scrollWidth - window.innerWidth,
+      panelWithinViewport: Boolean(panelRect && panelRect.left >= 0 && panelRect.right <= window.innerWidth + 1 && panelRect.height <= window.innerHeight),
+      gridScrollable: Boolean(grid && grid.scrollHeight > grid.clientHeight && grid.scrollTop > gridBefore),
+      gridOverflowY: grid ? getComputedStyle(grid).overflowY : '',
+      dialogAboveNav: Boolean(nav && panel && Number(getComputedStyle(panel.closest('.background-library-backdrop') ?? panel).zIndex) > Number(getComputedStyle(nav).zIndex)),
+    }
+  })
+  expect(libraryReport.pageOverflowsX).toBeLessThanOrEqual(1)
+  expect(libraryReport.panelWithinViewport).toBe(true)
+  expect(libraryReport.gridScrollable).toBe(true)
+  expect(['auto', 'scroll']).toContain(libraryReport.gridOverflowY)
+  expect(libraryReport.dialogAboveNav).toBe(true)
+
+  await dialog.getByRole('button', { name: `查看背景详情：${firstAsset.title}`, exact: true }).click()
+  const detail = page.locator('.background-detail-overlay')
+  await expect(detail).toBeVisible()
+  const detailReport = await detail.evaluate((root) => {
+    const preview = root.querySelector<HTMLElement>('.background-detail-preview')
+    const image = root.querySelector<HTMLImageElement>('.background-detail-preview img')
+    const body = root.querySelector<HTMLElement>('.background-detail-body')
+    const previewRect = preview?.getBoundingClientRect()
+    const imageRect = image?.getBoundingClientRect()
+    return {
+      bodyScrollable: Boolean(body && body.scrollHeight >= body.clientHeight),
+      imageContained: Boolean(
+        previewRect &&
+        imageRect &&
+        imageRect.left >= previewRect.left - 1 &&
+        imageRect.right <= previewRect.right + 1 &&
+        imageRect.top >= previewRect.top - 1 &&
+        imageRect.bottom <= previewRect.bottom + 1,
+      ),
+      imageVisible: Boolean(imageRect && imageRect.width > 80 && imageRect.height > 44),
+    }
+  })
+  expect(detailReport.bodyScrollable).toBe(true)
+  expect(detailReport.imageContained).toBe(true)
+  expect(detailReport.imageVisible).toBe(true)
+})
+
 test('background thumbnails open detail without implicitly selecting the asset', async ({ page }) => {
   await mockApp(page, {
     backgroundAssets: [backgroundAsset, alternateBackgroundAsset],

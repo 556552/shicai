@@ -2772,13 +2772,22 @@ function App() {
 
   function clipboardImageFiles(event: ClipboardEvent, prefix: string) {
     const files: File[] = []
-    const items = Array.from(event.clipboardData?.items ?? [])
-    for (const [index, item] of items.entries()) {
-      if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
-      const file = item.getAsFile()
-      if (!file) continue
+    const seen = new Set<string>()
+    const appendFile = (file: File | null, index: number) => {
+      if (!file || !file.type.startsWith('image/')) return
+      const key = `${file.name}:${file.type}:${file.size}:${file.lastModified}`
+      if (seen.has(key)) return
+      seen.add(key)
       const fileName = file.name || `${prefix}-${dateStamp()}-${index + 1}${imageFileExtension(file.type)}`
       files.push(new File([file], fileName, { type: file.type, lastModified: Date.now() }))
+    }
+    const clipboardFiles = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+    if (clipboardFiles.length) {
+      clipboardFiles.forEach(appendFile)
+    } else {
+      Array.from(event.clipboardData?.items ?? []).forEach((item, index) => {
+        if (item.kind === 'file' && item.type.startsWith('image/')) appendFile(item.getAsFile(), index)
+      })
     }
     return files
   }

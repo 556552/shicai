@@ -1381,6 +1381,7 @@
 
 .background-detail-dialog {
   width: min(920px, 100%);
+  min-height: 0;
 }
 
 .background-detail-header > div {
@@ -1419,6 +1420,8 @@
 }
 
 .background-detail-preview img {
+  width: auto;
+  height: auto;
   max-width: 100%;
   max-height: min(62dvh, 560px);
   display: block;
@@ -1527,19 +1530,36 @@
   }
 
   .background-library-panel {
+    height: calc(100dvh - 16px);
     max-height: calc(100dvh - 16px);
   }
 
   .background-detail-body {
     grid-template-columns: 1fr;
+    align-content: start;
   }
 
   .background-detail-preview {
     grid-row: auto;
+    min-height: min(54dvh, 360px);
+    max-height: 54dvh;
+  }
+
+  .background-detail-preview img {
+    max-height: calc(54dvh - 24px);
   }
 
   .background-detail-meta {
     grid-column: auto;
+  }
+
+  .background-detail-footer {
+    justify-content: stretch;
+  }
+
+  .background-detail-footer .native-action-button {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .background-library-header {
