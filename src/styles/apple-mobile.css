@@ -234,6 +234,19 @@
     align-content: start;
   }
 
+  .ambient-workbench.mobile-view-generator .workspace {
+    grid-template-rows: max-content max-content;
+    overflow-y: auto;
+  }
+
+  .ambient-workbench.mobile-view-generator .content-pane,
+  .ambient-workbench.mobile-view-generator .side-panel,
+  .ambient-workbench.mobile-view-generator .generator-workspace-page {
+    height: auto;
+    min-height: max-content;
+    overflow: visible;
+  }
+
   .ambient-workbench.mobile-view-groups .group-panel,
   .ambient-workbench.mobile-view-materials .material-panel,
   .ambient-workbench.mobile-view-materials .side-panel,
@@ -284,6 +297,26 @@
   .memory-workspace-page,
   .material-library-page {
     overflow: visible;
+  }
+
+  .generator-workspace-page .result-ambient-panel {
+    flex: 0 0 auto;
+    height: calc(100vh - 248px);
+    min-height: 420px;
+    max-height: 620px;
+  }
+
+  .generator-workspace-page .result-ambient-panel > .ambient-content {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .generator-workspace-page .result-ambient-panel .media-result-box,
+  .generator-workspace-page .result-ambient-panel .text-result-preview {
+    flex: 1 1 auto;
+    height: calc(100vh - 392px);
+    min-height: 280px;
+    max-height: 460px;
   }
 
   .system-settings-overlay {

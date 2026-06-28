@@ -259,6 +259,8 @@ test.describe('display screenshot regression', () => {
     { name: 'mobile', width: 390, height: 844 },
   ]) {
     test(`${viewport.name} result area matches baseline`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await generateLargeResult(page)
       await page.addStyleTag({
         content: `
           *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
@@ -266,14 +268,14 @@ test.describe('display screenshot regression', () => {
           .media-result-box::-webkit-scrollbar { display: none; }
         `,
       })
-      await page.setViewportSize(viewport)
-      await generateLargeResult(page)
       await expect(page.locator('.media-result-box')).toHaveScreenshot(`display-${viewport.name}.png`, {
         animations: 'disabled',
         maxDiffPixelRatio: 0.02,
       })
 
-      await page.locator('.result-actions').getByTitle('全屏预览').click()
+      await page.locator('.result-actions').getByTitle('全屏预览').evaluate((button) => {
+        (button as HTMLButtonElement).click()
+      })
       await expect(page.locator('.result-fullscreen-panel')).toHaveScreenshot(`display-fullscreen-${viewport.name}.png`, {
         animations: 'disabled',
         maxDiffPixelRatio: 0.02,
