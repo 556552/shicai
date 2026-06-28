@@ -882,7 +882,30 @@ body,
 
   .workspace-module-materials .material-library-grid {
     flex: 0 0 auto;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
     overflow: visible;
+  }
+
+  .workspace-module-materials .material-library-card {
+    min-height: 56px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+  }
+
+  .workspace-module-materials .material-library-card-main {
+    min-height: var(--apple-control-height);
+  }
+
+  .workspace-module-materials .material-library-card-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  .workspace-module-materials .material-library-card-copy {
+    gap: 2px;
   }
 }
 
