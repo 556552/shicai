@@ -874,6 +874,18 @@ body,
   flex: 0 0 auto;
 }
 
+@media (max-width: 1320px), (max-height: 820px) {
+  .workspace-module-materials .material-library-page {
+    overflow: auto;
+    padding-right: 2px;
+  }
+
+  .workspace-module-materials .material-library-grid {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+}
+
 .background-workspace-page {
   overflow: hidden;
 }

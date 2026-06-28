@@ -38,6 +38,22 @@
   }
 }
 
+@media (min-width: 781px) and (max-width: 1120px) {
+  .ambient-workbench.workspace-module-materials .workspace {
+    align-content: start;
+    grid-template-rows: auto auto;
+    overflow-y: auto;
+  }
+
+  .ambient-workbench.workspace-module-materials .content-pane {
+    height: max(420px, calc(100dvh - 124px));
+  }
+
+  .ambient-workbench.workspace-module-materials .inspector-pane {
+    min-height: 360px;
+  }
+}
+
 @media (max-width: 780px) {
   .app-shell {
     max-width: 100vw;
