@@ -89,6 +89,7 @@ const MAX_MEMORY_INTERVAL_MINUTES = 365 * 24 * 60
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 30
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const IMPORT_TEXT_PREVIEW_CHARS = 1200
 const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
 const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
 const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
@@ -590,7 +591,7 @@ async function createSchema(conn) {
       group_id BIGINT UNSIGNED NOT NULL,
       item_type VARCHAR(20) NOT NULL DEFAULT 'text',
       title VARCHAR(200) NULL,
-      value TEXT NOT NULL,
+      value LONGTEXT NOT NULL,
       tags_json LONGTEXT NULL,
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
@@ -815,6 +816,7 @@ async function createSchema(conn) {
       item_type VARCHAR(24) NOT NULL DEFAULT 'text',
       title VARCHAR(200) NULL,
       text_preview TEXT NULL,
+      text_content LONGTEXT NULL,
       tags_json LONGTEXT NULL,
       source_meta_json LONGTEXT NULL,
       content_hash CHAR(64) NULL,
@@ -1508,6 +1510,19 @@ async function addMaterialSourceMetaSchema(conn) {
   await addColumn('ALTER TABLE material_assets ADD COLUMN source_meta_json LONGTEXT NULL')
 }
 
+async function addLongMaterialTextSchema(conn) {
+  await conn.query('ALTER TABLE material_items MODIFY COLUMN value LONGTEXT NOT NULL')
+  await conn.query('ALTER TABLE import_items ADD COLUMN text_content LONGTEXT NULL').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+  })
+  await conn.query(`
+    UPDATE import_items
+    SET text_content = text_preview
+    WHERE text_content IS NULL
+      AND text_preview IS NOT NULL
+  `)
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1583,6 +1598,11 @@ const SCHEMA_MIGRATIONS = [
     version: 15,
     name: 'material_source_meta_columns',
     up: addMaterialSourceMetaSchema,
+  },
+  {
+    version: 16,
+    name: 'long_material_text_content',
+    up: addLongMaterialTextSchema,
   },
 ]
 
@@ -3178,6 +3198,10 @@ function numberOrZero(value) {
   return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0
 }
 
+function importTextPreview(text) {
+  return `${text ?? ''}`.trim().slice(0, IMPORT_TEXT_PREVIEW_CHARS)
+}
+
 function boundedPositiveInteger(value, fallback, max) {
   const number = safeNumber(value)
   const safeFallback = Math.min(max, Math.max(1, Math.floor(safeNumber(fallback) ?? 1)))
@@ -3244,8 +3268,8 @@ function importSessionFromRow(row) {
   }
 }
 
-function importItemFromRow(row) {
-  return {
+function importItemFromRow(row, options = {}) {
+  const item = {
     id: Number(row.id),
     sessionId: Number(row.session_id),
     clientItemId: row.client_item_id,
@@ -3253,7 +3277,7 @@ function importItemFromRow(row) {
     status: row.status,
     itemType: row.item_type,
     title: row.title ?? '',
-    textPreview: row.text_preview ?? '',
+    textPreview: row.text_preview ?? importTextPreview(row.text_content),
     tags: parseJsonStringArray(row.tags_json),
     sourceMeta: parseJsonObject(row.source_meta_json),
     contentHash: row.content_hash ?? '',
@@ -3270,6 +3294,10 @@ function importItemFromRow(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
+  if (options.includeTextContent) {
+    item.textContent = row.text_content ?? row.text_preview ?? ''
+  }
+  return item
 }
 
 async function loadImportSession(conn, sessionId) {
@@ -6638,7 +6666,7 @@ const commands = {
                 LOWER(ii.client_item_id) LIKE ? ESCAPE '\\\\'
                 OR LOWER(ii.status) LIKE ? ESCAPE '\\\\'
                 OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\\\'
-                OR LOWER(COALESCE(ii.text_preview, '')) LIKE ? ESCAPE '\\\\'
+                OR LOWER(COALESCE(ii.text_content, ii.text_preview, '')) LIKE ? ESCAPE '\\\\'
                 OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
                 OR CAST(COALESCE(ii.material_item_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
               )
@@ -7110,7 +7138,7 @@ const commands = {
         }
       }
 
-      const items = rows.map(importItemFromRow)
+      const items = rows.map((row) => importItemFromRow(row, { includeTextContent: true }))
       const assetsByClientId = await loadImportAssets(
         conn,
         sessionId,
@@ -7158,7 +7186,7 @@ const commands = {
             for (const asset of stagedAssets) {
               images.push(await stagedAssetToMaterialImage(asset))
             }
-            const text = item.textPreview.trim()
+            const text = `${item.textContent ?? item.textPreview ?? ''}`.trim()
             if (!text && !images.length) {
               await conn.execute(
                 "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = ?",
@@ -7354,31 +7382,36 @@ const commands = {
     if (!items.length) return { savedCount: 0 }
     return withConfiguredConn(async (conn) => {
       await loadImportSession(conn, sessionId)
-      const values = items.map((item, index) => [
-        sessionId,
-        `${item.clientItemId ?? ''}`.trim().slice(0, 120) || `item-${index}`,
-        Number(item.targetGroupId) || null,
-        normalizeImportItemStatus(item.status),
-        normalizeImportItemType(item.itemType),
-        optionalTitle(item.title),
-        `${item.textPreview ?? item.text ?? ''}`.trim().slice(0, 1200) || null,
-        JSON.stringify(normalizeTags(item.tags)),
-        jsonText(item.sourceMeta),
-        `${item.contentHash ?? ''}`.trim().slice(0, 64) || null,
-        `${item.perceptualHash ?? ''}`.trim().slice(0, 80) || null,
-        numberOrZero(item.imageWidth) || null,
-        numberOrZero(item.imageHeight) || null,
-        numberOrZero(item.originalSize),
-        numberOrZero(item.compressedSize),
-        `${item.stagingFilePath ?? ''}`.trim().slice(0, 512) || null,
-        Number(item.materialItemId) || null,
-        `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
-        numberOrZero(item.retryCount),
-        Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : index,
-      ])
+      const values = items.map((item, index) => {
+        const textContent = `${item.text ?? item.textPreview ?? ''}`.trim()
+        const textPreview = importTextPreview(item.textPreview || textContent)
+        return [
+          sessionId,
+          `${item.clientItemId ?? ''}`.trim().slice(0, 120) || `item-${index}`,
+          Number(item.targetGroupId) || null,
+          normalizeImportItemStatus(item.status),
+          normalizeImportItemType(item.itemType),
+          optionalTitle(item.title),
+          textPreview || null,
+          textContent || null,
+          JSON.stringify(normalizeTags(item.tags)),
+          jsonText(item.sourceMeta),
+          `${item.contentHash ?? ''}`.trim().slice(0, 64) || null,
+          `${item.perceptualHash ?? ''}`.trim().slice(0, 80) || null,
+          numberOrZero(item.imageWidth) || null,
+          numberOrZero(item.imageHeight) || null,
+          numberOrZero(item.originalSize),
+          numberOrZero(item.compressedSize),
+          `${item.stagingFilePath ?? ''}`.trim().slice(0, 512) || null,
+          Number(item.materialItemId) || null,
+          `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
+          numberOrZero(item.retryCount),
+          Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : index,
+        ]
+      })
       await conn.query(
         `INSERT INTO import_items
-          (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, tags_json,
+          (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content, tags_json,
            source_meta_json, content_hash, perceptual_hash, image_width, image_height, original_size,
            compressed_size, staging_file_path, material_item_id, error_message, retry_count, sort_order)
          VALUES ?
@@ -7388,6 +7421,7 @@ const commands = {
            item_type = VALUES(item_type),
            title = VALUES(title),
            text_preview = VALUES(text_preview),
+           text_content = VALUES(text_content),
            tags_json = VALUES(tags_json),
            source_meta_json = VALUES(source_meta_json),
            content_hash = VALUES(content_hash),

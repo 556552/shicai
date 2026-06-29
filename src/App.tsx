@@ -3189,7 +3189,8 @@ function App() {
       status: draft.images.length ? 'compressed' : 'draft',
       itemType: draft.images.length ? (draft.text.trim() ? 'mixed' : 'image') : 'text',
       title: draft.title,
-      textPreview: draft.text,
+      text: draft.text,
+      textPreview: draft.text.slice(0, 1200),
       tags: draft.tags ?? [],
       sourceMeta: {
         ...(draft.sourceMeta ?? {}),

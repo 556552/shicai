@@ -30,6 +30,7 @@ const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
 const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES: usize = 1024 * 1024;
+const IMPORT_TEXT_PREVIEW_CHARS: usize = 1200;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
 const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
 const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
@@ -579,6 +580,8 @@ struct ImportItem {
     item_type: String,
     title: String,
     text_preview: String,
+    #[serde(skip_serializing)]
+    text_content: Option<String>,
     tags: Vec<String>,
     source_meta: Option<serde_json::Value>,
     content_hash: String,
@@ -1396,6 +1399,10 @@ fn normalize_short_label(value: Option<String>, fallback: &str, limit: usize) ->
     } else {
         text
     }
+}
+
+fn import_text_preview(text: &str) -> String {
+    text.trim().chars().take(IMPORT_TEXT_PREVIEW_CHARS).collect()
 }
 
 fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> MaterialGroupDisplayConfig {
@@ -2653,7 +2660,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             group_id BIGINT UNSIGNED NOT NULL,
             item_type VARCHAR(20) NOT NULL DEFAULT 'text',
             title VARCHAR(200) NULL,
-            value TEXT NOT NULL,
+            value LONGTEXT NOT NULL,
             tags_json LONGTEXT NULL,
             enabled TINYINT(1) NOT NULL DEFAULT 1,
             weight DOUBLE NOT NULL DEFAULT 1,
@@ -2850,6 +2857,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             item_type VARCHAR(24) NOT NULL DEFAULT 'text',
             title VARCHAR(200) NULL,
             text_preview TEXT NULL,
+            text_content LONGTEXT NULL,
             tags_json LONGTEXT NULL,
             source_meta_json LONGTEXT NULL,
             content_hash CHAR(64) NULL,
@@ -3311,6 +3319,8 @@ const BACKGROUND_ASSET_SCHEMA_VERSION: u64 = 14;
 const BACKGROUND_ASSET_SCHEMA_NAME: &str = "background_asset_library";
 const MATERIAL_SOURCE_META_SCHEMA_VERSION: u64 = 15;
 const MATERIAL_SOURCE_META_SCHEMA_NAME: &str = "material_source_meta_columns";
+const LONG_MATERIAL_TEXT_SCHEMA_VERSION: u64 = 16;
+const LONG_MATERIAL_TEXT_SCHEMA_NAME: &str = "long_material_text_content";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -3429,6 +3439,16 @@ fn add_import_staging_schema(conn: &mut PooledConn) -> AppResult<()> {
 fn add_material_source_meta_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "material_items", "source_meta_json LONGTEXT NULL")?;
     add_column_if_missing(conn, "material_assets", "source_meta_json LONGTEXT NULL")
+}
+
+fn add_long_material_text_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop("ALTER TABLE material_items MODIFY COLUMN value LONGTEXT NOT NULL")
+        .map_err(|err| format!("无法升级素材正文字段：{err}"))?;
+    add_column_if_missing(conn, "import_items", "text_content LONGTEXT NULL")?;
+    conn.query_drop(
+        "UPDATE import_items SET text_content = text_preview WHERE text_content IS NULL AND text_preview IS NOT NULL",
+    )
+    .map_err(|err| format!("无法回填导入完整正文：{err}"))
 }
 
 fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
@@ -3833,6 +3853,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             MATERIAL_SOURCE_META_SCHEMA_VERSION,
             MATERIAL_SOURCE_META_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, LONG_MATERIAL_TEXT_SCHEMA_VERSION)? {
+        add_long_material_text_schema(conn)?;
+        record_schema_migration(
+            conn,
+            LONG_MATERIAL_TEXT_SCHEMA_VERSION,
+            LONG_MATERIAL_TEXT_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -4315,7 +4343,9 @@ fn import_item_from_row(row: Row) -> ImportItem {
         status: row_string(&row, "status"),
         item_type: row_string(&row, "item_type"),
         title: row_opt_string(&row, "title").unwrap_or_default(),
-        text_preview: row_opt_string(&row, "text_preview").unwrap_or_default(),
+        text_preview: row_opt_string(&row, "text_preview")
+            .unwrap_or_else(|| import_text_preview(&row_opt_string(&row, "text_content").unwrap_or_default())),
+        text_content: row_opt_string(&row, "text_content"),
         tags: parse_json_string_array(row_opt_string(&row, "tags_json")),
         source_meta: parse_json_object_value(row_opt_string(&row, "source_meta_json")),
         content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
@@ -7393,7 +7423,7 @@ fn list_import_sessions(
                         LOWER(ii.client_item_id) LIKE ? ESCAPE '\\'
                         OR LOWER(ii.status) LIKE ? ESCAPE '\\'
                         OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\'
-                        OR LOWER(COALESCE(ii.text_preview, '')) LIKE ? ESCAPE '\\'
+                        OR LOWER(COALESCE(ii.text_content, ii.text_preview, '')) LIKE ? ESCAPE '\\'
                         OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\'
                         OR CAST(COALESCE(ii.material_item_id, 0) AS CHAR) LIKE ? ESCAPE '\\'
                       )
@@ -8135,7 +8165,12 @@ fn commit_import_session(
                 if item.item_type != "text" && assets.is_empty() {
                     return Err("图片暂存文件缺失，请重新导入该项".to_string());
                 }
-                let text = item.text_preview.trim().to_string();
+                let text = item
+                    .text_content
+                    .as_deref()
+                    .unwrap_or(&item.text_preview)
+                    .trim()
+                    .to_string();
                 if text.is_empty() && assets.is_empty() {
                     conn.exec_drop(
                         "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = :id",
@@ -8640,25 +8675,27 @@ fn upsert_import_items(
     let _ = load_import_session(&mut conn, session_id)?;
     for (index, item) in items.iter().enumerate() {
         let client_item_id = normalize_short_label(Some(item.client_item_id.clone()), "item", 120);
-        let text_preview = if item.text_preview.trim().is_empty() {
+        let text_content = if item.text.trim().is_empty() {
+            item.text_preview.trim()
+        } else {
             item.text.trim()
+        };
+        let text_preview = import_text_preview(if item.text_preview.trim().is_empty() {
+            text_content
         } else {
             item.text_preview.trim()
-        }
-        .chars()
-        .take(1200)
-        .collect::<String>();
+        });
         let tags_json = serde_json::to_string(&normalize_backup_tags(&item.tags, &[]))
             .unwrap_or_else(|_| "[]".to_string());
         conn.exec_drop(
             r#"
             INSERT INTO import_items
-                (session_id, client_item_id, target_group_id, status, item_type, title, text_preview,
+                (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content,
                  tags_json, source_meta_json, content_hash, perceptual_hash, image_width, image_height,
                  original_size, compressed_size, staging_file_path, material_item_id, error_message,
                  retry_count, sort_order)
             VALUES
-                (:session_id, :client_item_id, :target_group_id, :status, :item_type, :title, :text_preview,
+                (:session_id, :client_item_id, :target_group_id, :status, :item_type, :title, :text_preview, :text_content,
                  :tags_json, :source_meta_json, :content_hash, :perceptual_hash, :image_width, :image_height,
                  :original_size, :compressed_size, :staging_file_path, :material_item_id, :error_message,
                  :retry_count, :sort_order)
@@ -8668,6 +8705,7 @@ fn upsert_import_items(
                 item_type = VALUES(item_type),
                 title = VALUES(title),
                 text_preview = VALUES(text_preview),
+                text_content = VALUES(text_content),
                 tags_json = VALUES(tags_json),
                 source_meta_json = VALUES(source_meta_json),
                 content_hash = VALUES(content_hash),
@@ -8690,6 +8728,7 @@ fn upsert_import_items(
                 "item_type" => normalize_short_label(Some(item.item_type.clone()), "text", 24),
                 "title" => optional_title(item.title.clone()),
                 "text_preview" => if text_preview.is_empty() { None } else { Some(text_preview) },
+                "text_content" => if text_content.is_empty() { None } else { Some(text_content) },
                 "tags_json" => tags_json,
                 "source_meta_json" => json_text(item.source_meta.clone()),
                 "content_hash" => optional_label(Some(item.content_hash.clone())),
