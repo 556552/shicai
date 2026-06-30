@@ -2322,18 +2322,30 @@ export function DocumentImportDialog({
                   </div>
                   {pdfGalleryTarget ? (
                     <div className="pdf-gallery-session-thumbs">
-                      {pdfGalleryTarget.images.slice(0, 8).map((image, imageIndex) => (
-                        <NativeButton
-                          className="pdf-gallery-session-thumb"
-                          key={`${pdfGalleryTarget.id}-${image.name}-${imageIndex}`}
-                          title={`预览第 ${imageIndex + 1} 张图`}
-                          onClick={() => openPreviewItem(pdfGalleryTarget, imageIndex)}
-                        >
-                          <img src={itemPreviewUrls(pdfGalleryTarget)[imageIndex] ?? pdfGalleryTarget.previewUrl ?? ''} alt={`${pdfGalleryTarget.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
-                          <span>{imageIndex + 1}</span>
-                        </NativeButton>
+                      {pdfGalleryTarget.images.map((image, imageIndex) => (
+                        <div className="pdf-gallery-session-thumb-wrap" key={`${pdfGalleryTarget.id}-${image.name}-${imageIndex}`}>
+                          <NativeButton
+                            className="pdf-gallery-session-thumb"
+                            title={`预览第 ${imageIndex + 1} 张图`}
+                            onClick={() => openPreviewItem(pdfGalleryTarget, imageIndex)}
+                          >
+                            <img src={itemPreviewUrls(pdfGalleryTarget)[imageIndex] ?? pdfGalleryTarget.previewUrl ?? ''} alt={`${pdfGalleryTarget.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
+                            <span>{imageIndex + 1}</span>
+                          </NativeButton>
+                          <NativeButton
+                            aria-label={`删除第 ${imageIndex + 1} 张图`}
+                            className="pdf-gallery-session-thumb-remove native-icon-action compact danger"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              removeItemImage(pdfGalleryTarget.id, imageIndex)
+                            }}
+                            title={`删除第 ${imageIndex + 1} 张图`}
+                            type="button"
+                          >
+                            <X size={11} />
+                          </NativeButton>
+                        </div>
                       ))}
-                      {pdfGalleryTarget.images.length > 8 ? <em>+{pdfGalleryTarget.images.length - 8}</em> : null}
                     </div>
                   ) : null}
                   <div className="button-row">
