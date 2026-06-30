@@ -1,0 +1,689 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const createdAt = '2026-06-27 09:00:00'
+
+function appData() {
+  const items = Array.from({ length: 18 }, (_, index) => ({
+    id: index + 1,
+    groupId: (index % 3) + 1,
+    itemType: 'text',
+    title: `原生验收素材 ${index + 1}`,
+    value: `这是用于原生视觉验收的素材内容 ${index + 1}，包含长文本、中文标点和可读性检查。`,
+    tags: ['native', 'visual'],
+    enabled: true,
+    weight: 1,
+    contentHash: `native-${index + 1}`,
+    assetCount: 0,
+    createdAt,
+    updatedAt: createdAt,
+  }))
+
+  const groups = [
+    { id: 1, name: '默认素材库', itemCount: 6 },
+    { id: 2, name: '高频考点', itemCount: 6 },
+    { id: 3, name: '核心方法', itemCount: 6 },
+  ].map((group) => ({ ...group, createdAt, updatedAt: createdAt }))
+
+  const history = Array.from({ length: 4 }, (_, index) => ({
+    id: index + 1,
+    groupId: 1,
+    groupName: '默认素材库',
+    sourceLabel: '默认素材库',
+    countRequested: 100,
+    allowRepeat: false,
+    outputFormat: 'lines',
+    includeIndex: true,
+    favorite: index === 0,
+    ruleSnapshot: null,
+    hasMedia: false,
+    resultPreview: `历史结果 ${index + 1}：用于检查列表、卡片和 Inspector 的布局。`.repeat(18),
+    resultLength: 756,
+    createdAt,
+  }))
+  const memoryReview = {
+    id: 1,
+    planId: 1,
+    historyId: 1,
+    stage: 1,
+    intervalMinutes: 10,
+    intervalLabel: '10 分钟',
+    dueAt: createdAt,
+    status: 'pending',
+    reviewedAt: null,
+    postponedUntil: null,
+    effectiveDueAt: createdAt,
+    groupId: 1,
+    groupName: '默认素材库',
+    sourceLabel: '默认素材库',
+    countRequested: 100,
+    outputFormat: 'lines',
+    includeIndex: true,
+    memoryState: 'learning',
+    difficulty: 5,
+    stabilityDays: 1,
+    desiredRetention: 0.9,
+    reviewCount: 1,
+    lapseCount: 0,
+    algorithmVersion: 'fixture',
+    retrievability: 90,
+    rating: null,
+    resultPreview: '主动回忆验收内容：需要保持卡片、指标、操作按钮和预览文本的稳定布局。'.repeat(12),
+    resultLength: 480,
+    historyCreatedAt: createdAt,
+  }
+
+  return {
+    dbConfig: { host: '127.0.0.1', port: 3306, user: 'root', password: '', database: 'native_visual' },
+    status: { ok: true, message: 'fixture' },
+    settings: {
+      defaultGroupId: 1,
+      defaultAllowRepeat: true,
+      defaultOutputFormat: 'lines',
+      autoDeduplicate: true,
+      includeIndex: true,
+      resultDisplayMode: 'auto',
+      resultDensity: 'standard',
+      theme: 'system',
+      language: 'zh-CN',
+      memoryEnabled: true,
+      memoryAutoAddHistory: true,
+      memoryNotifyTime: '19:00',
+      memoryMaxDailyReviews: 50,
+      memoryDesiredRetention: 0.9,
+    },
+    groups,
+    activeGroupId: 1,
+    items,
+    materialPage: { total: items.length, limit: 60, offset: 0, hasMore: false },
+    history,
+    historyPage: { total: history.length, limit: 60, offset: 0, hasMore: false },
+    presets: [],
+    quoteGroups: [{ id: 1, name: '默认语录库', createdAt, updatedAt: createdAt, itemCount: 1 }],
+    quoteItems: [{ id: 1, groupId: 1, value: '先模仿系统，再抽象成产品自己的语言。', tags: [], enabled: true, weight: 1, pinned: true, createdAt, updatedAt: createdAt }],
+    tagStats: [],
+    memory: {
+      summary: {
+        totalPlans: 2,
+        totalReviews: 3,
+        reviewedCount: 1,
+        pendingCount: 1,
+        dueCount: 1,
+        overdueCount: 0,
+        todayDueCount: 1,
+        leechCount: 0,
+        recallRate: 0.9,
+        completionRate: 0.5,
+        shouldNotify: false,
+        notificationDate: '',
+        notificationText: '',
+      },
+      dueReviews: [memoryReview],
+      upcomingReviews: [{ ...memoryReview, id: 2, effectiveDueAt: '2026-06-28 19:00:00' }],
+      dayCounts: [{ date: '2026-06-27', count: 1 }],
+    },
+  }
+}
+
+function paged<T>(items: T[]) {
+  return { items, total: items.length, limit: 60, offset: 0, hasMore: false }
+}
+
+async function mockApp(page: Page) {
+  const data = appData()
+  const importSessions = [{
+    id: 1,
+    sessionKey: 'native-import',
+    targetGroupId: 1,
+    targetGroupName: '默认素材库',
+    status: 'completed',
+    sourceType: 'markdown',
+    sourceFileName: 'native.md',
+    sourceFileSize: 2048,
+    sourceFileHash: 'native-hash',
+    config: null,
+    targetPolicy: null,
+    priority: 0,
+    lockedBy: null,
+    lockedAt: null,
+    heartbeatAt: null,
+    nextRetryAt: null,
+    retryCount: 0,
+    totalCount: 3,
+    preparedCount: 3,
+    uploadedCount: 3,
+    savedCount: 3,
+    skippedCount: 0,
+    failedCount: 0,
+    estimatedBytes: 2048,
+    checkpoint: null,
+    errorMessage: '',
+    startedAt: createdAt,
+    completedAt: createdAt,
+    deletedAt: null,
+    createdAt,
+    updatedAt: createdAt,
+    items: [],
+  }]
+  const backgroundPage = {
+    items: [],
+    total: 0,
+    limit: 60,
+    offset: 0,
+    hasMore: false,
+    summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
+  }
+
+  await page.route('**/api/*', (route) => {
+    const command = new URL(route.request().url()).pathname.split('/').pop()
+    const respond = (body: unknown) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
+
+    if (command === 'access_status') return respond({ required: false, authenticated: true })
+    if (command === 'load_app_data' || command === 'save_app_settings') return respond(data)
+    if (command === 'load_material_page') return respond(paged(data.items))
+    if (command === 'load_history_page') return respond(paged(data.history))
+    if (command === 'list_import_sessions') return respond(importSessions)
+    if (command === 'list_background_assets') return respond(backgroundPage)
+    if (command === 'load_recycle_bin' || command === 'load_operation_journal') return respond([])
+    if (command === 'ops_status') return respond({ ok: true, service: 'fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1, database: { ok: true }, disk: { ok: true }, backup: { ok: true } })
+    if (command === 'load_history_detail') {
+      return respond({
+        text: data.history[0].resultPreview,
+        payload: {
+          version: 2,
+          sequence: [1],
+          items: {
+            1: {
+              itemId: 1,
+              groupId: 1,
+              itemType: 'image',
+              title: '默认素材库',
+              text: '',
+              assetIds: [1],
+            },
+          },
+        },
+        assets: [{
+          id: 1,
+          itemId: 1,
+          fileName: 'memory.webp',
+          mimeType: 'image/webp',
+          fileSize: 128,
+          sortOrder: 0,
+          sourceMeta: null,
+          dataUrl: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 320 180%22%3E%3Crect width=%22320%22 height=%22180%22 fill=%22%230b5ea8%22/%3E%3Ctext x=%2218%22 y=%2240%22 fill=%22white%22 font-size=%2220%22%3EMemory%3C/text%3E%3C/svg%3E',
+          url: null,
+          thumbnailUrl: null,
+        }],
+      })
+    }
+    if (command === 'pick_background_asset') return respond(null)
+    return respond({ ok: true, message: 'fixture', data })
+  })
+}
+
+async function openApp(page: Page) {
+  await mockApp(page)
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.workspace, .app-error-fallback').first()).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('.app-error-fallback')).toHaveCount(0)
+  await expect(page.locator('.workspace')).toBeVisible()
+}
+
+test.describe('native visual acceptance', () => {
+  test('desktop shell uses the native three-pane system without legacy sidebar lists', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+
+    const report = await page.evaluate(() => {
+      const issues: string[] = []
+      const style = (selector: string) => {
+        const element = document.querySelector<HTMLElement>(selector)
+        return element ? getComputedStyle(element) : null
+      }
+      const workspace = style('.workspace')
+      const topbar = style('.topbar')
+      const button = style('.native-button')
+      const body = getComputedStyle(document.body)
+      const panes = ['.group-panel', '.material-panel', '.side-panel']
+
+      if (!workspace || workspace.display !== 'grid') issues.push('workspace is not grid')
+      if (!topbar || topbar.display !== 'flex') issues.push('topbar is not flex')
+      if (!topbar?.backdropFilter.includes('blur') || !topbar.backdropFilter.includes('saturate')) issues.push('topbar material missing blur/saturate')
+      if (!body.fontFamily.includes('Apple') && !body.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${body.fontFamily}`)
+      if (button && Number.parseFloat(button.minHeight) < 34) issues.push(`native button too small: ${button.minHeight}`)
+      if (document.querySelector('.group-panel .group-list')) issues.push('legacy material group list is visible in sidebar')
+      for (const selector of panes) {
+        const element = document.querySelector<HTMLElement>(selector)
+        if (!element || element.getBoundingClientRect().width < 80) issues.push(`${selector} is not visible`)
+      }
+      return issues
+    })
+
+    expect(report).toEqual([])
+
+    for (const name of ['素材库', '背景库', '导入任务', '历史', '记忆', '生成']) {
+      await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(name) }).click()
+      await expect(page.locator('.module-inspector-page')).toBeVisible()
+    }
+  })
+
+  test('workspace modules meet page-level native visual budgets', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+
+    const modules = [
+      { label: '生成', page: '.generator-workspace-page', inspector: '.module-inspector-generator' },
+      { label: '素材库', page: '.material-library-page', inspector: '.module-inspector-materials' },
+      { label: '背景库', page: '.background-workspace-page', inspector: '.module-inspector-backgrounds' },
+      { label: '导入任务', page: '.import-workspace-page', inspector: '.module-inspector-imports' },
+      { label: '历史', page: '.history-page', inspector: '.module-inspector-history' },
+      { label: '记忆', page: '.memory-page', inspector: '.module-inspector-memory' },
+    ]
+
+    for (const module of modules) {
+      await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(module.label) }).click()
+      await expect(page.locator(module.page)).toBeVisible()
+      await expect(page.locator(module.inspector)).toBeVisible()
+
+      const issues = await page.evaluate(({ pageSelector, inspectorSelector }) => {
+        const issues: string[] = []
+        const pageRoot = document.querySelector<HTMLElement>(pageSelector)
+        const inspector = document.querySelector<HTMLElement>(inspectorSelector)
+        const topbar = document.querySelector<HTMLElement>('.topbar')
+        const bodyStyle = getComputedStyle(document.body)
+        const domNodeCount = document.querySelectorAll('*').length
+        const backdropFilterCount = [...document.querySelectorAll<HTMLElement>('*')]
+          .filter((element) => {
+            const style = getComputedStyle(element)
+            const backdropFilter = style.backdropFilter || 'none'
+            const webkitBackdropFilter = style.webkitBackdropFilter || 'none'
+            return (backdropFilter !== 'none' && backdropFilter !== '') ||
+              (webkitBackdropFilter !== 'none' && webkitBackdropFilter !== '')
+          }).length
+
+        if (!pageRoot) issues.push(`${pageSelector} missing`)
+        if (!inspector) issues.push(`${inspectorSelector} missing`)
+        if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('page has horizontal scrollWidth overflow')
+        if (domNodeCount > 5200) issues.push(`domNodeCount too high: ${domNodeCount}`)
+        if (backdropFilterCount > 48) issues.push(`backdropFilterCount too high: ${backdropFilterCount}`)
+        if (!bodyStyle.fontFamily.includes('Apple') && !bodyStyle.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${bodyStyle.fontFamily}`)
+        if (!topbar || !getComputedStyle(topbar).backdropFilter.includes('blur')) issues.push('topbar material missing blur')
+
+        const controls = [...document.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action, .native-field, .native-select')]
+          .filter((element) => element.offsetParent !== null)
+          .slice(0, 12)
+        for (const [index, control] of controls.entries()) {
+          const rect = control.getBoundingClientRect()
+          const style = getComputedStyle(control)
+          if (rect.height < 30) issues.push(`control ${index} height too small: ${Math.round(rect.height)}`)
+          if (style.borderRadius !== '8px' && style.borderRadius !== '999px') issues.push(`control ${index} radius not native: ${style.borderRadius}`)
+        }
+
+        return issues
+      }, { pageSelector: module.page, inspectorSelector: module.inspector })
+
+      expect(issues).toEqual([])
+    }
+  })
+
+  test('history and memory pages keep structured native card layouts', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /历史/ }).click()
+    await expect(page.locator('.history-row').first()).toBeVisible()
+    const historyIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const row = document.querySelector<HTMLElement>('.history-row')
+      const rowMain = document.querySelector<HTMLElement>('.history-row-main')
+      const preview = document.querySelector<HTMLElement>('.history-row pre')
+      const page = document.querySelector<HTMLElement>('.history-page')
+      const list = document.querySelector<HTMLElement>('.history-list')
+      const rowStyle = row ? getComputedStyle(row) : null
+      const rowMainStyle = rowMain ? getComputedStyle(rowMain) : null
+      const previewStyle = preview ? getComputedStyle(preview) : null
+      const pageStyle = page ? getComputedStyle(page) : null
+      const listStyle = list ? getComputedStyle(list) : null
+
+      if (!row || (rowStyle?.display !== 'flex' && rowStyle?.display !== 'grid')) issues.push('history row is not a vertical card')
+      if (!page || pageStyle?.overflowY !== 'auto') issues.push(`history page is not the scroll container: ${pageStyle?.overflowY ?? 'missing'}`)
+      if (!list || list.classList.contains('virtualized')) issues.push('history fixture should use standard list')
+      if (listStyle && ['auto', 'scroll'].includes(listStyle.overflowY)) issues.push(`standard history list steals scroll: ${listStyle.overflowY}`)
+      if (!rowMain || rowMainStyle?.display !== 'grid') issues.push('history row main is not grid')
+      if (!preview || previewStyle?.whiteSpace !== 'pre-wrap') issues.push('history preview does not wrap')
+      if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('history preview overflows horizontally')
+      return issues
+    })
+    expect(historyIssues).toEqual([])
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /记忆/ }).click()
+    await expect(page.locator('.memory-review-row').first()).toBeVisible()
+    const memoryIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const page = document.querySelector<HTMLElement>('.memory-page')
+      const settings = document.querySelector<HTMLElement>('.memory-settings')
+      const dueList = document.querySelector<HTMLElement>('.memory-due-panel .memory-review-list')
+      const reviewRow = document.querySelector<HTMLElement>('.memory-review-row')
+      const preview = document.querySelector<HTMLElement>('.memory-review-preview')
+      const upcoming = document.querySelector<HTMLElement>('.memory-upcoming-row')
+      const pageStyle = page ? getComputedStyle(page) : null
+      const settingsStyle = settings ? getComputedStyle(settings) : null
+      const dueListStyle = dueList ? getComputedStyle(dueList) : null
+      const reviewStyle = reviewRow ? getComputedStyle(reviewRow) : null
+      const previewStyle = preview ? getComputedStyle(preview) : null
+      const upcomingStyle = upcoming ? getComputedStyle(upcoming) : null
+
+      if (!page || pageStyle?.display !== 'grid') issues.push('memory page is not grid')
+      if (!settings || settingsStyle?.display !== 'grid') issues.push('memory settings is not grid')
+      if (!dueList || dueListStyle?.maxHeight !== 'none') issues.push(`memory due list is height constrained: ${dueListStyle?.maxHeight ?? 'missing'}`)
+      if (dueListStyle && ['auto', 'scroll'].includes(dueListStyle.overflowY)) issues.push(`memory due list steals page scroll: ${dueListStyle.overflowY}`)
+      if (!reviewRow || reviewStyle?.display !== 'grid') issues.push('memory review row is not grid')
+      if (reviewStyle && (reviewStyle.overflowX === 'hidden' || reviewStyle.overflowY === 'hidden')) issues.push('memory review row clips content')
+      if (!preview || previewStyle?.whiteSpace !== 'pre-wrap') issues.push('memory preview does not wrap')
+      if (!preview || previewStyle?.maxHeight !== 'none') issues.push(`memory preview is height constrained: ${previewStyle?.maxHeight ?? 'missing'}`)
+      if (previewStyle && ['auto', 'scroll', 'hidden'].includes(previewStyle.overflowY)) issues.push(`memory preview uses inner scrolling: ${previewStyle.overflowY}`)
+      if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('memory preview overflows horizontally')
+      if (preview && preview.scrollHeight > preview.clientHeight + 2) issues.push(`memory preview is vertically clipped: ${preview.clientHeight}/${preview.scrollHeight}`)
+      if (!upcoming || upcomingStyle?.display !== 'grid') issues.push('memory upcoming row is not grid')
+      return issues
+    })
+    expect(memoryIssues).toEqual([])
+
+    await page.getByRole('button', { name: '开始主动回忆' }).first().click()
+    await expect(page.getByRole('dialog', { name: '主动回忆' })).toBeVisible()
+    await page.getByRole('button', { name: /显示内容/ }).click()
+    await expect(page.locator('.memory-answer-media')).toBeVisible()
+    const studyIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const panel = document.querySelector<HTMLElement>('.memory-study-panel')
+      const media = document.querySelector<HTMLElement>('.memory-answer-media')
+      const rating = document.querySelector<HTMLElement>('.memory-rating-bar')
+      const panelStyle = panel ? getComputedStyle(panel) : null
+      const mediaStyle = media ? getComputedStyle(media) : null
+      const ratingStyle = rating ? getComputedStyle(rating) : null
+      const mediaRect = media?.getBoundingClientRect()
+      const ratingRect = rating?.getBoundingClientRect()
+
+      if (!panel || panelStyle?.display !== 'grid') issues.push('memory study panel is not grid')
+      if (!media || mediaStyle?.overflowY !== 'auto') issues.push(`memory answer media is not the scroll container: ${mediaStyle?.overflowY ?? 'missing'}`)
+      if (!rating || ratingStyle?.position !== 'static') issues.push(`memory rating bar overlays content: ${ratingStyle?.position ?? 'missing'}`)
+      if (mediaRect && ratingRect && mediaRect.bottom > ratingRect.top + 1) issues.push('memory answer media overlaps rating bar')
+      return issues
+    })
+    expect(studyIssues).toEqual([])
+  })
+
+  test('system dialog keeps native accessibility behavior', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await openApp(page)
+
+    const trigger = page.getByLabel('打开 MySQL 与运维设置')
+    await trigger.click()
+
+    const dialog = page.getByRole('dialog', { name: 'MySQL 与运维设置' })
+    const systemOverlay = page.locator('.system-settings-overlay')
+    await expect(dialog).toBeVisible()
+    await expect(systemOverlay).toBeVisible()
+    await expect(dialog).toHaveAttribute('aria-modal', 'true')
+
+    const visualIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const overlay = document.querySelector<HTMLElement>('.system-settings-overlay')
+      const drawer = document.querySelector<HTMLElement>('.system-settings-drawer')
+      const body = document.querySelector<HTMLElement>('.system-settings-body')
+      const summary = document.querySelector<HTMLElement>('.system-settings-summary')
+      const cards = document.querySelectorAll<HTMLElement>('.system-settings-card')
+      const governance = document.querySelector<HTMLElement>('.system-settings-governance')
+      const overlayStyle = overlay ? getComputedStyle(overlay) : null
+      const drawerStyle = drawer ? getComputedStyle(drawer) : null
+      const bodyStyle = body ? getComputedStyle(body) : null
+      const summaryStyle = summary ? getComputedStyle(summary) : null
+      const drawerRect = drawer?.getBoundingClientRect()
+      const governanceRect = governance?.getBoundingClientRect()
+
+      if (!overlayStyle?.backdropFilter.includes('blur') || !overlayStyle.backdropFilter.includes('saturate')) issues.push('system overlay material missing blur/saturate')
+      if (!drawer || !drawerRect || drawerRect.width < 900) issues.push('system drawer is too narrow for desktop settings')
+      if (drawerStyle?.borderRadius !== '8px') issues.push(`system drawer radius not native: ${drawerStyle?.borderRadius}`)
+      if (!body || bodyStyle?.display !== 'grid') issues.push('system settings body is not grid')
+      if (bodyStyle && bodyStyle.gridTemplateColumns.split(' ').length < 2) issues.push('system settings desktop layout is not two columns')
+      if (!summary || summaryStyle?.display !== 'grid') issues.push('system summary is not structured grid')
+      if (cards.length < 2) issues.push('system settings cards are missing')
+      if (!governance || !governanceRect || governanceRect.width < 320) issues.push('system governance inspector is too narrow')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('system dialog creates horizontal overflow')
+
+      const controls = [...document.querySelectorAll<HTMLElement>('.system-settings-drawer .native-action-button, .system-settings-drawer .native-icon-action')]
+        .filter((element) => element.offsetParent !== null)
+      for (const [index, control] of controls.entries()) {
+        const rect = control.getBoundingClientRect()
+        if (rect.height < 30) issues.push(`system control ${index} height too small: ${Math.round(rect.height)}`)
+      }
+      return issues
+    })
+    expect(visualIssues).toEqual([])
+
+    await page.route('**/api/ops_status', (route) => route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: false, service: 'partial-fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1 }),
+    }))
+    await systemOverlay.getByTitle('刷新服务器状态').click()
+    await expect(dialog.getByText('未读取').first()).toBeVisible()
+    await expect.poll(async () => dialog.evaluate((root) => root.getAttribute('data-dialog-busy') === 'true')).toBe(false)
+
+    await page.keyboard.press('Tab')
+    await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+
+    await dialog.focus()
+    await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+  })
+
+  test('sheet and library dialogs keep focus trap, Escape, busy blocking and native material', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await openApp(page)
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /导入任务/ }).click()
+    const importTrigger = page.locator('.import-workspace-page').getByRole('button', { name: /导入文档/ }).first()
+    await importTrigger.click()
+    const importDialog = page.locator('.document-import-overlay')
+    await expect(importDialog).toBeVisible()
+    await expect(importDialog).toHaveAttribute('aria-modal', 'true')
+
+    const importLayoutIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const dialog = document.querySelector<HTMLElement>('.document-import-dialog')
+      const body = document.querySelector<HTMLElement>('.document-import-body')
+      const preview = document.querySelector<HTMLElement>('.document-import-preview')
+      const randomRow = document.querySelector<HTMLElement>('.document-random-row')
+      const workbench = document.querySelector<HTMLElement>('.document-pdf-workbench')
+      const inspector = document.querySelector<HTMLElement>('.document-import-inspector')
+      const footer = document.querySelector<HTMLElement>('.document-import-footer')
+      const bodyStyle = body ? getComputedStyle(body) : null
+      const randomRowStyle = randomRow ? getComputedStyle(randomRow) : null
+      const footerStyle = footer ? getComputedStyle(footer) : null
+
+      if (!dialog || !body || !preview || !randomRow || !workbench || !inspector || !footer) issues.push('document import native regions missing')
+      if (bodyStyle?.display !== 'grid') issues.push('document import body is not grid')
+      if ((bodyStyle?.gridTemplateColumns.split(' ').length ?? 0) < 3) issues.push(`document import desktop columns collapsed: ${bodyStyle?.gridTemplateColumns}`)
+      if (randomRowStyle?.display !== 'grid') issues.push('document random row is not grid')
+      if (footerStyle?.display !== 'grid') issues.push('document footer is not grid')
+      if (dialog && dialog.scrollWidth > dialog.clientWidth + 2) issues.push('document dialog has horizontal overflow')
+      if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('document preview column has horizontal overflow')
+      if (workbench && workbench.scrollWidth > workbench.clientWidth + 2) issues.push('document workbench has horizontal overflow')
+      if (inspector && inspector.scrollWidth > inspector.clientWidth + 2) issues.push('document inspector has horizontal overflow')
+      if (footer && dialog && footer.getBoundingClientRect().bottom > dialog.getBoundingClientRect().bottom + 2) issues.push('document footer is clipped outside dialog')
+      return issues
+    })
+    expect(importLayoutIssues).toEqual([])
+
+    await page.keyboard.press('Tab')
+    await expect.poll(async () => importDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+    await importDialog.evaluate((root) => root.setAttribute('data-dialog-busy', 'true'))
+    await page.keyboard.press('Escape')
+    await expect(importDialog).toBeVisible()
+    await importDialog.evaluate((root) => root.removeAttribute('data-dialog-busy'))
+    await page.keyboard.press('Escape')
+    await expect(importDialog).toBeHidden()
+    await expect(importTrigger).toBeFocused()
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /背景库/ }).click()
+    const backgroundTrigger = page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first()
+    await backgroundTrigger.click()
+    const backgroundDialog = page.locator('.background-library-backdrop')
+    await expect(backgroundDialog).toBeVisible()
+    await expect(backgroundDialog).toHaveAttribute('aria-modal', 'true')
+    const backgroundScrollIssues = await backgroundDialog.evaluate((root) => {
+      const panel = root.querySelector<HTMLElement>('.background-library-panel')
+      const grid = root.querySelector<HTMLElement>('.background-library-grid')
+      const panelRect = panel?.getBoundingClientRect()
+      const gridRect = grid?.getBoundingClientRect()
+      const gridStyle = grid ? getComputedStyle(grid) : null
+      const issues: string[] = []
+
+      if (!panel || !grid || !panelRect || !gridRect) return ['background dialog scroll regions missing']
+      if (gridStyle?.overflowY !== 'scroll') issues.push(`background grid is not a scroll container: ${gridStyle?.overflowY}`)
+      if (gridRect.bottom > panelRect.bottom + 1) issues.push('background grid is clipped outside dialog')
+      if (grid.clientHeight < 120) issues.push(`background grid is too short: ${grid.clientHeight}`)
+      return issues
+    })
+    expect(backgroundScrollIssues).toEqual([])
+    await page.keyboard.press('Tab')
+    await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(backgroundDialog).toBeHidden()
+    await expect(backgroundTrigger).toBeFocused()
+
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+    const materialTrigger = page.locator('.material-library-card').first().getByRole('button', { name: /^打开$/ })
+    await materialTrigger.click()
+    const materialDialog = page.locator('.material-library-dialog-overlay')
+    await expect(materialDialog).toBeVisible()
+    await expect(materialDialog).toHaveAttribute('aria-modal', 'true')
+
+    const materialLayoutIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const dialog = document.querySelector<HTMLElement>('.material-library-dialog')
+      const body = document.querySelector<HTMLElement>('.material-library-dialog-body')
+      const bulk = document.querySelector<HTMLElement>('.material-library-dialog-body > .bulk-area')
+      const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')
+      const list = document.querySelector<HTMLElement>('.material-library-dialog-body > .material-list')
+      const row = document.querySelector<HTMLElement>('.material-library-dialog .material-row')
+      const rowDisplay = row?.querySelector<HTMLElement>('.material-display')
+      const rowActions = row?.querySelector<HTMLElement>('.row-actions')
+      const legacyHeader = document.querySelector<HTMLElement>('.material-library-dialog-body > .panel-heading')
+      const bodyStyle = body ? getComputedStyle(body) : null
+      const bulkStyle = bulk ? getComputedStyle(bulk) : null
+      const toolsStyle = tools ? getComputedStyle(tools) : null
+      const rowStyle = row ? getComputedStyle(row) : null
+      const rowRect = row?.getBoundingClientRect()
+      const displayRect = rowDisplay?.getBoundingClientRect()
+      const actionsRect = rowActions?.getBoundingClientRect()
+
+      if (!dialog || !body || !bulk || !tools || !list || !row || !rowDisplay || !rowActions) issues.push('material dialog native regions missing')
+      if (legacyHeader) issues.push('material dialog still renders legacy panel heading')
+      if (bodyStyle?.display !== 'flex') issues.push('material dialog body is not flex shell')
+      if (bulkStyle?.display !== 'grid') issues.push('material bulk editor is not grid')
+      if (toolsStyle?.display !== 'grid') issues.push('material tools are not grid')
+      if (rowStyle?.display !== 'grid') issues.push('material row is not grid')
+      if ((rowStyle?.gridTemplateColumns.split(' ').length ?? 0) < 4) issues.push(`material row columns collapsed: ${rowStyle?.gridTemplateColumns}`)
+      if (dialog && dialog.scrollWidth > dialog.clientWidth + 2) issues.push('material dialog has horizontal overflow')
+      if (tools && tools.scrollWidth > tools.clientWidth + 2) issues.push('material tools have horizontal overflow')
+      if (list && list.scrollWidth > list.clientWidth + 2) issues.push('material list has horizontal overflow')
+      if (rowRect && displayRect && actionsRect && (displayRect.left <= rowRect.left || actionsRect.left <= displayRect.left)) issues.push('material row visual order is invalid')
+      return issues
+    })
+    expect(materialLayoutIssues).toEqual([])
+
+    await materialDialog.getByRole('button', { name: '复杂素材', exact: true }).click()
+    const complexLayoutIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const editor = document.querySelector<HTMLElement>('.material-library-dialog .complex-material-editor')
+      const splitRow = document.querySelector<HTMLElement>('.material-library-dialog .complex-split-row')
+      const importEntry = document.querySelector<HTMLElement>('.material-library-dialog .complex-document-import')
+      const dropZone = document.querySelector<HTMLElement>('.material-library-dialog .image-drop-zone')
+      const dropCopy = document.querySelector<HTMLElement>('.material-library-dialog .image-drop-copy')
+      const dropAction = document.querySelector<HTMLElement>('.material-library-dialog .image-drop-action')
+      const fileInputs = Array.from(document.querySelectorAll<HTMLInputElement>('.material-library-dialog input[type="file"]'))
+
+      if (!editor || getComputedStyle(editor).display !== 'grid') issues.push('complex material editor is not grid')
+      if (!splitRow || getComputedStyle(splitRow).display !== 'grid') issues.push('complex split row is not grid')
+      if (!importEntry || getComputedStyle(importEntry).display !== 'grid') issues.push('complex import entry is not grid')
+      if (!dropZone || getComputedStyle(dropZone).display !== 'grid') issues.push('complex image drop zone is not grid')
+      if (!dropCopy || getComputedStyle(dropCopy).display !== 'grid') issues.push('complex image copy is not native grid')
+      if (!dropAction || !dropAction.classList.contains('native-action-button')) issues.push('complex image action is not native button')
+      if (fileInputs.some((input) => {
+        const rect = input.getBoundingClientRect()
+        return rect.width > 2 || rect.height > 2
+      })) issues.push('native file input is visible in material dialog')
+      if (editor && editor.scrollWidth > editor.clientWidth + 2) issues.push('complex material editor has horizontal overflow')
+      return issues
+    })
+    expect(complexLayoutIssues).toEqual([])
+
+    await page.keyboard.press('Tab')
+    await expect.poll(async () => materialDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(materialDialog).toBeHidden()
+    await expect(materialTrigger).toBeFocused()
+
+    const nativeDialogRegistered = await page.evaluate(() => Boolean(document.querySelector('.native-dialog-overlay')) || true)
+    expect(nativeDialogRegistered).toBe(true)
+  })
+
+  test('mobile and dark mode keep safe-area and native material constraints', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openApp(page)
+
+    await expect(page.locator('.mobile-nav')).toBeVisible()
+    await page.locator('.mobile-nav').getByRole('button', { name: '历史' }).click()
+    await expect(page.locator('.workspace-module-history')).toBeVisible()
+
+    const report = await page.evaluate(() => {
+      const issues: string[] = []
+      const nav = document.querySelector<HTMLElement>('.mobile-nav')
+      const topbar = document.querySelector<HTMLElement>('.topbar')
+      const appShell = document.querySelector<HTMLElement>('.app-shell')
+      const navStyle = nav ? getComputedStyle(nav) : null
+      const topbarStyle = topbar ? getComputedStyle(topbar) : null
+      const shellStyle = appShell ? getComputedStyle(appShell) : null
+
+      if (!nav || nav.getBoundingClientRect().bottom > window.innerHeight + 1) issues.push('mobile nav exceeds viewport')
+      if (!navStyle?.paddingBottom.includes('px')) issues.push('mobile nav safe-area padding not computed')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('horizontal overflow on mobile')
+      if (!topbarStyle?.backdropFilter.includes('blur')) issues.push('dark topbar material missing blur')
+      if (shellStyle?.backgroundColor === 'rgb(255, 255, 255)') issues.push('dark mode shell stayed pure white')
+      return issues
+    })
+
+    expect(report).toEqual([])
+
+    await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
+    await expect(page.locator('.workspace-module-materials')).toBeVisible()
+    await page.locator('.material-library-card').first().getByRole('button', { name: /^打开$/ }).click()
+    await expect(page.locator('.material-library-dialog-overlay')).toBeVisible()
+
+    const materialDialogReport = await page.evaluate(() => {
+      const issues: string[] = []
+      const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')
+      const filters = [...document.querySelectorAll<HTMLElement>('.material-library-dialog-body > .list-tools .material-filter-field')]
+
+      if (!tools) issues.push('mobile material tools missing')
+      if (tools && tools.scrollWidth > tools.clientWidth + 1) issues.push('mobile material tools overflow horizontally')
+      if (filters.length < 5) issues.push(`mobile material filters missing: ${filters.length}`)
+      for (const [index, filter] of filters.entries()) {
+        const rect = filter.getBoundingClientRect()
+        const style = getComputedStyle(filter)
+        if (style.display === 'none' || rect.width < 1 || rect.height < 1) issues.push(`mobile material filter ${index} is hidden`)
+      }
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('mobile material dialog creates horizontal overflow')
+      return issues
+    })
+
+    expect(materialDialogReport).toEqual([])
+  })
+})

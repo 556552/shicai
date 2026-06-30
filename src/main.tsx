@@ -1,19 +1,75 @@
-import { StrictMode } from 'react'
+import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { NativeButton } from './ui/native'
 
-createRoot(document.getElementById('root')!).render(
+function reportRuntimeError(label: string, error: unknown) {
+  console.error(`[runtime] ${label}`, error)
+}
+
+window.addEventListener('error', (event) => {
+  if (event instanceof ErrorEvent) reportRuntimeError('window-error', event.error ?? event.message)
+})
+
+window.addEventListener('unhandledrejection', (event) => {
+  reportRuntimeError('unhandled-rejection', event.reason)
+})
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Application render error', error, info)
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <main className="app-error-fallback" role="alert">
+        <section className="app-error-card">
+          <strong>页面遇到异常</strong>
+          <span>
+            当前操作没有继续渲染成功，请刷新页面后重试。若问题重复出现，请带上最近操作路径排查。
+          </span>
+          <NativeButton
+            className="native-action-button primary"
+            type="button"
+            onClick={() => window.location.reload()}
+          >
+            刷新页面
+          </NativeButton>
+        </section>
+      </main>
+    )
+  }
+}
+
+const rootElement = document.getElementById('root')
+if (!rootElement) throw new Error('应用根节点不存在')
+
+createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
   </StrictMode>,
 )
 
 if ('serviceWorker' in navigator) {
   if ('__TAURI_INTERNALS__' in window) {
-    navigator.serviceWorker.getRegistrations().then((registrations) => {
-      registrations.forEach((registration) => registration.unregister())
-    })
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => {
+        registrations.forEach((registration) => {
+          void registration.unregister()
+        })
+      })
+      .catch((error) => reportRuntimeError('service-worker-cleanup', error))
   } else {
     window.addEventListener('load', () => {
       const baseUrl = new URL(import.meta.env.BASE_URL, window.location.href)

@@ -6,9 +6,12 @@ import {
   type HistorySortMode,
   type MaterialGroup,
 } from './appSupport'
-import { AmbientArtwork } from './AmbientArtwork'
-import { buildHistoryAmbientVisual } from './visualIdentity'
-import { NativeEmptyState } from '../ui/native'
+import {
+  NativeButton,
+  NativeEmptyState,
+  NativeMenu,
+  NativeTextField
+} from '../ui/native'
 
 export type HistoryPanelVirtualWindow = {
   enabled: boolean
@@ -98,13 +101,13 @@ export function HistoryPanel({
         <strong>{totalCount === undefined ? `${histories.length} 条历史` : `${totalCount} 条历史`}</strong>
         <label className="search-box">
           <Search size={17} />
-          <input
+          <NativeTextField
             value={searchTerm}
             onChange={(event) => onSearchTermChange(event.target.value)}
             placeholder="搜索历史"
           />
         </label>
-        <select
+        <NativeMenu
           className="filter-select"
           value={groupFilter}
           onChange={(event) => onGroupFilterChange(event.target.value)}
@@ -118,15 +121,15 @@ export function HistoryPanel({
               {group.name}
             </option>
           ))}
-        </select>
-        <input
+        </NativeMenu>
+        <NativeTextField
           className="filter-select"
           type="date"
           value={dateFilter}
           onChange={(event) => onDateFilterChange(event.target.value)}
           title="按日期筛选"
         />
-        <select
+        <NativeMenu
           className="filter-select"
           value={sortMode}
           onChange={(event) => onSortModeChange(event.target.value as HistorySortMode)}
@@ -136,38 +139,43 @@ export function HistoryPanel({
           <option value="oldest">最早优先</option>
           <option value="count_desc">数量最多</option>
           <option value="length_desc">内容最长</option>
-        </select>
-        <label className="toggle compact-toggle">
-          <input
+        </NativeMenu>
+        <label className="native-toggle compact-toggle">
+          <NativeTextField
             type="checkbox"
             checked={favoriteOnly}
             onChange={(event) => onFavoriteOnlyChange(event.target.checked)}
           />
           <span>收藏</span>
         </label>
-        <button
-          className="icon-button"
+        <NativeButton
+          className="native-icon-action"
           title="导出当前筛选历史"
           onClick={onExportFiltered}
           disabled={!histories.length}
         >
           <Download size={18} />
-        </button>
-        <button
-          className="icon-button danger"
+        </NativeButton>
+        <NativeButton
+          className="native-icon-action danger"
           title="清空历史"
           onClick={onClearHistory}
           disabled={!histories.length}
         >
           <Trash2 size={18} />
-        </button>
+        </NativeButton>
+      </div>
+      <div className="history-summary-strip" aria-label="历史摘要">
+        <span>当前 {histories.length}</span>
+        <span>总计 {totalCount ?? histories.length}</span>
+        <span>收藏 {favoriteHistoryIds.size}</span>
+        <span>{virtualEnabled ? '虚拟滚动' : '标准列表'}</span>
       </div>
       <div className={virtualEnabled ? 'history-list virtualized' : 'history-list'} ref={historyContainerRef}>
         {virtualBefore ? <div className="list-virtual-spacer" style={{ height: virtualBefore }} /> : null}
         {histories.length ? (
           visibleHistories.map((entry) => {
             const isFavorite = historyFavorite(entry, favoriteHistoryIds)
-            const visual = buildHistoryAmbientVisual(entry)
 
             return (
               <article
@@ -176,7 +184,6 @@ export function HistoryPanel({
                 tabIndex={0}
                 onKeyDown={(event) => openHistoryFromKeyboard(event, entry)}
               >
-                <AmbientArtwork visual={visual} variant="strip" showMeta={false} active={isFavorite} />
                 <div className="history-row-main">
                   <div>
                     <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
@@ -188,28 +195,28 @@ export function HistoryPanel({
                   </div>
                   <pre>{entry.resultPreview}</pre>
                   <div className="button-row">
-                    <button
-                      className={isFavorite ? 'icon-button primary' : 'icon-button'}
+                    <NativeButton
+                      className={isFavorite ? 'native-icon-action primary' : 'native-icon-action'}
                       title={isFavorite ? '取消收藏' : '收藏历史'}
                       onClick={() => void onToggleFavorite(entry)}
                     >
                       <Pin size={17} />
-                    </button>
-                    <button className="icon-button" title="应用这次历史的生成规则" onClick={() => void onApplyRule(entry)}>
+                    </NativeButton>
+                    <NativeButton className="native-icon-action" title="应用这次历史的生成规则" onClick={() => void onApplyRule(entry)}>
                       <Settings size={17} />
-                    </button>
-                    <button className="icon-button" title="查看完整结果" onClick={() => void onOpenHistory(entry)}>
+                    </NativeButton>
+                    <NativeButton className="native-icon-action" title="查看完整结果" onClick={() => void onOpenHistory(entry)}>
                       <Maximize2 size={17} />
-                    </button>
-                    <button className="icon-button" title="复制" onClick={() => void onCopyHistory(entry)}>
+                    </NativeButton>
+                    <NativeButton className="native-icon-action" title="复制" onClick={() => void onCopyHistory(entry)}>
                       <Copy size={17} />
-                    </button>
-                    <button className="icon-button" title="导出" onClick={() => void onExportHistory(entry)}>
+                    </NativeButton>
+                    <NativeButton className="native-icon-action" title="导出" onClick={() => void onExportHistory(entry)}>
                       <Download size={17} />
-                    </button>
-                    <button className="icon-button danger" title="删除" onClick={() => void onDeleteHistory(entry)}>
+                    </NativeButton>
+                    <NativeButton className="native-icon-action danger" title="删除" onClick={() => void onDeleteHistory(entry)}>
                       <Trash2 size={17} />
-                    </button>
+                    </NativeButton>
                   </div>
                 </div>
               </article>
@@ -217,13 +224,13 @@ export function HistoryPanel({
           })
         ) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<Search size={22} />}
             title="没有匹配的历史"
             description={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? '可以重置筛选条件查看完整历史。' : '生成结果后，这里会保留可复用的历史记录。'}
             action={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? (
-              <button
-                className="text-button"
+              <NativeButton
+                className="native-action-button"
                 type="button"
                 onClick={() => {
                   onSearchTermChange('')
@@ -234,15 +241,15 @@ export function HistoryPanel({
               >
                 <RefreshCw size={16} />
                 <span>重置筛选</span>
-              </button>
+              </NativeButton>
             ) : null}
           />
         )}
         {virtualAfter ? <div className="list-virtual-spacer" style={{ height: virtualAfter }} /> : null}
         {hasMore ? (
-          <button className="load-more-button" onClick={onLoadMore} disabled={loadingMore}>
+          <NativeButton className="load-more-button" onClick={onLoadMore} disabled={loadingMore}>
             {loadingMore ? '加载中' : `继续加载 ${nextPageSize} 条`}
-          </button>
+          </NativeButton>
         ) : null}
       </div>
     </div>

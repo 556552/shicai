@@ -7,6 +7,7 @@ export type MaterialAsset = {
   mimeType: string
   fileSize: number
   sortOrder: number
+  sourceMeta?: Record<string, unknown> | null
   dataUrl: string | null
   url?: string | null
   thumbnailUrl?: string | null
@@ -64,6 +65,7 @@ export type ResultDensity = 'comfortable' | 'standard' | 'compact' | 'presentati
 
 export type PreviewImage = {
   src: string
+  thumbnailSrc?: string
   fileName: string
   fileSize?: number
   caption?: string

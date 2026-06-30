@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildImportPreviewRows,
   importAcceptedCount,
+  importPreviewCounts,
   mergeTaggedText,
   type ImportPreviewState,
 } from './importPreview'
@@ -49,5 +50,49 @@ describe('import preview helpers', () => {
     expect(importAcceptedCount(preview('keep'))).toBe(3)
     expect(importAcceptedCount(preview('merge'))).toBe(2)
     expect(importAcceptedCount(preview('replace'))).toBe(2)
+  })
+
+  it('keeps unsafe runtime import preview inputs from crashing helpers', () => {
+    const throwingValue = {
+      toString() {
+        throw new Error('bad preview text')
+      },
+    }
+    const rows = buildImportPreviewRows([
+      throwingValue,
+      '甲\t#新\tweight=2\tenabled=true',
+      '甲 #重复',
+    ] as never, [null, { id: 1, value: throwingValue }] as never)
+
+    expect(rows.map((row) => row.status)).toEqual(['new', 'duplicate'])
+    expect(rows[0]).toMatchObject({ value: '甲 #新', weight: 2, enabled: true })
+    expect(mergeTaggedText(throwingValue as never, '甲 #新')).toBe('#新')
+    expect(importAcceptedCount(null as never)).toBe(0)
+  })
+
+  it('bounds unsafe preview counts and metadata', () => {
+    const rows = buildImportPreviewRows(['甲\tweight=9999999999'], [{ id: Symbol('bad-id'), value: '甲' }] as never)
+
+    expect(rows[0]).toMatchObject({
+      status: 'existing',
+      existingId: undefined,
+      existingValue: '甲',
+      weight: 1_000_000,
+    })
+    expect(importPreviewCounts([null, { status: 'new' }, { status: 'bad' }] as never)).toEqual({
+      newCount: 1,
+      existingCount: 0,
+      duplicateCount: 0,
+    })
+    expect(importAcceptedCount({
+      target: 'materials',
+      fileName: 'items.txt',
+      rows,
+      strategy: Symbol('bad-strategy'),
+    } as never, {
+      newCount: -1,
+      existingCount: '2.9',
+      duplicateCount: Symbol('bad-count'),
+    } as never)).toBe(0)
   })
 })

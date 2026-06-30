@@ -1,0 +1,329 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const ROOT = process.cwd()
+const file = (path) => readFileSync(join(ROOT, path), 'utf8')
+const optionalFile = (path) => {
+  try {
+    return file(path)
+  } catch {
+    return ''
+  }
+}
+
+const sources = {
+  app: file('src/App.tsx'),
+  governance: file('docs/apple-native-ui-governance.md'),
+  prTemplate: optionalFile('.github/pull_request_template.md'),
+  nativeWorkflow: file('.github/workflows/native-ui-governance.yml'),
+  displayWorkflow: file('.github/workflows/display-regression.yml'),
+  packageJson: file('package.json'),
+  nativeVisualTest: file('tests/e2e/native-visual-acceptance.spec.ts'),
+  playwrightConfig: file('playwright.config.ts'),
+  dialogA11y: file('src/modules/dialogA11y.ts'),
+  documentImport: file('src/DocumentImportDialog.tsx'),
+  historyPanel: file('src/modules/historyPanel.tsx'),
+  materialPanels: file('src/modules/materialPanels.tsx'),
+  nativeDialog: file('src/ui/NativeDialog.tsx'),
+  nativeSheet: file('src/ui/NativeSheet.tsx'),
+  tokens: file('src/styles/apple-tokens.css'),
+  shell: file('src/styles/apple-shell.css'),
+  controls: file('src/styles/apple-controls.css'),
+  primitives: file('src/styles/apple-primitives.css'),
+  panels: file('src/styles/apple-panels.css'),
+  results: file('src/styles/apple-results.css'),
+  effects: file('src/styles/apple-effects.css'),
+  dialogs: file('src/styles/apple-dialogs.css'),
+  mobile: file('src/styles/apple-mobile.css'),
+  motion: file('src/styles/apple-motion.css'),
+  accessibility: file('src/styles/apple-accessibility.css'),
+}
+
+const css = [
+  sources.tokens,
+  sources.shell,
+  sources.controls,
+  sources.primitives,
+  sources.panels,
+  sources.results,
+  sources.effects,
+  sources.dialogs,
+  sources.mobile,
+  sources.motion,
+  sources.accessibility,
+].join('\n')
+
+const failures = []
+
+function check(name, condition, detail = '') {
+  if (!condition) failures.push(detail ? `${name}: ${detail}` : name)
+}
+
+function includesAll(source, tokens) {
+  return tokens.every((token) => source.includes(token))
+}
+
+function blocksFor(selector) {
+  const blocks = []
+  let index = css.indexOf(selector)
+  while (index >= 0) {
+    const open = css.indexOf('{', index)
+    if (open < 0) break
+    let depth = 0
+    for (let offset = open; offset < css.length; offset += 1) {
+      const char = css[offset]
+      if (char === '{') depth += 1
+      if (char === '}') {
+        depth -= 1
+        if (depth === 0) {
+          blocks.push(css.slice(open + 1, offset))
+          index = css.indexOf(selector, offset)
+          break
+        }
+      }
+    }
+    if (depth !== 0) break
+  }
+  return blocks
+}
+
+function hasBlurSaturate(selector) {
+  return blocksFor(selector).some((block) => /backdrop-filter:\s*blur\([^)]*\)\s+saturate\([^)]*\)/.test(block))
+}
+
+const workspacePages = [
+  ['generator', 'generator-workspace-page', '生成摘要'],
+  ['materials', 'material-library-page', '素材库摘要'],
+  ['backgrounds', 'background-workspace-page', '背景库摘要'],
+  ['imports', 'import-workspace-page', '导入任务摘要'],
+  ['history', 'HistoryPanel', '历史摘要'],
+  ['memory', 'memory-page workspace-module-page', '记忆摘要'],
+]
+
+for (const [module, pageClass, summaryLabel] of workspacePages) {
+  check(`页面覆盖 ${module}`, sources.app.includes(`activeWorkspaceModule === '${module}'`), '缺少工作区模块分支')
+  check(`页面内容 ${module}`, sources.app.includes(pageClass) || sources.app.includes(`<${pageClass}`), `缺少 ${pageClass}`)
+  check(`页面摘要 ${module}`, (sources.app + sources.historyPanel).includes(summaryLabel), `缺少 ${summaryLabel}`)
+}
+
+check('系统设置页面覆盖', includesAll(sources.app, ['system-settings-overlay', 'system-settings-summary', 'OpsGovernancePanel']))
+check('Inspector 覆盖所有模块', sources.app.includes('module-inspector-${activeWorkspaceModule}'))
+check('左侧素材库重复列表清除', !sources.materialPanels.includes('group-list') && !sources.materialPanels.includes('group-create'))
+check('唯一样式入口', !sources.app.includes("import './App.css'") && sources.app.includes("import './styles/apple-system.css'"))
+check(
+  '原生治理文档',
+  includesAll(sources.governance, [
+    'src/App.css',
+    'src/styles/apple-*.css',
+    'Native primitives',
+    'LibrarySidebar + ContentPane + InspectorPane',
+    'focus trap',
+    'check:visual-acceptance',
+    'CI / GitHub Actions',
+    'PR / Commit',
+    '视觉预算',
+  ]),
+)
+
+check(
+  'PR 模板约束',
+  includesAll(sources.prTemplate, [
+    '影响页面',
+    'Native primitives',
+    '视觉验收',
+    '移动端',
+    '深色模式',
+    '弹层 a11y',
+  ]),
+  '缺少 .github/pull_request_template.md 或关键字段',
+)
+
+check(
+  '系统字体 token',
+  includesAll(sources.tokens, ['--apple-font:', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'PingFang SC', 'sans-serif']),
+)
+check('全局字体使用 token', sources.shell.includes('font-family: var(--apple-font);'))
+check('控件字体使用 token', sources.controls.includes('font-family: var(--apple-font);'))
+
+check('标准控件高度 token', sources.tokens.includes('--apple-control-height: 34px;'))
+check('标准触控高度 token', sources.tokens.includes('--apple-touch-height: 44px;'))
+check('普通输入高度使用 34px token', sources.controls.includes('height: var(--apple-control-height);'))
+check('普通按钮高度使用 34px token', sources.controls.includes('min-height: var(--apple-control-height);'))
+check('主操作高度使用 44px token', sources.controls.includes('.generate-button') && sources.controls.includes('min-height: var(--apple-touch-height);'))
+
+for (const sourceName of ['controls', 'primitives', 'dialogs', 'shell', 'effects']) {
+  const source = sources[sourceName]
+  const disallowedControlSize = /\b(?:height|min-height|width|flex-basis):\s*(?:30|36|38|50)px\b/
+  check(`控件尺寸无旧值 ${sourceName}`, !disallowedControlSize.test(source), '发现 30/36/38/50px 控件旧尺寸')
+}
+
+check('旧 panel 精确类已移除', !/(^|[\s,{])\.panel(?:[\s,{:]|$)/m.test(css) && !sources.app.includes('className="panel '))
+
+check('圆角 token 8px', includesAll(sources.tokens, ['--apple-radius-control: 8px;', '--apple-radius-panel: 8px;']))
+const disallowedRadius = /border-radius:\s*(?:4|6|7|10|12|14|16|18)px\b/g
+check('圆角无非标准硬编码', !disallowedRadius.test(css), '发现非 8px 的硬编码圆角')
+
+for (const selector of [
+  '.topbar',
+  '.quote-widget',
+  '.system-settings-overlay',
+  '.material-library-dialog-overlay',
+  '.document-import-overlay',
+  '.document-import-toolbar',
+  '.result-header',
+  '.result-fullscreen',
+  '.background-library-backdrop',
+  '.native-dialog-overlay',
+  '.native-sheet-overlay',
+  '.import-task-panel-head',
+]) {
+  check(`材质 blur/saturate ${selector}`, hasBlurSaturate(selector), '缺少 blur+saturate backdrop-filter')
+}
+
+check('hover 状态', css.includes(':hover'))
+check('active 状态', css.includes(':active') && css.includes('.active'))
+check('selected 状态', css.includes('.selected'))
+check('focus 状态', css.includes(':focus-visible') && css.includes(':focus-within'))
+check(
+  '记忆待处理内容完整展开',
+  blocksFor('.memory-review-row').some(
+    (block) => /flex:\s*0\s+0\s+auto/.test(block) && /overflow:\s*visible/.test(block),
+  ) && blocksFor('.memory-review-preview').some(
+    (block) => /max-height:\s*none/.test(block) && /overflow:\s*visible/.test(block) && /white-space:\s*pre-wrap/.test(block),
+  ),
+  '待处理行必须保持自然高度，长素材内容交给外层列表滚动',
+)
+check(
+  '素材库弹窗工具栏不裁剪',
+  blocksFor('.material-library-dialog-body > .list-tools').some(
+    (block) => /repeat\(auto-fit,\s*minmax\(112px,\s*1fr\)\)/.test(block) && /overflow:\s*visible/.test(block),
+  ) && !/\.material-library-dialog-body\s*>\s*\.list-tools\s+\.material-filter-field[^{]*\{[^}]*display:\s*none/.test(sources.mobile),
+  '筛选工具栏必须自动换行，不能隐藏中等宽度下的控件',
+)
+check(
+  '语录管理左右布局',
+  blocksFor('.quote-manager-body').some(
+    (block) => /grid-template-columns:\s*minmax\(260px,\s*300px\)\s+minmax\(0,\s*1fr\)/.test(block) && /overflow:\s*hidden/.test(block),
+  ),
+  '语录库列表必须固定在左侧，编辑区必须占据主区域',
+)
+check(
+  '语录条目三列稳定布局',
+  blocksFor('.quote-item-row').some(
+    (block) => /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)\s+auto/.test(block),
+  ) && blocksFor('.quote-item-content strong').some(
+    (block) => /max-height:\s*74px/.test(block) && /overflow:\s*auto/.test(block) && /white-space:\s*pre-wrap/.test(block),
+  ),
+  '语录条目必须按开关、内容、操作三列展示，长文本在内容区内部滚动',
+)
+
+check('深色模式 token', sources.tokens.includes('@media (prefers-color-scheme: dark)'))
+check('深色模式组件补偿', sources.shell.includes('@media (prefers-color-scheme: dark)') || sources.effects.includes('@media (prefers-color-scheme: dark)'))
+check('动效 token 唯一来源', includesAll(sources.tokens, ['--apple-motion-fast:', '--apple-motion-standard:', '--apple-motion-slow:', '--apple-spring:']) && !sources.motion.includes('--apple-motion-fast:'))
+check('动效使用 token', includesAll(sources.motion, ['var(--apple-motion-fast)', 'var(--apple-motion-standard)', 'var(--apple-spring)', 'prefers-reduced-motion']))
+check('动效标准覆盖 hover transform', sources.motion.includes('transform: translateY(-1px);'))
+check('触控密度标准', includesAll(sources.mobile + sources.motion + sources.controls, ['var(--apple-touch-height)', 'var(--apple-control-height)', 'gap:']))
+
+for (const edge of ['top', 'right', 'bottom', 'left']) {
+  check(`移动端 safe-area ${edge}`, sources.mobile.includes(`env(safe-area-inset-${edge})`))
+}
+
+const modalRoots = [
+  '.confirm-overlay',
+  '.document-import-overlay',
+  '.import-report-overlay',
+  '.material-detail-overlay',
+  '.material-library-dialog-overlay',
+  '.material-editor-overlay',
+  '.quote-manager-overlay',
+  '.memory-study-overlay',
+  '.image-viewer-overlay',
+  '.result-fullscreen',
+  '.background-library-backdrop',
+  '.system-settings-overlay',
+  '.native-dialog-overlay',
+  '.native-sheet-overlay',
+]
+
+for (const selector of modalRoots) {
+  check(`弹层 focus trap 注册 ${selector}`, sources.dialogA11y.includes(selector))
+}
+
+for (const sourceName of ['app', 'documentImport', 'nativeDialog', 'nativeSheet']) {
+  const source = sources[sourceName]
+  const dialogs = [...source.matchAll(/<[^>]*role="dialog"[^>]*>/g)]
+  dialogs.forEach((match) => {
+    if (match[0].includes('native-popover')) return
+    check(`弹层 aria-modal ${sourceName}`, match[0].includes('aria-modal="true"'), match[0].slice(0, 120))
+  })
+}
+
+check('系统设置 Escape 覆盖', includesAll(sources.app, ['mysqlSettingsOpen', "root.classList.contains('system-settings-overlay')"]))
+check('busy 弹层不关闭', sources.dialogA11y.includes("root.dataset.dialogBusy === 'true'"))
+check('关闭后焦点恢复', sources.dialogA11y.includes('previousActive.focus'))
+check('背景 inert 隔离', includesAll(sources.dialogA11y, ["setAttribute('inert'", "setAttribute('aria-hidden'"]))
+
+check('构建接入视觉验收', sources.packageJson.includes('check:visual-acceptance'))
+
+check(
+  'CI 强制 native UI 检查',
+  includesAll(sources.nativeWorkflow, [
+    'pull_request:',
+    'push:',
+    'npm run check:ui-system',
+    'npm run check:visual-acceptance',
+    'npm run test:native-visual',
+    'npx playwright install --with-deps chromium',
+  ]) && !sources.nativeWorkflow.includes("if: github.event_name == 'workflow_dispatch'"),
+)
+check(
+  'CI 强制展示视觉检查',
+  includesAll(sources.displayWorkflow, [
+    'pull_request:',
+    'push:',
+    'npm run check:visual-acceptance',
+    'npm run test:visual',
+    'npx playwright install --with-deps chromium',
+  ]) && !sources.displayWorkflow.includes("if: github.event_name == 'workflow_dispatch'"),
+)
+
+const requiredVisualPages = [
+  '.generator-workspace-page',
+  '.material-library-page',
+  '.history-page',
+  '.memory-page',
+  '.import-workspace-page',
+  '.background-workspace-page',
+  '.module-inspector-generator',
+  '.module-inspector-materials',
+  '.module-inspector-history',
+  '.module-inspector-memory',
+  '.module-inspector-imports',
+  '.module-inspector-backgrounds',
+]
+
+for (const selector of requiredVisualPages) {
+  check(`Playwright 页面级验收 ${selector}`, sources.nativeVisualTest.includes(selector))
+}
+
+for (const selector of [
+  '.document-import-overlay',
+  '.background-library-backdrop',
+  '.system-settings-overlay',
+  '.native-dialog-overlay',
+]) {
+  check(`Playwright 弹层验收 ${selector}`, sources.nativeVisualTest.includes(selector))
+}
+
+check('Playwright 移动端验收', includesAll(sources.nativeVisualTest, ['.mobile-nav', 'safe-area', 'horizontal overflow on mobile']))
+check('Playwright 深色模式验收', includesAll(sources.nativeVisualTest, ["colorScheme: 'dark'", 'dark mode']))
+check('Playwright 弹层 focus trap 验收', includesAll(sources.nativeVisualTest, ['Tab', 'Escape', 'toBeFocused', 'data-dialog-busy']))
+check('Playwright 视觉预算验收', includesAll(sources.nativeVisualTest, ['domNodeCount', 'backdropFilterCount', 'scrollWidth']))
+
+if (failures.length) {
+  console.error('Visual acceptance contract failed.')
+  for (const failure of failures) console.error(`- ${failure}`)
+  process.exit(1)
+}
+
+console.log('Visual acceptance contract passed.')

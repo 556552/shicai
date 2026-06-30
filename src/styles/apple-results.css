@@ -3,11 +3,24 @@
   top: 0;
   z-index: 2;
   margin: -4px -2px 0;
-  padding: 8px 2px 10px;
+  padding: 10px;
   border-bottom: 1px solid var(--apple-separator);
-  background: linear-gradient(180deg, var(--apple-surface), rgba(255, 255, 255, 0));
+  border-radius: var(--apple-radius-panel);
+  background: color-mix(in srgb, var(--apple-surface), transparent 10%);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);
   backdrop-filter: blur(18px) saturate(1.5);
+}
+
+.result-header > div:first-child {
+  min-width: 0;
+}
+
+.result-source {
+  display: block;
+  max-width: min(680px, 60vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .result-actions {
@@ -29,6 +42,7 @@
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent),
     var(--apple-surface-secondary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62);
 }
 
 .media-result-card,
@@ -163,7 +177,7 @@
   background: var(--apple-green-soft);
 }
 
-.media-result-image-button,
+.media-result-image-frame,
 .material-image-tile img,
 .image-viewer-thumb,
 .pdf-page-strip button,
@@ -172,7 +186,7 @@
   border-radius: var(--apple-radius-panel);
 }
 
-.media-result-image-button:hover,
+.media-result-image-frame:hover,
 .pdf-page-strip button.active,
 .image-viewer-thumb.active {
   border-color: var(--apple-accent);
@@ -180,19 +194,99 @@
 }
 
 .result-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  padding: 14px;
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  backdrop-filter: blur(18px) saturate(1.45);
 }
 
 .result-fullscreen-panel {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--apple-surface);
 }
 
 .result-fullscreen-header {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: blur(24px) saturate(1.8);
   backdrop-filter: blur(24px) saturate(1.8);
+}
+
+.result-box,
+.text-result-preview,
+.media-result-box {
+  min-height: 0;
+  overflow: auto;
+}
+
+.text-result-preview,
+.media-result-box {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+}
+
+.text-result-list,
+.media-result-grid {
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 12px;
+}
+
+.media-result-grid.virtualized,
+.text-result-preview.virtualized .text-result-list {
+  position: relative;
+}
+
+.result-virtual-spacer {
+  min-height: 0;
+}
+
+.media-result-card,
+.text-result-card {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+}
+
+.media-result-card-head {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.media-result-card-head > div,
+.media-result-content {
+  min-width: 0;
+}
+
+.media-result-content > pre,
+.text-result-card pre {
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .result-display-mode.native-select-field label {
@@ -201,6 +295,38 @@
 
 .load-more-button.native-button {
   justify-content: center;
+}
+
+.load-more-button.load-more-sentinel {
+  cursor: default;
+  pointer-events: none;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  display: flex;
+}
+
+.load-more-button.load-more-sentinel::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 999px;
+  opacity: 0.72;
+  animation: load-more-sentinel-spin 0.8s linear infinite;
+}
+
+@keyframes load-more-sentinel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .load-more-button.load-more-sentinel::before {
+    animation: none;
+  }
 }
 
 @media (prefers-color-scheme: dark) {

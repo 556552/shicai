@@ -39,7 +39,12 @@ import type {
   ImageViewerState,
   ResultDensity,
 } from './resultTypes'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSelectField } from './ui/native'
+import {
+  NativeButton,
+  NativeEmptyState,
+  NativeSegmentedControl,
+  NativeSelectField
+} from './ui/native'
 
 const DISPLAY_CACHE_LIMIT = 1600
 const VIRTUAL_RESULT_THRESHOLD = 30
@@ -107,12 +112,42 @@ export function LoadMoreButton({
   pageSize: number
   onLoad: () => void
 }) {
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const nextCount = Math.min(pageSize, hiddenCount)
+  const lastAutoLoadKeyRef = useRef('')
+
+  useEffect(() => {
+    if (hiddenCount <= 0) {
+      lastAutoLoadKeyRef.current = ''
+      return
+    }
+
+    const node = sentinelRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') return
+
+    const autoLoadKey = `${hiddenCount}:${nextCount}`
+    const loadNextPage = () => {
+      if (lastAutoLoadKeyRef.current === autoLoadKey) return
+      lastAutoLoadKeyRef.current = autoLoadKey
+      onLoad()
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadNextPage()
+      },
+      { root: null, rootMargin: '360px 0px', threshold: 0 },
+    )
+
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hiddenCount, nextCount, onLoad])
+
   if (hiddenCount <= 0) return null
 
   return (
-    <NativeButton className="load-more-button" onClick={onLoad} variant="secondary">
-      继续加载 {Math.min(pageSize, hiddenCount)} 条
-    </NativeButton>
+    <div ref={sentinelRef} className="load-more-button load-more-sentinel" role="status" aria-live="polite">
+      自动加载 {nextCount} 条
+    </div>
   )
 }
 
@@ -218,6 +253,7 @@ export function MediaResultGrid({
       itemImageIndex += 1
       resultImages.push({
         src,
+        thumbnailSrc: materialAssetImageSrc(asset, 'thumbnail') || src,
         fileName: asset.fileName,
         fileSize: asset.fileSize,
         caption: `${source.index + 1}. ${display.title || asset.fileName}`,
@@ -746,14 +782,14 @@ function ResultDisplayCard({
             </div>
             <div className="display-card-tools">
               {onCopyDisplay ? (
-                <button type="button" onClick={onCopyDisplay}>
+                <NativeButton type="button" onClick={onCopyDisplay}>
                   复制
-                </button>
+                </NativeButton>
               ) : null}
               {onFeedback ? (
-                <button type="button" onClick={onFeedback}>
+                <NativeButton type="button" onClick={onFeedback}>
                   展示不好
-                </button>
+                </NativeButton>
               ) : null}
             </div>
           </div>
@@ -787,7 +823,7 @@ function ResultDisplayCard({
           ) : null}
 
           {canExpand ? (
-            <button
+            <NativeButton
               className="result-expand-button"
               type="button"
               aria-expanded={isExpanded}
@@ -795,7 +831,7 @@ function ResultDisplayCard({
             >
               {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               <span>{isExpanded ? '收起原文' : '查看原文'}</span>
-            </button>
+            </NativeButton>
           ) : null}
 
           {showDiagnostics ? <DisplayDiagnosticsPanel display={display} /> : null}
@@ -898,9 +934,14 @@ function ResultImageThumb({
   src: string
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
-  const [failedSrc, setFailedSrc] = useState('')
+  const [failedSrc, setFailedSrc] = useState(() => (failedImageSrcCache.has(src) ? src : ''))
 
-  if (failedSrc === src || failedImageSrcCache.has(src)) {
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFailedSrc(failedImageSrcCache.has(src) ? src : ''), 0)
+    return () => window.clearTimeout(timer)
+  }, [src])
+
+  if (failedSrc === src) {
     return (
       <div className="material-image-missing" title={asset.fileName}>
         图片文件缺失
@@ -909,27 +950,35 @@ function ResultImageThumb({
   }
 
   return (
-    <button
-      className="media-result-image-button"
-      type="button"
-      title={asset.fileName}
-      onClick={() => {
-        if (imageIndex >= 0) onOpenImage?.(resultImages, imageIndex)
+    <div
+      className="media-result-image-frame"
+      onWheel={(event) => {
+        // Keep large image scrolling inside the preview viewport.
+        event.stopPropagation()
       }}
-      disabled={imageIndex < 0}
     >
-      <img
-        src={src}
-        alt={asset.fileName}
-        loading="lazy"
-        decoding="async"
-        onError={() => {
-          rememberFailedImageSrc(src)
-          setFailedSrc(src)
+      <NativeButton
+        className="media-result-image-button"
+        type="button"
+        title={asset.fileName}
+        onClick={() => {
+          if (imageIndex >= 0) onOpenImage?.(resultImages, imageIndex)
         }}
-      />
-      <span>{asset.fileName}</span>
-    </button>
+        disabled={imageIndex < 0}
+      >
+        <img
+          src={src}
+          alt={asset.fileName}
+          loading="lazy"
+          decoding="async"
+          onError={() => {
+            rememberFailedImageSrc(src)
+            setFailedSrc(src)
+          }}
+        />
+        <span>{asset.fileName}</span>
+      </NativeButton>
+    </div>
   )
 }
 
@@ -974,7 +1023,7 @@ function ResultImages({
           )
         })
       ) : (
-        <div className="material-image-missing">图片加载中</div>
+        <div className="material-image-missing">图片资产缺失</div>
       )}
     </div>
   )
@@ -1029,7 +1078,13 @@ export function ImagePreviewViewer({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
+        onClose()
+        return
+      }
       if (event.key === 'ArrowLeft' && viewer.index > 0) onMove(viewer.index - 1)
       if (event.key === 'ArrowRight' && viewer.index < viewer.images.length - 1) onMove(viewer.index + 1)
       if (event.key === '[' && previousResultImageIndex >= 0) onMove(previousResultImageIndex)
@@ -1039,8 +1094,8 @@ export function ImagePreviewViewer({
         setOffset({ x: 0, y: 0 })
       }
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [
     nextResultImageIndex,
     onClose,
@@ -1064,6 +1119,7 @@ export function ImagePreviewViewer({
   }
 
   const handleWheel = (event: ReactWheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) return
     event.preventDefault()
     updateScale(scale + (event.deltaY > 0 ? -0.2 : 0.2))
   }
@@ -1102,7 +1158,6 @@ export function ImagePreviewViewer({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
-      onWheel={handleWheel}
     >
       <div className="image-viewer-toolbar">
         <div>
@@ -1121,7 +1176,7 @@ export function ImagePreviewViewer({
           ) : null}
         </div>
         <div className="button-row">
-          <button
+          <NativeButton
             className="image-viewer-group-button"
             title="上一条素材"
             onClick={() => moveTo(previousResultImageIndex)}
@@ -1129,8 +1184,8 @@ export function ImagePreviewViewer({
           >
             <ChevronLeft size={16} />
             <span>上一条素材</span>
-          </button>
-          <button
+          </NativeButton>
+          <NativeButton
             className="image-viewer-group-button"
             title="下一条素材"
             onClick={() => moveTo(nextResultImageIndex)}
@@ -1138,77 +1193,89 @@ export function ImagePreviewViewer({
           >
             <span>下一条素材</span>
             <ChevronRight size={16} />
-          </button>
-          <button className="icon-button" title="缩小" onClick={() => updateScale(scale - 0.25)}>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="缩小" onClick={() => updateScale(scale - 0.25)}>
             -
-          </button>
-          <button className="icon-button" title="重置" onClick={() => updateScale(1)}>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="重置" onClick={() => updateScale(1)}>
             {Math.round(scale * 100)}%
-          </button>
-          <button className="icon-button" title="放大" onClick={() => updateScale(scale + 0.25)}>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="放大" onClick={() => updateScale(scale + 0.25)}>
             +
-          </button>
-          <button className="icon-button" title="关闭" onClick={onClose}>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="关闭" onClick={onClose}>
             <X size={20} />
-          </button>
+          </NativeButton>
         </div>
       </div>
-      <button
+      <NativeButton
         className="image-viewer-nav previous"
         onClick={() => moveTo(viewer.index - 1)}
         disabled={viewer.index === 0}
       >
         ‹
-      </button>
-      <img
-        src={image.src}
-        alt={image.fileName}
-        decoding="async"
-        draggable={false}
-        style={{
-          transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
-          cursor: scale > 1 ? 'grab' : 'zoom-out',
-        }}
+      </NativeButton>
+      <div
+        className="image-viewer-stage"
         onClick={(event) => {
-          event.stopPropagation()
-          if (scale === 1 && !movedRef.current) onClose()
+          if (event.target === event.currentTarget) onClose()
         }}
-        onDoubleClick={(event) => {
-          event.stopPropagation()
-          updateScale(scale > 1 ? 1 : 2)
-        }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-      />
+        onWheel={handleWheel}
+      >
+        <img
+          src={image.src}
+          alt={image.fileName}
+          decoding="async"
+          draggable={false}
+          style={{
+            transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
+            cursor: scale > 1 ? 'grab' : 'zoom-in',
+          }}
+          onClick={(event) => {
+            event.stopPropagation()
+          }}
+          onDoubleClick={(event) => {
+            event.stopPropagation()
+            updateScale(scale > 1 ? 1 : 2)
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+        />
+      </div>
       {viewer.images.length > 1 ? (
         <div className="image-viewer-strip">
           {thumbIndexes.map((thumbIndex, itemIndex) =>
             thumbIndex < 0 ? (
               <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span>
             ) : (
-              <button
+              <NativeButton
                 className={thumbIndex === viewer.index ? 'image-viewer-thumb active' : 'image-viewer-thumb'}
                 type="button"
                 title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName}
                 onClick={() => moveTo(thumbIndex)}
                 key={thumbIndex}
               >
-                <img src={viewer.images[thumbIndex].src} alt={viewer.images[thumbIndex].fileName} />
+                <img
+                  src={viewer.images[thumbIndex].thumbnailSrc ?? viewer.images[thumbIndex].src}
+                  alt={viewer.images[thumbIndex].fileName}
+                  loading="lazy"
+                  decoding="async"
+                />
                 <span>{thumbIndex + 1}</span>
-              </button>
+              </NativeButton>
             ),
           )}
         </div>
       ) : null}
-      <button
+      <NativeButton
         className="image-viewer-nav next"
         onClick={() => moveTo(viewer.index + 1)}
         disabled={viewer.index >= viewer.images.length - 1}
       >
         ›
-      </button>
+      </NativeButton>
     </section>
   )
 }

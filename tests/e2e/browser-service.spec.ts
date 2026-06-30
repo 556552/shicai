@@ -50,3 +50,20 @@ test('browser service protects ops status with access token', async ({ request }
   expect(Array.isArray(body.alertHistory)).toBe(true)
   expect(body.imageStorage).toMatchObject({ ok: expect.any(Boolean) })
 })
+
+test('browser service returns stable errors for malformed json', async ({ request }) => {
+  const response = await request.post('/api/verify_access', {
+    headers: {
+      'content-type': 'application/json',
+      'x-request-id': 'malformed-json-e2e',
+    },
+    data: Buffer.from('{"password":'),
+  })
+
+  expect(response.status()).toBe(400)
+  expect(response.headers()['x-request-id']).toBe('malformed-json-e2e')
+  await expect(response.json()).resolves.toEqual({
+    error: '请求 JSON 格式不正确',
+    requestId: 'malformed-json-e2e',
+  })
+})

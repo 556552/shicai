@@ -12,6 +12,11 @@ import {
   type RandomSimulationRow,
   type RandomStatsRow,
 } from './appSupport'
+import {
+  NativeButton,
+  NativeMenu,
+  NativeTextField
+} from '../ui/native'
 
 export type GenerationPresetPanelProps = {
   presets: GenerationPreset[]
@@ -42,7 +47,7 @@ export function GenerationPresetPanel({
     <div className="preset-panel">
       <label>
         <span>规则预设</span>
-        <select
+        <NativeMenu
           value={selectedPresetId ?? ''}
           onChange={(event) => {
             const value = event.target.value
@@ -55,29 +60,29 @@ export function GenerationPresetPanel({
               {preset.name}
             </option>
           ))}
-        </select>
+        </NativeMenu>
       </label>
       <label>
         <span>预设名称</span>
-        <input
+        <NativeTextField
           value={presetName}
           onChange={(event) => onPresetNameChange(event.target.value)}
           placeholder="例如：常用 100 条"
         />
       </label>
       <div className="button-row stretch">
-        <button className="text-button" onClick={onSavePreset} disabled={!statusOk || busy}>
+        <NativeButton className="native-action-button" onClick={onSavePreset} disabled={!statusOk || busy}>
           <Save size={17} />
           <span>保存预设</span>
-        </button>
-        <button
-          className="text-button danger-text"
+        </NativeButton>
+        <NativeButton
+          className="native-action-button danger-text"
           onClick={onDeletePreset}
           disabled={!statusOk || busy || !selectedPreset}
         >
           <Trash2 size={17} />
           <span>删除</span>
-        </button>
+        </NativeButton>
       </div>
     </div>
   )
@@ -105,7 +110,7 @@ export function GenerationBasicsPanel({
       <div className="form-grid">
         <label>
           <span>生成数量</span>
-          <input
+          <NativeTextField
             type="number"
             min={1}
             max={MAX_GENERATION_COUNT}
@@ -115,7 +120,7 @@ export function GenerationBasicsPanel({
         </label>
         <label>
           <span>输出格式</span>
-          <select
+          <NativeMenu
             value={outputFormat}
             onChange={(event) => onOutputFormatChange(event.target.value as ExtendedOutputFormat)}
           >
@@ -124,14 +129,14 @@ export function GenerationBasicsPanel({
                 {format.label}
               </option>
             ))}
-          </select>
+          </NativeMenu>
         </label>
       </div>
 
       {outputFormat === 'template' ? (
         <label className="template-box">
           <span>输出模板</span>
-          <input
+          <NativeTextField
             value={outputTemplate}
             onChange={(event) => onOutputTemplateChange(event.target.value)}
             placeholder="{序号}. {内容}"
@@ -195,7 +200,7 @@ export function RandomRulePanel({
     <div className="rule-panel">
       <label>
         <span>固定随机种子</span>
-        <input
+        <NativeTextField
           value={randomSeed}
           onChange={(event) => onRandomSeedChange(event.target.value)}
           placeholder="留空则每次随机"
@@ -203,7 +208,7 @@ export function RandomRulePanel({
       </label>
       <label>
         <span>权重模式</span>
-        <select
+        <NativeMenu
           value={useMixedGroups ? 'groupRatio' : randomWeightMode}
           disabled={useMixedGroups}
           onChange={(event) => onRandomWeightModeChange(event.target.value as RandomWeightMode)}
@@ -214,10 +219,10 @@ export function RandomRulePanel({
               {mode.label}
             </option>
           ))}
-        </select>
+        </NativeMenu>
       </label>
-      <label className="toggle">
-        <input
+      <label className="native-toggle">
+        <NativeTextField
           type="checkbox"
           checked={excludePreviousResult}
           onChange={(event) => onExcludePreviousResultChange(event.target.checked)}
@@ -226,7 +231,7 @@ export function RandomRulePanel({
       </label>
       <label>
         <span>排除范围</span>
-        <select
+        <NativeMenu
           value={randomExcludeScope}
           disabled={!excludePreviousResult}
           onChange={(event) => onRandomExcludeScopeChange(event.target.value as RandomExcludeScope)}
@@ -236,11 +241,11 @@ export function RandomRulePanel({
               {scope.label}
             </option>
           ))}
-        </select>
+        </NativeMenu>
       </label>
       <label>
         <span>随机策略</span>
-        <select
+        <NativeMenu
           value={randomFairnessMode}
           onChange={(event) => onRandomFairnessModeChange(event.target.value as RandomFairnessMode)}
         >
@@ -249,12 +254,12 @@ export function RandomRulePanel({
               {mode.label}
             </option>
           ))}
-        </select>
+        </NativeMenu>
       </label>
       {randomFairnessMode === 'cooldown' || randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
         <label>
           <span>冷却轮数</span>
-          <input
+          <NativeTextField
             type="number"
             min={0}
             max={50}
@@ -266,7 +271,7 @@ export function RandomRulePanel({
       {randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
         <label>
           <span>近期降权</span>
-          <input
+          <NativeTextField
             type="number"
             min={0}
             max={0.95}
@@ -280,7 +285,7 @@ export function RandomRulePanel({
         <>
           <label>
             <span>保底轮数</span>
-            <input
+            <NativeTextField
               type="number"
               min={1}
               max={200}
@@ -290,7 +295,7 @@ export function RandomRulePanel({
           </label>
           <label>
             <span>未中提升</span>
-            <input
+            <NativeTextField
               type="number"
               min={0}
               max={10}
@@ -301,7 +306,7 @@ export function RandomRulePanel({
           </label>
           <label>
             <span>提升上限</span>
-            <input
+            <NativeTextField
               type="number"
               min={1}
               max={20}
@@ -348,14 +353,14 @@ export function RandomStatsPanel({
           <small>{rows.length ? `${rows.length} 条 · 命中 ${totalHits} · 未中轮数 ${totalMisses}` : '暂无统计'}</small>
         </div>
         <div className="button-row">
-          <button className="text-button" type="button" onClick={onLoad} disabled={disabled || loading}>
+          <NativeButton className="native-action-button" type="button" onClick={onLoad} disabled={disabled || loading}>
             <RotateCcw size={16} />
             <span>{loading ? '读取中' : '刷新'}</span>
-          </button>
-          <button className="text-button" type="button" onClick={onExport} disabled={disabled || !rows.length}>
+          </NativeButton>
+          <NativeButton className="native-action-button" type="button" onClick={onExport} disabled={disabled || !rows.length}>
             <Download size={16} />
             <span>导出</span>
-          </button>
+          </NativeButton>
         </div>
       </div>
       {visibleRows.length ? (
@@ -377,14 +382,14 @@ export function RandomStatsPanel({
         </div>
       ) : null}
       <div className="button-row stretch">
-        <button className="text-button danger-text" type="button" onClick={onClearCurrent} disabled={disabled || loading}>
+        <NativeButton className="native-action-button danger-text" type="button" onClick={onClearCurrent} disabled={disabled || loading}>
           <Trash2 size={16} />
           <span>清空当前库</span>
-        </button>
-        <button className="text-button danger-text" type="button" onClick={onClearAll} disabled={disabled || loading}>
+        </NativeButton>
+        <NativeButton className="native-action-button danger-text" type="button" onClick={onClearAll} disabled={disabled || loading}>
           <Trash2 size={16} />
           <span>清空全部</span>
-        </button>
+        </NativeButton>
       </div>
     </div>
   )
@@ -414,14 +419,14 @@ export function RandomSimulationPanel({
           <small>{rows.length ? `${totalHits} 次命中 · 展示偏差最高项` : '等待模拟'}</small>
         </div>
         <div className="button-row">
-          <button className="text-button" type="button" onClick={() => onRun(1000)} disabled={disabled || running}>
+          <NativeButton className="native-action-button" type="button" onClick={() => onRun(1000)} disabled={disabled || running}>
             <BarChart3 size={16} />
             <span>1,000</span>
-          </button>
-          <button className="text-button" type="button" onClick={() => onRun(10000)} disabled={disabled || running}>
+          </NativeButton>
+          <NativeButton className="native-action-button" type="button" onClick={() => onRun(10000)} disabled={disabled || running}>
             <BarChart3 size={16} />
             <span>{running ? '模拟中' : '10,000'}</span>
-          </button>
+          </NativeButton>
         </div>
       </div>
       {visibleRows.length ? (
@@ -467,8 +472,8 @@ export function MixedGroupsPanel({
 }: MixedGroupsPanelProps) {
   return (
     <div className="mix-panel">
-      <label className="toggle">
-        <input
+      <label className="native-toggle">
+        <NativeTextField
           type="checkbox"
           checked={useMixedGroups}
           onChange={(event) => onUseMixedGroupsChange(event.target.checked)}
@@ -481,14 +486,14 @@ export function MixedGroupsPanel({
           {groups.map((group) => (
             <label className="mix-row" key={group.id}>
               <span>
-                <input
+                <NativeTextField
                   type="checkbox"
                   checked={selectedMixedGroupIds.has(group.id)}
                   onChange={(event) => onMixedGroupSelectionChange(group.id, event.target.checked)}
                 />
                 {group.name}
               </span>
-              <input
+              <NativeTextField
                 type="number"
                 min={0}
                 step={0.1}
@@ -518,16 +523,16 @@ export function GenerationOptionsPanel({
 }: GenerationOptionsPanelProps) {
   return (
     <div className="option-grid">
-      <label className="toggle">
-        <input
+      <label className="native-toggle">
+        <NativeTextField
           type="checkbox"
           checked={allowRepeat}
           onChange={(event) => onAllowRepeatChange(event.target.checked)}
         />
         <span>允许重复</span>
       </label>
-      <label className="toggle">
-        <input
+      <label className="native-toggle">
+        <NativeTextField
           type="checkbox"
           checked={includeIndex}
           onChange={(event) => onIncludeIndexChange(event.target.checked)}

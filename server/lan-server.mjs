@@ -10,16 +10,22 @@ import mysql from 'mysql2/promise'
 import { generateRandomSelection } from './random-engine.mjs'
 
 const MAX_GENERATION_COUNT = 10000
+const MAX_RANDOM_WEIGHT = 1_000_000
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
+const DEFAULT_BACKGROUND_PAGE_SIZE = 80
+const MAX_BACKGROUND_PAGE_SIZE = 240
+const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
 const ASSET_DATA_URL_CACHE_LIMIT = 300
 const MAX_THUMBNAIL_BYTES = 1024 * 1024
 const MEDIA_CACHE_SECONDS = 30 * 24 * 60 * 60
 const MEDIA_MISSING_CACHE_SECONDS = 60
 const MEDIA_MISSING_CACHE_LIMIT = 500
-const PORT = Number(process.env.MOBILE_PORT ?? 4174)
+const MEDIA_ROW_CACHE_MS = 30 * 1000
+const MEDIA_ROW_CACHE_LIMIT = 1000
+const PORT = readNumberEnv('MOBILE_PORT', 4174, { integer: true, min: 1, max: 65535 })
 const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(projectRoot, 'dist')
@@ -27,6 +33,7 @@ const dataDir = path.join(projectRoot, 'server-data')
 const configPath = path.join(dataDir, 'mysql-config.json')
 const accessPath = path.join(dataDir, 'access.json')
 const materialUploadDir = path.join(dataDir, 'uploads', 'materials')
+const backgroundUploadDir = path.join(dataDir, 'uploads', 'backgrounds')
 const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
 const logsDir = path.join(dataDir, 'logs')
 const accessLogPath = path.join(logsDir, 'access.log')
@@ -40,8 +47,10 @@ const sessionTokens = new Map()
 const accessFailures = new Map()
 const assetDataUrlCache = new Map()
 const missingMediaCache = new Map()
+const mediaAssetRowCache = new Map()
 let accessConfig = null
 let importQueueRunning = false
+let importAssetRepairRunning = false
 const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
 const IMPORT_QUEUE_BATCH_LIMIT = 30
 const startedAt = new Date().toISOString()
@@ -74,35 +83,37 @@ const DEFAULT_SETTINGS = {
 }
 const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 const MEMORY_FORGETTING_FACTOR = 0.2345679012
+const MAX_MEMORY_COUNTER = MAX_MYSQL_UNSIGNED_INT - 1
+const MAX_MEMORY_STABILITY_DAYS = 365
+const MAX_MEMORY_INTERVAL_MINUTES = 365 * 24 * 60
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 30
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
-const IMPORT_DISK_WATERMARK_BYTES = Number(process.env.IMPORT_DISK_WATERMARK_BYTES ?? 512 * 1024 * 1024)
-const IMPORT_LIBRARY_QUOTA_BYTES = Math.max(0, Number(process.env.IMPORT_LIBRARY_QUOTA_BYTES ?? 0) || 0)
-const IMPORT_STAGING_TTL_MS = Number(process.env.IMPORT_STAGING_TTL_MS ?? 7 * 24 * 60 * 60 * 1000)
+const IMPORT_TEXT_PREVIEW_CHARS = 1200
+const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
+const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
+const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
 const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
+const MAX_JSON_BODY_BYTES = 80 * 1024 * 1024
 const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
 const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
 const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
   .split(',')
   .map((value) => value.trim())
   .filter(Boolean)
-const ACCESS_FAILURE_WINDOW_MS = Number(process.env.ACCESS_FAILURE_WINDOW_MS ?? 10 * 60 * 1000)
-const ACCESS_MAX_FAILURES = Number(process.env.ACCESS_MAX_FAILURES ?? 8)
-const ACCESS_TOKEN_TTL_MS = Number(process.env.ACCESS_TOKEN_TTL_MS ?? 7 * 24 * 60 * 60 * 1000)
+const ACCESS_FAILURE_WINDOW_MS = readNumberEnv('ACCESS_FAILURE_WINDOW_MS', 10 * 60 * 1000, { min: 1000 })
+const ACCESS_MAX_FAILURES = readNumberEnv('ACCESS_MAX_FAILURES', 8, { integer: true, min: 1 })
+const ACCESS_TOKEN_TTL_MS = readNumberEnv('ACCESS_TOKEN_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
 const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
-const OPS_ALERT_MIN_INTERVAL_MS = Number(process.env.OPS_ALERT_MIN_INTERVAL_MS ?? 60 * 60 * 1000)
-const OPS_BACKUP_MAX_AGE_HOURS = Number(process.env.OPS_BACKUP_MAX_AGE_HOURS ?? 48)
+const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })
+const OPS_BACKUP_MAX_AGE_HOURS = readNumberEnv('OPS_BACKUP_MAX_AGE_HOURS', 48, { min: 1 })
 const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
 const ACCESS_PASSWORD_ITERATIONS = 120000
-const CONTENT_SECURITY_POLICY = process.env.CONTENT_SECURITY_POLICY?.trim() ||
-  "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-  'content-security-policy': CONTENT_SECURITY_POLICY,
 }
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -176,6 +187,8 @@ const READ_COMMANDS = new Set([
   'load_material_page',
   'load_material_versions',
   'load_items_for_groups',
+  'list_background_assets',
+  'pick_background_asset',
   'load_operation_journal',
   'load_recycle_bin',
   'generate_random_selection',
@@ -191,36 +204,46 @@ const mimeTypes = new Map([
   ['.css', 'text/css;charset=utf-8'],
   ['.svg', 'image/svg+xml'],
   ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'],
   ['.ico', 'image/x-icon'],
   ['.json', 'application/json;charset=utf-8'],
+  ['.wasm', 'application/wasm'],
+  ['.woff', 'font/woff'],
+  ['.woff2', 'font/woff2'],
+  ['.ttf', 'font/ttf'],
+  ['.otf', 'font/otf'],
 ])
+const HASHED_ASSET_PATH_PATTERN = /^assets\/([^/]+-)[A-Za-z0-9_-]+\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|json|wasm|woff|woff2|ttf|otf)$/
 
-function envConfigValue(...names) {
-  for (const name of names) {
-    const value = process.env[name]
-    if (value !== undefined && value !== '') return value
+function readNumberEnv(name, fallback, options = {}) {
+  const raw = process.env[name]
+  if (raw === undefined || raw === '') return fallback
+
+  const value = Number(raw)
+  const min = options.min ?? Number.NEGATIVE_INFINITY
+  const max = options.max ?? Number.POSITIVE_INFINITY
+  const normalized = options.integer ? Math.trunc(value) : value
+  if (!Number.isFinite(value) || normalized < min || normalized > max) {
+    console.warn(`[config] ${name}=${raw} 无效，已使用默认值 ${fallback}`)
+    return fallback
   }
-  return undefined
+  return normalized
 }
 
-function envDbConfig() {
-  const port = Number(envConfigValue('DB_PORT', 'MYSQL_PORT') ?? DEFAULT_DB_CONFIG.port)
-  return {
-    host: envConfigValue('DB_HOST', 'MYSQL_HOST') ?? DEFAULT_DB_CONFIG.host,
-    port: Number.isFinite(port) && port > 0 ? port : DEFAULT_DB_CONFIG.port,
-    user: envConfigValue('DB_USER', 'MYSQL_USER') ?? DEFAULT_DB_CONFIG.user,
-    password: envConfigValue('DB_PASSWORD', 'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD') ?? DEFAULT_DB_CONFIG.password,
-    database: envConfigValue('DB_NAME', 'MYSQL_DATABASE') ?? DEFAULT_DB_CONFIG.database,
-  }
+function isPathInside(basePath, targetPath) {
+  const relativePath = path.relative(path.resolve(basePath), path.resolve(targetPath))
+  return !relativePath || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath))
 }
 
 async function readDbConfig() {
-  const defaults = envDbConfig()
   try {
     const content = await readFile(configPath, 'utf8')
-    return { ...defaults, ...JSON.parse(content) }
+    return { ...DEFAULT_DB_CONFIG, ...JSON.parse(content) }
   } catch {
-    return defaults
+    return DEFAULT_DB_CONFIG
   }
 }
 
@@ -251,41 +274,72 @@ function verifyPasswordHash(password, config) {
   return timingSafeCompare(legacyHashPassword(password, config.salt), config.passwordHash)
 }
 
+function createAccessConfig(password, source) {
+  const salt = randomBytes(16).toString('hex')
+  return {
+    required: true,
+    source,
+    salt,
+    algorithm: ACCESS_PASSWORD_ALGORITHM,
+    iterations: ACCESS_PASSWORD_ITERATIONS,
+    passwordHash: hashPassword(password, salt),
+    ...(source === 'generated' ? { createdAt: new Date().toISOString() } : {}),
+  }
+}
+
+function normalizeStoredAccessConfig(value) {
+  if (!value || typeof value !== 'object') return null
+  if (value.required === false) {
+    return {
+      required: false,
+      source: `${value.source ?? 'file'}`.slice(0, 40),
+    }
+  }
+  if (value.required !== true) return null
+
+  const salt = typeof value.salt === 'string' ? value.salt : ''
+  const passwordHash = typeof value.passwordHash === 'string' ? value.passwordHash : ''
+  if (!salt || !/^[a-f0-9]{32,}$/i.test(passwordHash)) return null
+
+  const algorithm = value.algorithm === ACCESS_PASSWORD_ALGORITHM ? ACCESS_PASSWORD_ALGORITHM : 'legacy-sha256'
+  const iterations = algorithm === ACCESS_PASSWORD_ALGORITHM
+    ? Math.max(1, Math.trunc(Number(value.iterations) || ACCESS_PASSWORD_ITERATIONS))
+    : undefined
+  return {
+    required: true,
+    source: `${value.source ?? 'file'}`.slice(0, 40),
+    salt,
+    algorithm,
+    ...(iterations ? { iterations } : {}),
+    passwordHash,
+    ...(value.createdAt ? { createdAt: `${value.createdAt}` } : {}),
+  }
+}
+
 async function readAccessConfig() {
   const envPassword = process.env.MOBILE_ACCESS_PASSWORD
   if (envPassword) {
-    const salt = randomBytes(16).toString('hex')
-    return {
-      required: true,
-      source: 'env',
-      salt,
-      algorithm: ACCESS_PASSWORD_ALGORITHM,
-      iterations: ACCESS_PASSWORD_ITERATIONS,
-      passwordHash: hashPassword(envPassword, salt),
-    }
+    return createAccessConfig(envPassword, 'env')
   }
 
   try {
     const content = await readFile(accessPath, 'utf8')
-    return JSON.parse(content)
-  } catch {
-    const password = randomBytes(4).toString('hex')
-    const salt = randomBytes(16).toString('hex')
-    const config = {
-      required: true,
-      source: 'generated',
-      salt,
-      algorithm: ACCESS_PASSWORD_ALGORITHM,
-      iterations: ACCESS_PASSWORD_ITERATIONS,
-      passwordHash: hashPassword(password, salt),
-      createdAt: new Date().toISOString(),
+    const normalized = normalizeStoredAccessConfig(JSON.parse(content))
+    if (normalized) return normalized
+    console.warn('[config] server-data/access.json 无效，已重新生成手机访问密码')
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      console.warn(`[config] 无法读取访问配置，已重新生成手机访问密码：${errorMessage(error)}`)
     }
-    await mkdir(dataDir, { recursive: true })
-    await writeFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
-    return {
-      ...config,
-      generatedPassword: password,
-    }
+  }
+
+  const password = randomBytes(4).toString('hex')
+  const config = createAccessConfig(password, 'generated')
+  await mkdir(dataDir, { recursive: true })
+  await writeFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
+  return {
+    ...config,
+    generatedPassword: password,
   }
 }
 
@@ -449,7 +503,7 @@ function requestIpAllowed(req) {
 function responseCorsOrigin(req) {
   const origin = req.headers.origin
   if (!origin) return ''
-  if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return origin
+  if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return '*'
   const allowedOrigins =
     ACCESS_CONTROL_ALLOW_ORIGIN === 'same-origin'
       ? [requestHostOrigin(req)]
@@ -537,7 +591,7 @@ async function createSchema(conn) {
       group_id BIGINT UNSIGNED NOT NULL,
       item_type VARCHAR(20) NOT NULL DEFAULT 'text',
       title VARCHAR(200) NULL,
-      value TEXT NOT NULL,
+      value LONGTEXT NOT NULL,
       tags_json LONGTEXT NULL,
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
@@ -662,6 +716,7 @@ async function createSchema(conn) {
       mime_type VARCHAR(120) NOT NULL,
       file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
       content_hash CHAR(64) NULL,
+      source_meta_json LONGTEXT NULL,
       thumbnail_path VARCHAR(512) NULL,
       thumbnail_mime_type VARCHAR(120) NULL,
       thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -675,6 +730,32 @@ async function createSchema(conn) {
         FOREIGN KEY (item_id)
         REFERENCES material_items(id)
         ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS background_assets (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      title VARCHAR(200) NULL,
+      file_name VARCHAR(255) NOT NULL,
+      file_path VARCHAR(512) NOT NULL,
+      mime_type VARCHAR(120) NOT NULL,
+      file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      content_hash CHAR(64) NULL,
+      thumbnail_path VARCHAR(512) NULL,
+      thumbnail_mime_type VARCHAR(120) NULL,
+      thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      palette_json LONGTEXT NULL,
+      tags_json LONGTEXT NULL,
+      weight DOUBLE NOT NULL DEFAULT 1,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_background_assets_enabled (enabled, weight, updated_at),
+      KEY idx_background_assets_content_hash (content_hash),
+      KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
@@ -735,6 +816,7 @@ async function createSchema(conn) {
       item_type VARCHAR(24) NOT NULL DEFAULT 'text',
       title VARCHAR(200) NULL,
       text_preview TEXT NULL,
+      text_content LONGTEXT NULL,
       tags_json LONGTEXT NULL,
       source_meta_json LONGTEXT NULL,
       content_hash CHAR(64) NULL,
@@ -1340,6 +1422,57 @@ async function createRandomStatsSchema(conn) {
   `)
 }
 
+async function createBackgroundAssetSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS background_assets (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      title VARCHAR(200) NULL,
+      file_name VARCHAR(255) NOT NULL,
+      file_path VARCHAR(512) NOT NULL,
+      mime_type VARCHAR(120) NOT NULL,
+      file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      content_hash CHAR(64) NULL,
+      thumbnail_path VARCHAR(512) NULL,
+      thumbnail_mime_type VARCHAR(120) NULL,
+      thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      palette_json LONGTEXT NULL,
+      tags_json LONGTEXT NULL,
+      weight DOUBLE NOT NULL DEFAULT 1,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_background_assets_enabled (enabled, weight, updated_at),
+      KEY idx_background_assets_content_hash (content_hash),
+      KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addColumn('ALTER TABLE background_assets ADD COLUMN thumbnail_path VARCHAR(512) NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN palette_json LONGTEXT NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN tags_json LONGTEXT NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN enabled TINYINT(1) NOT NULL DEFAULT 1')
+  await addColumn("ALTER TABLE background_assets ADD COLUMN motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft'")
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_enabled (enabled, weight, updated_at)')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_content_hash (content_hash)')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_thumbnail_path (thumbnail_path(191))')
+}
+
 async function addThumbnailCacheSchema(conn) {
   const addColumn = async (sql) => {
     await conn.query(sql).catch((error) => {
@@ -1355,6 +1488,7 @@ async function addThumbnailCacheSchema(conn) {
   await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_path VARCHAR(512) NULL')
   await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
   await addColumn('ALTER TABLE material_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
+  await addColumn('ALTER TABLE material_assets ADD COLUMN source_meta_json LONGTEXT NULL')
   await addIndex('ALTER TABLE material_assets ADD KEY idx_material_assets_thumbnail_path (thumbnail_path(191))')
   await addColumn('ALTER TABLE generation_history_assets ADD COLUMN thumbnail_path VARCHAR(512) NULL')
   await addColumn('ALTER TABLE generation_history_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
@@ -1363,6 +1497,30 @@ async function addThumbnailCacheSchema(conn) {
   await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_staging_file_path VARCHAR(512) NULL')
   await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_mime_type VARCHAR(120) NULL')
   await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
+}
+
+async function addMaterialSourceMetaSchema(conn) {
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+
+  await addColumn('ALTER TABLE material_items ADD COLUMN source_meta_json LONGTEXT NULL')
+  await addColumn('ALTER TABLE material_assets ADD COLUMN source_meta_json LONGTEXT NULL')
+}
+
+async function addLongMaterialTextSchema(conn) {
+  await conn.query('ALTER TABLE material_items MODIFY COLUMN value LONGTEXT NOT NULL')
+  await conn.query('ALTER TABLE import_items ADD COLUMN text_content LONGTEXT NULL').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+  })
+  await conn.query(`
+    UPDATE import_items
+    SET text_content = text_preview
+    WHERE text_content IS NULL
+      AND text_preview IS NOT NULL
+  `)
 }
 
 const SCHEMA_MIGRATIONS = [
@@ -1430,6 +1588,21 @@ const SCHEMA_MIGRATIONS = [
     version: 13,
     name: 'thumbnail_cache_assets',
     up: addThumbnailCacheSchema,
+  },
+  {
+    version: 14,
+    name: 'background_asset_library',
+    up: createBackgroundAssetSchema,
+  },
+  {
+    version: 15,
+    name: 'material_source_meta_columns',
+    up: addMaterialSourceMetaSchema,
+  },
+  {
+    version: 16,
+    name: 'long_material_text_content',
+    up: addLongMaterialTextSchema,
   },
 ]
 
@@ -1639,14 +1812,23 @@ async function resolveActiveGroupId(conn, requestedGroupId, settings) {
 }
 
 function pageLimit(value, fallback, max) {
-  const limit = Math.trunc(Number(value))
+  const limit = Math.trunc(safeNumber(value) ?? NaN)
   if (!Number.isFinite(limit) || limit <= 0) return fallback
   return Math.min(max, limit)
 }
 
 function pageOffset(value) {
-  const offset = Math.trunc(Number(value))
+  const offset = Math.trunc(safeNumber(value) ?? NaN)
   return Number.isFinite(offset) && offset > 0 ? offset : 0
+}
+
+function safeNumber(value) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
 }
 
 function pagedResult(items, total, limit, offset) {
@@ -1739,7 +1921,7 @@ async function loadItemsForGroups(conn, groupIds) {
 }
 
 function normalizeMaterialQuery(payload = {}) {
-  const groupId = Number(payload.groupId)
+  const groupId = safeNumber(payload.groupId)
   return {
     groupId: Number.isFinite(groupId) && groupId > 0 ? groupId : null,
     searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
@@ -1893,7 +2075,7 @@ function normalizeHistoryQuery(payload = {}) {
   const groupFilter = `${payload.groupFilter ?? 'all'}`.trim() || 'all'
   const selectedGroupId = payload.selectedGroupId === null || payload.selectedGroupId === undefined
     ? null
-    : Number(payload.selectedGroupId)
+    : safeNumber(payload.selectedGroupId)
   const date = `${payload.date ?? ''}`.trim()
   return {
     groupFilter,
@@ -2254,9 +2436,9 @@ function parseLines(rawText) {
 }
 
 function normalizedWeight(value) {
-  const weight = Number(value)
+  const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(weight * 1000) / 1000
+  return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
 function materialRandomCandidates(items) {
@@ -2272,6 +2454,7 @@ function materialRandomCandidates(items) {
 }
 
 function normalizeRandomRulePayload(rule = {}) {
+  if (!rule || typeof rule !== 'object') rule = {}
   const groupRatios = {}
   if (rule.groupRatios && typeof rule.groupRatios === 'object' && !Array.isArray(rule.groupRatios)) {
     for (const [groupId, ratio] of Object.entries(rule.groupRatios)) {
@@ -2281,7 +2464,7 @@ function normalizeRandomRulePayload(rule = {}) {
   }
 
   return {
-    count: Math.min(MAX_GENERATION_COUNT, Math.max(1, Math.floor(Number(rule.count) || 1))),
+    count: Math.min(MAX_GENERATION_COUNT, Math.max(1, Math.floor(safeNumber(rule.count) ?? 1))),
     allowRepeat: Boolean(rule.allowRepeat),
     seed: optionalLabel(rule.seed) ?? undefined,
     weightMode: ['item', 'groupRatio', 'equal'].includes(rule.weightMode) ? rule.weightMode : 'item',
@@ -2294,21 +2477,23 @@ function normalizeRandomRulePayload(rule = {}) {
 }
 
 function normalizeRandomFairnessPayload(fairness = {}) {
+  if (!fairness || typeof fairness !== 'object') fairness = {}
   const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(fairness.mode)
     ? fairness.mode
     : 'off'
   return {
     enabled: Boolean(fairness.enabled && mode !== 'off'),
     mode,
-    cooldownRounds: Math.max(0, Math.floor(Number(fairness.cooldownRounds ?? 1) || 0)),
-    recentPenalty: Math.min(0.95, Math.max(0, Number(fairness.recentPenalty ?? 0.5) || 0)),
-    longMissedBoost: Math.max(0, Number(fairness.longMissedBoost ?? 0.2) || 0),
-    maxBoost: Math.max(1, Number(fairness.maxBoost ?? 3) || 3),
-    pityAfterMisses: Math.max(1, Math.floor(Number(fairness.pityAfterMisses ?? 8) || 8)),
+    cooldownRounds: Math.max(0, Math.floor(safeNumber(fairness.cooldownRounds) ?? 1)),
+    recentPenalty: Math.min(0.95, Math.max(0, safeNumber(fairness.recentPenalty) ?? 0.5)),
+    longMissedBoost: Math.max(0, safeNumber(fairness.longMissedBoost) ?? 0.2),
+    maxBoost: Math.min(MAX_RANDOM_WEIGHT, Math.max(1, safeNumber(fairness.maxBoost) ?? 3)),
+    pityAfterMisses: Math.max(1, Math.floor(safeNumber(fairness.pityAfterMisses) ?? 8)),
   }
 }
 
 function normalizeRandomPreviousPayload(previous = {}) {
+  if (!previous || typeof previous !== 'object') previous = {}
   return {
     selectedItemIds: Array.isArray(previous.selectedItemIds) ? previous.selectedItemIds : [],
     selectedUniqueKeys: Array.isArray(previous.selectedUniqueKeys) ? previous.selectedUniqueKeys : [],
@@ -2536,6 +2721,32 @@ function jsonText(value) {
   return JSON.stringify(value)
 }
 
+function assetSourceMeta(sourceMeta, index) {
+  if (!sourceMeta || typeof sourceMeta !== 'object' || Array.isArray(sourceMeta)) return null
+  const sources = Array.isArray(sourceMeta.sources) ? sourceMeta.sources : []
+  const source = sources[index] && typeof sources[index] === 'object' && !Array.isArray(sources[index])
+    ? sources[index]
+    : null
+  if (source) {
+    return {
+      ...source,
+      imageIndex: index,
+      sourceLabel: source.sourceLabel ?? sourceMeta.sourceLabel ?? null,
+    }
+  }
+  return {
+    ...sourceMeta,
+    imageIndex: index,
+  }
+}
+
+function withAssetSourceMeta(asset, sourceMeta, index) {
+  return {
+    ...asset,
+    sourceMeta: assetSourceMeta(sourceMeta, index),
+  }
+}
+
 function actorLabel(req, payload = {}) {
   const explicit = optionalLabel(payload.actorLabel)
   if (explicit) return explicit
@@ -2614,7 +2825,7 @@ async function loadMaterialSnapshots(conn, ids) {
     itemIds,
   )
   const [assetRows] = await conn.query(
-    `SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+    `SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json,
        thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order,
        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
      FROM material_assets
@@ -2635,6 +2846,7 @@ async function loadMaterialSnapshots(conn, ids) {
       mimeType: row.mime_type,
       fileSize: Number(row.file_size ?? 0),
       contentHash: row.content_hash,
+      sourceMeta: parseJsonObject(row.source_meta_json),
       thumbnailPath: row.thumbnail_path ?? null,
       thumbnailMimeType: row.thumbnail_mime_type ?? null,
       thumbnailSize: Number(row.thumbnail_size ?? 0),
@@ -2982,13 +3194,17 @@ function normalizeImportItemType(value) {
 }
 
 function numberOrZero(value) {
-  const number = Number(value)
+  const number = safeNumber(value)
   return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0
 }
 
+function importTextPreview(text) {
+  return `${text ?? ''}`.trim().slice(0, IMPORT_TEXT_PREVIEW_CHARS)
+}
+
 function boundedPositiveInteger(value, fallback, max) {
-  const number = Number(value)
-  const safeFallback = Math.min(max, Math.max(1, Math.floor(Number(fallback) || 1)))
+  const number = safeNumber(value)
+  const safeFallback = Math.min(max, Math.max(1, Math.floor(safeNumber(fallback) ?? 1)))
   if (!Number.isFinite(number)) return safeFallback
   return Math.min(max, Math.max(1, Math.floor(number)))
 }
@@ -3052,8 +3268,8 @@ function importSessionFromRow(row) {
   }
 }
 
-function importItemFromRow(row) {
-  return {
+function importItemFromRow(row, options = {}) {
+  const item = {
     id: Number(row.id),
     sessionId: Number(row.session_id),
     clientItemId: row.client_item_id,
@@ -3061,7 +3277,7 @@ function importItemFromRow(row) {
     status: row.status,
     itemType: row.item_type,
     title: row.title ?? '',
-    textPreview: row.text_preview ?? '',
+    textPreview: row.text_preview ?? importTextPreview(row.text_content),
     tags: parseJsonStringArray(row.tags_json),
     sourceMeta: parseJsonObject(row.source_meta_json),
     contentHash: row.content_hash ?? '',
@@ -3078,6 +3294,10 @@ function importItemFromRow(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
+  if (options.includeTextContent) {
+    item.textContent = row.text_content ?? row.text_preview ?? ''
+  }
+  return item
 }
 
 async function loadImportSession(conn, sessionId) {
@@ -3243,7 +3463,7 @@ function normalizeFieldSource(value) {
 }
 
 function normalizeFieldMaxLines(value) {
-  const lines = Number(value)
+  const lines = safeNumber(value)
   return Number.isInteger(lines) && lines > 0 && lines <= 12 ? lines : undefined
 }
 
@@ -3625,6 +3845,40 @@ async function saveMaterialAsset(itemId, image, sortOrder) {
   }
 }
 
+async function saveBackgroundAsset(image) {
+  const date = new Date()
+  const pad = (value) => value.toString().padStart(2, '0')
+  const dateFolder = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
+  const fileName = `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${imageExtension(
+    image.mimeType,
+  )}`
+  const thumbnailFileName = image.thumbnail
+    ? `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}-thumb${imageExtension(
+        image.thumbnail.mimeType,
+      )}`
+    : ''
+  const relativePath = path.posix.join('uploads', 'backgrounds', dateFolder, fileName)
+  const thumbnailPath = thumbnailFileName
+    ? path.posix.join('uploads', 'backgrounds', dateFolder, thumbnailFileName)
+    : null
+  const absoluteDir = path.join(backgroundUploadDir, dateFolder)
+  await mkdir(absoluteDir, { recursive: true })
+  await writeFile(path.join(absoluteDir, fileName), image.buffer)
+  if (image.thumbnail && thumbnailFileName) {
+    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
+  }
+  return {
+    fileName: image.fileName,
+    filePath: relativePath,
+    mimeType: image.mimeType,
+    fileSize: image.buffer.length,
+    contentHash: image.hash,
+    thumbnailPath,
+    thumbnailMimeType: image.thumbnail?.mimeType ?? null,
+    thumbnailSize: image.thumbnail?.buffer.length ?? 0,
+  }
+}
+
 function materialAssetInsertValues(asset) {
   return [
     asset.itemId,
@@ -3634,11 +3888,186 @@ function materialAssetInsertValues(asset) {
     asset.mimeType,
     asset.fileSize,
     asset.contentHash,
+    jsonText(asset.sourceMeta),
     asset.thumbnailPath,
     asset.thumbnailMimeType,
     asset.thumbnailSize,
     asset.sortOrder,
   ]
+}
+
+async function insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta) {
+  const assets = []
+  const writtenPaths = []
+  for (const [index, image] of images.entries()) {
+    const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), sourceMeta, index)
+    writtenPaths.push(...assetStoredPaths(asset))
+    assets.push(asset)
+  }
+  if (!assets.length) return { assets, writtenPaths }
+  try {
+    await conn.query(
+      `INSERT INTO material_assets
+        (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+         source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+       VALUES ?`,
+      [assets.map(materialAssetInsertValues)],
+    )
+  } catch (error) {
+    await removeMaterialFiles(writtenPaths)
+    throw error
+  }
+  return { assets, writtenPaths }
+}
+
+// Repair interrupted imports that created material rows before asset rows were committed.
+async function restoreMissingImportMaterialAssets(conn, limit = 50) {
+  const [rows] = await conn.query(
+    `SELECT
+       mi.id AS material_item_id,
+       mi.import_session_id,
+       mi.client_request_index,
+       mi.value AS material_value,
+       mi.tags_json AS material_tags_json,
+       mi.source_meta_json AS material_source_meta_json,
+       ii.id AS import_item_id,
+       ii.client_item_id,
+       ii.status AS import_item_status,
+       ii.staging_file_path AS import_staging_file_path,
+       ii.original_size AS import_original_size,
+       ii.compressed_size AS import_compressed_size,
+       ii.content_hash AS import_content_hash,
+       ii.tags_json AS import_tags_json,
+       ii.source_meta_json AS import_source_meta_json
+     FROM material_items mi
+     INNER JOIN import_sessions s ON s.id = mi.import_session_id
+     INNER JOIN import_items ii
+       ON ii.session_id = mi.import_session_id
+      AND ii.sort_order = mi.client_request_index
+     WHERE mi.deleted_at IS NULL
+       AND mi.item_type IN ('image', 'gallery', 'mixed')
+       AND mi.import_session_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM material_assets ma WHERE ma.item_id = mi.id)
+       AND (
+         ii.staging_file_path IS NOT NULL
+         OR EXISTS (
+         SELECT 1
+         FROM import_item_assets ia
+         WHERE ia.session_id = ii.session_id
+           AND ia.client_item_id = ii.client_item_id
+         )
+       )
+     ORDER BY mi.id ASC
+     LIMIT ${Math.max(1, Math.min(200, Number(limit) || 50))}`,
+  )
+  const repaired = []
+  for (const row of rows) {
+    const materialItemId = Number(row.material_item_id)
+    const sessionId = Number(row.import_session_id)
+    const clientItemId = row.client_item_id
+    const assetsByClientId = await loadImportAssets(conn, sessionId, [clientItemId])
+    const stagedAssets = assetsByClientId.get(clientItemId) ?? []
+    if (!stagedAssets.length && row.import_staging_file_path) {
+      const fallbackFileName =
+        `${row.material_value ?? ''}`.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ||
+        path.basename(row.import_staging_file_path)
+      stagedAssets.push({
+        fileName: fallbackFileName,
+        mimeType: mimeTypes.get(path.extname(row.import_staging_file_path).toLowerCase()) ?? 'image/webp',
+        fileSize: Number(row.import_compressed_size || row.import_original_size || 0),
+        contentHash: row.import_content_hash ?? '',
+        stagingFilePath: row.import_staging_file_path,
+        thumbnailStagingFilePath: '',
+        thumbnailMimeType: '',
+        thumbnailSize: 0,
+        sortOrder: 0,
+      })
+    }
+    if (!stagedAssets.length) continue
+    const images = []
+    for (const asset of stagedAssets) {
+      images.push(await stagedAssetToMaterialImage(asset))
+    }
+    const sourceMeta =
+      parseJsonObject(row.material_source_meta_json) ??
+      parseJsonObject(row.import_source_meta_json) ??
+      {}
+    const { assets } = await insertMaterialAssetsFromImages(conn, materialItemId, images, sourceMeta)
+    const tags = parseJsonStringArray(row.material_tags_json).length
+      ? parseJsonStringArray(row.material_tags_json)
+      : parseJsonStringArray(row.import_tags_json)
+    await syncItemTags(conn, 'material', materialItemId, tags)
+    await conn.execute(
+      `UPDATE import_items
+       SET status = 'saved',
+           material_item_id = ?,
+           error_message = NULL
+       WHERE id = ?`,
+      [materialItemId, Number(row.import_item_id)],
+    )
+    repaired.push({ sessionId, clientItemId, materialItemId, assetCount: assets.length })
+  }
+  if (!repaired.length) return repaired
+  const sessionIds = [...new Set(repaired.map((item) => item.sessionId))]
+  for (const sessionId of sessionIds) {
+    const [countRows] = await conn.execute(
+      `SELECT
+         SUM(status = 'saved') AS saved_count,
+         SUM(status = 'skipped') AS skipped_count,
+         SUM(status = 'failed') AS failed_count,
+         SUM(status NOT IN ('saved', 'skipped', 'rolled_back')) AS remaining_count
+       FROM import_items
+       WHERE session_id = ?`,
+      [sessionId],
+    )
+    const savedCount = Number(countRows[0]?.saved_count ?? 0)
+    const skippedCount = Number(countRows[0]?.skipped_count ?? 0)
+    const failedCount = Number(countRows[0]?.failed_count ?? 0)
+    const remainingCount = Number(countRows[0]?.remaining_count ?? 0)
+    const status = remainingCount === 0 && failedCount === 0 ? 'completed' : failedCount ? 'failed' : 'running'
+    await conn.execute(
+      `UPDATE import_sessions
+       SET status = ?,
+           saved_count = ?,
+           skipped_count = ?,
+           failed_count = ?,
+           checkpoint_json = ?,
+           error_message = CASE WHEN ? = 0 THEN NULL ELSE error_message END,
+           completed_at = CASE WHEN ? IN ('completed', 'failed') THEN COALESCE(completed_at, CURRENT_TIMESTAMP) ELSE completed_at END
+       WHERE id = ?`,
+      [
+        status,
+        savedCount,
+        skippedCount,
+        failedCount,
+        jsonText({ savedCount, skippedCount, failedCount, remainingCount, repairedAssetCount: repaired.filter((item) => item.sessionId === sessionId).length }),
+        failedCount,
+        status,
+        sessionId,
+      ],
+    )
+    await writeImportAudit(conn, sessionId, 'repair_assets', null, status, {
+      repaired: repaired.filter((item) => item.sessionId === sessionId),
+    })
+  }
+  return repaired
+}
+
+async function repairMissingImportMaterialAssetsOnce() {
+  if (importAssetRepairRunning) return
+  importAssetRepairRunning = true
+  try {
+    await withConfiguredConn(async (conn) => {
+      const repaired = await restoreMissingImportMaterialAssets(conn)
+      if (repaired.length) {
+        console.log(`[import-repair] restored ${repaired.reduce((sum, item) => sum + item.assetCount, 0)} asset(s) for ${repaired.length} material item(s)`)
+      }
+    })
+  } catch (error) {
+    console.error(`[import-repair] ${errorMessage(error)}`)
+  } finally {
+    importAssetRepairRunning = false
+  }
 }
 
 function historyAssetInsertValues(historyId, sourceItemId, asset) {
@@ -3672,7 +4101,7 @@ function materialTitleFromNames(title, text, imageNames) {
 function resolveMaterialAssetPath(filePath) {
   const base = path.resolve(dataDir)
   const resolved = path.resolve(base, filePath)
-  if (resolved !== base && !resolved.startsWith(`${base}${path.sep}`)) {
+  if (!isPathInside(base, resolved)) {
     throw new Error('素材图片路径无效')
   }
   return resolved
@@ -3735,6 +4164,18 @@ function rememberMissingMedia(cacheKey) {
   }
 }
 
+function clearMediaRuntimeCaches(scope = '') {
+  const prefix = scope ? `${scope}:` : ''
+  for (const key of mediaAssetRowCache.keys()) {
+    if (!prefix || key.startsWith(prefix)) mediaAssetRowCache.delete(key)
+  }
+  for (const key of missingMediaCache.keys()) {
+    if (!prefix || key.startsWith(prefix)) missingMediaCache.delete(key)
+  }
+  // Data URL cache is path keyed, so a scoped mutation still has to drop it globally.
+  assetDataUrlCache.clear()
+}
+
 function mediaAssetFromRow(row, scope) {
   const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
   return {
@@ -3744,10 +4185,140 @@ function mediaAssetFromRow(row, scope) {
     mimeType: row.mime_type,
     fileSize: Number(row.file_size),
     sortOrder: Number(row.sort_order),
+    sourceMeta: parseJsonObject(row.source_meta_json),
     dataUrl: null,
     url: assetMediaPath(scope, row, 'original'),
     thumbnailUrl: assetMediaPath(scope, row, thumbnailVariant),
   }
+}
+
+function normalizeBackgroundMotionPreset(value) {
+  return ['still', 'slow', 'soft'].includes(value) ? value : 'soft'
+}
+
+function normalizeBackgroundPalette(value) {
+  const source = typeof value === 'string' ? parseJsonObject(value) : value
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null
+  const color = (key) => {
+    const text = `${source[key] ?? ''}`.trim()
+    if (!text || text.length > 96) return ''
+    return /^[a-z0-9#(),.%\s/-]+$/i.test(text) ? text : ''
+  }
+  const palette = {
+    primary: color('primary'),
+    secondary: color('secondary'),
+    accent: color('accent'),
+    primarySoft: color('primarySoft'),
+    secondarySoft: color('secondarySoft'),
+    accentSoft: color('accentSoft'),
+    surface: color('surface'),
+    ink: color('ink'),
+  }
+  return Object.values(palette).every(Boolean) ? palette : null
+}
+
+function backgroundAssetFromRow(row) {
+  const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
+  return {
+    id: Number(row.id),
+    title: row.title ?? '',
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    fileSize: Number(row.file_size ?? 0),
+    contentHash: row.content_hash ?? '',
+    palette: normalizeBackgroundPalette(row.palette_json),
+    tags: parseJsonStringArray(row.tags_json),
+    weight: Number(row.weight ?? 1),
+    enabled: Number(row.enabled) !== 0,
+    motionPreset: normalizeBackgroundMotionPreset(row.motion_preset),
+    url: assetMediaPath('background', row, 'original'),
+    thumbnailUrl: assetMediaPath('background', row, thumbnailVariant),
+    createdAt: row.created_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  }
+}
+
+function normalizeBackgroundQuery(payload = {}) {
+  return {
+    searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
+    statusFilter: ['enabled', 'disabled'].includes(payload.statusFilter) ? payload.statusFilter : 'all',
+    motionFilter: ['still', 'slow', 'soft'].includes(payload.motionFilter) ? payload.motionFilter : 'all',
+    sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'title_asc'].includes(payload.sortMode)
+      ? payload.sortMode
+      : 'updated_desc',
+    limit: pageLimit(payload.limit, DEFAULT_BACKGROUND_PAGE_SIZE, MAX_BACKGROUND_PAGE_SIZE),
+    offset: pageOffset(payload.offset),
+  }
+}
+
+function backgroundWhereClause(filters = {}) {
+  const query = normalizeBackgroundQuery(filters)
+  const conditions = []
+  const params = []
+
+  if (query.statusFilter === 'enabled') conditions.push('enabled = 1')
+  if (query.statusFilter === 'disabled') conditions.push('enabled = 0')
+  if (query.motionFilter !== 'all') {
+    conditions.push('motion_preset = ?')
+    params.push(query.motionFilter)
+  }
+  if (query.searchTerm) {
+    const keyword = historyLikePattern(query.searchTerm)
+    conditions.push(`(
+      LOWER(COALESCE(title, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(file_name) LIKE ? ESCAPE '\\\\'
+      OR LOWER(mime_type) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(content_hash, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(tags_json, '')) LIKE ? ESCAPE '\\\\'
+    )`)
+    params.push(keyword, keyword, keyword, keyword, keyword)
+  }
+
+  return {
+    sql: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
+    params,
+    limit: query.limit,
+    offset: query.offset,
+    sortMode: query.sortMode,
+  }
+}
+
+function backgroundOrderBy(sortMode) {
+  if (sortMode === 'created_desc') return 'created_at DESC, id DESC'
+  if (sortMode === 'weight_desc') return 'weight DESC, updated_at DESC, id DESC'
+  if (sortMode === 'weight_asc') return 'weight ASC, updated_at DESC, id DESC'
+  if (sortMode === 'title_asc') return "COALESCE(NULLIF(title, ''), file_name) ASC, id ASC"
+  return 'updated_at DESC, id DESC'
+}
+
+async function backgroundAssetSummary(conn) {
+  const [rows] = await conn.query(`
+    SELECT
+      COUNT(*) AS total,
+      COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN 1 ELSE 0 END), 0) AS enabled_count,
+      COALESCE(SUM(CASE WHEN enabled = 0 THEN 1 ELSE 0 END), 0) AS disabled_count,
+      COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN weight ELSE 0 END), 0) AS total_weight
+    FROM background_assets
+  `)
+  const row = rows[0] ?? {}
+  return {
+    total: Number(row.total ?? 0),
+    enabledCount: Number(row.enabled_count ?? 0),
+    disabledCount: Number(row.disabled_count ?? 0),
+    totalWeight: Number(row.total_weight ?? 0),
+  }
+}
+
+function backgroundRandomCandidates(assets) {
+  return assets.map((asset) => ({
+    id: asset.id,
+    groupId: null,
+    value: asset.title || asset.fileName || `background-${asset.id}`,
+    weight: asset.weight,
+    enabled: asset.enabled,
+    uniqueKey: asset.contentHash || `background:${asset.id}`,
+    item: asset,
+  }))
 }
 
 async function mediaAssetRow(conn, scope, id) {
@@ -3773,13 +4344,41 @@ async function mediaAssetRow(conn, scope, id) {
     )
     return rows[0] ?? null
   }
+  if (scope === 'background') {
+    const [rows] = await conn.execute(
+      `SELECT id, file_path, mime_type, file_size, content_hash,
+         thumbnail_path, thumbnail_mime_type, thumbnail_size
+       FROM background_assets
+       WHERE id = ?
+       LIMIT 1`,
+      [id],
+    )
+    return rows[0] ?? null
+  }
   return null
+}
+
+async function cachedMediaAssetRow(conn, scope, id) {
+  const cacheKey = `${scope}:${Number(id)}`
+  const cached = mediaAssetRowCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) {
+    mediaAssetRowCache.delete(cacheKey)
+    mediaAssetRowCache.set(cacheKey, cached)
+    return cached.row
+  }
+  mediaAssetRowCache.delete(cacheKey)
+  const row = await mediaAssetRow(conn, scope, id)
+  mediaAssetRowCache.set(cacheKey, { row, expiresAt: Date.now() + MEDIA_ROW_CACHE_MS })
+  while (mediaAssetRowCache.size > MEDIA_ROW_CACHE_LIMIT) {
+    mediaAssetRowCache.delete(mediaAssetRowCache.keys().next().value)
+  }
+  return row
 }
 
 function resolveImportStagingPath(filePath) {
   const base = path.resolve(importStagingDir)
   const resolved = path.resolve(dataDir, filePath)
-  if (resolved !== base && !resolved.startsWith(`${base}${path.sep}`)) {
+  if (!isPathInside(base, resolved)) {
     throw new Error('导入暂存路径无效')
   }
   return resolved
@@ -3902,8 +4501,9 @@ async function removeUnreferencedMaterialFiles(conn, filePaths) {
     const [rows] = await conn.execute(
       `SELECT
          (SELECT COUNT(*) FROM material_assets WHERE file_path = ? OR thumbnail_path = ?) +
-         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ? OR thumbnail_path = ?) AS reference_count`,
-      [filePath, filePath, filePath, filePath],
+         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ? OR thumbnail_path = ?) +
+         (SELECT COUNT(*) FROM background_assets WHERE file_path = ? OR thumbnail_path = ?) AS reference_count`,
+      [filePath, filePath, filePath, filePath, filePath, filePath],
     )
     if (Number(rows[0]?.reference_count ?? 0) === 0) removable.push(filePath)
   }
@@ -4032,14 +4632,13 @@ function normalizeResultDensity(value) {
 }
 
 function normalizeDailyReviewLimit(value) {
-  const limit = Math.floor(Number(value))
+  const limit = Math.floor(safeNumber(value) ?? NaN)
   if (!Number.isFinite(limit)) return 50
   return Math.min(500, Math.max(10, limit))
 }
 
 function normalizeDesiredRetention(value) {
-  const retention = Number(value)
-  if (!Number.isFinite(retention)) return 0.9
+  const retention = finiteMemoryNumber(value, 0.9)
   return Math.min(0.95, Math.max(0.8, Math.round(retention * 100) / 100))
 }
 
@@ -4050,16 +4649,16 @@ function normalizeMemoryRating(value) {
 }
 
 function memoryRetrievability(elapsedDays, stabilityDays) {
-  const elapsed = Math.max(0, Number(elapsedDays) || 0)
-  const stability = Math.max(0.05, Number(stabilityDays) || 1)
+  const elapsed = normalizeMemoryElapsedDays(elapsedDays)
+  const stability = normalizeMemoryStabilityDays(stabilityDays)
   return Math.pow(1 + MEMORY_FORGETTING_FACTOR * (elapsed / stability), -0.5)
 }
 
 function adaptiveMemoryOutcome(plan, rating) {
-  const previousDifficulty = Math.min(10, Math.max(1, Number(plan.difficulty) || 5))
-  const previousStability = Math.max(0.05, Number(plan.stability_days) || 1)
-  const reviewCount = Number(plan.review_count) || 0
-  const lapseCount = Number(plan.lapse_count) || 0
+  const previousDifficulty = normalizeMemoryDifficulty(plan.difficulty)
+  const previousStability = normalizeMemoryStabilityDays(plan.stability_days)
+  const reviewCount = normalizeMemoryCounter(plan.review_count)
+  const lapseCount = normalizeMemoryCounter(plan.lapse_count)
   const retrievability = memoryRetrievability(plan.elapsed_days, previousStability)
   const desiredRetention = normalizeDesiredRetention(plan.desired_retention)
 
@@ -4079,7 +4678,7 @@ function adaptiveMemoryOutcome(plan, rating) {
     intervalMinutes = initial.minutes
   } else if (rating === 'again') {
     difficulty = Math.min(10, previousDifficulty + 0.8)
-    stability = Math.max(0.15, previousStability * 0.45)
+    stability = Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(0.15, previousStability * 0.45))
     intervalMinutes = 10
   } else {
     const difficultyChange = rating === 'hard' ? 0.3 : rating === 'good' ? -0.15 : -0.45
@@ -4092,24 +4691,60 @@ function adaptiveMemoryOutcome(plan, rating) {
         : rating === 'good'
           ? 1.7 + 1.5 * recallGap * ease
           : 2.6 + 2 * recallGap * ease
-    stability = Math.min(365, Math.max(previousStability, previousStability * growth))
+    stability = Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(previousStability, previousStability * growth))
     const targetDays =
       (stability / MEMORY_FORGETTING_FACTOR) * (Math.pow(desiredRetention, -2) - 1)
     const modifier = rating === 'hard' ? 0.7 : rating === 'easy' ? 1.2 : 1
     intervalMinutes = Math.round(targetDays * modifier * 24 * 60)
-    intervalMinutes = Math.min(365 * 24 * 60, Math.max(rating === 'hard' ? 30 : 24 * 60, intervalMinutes))
+    intervalMinutes = Math.min(MAX_MEMORY_INTERVAL_MINUTES, Math.max(rating === 'hard' ? 30 : 24 * 60, intervalMinutes))
   }
 
+  intervalMinutes = normalizeMemoryIntervalMinutes(intervalMinutes)
   return {
     difficulty: Math.round(difficulty * 1000) / 1000,
     stabilityDays: Math.round(stability * 1000) / 1000,
     intervalMinutes,
     intervalLabel: memoryIntervalLabel(intervalMinutes),
     state: rating === 'again' ? 'relearning' : 'review',
-    reviewCount: reviewCount + 1,
-    lapseCount: lapseCount + (rating === 'again' ? 1 : 0),
+    reviewCount: incrementMemoryCounter(reviewCount),
+    lapseCount: rating === 'again' ? incrementMemoryCounter(lapseCount) : lapseCount,
     retrievability,
   }
+}
+
+function finiteMemoryNumber(value, fallback) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function normalizeMemoryDifficulty(value) {
+  return Math.min(10, Math.max(1, finiteMemoryNumber(value, 5)))
+}
+
+function normalizeMemoryStabilityDays(value) {
+  return Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(0.05, finiteMemoryNumber(value, 1)))
+}
+
+function normalizeMemoryElapsedDays(value) {
+  return Math.max(0, finiteMemoryNumber(value, 0))
+}
+
+function normalizeMemoryCounter(value) {
+  const count = Math.floor(finiteMemoryNumber(value, 0))
+  return Math.min(MAX_MEMORY_COUNTER, Math.max(0, count))
+}
+
+function incrementMemoryCounter(value) {
+  return Math.min(MAX_MYSQL_UNSIGNED_INT, normalizeMemoryCounter(value) + 1)
+}
+
+function normalizeMemoryIntervalMinutes(value) {
+  const minutes = Math.round(finiteMemoryNumber(value, 24 * 60))
+  return Math.min(MAX_MEMORY_INTERVAL_MINUTES, Math.max(1, minutes))
 }
 
 function memoryIntervalLabel(minutes) {
@@ -4164,16 +4799,13 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
         100 * POW(
           1 + ${MEMORY_FORGETTING_FACTOR} * (
             GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400
-          ) / GREATEST(0.05, p.stability_days),
+          ) / LEAST(${MAX_MEMORY_STABILITY_DAYS}, GREATEST(0.05, p.stability_days)),
           -0.5
         ),
         1
       ) AS retrievability,
       l.rating,
-      CASE
-        WHEN CHAR_LENGTH(h.result) > 240 THEN CONCAT(SUBSTRING(h.result, 1, 240), '...')
-        ELSE h.result
-      END AS result_preview,
+      h.result AS result_preview,
       CHAR_LENGTH(h.result) AS result_length,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS history_created_at
     FROM memory_reviews r
@@ -4490,6 +5122,10 @@ async function imageStorageStatus() {
           SELECT file_path, file_size FROM generation_history_assets
           UNION ALL
           SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+          UNION ALL
+          SELECT file_path, file_size FROM background_assets
+          UNION ALL
+          SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM background_assets WHERE thumbnail_path IS NOT NULL
         ) image_files
         GROUP BY file_path
       ) unique_files
@@ -4540,6 +5176,10 @@ async function runMediaConsistencyCheck(conn) {
       SELECT file_path, file_size FROM generation_history_assets
       UNION ALL
       SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+      UNION ALL
+      SELECT file_path, file_size FROM background_assets
+      UNION ALL
+      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM background_assets WHERE thumbnail_path IS NOT NULL
     ) refs
     GROUP BY file_path
   `)
@@ -4553,7 +5193,10 @@ async function runMediaConsistencyCheck(conn) {
       },
     ]),
   )
-  const diskFiles = await scanDiskFiles(materialUploadDir)
+  const diskFiles = [
+    ...(await scanDiskFiles(materialUploadDir)),
+    ...(await scanDiskFiles(backgroundUploadDir)),
+  ]
   const diskByPath = new Map(diskFiles.map((file) => [file.path, file]))
   const missingFiles = []
   const sizeMismatches = []
@@ -4726,14 +5369,12 @@ function buildOpsAlerts(status) {
   if (!status.disk.ok) {
     alerts.push({ code: 'disk_low', level: 'warning', message: status.disk.message ?? '磁盘空间不足' })
   }
-  if (Object.hasOwn(status, 'backup')) {
-    if (!status.backup?.successfulAt) {
-      alerts.push({ code: 'backup_missing', level: 'warning', message: '还没有成功备份记录' })
-    } else {
-      const backupAgeHours = (Date.now() - Date.parse(status.backup.successfulAt)) / 36e5
-      if (Number.isFinite(backupAgeHours) && backupAgeHours > OPS_BACKUP_MAX_AGE_HOURS) {
-        alerts.push({ code: 'backup_stale', level: 'warning', message: `最近备份已超过 ${OPS_BACKUP_MAX_AGE_HOURS} 小时` })
-      }
+  if (!status.backup?.successfulAt) {
+    alerts.push({ code: 'backup_missing', level: 'warning', message: '还没有成功备份记录' })
+  } else {
+    const backupAgeHours = (Date.now() - Date.parse(status.backup.successfulAt)) / 36e5
+    if (Number.isFinite(backupAgeHours) && backupAgeHours > OPS_BACKUP_MAX_AGE_HOURS) {
+      alerts.push({ code: 'backup_stale', level: 'warning', message: `最近备份已超过 ${OPS_BACKUP_MAX_AGE_HOURS} 小时` })
     }
   }
   if (status.mediaConsistency && status.mediaConsistency.status !== 'pending' && !status.mediaConsistency.ok) {
@@ -4744,26 +5385,6 @@ function buildOpsAlerts(status) {
     })
   }
   return alerts
-}
-
-async function healthStatus() {
-  const [database, disk] = await Promise.all([
-    databaseHealth(),
-    diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
-  ])
-  const status = {
-    ok: Boolean(database.ok && disk.ok),
-    service: 'random-token-studio',
-    startedAt,
-    time: new Date().toISOString(),
-    uptimeSeconds: Math.round(process.uptime()),
-    database,
-    disk,
-  }
-  return {
-    ...status,
-    alerts: buildOpsAlerts(status),
-  }
 }
 
 async function notifyOpsAlerts(status) {
@@ -4956,6 +5577,18 @@ function createZipArchive(entries) {
   return Buffer.concat([...fileParts, centralDirectory, end])
 }
 
+function assertZipRange(buffer, offset, length, message) {
+  if (
+    !Number.isInteger(offset) ||
+    !Number.isInteger(length) ||
+    offset < 0 ||
+    length < 0 ||
+    offset + length > buffer.length
+  ) {
+    throw new Error(message)
+  }
+}
+
 function parseZipArchive(buffer) {
   let eocdOffset = -1
   for (let offset = buffer.length - 22; offset >= 0; offset -= 1) {
@@ -4968,39 +5601,42 @@ function parseZipArchive(buffer) {
 
   const entryCount = buffer.readUInt16LE(eocdOffset + 10)
   const centralOffset = buffer.readUInt32LE(eocdOffset + 16)
-  if (centralOffset >= buffer.length) throw new Error('备份 ZIP 目录偏移无效')
   const files = new Map()
   let offset = centralOffset
   let totalUncompressed = 0
 
   for (let index = 0; index < entryCount; index += 1) {
-    if (offset + 46 > buffer.length) throw new Error('备份 ZIP 目录损坏')
+    assertZipRange(buffer, offset, 46, '备份 ZIP 目录损坏')
     if (buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error('备份 ZIP 目录损坏')
     const method = buffer.readUInt16LE(offset + 10)
-    const expectedCrc = buffer.readUInt32LE(offset + 16)
     const compressedSize = buffer.readUInt32LE(offset + 20)
     const uncompressedSize = buffer.readUInt32LE(offset + 24)
     const nameLength = buffer.readUInt16LE(offset + 28)
     const extraLength = buffer.readUInt16LE(offset + 30)
     const commentLength = buffer.readUInt16LE(offset + 32)
     const localOffset = buffer.readUInt32LE(offset + 42)
-    if (offset + 46 + nameLength + extraLength + commentLength > buffer.length) throw new Error('备份 ZIP 目录损坏')
+    assertZipRange(buffer, offset + 46, nameLength + extraLength + commentLength, '备份 ZIP 目录损坏')
     const name = safeZipPath(buffer.subarray(offset + 46, offset + 46 + nameLength).toString())
     offset += 46 + nameLength + extraLength + commentLength
     if (name.endsWith('/')) continue
     totalUncompressed += uncompressedSize
     if (totalUncompressed > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 解压后文件过大')
-    if (localOffset + 30 > buffer.length) throw new Error('备份 ZIP 文件头损坏')
+    assertZipRange(buffer, localOffset, 30, '备份 ZIP 文件头损坏')
     if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('备份 ZIP 文件头损坏')
     const localNameLength = buffer.readUInt16LE(localOffset + 26)
     const localExtraLength = buffer.readUInt16LE(localOffset + 28)
     const dataOffset = localOffset + 30 + localNameLength + localExtraLength
-    if (dataOffset + compressedSize > buffer.length) throw new Error(`ZIP 文件数据不完整：${name}`)
+    assertZipRange(buffer, localOffset + 30, localNameLength + localExtraLength, '备份 ZIP 文件头损坏')
+    assertZipRange(buffer, dataOffset, compressedSize, `备份 ZIP 内容损坏：${name}`)
     const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize)
-    const content = method === 0 ? compressed : method === 8 ? inflateRawSync(compressed) : null
+    const content =
+      method === 0
+        ? compressed
+        : method === 8
+          ? inflateRawSync(compressed, { maxOutputLength: Math.max(1, Math.min(uncompressedSize, MAX_ZIP_RESTORE_BYTES)) })
+          : null
     if (!content) throw new Error(`不支持的 ZIP 压缩方式：${method}`)
     if (content.length !== uncompressedSize) throw new Error(`ZIP 文件大小校验失败：${name}`)
-    if (crc32(content) !== expectedCrc) throw new Error(`ZIP 文件 CRC 校验失败：${name}`)
     files.set(name, content)
   }
 
@@ -5024,7 +5660,15 @@ async function restoreBackupZip(conn, buffer) {
   const files = parseZipArchive(buffer)
   const manifest = files.get('manifest.json')
   if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
-  const backup = JSON.parse(manifest.toString('utf8'))
+  let backup
+  try {
+    backup = JSON.parse(manifest.toString('utf8'))
+  } catch {
+    throw new Error('备份 ZIP manifest.json 格式不正确')
+  }
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
+    throw new Error('备份 ZIP manifest.json 内容不正确')
+  }
   const defaultGroupId = await restoreBackupData(conn, backup, {
     readAssetBase64: async (asset) => {
       const assetPath = safeZipPath(asset.assetPath)
@@ -5055,6 +5699,10 @@ async function createBackupData(conn, options = {}) {
         FROM generation_history_assets a
         INNER JOIN generation_history h ON h.id = a.history_id
         WHERE h.deleted_at IS NULL
+        UNION ALL
+        SELECT a.file_path, a.file_size
+        FROM background_assets a
+        WHERE a.enabled IN (0, 1)
       ) asset_files
       GROUP BY file_path
     ) unique_files
@@ -5104,6 +5752,12 @@ async function createBackupData(conn, options = {}) {
     INNER JOIN generation_history h ON h.id = a.history_id
     WHERE h.deleted_at IS NULL
     ORDER BY a.history_id ASC, a.source_item_id ASC, a.sort_order ASC, a.id ASC
+  `)
+  const [backgroundAssetRows] = await conn.query(`
+    SELECT id, title, file_name, file_path, mime_type, file_size, content_hash, palette_json,
+      tags_json, weight, enabled, motion_preset, created_at, updated_at
+    FROM background_assets
+    ORDER BY id ASC
   `)
   const [quoteGroupRows] = await conn.query(
     'SELECT id, name FROM quote_groups WHERE deleted_at IS NULL ORDER BY id ASC',
@@ -5209,6 +5863,24 @@ async function createBackupData(conn, options = {}) {
       return { ...baseAsset, assetPath }
     }
     return { ...baseAsset, dataBase64: content.toString('base64') }
+  }
+
+  const backgroundAssets = []
+  for (const asset of backgroundAssetRows) {
+    const savedAsset = await backupAsset({ ...asset, sort_order: 0 })
+    if (!savedAsset) continue
+    backgroundAssets.push({
+      backupId: `background-${asset.id}`,
+      title: asset.title,
+      ...savedAsset,
+      palette: normalizeBackgroundPalette(asset.palette_json),
+      tags: parseJsonStringArray(asset.tags_json),
+      enabled: Number(asset.enabled) !== 0,
+      weight: Number(asset.weight ?? 1),
+      motionPreset: normalizeBackgroundMotionPreset(asset.motion_preset),
+      createdAt: asset.created_at,
+      updatedAt: asset.updated_at,
+    })
   }
 
   for (const asset of assetRows) {
@@ -5402,6 +6074,7 @@ async function createBackupData(conn, options = {}) {
     settings,
     groups: [...groupsById.values()],
     quoteGroups,
+    backgroundAssets,
     presets,
     history,
     memoryPlans,
@@ -5423,6 +6096,10 @@ async function restoreBackupData(conn, backup, options = {}) {
     SELECT file_path FROM generation_history_assets
     UNION
     SELECT thumbnail_path AS file_path FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+    UNION
+    SELECT file_path FROM background_assets
+    UNION
+    SELECT thumbnail_path AS file_path FROM background_assets WHERE thumbnail_path IS NOT NULL
   `)
   const oldFilePaths = oldAssetRows.map((row) => row.file_path)
   const writtenPaths = []
@@ -5439,6 +6116,7 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
     await conn.query('DELETE FROM material_groups')
+    await conn.query('DELETE FROM background_assets')
     if (Array.isArray(backup.quoteGroups)) {
       await conn.query('DELETE FROM quote_items')
       await conn.query('DELETE FROM quote_groups')
@@ -5510,8 +6188,8 @@ async function restoreBackupData(conn, backup, options = {}) {
           await conn.execute(
             `INSERT INTO material_assets
               (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-               thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             materialAssetInsertValues(savedAsset),
           )
         }
@@ -5558,6 +6236,42 @@ async function restoreBackupData(conn, backup, options = {}) {
           preset.outputFormat || 'lines',
           preset.outputTemplate || '',
           preset.includeIndex ? 1 : 0,
+        ],
+      )
+    }
+
+    const backgroundAssets = Array.isArray(backup.backgroundAssets) ? backup.backgroundAssets : []
+    for (const asset of backgroundAssets) {
+      const dataBase64 = await backupAssetDataBase64(asset)
+      if (!dataBase64) continue
+      const image = decodeImageUpload({
+        fileName: asset.fileName,
+        mimeType: asset.mimeType,
+        dataBase64,
+      })
+      const savedAsset = await saveBackgroundAsset(image)
+      writtenPaths.push(...assetStoredPaths(savedAsset))
+      await conn.execute(
+        `INSERT INTO background_assets
+          (title, file_name, file_path, mime_type, file_size, content_hash,
+           thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+           weight, enabled, motion_preset)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          optionalTitle(asset.title) ?? savedAsset.fileName,
+          savedAsset.fileName,
+          savedAsset.filePath,
+          savedAsset.mimeType,
+          savedAsset.fileSize,
+          savedAsset.contentHash,
+          savedAsset.thumbnailPath,
+          savedAsset.thumbnailMimeType,
+          savedAsset.thumbnailSize,
+          jsonText(normalizeBackgroundPalette(asset.palette)),
+          JSON.stringify(normalizeTags(asset.tags)),
+          normalizedWeight(asset.weight ?? 1),
+          asset.enabled === false ? 0 : 1,
+          normalizeBackgroundMotionPreset(asset.motionPreset),
         ],
       )
     }
@@ -5789,6 +6503,7 @@ async function restoreBackupData(conn, backup, options = {}) {
 
     await rebuildTagIndex(conn)
     await conn.commit()
+    clearMediaRuntimeCaches()
     await removeMaterialFiles(oldFilePaths)
     return restoredSettings.defaultGroupId
   } catch (error) {
@@ -5951,7 +6666,7 @@ const commands = {
                 LOWER(ii.client_item_id) LIKE ? ESCAPE '\\\\'
                 OR LOWER(ii.status) LIKE ? ESCAPE '\\\\'
                 OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\\\'
-                OR LOWER(COALESCE(ii.text_preview, '')) LIKE ? ESCAPE '\\\\'
+                OR LOWER(COALESCE(ii.text_content, ii.text_preview, '')) LIKE ? ESCAPE '\\\\'
                 OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
                 OR CAST(COALESCE(ii.material_item_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
               )
@@ -6206,7 +6921,8 @@ const commands = {
         `status IN (${statuses.map(() => '?').join(',')})`,
       ]
       if (olderThanDays) {
-        where.push(`updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ${olderThanDays} DAY)`)
+        where.push('updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)')
+        params.push(olderThanDays)
       }
       const [rows] = await conn.query(
         `SELECT id FROM import_sessions WHERE ${where.join(' AND ')} ORDER BY updated_at ASC, id ASC`,
@@ -6422,7 +7138,7 @@ const commands = {
         }
       }
 
-      const items = rows.map(importItemFromRow)
+      const items = rows.map((row) => importItemFromRow(row, { includeTextContent: true }))
       const assetsByClientId = await loadImportAssets(
         conn,
         sessionId,
@@ -6458,6 +7174,9 @@ const commands = {
         )
         for (const item of items) {
           const targetGroupId = item.targetGroupId || defaultGroupId
+          const itemWrittenPaths = []
+          let itemId = 0
+          let createdMaterialItem = false
           try {
             if (!targetGroupId) throw new Error('导入项缺少目标素材库')
             const stagedAssets = assetsByClientId.get(item.clientItemId) ?? []
@@ -6467,7 +7186,7 @@ const commands = {
             for (const asset of stagedAssets) {
               images.push(await stagedAssetToMaterialImage(asset))
             }
-            const text = item.textPreview.trim()
+            const text = `${item.textContent ?? item.textPreview ?? ''}`.trim()
             if (!text && !images.length) {
               await conn.execute(
                 "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = ?",
@@ -6477,7 +7196,7 @@ const commands = {
               continue
             }
 
-            const imageHashes = images.map((image) => image.hash).sort()
+            const imageHashes = images.map((image) => image.hash)
             const itemType = materialItemType(text, images.length)
             const title = materialTitle(item.title, text, images)
             const value = materialValue(text, images)
@@ -6503,7 +7222,6 @@ const commands = {
             const requestHash = requestId
               ? sha256(JSON.stringify({ sessionId, targetGroupId, clientItemId: item.clientItemId, contentHash }))
               : ''
-            let itemId = 0
             try {
               const [result] = await conn.execute(
                 `INSERT INTO material_items
@@ -6530,6 +7248,7 @@ const commands = {
                 ],
               )
               itemId = Number(result.insertId)
+              createdMaterialItem = true
             } catch (error) {
               if (error?.code !== 'ER_DUP_ENTRY') throw error
               const [existingRows] = await conn.execute(
@@ -6543,21 +7262,9 @@ const commands = {
               if (!itemId) throw error
             }
 
-            const assets = []
-            for (const [index, image] of images.entries()) {
-              const asset = await saveMaterialAsset(itemId, image, index)
-              writtenPaths.push(...assetStoredPaths(asset))
-              assets.push(asset)
-            }
-            if (assets.length) {
-              await conn.query(
-                `INSERT INTO material_assets
-                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                   thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-                 VALUES ?`,
-                [assets.map(materialAssetInsertValues)],
-              )
-            }
+            const { writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta)
+            itemWrittenPaths.push(...savedAssetPaths)
+            writtenPaths.push(...savedAssetPaths)
             await syncItemTags(conn, 'material', itemId, tags)
             await conn.execute(
               "UPDATE import_items SET status = 'saved', material_item_id = ?, target_group_id = ?, error_message = NULL WHERE id = ?",
@@ -6567,6 +7274,12 @@ const commands = {
             savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
           } catch (error) {
             const message = errorMessage(error)
+            if (itemId && createdMaterialItem) {
+              await conn.execute('DELETE FROM material_items WHERE id = ?', [itemId])
+            }
+            if (itemWrittenPaths.length) {
+              await removeMaterialFiles(itemWrittenPaths)
+            }
             await conn.execute(
               "UPDATE import_items SET status = 'failed', error_message = ?, retry_count = retry_count + 1 WHERE id = ?",
               [message.slice(0, 2000), item.id],
@@ -6637,6 +7350,7 @@ const commands = {
         }
         await conn.commit()
         committed = true
+        if (savedItems.length) clearMediaRuntimeCaches('material')
         for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
         if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId)
         return {
@@ -6668,31 +7382,36 @@ const commands = {
     if (!items.length) return { savedCount: 0 }
     return withConfiguredConn(async (conn) => {
       await loadImportSession(conn, sessionId)
-      const values = items.map((item, index) => [
-        sessionId,
-        `${item.clientItemId ?? ''}`.trim().slice(0, 120) || `item-${index}`,
-        Number(item.targetGroupId) || null,
-        normalizeImportItemStatus(item.status),
-        normalizeImportItemType(item.itemType),
-        optionalTitle(item.title),
-        `${item.textPreview ?? item.text ?? ''}`.trim().slice(0, 1200) || null,
-        JSON.stringify(normalizeTags(item.tags)),
-        jsonText(item.sourceMeta),
-        `${item.contentHash ?? ''}`.trim().slice(0, 64) || null,
-        `${item.perceptualHash ?? ''}`.trim().slice(0, 80) || null,
-        numberOrZero(item.imageWidth) || null,
-        numberOrZero(item.imageHeight) || null,
-        numberOrZero(item.originalSize),
-        numberOrZero(item.compressedSize),
-        `${item.stagingFilePath ?? ''}`.trim().slice(0, 512) || null,
-        Number(item.materialItemId) || null,
-        `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
-        numberOrZero(item.retryCount),
-        Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : index,
-      ])
+      const values = items.map((item, index) => {
+        const textContent = `${item.text ?? item.textPreview ?? ''}`.trim()
+        const textPreview = importTextPreview(item.textPreview || textContent)
+        return [
+          sessionId,
+          `${item.clientItemId ?? ''}`.trim().slice(0, 120) || `item-${index}`,
+          Number(item.targetGroupId) || null,
+          normalizeImportItemStatus(item.status),
+          normalizeImportItemType(item.itemType),
+          optionalTitle(item.title),
+          textPreview || null,
+          textContent || null,
+          JSON.stringify(normalizeTags(item.tags)),
+          jsonText(item.sourceMeta),
+          `${item.contentHash ?? ''}`.trim().slice(0, 64) || null,
+          `${item.perceptualHash ?? ''}`.trim().slice(0, 80) || null,
+          numberOrZero(item.imageWidth) || null,
+          numberOrZero(item.imageHeight) || null,
+          numberOrZero(item.originalSize),
+          numberOrZero(item.compressedSize),
+          `${item.stagingFilePath ?? ''}`.trim().slice(0, 512) || null,
+          Number(item.materialItemId) || null,
+          `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
+          numberOrZero(item.retryCount),
+          Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : index,
+        ]
+      })
       await conn.query(
         `INSERT INTO import_items
-          (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, tags_json,
+          (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content, tags_json,
            source_meta_json, content_hash, perceptual_hash, image_width, image_height, original_size,
            compressed_size, staging_file_path, material_item_id, error_message, retry_count, sort_order)
          VALUES ?
@@ -6702,6 +7421,7 @@ const commands = {
            item_type = VALUES(item_type),
            title = VALUES(title),
            text_preview = VALUES(text_preview),
+           text_content = VALUES(text_content),
            tags_json = VALUES(tags_json),
            source_meta_json = VALUES(source_meta_json),
            content_hash = VALUES(content_hash),
@@ -7260,14 +7980,17 @@ const commands = {
           throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
         }
 
-        const sortedImageHashes = images.map((image) => image.hash).sort()
+        const imageHashes = images.map((image) => image.hash)
         const itemType = materialItemType(text, images.length)
         const title = materialTitle(entry?.title, text, images)
         const value = materialValue(text, images)
+        const sourceMeta = entry?.sourceMeta && typeof entry.sourceMeta === 'object' && !Array.isArray(entry.sourceMeta)
+          ? entry.sourceMeta
+          : null
         const contentHash = sha256(
           JSON.stringify({
             text,
-            imageHashes: sortedImageHashes,
+            imageHashes,
           }),
         )
         const tagsJson = mergedTagsJson(entry?.tags, title, value)
@@ -7278,7 +8001,8 @@ const commands = {
           value,
           tagsJson,
           contentHash,
-          imageHashes: sortedImageHashes,
+          imageHashes,
+          sourceMeta,
         })
         if (payload.autoDeduplicate && seen.has(contentHash)) {
           duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
@@ -7292,6 +8016,7 @@ const commands = {
           value,
           tagsJson,
           contentHash,
+          sourceMeta,
           images,
         })
       }
@@ -7299,8 +8024,7 @@ const commands = {
       const requestHash = requestId
         ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries: requestEntries }))
         : ''
-      const existingRequestResult = async () => {
-        if (!requestId) return null
+      if (requestId) {
         const [requestRows] = await conn.execute(
           `SELECT id, client_request_hash
            FROM material_items
@@ -7308,17 +8032,16 @@ const commands = {
            ORDER BY client_request_index ASC, id ASC`,
           [groupId, requestId],
         )
-        if (!requestRows.length) return null
-        if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
-          throw new Error('保存请求编号已被不同内容使用')
-        }
-        return {
-          message: `已保存 ${requestRows.length} 条素材`,
-          data: await appData(groupId),
+        if (requestRows.length) {
+          if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
+            throw new Error('保存请求编号已被不同内容使用')
+          }
+          return {
+            message: `已保存 ${requestRows.length} 条素材`,
+            data: await appData(groupId),
+          }
         }
       }
-      const existingResult = await existingRequestResult()
-      if (existingResult) return existingResult
 
       if (!normalizedEntries.length) {
         return {
@@ -7335,8 +8058,8 @@ const commands = {
           const [result] = await conn.execute(
             `INSERT INTO material_items
               (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-               client_request_id, client_request_hash, client_request_index)
-             VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`,
+               source_meta_json, client_request_id, client_request_hash, client_request_index)
+             VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?)`,
             [
               groupId,
               entry.itemType,
@@ -7344,6 +8067,7 @@ const commands = {
               entry.value,
               entry.tagsJson,
               entry.contentHash,
+              jsonText(entry.sourceMeta),
               requestId || null,
               requestHash || null,
               requestId ? entry.requestIndex : null,
@@ -7354,7 +8078,7 @@ const commands = {
 
           const assets = []
           for (const [index, image] of entry.images.entries()) {
-            const asset = await saveMaterialAsset(itemId, image, index)
+            const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), entry.sourceMeta, index)
             writtenPaths.push(...assetStoredPaths(asset))
             assets.push(asset)
           }
@@ -7362,7 +8086,7 @@ const commands = {
             await conn.query(
               `INSERT INTO material_assets
                 (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                 thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                 source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
                VALUES ?`,
               [assets.map(materialAssetInsertValues)],
             )
@@ -7377,6 +8101,7 @@ const commands = {
           after: { itemIds: insertedIds },
         })
         await conn.commit()
+        clearMediaRuntimeCaches('material')
         await syncMaterialGroupTags(conn, groupId)
         return {
           message: duplicateTitles.length
@@ -7387,10 +8112,6 @@ const commands = {
       } catch (error) {
         await conn.rollback()
         await removeMaterialFiles(writtenPaths)
-        if (requestId && error?.code === 'ER_DUP_ENTRY') {
-          const existingResult = await existingRequestResult()
-          if (existingResult) return existingResult
-        }
         throw error
       }
     })
@@ -7402,7 +8123,7 @@ const commands = {
       const item = await loadMaterialItem(conn, id)
       if (!item) throw new Error('素材不存在')
       const [rows] = await conn.execute(
-        `SELECT id, item_id, file_name, file_path, mime_type, file_size, content_hash,
+        `SELECT id, item_id, file_name, file_path, mime_type, file_size, content_hash, source_meta_json,
            thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
          FROM material_assets
          WHERE item_id = ?
@@ -7455,7 +8176,7 @@ const commands = {
       const imageHashes = [
         ...keptAssets.map((asset) => asset.content_hash).filter(Boolean),
         ...newImages.map((image) => image.hash),
-      ].sort()
+      ]
       const contentHash = sha256(JSON.stringify({ text, imageHashes }))
       if (payload.autoDeduplicate !== false) {
         const [duplicates] = await conn.execute(
@@ -7490,8 +8211,8 @@ const commands = {
           await conn.execute(
             `INSERT INTO material_assets
               (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-               thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             materialAssetInsertValues(asset),
           )
           sortOrder += 1
@@ -7521,6 +8242,7 @@ const commands = {
       }
 
       await removeUnreferencedMaterialFiles(conn, removedAssets.flatMap(assetStoredPaths))
+      clearMediaRuntimeCaches('material')
       return {
         message: '复杂素材已更新',
         data: await appData(groupId),
@@ -7536,7 +8258,211 @@ const commands = {
     return withConfiguredConn((conn) => loadMaterialPage(conn, payload))
   },
 
-  async generate_random_selection(payload) {
+  async list_background_assets(payload) {
+    return withConfiguredConn(async (conn) => {
+      const where = backgroundWhereClause(payload)
+      const [countRows] = await conn.query(
+        `SELECT COUNT(*) AS count FROM background_assets ${where.sql}`,
+        where.params,
+      )
+      const total = Number(countRows[0]?.count ?? 0)
+      const [rows] = await conn.query(`
+        SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+          thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+          weight, enabled, motion_preset,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+          DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM background_assets
+        ${where.sql}
+        ORDER BY ${backgroundOrderBy(where.sortMode)}
+        LIMIT ${where.limit} OFFSET ${where.offset}
+      `, where.params)
+      return {
+        ...pagedResult(rows.map(backgroundAssetFromRow), total, where.limit, where.offset),
+        summary: await backgroundAssetSummary(conn),
+      }
+    })
+  },
+
+  async pick_background_asset(payload) {
+    const previousId = Number(payload.previousId)
+    const seed = `${payload.seed ?? ''}`.trim()
+    return withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query(`
+        SELECT id, title, file_name, content_hash, weight, enabled
+        FROM background_assets
+        WHERE enabled = 1 AND weight > 0
+        ORDER BY id ASC
+      `)
+      if (!rows.length) return null
+      const candidates = rows.map((asset) => ({
+        id: Number(asset.id),
+        groupId: null,
+        value: asset.title || asset.file_name || `background-${asset.id}`,
+        weight: Number(asset.weight) || 0,
+        enabled: Boolean(asset.enabled),
+        uniqueKey: asset.content_hash || `background:${asset.id}`,
+        item: { id: Number(asset.id) },
+      }))
+      const previous = Number.isFinite(previousId) && previousId > 0
+        ? { selectedItemIds: [previousId] }
+        : {}
+      const rule = {
+        count: 1,
+        allowRepeat: false,
+        seed,
+        weightMode: 'item',
+        excludePrevious: Boolean(previous.selectedItemIds),
+        excludeScope: 'itemId',
+        engine: 'server',
+      }
+      let selected = null
+      try {
+        selected = generateRandomSelection(rule, candidates, previous).selections[0]?.item ?? null
+      } catch (error) {
+        if (!previous.selectedItemIds) throw error
+        selected = generateRandomSelection(
+          { ...rule, allowRepeat: true, excludePrevious: false },
+          candidates,
+        ).selections[0]?.item ?? null
+      }
+      if (!selected?.id) return null
+      const [assetRows] = await conn.query(`
+        SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+          thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+          weight, enabled, motion_preset,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+          DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM background_assets
+        WHERE id = ?
+        LIMIT 1
+      `, [selected.id])
+      return assetRows[0] ? backgroundAssetFromRow(assetRows[0]) : null
+    })
+  },
+
+  async upload_background_asset(payload) {
+    const image = decodeImageUpload(payload.image)
+    const title = optionalTitle(payload.title) ?? image.fileName.replace(/\.[^.]+$/, '').slice(0, 200)
+    const savedAsset = await saveBackgroundAsset(image)
+    const writtenPaths = assetStoredPaths(savedAsset)
+    try {
+      const uploaded = await withConfiguredConn(async (conn) => {
+        const [result] = await conn.execute(
+          `INSERT INTO background_assets
+            (title, file_name, file_path, mime_type, file_size, content_hash,
+             thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+             weight, enabled, motion_preset)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            title,
+            savedAsset.fileName,
+            savedAsset.filePath,
+            savedAsset.mimeType,
+            savedAsset.fileSize,
+            savedAsset.contentHash,
+            savedAsset.thumbnailPath,
+            savedAsset.thumbnailMimeType,
+            savedAsset.thumbnailSize,
+            jsonText(normalizeBackgroundPalette(payload.palette)),
+            JSON.stringify(normalizeTags(payload.tags)),
+            normalizedWeight(payload.weight ?? 1),
+            payload.enabled === false ? 0 : 1,
+            normalizeBackgroundMotionPreset(payload.motionPreset),
+          ],
+        )
+        const [rows] = await conn.execute(
+          `SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+            thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+            weight, enabled, motion_preset,
+            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+            DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+           FROM background_assets
+           WHERE id = ?
+           LIMIT 1`,
+          [Number(result.insertId)],
+        )
+        return backgroundAssetFromRow(rows[0])
+      })
+      clearMediaRuntimeCaches('background')
+      return uploaded
+    } catch (error) {
+      await removeMaterialFiles(writtenPaths)
+      throw error
+    }
+  },
+
+  async update_background_asset(payload) {
+    const id = Number(payload.id)
+    if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
+    return withConfiguredConn(async (conn) => {
+      const fields = []
+      const values = []
+      if (Object.hasOwn(payload, 'title')) {
+        fields.push('title = ?')
+        values.push(optionalTitle(payload.title))
+      }
+      if (Object.hasOwn(payload, 'enabled')) {
+        fields.push('enabled = ?')
+        values.push(payload.enabled === false ? 0 : 1)
+      }
+      if (Object.hasOwn(payload, 'weight')) {
+        fields.push('weight = ?')
+        values.push(normalizedWeight(payload.weight ?? 1))
+      }
+      if (Object.hasOwn(payload, 'motionPreset')) {
+        fields.push('motion_preset = ?')
+        values.push(normalizeBackgroundMotionPreset(payload.motionPreset))
+      }
+      if (Object.hasOwn(payload, 'palette')) {
+        fields.push('palette_json = ?')
+        values.push(jsonText(normalizeBackgroundPalette(payload.palette)))
+      }
+      if (Object.hasOwn(payload, 'tags')) {
+        fields.push('tags_json = ?')
+        values.push(JSON.stringify(normalizeTags(payload.tags)))
+      }
+      if (fields.length) {
+        await conn.execute(
+          `UPDATE background_assets SET ${fields.join(', ')} WHERE id = ?`,
+          [...values, id],
+        )
+      }
+      const [rows] = await conn.execute(
+        `SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+          thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+          weight, enabled, motion_preset,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+          DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+         FROM background_assets
+         WHERE id = ?
+         LIMIT 1`,
+        [id],
+      )
+      if (!rows[0]) throw new Error('背景图片不存在')
+      clearMediaRuntimeCaches('background')
+      return backgroundAssetFromRow(rows[0])
+    })
+  },
+
+  async delete_background_asset(payload) {
+    const id = Number(payload.id)
+    if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
+    return withConfiguredConn(async (conn) => {
+      const [rows] = await conn.execute(
+        'SELECT file_path, thumbnail_path FROM background_assets WHERE id = ? LIMIT 1',
+        [id],
+      )
+      if (!rows[0]) return { deletedCount: 0, message: '背景图片不存在' }
+      await conn.execute('DELETE FROM background_assets WHERE id = ?', [id])
+      await removeMaterialFiles(assetStoredPaths(rows[0]))
+      clearMediaRuntimeCaches('background')
+      return { deletedCount: 1, message: '已删除背景图片' }
+    })
+  },
+
+  async generate_random_selection(payload = {}) {
+    if (!payload || typeof payload !== 'object') payload = {}
     const rule = normalizeRandomRulePayload(payload.rule)
     const requestedGroupIds = Array.isArray(payload.groupIds)
       ? [...new Set(payload.groupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
@@ -7801,6 +8727,7 @@ const commands = {
           )
         }
         await conn.commit()
+        if (resultPayload) clearMediaRuntimeCaches('history')
         return {
           historyId,
           data: await appData(payload.groupId ?? null),
@@ -7933,29 +8860,27 @@ const commands = {
     const status = normalizeMemoryStatus(payload.status)
     const postponedUntil = `${payload.postponedUntil ?? ''}`.trim() || null
     return withConfiguredConn(async (conn) => {
-      let updateResult
       if (status === 'reviewed') {
-        updateResult = (await conn.execute(
+        await conn.execute(
           "UPDATE memory_reviews SET status = 'reviewed', reviewed_at = NOW(), postponed_until = NULL WHERE id = ?",
           [id],
-        ))[0]
+        )
       } else if (status === 'skipped') {
-        updateResult = (await conn.execute(
+        await conn.execute(
           "UPDATE memory_reviews SET status = 'skipped', reviewed_at = NULL, postponed_until = NULL WHERE id = ?",
           [id],
-        ))[0]
+        )
       } else if (status === 'postponed') {
-        updateResult = (await conn.execute(
+        await conn.execute(
           "UPDATE memory_reviews SET status = 'postponed', reviewed_at = NULL, postponed_until = COALESCE(?, DATE_ADD(NOW(), INTERVAL 2 HOUR)) WHERE id = ?",
           [postponedUntil, id],
-        ))[0]
+        )
       } else {
-        updateResult = (await conn.execute(
+        await conn.execute(
           "UPDATE memory_reviews SET status = 'pending', reviewed_at = NULL, postponed_until = NULL WHERE id = ?",
           [id],
-        ))[0]
+        )
       }
-      if (!Number(updateResult?.affectedRows ?? 0)) throw new Error('复习任务不存在')
 
       return {
         message:
@@ -8014,10 +8939,13 @@ const commands = {
           'SELECT COALESCE(MAX(stage), 0) AS max_stage FROM memory_reviews WHERE plan_id = ?',
           [row.plan_id],
         )
-        const nextStage = Math.max(
-          Number(stageRow?.max_stage ?? 0) + 1,
-          Number(row.stage) + 1,
-          outcome.reviewCount + 1,
+        const nextStage = Math.min(
+          MAX_MYSQL_UNSIGNED_INT,
+          Math.max(
+            incrementMemoryCounter(stageRow?.max_stage),
+            incrementMemoryCounter(row.stage),
+            incrementMemoryCounter(outcome.reviewCount),
+          ),
         )
 
         await conn.execute(
@@ -8031,19 +8959,20 @@ const commands = {
         const [nextResult] = await conn.execute(
           `INSERT INTO memory_reviews
              (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
-           VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ${outcome.intervalMinutes} MINUTE))`,
+           VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
           [
             row.plan_id,
             row.history_id,
             nextStage,
             outcome.intervalMinutes,
             outcome.intervalLabel,
+            outcome.intervalMinutes,
           ],
         )
         await conn.execute(
           `UPDATE memory_plans SET
              state = ?, difficulty = ?, stability_days = ?, review_count = ?, lapse_count = ?,
-             last_reviewed_at = NOW(), due_at = DATE_ADD(NOW(), INTERVAL ${outcome.intervalMinutes} MINUTE),
+             last_reviewed_at = NOW(), due_at = DATE_ADD(NOW(), INTERVAL ? MINUTE),
              algorithm_version = ?
            WHERE id = ?`,
           [
@@ -8052,6 +8981,7 @@ const commands = {
             outcome.stabilityDays,
             outcome.reviewCount,
             outcome.lapseCount,
+            outcome.intervalMinutes,
             MEMORY_ALGORITHM_VERSION,
             row.plan_id,
           ],
@@ -8062,7 +8992,7 @@ const commands = {
               previous_state, previous_difficulty, previous_stability_days,
               previous_review_count, previous_lapse_count, previous_due_at,
               next_state, next_difficulty, next_stability_days, next_due_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ${outcome.intervalMinutes} MINUTE))`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
           [
             requestId,
             row.plan_id,
@@ -8070,16 +9000,17 @@ const commands = {
             nextResult.insertId,
             row.history_id,
             rating,
-            Number(row.elapsed_days),
+            normalizeMemoryElapsedDays(row.elapsed_days),
             row.state,
-            Number(row.difficulty),
-            Number(row.stability_days),
-            Number(row.review_count),
-            Number(row.lapse_count),
+            normalizeMemoryDifficulty(row.difficulty),
+            normalizeMemoryStabilityDays(row.stability_days),
+            normalizeMemoryCounter(row.review_count),
+            normalizeMemoryCounter(row.lapse_count),
             row.previous_due_at,
             outcome.state,
             outcome.difficulty,
             outcome.stabilityDays,
+            outcome.intervalMinutes,
           ],
         )
         await conn.commit()
@@ -8245,16 +9176,20 @@ const commands = {
   async restore_backup(payload, req) {
     return withConfiguredConn(async (conn) => {
       const actor = actorLabel(req, payload)
+      const backup = payload?.backup
+      if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
+        throw new Error('备份文件格式不正确')
+      }
       const before = await createBackupData(conn)
-      const defaultGroupId = await restoreBackupData(conn, payload.backup)
+      const defaultGroupId = await restoreBackupData(conn, backup)
       await writeOperationJournal(conn, {
         action: 'restore_backup',
         targetType: 'backup',
         actorLabel: actor,
         summary: '恢复 JSON 备份',
-        payload: { version: payload.backup?.version ?? null },
+        payload: { version: backup.version ?? null },
         before: { backup: before },
-        after: { restoredAt: new Date().toISOString(), version: payload.backup?.version ?? null },
+        after: { restoredAt: new Date().toISOString(), version: backup.version ?? null },
       })
       return {
         message: '备份已恢复',
@@ -8310,9 +9245,10 @@ async function recoverStaleImportSessions(conn) {
          retry_count = retry_count + 1
      WHERE status = 'running'
        AND (
-         (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ${IMPORT_QUEUE_STALE_SECONDS} SECOND))
-         OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ${IMPORT_QUEUE_STALE_SECONDS} SECOND))
+         (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
+         OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
        )`,
+    [IMPORT_QUEUE_STALE_SECONDS, IMPORT_QUEUE_STALE_SECONDS],
   )
   const [rows] = await conn.query(
     `SELECT id, locked_by
@@ -8411,36 +9347,78 @@ async function runImportQueueOnce() {
 }
 
 function sendJson(res, statusCode, body) {
-  res.writeHead(statusCode, {
-    ...SECURITY_HEADERS,
-    'content-type': 'application/json;charset=utf-8',
-    'cache-control': 'no-store',
-    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
-    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
-    'access-control-allow-methods': 'GET,POST,OPTIONS',
-    'access-control-allow-headers': 'content-type, x-access-token, x-request-id',
-    'access-control-expose-headers': 'x-request-id',
-    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
-    ...(res.extraHeaders ?? {}),
-  })
-  const responseBody =
-    body && typeof body === 'object' && !Array.isArray(body)
-      ? { ...body, requestId: res.requestId }
-      : body
-  res.end(JSON.stringify(responseBody))
+  if (res.destroyed || res.writableEnded) return
+  if (res.headersSent) {
+    res.end()
+    return
+  }
+  try {
+    res.writeHead(statusCode, {
+      ...SECURITY_HEADERS,
+      'content-type': 'application/json;charset=utf-8',
+      'cache-control': 'no-store',
+      ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+      ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
+      'access-control-allow-methods': 'GET,POST,OPTIONS',
+      'access-control-allow-headers': 'content-type, x-access-token, x-request-id',
+      'access-control-expose-headers': 'x-request-id',
+      ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+      ...(res.extraHeaders ?? {}),
+    })
+    const responseBody =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? { ...body, requestId: res.requestId }
+        : body
+    res.end(JSON.stringify(responseBody))
+  } catch (error) {
+    if (!res.destroyed) res.destroy(error instanceof Error ? error : undefined)
+  }
 }
 
 function sendBinary(res, statusCode, body, headers = {}) {
-  res.writeHead(statusCode, {
-    ...SECURITY_HEADERS,
-    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
-    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
-    'access-control-expose-headers': 'content-disposition, x-backup-asset-bytes, x-backup-warning-count, x-request-id',
-    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
-    ...(res.extraHeaders ?? {}),
-    ...headers,
+  if (res.destroyed || res.writableEnded) return
+  if (res.headersSent) {
+    res.end(body)
+    return
+  }
+  try {
+    res.writeHead(statusCode, {
+      ...SECURITY_HEADERS,
+      ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+      ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
+      'access-control-expose-headers': 'content-disposition, x-backup-asset-bytes, x-backup-warning-count, x-request-id',
+      ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+      ...(res.extraHeaders ?? {}),
+      ...headers,
+    })
+    res.end(body)
+  } catch (error) {
+    if (!res.destroyed) res.destroy(error instanceof Error ? error : undefined)
+  }
+}
+
+function pipeFileResponse(filePath, res) {
+  const stream = createReadStream(filePath)
+  const closeStream = () => {
+    if (!res.writableEnded && !stream.destroyed) stream.destroy()
+  }
+  res.once('close', closeStream)
+  stream.on('error', () => {
+    res.off('close', closeStream)
+    if (res.destroyed || res.writableEnded) return
+    if (!res.headersSent) {
+      res.writeHead(404, {
+        ...SECURITY_HEADERS,
+        'content-type': 'text/plain;charset=utf-8',
+        'cache-control': 'no-store',
+      })
+      res.end('Not Found')
+      return
+    }
+    res.destroy()
   })
-  res.end(body)
+  stream.on('end', () => res.off('close', closeStream))
+  stream.pipe(res)
 }
 
 function sendMissingMedia(res, message) {
@@ -8452,7 +9430,7 @@ function sendMissingMedia(res, message) {
 }
 
 async function serveMediaAsset(req, res, url) {
-  const match = url.pathname.match(/^\/api\/media\/(material|history)\/(\d+)\/(original|thumbnail)$/)
+  const match = url.pathname.match(/^\/api\/media\/(material|history|background)\/(\d+)\/(original|thumbnail)$/)
   if (!match) return false
   const [, scope, idText, variant] = match
   const id = Number(idText)
@@ -8467,7 +9445,7 @@ async function serveMediaAsset(req, res, url) {
     return true
   }
 
-  const row = await withConfiguredConn((conn) => mediaAssetRow(conn, scope, id))
+  const row = await withConfiguredConn((conn) => cachedMediaAssetRow(conn, scope, id))
   if (!row) {
     rememberMissingMedia(cacheKey)
     sendMissingMedia(res, '图片不存在')
@@ -8509,31 +9487,71 @@ async function serveMediaAsset(req, res, url) {
     res.end()
     return true
   }
-  createReadStream(absolutePath).pipe(res)
+  pipeFileResponse(absolutePath, res)
   return true
 }
 
-async function readJsonBody(req) {
+async function readLimitedBody(req, limitBytes) {
+  const header = req.headers['content-length']
+  const contentLength = Number(Array.isArray(header) ? header[0] : header ?? 0)
+  if (Number.isFinite(contentLength) && contentLength > limitBytes) {
+    throw httpError('请求内容过大', 413)
+  }
+
   const chunks = []
   let size = 0
   for await (const chunk of req) {
-    size += chunk.length
-    if (size > 80 * 1024 * 1024) throw new Error('请求内容过大')
-    chunks.push(chunk)
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
+    if (size > limitBytes) throw httpError('请求内容过大', 413)
+    chunks.push(buffer)
   }
-  if (!chunks.length) return {}
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  return Buffer.concat(chunks)
+}
+
+async function readJsonBody(req) {
+  const body = await readLimitedBody(req, MAX_JSON_BODY_BYTES)
+  if (!body.length) return {}
+  try {
+    return JSON.parse(body.toString('utf8'))
+  } catch {
+    throw httpError('请求 JSON 格式不正确', 400)
+  }
 }
 
 async function readRawBody(req, limitBytes) {
-  const chunks = []
-  let size = 0
-  for await (const chunk of req) {
-    size += chunk.length
-    if (size > limitBytes) throw new Error('请求内容过大')
-    chunks.push(chunk)
+  return readLimitedBody(req, limitBytes)
+}
+
+async function resolveHashedAssetFallback(normalized) {
+  const match = normalized.match(HASHED_ASSET_PATH_PATTERN)
+  if (!match) return null
+
+  const [, prefix, extension] = match
+  const assetsDir = path.join(distDir, 'assets')
+  let entries
+  try {
+    entries = await readdir(assetsDir, { withFileTypes: true })
+  } catch {
+    return null
   }
-  return Buffer.concat(chunks)
+
+  const candidates = []
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith(`.${extension}`)) {
+      continue
+    }
+    const candidatePath = path.join(assetsDir, entry.name)
+    try {
+      const candidateStat = await stat(candidatePath)
+      if (candidateStat.isFile()) candidates.push({ filePath: candidatePath, mtimeMs: candidateStat.mtimeMs })
+    } catch {
+      // A rebuild can replace files while the LAN server is running.
+    }
+  }
+
+  candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)
+  return candidates[0]?.filePath ?? null
 }
 
 async function serveStatic(req, res) {
@@ -8542,18 +9560,30 @@ async function serveStatic(req, res) {
   const normalized = path.normalize(requestedPath).replace(/^(\.\.[/\\])+/, '').replace(/^[/\\]/, '')
   const filePath = path.join(distDir, normalized)
 
-  if (!filePath.startsWith(distDir)) {
+  if (!isPathInside(distDir, filePath)) {
     res.writeHead(403)
     res.end('Forbidden')
     return
   }
 
+  let actualFilePath = filePath
+  let usedHashedAssetFallback = false
   try {
-    const fileStat = await stat(filePath)
-    if (!fileStat.isFile()) throw new Error('not a file')
+    let fileStat
+    try {
+      fileStat = await stat(actualFilePath)
+      if (!fileStat.isFile()) throw new Error('not a file')
+    } catch (error) {
+      const fallbackPath = normalized.startsWith('assets/') ? await resolveHashedAssetFallback(normalized) : null
+      if (!fallbackPath) throw error
+      actualFilePath = fallbackPath
+      usedHashedAssetFallback = true
+      fileStat = await stat(actualFilePath)
+      if (!fileStat.isFile()) throw new Error('not a file')
+    }
 
     const cacheControl =
-      normalized === 'index.html' || normalized === 'sw.js'
+      usedHashedAssetFallback || normalized === 'index.html' || normalized === 'sw.js'
         ? 'no-store'
         : normalized.startsWith('assets/')
           ? 'public, max-age=31536000, immutable'
@@ -8561,10 +9591,14 @@ async function serveStatic(req, res) {
 
     res.writeHead(200, {
       ...SECURITY_HEADERS,
-      'content-type': mimeTypes.get(path.extname(filePath)) ?? 'application/octet-stream',
+      'content-type': mimeTypes.get(path.extname(actualFilePath)) ?? 'application/octet-stream',
       'cache-control': cacheControl,
     })
-    createReadStream(filePath).pipe(res)
+    if (req.method === 'HEAD') {
+      res.end()
+      return
+    }
+    pipeFileResponse(actualFilePath, res)
   } catch {
     if (normalized.startsWith('assets/')) {
       res.writeHead(404, {
@@ -8578,12 +9612,18 @@ async function serveStatic(req, res) {
 
     const indexPath = path.join(distDir, 'index.html')
     try {
+      const indexStat = await stat(indexPath)
+      if (!indexStat.isFile()) throw new Error('not a file')
       res.writeHead(200, {
         ...SECURITY_HEADERS,
         'content-type': 'text/html;charset=utf-8',
         'cache-control': 'no-store',
       })
-      createReadStream(indexPath).pipe(res)
+      if (req.method === 'HEAD') {
+        res.end()
+        return
+      }
+      pipeFileResponse(indexPath, res)
     } catch {
       res.writeHead(404)
       res.end('dist not found. Run npm run build first.')
@@ -8593,6 +9633,12 @@ async function serveStatic(req, res) {
 
 function errorMessage(error) {
   return error instanceof Error ? error.message : '操作失败'
+}
+
+function httpError(message, statusCode = 400) {
+  const error = new Error(message)
+  error.statusCode = statusCode
+  return error
 }
 
 function lanUrls(port) {
@@ -8639,9 +9685,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
-      const status = await healthStatus()
-      void notifyOpsAlerts(status)
-      sendJson(res, status.ok ? 200 : 503, {
+      const status = await opsStatus()
+      runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
+      sendJson(res, 200, {
         ok: status.ok,
         service: 'random-token-studio',
         time: status.time,
@@ -8659,7 +9705,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const status = await opsStatus()
-      void notifyOpsAlerts(status)
+      runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
       sendJson(res, 200, status)
       return
     }
@@ -8752,11 +9798,30 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
+function runBackgroundTask(label, task) {
+  Promise.resolve()
+    .then(task)
+    .catch((error) => {
+      console.error(`[${label}] ${errorMessage(error)}`)
+    })
+}
+
+server.on('clientError', (_error, socket) => {
+  if (!socket.writable) return
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
+})
+
+server.on('error', (error) => {
+  console.error(`[server] ${errorMessage(error)}`)
+  process.exit(1)
+})
+
 accessConfig = await readAccessConfig()
-void cleanupExpiredImportStaging()
-void runImportQueueOnce()
-setInterval(() => void runImportQueueOnce(), 3000)
-setInterval(() => void cleanupExpiredImportStaging(), 60 * 60 * 1000)
+runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
+runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
+runBackgroundTask('import-queue', runImportQueueOnce)
+setInterval(() => runBackgroundTask('import-queue', runImportQueueOnce), 3000)
+setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 
 server.listen(PORT, HOST, () => {
   console.log('蓍蔡手机服务已启动')

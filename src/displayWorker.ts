@@ -24,7 +24,10 @@ const ctx = self as unknown as {
 }
 
 ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest>) => {
-  const { jobId, inputs, batchSize = 100 } = event.data
+  const request = event.data && typeof event.data === 'object' ? event.data : {} as DisplayWorkerRequest
+  const jobId = normalizeWorkerNumber(request.jobId, 0)
+  const inputs = Array.isArray(request.inputs) ? request.inputs : []
+  const batchSize = Math.min(500, Math.max(1, normalizeWorkerNumber(request.batchSize, 100)))
   try {
     for (let start = 0; start < inputs.length; start += batchSize) {
       const slice = inputs.slice(start, start + batchSize)
@@ -44,7 +47,25 @@ ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest>) => {
       start: 0,
       items: [],
       done: true,
-      error: error instanceof Error ? error.message : 'display worker failed',
+      error: error instanceof Error ? error.message : safeWorkerText(error) || 'display worker failed',
     } satisfies DisplayWorkerResponse)
+  }
+}
+
+function normalizeWorkerNumber(value: unknown, fallback: number) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? Math.floor(number) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function safeWorkerText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
   }
 }

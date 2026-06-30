@@ -5,10 +5,31 @@ import {
   type MemoryReview,
   type MemorySummary,
 } from './appSupport'
-import { NativeEmptyState } from '../ui/native'
+import {
+  NativeButton,
+  NativeEmptyState,
+  NativeMenu,
+  NativeTextField
+} from '../ui/native'
 
 function scrollMemoryPageToTop() {
   document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function normalizeMemoryText(value: string) {
+  return value.trim()
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function memoryReviewPreviewText(review: MemoryReview) {
+  return normalizeMemoryText(review.resultPreview) || `${review.countRequested} 条 · ${review.resultLength} 字符`
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function memoryReviewStateLabel(review: MemoryReview) {
+  if (review.memoryState === 'learning') return '学习中'
+  if (review.memoryState === 'relearning') return '重新学习'
+  return '长期复习'
 }
 
 export type MemorySettingsPanelProps = {
@@ -37,16 +58,16 @@ export function MemorySettingsPanel({
         <strong>主动回忆，自适应间隔，19 点汇总</strong>
       </div>
       <div className="memory-setting-grid">
-        <label className="toggle">
-          <input
+        <label className="native-toggle">
+          <NativeTextField
             type="checkbox"
             checked={settings?.memoryEnabled ?? true}
             onChange={(event) => void onPersistSettings({ memoryEnabled: event.target.checked })}
           />
           <span>启用记忆</span>
         </label>
-        <label className="toggle">
-          <input
+        <label className="native-toggle">
+          <NativeTextField
             type="checkbox"
             checked={settings?.memoryAutoAddHistory ?? true}
             onChange={(event) => void onPersistSettings({ memoryAutoAddHistory: event.target.checked })}
@@ -55,7 +76,7 @@ export function MemorySettingsPanel({
         </label>
         <label>
           <span>汇总时间</span>
-          <input
+          <NativeTextField
             type="time"
             value={settings?.memoryNotifyTime ?? '19:00'}
             onChange={(event) => void onPersistSettings({ memoryNotifyTime: event.target.value })}
@@ -63,7 +84,7 @@ export function MemorySettingsPanel({
         </label>
         <label>
           <span>每日展示上限</span>
-          <input
+          <NativeTextField
             type="number"
             min={10}
             max={500}
@@ -73,7 +94,7 @@ export function MemorySettingsPanel({
         </label>
         <label>
           <span>目标记忆率</span>
-          <select
+          <NativeMenu
             value={settings?.memoryDesiredRetention ?? 0.9}
             onChange={(event) => void onPersistSettings({ memoryDesiredRetention: Number(event.target.value) })}
           >
@@ -81,35 +102,36 @@ export function MemorySettingsPanel({
             <option value={0.9}>均衡 90%</option>
             <option value={0.93}>强化 93%</option>
             <option value={0.95}>高强度 95%</option>
-          </select>
+          </NativeMenu>
         </label>
       </div>
       <div className="button-row">
-        <button className="text-button" onClick={onRequestNotificationPermission}>
+        <NativeButton className="native-action-button" onClick={onRequestNotificationPermission}>
           <Bell size={17} />
           <span>开启浏览器通知</span>
-        </button>
-        <button className="text-button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
+        </NativeButton>
+        <NativeButton className="native-action-button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
           <Clock3 size={17} />
           <span>旧历史加入记忆</span>
-        </button>
-        <button className="text-button" onClick={onUndoLastReview} disabled={!statusOk || busy}>
+        </NativeButton>
+        <NativeButton className="native-action-button" onClick={onUndoLastReview} disabled={!statusOk || busy}>
           <Undo2 size={17} />
           <span>撤销最近反馈</span>
-        </button>
+        </NativeButton>
       </div>
     </section>
   )
 }
 
 export type MemoryLeechPanelProps = {
+  className?: string
   reviews: MemoryReview[]
   onLoadTimeline: (review: MemoryReview) => void | Promise<void>
 }
 
-export function MemoryLeechPanel({ reviews, onLoadTimeline }: MemoryLeechPanelProps) {
+export function MemoryLeechPanel({ className, reviews, onLoadTimeline }: MemoryLeechPanelProps) {
   return (
-    <section className="memory-section">
+    <section className={className ? `memory-section ${className}` : 'memory-section'}>
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">难记项专项</span>
@@ -120,27 +142,30 @@ export function MemoryLeechPanel({ reviews, onLoadTimeline }: MemoryLeechPanelPr
       <div className="memory-upcoming-list">
         {reviews.length ? (
           reviews.map((review) => (
-            <button
+            <NativeButton
               className="memory-upcoming-row"
               key={review.id}
               onClick={() => void onLoadTimeline(review)}
             >
               <span>{review.effectiveDueAt}</span>
-              <strong>{memorySourceName(review)}</strong>
+              <strong>
+                {memorySourceName(review)}
+                <small>{memoryReviewPreviewText(review)}</small>
+              </strong>
               <em>忘记 {review.lapseCount} 次</em>
-            </button>
+            </NativeButton>
           ))
         ) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<Brain size={22} />}
             title="暂时没有难记项"
             description="出现多次忘记的内容后，会自动进入这里集中复习。"
             action={(
-              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+              <NativeButton className="native-action-button" type="button" onClick={scrollMemoryPageToTop}>
                 <Clock3 size={16} />
                 <span>回到今日复习</span>
-              </button>
+              </NativeButton>
             )}
           />
         )}
@@ -206,13 +231,14 @@ export function MemoryCurveCard() {
 }
 
 export type MemoryFuturePanelProps = {
+  className?: string
   dayCounts: Array<{ date: string; count: number }>
   maxCount: number
 }
 
-export function MemoryFuturePanel({ dayCounts, maxCount }: MemoryFuturePanelProps) {
+export function MemoryFuturePanel({ className, dayCounts, maxCount }: MemoryFuturePanelProps) {
   return (
-    <section className="memory-section">
+    <section className={className ? `memory-section ${className}` : 'memory-section'}>
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">未来 30 天</span>
@@ -233,15 +259,15 @@ export function MemoryFuturePanel({ dayCounts, maxCount }: MemoryFuturePanelProp
           ))
         ) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<BarChart3 size={22} />}
             title="未来 30 天暂无计划"
             description="完成生成或复习反馈后，系统会自动安排后续间隔。"
             action={(
-              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+              <NativeButton className="native-action-button" type="button" onClick={scrollMemoryPageToTop}>
                 <Clock3 size={16} />
                 <span>回到今日复习</span>
-              </button>
+              </NativeButton>
             )}
           />
         )}
@@ -251,13 +277,14 @@ export function MemoryFuturePanel({ dayCounts, maxCount }: MemoryFuturePanelProp
 }
 
 export type MemoryUpcomingPanelProps = {
+  className?: string
   reviews: MemoryReview[]
   onLoadTimeline: (review: MemoryReview) => void | Promise<void>
 }
 
-export function MemoryUpcomingPanel({ reviews, onLoadTimeline }: MemoryUpcomingPanelProps) {
+export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: MemoryUpcomingPanelProps) {
   return (
-    <section className="memory-section">
+    <section className={className ? `memory-section ${className}` : 'memory-section'}>
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">即将到期</span>
@@ -268,27 +295,30 @@ export function MemoryUpcomingPanel({ reviews, onLoadTimeline }: MemoryUpcomingP
       <div className="memory-upcoming-list">
         {reviews.length ? (
           reviews.map((review) => (
-            <button
+            <NativeButton
               className="memory-upcoming-row"
               key={review.id}
               onClick={() => void onLoadTimeline(review)}
             >
               <span>{review.effectiveDueAt}</span>
-              <strong>{memorySourceName(review)}</strong>
+              <strong>
+                {memorySourceName(review)}
+                <small>{memoryReviewPreviewText(review)}</small>
+              </strong>
               <em>预计记忆 {Math.round(review.retrievability)}%</em>
-            </button>
+            </NativeButton>
           ))
         ) : (
           <NativeEmptyState
-            className="empty-state"
+            className="native-empty-state"
             icon={<Clock3 size={22} />}
             title="暂无即将到期任务"
             description="新的复习任务会按记忆率和反馈结果自动进入这里。"
             action={(
-              <button className="text-button" type="button" onClick={scrollMemoryPageToTop}>
+              <NativeButton className="native-action-button" type="button" onClick={scrollMemoryPageToTop}>
                 <Brain size={16} />
                 <span>查看今日复习</span>
-              </button>
+              </NativeButton>
             )}
           />
         )}

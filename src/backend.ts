@@ -7,11 +7,13 @@ type ImportResult = {
   content: string
 }
 
-type BinaryImportResult = {
+export type BinaryImportResult = {
   fileName: string
   content: ArrayBuffer
   type: string
 }
+
+const FILE_PICKER_CANCEL_DELAY_MS = 1200
 
 declare global {
   interface Window {
@@ -22,6 +24,7 @@ declare global {
 const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
 const TAURI_ASSET_PREFIX = 'tauri-asset:'
+const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 let accessToken = ''
 const RETRYABLE_COMMANDS = new Set([
   'access_status',
@@ -33,6 +36,8 @@ const RETRYABLE_COMMANDS = new Set([
   'load_material_page',
   'load_material_versions',
   'load_items_for_groups',
+  'list_background_assets',
+  'pick_background_asset',
   'load_operation_journal',
   'load_recycle_bin',
   'generate_random_selection',
@@ -66,9 +71,21 @@ function sleep(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
+function requestTimeoutSignal(ms: number) {
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), ms)
+  return {
+    signal: controller.signal,
+    cleanup: () => window.clearTimeout(timeoutId),
+  }
+}
+
 function friendlyErrorMessage(message: string, status?: number, id?: string) {
   const suffix = id ? `（请求 ID：${id}）` : ''
   if (status === 401) return `登录已过期，请重新输入访问密码${suffix}`
+  if (/AbortError|aborted|abort|timeout|超时/i.test(message)) {
+    return `请求超时，请检查网络或稍后重试${suffix}`
+  }
   if (/ECONNREFUSED|connect|ENOTFOUND|ETIMEDOUT|Access denied|ER_ACCESS_DENIED_ERROR/i.test(message)) {
     return `数据库连接失败，请检查 MySQL 地址、账号、密码和服务器网络${suffix}`
   }
@@ -79,6 +96,14 @@ function friendlyErrorMessage(message: string, status?: number, id?: string) {
     return `无法连接服务器，请检查网络后重试${suffix}`
   }
   return `${message || '操作失败'}${suffix}`
+}
+
+function removeLocalStorageItem(key: string) {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // 浏览器禁用本地存储时仍允许本次会话继续运行。
+  }
 }
 
 async function responseError(response: Response) {
@@ -98,8 +123,8 @@ export function isBrowserRuntime() {
   return !isTauriRuntime()
 }
 
-export function backendResourceUrl(path: string | null | undefined) {
-  if (!path) return ''
+export function backendResourceUrl(path: unknown) {
+  if (typeof path !== 'string' || !path) return ''
   if (path.startsWith(TAURI_ASSET_PREFIX)) {
     const filePath = path.slice(TAURI_ASSET_PREFIX.length)
     return isTauriRuntime() && filePath ? convertFileSrc(filePath) : ''
@@ -115,12 +140,12 @@ export function savedAccessToken() {
 
 export function saveAccessToken(token: string) {
   accessToken = token
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY)
+  removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
 export function clearAccessToken() {
   accessToken = ''
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY)
+  removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
 export async function callBackend<T>(command: string, payload: Payload = {}) {
@@ -133,25 +158,31 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
     'content-type': 'application/json',
     'x-request-id': id,
   })
-  const maxAttempts = RETRYABLE_COMMANDS.has(command) ? 3 : 1
+  const retryable = RETRYABLE_COMMANDS.has(command)
+  const maxAttempts = retryable ? 3 : 1
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response
+    const timeout = retryable ? requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS) : null
     try {
       response = await fetch(`${API_BASE}/api/${command}`, {
         method: 'POST',
         headers,
         credentials: 'include',
         body: JSON.stringify(payload),
+        signal: timeout?.signal,
       })
     } catch (error) {
       if (attempt < maxAttempts) {
         await sleep(350 * attempt)
         continue
       }
-      throw new Error(friendlyErrorMessage(error instanceof Error ? error.message : '', undefined, id), {
+      const errorText = error instanceof Error ? `${error.name}: ${error.message}` : ''
+      throw new Error(friendlyErrorMessage(errorText, undefined, id), {
         cause: error,
       })
+    } finally {
+      timeout?.cleanup()
     }
 
     const body = await response.json().catch(() => null)
@@ -172,9 +203,10 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
 }
 
 export async function downloadBackupZipFromBrowser() {
+  const id = requestId()
   const response = await fetch(`${API_BASE}/api/download_backup_zip`, {
     method: 'GET',
-    headers: authorizedHeaders(),
+    headers: authorizedHeaders({ 'x-request-id': id }),
     credentials: 'include',
   })
   if (!response.ok) {
@@ -202,10 +234,12 @@ export async function downloadBackupZipFromBrowser() {
 }
 
 export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
+  const id = requestId()
   const response = await fetch(`${API_BASE}/api/restore_backup_zip`, {
     method: 'POST',
     headers: authorizedHeaders({
       'content-type': 'application/zip',
+      'x-request-id': id,
     }),
     credentials: 'include',
     body: content,
@@ -215,7 +249,8 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
     if (response.status === 401) {
       clearAccessToken()
     }
-    throw new Error(body?.error ?? '服务请求失败')
+    const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
+    throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
   }
   return body as T
 }
@@ -241,91 +276,118 @@ export async function loadOpsStatusFromBrowser<T>() {
 export async function pickTextFileFromBrowser(
   accept = '.txt,.csv,.json,text/plain,text/csv,application/json',
 ): Promise<ImportResult | null> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = accept
-
-    const settle = (value: ImportResult | null) => {
-      if (settled) return
-      settled = true
-      window.removeEventListener('focus', handleFocus)
-      resolve(value)
-    }
-
-    const handleFocus = () => {
-      window.setTimeout(() => {
-        if (!input.files?.length) {
-          settle(null)
-        }
-      }, 300)
-    }
-
-    input.addEventListener('change', async () => {
-      const file = input.files?.[0]
-      if (!file) {
-        settle(null)
-        return
-      }
-
-      try {
-        settle({
-          fileName: file.name,
-          content: await file.text(),
-        })
-      } catch (error) {
-        reject(error)
-      }
-    })
-
-    window.addEventListener('focus', handleFocus)
-    input.click()
-  })
+  return pickFileFromBrowser(accept, async (file) => ({
+    fileName: file.name,
+    content: await file.text(),
+  }))
 }
 
 export async function pickBinaryFileFromBrowser(
   accept = '.zip,application/zip,application/x-zip-compressed',
 ): Promise<BinaryImportResult | null> {
+  return pickFileFromBrowser(accept, async (file) => ({
+    fileName: file.name,
+    content: await file.arrayBuffer(),
+    type: file.type,
+  }))
+}
+
+export async function pickBinaryFilesFromBrowser(
+  accept = '.zip,application/zip,application/x-zip-compressed',
+): Promise<BinaryImportResult[]> {
+  return pickFilesFromBrowser(accept, async (file) => ({
+    fileName: file.name,
+    content: await file.arrayBuffer(),
+    type: file.type,
+  }))
+}
+
+function pickFileFromBrowser<T>(
+  accept: string,
+  readFile: (file: File) => Promise<T>,
+): Promise<T | null> {
+  return pickFilesFromBrowser(accept, readFile, false).then((files) => files[0] ?? null)
+}
+
+function pickFilesFromBrowser<T>(
+  accept: string,
+  readFile: (file: File) => Promise<T>,
+  multiple = true,
+): Promise<T[]> {
   return new Promise((resolve, reject) => {
     let settled = false
+    let cancelTimer: number | null = null
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = accept
+    input.multiple = multiple
+    input.dataset.browserFilePicker = 'true'
+    input.style.position = 'fixed'
+    input.style.left = '-10000px'
+    input.style.top = '0'
+    input.style.width = '1px'
+    input.style.height = '1px'
+    input.style.opacity = '0'
+    input.style.pointerEvents = 'none'
 
-    const settle = (value: BinaryImportResult | null) => {
+    const cleanup = () => {
+      if (cancelTimer !== null) {
+        window.clearTimeout(cancelTimer)
+        cancelTimer = null
+      }
+      window.removeEventListener('focus', handleFocus)
+      input.remove()
+    }
+
+    const settle = (value: T[]) => {
       if (settled) return
       settled = true
-      window.removeEventListener('focus', handleFocus)
+      cleanup()
       resolve(value)
     }
 
+    const fail = (error: unknown) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
+
+    const scheduleCancelCheck = () => {
+      if (cancelTimer !== null) window.clearTimeout(cancelTimer)
+      cancelTimer = window.setTimeout(() => {
+        if (!input.files?.length) settle([])
+      }, FILE_PICKER_CANCEL_DELAY_MS)
+    }
+
     const handleFocus = () => {
-      window.setTimeout(() => {
-        if (!input.files?.length) {
-          settle(null)
-        }
-      }, 300)
+      scheduleCancelCheck()
     }
 
     input.addEventListener('change', async () => {
-      const file = input.files?.[0]
-      if (!file) {
-        settle(null)
+      if (cancelTimer !== null) {
+        window.clearTimeout(cancelTimer)
+        cancelTimer = null
+      }
+      const files = Array.from(input.files ?? [])
+      if (!files.length) {
+        settle([])
         return
       }
 
       try {
-        settle({
-          fileName: file.name,
-          content: await file.arrayBuffer(),
-          type: file.type,
-        })
+        const values: T[] = []
+        for (const file of files) {
+          values.push(await readFile(file))
+        }
+        settle(values)
       } catch (error) {
-        reject(error)
+        fail(error)
       }
     })
+    input.addEventListener('cancel', scheduleCancelCheck)
 
+    document.body.appendChild(input)
     window.addEventListener('focus', handleFocus)
     input.click()
   })

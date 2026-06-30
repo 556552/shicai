@@ -56,7 +56,7 @@ export function LibrarySidebar({ children, className, ...props }: PaneProps) {
 
 export function ContentPane({ children, className, ...props }: PaneProps) {
   return (
-    <section className={nativeClassNames('panel material-panel content-pane', className)} {...props}>
+    <section className={nativeClassNames('native-panel material-panel content-pane', className)} {...props}>
       {children}
     </section>
   )
@@ -64,7 +64,7 @@ export function ContentPane({ children, className, ...props }: PaneProps) {
 
 export function InspectorPane({ children, className, ...props }: PaneProps) {
   return (
-    <aside className={nativeClassNames('panel side-panel inspector-pane', className)} {...props}>
+    <aside className={nativeClassNames('native-panel side-panel inspector-pane', className)} {...props}>
       {children}
     </aside>
   )

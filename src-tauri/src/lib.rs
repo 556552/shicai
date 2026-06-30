@@ -13,15 +13,24 @@ use tauri::{AppHandle, Manager};
 
 type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
+const MAX_RANDOM_WEIGHT: f64 = 1_000_000.0;
 const DEFAULT_MATERIAL_PAGE_SIZE: u64 = 200;
 const MAX_MATERIAL_PAGE_SIZE: u64 = 500;
 const DEFAULT_HISTORY_PAGE_SIZE: u64 = 100;
 const MAX_HISTORY_PAGE_SIZE: u64 = 300;
+const DEFAULT_BACKGROUND_PAGE_SIZE: u64 = 80;
+const MAX_BACKGROUND_PAGE_SIZE: u64 = 200;
+const MAX_MYSQL_UNSIGNED_INT: u64 = 4_294_967_295;
 const MEMORY_ALGORITHM_VERSION: &str = "personal-dsr-v1";
 const MEMORY_FORGETTING_FACTOR: f64 = 0.234_567_901_2;
+const MAX_MEMORY_COUNTER: u64 = MAX_MYSQL_UNSIGNED_INT - 1;
+const MAX_MEMORY_STABILITY_DAYS: f64 = 365.0;
+const MAX_MEMORY_INTERVAL_MINUTES: u64 = 365 * 24 * 60;
 const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
 const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+const MAX_THUMBNAIL_BYTES: usize = 1024 * 1024;
+const IMPORT_TEXT_PREVIEW_CHARS: usize = 1200;
 const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
 const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
 const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
@@ -571,6 +580,8 @@ struct ImportItem {
     item_type: String,
     title: String,
     text_preview: String,
+    #[serde(skip_serializing)]
+    text_content: Option<String>,
     tags: Vec<String>,
     source_meta: Option<serde_json::Value>,
     content_hash: String,
@@ -667,6 +678,10 @@ struct MaterialImageUpload {
     file_name: String,
     mime_type: String,
     data_base64: String,
+    #[serde(default)]
+    thumbnail_mime_type: Option<String>,
+    #[serde(default)]
+    thumbnail_data_base64: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -678,6 +693,8 @@ struct ComplexMaterialEntry {
     text: String,
     #[serde(default)]
     tags: Vec<String>,
+    #[serde(default)]
+    source_meta: Option<serde_json::Value>,
     #[serde(default)]
     images: Vec<MaterialImageUpload>,
 }
@@ -716,9 +733,60 @@ struct MaterialAsset {
     mime_type: String,
     file_size: u64,
     sort_order: u64,
+    source_meta: Option<serde_json::Value>,
     data_url: Option<String>,
     url: Option<String>,
     thumbnail_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackgroundAsset {
+    id: u64,
+    title: String,
+    file_name: String,
+    mime_type: String,
+    file_size: u64,
+    content_hash: String,
+    palette: Option<serde_json::Value>,
+    tags: Vec<String>,
+    weight: f64,
+    enabled: bool,
+    motion_preset: String,
+    url: Option<String>,
+    thumbnail_url: Option<String>,
+    created_at: Option<String>,
+    updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackgroundAssetSummary {
+    total: u64,
+    enabled_count: u64,
+    disabled_count: u64,
+    total_weight: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackgroundAssetPage {
+    items: Vec<BackgroundAsset>,
+    total: u64,
+    limit: u64,
+    offset: u64,
+    has_more: bool,
+    summary: BackgroundAssetSummary,
+}
+
+#[derive(Debug, Clone)]
+struct BackgroundQuery {
+    search_term: String,
+    status_filter: String,
+    motion_filter: String,
+    sort_mode: String,
+    limit: u64,
+    offset: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1226,7 +1294,7 @@ fn normalized_weight(value: f64) -> f64 {
     if !value.is_finite() || value < 0.0 {
         0.0
     } else {
-        (value * 1000.0).round() / 1000.0
+        (value.min(MAX_RANDOM_WEIGHT) * 1000.0).round() / 1000.0
     }
 }
 
@@ -1331,6 +1399,10 @@ fn normalize_short_label(value: Option<String>, fallback: &str, limit: usize) ->
     } else {
         text
     }
+}
+
+fn import_text_preview(text: &str) -> String {
+    text.trim().chars().take(IMPORT_TEXT_PREVIEW_CHARS).collect()
 }
 
 fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> MaterialGroupDisplayConfig {
@@ -1712,25 +1784,86 @@ fn image_extension(mime_type: &str) -> AppResult<&'static str> {
     }
 }
 
-fn decode_image_upload(image: &MaterialImageUpload) -> AppResult<(Vec<u8>, String, String)> {
-    let mime_type = image.mime_type.trim().to_lowercase();
-    image_extension(&mime_type)?;
-    let encoded = image
-        .data_base64
+struct DecodedThumbnailUpload {
+    bytes: Vec<u8>,
+    mime_type: String,
+}
+
+struct DecodedImageUpload {
+    file_name: String,
+    bytes: Vec<u8>,
+    mime_type: String,
+    content_hash: String,
+    thumbnail: Option<DecodedThumbnailUpload>,
+}
+
+fn decode_image_base64(
+    data_base64: &str,
+    file_name: &str,
+    max_bytes: usize,
+) -> AppResult<Vec<u8>> {
+    let encoded = data_base64
         .split_once(";base64,")
         .map(|(_, value)| value)
-        .unwrap_or(image.data_base64.as_str());
+        .unwrap_or(data_base64);
     let bytes = BASE64_STANDARD
         .decode(encoded)
-        .map_err(|_| format!("图片内容无法解析：{}", image.file_name))?;
+        .map_err(|_| format!("图片内容无法解析：{file_name}"))?;
     if bytes.is_empty() {
-        return Err(format!("图片内容为空：{}", image.file_name));
+        return Err(format!("图片内容为空：{file_name}"));
     }
-    if bytes.len() > MAX_IMAGE_BYTES {
-        return Err(format!("图片超过 10MB：{}", image.file_name));
+    if bytes.len() > max_bytes {
+        return Err(format!("图片超过 {}MB：{file_name}", max_bytes / 1024 / 1024));
     }
-    let hash = sha256_hex(&bytes);
-    Ok((bytes, mime_type, hash))
+    Ok(bytes)
+}
+
+fn decode_image_upload_full(image: &MaterialImageUpload) -> AppResult<DecodedImageUpload> {
+    let file_name = image
+        .file_name
+        .trim()
+        .chars()
+        .take(255)
+        .collect::<String>();
+    let file_name = if file_name.is_empty() {
+        "image".to_string()
+    } else {
+        file_name
+    };
+    let mime_type = image.mime_type.trim().to_lowercase();
+    image_extension(&mime_type)?;
+    let bytes = decode_image_base64(&image.data_base64, &file_name, MAX_IMAGE_BYTES)?;
+    let thumbnail = match (&image.thumbnail_mime_type, &image.thumbnail_data_base64) {
+        (Some(thumbnail_mime_type), Some(thumbnail_data_base64)) => {
+            let thumbnail_mime_type = thumbnail_mime_type.trim().to_lowercase();
+            if image_extension(&thumbnail_mime_type).is_ok() {
+                let thumbnail_bytes = decode_image_base64(
+                    thumbnail_data_base64,
+                    &format!("{file_name} 缩略图"),
+                    MAX_THUMBNAIL_BYTES,
+                )?;
+                (thumbnail_bytes.len() < bytes.len()).then_some(DecodedThumbnailUpload {
+                    bytes: thumbnail_bytes,
+                    mime_type: thumbnail_mime_type,
+                })
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    Ok(DecodedImageUpload {
+        file_name,
+        content_hash: sha256_hex(&bytes),
+        bytes,
+        mime_type,
+        thumbnail,
+    })
+}
+
+fn decode_image_upload(image: &MaterialImageUpload) -> AppResult<(Vec<u8>, String, String)> {
+    let decoded = decode_image_upload_full(image)?;
+    Ok((decoded.bytes, decoded.mime_type, decoded.content_hash))
 }
 
 fn material_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
@@ -1941,6 +2074,35 @@ struct StagedImportAsset {
     sort_order: u64,
 }
 
+fn asset_source_meta(
+    source_meta: &Option<serde_json::Value>,
+    image_index: usize,
+) -> Option<serde_json::Value> {
+    let object = source_meta.as_ref()?.as_object()?;
+    if let Some(source) = object
+        .get("sources")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|sources| sources.get(image_index))
+        .and_then(serde_json::Value::as_object)
+    {
+        let mut meta = source.clone();
+        meta.insert("imageIndex".to_string(), serde_json::json!(image_index));
+        if !meta.contains_key("sourceLabel") {
+            meta.insert(
+                "sourceLabel".to_string(),
+                object
+                    .get("sourceLabel")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null),
+            );
+        }
+        return Some(serde_json::Value::Object(meta));
+    }
+    let mut meta = object.clone();
+    meta.insert("imageIndex".to_string(), serde_json::json!(image_index));
+    Some(serde_json::Value::Object(meta))
+}
+
 fn import_source_tags(source_meta: &Option<serde_json::Value>) -> Vec<String> {
     let mut tags = vec!["导入".to_string()];
     let source_label = source_meta
@@ -2020,6 +2182,8 @@ fn save_restored_material_asset(
         file_name: asset.file_name.clone(),
         mime_type: asset.mime_type.clone(),
         data_base64: asset.data_base64.clone(),
+        thumbnail_mime_type: None,
+        thumbnail_data_base64: None,
     };
     let (bytes, mime_type, content_hash) = decode_image_upload(&image)?;
     let extension = image_extension(&mime_type)?;
@@ -2151,6 +2315,50 @@ fn material_asset_path(app: &AppHandle, file_path: &str) -> AppResult<PathBuf> {
 fn material_asset_url(app: &AppHandle, file_path: &str) -> Option<String> {
     let path = material_asset_path(app, file_path).ok()?;
     Some(format!("tauri-asset:{}", path.to_string_lossy()))
+}
+
+fn background_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
+    let dir = app_config_dir(app)?.join("uploads").join("backgrounds");
+    fs::create_dir_all(&dir).map_err(|err| format!("无法创建背景图片目录：{err}"))?;
+    Ok(dir)
+}
+
+fn save_background_asset(app: &AppHandle, image: &DecodedImageUpload) -> AppResult<(String, Option<String>)> {
+    let date = chrono_like_date_folder();
+    let extension = image_extension(&image.mime_type)?;
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let stored_name = format!("{}-{timestamp}{extension}", &image.content_hash[..24]);
+    let upload_dir = background_upload_dir(app)?.join(&date);
+    fs::create_dir_all(&upload_dir).map_err(|err| format!("无法创建背景图片目录：{err}"))?;
+    fs::write(upload_dir.join(&stored_name), &image.bytes)
+        .map_err(|err| format!("无法保存背景图片 {}：{err}", image.file_name))?;
+    let file_path = format!("uploads/backgrounds/{date}/{stored_name}");
+    let thumbnail_path = if let Some(thumbnail) = &image.thumbnail {
+        let thumbnail_extension = image_extension(&thumbnail.mime_type)?;
+        let thumbnail_name = format!(
+            "{}-{timestamp}-thumb{thumbnail_extension}",
+            &image.content_hash[..24]
+        );
+        fs::write(upload_dir.join(&thumbnail_name), &thumbnail.bytes)
+            .map_err(|err| format!("无法保存背景缩略图 {}：{err}", image.file_name))?;
+        Some(format!("uploads/backgrounds/{date}/{thumbnail_name}"))
+    } else {
+        None
+    };
+    Ok((file_path, thumbnail_path))
+}
+
+fn chrono_like_date_folder() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    // Enough for stable daily folders without adding a new time dependency to the desktop build.
+    let days = secs / 86_400;
+    format!("day-{days}")
 }
 
 fn remove_material_files(app: &AppHandle, file_paths: &[String]) {
@@ -2452,7 +2660,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             group_id BIGINT UNSIGNED NOT NULL,
             item_type VARCHAR(20) NOT NULL DEFAULT 'text',
             title VARCHAR(200) NULL,
-            value TEXT NOT NULL,
+            value LONGTEXT NOT NULL,
             tags_json LONGTEXT NULL,
             enabled TINYINT(1) NOT NULL DEFAULT 1,
             weight DOUBLE NOT NULL DEFAULT 1,
@@ -2573,6 +2781,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             mime_type VARCHAR(120) NOT NULL,
             file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
             content_hash CHAR(64) NULL,
+            source_meta_json LONGTEXT NULL,
             sort_order INT UNSIGNED NOT NULL DEFAULT 0,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
@@ -2648,6 +2857,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             item_type VARCHAR(24) NOT NULL DEFAULT 'text',
             title VARCHAR(200) NULL,
             text_preview TEXT NULL,
+            text_content LONGTEXT NULL,
             tags_json LONGTEXT NULL,
             source_meta_json LONGTEXT NULL,
             content_hash CHAR(64) NULL,
@@ -3105,6 +3315,12 @@ const RANDOM_ITEM_STATS_SCHEMA_VERSION: u64 = 12;
 const RANDOM_ITEM_STATS_SCHEMA_NAME: &str = "random_item_stats";
 const THUMBNAIL_CACHE_SCHEMA_VERSION: u64 = 13;
 const THUMBNAIL_CACHE_SCHEMA_NAME: &str = "thumbnail_cache_assets";
+const BACKGROUND_ASSET_SCHEMA_VERSION: u64 = 14;
+const BACKGROUND_ASSET_SCHEMA_NAME: &str = "background_asset_library";
+const MATERIAL_SOURCE_META_SCHEMA_VERSION: u64 = 15;
+const MATERIAL_SOURCE_META_SCHEMA_NAME: &str = "material_source_meta_columns";
+const LONG_MATERIAL_TEXT_SCHEMA_VERSION: u64 = 16;
+const LONG_MATERIAL_TEXT_SCHEMA_NAME: &str = "long_material_text_content";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -3218,6 +3434,21 @@ fn add_import_staging_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(err) => return Err(format!("无法更新导入来源索引：{err}")),
     }
     create_schema(conn)
+}
+
+fn add_material_source_meta_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "material_items", "source_meta_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "material_assets", "source_meta_json LONGTEXT NULL")
+}
+
+fn add_long_material_text_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop("ALTER TABLE material_items MODIFY COLUMN value LONGTEXT NOT NULL")
+        .map_err(|err| format!("无法升级素材正文字段：{err}"))?;
+    add_column_if_missing(conn, "import_items", "text_content LONGTEXT NULL")?;
+    conn.query_drop(
+        "UPDATE import_items SET text_content = text_preview WHERE text_content IS NULL AND text_preview IS NOT NULL",
+    )
+    .map_err(|err| format!("无法回填导入完整正文：{err}"))
 }
 
 fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
@@ -3391,6 +3622,7 @@ fn create_random_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
 
 fn add_thumbnail_cache_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "material_assets", "thumbnail_path VARCHAR(512) NULL")?;
+    add_column_if_missing(conn, "material_assets", "source_meta_json LONGTEXT NULL")?;
     add_column_if_missing(
         conn,
         "material_assets",
@@ -3440,6 +3672,76 @@ fn add_thumbnail_cache_schema(conn: &mut PooledConn) -> AppResult<()> {
         conn,
         "import_item_assets",
         "thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0",
+    )
+}
+
+fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS background_assets (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            title VARCHAR(200) NULL,
+            file_name VARCHAR(255) NOT NULL,
+            file_path VARCHAR(512) NOT NULL,
+            mime_type VARCHAR(120) NOT NULL,
+            file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            content_hash CHAR(64) NULL,
+            thumbnail_path VARCHAR(512) NULL,
+            thumbnail_mime_type VARCHAR(120) NULL,
+            thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            palette_json LONGTEXT NULL,
+            tags_json LONGTEXT NULL,
+            weight DOUBLE NOT NULL DEFAULT 1,
+            enabled TINYINT(1) NOT NULL DEFAULT 1,
+            motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_background_assets_enabled (enabled, weight, updated_at),
+            KEY idx_background_assets_content_hash (content_hash),
+            KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建背景图库表：{err}"))?;
+    add_column_if_missing(conn, "background_assets", "thumbnail_path VARCHAR(512) NULL")?;
+    add_column_if_missing(
+        conn,
+        "background_assets",
+        "thumbnail_mime_type VARCHAR(120) NULL",
+    )?;
+    add_column_if_missing(
+        conn,
+        "background_assets",
+        "thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(conn, "background_assets", "palette_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "background_assets", "tags_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "background_assets", "weight DOUBLE NOT NULL DEFAULT 1")?;
+    add_column_if_missing(
+        conn,
+        "background_assets",
+        "enabled TINYINT(1) NOT NULL DEFAULT 1",
+    )?;
+    add_column_if_missing(
+        conn,
+        "background_assets",
+        "motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft'",
+    )?;
+    add_index_if_missing(
+        conn,
+        "background_assets",
+        "KEY idx_background_assets_enabled (enabled, weight, updated_at)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "background_assets",
+        "KEY idx_background_assets_content_hash (content_hash)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "background_assets",
+        "KEY idx_background_assets_thumbnail_path (thumbnail_path(191))",
     )
 }
 
@@ -3537,6 +3839,30 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             THUMBNAIL_CACHE_SCHEMA_NAME,
         )?;
     }
+    if !schema_migration_exists(conn, BACKGROUND_ASSET_SCHEMA_VERSION)? {
+        create_background_asset_schema(conn)?;
+        record_schema_migration(
+            conn,
+            BACKGROUND_ASSET_SCHEMA_VERSION,
+            BACKGROUND_ASSET_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, MATERIAL_SOURCE_META_SCHEMA_VERSION)? {
+        add_material_source_meta_schema(conn)?;
+        record_schema_migration(
+            conn,
+            MATERIAL_SOURCE_META_SCHEMA_VERSION,
+            MATERIAL_SOURCE_META_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, LONG_MATERIAL_TEXT_SCHEMA_VERSION)? {
+        add_long_material_text_schema(conn)?;
+        record_schema_migration(
+            conn,
+            LONG_MATERIAL_TEXT_SCHEMA_VERSION,
+            LONG_MATERIAL_TEXT_SCHEMA_NAME,
+        )?;
+    }
     Ok(())
 }
 
@@ -3613,11 +3939,7 @@ fn normalize_daily_review_limit(value: u64) -> u64 {
 }
 
 fn normalize_desired_retention(value: f64) -> f64 {
-    if value.is_finite() {
-        (value.clamp(0.8, 0.95) * 100.0).round() / 100.0
-    } else {
-        0.9
-    }
+    (finite_memory_number(value, 0.9).clamp(0.8, 0.95) * 100.0).round() / 100.0
 }
 
 fn normalize_memory_rating(rating: &str) -> AppResult<&str> {
@@ -3638,9 +3960,51 @@ struct AdaptiveMemoryOutcome {
 }
 
 fn memory_retrievability(elapsed_days: f64, stability_days: f64) -> f64 {
-    let elapsed = elapsed_days.max(0.0);
-    let stability = stability_days.max(0.05);
+    let elapsed = normalize_memory_elapsed_days(elapsed_days);
+    let stability = normalize_memory_stability_days(stability_days);
     (1.0 + MEMORY_FORGETTING_FACTOR * (elapsed / stability)).powf(-0.5)
+}
+
+fn finite_memory_number(value: f64, fallback: f64) -> f64 {
+    if value.is_finite() {
+        value
+    } else {
+        fallback
+    }
+}
+
+fn normalize_memory_difficulty(value: f64) -> f64 {
+    finite_memory_number(value, 5.0).clamp(1.0, 10.0)
+}
+
+fn normalize_memory_stability_days(value: f64) -> f64 {
+    finite_memory_number(value, 1.0).clamp(0.05, MAX_MEMORY_STABILITY_DAYS)
+}
+
+fn normalize_memory_elapsed_days(value: f64) -> f64 {
+    finite_memory_number(value, 0.0).max(0.0)
+}
+
+fn normalize_memory_counter(value: u64) -> u64 {
+    value.min(MAX_MEMORY_COUNTER)
+}
+
+fn increment_memory_counter(value: u64) -> u64 {
+    normalize_memory_counter(value).saturating_add(1).min(MAX_MYSQL_UNSIGNED_INT)
+}
+
+fn normalize_memory_interval_minutes(minutes: u64) -> u64 {
+    minutes.clamp(1, MAX_MEMORY_INTERVAL_MINUTES)
+}
+
+fn memory_interval_minutes_from_days(target_days: f64, modifier: f64, minimum: u64) -> u64 {
+    let minutes = target_days * modifier * 24.0 * 60.0;
+    let rounded = if minutes.is_finite() && minutes > 0.0 {
+        minutes.round() as u64
+    } else {
+        MAX_MEMORY_INTERVAL_MINUTES
+    };
+    normalize_memory_interval_minutes(rounded).max(minimum)
 }
 
 fn memory_interval_label(minutes: u64) -> String {
@@ -3672,8 +4036,10 @@ fn adaptive_memory_outcome(
     elapsed_days: f64,
     rating: &str,
 ) -> AdaptiveMemoryOutcome {
-    let previous_difficulty = difficulty.clamp(1.0, 10.0);
-    let previous_stability = stability_days.max(0.05);
+    let previous_difficulty = normalize_memory_difficulty(difficulty);
+    let previous_stability = normalize_memory_stability_days(stability_days);
+    let review_count = normalize_memory_counter(review_count);
+    let lapse_count = normalize_memory_counter(lapse_count);
     let retrievability = memory_retrievability(elapsed_days, previous_stability);
     let desired_retention = normalize_desired_retention(desired_retention);
 
@@ -3687,7 +4053,7 @@ fn adaptive_memory_outcome(
     } else if rating == "again" {
         (
             (previous_difficulty + 0.8).min(10.0),
-            (previous_stability * 0.45).max(0.15),
+            (previous_stability * 0.45).clamp(0.15, MAX_MEMORY_STABILITY_DAYS),
             10,
         )
     } else {
@@ -3706,7 +4072,7 @@ fn adaptive_memory_outcome(
         };
         let next_stability = (previous_stability * growth)
             .max(previous_stability)
-            .min(365.0);
+            .min(MAX_MEMORY_STABILITY_DAYS);
         let target_days =
             (next_stability / MEMORY_FORGETTING_FACTOR) * (desired_retention.powf(-2.0) - 1.0);
         let modifier = match rating {
@@ -3715,16 +4081,16 @@ fn adaptive_memory_outcome(
             _ => 1.0,
         };
         let minimum = if rating == "hard" { 30 } else { 24 * 60 };
-        let interval = (target_days * modifier * 24.0 * 60.0).round() as u64;
         (
             next_difficulty,
             next_stability,
-            interval.clamp(minimum, 365 * 24 * 60),
+            memory_interval_minutes_from_days(target_days, modifier, minimum),
         )
     };
 
     let difficulty = (next_difficulty * 1000.0).round() / 1000.0;
     let stability_days = (next_stability * 1000.0).round() / 1000.0;
+    let interval_minutes = normalize_memory_interval_minutes(interval_minutes);
     AdaptiveMemoryOutcome {
         difficulty,
         stability_days,
@@ -3735,8 +4101,12 @@ fn adaptive_memory_outcome(
         } else {
             "review"
         },
-        review_count: review_count + 1,
-        lapse_count: lapse_count + u64::from(rating == "again"),
+        review_count: increment_memory_counter(review_count),
+        lapse_count: if rating == "again" {
+            increment_memory_counter(lapse_count)
+        } else {
+            lapse_count
+        },
     }
 }
 
@@ -3973,7 +4343,9 @@ fn import_item_from_row(row: Row) -> ImportItem {
         status: row_string(&row, "status"),
         item_type: row_string(&row, "item_type"),
         title: row_opt_string(&row, "title").unwrap_or_default(),
-        text_preview: row_opt_string(&row, "text_preview").unwrap_or_default(),
+        text_preview: row_opt_string(&row, "text_preview")
+            .unwrap_or_else(|| import_text_preview(&row_opt_string(&row, "text_content").unwrap_or_default())),
+        text_content: row_opt_string(&row, "text_content"),
         tags: parse_json_string_array(row_opt_string(&row, "tags_json")),
         source_meta: parse_json_object_value(row_opt_string(&row, "source_meta_json")),
         content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
@@ -4250,7 +4622,7 @@ fn normalize_random_fairness_payload(fairness: RandomFairnessPayload) -> Normali
         cooldown_rounds: fairness.cooldown_rounds.unwrap_or(1),
         recent_penalty: fairness.recent_penalty.unwrap_or(0.5).clamp(0.0, 0.95),
         long_missed_boost: fairness.long_missed_boost.unwrap_or(0.2).max(0.0),
-        max_boost: fairness.max_boost.unwrap_or(3.0).max(1.0),
+        max_boost: fairness.max_boost.unwrap_or(3.0).clamp(1.0, MAX_RANDOM_WEIGHT),
         pity_after_misses: fairness.pity_after_misses.unwrap_or(8).max(1),
     }
 }
@@ -4528,6 +4900,11 @@ fn hash_random_seed(seed: &str) -> u32 {
 }
 
 fn system_random_seed() -> u32 {
+    let mut bytes = [0_u8; 4];
+    if getrandom::getrandom(&mut bytes).is_ok() {
+        return u32::from_le_bytes(bytes);
+    }
+
     let duration = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_else(|_| Duration::from_secs(0));
@@ -5078,6 +5455,259 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
     (format!("WHERE {}", conditions.join(" AND ")), params)
 }
 
+fn normalize_background_motion_preset(value: Option<String>) -> String {
+    let value = value.unwrap_or_default();
+    match value.as_str() {
+        "still" | "slow" | "soft" => value,
+        _ => "soft".to_string(),
+    }
+}
+
+fn normalize_background_palette(value: Option<serde_json::Value>) -> Option<serde_json::Value> {
+    let value = value?;
+    let object = value.as_object()?;
+    let keys = [
+        "primary",
+        "secondary",
+        "accent",
+        "primarySoft",
+        "secondarySoft",
+        "accentSoft",
+        "surface",
+        "ink",
+    ];
+    let mut normalized = serde_json::Map::new();
+    for key in keys {
+        let text = object.get(key)?.as_str()?.trim();
+        if text.is_empty() || text.len() > 96 {
+            return None;
+        }
+        if !text
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch.is_ascii_whitespace() || matches!(ch, '#' | '(' | ')' | ',' | '.' | '%' | '/' | '-'))
+        {
+            return None;
+        }
+        normalized.insert(key.to_string(), serde_json::Value::String(text.to_string()));
+    }
+    Some(serde_json::Value::Object(normalized))
+}
+
+fn normalize_background_query(
+    search_term: Option<String>,
+    status_filter: Option<String>,
+    motion_filter: Option<String>,
+    sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> BackgroundQuery {
+    let status_filter = match status_filter.unwrap_or_default().as_str() {
+        "enabled" => "enabled",
+        "disabled" => "disabled",
+        _ => "all",
+    }
+    .to_string();
+    let motion_filter = match motion_filter.unwrap_or_default().as_str() {
+        "still" => "still",
+        "slow" => "slow",
+        "soft" => "soft",
+        _ => "all",
+    }
+    .to_string();
+    let sort_mode = match sort_mode.unwrap_or_default().as_str() {
+        "created_desc" => "created_desc",
+        "weight_desc" => "weight_desc",
+        "weight_asc" => "weight_asc",
+        "title_asc" => "title_asc",
+        _ => "updated_desc",
+    }
+    .to_string();
+    BackgroundQuery {
+        search_term: search_term
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase()
+            .chars()
+            .take(120)
+            .collect(),
+        status_filter,
+        motion_filter,
+        sort_mode,
+        limit: page_limit(limit, DEFAULT_BACKGROUND_PAGE_SIZE, MAX_BACKGROUND_PAGE_SIZE),
+        offset: page_offset(offset),
+    }
+}
+
+fn background_order_by(sort_mode: &str) -> &'static str {
+    match sort_mode {
+        "created_desc" => "created_at DESC, id DESC",
+        "weight_desc" => "weight DESC, updated_at DESC, id DESC",
+        "weight_asc" => "weight ASC, updated_at DESC, id DESC",
+        "title_asc" => "COALESCE(title, file_name) ASC, id ASC",
+        _ => "updated_at DESC, id DESC",
+    }
+}
+
+fn background_where_clause(query: &BackgroundQuery) -> (String, Vec<Value>) {
+    let mut conditions = Vec::new();
+    let mut params = Vec::new();
+    if query.status_filter == "enabled" {
+        conditions.push("enabled = 1 AND weight > 0".to_string());
+    } else if query.status_filter == "disabled" {
+        conditions.push("(enabled = 0 OR weight <= 0)".to_string());
+    }
+    if query.motion_filter != "all" {
+        conditions.push("motion_preset = ?".to_string());
+        params.push(Value::from(query.motion_filter.clone()));
+    }
+    if !query.search_term.is_empty() {
+        let keyword = history_like_pattern(&query.search_term);
+        conditions.push(
+            r#"
+            (
+                LOWER(COALESCE(title, '')) LIKE ? ESCAPE '\\'
+                OR LOWER(file_name) LIKE ? ESCAPE '\\'
+                OR LOWER(mime_type) LIKE ? ESCAPE '\\'
+                OR LOWER(COALESCE(tags_json, '')) LIKE ? ESCAPE '\\'
+                OR LOWER(motion_preset) LIKE ? ESCAPE '\\'
+            )
+            "#.to_string(),
+        );
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword.clone()));
+        params.push(Value::from(keyword));
+    }
+    let sql = if conditions.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", conditions.join(" AND "))
+    };
+    (sql, params)
+}
+
+fn background_asset_from_row(app: &AppHandle, mut row: Row) -> BackgroundAsset {
+    let file_path = row_string(&row, "file_path");
+    let thumbnail_path = row_opt_string(&row, "thumbnail_path");
+    BackgroundAsset {
+        id: row.take("id").unwrap_or_default(),
+        title: row_opt_string(&row, "title").unwrap_or_default(),
+        file_name: row_string(&row, "file_name"),
+        mime_type: row_string(&row, "mime_type"),
+        file_size: row.get("file_size").unwrap_or_default(),
+        content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
+        palette: parse_json_object_value(row_opt_string(&row, "palette_json")),
+        tags: parse_json_string_array(row_opt_string(&row, "tags_json")),
+        weight: row.get::<f64, _>("weight").unwrap_or(1.0),
+        enabled: row.get::<u8, _>("enabled").unwrap_or_default() != 0,
+        motion_preset: normalize_background_motion_preset(row_opt_string(&row, "motion_preset")),
+        url: material_asset_url(app, &file_path),
+        thumbnail_url: thumbnail_path
+            .as_deref()
+            .and_then(|path| material_asset_url(app, path))
+            .or_else(|| material_asset_url(app, &file_path)),
+        created_at: row_opt_string(&row, "created_at"),
+        updated_at: row_opt_string(&row, "updated_at"),
+    }
+}
+
+fn background_asset_summary(conn: &mut PooledConn) -> AppResult<BackgroundAssetSummary> {
+    conn.query_first::<(u64, Option<u64>, Option<u64>, Option<f64>), _>(
+        r#"
+        SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN enabled = 1 AND weight > 0 THEN 1 ELSE 0 END) AS enabled_count,
+            SUM(CASE WHEN enabled = 0 OR weight <= 0 THEN 1 ELSE 0 END) AS disabled_count,
+            COALESCE(SUM(CASE WHEN enabled = 1 THEN GREATEST(weight, 0) ELSE 0 END), 0) AS total_weight
+        FROM background_assets
+        "#,
+    )
+    .map_err(|err| format!("无法统计背景图库：{err}"))
+    .map(|row| {
+        let (total, enabled_count, disabled_count, total_weight) = row.unwrap_or((0, Some(0), Some(0), Some(0.0)));
+        BackgroundAssetSummary {
+            total,
+            enabled_count: enabled_count.unwrap_or(0),
+            disabled_count: disabled_count.unwrap_or(0),
+            total_weight: total_weight.unwrap_or(0.0),
+        }
+    })
+}
+
+fn load_background_page_rows(
+    app: &AppHandle,
+    conn: &mut PooledConn,
+    query: &BackgroundQuery,
+) -> AppResult<BackgroundAssetPage> {
+    let (where_sql, params) = background_where_clause(query);
+    let total = conn
+        .exec_first::<u64, _, _>(
+            format!("SELECT COUNT(*) FROM background_assets {where_sql}"),
+            Params::Positional(params.clone()),
+        )
+        .map_err(|err| format!("无法统计背景图库：{err}"))?
+        .unwrap_or_default();
+    let mut page_params = params;
+    page_params.push(Value::from(query.limit));
+    page_params.push(Value::from(query.offset));
+    let rows: Vec<Row> = conn
+        .exec(
+            format!(
+                r#"
+                SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+                    thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+                    weight, enabled, motion_preset,
+                    DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                    DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+                FROM background_assets
+                {where_sql}
+                ORDER BY {}
+                LIMIT ? OFFSET ?
+                "#,
+                background_order_by(&query.sort_mode)
+            ),
+            Params::Positional(page_params),
+        )
+        .map_err(|err| format!("无法读取背景图库：{err}"))?;
+    let items = rows
+        .into_iter()
+        .map(|row| background_asset_from_row(app, row))
+        .collect::<Vec<_>>();
+    let loaded = u64::try_from(items.len()).unwrap_or_default();
+    Ok(BackgroundAssetPage {
+        items,
+        total,
+        limit: query.limit,
+        offset: query.offset,
+        has_more: query.offset.saturating_add(loaded) < total,
+        summary: background_asset_summary(conn)?,
+    })
+}
+
+fn load_background_asset_by_id(
+    app: &AppHandle,
+    conn: &mut PooledConn,
+    id: u64,
+) -> AppResult<Option<BackgroundAsset>> {
+    let row = conn
+        .exec_first::<Row, _, _>(
+            r#"
+            SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+                thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+                weight, enabled, motion_preset,
+                DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM background_assets
+            WHERE id = :id
+            LIMIT 1
+            "#,
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取背景图片：{err}"))?;
+    Ok(row.map(|row| background_asset_from_row(app, row)))
+}
+
 fn load_material_page_rows(conn: &mut PooledConn, query: &MaterialQuery) -> AppResult<PagedResult<MaterialItem>> {
     let (where_sql, params) = material_where_clause(query);
     let total = conn
@@ -5555,7 +6185,7 @@ fn memory_review_select_sql(where_sql: &str, order_sql: &str, limit_sql: &str) -
                 100 * POW(
                     1 + {MEMORY_FORGETTING_FACTOR} * (
                         GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400
-                    ) / GREATEST(0.05, p.stability_days),
+                    ) / LEAST({MAX_MEMORY_STABILITY_DAYS}, GREATEST(0.05, p.stability_days)),
                     -0.5
                 ),
                 1
@@ -6419,7 +7049,7 @@ fn restore_backup_data(
                     )?;
                     written_file_paths.push(stored.file_path.clone());
                     conn.exec_drop(
-                        "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                        "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
                         params! {
                             "item_id" => item_id,
                             "file_name" => stored.file_name,
@@ -6427,6 +7057,7 @@ fn restore_backup_data(
                             "mime_type" => stored.mime_type,
                             "file_size" => stored.file_size,
                             "content_hash" => stored.content_hash,
+                            "source_meta_json" => Option::<String>::None,
                             "sort_order" => stored.sort_order,
                         },
                     )
@@ -6792,7 +7423,7 @@ fn list_import_sessions(
                         LOWER(ii.client_item_id) LIKE ? ESCAPE '\\'
                         OR LOWER(ii.status) LIKE ? ESCAPE '\\'
                         OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\'
-                        OR LOWER(COALESCE(ii.text_preview, '')) LIKE ? ESCAPE '\\'
+                        OR LOWER(COALESCE(ii.text_content, ii.text_preview, '')) LIKE ? ESCAPE '\\'
                         OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\'
                         OR CAST(COALESCE(ii.material_item_id, 0) AS CHAR) LIKE ? ESCAPE '\\'
                       )
@@ -6966,6 +7597,8 @@ fn stage_import_item_asset(
         file_name,
         mime_type,
         data_base64,
+        thumbnail_mime_type: None,
+        thumbnail_data_base64: None,
     };
     let (bytes, mime_type, content_hash) = decode_image_upload(&image)?;
     let status = import_storage_status(&app, bytes.len() as u64)?;
@@ -7152,9 +7785,8 @@ fn cleanup_import_sessions(
         .map(Value::from)
         .collect::<Vec<_>>();
     if older_than_days > 0 {
-        where_sql.push_str(&format!(
-            " AND updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {older_than_days} DAY)"
-        ));
+        where_sql.push_str(" AND updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)");
+        params.push(Value::from(older_than_days));
     }
 
     let config = read_db_config(&app);
@@ -7533,7 +8165,12 @@ fn commit_import_session(
                 if item.item_type != "text" && assets.is_empty() {
                     return Err("图片暂存文件缺失，请重新导入该项".to_string());
                 }
-                let text = item.text_preview.trim().to_string();
+                let text = item
+                    .text_content
+                    .as_deref()
+                    .unwrap_or(&item.text_preview)
+                    .trim()
+                    .to_string();
                 if text.is_empty() && assets.is_empty() {
                     conn.exec_drop(
                         "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = :id",
@@ -7547,11 +8184,10 @@ fn commit_import_session(
                     }));
                     return Ok(());
                 }
-                let mut image_hashes = assets
+                let image_hashes = assets
                     .iter()
                     .map(|asset| asset.content_hash.clone())
                     .collect::<Vec<_>>();
-                image_hashes.sort();
                 let content_hash = sha256_hex(
                     serde_json::json!({ "text": text, "imageHashes": image_hashes })
                         .to_string()
@@ -7678,7 +8314,7 @@ fn commit_import_session(
                             .map_err(|err| format!("无法保存图片 {}：{err}", asset.file_name))?;
                         written_paths.push(absolute_path);
                         conn.exec_drop(
-                            "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                            "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
                             params! {
                                 "item_id" => item_id,
                                 "file_name" => asset.file_name.trim(),
@@ -7686,6 +8322,7 @@ fn commit_import_session(
                                 "mime_type" => &asset.mime_type,
                                 "file_size" => bytes.len() as u64,
                                 "content_hash" => &content_hash,
+                                "source_meta_json" => json_text(asset_source_meta(&item.source_meta, image_index)),
                                 "sort_order" => asset.sort_order,
                             },
                         )
@@ -7848,7 +8485,7 @@ fn commit_import_session(
 }
 
 fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
-    conn.query_drop(format!(
+    conn.exec_drop(
         r#"
         UPDATE import_sessions
         SET status = 'queued',
@@ -7859,13 +8496,15 @@ fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
             retry_count = retry_count + 1
         WHERE status = 'running'
             AND (
-                (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {} SECOND))
-                OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {} SECOND))
+                (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds SECOND))
+                OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds_fallback SECOND))
             )
         "#,
-        IMPORT_QUEUE_STALE_SECS,
-        IMPORT_QUEUE_STALE_SECS,
-    ))
+        params! {
+            "stale_seconds" => IMPORT_QUEUE_STALE_SECS,
+            "stale_seconds_fallback" => IMPORT_QUEUE_STALE_SECS,
+        },
+    )
     .map_err(|err| format!("无法恢复超时导入任务：{err}"))
 }
 
@@ -8036,25 +8675,27 @@ fn upsert_import_items(
     let _ = load_import_session(&mut conn, session_id)?;
     for (index, item) in items.iter().enumerate() {
         let client_item_id = normalize_short_label(Some(item.client_item_id.clone()), "item", 120);
-        let text_preview = if item.text_preview.trim().is_empty() {
+        let text_content = if item.text.trim().is_empty() {
+            item.text_preview.trim()
+        } else {
             item.text.trim()
+        };
+        let text_preview = import_text_preview(if item.text_preview.trim().is_empty() {
+            text_content
         } else {
             item.text_preview.trim()
-        }
-        .chars()
-        .take(1200)
-        .collect::<String>();
+        });
         let tags_json = serde_json::to_string(&normalize_backup_tags(&item.tags, &[]))
             .unwrap_or_else(|_| "[]".to_string());
         conn.exec_drop(
             r#"
             INSERT INTO import_items
-                (session_id, client_item_id, target_group_id, status, item_type, title, text_preview,
+                (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content,
                  tags_json, source_meta_json, content_hash, perceptual_hash, image_width, image_height,
                  original_size, compressed_size, staging_file_path, material_item_id, error_message,
                  retry_count, sort_order)
             VALUES
-                (:session_id, :client_item_id, :target_group_id, :status, :item_type, :title, :text_preview,
+                (:session_id, :client_item_id, :target_group_id, :status, :item_type, :title, :text_preview, :text_content,
                  :tags_json, :source_meta_json, :content_hash, :perceptual_hash, :image_width, :image_height,
                  :original_size, :compressed_size, :staging_file_path, :material_item_id, :error_message,
                  :retry_count, :sort_order)
@@ -8064,6 +8705,7 @@ fn upsert_import_items(
                 item_type = VALUES(item_type),
                 title = VALUES(title),
                 text_preview = VALUES(text_preview),
+                text_content = VALUES(text_content),
                 tags_json = VALUES(tags_json),
                 source_meta_json = VALUES(source_meta_json),
                 content_hash = VALUES(content_hash),
@@ -8086,6 +8728,7 @@ fn upsert_import_items(
                 "item_type" => normalize_short_label(Some(item.item_type.clone()), "text", 24),
                 "title" => optional_title(item.title.clone()),
                 "text_preview" => if text_preview.is_empty() { None } else { Some(text_preview) },
+                "text_content" => if text_content.is_empty() { None } else { Some(text_content) },
                 "tags_json" => tags_json,
                 "source_meta_json" => json_text(item.source_meta.clone()),
                 "content_hash" => optional_label(Some(item.content_hash.clone())),
@@ -8368,6 +9011,223 @@ fn load_material_page(
         offset,
     );
     load_material_page_rows(&mut conn, &query)
+}
+
+#[tauri::command]
+fn list_background_assets(
+    app: AppHandle,
+    search_term: Option<String>,
+    status_filter: Option<String>,
+    motion_filter: Option<String>,
+    sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> AppResult<BackgroundAssetPage> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let query = normalize_background_query(
+        search_term,
+        status_filter,
+        motion_filter,
+        sort_mode,
+        limit,
+        offset,
+    );
+    load_background_page_rows(&app, &mut conn, &query)
+}
+
+#[tauri::command]
+fn upload_background_asset(
+    app: AppHandle,
+    title: Option<String>,
+    image: MaterialImageUpload,
+    palette: Option<serde_json::Value>,
+    tags: Option<Vec<String>>,
+    weight: Option<f64>,
+    enabled: Option<bool>,
+    motion_preset: Option<String>,
+) -> AppResult<BackgroundAsset> {
+    let decoded = decode_image_upload_full(&image)?;
+    let title = optional_title(title).unwrap_or_else(|| {
+        decoded
+            .file_name
+            .rsplit_once('.')
+            .map(|(name, _)| name)
+            .unwrap_or(decoded.file_name.as_str())
+            .chars()
+            .take(200)
+            .collect()
+    });
+    let (file_path, thumbnail_path) = save_background_asset(&app, &decoded)?;
+    let written_paths = [Some(file_path.clone()), thumbnail_path.clone()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let result = conn.exec_drop(
+        r#"
+        INSERT INTO background_assets
+            (title, file_name, file_path, mime_type, file_size, content_hash,
+             thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+             weight, enabled, motion_preset)
+        VALUES
+            (:title, :file_name, :file_path, :mime_type, :file_size, :content_hash,
+             :thumbnail_path, :thumbnail_mime_type, :thumbnail_size, :palette_json, :tags_json,
+             :weight, :enabled, :motion_preset)
+        "#,
+        params! {
+            "title" => title,
+            "file_name" => decoded.file_name,
+            "file_path" => file_path,
+            "mime_type" => decoded.mime_type,
+            "file_size" => decoded.bytes.len() as u64,
+            "content_hash" => decoded.content_hash,
+            "thumbnail_path" => thumbnail_path,
+            "thumbnail_mime_type" => decoded.thumbnail.as_ref().map(|thumbnail| thumbnail.mime_type.as_str()),
+            "thumbnail_size" => decoded.thumbnail.as_ref().map(|thumbnail| thumbnail.bytes.len() as u64).unwrap_or(0),
+            "palette_json" => json_text(normalize_background_palette(palette)),
+            "tags_json" => serde_json::to_string(&normalize_backup_tags(&tags.unwrap_or_default(), &[])).unwrap_or_else(|_| "[]".to_string()),
+            "weight" => normalized_weight(weight.unwrap_or(1.0)),
+            "enabled" => if enabled.unwrap_or(true) { 1 } else { 0 },
+            "motion_preset" => normalize_background_motion_preset(motion_preset),
+        },
+    );
+    if let Err(err) = result {
+        remove_material_files(&app, &written_paths);
+        return Err(format!("无法保存背景图片：{err}"));
+    }
+    let id = conn.last_insert_id();
+    load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
+}
+
+#[tauri::command]
+fn update_background_asset(
+    app: AppHandle,
+    id: u64,
+    title: Option<String>,
+    enabled: Option<bool>,
+    weight: Option<f64>,
+    motion_preset: Option<String>,
+    palette: Option<serde_json::Value>,
+    tags: Option<Vec<String>>,
+) -> AppResult<BackgroundAsset> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let mut fields = Vec::new();
+    let mut params = Vec::new();
+    if let Some(title) = title {
+        fields.push("title = ?");
+        params.push(Value::from(optional_title(Some(title))));
+    }
+    if let Some(enabled) = enabled {
+        fields.push("enabled = ?");
+        params.push(Value::from(if enabled { 1 } else { 0 }));
+    }
+    if let Some(weight) = weight {
+        fields.push("weight = ?");
+        params.push(Value::from(normalized_weight(weight)));
+    }
+    if let Some(motion_preset) = motion_preset {
+        fields.push("motion_preset = ?");
+        params.push(Value::from(normalize_background_motion_preset(Some(motion_preset))));
+    }
+    if let Some(palette) = palette {
+        fields.push("palette_json = ?");
+        params.push(Value::from(json_text(normalize_background_palette(Some(palette)))));
+    }
+    if let Some(tags) = tags {
+        fields.push("tags_json = ?");
+        params.push(Value::from(
+            serde_json::to_string(&normalize_backup_tags(&tags, &[])).unwrap_or_else(|_| "[]".to_string()),
+        ));
+    }
+    if !fields.is_empty() {
+        params.push(Value::from(id));
+        conn.exec_drop(
+            format!("UPDATE background_assets SET {} WHERE id = ?", fields.join(", ")),
+            Params::Positional(params),
+        )
+        .map_err(|err| format!("无法更新背景图片：{err}"))?;
+    }
+    load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
+}
+
+#[tauri::command]
+fn delete_background_asset(app: AppHandle, id: u64) -> AppResult<serde_json::Value> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let paths = conn
+        .exec_first::<(String, Option<String>), _, _>(
+            "SELECT file_path, thumbnail_path FROM background_assets WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取背景图片：{err}"))?;
+    let Some((file_path, thumbnail_path)) = paths else {
+        return Ok(serde_json::json!({ "deletedCount": 0, "message": "背景图片不存在" }));
+    };
+    conn.exec_drop("DELETE FROM background_assets WHERE id = :id", params! { "id" => id })
+        .map_err(|err| format!("无法删除背景图片：{err}"))?;
+    remove_material_files(
+        &app,
+        &[Some(file_path), thumbnail_path]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>(),
+    );
+    Ok(serde_json::json!({ "deletedCount": 1, "message": "已删除背景图片" }))
+}
+
+#[tauri::command]
+fn pick_background_asset(
+    app: AppHandle,
+    previous_id: Option<u64>,
+    seed: Option<String>,
+) -> AppResult<Option<BackgroundAsset>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let mut rows: Vec<(u64, f64)> = conn
+        .exec(
+            r#"
+            SELECT id, weight
+            FROM background_assets
+            WHERE enabled = 1 AND weight > 0 AND (:previous_id IS NULL OR id <> :previous_id)
+            ORDER BY id ASC
+            "#,
+            params! { "previous_id" => previous_id },
+        )
+        .map_err(|err| format!("无法读取背景随机池：{err}"))?;
+    if rows.is_empty() && previous_id.is_some() {
+        rows = conn
+            .query("SELECT id, weight FROM background_assets WHERE enabled = 1 AND weight > 0 ORDER BY id ASC")
+            .map_err(|err| format!("无法读取背景随机池：{err}"))?;
+    }
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let total_weight = rows
+        .iter()
+        .map(|(_, weight)| weight.max(0.0))
+        .sum::<f64>();
+    if total_weight <= 0.0 {
+        return Ok(None);
+    }
+    let mut random = RandomNumberSource::new(seed.as_deref());
+    let mut cursor = random.next_f64() * total_weight;
+    let mut selected_id = rows[0].0;
+    for (id, weight) in rows {
+        cursor -= weight.max(0.0);
+        if cursor <= 0.0 {
+            selected_id = id;
+            break;
+        }
+    }
+    load_background_asset_by_id(&app, &mut conn, selected_id)
 }
 
 #[tauri::command]
@@ -8809,34 +9669,6 @@ fn add_items(
     })
 }
 
-fn existing_complex_request_result(
-    app: &AppHandle,
-    conn: &mut PooledConn,
-    group_id: u64,
-    request_id: &str,
-    request_hash: &str,
-) -> AppResult<Option<MutationResult>> {
-    let request_rows: Vec<(u64, Option<String>)> = conn
-        .exec(
-            "SELECT id, client_request_hash FROM material_items WHERE group_id = :group_id AND client_request_id = :request_id ORDER BY client_request_index ASC, id ASC",
-            params! { "group_id" => group_id, "request_id" => request_id },
-        )
-        .map_err(|err| format!("无法读取保存请求：{err}"))?;
-    if request_rows.is_empty() {
-        return Ok(None);
-    }
-    if request_rows
-        .iter()
-        .any(|(_, hash)| hash.as_deref() != Some(request_hash))
-    {
-        return Err("保存请求编号已被不同内容使用".to_string());
-    }
-    Ok(Some(MutationResult {
-        message: format!("已保存 {} 条素材", request_rows.len()),
-        data: app_data(app, Some(group_id)),
-    }))
-}
-
 #[tauri::command]
 fn add_complex_items(
     app: AppHandle,
@@ -8886,11 +9718,10 @@ fn add_complex_items(
             let (bytes, mime_type, hash) = decode_image_upload(image)?;
             images.push((image.clone(), bytes, mime_type, hash));
         }
-        let mut image_hashes = images
+        let image_hashes = images
             .iter()
             .map(|(_, _, _, hash)| hash.clone())
             .collect::<Vec<_>>();
-        image_hashes.sort();
         let hash_source = serde_json::json!({
             "text": text,
             "imageHashes": image_hashes,
@@ -8919,6 +9750,7 @@ fn add_complex_items(
             "tagsJson": tags_json.clone(),
             "contentHash": content_hash.clone(),
             "imageHashes": image_hashes,
+            "sourceMeta": entry.source_meta.clone(),
         }));
         if auto_deduplicate && !seen.insert(content_hash.clone()) {
             duplicate_count += 1;
@@ -8931,6 +9763,7 @@ fn add_complex_items(
             value,
             tags_json,
             content_hash,
+            entry.source_meta.clone(),
             images,
         ));
     }
@@ -8948,10 +9781,23 @@ fn add_complex_items(
         )
     });
     if let (Some(request_id), Some(request_hash)) = (&request_id, &request_hash) {
-        if let Some(result) =
-            existing_complex_request_result(&app, &mut conn, group_id, request_id, request_hash)?
-        {
-            return Ok(result);
+        let request_rows: Vec<(u64, Option<String>)> = conn
+            .exec(
+                "SELECT id, client_request_hash FROM material_items WHERE group_id = :group_id AND client_request_id = :request_id ORDER BY client_request_index ASC, id ASC",
+                params! { "group_id" => group_id, "request_id" => request_id },
+            )
+            .map_err(|err| format!("无法读取保存请求：{err}"))?;
+        if !request_rows.is_empty() {
+            if request_rows
+                .iter()
+                .any(|(_, hash)| hash.as_deref() != Some(request_hash.as_str()))
+            {
+                return Err("保存请求编号已被不同内容使用".to_string());
+            }
+            return Ok(MutationResult {
+                message: format!("已保存 {} 条素材", request_rows.len()),
+                data: app_data(&app, Some(group_id)),
+            });
         }
     }
 
@@ -8976,11 +9822,11 @@ fn add_complex_items(
         .map_err(|err| format!("无法开始保存素材：{err}"))?;
 
     let save_result: AppResult<usize> = (|| {
-        for (entry_index, (request_index, item_type, title, value, tags_json, content_hash, images)) in
+        for (entry_index, (request_index, item_type, title, value, tags_json, content_hash, source_meta, images)) in
             normalized.iter().enumerate()
         {
-            match conn.exec_drop(
-                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, client_request_id, client_request_hash, client_request_index) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash, :client_request_id, :client_request_hash, :client_request_index)",
+            conn.exec_drop(
+                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json, client_request_id, client_request_hash, client_request_index) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash, :source_meta_json, :client_request_id, :client_request_hash, :client_request_index)",
                 params! {
                     "group_id" => group_id,
                     "item_type" => item_type,
@@ -8988,17 +9834,13 @@ fn add_complex_items(
                     "value" => value,
                     "tags_json" => tags_json,
                     "content_hash" => content_hash,
+                    "source_meta_json" => json_text(source_meta.clone()),
                     "client_request_id" => request_id.as_deref(),
                     "client_request_hash" => request_hash.as_deref(),
                     "client_request_index" => request_id.as_ref().map(|_| *request_index),
                 },
-            ) {
-                Ok(()) => {}
-                Err(mysql::Error::MySqlError(err)) if err.code == 1062 && request_id.is_some() => {
-                    return Err("duplicate_client_request".to_string());
-                }
-                Err(err) => return Err(format!("无法保存复杂素材：{err}")),
-            }
+            )
+            .map_err(|err| format!("无法保存复杂素材：{err}"))?;
             let item_id = conn.last_insert_id();
 
             for (image_index, (image, bytes, mime_type, image_hash)) in images.iter().enumerate() {
@@ -9013,7 +9855,7 @@ fn add_complex_items(
                 written_paths.push(absolute_path);
                 let relative_path = format!("uploads/materials/{stored_name}");
                 conn.exec_drop(
-                    "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                    "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
                     params! {
                         "item_id" => item_id,
                         "file_name" => image.file_name.trim(),
@@ -9021,6 +9863,7 @@ fn add_complex_items(
                         "mime_type" => mime_type,
                         "file_size" => bytes.len() as u64,
                         "content_hash" => image_hash,
+                        "source_meta_json" => json_text(asset_source_meta(source_meta, image_index)),
                         "sort_order" => image_index as u64,
                     },
                 )
@@ -9049,15 +9892,6 @@ fn add_complex_items(
             for path in written_paths {
                 let _ = fs::remove_file(path);
             }
-            if error == "duplicate_client_request" {
-                if let (Some(request_id), Some(request_hash)) = (&request_id, &request_hash) {
-                    if let Some(result) =
-                        existing_complex_request_result(&app, &mut conn, group_id, request_id, request_hash)?
-                    {
-                        return Ok(result);
-                    }
-                }
-            }
             Err(error)
         }
     }
@@ -9067,6 +9901,7 @@ fn add_complex_items(
 fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
     let item = conn
         .exec_first::<Row, _, _>(
             r#"
@@ -9095,10 +9930,10 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
         .map_err(|err| format!("无法读取素材：{err}"))?
         .map(material_item_from_row)
         .ok_or_else(|| "素材不存在".to_string())?;
-    let rows: Vec<(u64, u64, String, String, String, u64, Option<String>, u64)> = conn
+    let rows: Vec<(u64, u64, String, String, String, u64, Option<String>, Option<String>, u64)> = conn
         .exec(
             r#"
-            SELECT id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, sort_order
+            SELECT id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, source_meta_json, sort_order
             FROM material_assets
             WHERE item_id = :item_id
             ORDER BY sort_order ASC, id ASC
@@ -9109,7 +9944,7 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     let assets = rows
         .into_iter()
         .map(
-            |(asset_id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, sort_order)| {
+            |(asset_id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, source_meta_json, sort_order)| {
                 let url = material_asset_url(&app, &file_path);
                 let thumbnail_url = thumbnail_path
                     .as_deref()
@@ -9121,6 +9956,7 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
                     mime_type,
                     file_size,
                     sort_order,
+                    source_meta: parse_json_object_value(source_meta_json),
                     data_url: None,
                     url,
                     thumbnail_url,
@@ -9199,12 +10035,11 @@ fn update_complex_item(
                 .map(|(image, _, _, _)| image.file_name.clone()),
         )
         .collect::<Vec<_>>();
-    let mut image_hashes = kept_assets
+    let image_hashes = kept_assets
         .iter()
         .filter_map(|asset| asset.5.clone())
         .chain(decoded_images.iter().map(|(_, _, _, hash)| hash.clone()))
         .collect::<Vec<_>>();
-    image_hashes.sort();
     let content_hash = sha256_hex(
         serde_json::json!({ "text": text, "imageHashes": image_hashes })
             .to_string()
@@ -9271,7 +10106,7 @@ fn update_complex_item(
                 .map_err(|err| format!("无法保存图片 {}：{err}", image.file_name))?;
             written_paths.push(absolute_path);
             conn.exec_drop(
-                "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :sort_order)",
+                "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
                 params! {
                     "item_id" => id,
                     "file_name" => image.file_name.trim(),
@@ -9279,6 +10114,7 @@ fn update_complex_item(
                     "mime_type" => mime_type,
                     "file_size" => bytes.len() as u64,
                     "content_hash" => image_hash,
+                    "source_meta_json" => Option::<String>::None,
                     "sort_order" => sort_order,
                 },
             )
@@ -9836,6 +10672,7 @@ fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail
                     mime_type,
                     file_size,
                     sort_order,
+                    source_meta: None,
                     data_url: None,
                     url,
                     thumbnail_url,
@@ -9922,9 +10759,6 @@ fn update_memory_review_status(
         ),
     }
     .map_err(|err| format!("无法更新复习状态：{err}"))?;
-    if conn.affected_rows() == 0 {
-        return Err("复习任务不存在".to_string());
-    }
 
     Ok(MutationResult {
         message: match status {
@@ -10020,7 +10854,10 @@ fn rate_memory_review(
             )
             .map_err(|err| format!("无法读取复习阶段：{err}"))?
             .unwrap_or_default();
-        let next_stage = (max_stage + 1).max((stage + 1).max(outcome.review_count + 1));
+        let next_stage = increment_memory_counter(max_stage)
+            .max(increment_memory_counter(stage))
+            .max(increment_memory_counter(outcome.review_count))
+            .min(MAX_MYSQL_UNSIGNED_INT);
 
         conn.exec_drop(
             "UPDATE memory_reviews SET status = 'superseded', postponed_until = NULL WHERE plan_id = :plan_id AND id <> :id AND status IN ('pending', 'postponed')",
@@ -10033,30 +10870,27 @@ fn rate_memory_review(
         )
         .map_err(|err| format!("无法完成复习节点：{err}"))?;
         conn.exec_drop(
-            format!(
-                r#"
+            r#"
             INSERT INTO memory_reviews
                 (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
             VALUES
                 (:plan_id, :history_id, :stage, :interval_minutes, :interval_label,
-                 DATE_ADD(NOW(), INTERVAL {} MINUTE))
+                 DATE_ADD(NOW(), INTERVAL :interval_for_due MINUTE))
             "#,
-                outcome.interval_minutes,
-            ),
             params! {
                 "plan_id" => plan_id,
                 "history_id" => history_id,
                 "stage" => next_stage,
                 "interval_minutes" => outcome.interval_minutes,
                 "interval_label" => &outcome.interval_label,
+                "interval_for_due" => outcome.interval_minutes,
             },
         )
         .map_err(|err| format!("无法创建下次复习：{err}"))?;
         let next_review_id = conn.last_insert_id();
 
         conn.exec_drop(
-            format!(
-                r#"
+            r#"
             UPDATE memory_plans SET
                 state = :state,
                 difficulty = :difficulty,
@@ -10064,18 +10898,17 @@ fn rate_memory_review(
                 review_count = :review_count,
                 lapse_count = :lapse_count,
                 last_reviewed_at = NOW(),
-                due_at = DATE_ADD(NOW(), INTERVAL {} MINUTE),
+                due_at = DATE_ADD(NOW(), INTERVAL :interval_minutes MINUTE),
                 algorithm_version = :algorithm_version
             WHERE id = :plan_id
             "#,
-                outcome.interval_minutes,
-            ),
             params! {
                 "state" => outcome.state,
                 "difficulty" => outcome.difficulty,
                 "stability_days" => outcome.stability_days,
                 "review_count" => outcome.review_count,
                 "lapse_count" => outcome.lapse_count,
+                "interval_minutes" => outcome.interval_minutes,
                 "algorithm_version" => MEMORY_ALGORITHM_VERSION,
                 "plan_id" => plan_id,
             },
@@ -10083,8 +10916,7 @@ fn rate_memory_review(
         .map_err(|err| format!("无法更新记忆状态：{err}"))?;
 
         conn.exec_drop(
-            format!(
-                r#"
+            r#"
             INSERT INTO memory_review_logs
                 (request_id, plan_id, review_id, next_review_id, history_id, rating, elapsed_days,
                  previous_state, previous_difficulty, previous_stability_days,
@@ -10095,10 +10927,8 @@ fn rate_memory_review(
                  :previous_state, :previous_difficulty, :previous_stability_days,
                  :previous_review_count, :previous_lapse_count, :previous_due_at,
                  :next_state, :next_difficulty, :next_stability_days,
-                 DATE_ADD(NOW(), INTERVAL {} MINUTE))
+                 DATE_ADD(NOW(), INTERVAL :interval_minutes MINUTE))
             "#,
-                outcome.interval_minutes,
-            ),
             params! {
                 "request_id" => &request_id,
                 "plan_id" => plan_id,
@@ -10106,16 +10936,17 @@ fn rate_memory_review(
                 "next_review_id" => next_review_id,
                 "history_id" => history_id,
                 "rating" => &rating,
-                "elapsed_days" => elapsed_days,
+                "elapsed_days" => normalize_memory_elapsed_days(elapsed_days),
                 "previous_state" => &previous_state,
-                "previous_difficulty" => previous_difficulty,
-                "previous_stability_days" => previous_stability,
-                "previous_review_count" => previous_review_count,
-                "previous_lapse_count" => previous_lapse_count,
+                "previous_difficulty" => normalize_memory_difficulty(previous_difficulty),
+                "previous_stability_days" => normalize_memory_stability_days(previous_stability),
+                "previous_review_count" => normalize_memory_counter(previous_review_count),
+                "previous_lapse_count" => normalize_memory_counter(previous_lapse_count),
                 "previous_due_at" => &previous_due_at,
                 "next_state" => outcome.state,
                 "next_difficulty" => outcome.difficulty,
                 "next_stability_days" => outcome.stability_days,
+                "interval_minutes" => outcome.interval_minutes,
             },
         )
         .map_err(|err| format!("无法记录记忆反馈：{err}"))?;
@@ -10411,6 +11242,11 @@ pub fn run() {
             load_history,
             load_history_page,
             load_material_page,
+            list_background_assets,
+            pick_background_asset,
+            upload_background_asset,
+            update_background_asset,
+            delete_background_asset,
             initialize_database,
             test_connection,
             save_app_settings,

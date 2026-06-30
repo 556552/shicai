@@ -346,22 +346,24 @@ export const DISPLAY_PRESETS: Array<{
 ]
 
 export function buildDisplayItem(input: DisplayInput): DisplayItem {
-  if (input.missing) {
-    return buildMissingItem(input)
+  const source = input && typeof input === 'object' ? input : {} as DisplayInput
+  if (source.missing) {
+    return buildMissingItem(source)
   }
 
-  const rawText = normalizeLineBreaks(input.text ?? '')
-  const title = normalizeInline(input.title ?? '')
-  const config = normalizeDisplayConfig(input.config)
+  const rawText = normalizeLineBreaks(source.text)
+  const title = normalizeInline(source.title)
+  const config = normalizeDisplayConfig(source.config)
   const metrics = analyzeText(rawText)
-  const kind = classifyDisplayKind(metrics, input.itemType, input.assetCount ?? 0, config)
+  const assetCount = normalizeCount(source.assetCount, 0)
+  const kind = classifyDisplayKind(metrics, source.itemType, assetCount, config)
   const fields = extractDisplayFields(rawText, kind, config)
-  const bestTitle = displayTitle(title, rawText, kind, fields, config, input.itemType, input.assetCount ?? 0)
+  const bestTitle = displayTitle(title, rawText, kind, fields, config, source.itemType, assetCount)
   const duplicateBody = isDuplicateBody(bestTitle, rawText, kind)
   const body = displayBody(rawText, bestTitle, kind, duplicateBody)
-  const subtitle = displaySubtitle(kind, metrics, input.assetCount ?? 0)
+  const subtitle = displaySubtitle(kind, metrics, assetCount)
   const summary = displaySummary(rawText, kind, fields, body, config)
-  const complexity = displayComplexity(kind, metrics, fields.length, input.assetCount ?? 0)
+  const complexity = displayComplexity(kind, metrics, fields.length, assetCount)
   const scoredQuality = scoreDisplayQuality({
     title: bestTitle,
     body,
@@ -373,15 +375,15 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
   })
   const quality = config.featureFlags.visualScoring ? scoredQuality : neutralDisplayQuality(scoredQuality)
   const confidence = displayConfidence(kind, fields, quality)
-  const riskFlags = displayRiskFlags(kind, quality, duplicateBody, input.assetCount ?? 0)
+  const riskFlags = displayRiskFlags(kind, quality, duplicateBody, assetCount)
   const preferredMode = choosePreferredMode(kind, quality, metrics, fields, config)
-  const layoutHint = chooseLayoutHint(kind, preferredMode, quality, metrics, input.assetCount ?? 0)
+  const layoutHint = chooseLayoutHint(kind, preferredMode, quality, metrics, assetCount)
   const rules = displayRuleHits(kind, preferredMode, layoutHint, quality, metrics, fields, duplicateBody, config)
   const diagnostics = displayDiagnostics(kind, preferredMode, quality, metrics, config, rules)
 
   return {
-    id: input.id,
-    index: input.index,
+    id: safeText(source.id) || 'display-item',
+    index: normalizeCount(source.index, 0),
     kind,
     preferredMode,
     layoutHint,
@@ -402,8 +404,9 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
 }
 
 export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
-  const rawText = normalizeLineBreaks(input.text ?? '').trim()
-  const title = normalizeInline(input.title ?? '') || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
+  const source = input && typeof input === 'object' ? input : {} as DisplayInput
+  const rawText = normalizeLineBreaks(source.text).trim()
+  const title = normalizeInline(source.title) || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
   const quality: DisplayQuality = {
     score: 70,
     duplicated: false,
@@ -418,9 +421,9 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
   }
 
   return {
-    id: input.id,
-    index: input.index,
-    kind: input.missing ? 'missing' : 'plain',
+    id: safeText(source.id) || 'display-item',
+    index: normalizeCount(source.index, 0),
+    kind: source.missing ? 'missing' : 'plain',
     preferredMode: rawText.length > 260 ? 'raw' : 'list',
     layoutHint: rawText.length > 260 ? 'raw' : 'balanced',
     confidence: 0.45,
@@ -461,20 +464,25 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
 export function resolveResultDisplayMode(
   requestedMode: ResultDisplayMode,
   items: DisplayItem[],
-  totalCount = items.length,
+  totalCount?: number,
 ): Exclude<ResultDisplayMode, 'auto'> {
-  if (requestedMode !== 'auto') return requestedMode
-  if (!items.length) return 'card'
+  const sourceItems = normalizeDisplayItems(items)
+  const safeTotalCount = normalizeCount(totalCount, sourceItems.length)
+  const mode = isResultDisplayMode(requestedMode) ? requestedMode : 'auto'
+  if (mode !== 'auto') return mode
+  if (!sourceItems.length) return 'card'
 
-  const lowQualityCount = items.filter((item) => item.quality.score < 60).length
-  if (lowQualityCount >= Math.max(3, items.length * 0.35)) return 'raw'
-  if (totalCount >= 1000) return 'list'
-  if (items.some((item) => item.kind === 'table')) return 'table'
-  if (totalCount >= 120 && items.every((item) => item.kind === 'plain')) return 'list'
+  const lowQualityCount = sourceItems.filter((item) => item.quality.score < 60).length
+  if (lowQualityCount >= Math.max(3, sourceItems.length * 0.35)) return 'raw'
+  if (safeTotalCount >= 1000) return 'list'
+  if (sourceItems.some((item) => item.kind === 'table')) return 'table'
+  if (safeTotalCount >= 120 && sourceItems.every((item) => item.kind === 'plain')) return 'list'
   return 'card'
 }
 
-export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items.length): DisplayQualitySummary {
+export function summarizeDisplayQuality(items: DisplayItem[], totalCount?: number): DisplayQualitySummary {
+  const sourceItems = normalizeDisplayItems(items)
+  const safeTotalCount = normalizeCount(totalCount, sourceItems.length)
   const kindCounts: Partial<Record<DisplayKind, number>> = {}
   const modeCounts: Partial<Record<ResultItemDisplayMode, number>> = {}
   const riskFlagCounts: Partial<Record<DisplayRiskFlag, number>> = {}
@@ -482,7 +490,7 @@ export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items
   let lowQualityCount = 0
   let rawFallbackCount = 0
 
-  for (const item of items) {
+  for (const item of sourceItems) {
     scoreTotal += item.quality.score
     if (item.quality.score < 75) lowQualityCount += 1
     if (item.quality.recommendedFallback === 'raw' || item.preferredMode === 'raw') rawFallbackCount += 1
@@ -494,11 +502,11 @@ export function summarizeDisplayQuality(items: DisplayItem[], totalCount = items
   }
 
   return {
-    total: totalCount,
-    averageScore: items.length ? Math.round(scoreTotal / items.length) : 100,
+    total: safeTotalCount,
+    averageScore: sourceItems.length ? Math.round(scoreTotal / sourceItems.length) : 100,
     lowQualityCount,
     rawFallbackCount,
-    recommendedMode: resolveResultDisplayMode('auto', items, totalCount),
+    recommendedMode: resolveResultDisplayMode('auto', sourceItems, safeTotalCount),
     kindCounts,
     modeCounts,
     riskFlagCounts,
@@ -509,15 +517,32 @@ function incrementDisplayCount<T extends string>(counts: Partial<Record<T, numbe
   counts[key] = (counts[key] ?? 0) + 1
 }
 
+function normalizeDisplayItems(items: unknown): DisplayItem[] {
+  if (!Array.isArray(items)) return []
+  return items.filter((item): item is DisplayItem => {
+    if (!item || typeof item !== 'object') return false
+    const source = item as Partial<DisplayItem>
+    const score = (source.quality as Partial<DisplayQuality> | undefined)?.score
+    return isDisplayKind(source.kind) &&
+      isResultItemDisplayMode(source.preferredMode) &&
+      Array.isArray(source.riskFlags) &&
+      typeof score === 'number' &&
+      Number.isFinite(score)
+  })
+}
+
 export function compareDisplayAlgorithms(
   inputs: DisplayInput[],
   options: DisplayAlgorithmComparisonOptions = {},
 ): DisplayAlgorithmComparison {
-  const beforeConfig = { algorithmVariant: 'stable' as const, ...options.beforeConfig }
-  const afterConfig = { algorithmVariant: 'next' as const, ...options.afterConfig }
-  const beforeItems = inputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, beforeConfig)))
-  const afterItems = inputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, afterConfig)))
-  const regressionThreshold = options.regressionThreshold ?? 8
+  const sourceInputs = Array.isArray(inputs) ? inputs : []
+  const safeOptions = options && typeof options === 'object' ? options : {}
+  const totalCount = normalizeCount(safeOptions.totalCount, sourceInputs.length)
+  const beforeConfig = { algorithmVariant: 'stable' as const, ...safeOptions.beforeConfig }
+  const afterConfig = { algorithmVariant: 'next' as const, ...safeOptions.afterConfig }
+  const beforeItems = sourceInputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, beforeConfig)))
+  const afterItems = sourceInputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, afterConfig)))
+  const regressionThreshold = Math.max(0, safeNumber(safeOptions.regressionThreshold) ?? 8)
   const changes: DisplayAlgorithmComparisonChange[] = []
   let changedKindCount = 0
   let changedModeCount = 0
@@ -559,22 +584,23 @@ export function compareDisplayAlgorithms(
   }
 
   return {
-    total: inputs.length,
-    beforeSummary: summarizeDisplayQuality(beforeItems, options.totalCount ?? inputs.length),
-    afterSummary: summarizeDisplayQuality(afterItems, options.totalCount ?? inputs.length),
+    total: sourceInputs.length,
+    beforeSummary: summarizeDisplayQuality(beforeItems, totalCount),
+    afterSummary: summarizeDisplayQuality(afterItems, totalCount),
     changedKindCount,
     changedModeCount,
     improvedCount,
     regressedCount,
     severeRegressionCount,
-    changes: changes.slice(0, options.changeLimit ?? 80),
+    changes: changes.slice(0, normalizeCount(safeOptions.changeLimit, 80)),
   }
 }
 
 function withDisplayConfigOverrides(input: DisplayInput, overrides: MaterialGroupDisplayConfig): DisplayInput {
+  const source = input && typeof input === 'object' ? input : {} as DisplayInput
   return {
-    ...input,
-    config: mergeDisplayConfig(input.config, overrides),
+    ...source,
+    config: mergeDisplayConfig(source.config, overrides),
   }
 }
 
@@ -639,35 +665,51 @@ export function displayModeLabel(mode: ResultDisplayMode) {
 export function normalizeDisplayConfig(
   config: MaterialGroupDisplayConfig | null | undefined = {},
 ): Required<MaterialGroupDisplayConfig> {
-  const preset = DISPLAY_PRESETS.find((item) => item.id === config?.presetId)?.config ?? DISPLAY_PRESETS[0].config
-  const fieldLabels = normalizeConfigStringList(config?.fieldLabels ?? preset.fieldLabels, 12)
-  const fieldMappings = normalizeFieldMappings(config?.fieldMappings ?? preset.fieldMappings)
-  const fieldSource = normalizeFieldSource(config?.fieldSource ?? preset.fieldSource)
-  const reader = normalizeReaderConfig(config?.reader ?? preset.reader)
-  const templates = normalizeTemplateConfig(config?.templates ?? preset.templates)
-  const featureFlags = normalizeFeatureFlags(config?.featureFlags ?? preset.featureFlags)
-  const defaultModeSource = config?.defaultMode ?? preset.defaultMode
+  const source: Partial<MaterialGroupDisplayConfig> = isDisplayRecord(config) ? config : {}
+  const preset = DISPLAY_PRESETS.find((item) => item.id === source.presetId)?.config ?? DISPLAY_PRESETS[0].config
+  const fieldLabels = normalizeConfigStringList(source.fieldLabels ?? preset.fieldLabels, 12)
+  const fieldMappings = normalizeFieldMappings(source.fieldMappings ?? preset.fieldMappings)
+  const fieldSource = normalizeFieldSource(source.fieldSource ?? preset.fieldSource)
+  const reader = normalizeReaderConfig(source.reader ?? preset.reader)
+  const templates = normalizeTemplateConfig(source.templates ?? preset.templates)
+  const featureFlags = normalizeFeatureFlags(source.featureFlags ?? preset.featureFlags)
+  const defaultModeSource = source.defaultMode ?? preset.defaultMode
 
   return {
     version: DISPLAY_CONFIG_VERSION,
-    presetId: isDisplayPresetId(config?.presetId) ? config.presetId : 'default',
+    presetId: isDisplayPresetId(source.presetId) ? source.presetId : 'default',
     defaultMode: isResultDisplayMode(defaultModeSource) ? defaultModeSource : 'auto',
-    preferReaderForLongText: config?.preferReaderForLongText ?? preset.preferReaderForLongText ?? true,
-    forceRawWhenLowConfidence: config?.forceRawWhenLowConfidence ?? preset.forceRawWhenLowConfidence ?? false,
-    actionWords: normalizeWordList(config?.actionWords ?? preset.actionWords, DEFAULT_ACTION_WORDS),
-    resultWords: normalizeWordList(config?.resultWords ?? preset.resultWords, DEFAULT_RESULT_WORDS),
+    preferReaderForLongText: source.preferReaderForLongText ?? preset.preferReaderForLongText ?? true,
+    forceRawWhenLowConfidence: source.forceRawWhenLowConfidence ?? preset.forceRawWhenLowConfidence ?? false,
+    actionWords: normalizeWordList(source.actionWords ?? preset.actionWords, DEFAULT_ACTION_WORDS),
+    resultWords: normalizeWordList(source.resultWords ?? preset.resultWords, DEFAULT_RESULT_WORDS),
     fieldLabels,
     fieldMappings,
     fieldSource,
     templates,
     reader,
     featureFlags,
-    algorithmVariant: config?.algorithmVariant === 'next' ? 'next' : 'stable',
+    algorithmVariant: source.algorithmVariant === 'next' ? 'next' : 'stable',
   }
 }
 
 function isResultDisplayMode(value: unknown): value is ResultDisplayMode {
   return value === 'auto' || value === 'card' || value === 'list' || value === 'table' || value === 'raw'
+}
+
+function isResultItemDisplayMode(value: unknown): value is ResultItemDisplayMode {
+  return value === 'reader' || (isResultDisplayMode(value) && value !== 'auto')
+}
+
+function isDisplayKind(value: unknown): value is DisplayKind {
+  return value === 'plain' ||
+    value === 'structured' ||
+    value === 'table' ||
+    value === 'longText' ||
+    value === 'media' ||
+    value === 'mixed' ||
+    value === 'code' ||
+    value === 'missing'
 }
 
 function isDisplayPresetId(value: unknown): value is DisplayPresetId {
@@ -677,7 +719,7 @@ function isDisplayPresetId(value: unknown): value is DisplayPresetId {
 function normalizeWordList(value: unknown, fallback: string[]) {
   if (!Array.isArray(value)) return fallback
   const words = value
-    .map((word) => normalizeInline(`${word ?? ''}`))
+    .map((word) => normalizeConfigText(word))
     .filter(Boolean)
     .slice(0, 80)
   return words.length ? words : fallback
@@ -686,7 +728,7 @@ function normalizeWordList(value: unknown, fallback: string[]) {
 function normalizeConfigStringList(value: unknown, limit: number) {
   if (!Array.isArray(value)) return []
   return value
-    .map((item) => normalizeInline(`${item ?? ''}`))
+    .map((item) => normalizeConfigText(item))
     .filter(Boolean)
     .slice(0, limit)
 }
@@ -696,14 +738,15 @@ function normalizeFieldMappings(value: unknown): DisplayFieldMapping[] {
   const mappings: DisplayFieldMapping[] = []
   for (const item of value) {
     const source = item && typeof item === 'object' ? item as Partial<DisplayFieldMapping> : {}
-    const index = Number(source.index)
-    const label = normalizeInline(`${source.label ?? ''}`)
+    const index = safeNumber(source.index)
+    const label = normalizeConfigText(source.label)
+    if (typeof index !== 'number') continue
     if (!Number.isInteger(index) || index < 0 || index > 63 || !label) continue
     mappings.push({
       index,
       label,
       role: normalizeFieldRole(source.role),
-      sourceKey: normalizeInline(`${source.sourceKey ?? ''}`) || undefined,
+      sourceKey: normalizeConfigText(source.sourceKey) || undefined,
       visible: source.visible !== false,
       maxLines: normalizeFieldMaxLines(source.maxLines),
     })
@@ -732,14 +775,28 @@ function normalizeFieldSource(value: unknown): DisplayFieldSourceConfig {
   return {
     type,
     separator,
-    customSeparator: normalizeInline(`${source.customSeparator ?? ''}`).slice(0, 12),
-    pattern: `${source.pattern ?? ''}`.trim().slice(0, 400),
+    customSeparator: normalizeConfigText(source.customSeparator).slice(0, 12),
+    pattern: normalizeConfigText(source.pattern).slice(0, 400),
   }
 }
 
 function normalizeFieldMaxLines(value: unknown) {
-  const lines = Number(value)
+  const lines = safeNumber(value)
+  if (typeof lines !== 'number') return undefined
   return Number.isInteger(lines) && lines > 0 && lines <= 12 ? lines : undefined
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function normalizeCount(value: unknown, fallback: number) {
+  return Math.max(0, Math.floor(safeNumber(value) ?? fallback))
 }
 
 function normalizeFieldRole(value: unknown): DisplayFieldRole | undefined {
@@ -766,7 +823,7 @@ function normalizeTemplateConfig(value: unknown): DisplayTemplateConfig {
 }
 
 function normalizeTemplateValue(value: unknown) {
-  const text = normalizeInline(`${value ?? ''}`)
+  const text = normalizeConfigText(value)
   return text.length > 240 ? text.slice(0, 240) : text
 }
 
@@ -809,8 +866,8 @@ function buildMissingItem(input: DisplayInput): DisplayItem {
   }
 
   return {
-    id: input.id,
-    index: input.index,
+    id: safeText(input.id) || 'display-item',
+    index: normalizeCount(input.index, 0),
     kind: 'missing',
     preferredMode: 'raw',
     layoutHint: 'raw',
@@ -1372,7 +1429,7 @@ function splitRegexFields(text: string, config: Required<MaterialGroupDisplayCon
           if (mapping.sourceKey && match.groups?.[mapping.sourceKey]) return match.groups[mapping.sourceKey]
           return match[mapping.index + 1]
         })
-        .map((value) => normalizeInline(`${value ?? ''}`))
+        .map((value) => normalizeInline(value))
         .filter(Boolean)
     }
     return match.slice(1).map((value) => normalizeInline(value)).filter(Boolean)
@@ -1398,9 +1455,15 @@ function splitSeparatorFields(text: string, source: DisplayFieldSourceConfig) {
 }
 
 function formatFieldSourceValue(value: unknown) {
-  if (Array.isArray(value)) return value.join('，')
-  if (value && typeof value === 'object') return JSON.stringify(value)
-  return `${value ?? ''}`
+  if (Array.isArray(value)) return value.map(safeText).filter(Boolean).join('，')
+  if (value && typeof value === 'object') {
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return ''
+    }
+  }
+  return safeText(value)
 }
 
 function clampFieldValue(value: string, maxLines?: number) {
@@ -1535,16 +1598,35 @@ function kindLabel(kind: DisplayKind) {
   return '文本'
 }
 
-function firstMeaningfulLine(text: string) {
+function firstMeaningfulLine(text: unknown) {
   return normalizeLineBreaks(text).split('\n').map((line) => line.trim()).find(Boolean) ?? ''
 }
 
-function normalizeLineBreaks(text: string) {
-  return text.replace(/\r\n|\r/g, '\n')
+function normalizeLineBreaks(text: unknown) {
+  return safeText(text).replace(/\r\n|\r/g, '\n')
 }
 
-function normalizeInline(text: string) {
+function normalizeInline(text: unknown) {
   return normalizeLineBreaks(text).replace(/\u3000/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function normalizeConfigText(value: unknown) {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return normalizeInline(value)
+  }
+  return ''
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value)
+  }
+  return ''
+}
+
+function isDisplayRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function compactParts(parts: string[]) {

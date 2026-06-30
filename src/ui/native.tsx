@@ -8,9 +8,15 @@ export {
   Workspace,
 } from './AppShell'
 export { NativeButton, type NativeButtonProps, type NativeButtonVariant } from './NativeButton'
+export { NativeCheckbox, type NativeCheckboxProps } from './NativeCheckbox'
 export { NativeDialog, type NativeDialogProps } from './NativeDialog'
 export { NativeEmptyState, type NativeEmptyStateProps } from './NativeEmptyState'
 export { NativeIconButton, type NativeIconButtonProps } from './NativeIconButton'
+export { NativeInspectorSection, type NativeInspectorSectionProps } from './NativeInspectorSection'
+export { NativeList, NativeListRow, type NativeListProps, type NativeListRowProps } from './NativeList'
+export { NativeMenu, type NativeMenuProps } from './NativeMenu'
+export { NativePopover, type NativePopoverProps } from './NativePopover'
+export { NativeSearchField, type NativeSearchFieldProps } from './NativeSearchField'
 export {
   NativeSegmentedControl,
   type NativeSegmentedControlProps,
@@ -19,4 +25,7 @@ export {
 export { NativeSelectField, type NativeSelectFieldProps, type NativeSelectOption } from './NativeSelectField'
 export { NativeSheet, type NativeSheetProps } from './NativeSheet'
 export { NativeSidebar, NativeSidebarRow, NativeSidebarSection, type NativeSidebarProps, type NativeSidebarRowProps, type NativeSidebarSectionProps } from './NativeSidebar'
+export { NativeSwitch, type NativeSwitchProps } from './NativeSwitch'
+export { NativeTable, type NativeTableProps } from './NativeTable'
+export { NativeTextArea, NativeTextField, type NativeTextAreaProps, type NativeTextFieldProps } from './NativeTextField'
 export { NativeToolbar, type NativeToolbarProps } from './NativeToolbar'

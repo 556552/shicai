@@ -8,17 +8,47 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
-.icon-button[aria-label],
-.text-button[aria-label],
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  min-width: 0 !important;
+  max-width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  max-height: 1px !important;
+  inline-size: 1px !important;
+  min-inline-size: 0 !important;
+  max-inline-size: 1px !important;
+  block-size: 1px !important;
+  min-block-size: 0 !important;
+  max-block-size: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.native-file-input {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+}
+
+.native-icon-action[aria-label],
+.native-action-button[aria-label],
 .mobile-nav-item {
   -webkit-tap-highlight-color: transparent;
 }
 
-.app-loading .panel {
+.app-loading .native-panel {
   position: relative;
 }
 
-.app-loading .panel::after {
+.app-loading .native-panel::after {
   content: '';
   position: absolute;
   inset: 0;

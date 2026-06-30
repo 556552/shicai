@@ -556,6 +556,7 @@ export type ComplexMaterialPayload = {
   title: string
   text: string
   tags?: string[]
+  sourceMeta?: Record<string, unknown>
   images: Array<{
     fileName: string
     mimeType: string
@@ -625,7 +626,7 @@ export type ImportResult = {
 }
 
 export type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
-export type MobileView = 'groups' | 'materials' | RightTab
+export type MobileView = 'groups' | 'materials' | 'backgrounds' | 'imports' | RightTab
 export type AccessState = 'checking' | 'locked' | 'unlocked'
 export type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
 
@@ -647,18 +648,23 @@ export function previewImagesFromAssets(assets: MaterialAsset[]): PreviewImage[]
     .filter((item) => Boolean(item.src))
     .map(({ asset, src }) => ({
       src,
+      thumbnailSrc: materialAssetImageSrc(asset, 'thumbnail') || src,
       fileName: asset.fileName,
       fileSize: asset.fileSize,
     }))
 }
 
 export function materialAssetImageSrc(asset: MaterialAsset | null | undefined, preferred: 'full' | 'thumbnail' = 'full') {
-  if (!asset) return ''
-  const source =
-    preferred === 'thumbnail'
-      ? asset.thumbnailUrl || asset.url || asset.dataUrl
-      : asset.url || asset.dataUrl || asset.thumbnailUrl
-  return backendResourceUrl(source)
+  if (!asset || typeof asset !== 'object') return ''
+  try {
+    const source =
+      preferred === 'thumbnail'
+        ? asset.thumbnailUrl || asset.url || asset.dataUrl
+        : asset.url || asset.dataUrl || asset.thumbnailUrl
+    return typeof source === 'string' ? backendResourceUrl(source) : ''
+  } catch {
+    return ''
+  }
 }
 
 export type AccessStatus = {
@@ -681,6 +687,18 @@ export type BackupAssetData = {
   dataBase64?: string
 }
 
+export type BackupBackgroundAssetData = BackupAssetData & {
+  backupId?: string
+  title?: string | null
+  palette?: Record<string, string> | null
+  tags?: string[]
+  enabled?: boolean
+  weight?: number
+  motionPreset?: string
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
 export type BackupData = {
   version: number
   exportedAt: string
@@ -701,6 +719,7 @@ export type BackupData = {
       assets?: BackupAssetData[]
     }>
   }>
+  backgroundAssets?: BackupBackgroundAssetData[]
   quoteGroups?: Array<{
     name: string
     items?: Array<{
@@ -791,6 +810,8 @@ export const SAMPLE_TEXT = [
 ].join('\n')
 
 export const MAX_GENERATION_COUNT = 10000
+// Keep user-provided weights bounded before they reach sorting and random selection paths.
+const MAX_RANDOM_WEIGHT = 1_000_000
 export const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 export const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
 export const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
@@ -831,10 +852,26 @@ export const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
+function readLocalStorageItem(key: string) {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeLocalStorageItem(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // 存储不可用时保持内存流程继续，避免浏览器隐私策略导致功能中断。
+  }
+}
+
 export function readStoredNumberSet(key: string) {
   if (typeof window === 'undefined') return new Set<number>()
   try {
-    const values = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    const values = JSON.parse(readLocalStorageItem(key) ?? '[]')
     if (!Array.isArray(values)) return new Set<number>()
     return new Set(values.map(Number).filter((value) => Number.isFinite(value)))
   } catch {
@@ -844,23 +881,23 @@ export function readStoredNumberSet(key: string) {
 
 export function writeStoredNumberSet(key: string, values: Set<number>) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(key, JSON.stringify([...values]))
+  writeLocalStorageItem(key, JSON.stringify([...values]))
 }
 
 export function readStoredBoolean(key: string, fallback: boolean) {
   if (typeof window === 'undefined') return fallback
-  return window.localStorage.getItem(key) === 'true' ? true : fallback
+  return readLocalStorageItem(key) === 'true' ? true : fallback
 }
 
 export function writeStoredBoolean(key: string, value: boolean) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(key, value ? 'true' : 'false')
+  writeLocalStorageItem(key, value ? 'true' : 'false')
 }
 
 export function readSmartSeparatorSettings(): SmartSeparatorSettings {
   if (typeof window === 'undefined') return normalizeSmartSeparatorSettings({})
   try {
-    const raw = JSON.parse(window.localStorage.getItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
+    const raw = JSON.parse(readLocalStorageItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
     return normalizeSmartSeparatorSettings(raw && typeof raw === 'object' ? raw : {})
   } catch {
     return normalizeSmartSeparatorSettings({})
@@ -869,7 +906,7 @@ export function readSmartSeparatorSettings(): SmartSeparatorSettings {
 
 export function writeSmartSeparatorSettings(settings: SmartSeparatorSettings) {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(SMART_SEPARATOR_SETTINGS_KEY, JSON.stringify(normalizeSmartSeparatorSettings(settings)))
+  writeLocalStorageItem(SMART_SEPARATOR_SETTINGS_KEY, JSON.stringify(normalizeSmartSeparatorSettings(settings)))
 }
 
 export function createSmartSeparatorPreview(sourceText: string, settings: SmartSeparatorSettings): SmartSeparatorPreviewState {
@@ -882,26 +919,27 @@ export function createSmartSeparatorPreview(sourceText: string, settings: SmartS
 }
 
 export function normalizeSmartSeparatorSettings(source: Partial<SmartSeparatorSettings>): SmartSeparatorSettings {
+  const safeSource = source && typeof source === 'object' ? source : {}
   const maxChars = clampIntegerValue(
-    Number(source.maxChars ?? DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars),
+    safeNumber(safeSource.maxChars) ?? DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars,
     80,
     50000,
     DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars,
   )
   const minChars = clampIntegerValue(
-    Number(source.minChars ?? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars),
+    safeNumber(safeSource.minChars) ?? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars,
     0,
     10000,
     DEFAULT_SMART_SEPARATOR_OPTIONS.minChars,
   )
-  const smartMode = source.smartMode === 'conservative' ||
-    source.smartMode === 'balanced' ||
-    source.smartMode === 'aggressive'
-    ? source.smartMode
+  const smartMode = safeSource.smartMode === 'conservative' ||
+    safeSource.smartMode === 'balanced' ||
+    safeSource.smartMode === 'aggressive'
+    ? safeSource.smartMode
     : DEFAULT_SMART_SEPARATOR_OPTIONS.smartMode
 
   return {
-    separator: `${source.separator ?? DEFAULT_SMART_SEPARATOR_OPTIONS.separator}`.trim() || DEFAULT_SMART_SEPARATOR_OPTIONS.separator,
+    separator: safeText(safeSource.separator).trim() || DEFAULT_SMART_SEPARATOR_OPTIONS.separator,
     minChars: Math.min(minChars, maxChars),
     maxChars,
     smartMode,
@@ -939,12 +977,12 @@ export function clampIntegerValue(value: number, min: number, max: number, fallb
 export function appendStoredDisplayFeedback(payload: Record<string, unknown>) {
   if (typeof window === 'undefined') return
   try {
-    const current = JSON.parse(window.localStorage.getItem(DISPLAY_FEEDBACK_KEY) ?? '[]')
+    const current = JSON.parse(readLocalStorageItem(DISPLAY_FEEDBACK_KEY) ?? '[]')
     const values = Array.isArray(current) ? current : []
     values.unshift(payload)
-    window.localStorage.setItem(DISPLAY_FEEDBACK_KEY, JSON.stringify(values.slice(0, 200)))
+    writeLocalStorageItem(DISPLAY_FEEDBACK_KEY, JSON.stringify(values.slice(0, 200)))
   } catch {
-    window.localStorage.setItem(DISPLAY_FEEDBACK_KEY, JSON.stringify([payload]))
+    writeLocalStorageItem(DISPLAY_FEEDBACK_KEY, JSON.stringify([payload]))
   }
 }
 
@@ -961,18 +999,19 @@ export function moveArrayItem<T>(items: T[], fromIndex: number, toIndex: number)
 }
 
 export function timeValue(value: string) {
-  const timestamp = Date.parse(value.replace(' ', 'T'))
+  const timestamp = Date.parse(safeText(value).replace(' ', 'T'))
   return Number.isFinite(timestamp) ? timestamp : 0
 }
 
 export function uniqueTags(tags: string[]) {
-  return [...new Set(tags.filter(Boolean))].sort((left, right) =>
+  const sourceTags = Array.isArray(tags) ? tags : []
+  return [...new Set(sourceTags.map(safeText).filter(Boolean))].sort((left, right) =>
     left.localeCompare(right, 'zh-Hans-CN'),
   )
 }
 
-export function taggedWords(...parts: Array<string | null | undefined>) {
-  const text = parts.filter(Boolean).join('\n')
+export function taggedWords(...parts: unknown[]) {
+  const text = parts.map(safeText).filter(Boolean).join('\n')
   const tags: string[] = []
   const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
   let match = pattern.exec(text)
@@ -984,12 +1023,12 @@ export function taggedWords(...parts: Array<string | null | undefined>) {
 }
 
 export function normalizeTagInput(value: string) {
-  const tag = value.trim().replace(/^#+/, '').toLowerCase()
+  const tag = safeText(value).trim().replace(/^#+/, '').toLowerCase()
   return /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$/.test(tag) ? tag : ''
 }
 
 export function splitDisplayConfigList(value: string) {
-  return value
+  return safeText(value)
     .split(/[\n,，、;；|]/)
     .map((item) => item.trim())
     .filter(Boolean)
@@ -1001,20 +1040,22 @@ export type DisplayConfigIssue = {
 }
 
 export function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): DisplayConfigIssue[] {
+  const source = config && typeof config === 'object' ? config : {} as MaterialGroupDisplayConfig
   const issues: DisplayConfigIssue[] = []
-  const mappings = config.fieldMappings ?? []
-  const labels = [...(config.fieldLabels ?? []), ...mappings.map((mapping) => mapping.label)].filter(Boolean)
+  const mappings = normalizeEditableFieldMappings(source.fieldMappings)
+  const fieldLabels = displayConfigStringList(source.fieldLabels, 40)
+  const labels = [...fieldLabels, ...mappings.map((mapping) => mapping.label)].filter(Boolean)
   const duplicateIndexes = repeatedValues(mappings.map((mapping) => String(mapping.index)))
   const duplicateLabels = repeatedValues(labels)
-  const templates = [config.templates?.title, config.templates?.summary, config.templates?.copy].filter(Boolean) as string[]
+  const templates = [source.templates?.title, source.templates?.summary, source.templates?.copy].map(safeText).filter(Boolean)
   const placeholders = templates.flatMap(templatePlaceholders)
   const knownPlaceholders = new Set(['index', 'title', 'rawText', 'kind', '序号', '标题', '原文', '类型', ...labels])
-  const fieldSource = config.fieldSource ?? {}
+  const fieldSource = source.fieldSource && typeof source.fieldSource === 'object' ? source.fieldSource : {}
 
-  if (config.defaultMode === 'raw' && (mappings.length || templates.length || (config.fieldLabels ?? []).length)) {
+  if (source.defaultMode === 'raw' && (mappings.length || templates.length || fieldLabels.length)) {
     issues.push({ level: 'warning', message: '默认原文模式会弱化字段映射和模板效果，只有复制模板仍会生效。' })
   }
-  if (config.defaultMode === 'table' && !mappings.length && !(config.fieldLabels ?? []).length) {
+  if (source.defaultMode === 'table' && !mappings.length && !fieldLabels.length) {
     issues.push({ level: 'warning', message: '表格模式建议配置字段标签或字段映射，否则只能按自动分列兜底。' })
   }
   if (duplicateIndexes.length) {
@@ -1027,16 +1068,16 @@ export function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): 
   if (unknownPlaceholders.length) {
     issues.push({ level: 'warning', message: `模板占位符未匹配字段：${unknownPlaceholders.join('、')}。` })
   }
-  if (config.algorithmVariant === 'next' && config.featureFlags?.safeRenderer === false) {
+  if (source.algorithmVariant === 'next' && source.featureFlags?.safeRenderer === false) {
     issues.push({ level: 'warning', message: '灰度算法建议保持安全渲染兜底开启，便于单条异常时回退原文。' })
   }
-  if (fieldSource.type === 'regex' && !fieldSource.pattern?.trim()) {
+  if (fieldSource.type === 'regex' && !safeText(fieldSource.pattern).trim()) {
     issues.push({ level: 'warning', message: '正则字段来源需要填写捕获表达式，否则会退回自动识别。' })
   }
-  if (fieldSource.type === 'separator' && fieldSource.separator === 'custom' && !fieldSource.customSeparator?.trim()) {
+  if (fieldSource.type === 'separator' && fieldSource.separator === 'custom' && !safeText(fieldSource.customSeparator).trim()) {
     issues.push({ level: 'warning', message: '自定义分隔符为空时会退回自动分隔。' })
   }
-  if (config.forceRawWhenLowConfidence === false && config.defaultMode !== 'raw') {
+  if (source.forceRawWhenLowConfidence === false && source.defaultMode !== 'raw') {
     issues.push({ level: 'warning', message: '低置信度原文兜底关闭后，复杂内容可能需要手动查看原文。' })
   }
   return issues
@@ -1045,7 +1086,7 @@ export function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): 
 export function templatePlaceholders(template: string) {
   const names: string[] = []
   const pattern = /\{\{\s*([^{}\s]+)\s*\}\}/g
-  let match = pattern.exec(template)
+  let match = pattern.exec(safeText(template))
   while (match) {
     names.push(match[1])
     match = pattern.exec(template)
@@ -1055,19 +1096,21 @@ export function templatePlaceholders(template: string) {
 
 export function repeatedValues(values: string[]) {
   const counts = new Map<string, number>()
-  values.map((value) => value.trim()).filter(Boolean).forEach((value) => {
+  const sourceValues = Array.isArray(values) ? values : []
+  sourceValues.map((value) => safeText(value).trim()).filter(Boolean).forEach((value) => {
     counts.set(value, (counts.get(value) ?? 0) + 1)
   })
   return [...counts.entries()].filter(([, count]) => count > 1).map(([value]) => value)
 }
 
 export function uniqueValues(values: string[]) {
-  return [...new Set(values)]
+  const sourceValues = Array.isArray(values) ? values : []
+  return [...new Set(sourceValues.map(safeText).filter(Boolean))]
 }
 
 export function parseFieldMappings(value: string): DisplayFieldMapping[] {
   const mappings: DisplayFieldMapping[] = []
-  for (const entry of value.split(/[\n,，、;；|]/)) {
+  for (const entry of safeText(value).split(/[\n,，、;；|]/)) {
     const parts = entry.trim().split(/[:：=]/).map((part) => part.trim()).filter(Boolean)
     if (parts.length < 2) continue
     const index = Number(parts[0])
@@ -1088,13 +1131,17 @@ export function parseFieldMappings(value: string): DisplayFieldMapping[] {
 }
 
 export function formatFieldMappings(value: MaterialGroupDisplayConfig['fieldMappings']) {
-  return (value ?? []).map((mapping) => [
-    mapping.index,
-    mapping.label,
-    mapping.role,
-    mapping.visible === false ? 'hide' : mapping.sourceKey,
-    mapping.maxLines,
-  ].filter((item) => item !== undefined && item !== '').join(':')).join('，')
+  const mappings = Array.isArray(value) ? value : []
+  return mappings.map((mapping) => {
+    const source = mapping && typeof mapping === 'object' ? mapping : {} as DisplayFieldMapping
+    return [
+      source.index,
+      source.label,
+      source.role,
+      source.visible === false ? 'hide' : source.sourceKey,
+      source.maxLines,
+    ].filter((item) => item !== undefined && item !== '').join(':')
+  }).join('，')
 }
 
 export function displayFieldRole(value: string | undefined): DisplayFieldMapping['role'] {
@@ -1110,38 +1157,41 @@ export function displayFieldRole(value: string | undefined): DisplayFieldMapping
 }
 
 export function displayFieldSourceDetail(config: MaterialGroupDisplayConfig) {
-  const source = config.fieldSource ?? {}
-  return source.type === 'regex' ? source.pattern ?? '' : source.customSeparator ?? ''
+  const sourceConfig = config && typeof config === 'object' ? config : {} as MaterialGroupDisplayConfig
+  const source = sourceConfig.fieldSource && typeof sourceConfig.fieldSource === 'object' ? sourceConfig.fieldSource : {}
+  return source.type === 'regex' ? safeText(source.pattern) : safeText(source.customSeparator)
 }
 
 export function updateDisplayFieldSourceDetail(config: MaterialGroupDisplayConfig, value: string): MaterialGroupDisplayConfig {
   const editable = editableDisplayConfig(config)
   const type = editable.fieldSource?.type ?? 'auto'
+  const detail = safeText(value)
   return {
     ...editable,
     fieldSource: {
       ...editable.fieldSource,
-      pattern: type === 'regex' ? value : editable.fieldSource?.pattern ?? '',
-      customSeparator: type === 'regex' ? editable.fieldSource?.customSeparator ?? '' : value,
+      pattern: type === 'regex' ? detail : editable.fieldSource?.pattern ?? '',
+      customSeparator: type === 'regex' ? editable.fieldSource?.customSeparator ?? '' : detail,
     },
   }
 }
 
 export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undefined): MaterialGroupDisplayConfig {
+  const source = config && typeof config === 'object' ? config : undefined
   const base = normalizeDisplayConfig({
-    version: config?.version,
-    presetId: config?.presetId,
-    defaultMode: config?.defaultMode,
-    preferReaderForLongText: config?.preferReaderForLongText,
-    forceRawWhenLowConfidence: config?.forceRawWhenLowConfidence,
+    version: source?.version,
+    presetId: source?.presetId,
+    defaultMode: source?.defaultMode,
+    preferReaderForLongText: source?.preferReaderForLongText,
+    forceRawWhenLowConfidence: source?.forceRawWhenLowConfidence,
     actionWords: [],
     resultWords: [],
     fieldLabels: [],
     fieldMappings: [],
-    fieldSource: config?.fieldSource,
-    templates: config?.templates,
-    reader: config?.reader,
-    featureFlags: config?.featureFlags,
+    fieldSource: source?.fieldSource,
+    templates: source?.templates,
+    reader: source?.reader,
+    featureFlags: source?.featureFlags,
   })
   return {
     version: base.version,
@@ -1149,38 +1199,39 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
     defaultMode: base.defaultMode,
     preferReaderForLongText: base.preferReaderForLongText,
     forceRawWhenLowConfidence: base.forceRawWhenLowConfidence,
-    actionWords: displayConfigStringList(config?.actionWords, 80),
-    resultWords: displayConfigStringList(config?.resultWords, 80),
-    fieldLabels: displayConfigStringList(config?.fieldLabels, 12),
-    fieldMappings: normalizeEditableFieldMappings(config?.fieldMappings),
+    actionWords: displayConfigStringList(source?.actionWords, 80),
+    resultWords: displayConfigStringList(source?.resultWords, 80),
+    fieldLabels: displayConfigStringList(source?.fieldLabels, 12),
+    fieldMappings: normalizeEditableFieldMappings(source?.fieldMappings),
     fieldSource: base.fieldSource,
     templates: {
-      title: config?.templates?.title ?? '',
-      summary: config?.templates?.summary ?? '',
-      copy: config?.templates?.copy ?? '',
+      title: safeText(source?.templates?.title),
+      summary: safeText(source?.templates?.summary),
+      copy: safeText(source?.templates?.copy),
     },
     reader: {
       fontScale: base.reader.fontScale,
       lineHeight: base.reader.lineHeight,
-      highlightKeywords: displayConfigStringList(config?.reader?.highlightKeywords, 24),
-      showOutline: Boolean(config?.reader?.showOutline),
+      highlightKeywords: displayConfigStringList(source?.reader?.highlightKeywords, 24),
+      showOutline: Boolean(source?.reader?.showOutline),
     },
     featureFlags: {
-      diagnostics: Boolean(config?.featureFlags?.diagnostics),
-      visualScoring: config?.featureFlags?.visualScoring !== false,
-      worker: config?.featureFlags?.worker !== false,
-      safeRenderer: config?.featureFlags?.safeRenderer !== false,
+      diagnostics: Boolean(source?.featureFlags?.diagnostics),
+      visualScoring: source?.featureFlags?.visualScoring !== false,
+      worker: source?.featureFlags?.worker !== false,
+      safeRenderer: source?.featureFlags?.safeRenderer !== false,
     },
-    algorithmVariant: config?.algorithmVariant === 'next' ? 'next' : 'stable',
+    algorithmVariant: source?.algorithmVariant === 'next' ? 'next' : 'stable',
   }
 }
 
 export function displayConfigStringList(value: unknown, limit: number) {
   if (!Array.isArray(value)) return []
+  const safeLimit = Math.max(0, Math.floor(safeNumber(limit) ?? 0))
   return value
-    .map((item) => `${item ?? ''}`.trim())
+    .map((item) => safeText(item).trim())
     .filter(Boolean)
-    .slice(0, limit)
+    .slice(0, safeLimit)
 }
 
 export function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapping[] {
@@ -1189,36 +1240,43 @@ export function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapp
   for (const mapping of value) {
     const source = mapping && typeof mapping === 'object' ? mapping as DisplayFieldMapping : null
     if (!source) continue
-    const index = Number(source.index)
-    const label = `${source.label ?? ''}`.trim()
+    const index = safeNumber(source.index)
+    const label = safeText(source.label).trim()
+    if (typeof index !== 'number') continue
     if (!Number.isInteger(index) || index < 0 || !label) continue
-    mappings.push({
+    const maxLines = safeNumber(source.maxLines)
+    const normalized: DisplayFieldMapping = {
       index,
       label,
       role: source.role,
-      sourceKey: `${source.sourceKey ?? ''}`.trim() || undefined,
+      sourceKey: safeText(source.sourceKey).trim() || undefined,
       visible: source.visible !== false,
-      maxLines: Number.isInteger(Number(source.maxLines)) && Number(source.maxLines) > 0
-        ? Number(source.maxLines)
-        : undefined,
-    })
+    }
+    if (typeof maxLines === 'number' && Number.isInteger(maxLines) && maxLines > 0) {
+      normalized.maxLines = maxLines
+    }
+    mappings.push(normalized)
     if (mappings.length >= 24) break
   }
   return mappings
 }
 
 export function materialTags(item: Pick<MaterialItem, 'title' | 'value' | 'tags'>) {
-  return uniqueTags([...(item.tags ?? []), ...taggedWords(item.title, item.value)])
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'title' | 'value' | 'tags'>
+  return uniqueTags([...(Array.isArray(source.tags) ? source.tags : []), ...taggedWords(source.title, source.value)])
 }
 
 export function quoteTags(item: Pick<QuoteItem, 'value' | 'tags'>) {
-  return uniqueTags([...(item.tags ?? []), ...taggedWords(item.value)])
+  const source = item && typeof item === 'object' ? item : {} as Pick<QuoteItem, 'value' | 'tags'>
+  return uniqueTags([...(Array.isArray(source.tags) ? source.tags : []), ...taggedWords(source.value)])
 }
 
 export function matchesMaterialType(item: MaterialItem, filter: MaterialTypeFilter) {
+  const source = item && typeof item === 'object' ? item : {} as MaterialItem
   if (filter === 'all') return true
-  if (filter === 'multiline') return item.itemType === 'text' && /\r|\n/.test(item.value)
-  return item.itemType === filter
+  const value = safeText(source.value)
+  if (filter === 'multiline') return source.itemType === 'text' && /\r|\n/.test(value)
+  return source.itemType === filter
 }
 
 export function matchesWeight(weight: number, filter: MaterialWeightFilter) {
@@ -1230,14 +1288,15 @@ export function matchesWeight(weight: number, filter: MaterialWeightFilter) {
 }
 
 export function normalizeImportedText(content: string, fileName: string) {
-  const trimmed = content.trim()
-  const looksLikeJson = /\.json$/i.test(fileName) || /^[{[]/.test(trimmed)
-  if (!trimmed || !looksLikeJson) return content
+  const sourceContent = safeText(content)
+  const trimmed = sourceContent.trim()
+  const looksLikeJson = /\.json$/i.test(safeText(fileName)) || /^[{[]/.test(trimmed)
+  if (!trimmed || !looksLikeJson) return sourceContent
   try {
     const values = importedTextValues(JSON.parse(trimmed))
-    return values.length ? values.join('\n') : content
+    return values.length ? values.join('\n') : sourceContent
   } catch {
-    return content
+    return sourceContent
   }
 }
 
@@ -1265,7 +1324,7 @@ export async function importedValuesFromBinary(imported: {
 export function importCellValue(value: unknown) {
   if (value === null || value === undefined) return ''
   if (value instanceof Date) return value.toISOString().slice(0, 10)
-  return `${value}`.trim()
+  return safeText(value).trim()
 }
 
 export function importResultMessage(
@@ -1392,57 +1451,88 @@ export function focusableElements(root: HTMLElement) {
 }
 
 export function normalizedWeight(value: unknown) {
-  const weight = Number(value)
+  const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(weight * 1000) / 1000
+  return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value)
+  }
+  return ''
+}
+
+function safeJsonStringify(value: unknown) {
+  try {
+    return JSON.stringify(value ?? {}) ?? '{}'
+  } catch {
+    return '{}'
+  }
 }
 
 export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate<MaterialItem>[] {
-  return items.map((item) => ({
+  const sourceItems = Array.isArray(items) ? items.filter((item): item is MaterialItem => Boolean(item && typeof item === 'object')) : []
+  return sourceItems.map((item) => ({
     id: item.id,
     groupId: item.groupId,
-    value: item.value,
+    value: safeText(item.value),
     weight: item.weight,
     enabled: item.enabled,
-    uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
+    uniqueKey: safeText(item.contentHash) || `${safeText(item.itemType)}:${safeText(item.value)}`,
     item,
   }))
 }
 
 export function materialsTextForGroup(items: MaterialItem[], groupId: number | null) {
   if (groupId === null) return ''
-  return items
+  const sourceItems = Array.isArray(items) ? items.filter((item): item is MaterialItem => Boolean(item && typeof item === 'object')) : []
+  return sourceItems
     .filter((item) => item.groupId === groupId && item.itemType === 'text')
     .slice()
     .reverse()
-    .map((item) => item.value)
+    .map((item) => safeText(item.value))
     .join('\n')
 }
 
 export function materialTypeLabel(item: Pick<MaterialItem, 'itemType' | 'value'>) {
-  if (item.itemType === 'image') return '单图素材'
-  if (item.itemType === 'gallery') return '多图素材'
-  if (item.itemType === 'mixed') return '图文素材'
-  return item.value.includes('\n') ? '多行文本' : '文本'
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'value'>
+  if (source.itemType === 'image') return '单图素材'
+  if (source.itemType === 'gallery') return '多图素材'
+  if (source.itemType === 'mixed') return '图文素材'
+  return safeText(source.value).includes('\n') ? '多行文本' : '文本'
 }
 
 export function isComplexMaterial(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  return item.itemType !== 'text' || Boolean(item.title) || /\r|\n/.test(item.value)
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'title' | 'value'>
+  return source.itemType !== 'text' || Boolean(safeText(source.title)) || /\r|\n/.test(safeText(source.value))
 }
 
 export function materialListPreview(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  const value = item.value.trim()
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'title' | 'value'>
+  const value = safeText(source.value).trim()
   if (value) return value
-  return item.title?.trim() || materialTypeLabel(item)
+  return safeText(source.title).trim() || materialTypeLabel(source)
 }
 
 export function materialListTooltip(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
-  return [item.title?.trim(), item.value.trim()].filter(Boolean).join('\n\n') || materialTypeLabel(item)
+  const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'title' | 'value'>
+  return [safeText(source.title).trim(), safeText(source.value).trim()].filter(Boolean).join('\n\n') || materialTypeLabel(source)
 }
 
 export function materialValuePreview(value: string) {
   return (
-    value
+    safeText(value)
       .split(/\r\n|\r|\n/)
       .map((line) => line.trim())
       .find(Boolean) ?? '未命名素材'
@@ -1450,37 +1540,44 @@ export function materialValuePreview(value: string) {
 }
 
 export function complexDraftTitle(draft: ComplexMaterialDraft) {
-  if (draft.text) return materialValuePreview(draft.text).slice(0, 80)
-  if (draft.images.length === 1) return draft.images[0].name
-  if (draft.images.length > 1) return `图片组 ${draft.images.length} 张`
+  const source = draft && typeof draft === 'object' ? draft : {} as ComplexMaterialDraft
+  const images = Array.isArray(source.images) ? source.images : []
+  if (safeText(source.text)) return materialValuePreview(source.text).slice(0, 80)
+  if (images.length === 1) return safeText(images[0]?.name) || '未命名素材'
+  if (images.length > 1) return `图片组 ${images.length} 张`
   return '未命名素材'
 }
 
 export function complexDraftTooltip(draft: ComplexMaterialDraft) {
+  const source = draft && typeof draft === 'object' ? draft : {} as ComplexMaterialDraft
+  const images = Array.isArray(source.images) ? source.images : []
   return [
-    draft.title.trim(),
-    draft.text.trim(),
-    ...draft.images.map((image) => image.name),
+    safeText(source.title).trim(),
+    safeText(source.text).trim(),
+    ...images.map((image) => safeText(image?.name)),
   ].filter(Boolean).join('\n\n')
 }
 
 export function formatFileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const value = Math.max(0, safeNumber(bytes) ?? 0)
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function formatTextStats(text: string) {
-  const normalized = text.replace(/\r\n|\r/g, '\n')
+  const sourceText = safeText(text)
+  const normalized = sourceText.replace(/\r\n|\r/g, '\n')
   const lineCount = normalized ? normalized.split('\n').length : 0
-  return `${lineCount} 行 / ${text.length} 字符`
+  return `${lineCount} 行 / ${sourceText.length} 字符`
 }
 
 export function imageFileExtension(mimeType: string) {
-  if (mimeType === 'image/jpeg') return '.jpg'
-  if (mimeType === 'image/png') return '.png'
-  if (mimeType === 'image/webp') return '.webp'
-  if (mimeType === 'image/gif') return '.gif'
+  const type = safeText(mimeType)
+  if (type === 'image/jpeg') return '.jpg'
+  if (type === 'image/png') return '.png'
+  if (type === 'image/webp') return '.webp'
+  if (type === 'image/gif') return '.gif'
   return '.png'
 }
 
@@ -2046,16 +2143,21 @@ export function importItemOcrLabel(sourceMeta: Record<string, unknown> | null) {
 }
 
 export function importSessionOcrQuality(items: ImportTaskItem[]) {
-  return summarizeDocumentOcrQuality(items.map((item) => importItemOcrLike(item.sourceMeta)))
+  const sourceItems = Array.isArray(items) ? items : []
+  return summarizeDocumentOcrQuality(sourceItems.map((item) => importItemOcrLike(item?.sourceMeta ?? null)))
 }
 
 function importItemOcrLike(sourceMeta: Record<string, unknown> | null): DocumentOcrItemLike {
   const ocr = sourceMeta?.ocr
   if (!ocr || typeof ocr !== 'object') return {}
   const value = ocr as Record<string, unknown>
+  const imageCount = Math.min(
+    MAX_COMPLEX_IMAGE_BATCH_ITEMS,
+    Math.max(0, Math.floor(safeNumber(value.imageCount) ?? 0)),
+  )
   return {
     text: typeof sourceMeta?.text === 'string' ? sourceMeta.text : '',
-    images: Number(value.imageCount ?? 0) ? Array.from({ length: Number(value.imageCount) }) : [],
+    images: imageCount ? Array.from({ length: imageCount }) : [],
     pageNumber: typeof value.pageNumber === 'number' ? value.pageNumber : undefined,
     ocrStatus: typeof value.status === 'string' ? value.status : undefined,
     ocrConfidence: typeof value.confidence === 'number' ? value.confidence : undefined,
@@ -2068,31 +2170,32 @@ function importItemOcrLike(sourceMeta: Record<string, unknown> | null): Document
 }
 
 function normalizeSearchTerm(term: string) {
-  return term.trim().toLowerCase()
+  return safeText(term).trim().toLowerCase()
 }
 
 function importTaskItemSearchParts(item: ImportTaskItem) {
+  const source = item && typeof item === 'object' ? item : {} as ImportTaskItem
   return [
-    item.id,
-    item.sessionId,
-    item.clientItemId,
-    item.status,
-    item.itemType,
-    item.title,
-    item.textPreview,
-    item.tags.join(' '),
-    item.targetGroupId,
-    item.materialItemId,
-    item.stagingFilePath,
-    item.errorMessage,
-    item.retryCount,
-    item.sortOrder,
-    JSON.stringify(item.sourceMeta ?? {}),
+    source.id,
+    source.sessionId,
+    source.clientItemId,
+    source.status,
+    source.itemType,
+    source.title,
+    source.textPreview,
+    Array.isArray(source.tags) ? source.tags.join(' ') : '',
+    source.targetGroupId,
+    source.materialItemId,
+    source.stagingFilePath,
+    source.errorMessage,
+    source.retryCount,
+    source.sortOrder,
+    safeJsonStringify(source.sourceMeta),
   ].filter((value) => value !== undefined && value !== null)
 }
 
 export function parseMaterialLines(rawText: string) {
-  return rawText
+  return safeText(rawText)
     .split(/\r\n|\r|\n/)
     .map((line) => line.trim())
     .filter(Boolean)
@@ -2100,38 +2203,46 @@ export function parseMaterialLines(rawText: string) {
 
 export function formatSaveNotice(addedCount: number, duplicateValues: string[]) {
   const parts: string[] = []
-  if (addedCount > 0) {
-    parts.push(`已新增 ${addedCount} 条素材`)
+  const added = Math.max(0, Math.floor(safeNumber(addedCount) ?? 0))
+  const duplicates = Array.isArray(duplicateValues) ? duplicateValues : []
+  if (added > 0) {
+    parts.push(`已新增 ${added} 条素材`)
   }
-  if (duplicateValues.length) {
-    parts.push(`已跳过重复 ${duplicateValues.length} 条：${formatValuePreview(duplicateValues)}`)
+  if (duplicates.length) {
+    parts.push(`已跳过重复 ${duplicates.length} 条：${formatValuePreview(duplicates)}`)
   }
   return parts.join('；') || '没有新增素材'
 }
 
 export function formatQuoteSaveNotice(addedCount: number, duplicateValues: string[]) {
   const parts: string[] = []
-  if (addedCount > 0) {
-    parts.push(`已新增 ${addedCount} 条语录`)
+  const added = Math.max(0, Math.floor(safeNumber(addedCount) ?? 0))
+  const duplicates = Array.isArray(duplicateValues) ? duplicateValues : []
+  if (added > 0) {
+    parts.push(`已新增 ${added} 条语录`)
   }
-  if (duplicateValues.length) {
-    parts.push(`已跳过重复 ${duplicateValues.length} 条：${formatValuePreview(duplicateValues)}`)
+  if (duplicates.length) {
+    parts.push(`已跳过重复 ${duplicates.length} 条：${formatValuePreview(duplicates)}`)
   }
   return parts.join('；') || '没有新增语录'
 }
 
 export function formatValuePreview(values: string[], limit = 8) {
-  const preview = values.slice(0, limit).join('、')
-  if (values.length <= limit) return preview
-  return `${preview} 等 ${values.length} 条`
+  const sourceValues = Array.isArray(values) ? values.map(safeText).filter(Boolean) : []
+  const safeLimit = Math.max(1, Math.floor(safeNumber(limit) ?? 8))
+  const preview = sourceValues.slice(0, safeLimit).join('、')
+  if (sourceValues.length <= safeLimit) return preview
+  return `${preview} 等 ${sourceValues.length} 条`
 }
 
 export function historySourceName(entry: GenerationHistory) {
-  return entry.sourceLabel ?? entry.groupName ?? '未知来源'
+  const source = entry && typeof entry === 'object' ? entry : {} as GenerationHistory
+  return safeText(source.sourceLabel) || safeText(source.groupName) || '未知来源'
 }
 
 export function memorySourceName(review: MemoryReview) {
-  return review.sourceLabel ?? review.groupName ?? '未知来源'
+  const source = review && typeof review === 'object' ? review : {} as MemoryReview
+  return safeText(source.sourceLabel) || safeText(source.groupName) || '未知来源'
 }
 
 export function memoryRatingLabel(rating: MemoryRating) {

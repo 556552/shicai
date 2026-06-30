@@ -5,24 +5,31 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Eye,
   FileText,
   ImagePlus,
   ListPlus,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   Save,
   Shuffle,
   Trash2,
   Upload,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
 import {
+  type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
-import { pickBinaryFileFromBrowser } from './backend'
+import { pickBinaryFilesFromBrowser } from './backend'
 import {
   DEFAULT_DOCUMENT_SPLIT_OPTIONS,
   DEFAULT_SMART_SEPARATOR_OPTIONS,
@@ -40,17 +47,14 @@ import {
   type SmartSeparatorResult,
 } from './documentImport'
 import {
-  DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
-  DEFAULT_DOCUMENT_OCR_TIMEOUT_MS,
-  assessPdfTextLayer,
-  documentOcrQualitySummaryText,
-  documentOcrSourceMeta,
-  isDocumentOcrReviewNeeded,
-  normalizeLocalOcrEndpoint,
-  summarizeDocumentOcrQuality,
-} from './documentOcr'
-import { NativeButton, NativeEmptyState } from './ui/native'
+  NativeButton,
+  NativeEmptyState,
+  NativeMenu,
+  NativeTextField
+} from './ui/native'
 import { liveRegionRole } from './modules/a11yStatus'
+import { ImagePreviewViewer } from './resultView'
+import type { ImageViewerState, PreviewImage } from './resultTypes'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -82,47 +86,8 @@ type DocumentPreviewItem = {
   pageNumber?: number
   targetGroupId?: number
   previewUrl?: string
-  ocrStatus?: OcrStatus
-  ocrConfidence?: number
-  ocrConfidenceSource?: OcrConfidenceSource
-  ocrEngine?: string
-  ocrMessage?: string
+  previewUrls?: string[]
   sourceMeta?: Record<string, unknown>
-}
-
-type OcrStatus = 'pending' | 'recognized' | 'failed' | 'unsupported'
-type OcrConfidenceSource = 'engine' | 'estimated' | 'unknown'
-
-type OcrResult = {
-  text: string
-  confidence: number | null
-  confidenceSource: OcrConfidenceSource
-  engine: string
-  message?: string
-}
-
-type OcrProviderResult = string | Partial<OcrResult>
-
-type OcrProvider = {
-  name?: string
-  recognize: (file: File, options: { languages: string[] }) => Promise<OcrProviderResult>
-}
-
-type OcrRecognizeOptions = {
-  languages: string[]
-  endpoint?: string
-}
-
-type TextDetectorLike = {
-  detect: (source: ImageBitmapSource) => Promise<TextDetectorResultLike[]>
-}
-
-type TextDetectorConstructor = new () => TextDetectorLike
-
-type TextDetectorResultLike = {
-  rawValue?: string
-  boundingBox?: DOMRectReadOnly
-  confidence?: number
 }
 
 type PdfViewportLike = {
@@ -132,7 +97,6 @@ type PdfViewportLike = {
 
 type PdfPageLike = {
   getViewport: (params: { scale: number }) => PdfViewportLike
-  getTextContent: () => Promise<{ items: unknown[] }>
   render: (params: {
     canvas: HTMLCanvasElement
     canvasContext: CanvasRenderingContext2D
@@ -148,16 +112,13 @@ type PdfDocumentLike = {
 
 type PdfPageImage = {
   id: string
+  sourceId: string
+  sourceFileName: string
   file: File
   pageNumber: number
   previewUrl: string
   width: number
   height: number
-}
-
-type PdfTextPage = {
-  pageNumber: number
-  text: string
 }
 
 type CropRect = {
@@ -171,8 +132,15 @@ type PdfState = {
   fileName: string
   fileSize: number
   pageCount: number
-  textContent: string
-  extractedTextPages: number
+}
+
+type PdfSource = PdfState & {
+  id: string
+  pages: PdfPageImage[]
+  pageStart: number
+  pageEnd: number
+  activePageId: string
+  cropRect: CropRect | null
 }
 
 type ImportReport = {
@@ -186,7 +154,6 @@ type ImportReport = {
   failedCount: number
   cancelled: boolean
   failedMessage?: string
-  ocrQuality?: ReturnType<typeof summarizeDocumentOcrQuality>
   createdAt: string
 }
 
@@ -214,29 +181,29 @@ type SmartDocumentSplitPreview = {
 
 const PDF_RENDER_SCALE = 1.55
 const PDF_INITIAL_RENDER_LIMIT = 6
-const PDF_INITIAL_TEXT_EXTRACT_LIMIT = 80
-const PDF_TEXT_RANGE_EXTRACT_LIMIT_DESKTOP = 120
-const PDF_TEXT_RANGE_EXTRACT_LIMIT_MOBILE = 40
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const SMART_SLICE_BAND_HEIGHT = 18
 const SMART_SLICE_BLANK_DARK_RATIO = 0.012
 const SMART_SLICE_BLANK_GAP = 72
 const SMART_SLICE_MIN_CONTENT_HEIGHT = 96
 const SMART_SLICE_PADDING = 18
+const PDF_WORKER_CACHE_VERSION = 'mjs-mime-20260626'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
 const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
-const OCR_SETTINGS_KEY = 'random-token-studio-document-ocr-settings'
 const MAX_DOCUMENT_IMPORT_ITEMS = 2500
 const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
 const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
 const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
+const MAX_IMAGES_PER_MATERIAL = 30
+const PDF_VIEW_SCALE_PRESETS = [0.01, 0.05, 0.1, 0.14, 0.2, 0.3, 0.4, 0.5]
+const PDF_MIN_VIEW_SCALE = PDF_VIEW_SCALE_PRESETS[0]
+const PDF_MAX_VIEW_SCALE = 2.5
+const PDF_VIEW_SCALE_STEP = 0.05
 const VIRTUAL_PREVIEW_THRESHOLD = 350
 const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
 const VIRTUAL_PREVIEW_OVERSCAN = 8
-const DEFAULT_OCR_LANGUAGE_HINT = 'zh-Hans,en'
-const LOW_OCR_CONFIDENCE = DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE
 
 export function DocumentImportDialog({
   disabled,
@@ -256,21 +223,19 @@ export function DocumentImportDialog({
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [shuffleSeed, setShuffleSeed] = useState('')
   const [shuffleRound, setShuffleRound] = useState(0)
-  const [pdfState, setPdfState] = useState<PdfState | null>(null)
-  const [pdfPages, setPdfPages] = useState<PdfPageImage[]>([])
-  const [pageStart, setPageStart] = useState(1)
-  const [pageEnd, setPageEnd] = useState(1)
-  const [activePageId, setActivePageId] = useState('')
-  const [cropRect, setCropRect] = useState<CropRect | null>(null)
-  const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null)
+  const [pdfSources, setPdfSources] = useState<PdfSource[]>([])
+  const [activePdfSourceId, setActivePdfSourceId] = useState('')
+  const [primaryPdfSourceId, setPrimaryPdfSourceId] = useState('')
+  const [comparisonPdfSourceId, setComparisonPdfSourceId] = useState('')
+  const [dragStart, setDragStart] = useState<{ sourceId: string; x: number; y: number } | null>(null)
+  const [draggedItemImage, setDraggedItemImage] = useState<{ itemId: string; imageIndex: number } | null>(null)
+  const [activePdfGalleryItemId, setActivePdfGalleryItemId] = useState('')
   const [autoSliceHeight, setAutoSliceHeight] = useState(DEFAULT_AUTO_SLICE_HEIGHT)
   const [previewSearch, setPreviewSearch] = useState('')
   const [previewFilter, setPreviewFilter] = useState<PreviewFilter>('all')
   const [renderScale, setRenderScale] = useState(PDF_RENDER_SCALE)
   const [imageOutputFormat, setImageOutputFormat] = useState<ImageOutputFormat>('image/webp')
   const [imageQuality, setImageQuality] = useState(0.9)
-  const [ocrLanguageHint, setOcrLanguageHint] = useState(DEFAULT_OCR_LANGUAGE_HINT)
-  const [ocrEndpoint, setOcrEndpoint] = useState(() => readStoredOcrEndpoint())
   const [skipBlankSlices, setSkipBlankSlices] = useState(true)
   const [trimBlankMargins, setTrimBlankMargins] = useState(true)
   const [titleTemplate, setTitleTemplate] = useState('{文件名}-第{页码}页-{类型}{序号}')
@@ -288,12 +253,13 @@ export function DocumentImportDialog({
   const [loading, setLoading] = useState(false)
   const [statusText, setStatusText] = useState('请选择 Markdown、文本、PDF 或图片文件')
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
-  const cropImageRef = useRef<HTMLImageElement | null>(null)
-  const pdfDocumentRef = useRef<PdfDocumentLike | null>(null)
+  const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
+  const [pdfFullscreen, setPdfFullscreen] = useState(false)
+  const [pdfViewScale, setPdfViewScale] = useState(1)
+  const pdfDocumentsRef = useRef<Map<string, PdfDocumentLike>>(new Map())
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
   const documentJobRef = useRef(0)
-  const ocrJobRef = useRef(0)
   const orderCounterRef = useRef(0)
 
   const selectedItems = useMemo(
@@ -310,10 +276,8 @@ export function DocumentImportDialog({
   )
   const resolvedDefaultTargetGroupId = resolveTargetGroupId(defaultTargetGroupId, selectedGroupId, targetGroups)
   const selectedImageItems = selectedItems.filter((item) => item.images.length > 0)
-  const ocrReviewItems = useMemo(() => items.filter(isOcrReviewNeeded), [items])
-  const selectedOcrReviewItems = selectedItems.filter(isOcrReviewNeeded)
-  const selectedRetryableOcrItems = selectedItems.filter((item) => item.images.length > 0 && (item.ocrStatus || isOcrReviewNeeded(item)))
-  const ocrQuality = useMemo(() => summarizeDocumentOcrQuality(items), [items])
+  const activePdfGalleryItem = items.find((item) => item.id === activePdfGalleryItemId && item.images.length > 0) ?? null
+  const pdfGalleryTarget = activePdfGalleryItem
   const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
   const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
   const filteredItems = useMemo(
@@ -324,20 +288,72 @@ export function DocumentImportDialog({
   )
   const { containerRef: virtualPreviewContainerRef, ...virtualPreview } = useVirtualPreviewWindow(filteredItems.length)
   const visibleFilteredItems = filteredItems.slice(virtualPreview.start, virtualPreview.end)
+  const activePdfSource = useMemo(
+    () => pdfSources.find((source) => source.id === activePdfSourceId) ?? pdfSources[0] ?? null,
+    [activePdfSourceId, pdfSources],
+  )
+  const primaryPdfSource = useMemo(
+    () => pdfSources.find((source) => source.id === primaryPdfSourceId) ?? activePdfSource ?? pdfSources[0] ?? null,
+    [activePdfSource, pdfSources, primaryPdfSourceId],
+  )
+  const comparisonPdfSource = useMemo(() => {
+    if (!primaryPdfSource) return null
+    const selected = pdfSources.find((source) => source.id === comparisonPdfSourceId && source.id !== primaryPdfSource.id)
+    return selected ?? pdfSources.find((source) => source.id !== primaryPdfSource.id) ?? null
+  }, [comparisonPdfSourceId, pdfSources, primaryPdfSource])
+  const totalRenderedPdfPages = useMemo(
+    () => pdfSources.reduce((sum, source) => sum + source.pages.length, 0),
+    [pdfSources],
+  )
+  const pdfState = activePdfSource
+    ? {
+        fileName: activePdfSource.fileName,
+        fileSize: activePdfSource.fileSize,
+        pageCount: activePdfSource.pageCount,
+      }
+    : null
+  const pdfPages = useMemo(() => activePdfSource?.pages ?? [], [activePdfSource])
+  const pageStart = activePdfSource?.pageStart ?? 1
+  const pageEnd = activePdfSource?.pageEnd ?? 1
+  const activePageId = activePdfSource?.activePageId ?? ''
+  const cropRect = activePdfSource?.cropRect ?? null
   const activePage = useMemo(
     () => pdfPages.find((page) => page.id === activePageId) ?? pdfPages[0] ?? null,
     [activePageId, pdfPages],
   )
-  const cropOverlayStyle = activePage && cropRect
-    ? {
-        left: `${(cropRect.x / activePage.width) * 100}%`,
-        top: `${(cropRect.y / activePage.height) * 100}%`,
-        width: `${(cropRect.width / activePage.width) * 100}%`,
-        height: `${(cropRect.height / activePage.height) * 100}%`,
-      }
-    : null
+  const cropPreviewFrameStyle = cropPreviewFrameStyleFor(activePage, cropRect)
+  const cropPreviewImageStyle = cropPreviewImageStyleFor(activePage, cropRect)
+  const cropTargetGroupName = resolvedDefaultTargetGroupId
+    ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}`
+    : '未指定素材库'
+  const isPdfImportMode = Boolean(pdfState)
+
+  useEffect(() => {
+    if (!pdfFullscreen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setPdfFullscreen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
+  }, [pdfFullscreen])
+  const selectedTargetSummary = selectedItems.length
+    ? summarizeSelectedTargets(selectedItems, targetGroupNames, resolvedDefaultTargetGroupId)
+    : `新加入图片默认保存到 ${cropTargetGroupName}`
+  const selectedImageCount = selectedItems.reduce((sum, item) => sum + item.images.length, 0)
+  const hasValidCropRect = Boolean(activePage && cropRect && cropRect.width >= MIN_CROP_SIZE && cropRect.height >= MIN_CROP_SIZE)
+  const cropSelectionSummary = activePage && cropRect
+    ? `第 ${activePage.pageNumber} 页 · ${Math.round(cropRect.width)} x ${Math.round(cropRect.height)} px${hasValidCropRect ? '' : ' · 区域太小'}`
+    : ''
+  const pdfViewScaleLabel = `${Math.round(pdfViewScale * 100)}%`
+  const pdfTotalFileSize = pdfSources.reduce((sum, source) => sum + source.fileSize, 0)
+  const importDisplayName = pdfSources.length > 1
+    ? `${pdfSources.length} 个 PDF 来源`
+    : fileName || pdfState?.fileName || 'Markdown / PDF / 图片拆分成素材'
+  const importDisplaySize = pdfSources.length ? pdfTotalFileSize : fileSize
   const pdfRenderLimit = isSmallScreen() ? MAX_RENDER_PAGES_MOBILE : MAX_RENDER_PAGES_DESKTOP
-  const pdfTextRangeLimit = isSmallScreen() ? PDF_TEXT_RANGE_EXTRACT_LIMIT_MOBILE : PDF_TEXT_RANGE_EXTRACT_LIMIT_DESKTOP
   const estimatedRenderedSlices = pdfPages.reduce(
     (sum, page) => sum + Math.ceil(page.height / Math.max(MIN_CROP_SIZE, autoSliceHeight || DEFAULT_AUTO_SLICE_HEIGHT)),
     0,
@@ -347,20 +363,14 @@ export function DocumentImportDialog({
     ? smartSplitPreview.result
     : null
   const smartSplitPreviewBlocks = activeSmartSplitPreview?.blockDetails.slice(0, 12) ?? []
-  const pdfTextAssessment = pdfState
-    ? assessPdfTextLayer({
-        pageCount: pdfState.pageCount,
-        extractedTextPages: pdfState.extractedTextPages,
-        textLength: pdfState.textContent.length,
-      })
-    : null
-  const ocrEndpointLabel = useMemo(() => ocrEndpointStatusText(ocrEndpoint), [ocrEndpoint])
-
   useEffect(
     () => () => {
       pageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
       itemUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-      void pdfDocumentRef.current?.destroy?.()
+      pdfDocumentsRef.current.forEach((pdf) => {
+        void pdf.destroy?.()
+      })
+      pdfDocumentsRef.current.clear()
     },
     [],
   )
@@ -377,21 +387,127 @@ export function DocumentImportDialog({
     return () => window.clearTimeout(timer)
   }, [selectedGroupId, targetGroups])
 
-  useEffect(() => {
-    writeStoredOcrEndpoint(ocrEndpoint)
-  }, [ocrEndpoint])
+  function updatePdfSource(sourceId: string, updater: (source: PdfSource) => PdfSource) {
+    setPdfSources((current) => current.map((source) => (
+      source.id === sourceId ? updater(source) : source
+    )))
+  }
+
+  function updateActivePdfSource(updater: (source: PdfSource) => PdfSource) {
+    const sourceId = activePdfSource?.id
+    if (!sourceId) return
+    updatePdfSource(sourceId, updater)
+  }
+
+  function setPageStart(value: number) {
+    updateActivePdfSource((source) => ({ ...source, pageStart: value }))
+  }
+
+  function setPageEnd(value: number) {
+    updateActivePdfSource((source) => ({ ...source, pageEnd: value }))
+  }
+
+  function setActivePageIdForSource(sourceId: string, value: string) {
+    updatePdfSource(sourceId, (source) => ({ ...source, activePageId: value }))
+  }
+
+  function setCropRect(value: CropRect | null) {
+    updateActivePdfSource((source) => ({ ...source, cropRect: value }))
+  }
+
+  function setCropRectForSource(sourceId: string, value: CropRect | null) {
+    updatePdfSource(sourceId, (source) => ({ ...source, cropRect: value }))
+  }
+
+  async function selectPdfPageForSource(sourceId: string, pageNumber: number) {
+    const source = pdfSources.find((entry) => entry.id === sourceId)
+    if (!source) return
+    const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
+    setActivePdfSourceId(sourceId)
+    setCropRectForSource(sourceId, null)
+    setDragStart(null)
+    if (renderedPage) {
+      setActivePageIdForSource(sourceId, renderedPage.id)
+      return
+    }
+    const pdf = pdfDocumentsRef.current.get(sourceId)
+    if (!pdf) return
+    const jobId = startDocumentJob()
+    setLoading(true)
+    setStatusText(`正在渲染 ${source.fileName} 第 ${pageNumber}/${source.pageCount} 页`)
+    try {
+      const pages = await renderPdfPages(pdf, sourceId, source.fileName, pageNumber, pageNumber, () => isCurrentDocumentJob(jobId))
+      const page = pages[0]
+      if (!isCurrentDocumentJob(jobId) || !page) {
+        revokePdfPages(pages)
+        return
+      }
+      setPdfSources((current) => current.map((entry) => {
+        if (entry.id !== sourceId) return entry
+        const nextPages = [...entry.pages.filter((candidate) => candidate.pageNumber !== pageNumber), page]
+          .sort((left, right) => left.pageNumber - right.pageNumber)
+        return {
+          ...entry,
+          pages: nextPages,
+          activePageId: page.id,
+          cropRect: null,
+        }
+      }))
+      setStatusText(`${source.fileName} 第 ${pageNumber} 页已加载，可框选节选`)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
+    }
+  }
+
+  function handlePdfPageThumbClick(event: ReactMouseEvent<HTMLButtonElement>) {
+    const sourceId = event.currentTarget.dataset.sourceId ?? ''
+    const pageNumber = Number(event.currentTarget.dataset.pageNumber ?? 0)
+    if (!sourceId || !Number.isFinite(pageNumber) || pageNumber < 1) return
+    void selectPdfPageForSource(sourceId, pageNumber)
+  }
+
+  function removePdfSource(sourceId: string) {
+    const source = pdfSources.find((entry) => entry.id === sourceId)
+    if (!source) return
+    revokePdfPages(source.pages)
+    const pdf = pdfDocumentsRef.current.get(sourceId)
+    pdfDocumentsRef.current.delete(sourceId)
+    void pdf?.destroy?.()
+    const nextSources = pdfSources.filter((entry) => entry.id !== sourceId)
+    const nextPrimarySourceId = primaryPdfSourceId === sourceId ? nextSources[0]?.id ?? '' : primaryPdfSourceId
+    setPdfSources(nextSources)
+    if (activePdfSourceId === sourceId) setActivePdfSourceId(nextSources[0]?.id ?? '')
+    if (primaryPdfSourceId === sourceId) setPrimaryPdfSourceId(nextPrimarySourceId)
+    if (comparisonPdfSourceId === sourceId) setComparisonPdfSourceId(nextSources.find((entry) => entry.id !== nextPrimarySourceId)?.id ?? '')
+    if (!nextSources.length) setPdfFullscreen(false)
+    setDragStart(null)
+    setStatusText(nextSources.length ? `已移除 PDF 来源：${source.fileName}` : '已移除所有 PDF 来源，可继续选择文档')
+  }
 
   async function loadDocumentFile() {
     setLoading(true)
     let jobId = 0
     try {
-      const imported = await pickBinaryFileFromBrowser(DOCUMENT_IMPORT_ACCEPT)
-      if (!imported) return
+      const importedFiles = await pickBinaryFilesFromBrowser(DOCUMENT_IMPORT_ACCEPT)
+      if (!importedFiles.length) return
       resetImportState()
       jobId = startDocumentJob()
+      if (importedFiles.length > 1) {
+        if (!importedFiles.every(isPdfImportFile)) {
+          setStatusText('一次选择多个文件时仅支持 PDF，请单独导入 Markdown、文本或图片')
+          return
+        }
+        await loadPdfFiles(importedFiles, jobId, false)
+        return
+      }
+      const imported = importedFiles[0]
+      if (!imported) return
       setFileName(imported.fileName)
       setFileSize(imported.content.byteLength)
-      if (/\.pdf$/i.test(imported.fileName) || imported.type === 'application/pdf') {
+      if (isPdfImportFile(imported)) {
         await loadPdfFile(imported.fileName, imported.content, jobId)
         return
       }
@@ -420,77 +536,91 @@ export function DocumentImportDialog({
   }
 
   async function loadImageFile(name: string, content: ArrayBuffer, mimeType: string, documentJobId: number) {
-    const ocrJobId = startOcrJob()
     const file = new File([content], name, {
       type: normalizedImageMimeType(name, mimeType),
     })
     const item = imageFileToPreviewItem(file, name)
+    if (!isCurrentDocumentJob(documentJobId)) return
     replaceItems([item])
-    setExpandedIds(new Set([item.id]))
-    setStatusText(`已读取图片 ${name}，正在 OCR 识别`)
+    setStatusText(`已读取图片 ${name}，可直接保存或继续调整分发规则`)
+  }
+
+  async function appendPdfSourceFile() {
+    setLoading(true)
+    const jobId = startDocumentJob()
     try {
-      const result = await recognizeImageFile(file)
-      if (!isCurrentDocumentJob(documentJobId)) return
-      if (!isCurrentOcrJob(ocrJobId)) return
-      setItems([applyOcrResult(item, result)])
-      setStatusText(ocrStatusMessage([result]))
+      const importedFiles = await pickBinaryFilesFromBrowser('.pdf,application/pdf')
+      if (!importedFiles.length) return
+      if (!importedFiles.every(isPdfImportFile)) {
+        setStatusText('请选择 PDF 文件')
+        return
+      }
+      await loadPdfFiles(importedFiles, jobId, true)
     } catch (error) {
-      if (!isCurrentDocumentJob(documentJobId)) return
-      if (!isCurrentOcrJob(ocrJobId)) return
-      setItems([applyOcrError(item, error)])
       setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
     }
   }
 
-  async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number) {
+  async function loadPdfFiles(files: Array<{ fileName: string; content: ArrayBuffer; type: string }>, jobId: number, append: boolean) {
+    let loaded = 0
+    for (const [index, file] of files.entries()) {
+      await loadPdfFile(file.fileName, file.content, jobId, append || index > 0)
+      if (!isCurrentDocumentJob(jobId)) return
+      loaded += 1
+      await yieldToBrowser()
+    }
+    if (loaded > 1) setStatusText(`已导入 ${loaded} 个 PDF 来源，可双栏对照裁剪并合成为同一条多图素材`)
+  }
+
+  async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number, append = false) {
     const pdf = await loadPdfDocument(content)
     if (!isCurrentDocumentJob(jobId)) {
       await pdf.destroy?.()
       return
     }
-    pdfDocumentRef.current = pdf
+    if (!append || !pdfSources.length) {
+      setFileName(name)
+      setFileSize(content.byteLength)
+    }
+    const sourceId = randomId()
+    pdfDocumentsRef.current.set(sourceId, pdf)
     const pageCount = pdf.numPages
-    const initialTextEnd = Math.min(pageCount, PDF_INITIAL_TEXT_EXTRACT_LIMIT)
-    setPdfState({
+    const initialLimit = Math.min(PDF_INITIAL_RENDER_LIMIT, pdfRenderLimit, pageCount)
+    const source: PdfSource = {
+      id: sourceId,
       fileName: name,
       fileSize: content.byteLength,
       pageCount,
-      textContent: '',
-      extractedTextPages: 0,
-    })
-    setPageStart(1)
-    const initialLimit = Math.min(PDF_INITIAL_RENDER_LIMIT, pdfRenderLimit, pageCount)
-    setPageEnd(initialLimit)
-    setStatusText(`正在提取 PDF 前 ${initialTextEnd} 页文本并渲染前 ${initialLimit} 页`)
+      pages: [],
+      pageStart: 1,
+      pageEnd: initialLimit,
+      activePageId: '',
+      cropRect: null,
+    }
+    if (!append) {
+      setActivePdfSourceId(sourceId)
+      setPrimaryPdfSourceId(sourceId)
+    } else {
+      setActivePdfSourceId((current) => current || sourceId)
+      setPrimaryPdfSourceId((current) => current || sourceId)
+    }
+    setPdfSources((current) => append ? [...current, source] : [source])
+    setStatusText(`正在渲染 ${name} 前 ${initialLimit} 页`)
 
-    const pageTexts = await extractPdfText(pdf, 1, initialTextEnd, () => isCurrentDocumentJob(jobId), (pageNumber) => {
-      setStatusText(`正在提取 PDF 文本 ${pageNumber}/${initialTextEnd} 页`)
-    })
-    if (!isCurrentDocumentJob(jobId)) return
-    const textBlocks = applyPdfTextPreview(name, pageCount, pageTexts)
-    const pages = await renderPdfPages(pdf, name, 1, initialLimit, () => isCurrentDocumentJob(jobId), (pageNumber) => {
-      setStatusText(`正在渲染 PDF 第 ${pageNumber}/${initialLimit} 页`)
+    const pages = await renderPdfPages(pdf, sourceId, name, 1, initialLimit, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+      setStatusText(`正在渲染 ${name} 第 ${pageNumber}/${initialLimit} 页`)
     })
     if (!isCurrentDocumentJob(jobId)) {
       revokePdfPages(pages)
+      pdfDocumentsRef.current.delete(sourceId)
+      await pdf.destroy?.()
       return
     }
-    replacePdfPages(pages)
-    const assessment = assessPdfTextLayer({
-      pageCount,
-      extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
-      textLength: pageTexts.reduce((sum, page) => sum + page.text.trim().length, 0),
-    })
-    if (assessment.shouldAutoOcr && pages.length) {
-      setStatusText(`${assessment.reason}，正在自动 OCR 已渲染的 ${pages.length} 页`)
-      await recognizePdfPageImages(pages, `已自动加入 ${pages.length} 个 OCR 校对块`)
-      return
-    }
-    setStatusText(
-      textBlocks.length
-        ? `已读取 PDF 文本 ${textBlocks.length} 块，并渲染前 ${pages.length} 页图片；${assessment.reason}${pageCount > initialTextEnd || pageCount > initialLimit ? '，大文件建议分批处理' : ''}`
-        : `PDF 未读取到可用文本，已渲染前 ${pages.length} 页图片，可直接切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`,
-    )
+    replacePdfPages(pages, sourceId)
+    setStatusText(`${append ? '已追加' : '已导入'} ${name}，已渲染前 ${pages.length} 页，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
   }
 
   function rebuildTextPreview() {
@@ -504,33 +634,6 @@ export function DocumentImportDialog({
     setStatusText(preview.smartResult
       ? smartImportStatus(blocks.length, preview.smartResult)
       : `已按当前规则拆分为 ${blocks.length} 块`)
-  }
-
-  function applyPdfTextPreview(name: string, pageCount: number, pageTexts: PdfTextPage[]) {
-    const joinedText = pdfTextPagesToContent(pageTexts)
-    const textOptions: DocumentSplitOptions = {
-      ...splitOptions,
-      mode: 'page',
-      sourceType: 'pdf-text',
-    }
-    setSplitOptions(textOptions)
-    setTextContent(joinedText)
-    setPdfState((current) => current
-      ? {
-          ...current,
-          textContent: joinedText,
-          extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
-        }
-      : {
-          fileName: name,
-          fileSize,
-          pageCount,
-          textContent: joinedText,
-          extractedTextPages: pageTexts.filter((page) => page.text.trim()).length,
-        })
-    const textBlocks = previewTextSplit(joinedText, name, textOptions).blocks
-    replaceItems(textBlocksToItems(textBlocks))
-    return textBlocks
   }
 
   function previewTextSplit(content: string, name: string, options: DocumentSplitOptions) {
@@ -554,9 +657,10 @@ export function DocumentImportDialog({
   }
 
   async function renderCurrentPdfRange() {
-    const pdf = pdfDocumentRef.current
+    const source = activePdfSource
+    const pdf = source ? pdfDocumentsRef.current.get(source.id) : null
     const state = pdfState
-    if (!pdf || !state) return
+    if (!pdf || !state || !source) return
     const jobId = startDocumentJob()
     const start = clampPage(pageStart, state.pageCount)
     const end = clampPage(pageEnd, state.pageCount)
@@ -568,55 +672,21 @@ export function DocumentImportDialog({
     }
     setLoading(true)
     try {
-      resetPageUrls()
-      setPdfPages([])
-      const pages = await renderPdfPages(pdf, state.fileName, from, to, () => isCurrentDocumentJob(jobId), (pageNumber) => {
-        setStatusText(`正在渲染 PDF 第 ${pageNumber}/${to} 页`)
+      replacePdfPages([], source.id)
+      const pages = await renderPdfPages(pdf, source.id, state.fileName, from, to, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+        setStatusText(`正在渲染 ${state.fileName} 第 ${pageNumber}/${to} 页`)
       })
       if (!isCurrentDocumentJob(jobId)) {
         revokePdfPages(pages)
         return
       }
-      replacePdfPages(pages)
-      setStatusText(`已渲染第 ${from}-${to} 页，共 ${pages.length} 页`)
+      replacePdfPages(pages, source.id)
+      setStatusText(`${state.fileName} 已渲染第 ${from}-${to} 页，共 ${pages.length} 页`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
       setLoading(false)
-    }
-  }
-
-  async function extractCurrentPdfTextRange() {
-    const pdf = pdfDocumentRef.current
-    const state = pdfState
-    if (!pdf || !state) return
-    const jobId = startDocumentJob()
-    const start = clampPage(pageStart, state.pageCount)
-    const end = clampPage(pageEnd, state.pageCount)
-    const from = Math.min(start, end)
-    const requestedTo = Math.max(start, end)
-    const to = Math.min(requestedTo, from + pdfTextRangeLimit - 1)
-    if (requestedTo > to) {
-      setStatusText(`一次最多提取 ${pdfTextRangeLimit} 页文本，已自动截取第 ${from}-${to} 页`)
-    }
-    setLoading(true)
-    try {
-      const pageTexts = await extractPdfText(pdf, from, to, () => isCurrentDocumentJob(jobId), (pageNumber) => {
-        setStatusText(`正在提取 PDF 文本第 ${pageNumber}/${to} 页`)
-      })
-      if (!isCurrentDocumentJob(jobId)) return
-      const blocks = applyPdfTextPreview(state.fileName, state.pageCount, pageTexts)
-      setStatusText(
-        blocks.length
-          ? `已提取第 ${from}-${to} 页文本，共 ${blocks.length} 块；可继续调整拆分规则`
-          : `第 ${from}-${to} 页未提取到可用文本，可使用图片切片或 OCR`,
-      )
-    } catch (error) {
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      if (isCurrentDocumentJob(jobId)) setLoading(false)
     }
   }
 
@@ -627,41 +697,6 @@ export function DocumentImportDialog({
     }
     const next = pdfPages.map((page) => pageToPreviewItem(page))
     appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
-  }
-
-  async function ocrRenderedPages() {
-    if (!pdfPages.length) {
-      setStatusText('请先渲染 PDF 页面')
-      return
-    }
-    await recognizePdfPageImages(pdfPages, `已加入 ${pdfPages.length} 个 OCR 校对块，开始识别`)
-  }
-
-  async function recognizePdfPageImages(pages: PdfPageImage[], message: string) {
-    const jobId = startOcrJob()
-    const next = pages.map((page) => pdfPageToOcrPreviewItem(page))
-    if (!appendPreviewItems(next, message)) return
-    setExpandedIds((current) => new Set([...current, ...next.map((item) => item.id)]))
-    setLoading(true)
-    const results: OcrResult[] = []
-    try {
-      for (const [index, item] of next.entries()) {
-        setStatusText(`正在 OCR 第 ${index + 1}/${next.length} 页`)
-        try {
-          const result = await recognizeImageFile(item.images[0])
-          if (!isCurrentOcrJob(jobId)) return
-          results.push(result)
-          updateOcrPreviewItem(item.id, result)
-        } catch (error) {
-          if (!isCurrentOcrJob(jobId)) return
-          updateOcrPreviewItemError(item.id, error)
-        }
-      }
-      if (!isCurrentOcrJob(jobId)) return
-      setStatusText(results.length ? ocrStatusMessage(results) : 'OCR 未识别到可用文本，请人工校对后再保存')
-    } finally {
-      if (isCurrentOcrJob(jobId)) setLoading(false)
-    }
   }
 
   async function addCurrentCrop() {
@@ -675,9 +710,54 @@ export function DocumentImportDialog({
     }
     setLoading(true)
     try {
-      const item = await cropPageToPreviewItem(activePage, cropRect, `裁剪 ${items.length + 1}`)
-      appendPreviewItems([item], `已加入第 ${activePage.pageNumber} 页裁剪块`)
+      const target = pdfGalleryTarget
+      const item = await cropPageToPreviewItem(activePage, cropRect, target ? `图片 ${target.images.length + 1}` : '图片 1')
+      const message = target
+        ? `已追加到当前多图素材「${target.title}」，现在共 ${target.images.length + 1} 张图`
+        : `已创建当前多图素材，第 ${activePage.pageNumber} 页裁剪图已加入`
+      if (addPreviewItemsToCurrentGallery([item], message)) {
+        setCropRect(null)
+      }
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function appendCurrentCropToSelectedImageItem() {
+    const targetItem = selectedImageItems.length === 1 ? selectedImageItems[0] : null
+    if (!targetItem) {
+      setStatusText('请先在左侧选中 1 条图片素材，再把当前裁剪追加进去')
+      return
+    }
+    if (!activePage || !cropRect) {
+      setStatusText('请先在页面上拖拽框选区域')
+      return
+    }
+    if (cropRect.width < MIN_CROP_SIZE || cropRect.height < MIN_CROP_SIZE) {
+      setStatusText('裁剪区域太小，请重新框选')
+      return
+    }
+    setLoading(true)
+    try {
+      const item = await cropPageToPreviewItem(activePage, cropRect, `追加 ${targetItem.images.length + 1}`)
+      if (targetItem.images.length + item.images.length > MAX_IMAGES_PER_MATERIAL) {
+        revokePreviewItems([item])
+        setStatusText(`单条素材最多 ${MAX_IMAGES_PER_MATERIAL} 张图片，请先保存当前素材或新建下一条`)
+        return
+      }
+      appendImagesToItem(
+        targetItem.id,
+        item.images,
+        itemImageSources(item),
+        item.sourceLabel,
+        itemPreviewUrls(item),
+      )
+      setActivePdfGalleryItemId(targetItem.id)
       setCropRect(null)
+      setStatusText(`已把当前裁剪追加到「${targetItem.title}」，该素材现在有 ${targetItem.images.length + 1} 张图片`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -702,7 +782,34 @@ export function DocumentImportDialog({
         const rect = scaleCropRect(cropRect, activePage, page)
         next.push(await cropPageToPreviewItem(page, rect, `裁剪 ${next.length + 1}`))
       }
-      appendPreviewItems(next, `已按当前裁剪区域应用到 ${next.length} 页`)
+      addPreviewItemsToCurrentGallery(next, `已把 ${next.length} 个已渲染页裁剪图加入当前多图素材`)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function applyCurrentCropToAllPdfSources() {
+    if (!activePage || !cropRect) {
+      setStatusText('请先框选一个裁剪区域')
+      return
+    }
+    const targets = pdfSources.flatMap((source) => source.pages)
+    if (!targets.length) {
+      setStatusText('请先渲染 PDF 页面')
+      return
+    }
+    setLoading(true)
+    try {
+      const next: DocumentPreviewItem[] = []
+      for (const page of targets) {
+        const rect = scaleCropRect(cropRect, activePage, page)
+        next.push(await cropPageToPreviewItem(page, rect, `跨来源裁剪 ${next.length + 1}`))
+        if (next.length % 6 === 0) await yieldToBrowser()
+      }
+      addPreviewItemsToCurrentGallery(next, `已将 ${pdfSources.length} 个 PDF 来源的 ${next.length} 张裁剪图加入当前多图素材`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -802,6 +909,104 @@ export function DocumentImportDialog({
     return next
   }
 
+  function addPreviewItemsToCurrentGallery(sourceItems: DocumentPreviewItem[], message: string) {
+    if (!sourceItems.length) {
+      setStatusText('没有可加入的裁剪图')
+      return false
+    }
+    const incomingImages = sourceItems.flatMap((item) => item.images)
+    if (!incomingImages.length) {
+      revokePreviewItems(sourceItems)
+      setStatusText('没有可加入的图片')
+      return false
+    }
+    const target = pdfGalleryTarget
+    if ((target?.images.length ?? 0) + incomingImages.length > MAX_IMAGES_PER_MATERIAL) {
+      revokePreviewItems(sourceItems)
+      setStatusText(`单条素材最多 ${MAX_IMAGES_PER_MATERIAL} 张图片，请先保存当前素材或新建下一条`)
+      return false
+    }
+    const incomingBytes = incomingImages.reduce((sum, file) => sum + file.size, 0)
+    if (estimateImportItems(items).imageBytes + incomingBytes > MAX_PREVIEW_IMAGE_BYTES) {
+      revokePreviewItems(sourceItems)
+      setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
+      return false
+    }
+
+    const incomingSources = sourceItems.flatMap((item) => itemImageSources(item))
+    const incomingPreviewUrls = sourceItems.flatMap((item) => itemPreviewUrls(item))
+    const incomingSourceLabel = uniqueSourceLabels(sourceItems.map((item) => item.sourceLabel)).join(' / ')
+
+    if (target) {
+      appendImagesToItem(target.id, incomingImages, incomingSources, incomingSourceLabel, incomingPreviewUrls)
+      setActivePdfGalleryItemId(target.id)
+      setStatusText(message)
+      return true
+    }
+
+    const galleryItem = previewItemsToGalleryItem(sourceItems)
+    if (!galleryItem) {
+      revokePreviewItems(sourceItems)
+      setStatusText('没有可加入的图片')
+      return false
+    }
+    if (appendPreviewItems([galleryItem], message)) {
+      setActivePdfGalleryItemId(galleryItem.id)
+      return true
+    }
+    return false
+  }
+
+  function previewItemsToGalleryItem(sourceItems: DocumentPreviewItem[]) {
+    const first = sourceItems[0]
+    if (!first) return null
+    const images = sourceItems.flatMap((item) => item.images)
+    const firstImage = images[0]
+    if (!firstImage) return null
+    const sources = sourceItems.flatMap((item) => itemImageSources(item))
+    const previewUrls = sourceItems.flatMap((item) => itemPreviewUrls(item))
+    const sourceLabel = uniqueSourceLabels(sourceItems.map((item) => item.sourceLabel)).join(' / ') || first.sourceLabel
+    return {
+      id: randomId(),
+      order: nextOrder(),
+      kind: images.length > 1 ? 'gallery' as const : 'image' as const,
+      title: sourceItems.length > 1 ? `${first.title} 等 ${sourceItems.length} 张` : first.title,
+      text: '',
+      images,
+      selected: true,
+      sourceLabel,
+      pageNumber: first.pageNumber,
+      targetGroupId: itemTargetGroupId(first),
+      previewUrl: previewUrls[0] ?? previewUrlForFile(firstImage),
+      previewUrls,
+      sourceMeta: gallerySourceMeta(sources, sourceLabel),
+    }
+  }
+
+  function startNextPdfGalleryItem() {
+    setActivePdfGalleryItemId('')
+    setStatusText('已准备创建下一条多图素材，下次裁切会生成新的素材')
+  }
+
+  function setPdfGalleryTarget(item: DocumentPreviewItem) {
+    if (!item.images.length) return
+    setActivePdfGalleryItemId(item.id)
+    setPreviewFilter('all')
+    setStatusText(`当前裁切会继续加入「${item.title}」`)
+  }
+
+  function previewCurrentPdfGallery() {
+    if (!pdfGalleryTarget) {
+      setStatusText('当前还没有多图素材，请先裁切一张图片')
+      return
+    }
+    openPreviewItem(pdfGalleryTarget)
+  }
+
+  function updatePdfViewScale(nextScale: number) {
+    setPdfViewScale(clampNumber(Number(nextScale.toFixed(2)), PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE))
+  }
+
   function mergeSelectedImages() {
     if (selectedImageItems.length < 2) {
       setStatusText('至少选择 2 个图片块才能合并')
@@ -809,7 +1014,12 @@ export function DocumentImportDialog({
     }
     const mergedImages = selectedImageItems.flatMap((item) => item.images)
     const first = selectedImageItems[0]
-    const previewUrl = previewUrlForFile(mergedImages[0])
+    const firstImage = mergedImages[0]
+    if (!first || !firstImage) return
+    const sources = selectedImageItems.flatMap((item) => itemImageSources(item))
+    const existingPreviewUrls = selectedImageItems.flatMap((item) => itemPreviewUrls(item))
+    const mergedPreviewUrls = mergedImages.map((image, index) => existingPreviewUrls[index] ?? previewUrlForFile(image))
+    const previewUrl = mergedPreviewUrls[0] ?? previewUrlForFile(firstImage)
     const mergedItem: DocumentPreviewItem = {
       id: randomId(),
       order: nextOrder(),
@@ -822,10 +1032,122 @@ export function DocumentImportDialog({
       pageNumber: first.pageNumber,
       targetGroupId: itemTargetGroupId(first),
       previewUrl,
+      previewUrls: mergedPreviewUrls,
+      sourceMeta: gallerySourceMeta(sources, selectedImageItems.map((item) => item.sourceLabel).join(' / ')),
     }
     const selectedIds = new Set(selectedImageItems.map((item) => item.id))
     setItems((current) => [...current.filter((item) => !selectedIds.has(item.id)), mergedItem])
+    setActivePdfGalleryItemId(mergedItem.id)
     setStatusText(`已合并 ${selectedImageItems.length} 个图片块`)
+  }
+
+  function appendImagesToItem(
+    itemId: string,
+    images: File[],
+    sources: Record<string, unknown>[],
+    sourceLabel: string,
+    previewUrls: string[] = [],
+  ) {
+    if (!images.length) return
+    setItems((current) => current.map((item) => {
+      if (item.id !== itemId) return item
+      const nextImages = [...item.images, ...images]
+      const nextSources = [...itemImageSources(item), ...sources]
+      const existingPreviewUrls = itemPreviewUrls(item)
+      const nextPreviewUrls = [
+        ...existingPreviewUrls,
+        ...images.map((image, index) => previewUrls[index] ?? previewUrlForFile(image)),
+      ]
+      const nextSourceLabel = uniqueSourceLabels([item.sourceLabel, sourceLabel]).join(' / ') || item.sourceLabel
+      return {
+        ...item,
+        kind: nextImages.length > 1 ? 'gallery' : 'image',
+        images: nextImages,
+        selected: true,
+        sourceLabel: nextSourceLabel,
+        previewUrl: nextPreviewUrls[0] ?? item.previewUrl,
+        previewUrls: nextPreviewUrls,
+        sourceMeta: gallerySourceMeta(nextSources, nextSourceLabel),
+      }
+    }))
+    setPreviewFilter('all')
+  }
+
+  function moveItemImage(itemId: string, imageIndex: number, direction: -1 | 1) {
+    moveItemImageTo(itemId, imageIndex, imageIndex + direction)
+  }
+
+  function moveItemImageTo(itemId: string, imageIndex: number, targetIndex: number) {
+    setImageViewer(null)
+    setItems((current) => current.map((item) => {
+      if (item.id !== itemId) return item
+      if (imageIndex === targetIndex || targetIndex < 0 || targetIndex >= item.images.length) return item
+      const nextImages = [...item.images]
+      const [image] = nextImages.splice(imageIndex, 1)
+      if (!image) return item
+      nextImages.splice(targetIndex, 0, image)
+      const nextSources = itemImageSources(item)
+      const [source] = nextSources.splice(imageIndex, 1)
+      if (source) nextSources.splice(targetIndex, 0, source)
+      const nextPreviewUrls = itemPreviewUrls(item)
+      const [previewUrl] = nextPreviewUrls.splice(imageIndex, 1)
+      if (previewUrl) nextPreviewUrls.splice(targetIndex, 0, previewUrl)
+      const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) => `${source['fileName'] ?? source['sourceLabel'] ?? ''}`)).join(' / ') || item.sourceLabel
+      return {
+        ...item,
+        images: nextImages,
+        previewUrl: nextPreviewUrls[0] ?? item.previewUrl,
+        previewUrls: nextPreviewUrls,
+        sourceLabel: nextSourceLabel,
+        sourceMeta: gallerySourceMeta(nextSources, nextSourceLabel),
+      }
+    }))
+  }
+
+  function handleItemImageDragStart(event: ReactDragEvent<HTMLElement>, itemId: string, imageIndex: number) {
+    setDraggedItemImage({ itemId, imageIndex })
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', `${itemId}:${imageIndex}`)
+  }
+
+  function handleItemImageDrop(event: ReactDragEvent<HTMLElement>, itemId: string, imageIndex: number) {
+    event.preventDefault()
+    const dragged = draggedItemImage
+    setDraggedItemImage(null)
+    if (!dragged || dragged.itemId !== itemId || dragged.imageIndex === imageIndex) return
+    moveItemImageTo(itemId, dragged.imageIndex, imageIndex)
+  }
+
+  function removeItemImage(itemId: string, imageIndex: number) {
+    const target = items.find((item) => item.id === itemId)
+    if (target && target.id === activePdfGalleryItemId && target.images.length <= 1) setActivePdfGalleryItemId('')
+    setImageViewer(null)
+    setItems((current) => current.flatMap((item) => {
+      if (item.id !== itemId) return [item]
+      if (imageIndex < 0 || imageIndex >= item.images.length) return [item]
+      const nextImages = item.images.filter((_, index) => index !== imageIndex)
+      const nextSources = itemImageSources(item).filter((_, index) => index !== imageIndex)
+      const removedPreviewUrl = itemPreviewUrls(item)[imageIndex]
+      if (removedPreviewUrl) {
+        URL.revokeObjectURL(removedPreviewUrl)
+        itemUrlsRef.current = itemUrlsRef.current.filter((url) => url !== removedPreviewUrl)
+      }
+      const nextPreviewUrls = itemPreviewUrls(item).filter((_, index) => index !== imageIndex)
+      if (!nextImages.length) {
+        revokePreviewItems([item])
+        return []
+      }
+      const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) => `${source['fileName'] ?? source['sourceLabel'] ?? ''}`)).join(' / ') || item.sourceLabel
+      return [{
+        ...item,
+        kind: nextImages.length > 1 ? 'gallery' : 'image',
+        images: nextImages,
+        previewUrl: nextPreviewUrls[0] ?? item.previewUrl,
+        previewUrls: nextPreviewUrls,
+        sourceLabel: nextSourceLabel,
+        sourceMeta: gallerySourceMeta(nextSources, nextSourceLabel),
+      }]
+    }))
   }
 
   function shuffleItems(refresh = false) {
@@ -864,119 +1186,19 @@ export function DocumentImportDialog({
 
   function removeSelectedItems() {
     const selectedIds = new Set(selectedItems.map((item) => item.id))
+    setImageViewer(null)
     revokePreviewItems(selectedItems)
     setItems((current) => current.filter((item) => !selectedIds.has(item.id)))
+    if (activePdfGalleryItemId && selectedIds.has(activePdfGalleryItemId)) setActivePdfGalleryItemId('')
     setStatusText(`已删除 ${selectedIds.size} 个预览块`)
   }
 
   function removeItem(itemId: string) {
     const removed = items.find((item) => item.id === itemId)
+    setImageViewer(null)
     if (removed) revokePreviewItems([removed])
     setItems((current) => current.filter((item) => item.id !== itemId))
-  }
-
-  function updateItemText(itemId: string, text: string) {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === itemId ? applyManualCorrection(item, text) : item,
-      ),
-    )
-  }
-
-  function selectOcrReviewItems() {
-    if (!ocrReviewItems.length) {
-      setStatusText('当前没有需要校对的 OCR 项')
-      return
-    }
-    const reviewIds = new Set(ocrReviewItems.map((item) => item.id))
-    setItems((current) => current.map((item) => (
-      reviewIds.has(item.id) ? { ...item, selected: true } : item
-    )))
-    setPreviewFilter('warning')
-    setExpandedIds((current) => new Set([...current, ...ocrReviewItems.slice(0, 30).map((item) => item.id)]))
-    setStatusText(`已选中 ${reviewIds.size} 个待校对 OCR 项`)
-  }
-
-  function confirmSelectedOcrReview() {
-    const reviewIds = new Set(selectedOcrReviewItems.filter((item) => item.text.trim()).map((item) => item.id))
-    if (!reviewIds.size) {
-      setStatusText('请先选中已有校对文本的 OCR 项')
-      return
-    }
-    setItems((current) => current.map((item) => (
-      reviewIds.has(item.id) ? markOcrReviewed(item) : item
-    )))
-    setStatusText(`已确认 ${reviewIds.size} 个 OCR 校对结果`)
-  }
-
-  async function retrySelectedOcr() {
-    if (!selectedRetryableOcrItems.length) {
-      setStatusText('请先选中需要 OCR 的图片块')
-      return
-    }
-    const targets = selectedRetryableOcrItems.map((item) => ({
-      id: item.id,
-      file: item.images[0],
-    }))
-    const targetIds = new Set(targets.map((item) => item.id))
-    const jobId = startOcrJob()
-    setItems((current) => current.map((item) => (
-      targetIds.has(item.id)
-        ? { ...item, ocrStatus: 'pending', ocrMessage: '等待批量重新识别' }
-        : item
-    )))
-    setLoading(true)
-    const results: OcrResult[] = []
-    let failedCount = 0
-    try {
-      for (const [index, target] of targets.entries()) {
-        if (!isCurrentOcrJob(jobId)) return
-        setStatusText(`正在批量 OCR ${index + 1}/${targets.length}`)
-        try {
-          const result = await recognizeImageFile(target.file)
-          if (!isCurrentOcrJob(jobId)) return
-          results.push(result)
-          updateOcrPreviewItem(target.id, result)
-        } catch (error) {
-          if (!isCurrentOcrJob(jobId)) return
-          failedCount += 1
-          updateOcrPreviewItemError(target.id, error)
-        }
-        if ((index + 1) % 3 === 0) await yieldToBrowser()
-      }
-      if (!isCurrentOcrJob(jobId)) return
-      const recognizedText = results.length ? ocrStatusMessage(results) : '未识别到可用文本'
-      setStatusText(`批量 OCR 完成：${recognizedText}${failedCount ? `，失败 ${failedCount} 条` : ''}`)
-    } finally {
-      if (isCurrentOcrJob(jobId)) setLoading(false)
-    }
-  }
-
-  async function retryItemOcr(itemId: string) {
-    const item = items.find((entry) => entry.id === itemId)
-    const file = item?.images[0]
-    if (!item || !file) return
-    const jobId = startOcrJob()
-    setItems((current) =>
-      current.map((entry) =>
-        entry.id === itemId
-          ? { ...entry, ocrStatus: 'pending', ocrMessage: '正在重新识别' }
-          : entry,
-      ),
-    )
-    setLoading(true)
-    try {
-      const result = await recognizeImageFile(file)
-      if (!isCurrentOcrJob(jobId)) return
-      updateOcrPreviewItem(itemId, result)
-      setStatusText(ocrStatusMessage([result]))
-    } catch (error) {
-      if (!isCurrentOcrJob(jobId)) return
-      updateOcrPreviewItemError(itemId, error)
-      setStatusText(errorMessage(error))
-    } finally {
-      if (isCurrentOcrJob(jobId)) setLoading(false)
-    }
+    if (activePdfGalleryItemId === itemId) setActivePdfGalleryItemId('')
   }
 
   function moveItem(itemId: string, direction: -1 | 1) {
@@ -1014,13 +1236,15 @@ export function DocumentImportDialog({
   }
 
   function sourceMetaForItem(item: DocumentPreviewItem) {
+    const sources = itemImageSources(item)
     return {
       ...(item.sourceMeta ?? {}),
+      sourceType: item.images.length > 1 ? 'pdf-gallery' : sources[0]?.sourceType ?? item.sourceMeta?.sourceType,
+      sources,
       sourceLabel: item.sourceLabel,
       pageNumber: item.pageNumber ?? null,
       targetGroupId: itemTargetGroupId(item) ?? null,
       imageCount: item.images.length,
-      ...documentOcrSourceMeta(item),
     }
   }
 
@@ -1032,6 +1256,41 @@ export function DocumentImportDialog({
     const targetId = itemTargetGroupId(item)
     if (!targetId) return '未指定素材库'
     return targetGroupNames.get(targetId) ?? `素材库 ${targetId}`
+  }
+
+  function openPreviewItem(item: DocumentPreviewItem, imageIndex = 0) {
+    if (!item.images.length) {
+      toggleExpanded(item.id)
+      return
+    }
+
+    const imageItems = filteredItems.map((entry) => entry.item).filter((entry) => entry.images.length)
+    const sourceItems = imageItems.some((entry) => entry.id === item.id) ? imageItems : [item]
+    const images: PreviewImage[] = []
+    let targetIndex = 0
+
+    sourceItems.forEach((sourceItem, itemIndex) => {
+      sourceItem.images.forEach((file, fileIndex) => {
+        const src = itemPreviewUrls(sourceItem)[fileIndex] ?? (fileIndex === 0 && sourceItem.previewUrl ? sourceItem.previewUrl : previewUrlForFile(file))
+        if (sourceItem.id === item.id && fileIndex === imageIndex) targetIndex = images.length
+        images.push({
+          src,
+          thumbnailSrc: sourceItem.previewUrl ?? src,
+          fileName: file.name || sourceItem.title,
+          fileSize: file.size,
+          caption: sourceItem.title,
+          resultIndex: itemIndex,
+          imageIndex: fileIndex,
+          imageCount: sourceItem.images.length,
+        })
+      })
+    })
+
+    if (images.length) setImageViewer({ images, index: targetIndex })
+  }
+
+  function moveImageViewer(index: number) {
+    setImageViewer((current) => (current ? { ...current, index } : current))
   }
 
   function updateItemTarget(itemId: string, targetGroupId: number | '') {
@@ -1113,8 +1372,8 @@ export function DocumentImportDialog({
     const acceptedCount = result.queuedCount ?? result.savedCount
     const report = {
       id: randomId(),
-      fileName: fileName || pdfState?.fileName || '导入文档',
-      fileSize: fileSize || pdfState?.fileSize || 0,
+      fileName: importDisplayName || '导入文档',
+      fileSize: importDisplaySize || 0,
       targetGroup: groupName ?? '',
       totalCount: drafts.length,
       savedCount: result.savedCount,
@@ -1122,7 +1381,6 @@ export function DocumentImportDialog({
       failedCount: Math.max(0, drafts.length - acceptedCount),
       cancelled: Boolean(result.cancelled),
       failedMessage: result.failedMessage,
-      ocrQuality,
       createdAt: new Date().toISOString(),
     }
     writeImportReport(report)
@@ -1132,6 +1390,7 @@ export function DocumentImportDialog({
       const savedIds = new Set(savedItems.map((item) => item.id))
       revokePreviewItems(savedItems)
       setItems((current) => current.filter((item) => !savedIds.has(item.id)))
+      if (activePdfGalleryItemId && savedIds.has(activePdfGalleryItemId)) setActivePdfGalleryItemId('')
     }
     if (result.ok) {
       setStatusText(result.queuedCount
@@ -1191,18 +1450,23 @@ export function DocumentImportDialog({
     )
   }
 
-  function handleCropPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!activePage || !cropImageRef.current) return
+  function handleCropPointerDown(event: ReactPointerEvent<HTMLDivElement>, page: PdfPageImage) {
+    const image = event.currentTarget.querySelector('img')
+    if (!image) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    const point = imagePoint(event, cropImageRef.current, activePage)
-    setDragStart(point)
-    setCropRect({ x: point.x, y: point.y, width: 1, height: 1 })
+    setActivePdfSourceId(page.sourceId)
+    setActivePageIdForSource(page.sourceId, page.id)
+    const point = imagePoint(event, image, page)
+    setDragStart({ sourceId: page.sourceId, ...point })
+    setCropRectForSource(page.sourceId, { x: point.x, y: point.y, width: 1, height: 1 })
   }
 
-  function handleCropPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!activePage || !dragStart || !cropImageRef.current) return
-    const point = imagePoint(event, cropImageRef.current, activePage)
-    setCropRect(normalizeCropRect(dragStart, point, activePage))
+  function handleCropPointerMove(event: ReactPointerEvent<HTMLDivElement>, page: PdfPageImage) {
+    if (!dragStart || dragStart.sourceId !== page.sourceId) return
+    const image = event.currentTarget.querySelector('img')
+    if (!image) return
+    const point = imagePoint(event, image, page)
+    setCropRectForSource(page.sourceId, normalizeCropRect(dragStart, point, page))
   }
 
   function handleCropPointerUp() {
@@ -1216,10 +1480,12 @@ export function DocumentImportDialog({
 
   function resetImportState() {
     startDocumentJob()
-    startOcrJob()
+    setImageViewer(null)
     resetTrackedUrls()
-    void pdfDocumentRef.current?.destroy?.()
-    pdfDocumentRef.current = null
+    pdfDocumentsRef.current.forEach((pdf) => {
+      void pdf.destroy?.()
+    })
+    pdfDocumentsRef.current.clear()
     orderCounterRef.current = 0
     setFileName('')
     setFileSize(0)
@@ -1229,13 +1495,15 @@ export function DocumentImportDialog({
     setExpandedIds(new Set())
     setShuffleSeed('')
     setShuffleRound(0)
-    setPdfState(null)
-    setPdfPages([])
-    setPageStart(1)
-    setPageEnd(1)
-    setActivePageId('')
-    setCropRect(null)
+    setPdfSources([])
+    setActivePdfSourceId('')
+    setPrimaryPdfSourceId('')
+    setComparisonPdfSourceId('')
     setDragStart(null)
+    setDraggedItemImage(null)
+    setActivePdfGalleryItemId('')
+    setPdfFullscreen(false)
+    setPdfViewScale(1)
     setStatusText('请选择 Markdown、文本、PDF 或图片文件')
   }
 
@@ -1243,6 +1511,7 @@ export function DocumentImportDialog({
     retainPreviewItemUrls(nextItems)
     setItems(nextItems)
     setExpandedIds(new Set())
+    setActivePdfGalleryItemId('')
   }
 
   function appendPreviewItems(nextItems: DocumentPreviewItem[], message: string) {
@@ -1263,14 +1532,27 @@ export function DocumentImportDialog({
       return false
     }
     setItems((current) => [...current, ...nextItems])
+    setPreviewFilter('all')
+    window.setTimeout(() => {
+      const container = virtualPreviewContainerRef.current
+      if (container) container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+    }, 0)
     setStatusText(message)
     return true
   }
 
-  function replacePdfPages(nextPages: PdfPageImage[]) {
-    setPdfPages(nextPages)
-    setActivePageId(nextPages[0]?.id ?? '')
-    setCropRect(null)
+  function replacePdfPages(nextPages: PdfPageImage[], sourceId = activePdfSource?.id ?? '') {
+    if (!sourceId) return
+    setPdfSources((current) => current.map((source) => {
+      if (source.id !== sourceId) return source
+      revokePdfPages(source.pages)
+      return {
+        ...source,
+        pages: nextPages,
+        activePageId: nextPages[0]?.id ?? '',
+        cropRect: null,
+      }
+    }))
   }
 
   function textBlocksToItems(blocks: DocumentTextBlock[]) {
@@ -1290,55 +1572,46 @@ export function DocumentImportDialog({
   }
 
   function pageToPreviewItem(page: PdfPageImage): DocumentPreviewItem {
+    const pageSource = pdfPageSourceMeta(page, 'page')
+    const previewUrl = previewUrlForFile(page.file)
     return {
       id: randomId(),
       order: nextOrder(),
       kind: 'image',
-      title: renderImportTitle(titleTemplate, pdfState?.fileName ?? fileName, page.pageNumber, '整页', page.pageNumber),
+      title: renderImportTitle(titleTemplate, page.sourceFileName, page.pageNumber, '整页', page.pageNumber),
       text: '',
       images: [page.file],
       selected: true,
-      sourceLabel: `${pdfState?.fileName ?? fileName} · 第 ${page.pageNumber} 页`,
+      sourceLabel: `${page.sourceFileName} · 第 ${page.pageNumber} 页`,
       pageNumber: page.pageNumber,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
-      previewUrl: previewUrlForFile(page.file),
-      sourceMeta: pdfPageSourceMeta(page, 'page'),
-    }
-  }
-
-  function pdfPageToOcrPreviewItem(page: PdfPageImage): DocumentPreviewItem {
-    return {
-      ...pageToPreviewItem(page),
-      title: renderImportTitle(titleTemplate, pdfState?.fileName ?? fileName, page.pageNumber, 'OCR', page.pageNumber),
-      sourceLabel: `${pdfState?.fileName ?? fileName} · 第 ${page.pageNumber} 页 · OCR`,
-      ocrStatus: 'pending',
-      ocrConfidenceSource: 'unknown',
-      ocrEngine: 'pending',
-      ocrMessage: '等待识别',
-      sourceMeta: pdfPageSourceMeta(page, 'ocr_page'),
+      previewUrl,
+      previewUrls: [previewUrl],
+      sourceMeta: {
+        ...pageSource,
+        sources: [pageSource],
+      },
     }
   }
 
   function imageFileToPreviewItem(file: File, name: string): DocumentPreviewItem {
+    const previewUrl = previewUrlForFile(file)
     return {
       id: randomId(),
       order: nextOrder(),
       kind: 'image',
-      title: renderImportTitle(titleTemplate, name, 1, 'OCR', nextOrderPreviewNumber(items.length)),
+      title: renderImportTitle(titleTemplate, name, 1, '图片', nextOrderPreviewNumber(items.length)),
       text: '',
       images: [file],
       selected: true,
-      sourceLabel: `${name} · OCR`,
+      sourceLabel: `${name} · 图片`,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
-      previewUrl: previewUrlForFile(file),
-      ocrStatus: 'pending',
-      ocrConfidenceSource: 'unknown',
-      ocrEngine: 'pending',
-      ocrMessage: '等待识别',
+      previewUrl,
+      previewUrls: [previewUrl],
       sourceMeta: {
         sourceType: 'image',
         fileName: name,
-        sliceMode: 'image_ocr',
+        sliceMode: 'image',
       },
     }
   }
@@ -1353,29 +1626,36 @@ export function DocumentImportDialog({
       page.file,
       page.previewUrl,
       rect,
-      `${safeBaseName(pdfState?.fileName ?? fileName)}-p${padNumber(page.pageNumber)}-${safeFileName(suffix)}.webp`,
+      `${safeBaseName(page.sourceFileName)}-p${padNumber(page.pageNumber)}-${safeFileName(suffix)}.webp`,
       imageOutputFormat,
       imageQuality,
     )
+    const previewUrl = previewUrlForFile(file)
+    const itemSourceMeta = {
+      sourceType: 'pdf',
+      sourceId: page.sourceId,
+      fileName: page.sourceFileName,
+      pageNumber: page.pageNumber,
+      cropRect: roundCropRect(rect),
+      pageSize: { width: Math.round(page.width), height: Math.round(page.height) },
+      ...sourceMeta,
+    }
     return {
       id: randomId(),
       order: nextOrder(),
       kind: 'image' as const,
-      title: renderImportTitle(titleTemplate, pdfState?.fileName ?? fileName, page.pageNumber, suffix, nextOrderPreviewNumber(items.length)),
+      title: renderImportTitle(titleTemplate, page.sourceFileName, page.pageNumber, suffix, nextOrderPreviewNumber(items.length)),
       text: '',
       images: [file],
       selected: true,
-      sourceLabel: `${pdfState?.fileName ?? fileName} · 第 ${page.pageNumber} 页`,
+      sourceLabel: `${page.sourceFileName} · 第 ${page.pageNumber} 页`,
       pageNumber: page.pageNumber,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
-      previewUrl: previewUrlForFile(file),
+      previewUrl,
+      previewUrls: [previewUrl],
       sourceMeta: {
-        sourceType: 'pdf',
-        fileName: pdfState?.fileName ?? fileName,
-        pageNumber: page.pageNumber,
-        cropRect: roundCropRect(rect),
-        pageSize: { width: Math.round(page.width), height: Math.round(page.height) },
-        ...sourceMeta,
+        ...itemSourceMeta,
+        sources: [itemSourceMeta],
       },
     }
   }
@@ -1383,7 +1663,8 @@ export function DocumentImportDialog({
   function pdfPageSourceMeta(page: PdfPageImage, sliceMode: string) {
     return {
       sourceType: 'pdf',
-      fileName: pdfState?.fileName ?? fileName,
+      sourceId: page.sourceId,
+      fileName: page.sourceFileName,
       pageNumber: page.pageNumber,
       pageSize: { width: Math.round(page.width), height: Math.round(page.height) },
       sliceMode,
@@ -1516,7 +1797,7 @@ export function DocumentImportDialog({
   }
 
   function retainPreviewItemUrls(nextItems: DocumentPreviewItem[]) {
-    const nextUrls = new Set(nextItems.map((item) => item.previewUrl).filter(Boolean) as string[])
+    const nextUrls = new Set(nextItems.flatMap((item) => itemPreviewUrls(item)).filter(Boolean))
     itemUrlsRef.current.forEach((url) => {
       if (!nextUrls.has(url)) URL.revokeObjectURL(url)
     })
@@ -1529,7 +1810,7 @@ export function DocumentImportDialog({
   }
 
   function revokePreviewItems(targetItems: DocumentPreviewItem[]) {
-    const urls = new Set(targetItems.map((item) => item.previewUrl).filter(Boolean) as string[])
+    const urls = new Set(targetItems.flatMap((item) => itemPreviewUrls(item)).filter(Boolean))
     urls.forEach((url) => URL.revokeObjectURL(url))
     itemUrlsRef.current = itemUrlsRef.current.filter((url) => !urls.has(url))
   }
@@ -1543,79 +1824,109 @@ export function DocumentImportDialog({
     return documentJobRef.current === jobId
   }
 
-  function startOcrJob() {
-    ocrJobRef.current += 1
-    return ocrJobRef.current
-  }
-
-  function isCurrentOcrJob(jobId: number) {
-    return ocrJobRef.current === jobId
-  }
-
   function nextOrder() {
     const order = orderCounterRef.current
     orderCounterRef.current += 1
     return order
   }
 
-  function ocrLanguages() {
-    return ocrLanguageHint
-      .split(/[,\s，、]+/)
-      .map((item) => item.trim())
-      .filter(Boolean)
-  }
+  function renderPdfSourcePane(source: PdfSource) {
+    const sourcePage = source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
+    const sourceCropRect = source.cropRect
+    const sourcePageNumbers = Array.from({ length: source.pageCount }, (_, index) => index + 1)
+    const sourceZoomWidth = `${Math.round(pdfViewScale * 100)}%`
+    return (
+      <div className={source.id === activePdfSource?.id ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
+        <div className="pdf-page-strip compact" aria-label={`${source.fileName} 页码缩略图`}>
+          {sourcePageNumbers.map((pageNumber) => {
+            const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
+            const isActivePage = renderedPage?.id === sourcePage?.id
+            return (
+              <NativeButton
+                aria-label={renderedPage ? `选择第 ${pageNumber} 页` : `加载并选择第 ${pageNumber} 页`}
+                aria-pressed={isActivePage}
+                className={[
+                  'pdf-page-thumb',
+                  renderedPage ? '' : 'pending',
+                  isActivePage ? 'active' : '',
+                ].filter(Boolean).join(' ')}
+                data-page-number={pageNumber}
+                data-source-id={source.id}
+                disabled={loading && !renderedPage}
+                key={`${source.id}-${pageNumber}`}
+                onClick={handlePdfPageThumbClick}
+                title={`${source.fileName} 第 ${pageNumber} 页`}
+                type="button"
+              >
+                {renderedPage ? (
+                  <img src={renderedPage.previewUrl} alt={`${source.fileName} 第 ${pageNumber} 页`} loading="lazy" />
+                ) : (
+                  <em className="pdf-page-thumb-placeholder">第 {pageNumber} 页</em>
+                )}
+                <span className="pdf-page-thumb-index">{pageNumber}</span>
+              </NativeButton>
+            )
+          })}
+        </div>
 
-  async function recognizeImageFile(file: File) {
-    return recognizeImageText(file, {
-      languages: ocrLanguages(),
-      endpoint: ocrEndpoint,
-    })
-  }
-
-  function updateOcrPreviewItem(itemId: string, result: OcrResult) {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === itemId ? applyOcrResult(item, result) : item,
-      ),
-    )
-  }
-
-  function updateOcrPreviewItemError(itemId: string, error: unknown) {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === itemId ? applyOcrError(item, error) : item,
-      ),
+        <div className="pdf-crop-stage">
+          {sourcePage ? (
+            <div className="pdf-crop-zoom-shell" style={{ width: sourceZoomWidth, minWidth: sourceZoomWidth }}>
+              <div
+                className="pdf-crop-frame"
+                onPointerDown={(event) => handleCropPointerDown(event, sourcePage)}
+                onPointerMove={(event) => handleCropPointerMove(event, sourcePage)}
+                onPointerUp={handleCropPointerUp}
+                onPointerCancel={handleCropPointerUp}
+              >
+                <img src={sourcePage.previewUrl} alt={`${source.fileName} 第 ${sourcePage.pageNumber} 页`} draggable={false} />
+                {cropOverlayStyleFor(sourcePage, sourceCropRect) ? (
+                  <span className="pdf-crop-rect" style={cropOverlayStyleFor(sourcePage, sourceCropRect) ?? undefined} />
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <div className="document-pdf-empty compact">
+              <ImagePlus size={22} />
+              <span>当前来源还没有渲染页，请先设为当前并渲染页码。</span>
+            </div>
+          )}
+        </div>
+      </div>
     )
   }
 
   return (
     <section
-      className="document-import-overlay"
+      className={pdfFullscreen ? 'document-import-overlay pdf-fullscreen-open' : 'document-import-overlay'}
       role="dialog"
       aria-modal="true"
       aria-label="文档导入拆分"
       aria-busy={loading}
       data-dialog-busy={loading ? 'true' : undefined}
     >
-      <div className="document-import-dialog">
+      <div className={pdfFullscreen ? 'document-import-dialog pdf-fullscreen-dialog' : 'document-import-dialog'}>
         <header className="document-import-header">
           <div>
             <span className="eyebrow">文档导入拆分</span>
-            <strong>{fileName || 'Markdown / PDF / 图片拆分成素材'}</strong>
+            <strong>{importDisplayName}</strong>
             <p>
               {groupName ? `当前素材库：${groupName}` : '请先选择素材库'}
-              {fileSize ? ` · ${formatFileSize(fileSize)}` : ''}
+              {importDisplaySize ? ` · ${formatFileSize(importDisplaySize)}` : ''}
             </p>
           </div>
-          <NativeButton className="icon-button" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
+          <NativeButton className="native-icon-action" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
         </header>
 
         <div className="document-import-toolbar">
           <div className="document-toolbar-actions">
-            <NativeButton className="text-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
+            <NativeButton className="native-action-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
               选择文档
             </NativeButton>
-            <NativeButton className="text-button" disabled={disabled || loading || !textContent.trim()} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
+            <NativeButton className="native-action-button" disabled={disabled || loading} leadingIcon={<ImagePlus size={17} />} onClick={appendPdfSourceFile}>
+              追加 PDF
+            </NativeButton>
+            <NativeButton className="native-action-button" disabled={disabled || loading || !textContent.trim()} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
               重新拆分
             </NativeButton>
           </div>
@@ -1636,8 +1947,8 @@ export function DocumentImportDialog({
 	                  {items.length} 块 · 已选 {selectedItems.length} 块 · 预计 {formatFileSize(importEstimate.imageBytes)} · 预设 {storedPresetCount} 个
 	                </small>
 	              </div>
-              <label className="toggle">
-                <input
+              <label className="native-toggle">
+                <NativeTextField
                   type="checkbox"
                   checked={items.length > 0 && selectedItems.length === items.length}
                   onChange={(event) => toggleAll(event.target.checked)}
@@ -1647,13 +1958,13 @@ export function DocumentImportDialog({
             </div>
 
 	            <div className="document-random-row">
-	              <input
+	              <NativeTextField
 	                value={previewSearch}
 	                onChange={(event) => setPreviewSearch(event.target.value)}
 	                placeholder="搜索标题、正文或来源"
 	                disabled={loading}
 	              />
-	              <select
+	              <NativeMenu
 	                value={previewFilter}
 	                onChange={(event) => setPreviewFilter(event.target.value as PreviewFilter)}
 	                disabled={loading}
@@ -1665,23 +1976,23 @@ export function DocumentImportDialog({
 	                <option value="image">图片</option>
 	                <option value="duplicate">重复</option>
 	                <option value="warning">需检查</option>
-	              </select>
-	              <input
+	              </NativeMenu>
+	              <NativeTextField
 	                value={shuffleSeed}
 	                onChange={(event) => setShuffleSeed(event.target.value)}
 	                placeholder="固定随机种子，可留空"
                 disabled={loading}
               />
-              <NativeButton className="icon-button" disabled={loading || items.length < 2} leadingIcon={<Shuffle size={17} />} onClick={() => shuffleItems(false)} title="一键打乱" />
-	              <NativeButton className="icon-button" disabled={loading || items.length < 2} leadingIcon={<RefreshCw size={17} />} onClick={() => shuffleItems(true)} title="刷新重排" />
+              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<Shuffle size={17} />} onClick={() => shuffleItems(false)} title="一键打乱" />
+	              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<RefreshCw size={17} />} onClick={() => shuffleItems(true)} title="刷新重排" />
               <NativeButton
-                className="text-button"
+                className="native-action-button"
                 disabled={loading || !filteredItems.length}
                 onClick={() => toggleFiltered(!filteredItems.every(({ item }) => item.selected))}
               >
                 筛选全选
               </NativeButton>
-              <NativeButton className="text-button" disabled={loading || items.length < 2} onClick={restoreOriginalOrder}>
+              <NativeButton className="native-action-button" disabled={loading || items.length < 2} onClick={restoreOriginalOrder}>
                 原顺序
               </NativeButton>
             </div>
@@ -1692,23 +2003,7 @@ export function DocumentImportDialog({
                 <span>文本 {importEstimate.textCount} 条</span>
                 <span>图片 {importEstimate.imageCount} 张 / {formatFileSize(importEstimate.imageBytes)}</span>
                 <span>预计请求 {formatFileSize(importEstimate.estimatedRequestBytes)} / {importEstimate.estimatedBatches} 批</span>
-                <span>OCR待校对 {ocrReviewItems.length} 条</span>
-                {ocrQuality.ocrItems ? <span>{documentOcrQualitySummaryText(ocrQuality)}</span> : null}
                 {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
-                {ocrReviewItems.length ? <b>请校对 OCR</b> : null}
-                {ocrQuality.recommendation === 'configure-provider' ? <b>需配置 OCR 引擎</b> : null}
-              </div>
-
-              <div className="button-row">
-                <NativeButton className="text-button" disabled={loading || !ocrReviewItems.length} onClick={selectOcrReviewItems}>
-                  选中待校对
-                </NativeButton>
-                <NativeButton className="text-button" disabled={loading || !selectedRetryableOcrItems.length} leadingIcon={<RefreshCw size={17} />} onClick={retrySelectedOcr}>
-                  重试选中 OCR
-                </NativeButton>
-                <NativeButton className="text-button" disabled={loading || !selectedOcrReviewItems.length} leadingIcon={<Check size={17} />} onClick={confirmSelectedOcrReview}>
-                  确认选中校对
-                </NativeButton>
               </div>
 
               {activeSmartSplitPreview ? (
@@ -1740,32 +2035,33 @@ export function DocumentImportDialog({
                   </div>
                 </div>
               ) : null}
-              {ocrQuality.ocrItems ? (
-                <div className={`document-ocr-quality ${ocrQuality.needsReview || ocrQuality.failed || ocrQuality.unsupported ? 'warning' : 'ready'}`}>
-                  <div>
-                    <strong>OCR 质量报告</strong>
-                    <small>{documentOcrQualitySummaryText(ocrQuality)}</small>
-                  </div>
-                  <p>{ocrQualityRecommendationText(ocrQuality.recommendation)}</p>
-                </div>
-              ) : null}
             </div>
 
 	            <div
-                className={virtualPreview.enabled ? 'document-preview-list virtualized' : 'document-preview-list'}
+                className={[
+                  'document-preview-list',
+                  virtualPreview.enabled ? 'virtualized' : '',
+                  filteredItems.length ? '' : 'empty',
+                ].filter(Boolean).join(' ')}
                 ref={virtualPreviewContainerRef}
               >
 	              {virtualPreview.before ? <div className="document-virtual-spacer" style={{ height: virtualPreview.before }} /> : null}
 	              {filteredItems.length ? visibleFilteredItems.map(({ item, index }) => {
-	                const expanded = expandedIds.has(item.id)
+                  const expanded = expandedIds.has(item.id)
                   const duplicate = duplicateKeys.has(previewDuplicateKey(item))
                   const warning = item.images.some((file) => file.size > 2 * 1024 * 1024) ||
-                    item.text.length > 4000 ||
-                    isOcrReviewNeeded(item)
+                    item.text.length > 4000
 	                return (
-                  <article className={item.selected ? 'document-preview-item selected' : 'document-preview-item'} key={item.id}>
+                  <article
+                    className={[
+                      'document-preview-item',
+                      item.selected ? 'selected' : '',
+                      item.id === pdfGalleryTarget?.id ? 'current-pdf-gallery' : '',
+                    ].filter(Boolean).join(' ')}
+                    key={item.id}
+                  >
                     <label className="document-preview-check">
-                      <input
+                      <NativeTextField
                         type="checkbox"
                         checked={item.selected}
                         onChange={() => toggleItem(item.id)}
@@ -1773,26 +2069,40 @@ export function DocumentImportDialog({
                       <span>{index + 1}</span>
                     </label>
 	                    {item.previewUrl ? (
-	                      <img src={item.previewUrl} alt={item.title} loading="lazy" />
+                      <NativeButton
+                        className="document-preview-thumb-button"
+                        onClick={() => openPreviewItem(item)}
+                        title="预览图片"
+                      >
+                        <img
+                          className="document-preview-thumb-image"
+                          src={item.previewUrl}
+                          alt={item.title}
+                          loading="lazy"
+                        />
+                      </NativeButton>
                     ) : (
                       <FileText size={18} />
                     )}
                     <div className="document-preview-main">
-                      <button type="button" onClick={() => toggleExpanded(item.id)}>
+                      <NativeButton
+                        type="button"
+                        onClick={() => openPreviewItem(item)}
+                        title={item.images.length ? '预览图片' : '展开详情'}
+                      >
                         {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                         <strong>{item.title}</strong>
-                      </button>
+                      </NativeButton>
 	                      <small>
-	                        {item.kind === 'text' ? formatTextStats(item.text) : imageItemStats(item)}
-	                        {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
+                        {item.kind === 'text' ? formatTextStats(item.text) : imageItemStats(item)}
+                        {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
                         {` · ${itemTargetGroupName(item)}`}
-                        {ocrSummary(item)}
                         {duplicate ? ' · 疑似重复' : ''}
                         {warning ? ' · 需检查' : ''}
 	                      </small>
 	                    </div>
 	                    <div className="document-preview-actions">
-                      <select
+                      <NativeMenu
                         className="document-preview-target"
                         title="目标素材库"
                         value={item.targetGroupId ?? ''}
@@ -1803,36 +2113,64 @@ export function DocumentImportDialog({
                         {targetGroups.map((group) => (
                           <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
-                      </select>
+                      </NativeMenu>
                       {item.images.length ? (
-                        <button className="icon-button compact" title={item.ocrStatus ? '重试 OCR' : 'OCR 识别'} onClick={() => retryItemOcr(item.id)} disabled={loading}>
-                          <RefreshCw size={14} />
-                        </button>
+                        <NativeButton
+                          className={item.id === pdfGalleryTarget?.id ? 'native-icon-action compact primary' : 'native-icon-action compact'}
+                          title="继续裁切到这条多图素材"
+                          onClick={() => setPdfGalleryTarget(item)}
+                        >
+                          <ImagePlus size={14} />
+                        </NativeButton>
                       ) : null}
-                      <button className="icon-button compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
+                      <NativeButton className="native-icon-action compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
                         <ArrowUp size={14} />
-                      </button>
-                      <button className="icon-button compact" title="下移" onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1}>
+                      </NativeButton>
+                      <NativeButton className="native-icon-action compact" title="下移" onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1}>
                         <ArrowDown size={14} />
-                      </button>
-                      <button className="icon-button compact danger" title="删除" onClick={() => removeItem(item.id)}>
+                      </NativeButton>
+                      <NativeButton className="native-icon-action compact danger" title="删除" onClick={() => removeItem(item.id)}>
                         <Trash2 size={14} />
-                      </button>
+                      </NativeButton>
                     </div>
+                    {item.images.length > 1 ? (
+                      <div className="document-gallery-editor">
+                        {item.images.map((image, imageIndex) => (
+                          <div
+                            className={draggedItemImage?.itemId === item.id && draggedItemImage.imageIndex === imageIndex ? 'document-gallery-editor-item dragging' : 'document-gallery-editor-item'}
+                            draggable
+                            key={`${item.id}-${image.name}-${imageIndex}`}
+                            onDragStart={(event) => handleItemImageDragStart(event, item.id, imageIndex)}
+                            onDragOver={(event) => event.preventDefault()}
+                            onDrop={(event) => handleItemImageDrop(event, item.id, imageIndex)}
+                            onDragEnd={() => setDraggedItemImage(null)}
+                          >
+                            <NativeButton
+                              className="document-gallery-thumb"
+                              onClick={() => openPreviewItem(item, imageIndex)}
+                              title={`预览第 ${imageIndex + 1} 张图`}
+                            >
+                              <img src={itemPreviewUrls(item)[imageIndex] ?? item.previewUrl ?? ''} alt={`${item.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
+                            </NativeButton>
+                            <span>{imageIndex + 1}</span>
+                            <div className="button-row">
+                              <NativeButton className="native-icon-action compact" title="图片前移" disabled={imageIndex === 0} onClick={() => moveItemImage(item.id, imageIndex, -1)}>
+                                <ArrowUp size={13} />
+                              </NativeButton>
+                              <NativeButton className="native-icon-action compact" title="图片后移" disabled={imageIndex === item.images.length - 1} onClick={() => moveItemImage(item.id, imageIndex, 1)}>
+                                <ArrowDown size={13} />
+                              </NativeButton>
+                              <NativeButton className="native-icon-action compact danger" title="删除这张图" onClick={() => removeItemImage(item.id, imageIndex)}>
+                                <Trash2 size={13} />
+                              </NativeButton>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                     {expanded ? (
                       <div className="document-preview-detail">
-                        {item.ocrStatus ? (
-                          <label className="document-ocr-editor">
-                            <span>OCR 校对文本</span>
-                            <textarea
-                              value={item.text}
-                              onChange={(event) => updateItemText(item.id, event.target.value)}
-                              placeholder="识别失败时可在这里人工录入文字"
-                              disabled={loading}
-                            />
-                          </label>
-                        ) : item.text ? <pre>{item.text}</pre> : null}
-                        {item.ocrMessage ? <span>{item.ocrMessage}</span> : null}
+                        {item.text ? <pre>{item.text}</pre> : null}
                         {item.images.length ? <span>{item.sourceLabel}</span> : null}
                       </div>
                     ) : null}
@@ -1840,13 +2178,13 @@ export function DocumentImportDialog({
 	                )
 	              }) : (
 	                <NativeEmptyState
-	                  className="empty-state"
+	                  className="document-preview-empty-state"
 	                  icon={<FileText size={24} />}
 	                  title="还没有拆分结果"
 	                  description="选择 Markdown、文本、PDF 或图片后，这里会显示可保存的素材块。"
 	                  action={(
 	                    <NativeButton
-	                      className="text-button primary"
+	                      className="native-action-button primary"
 	                      disabled={disabled || loading}
 	                      leadingIcon={<Upload size={17} />}
 	                      onClick={loadDocumentFile}
@@ -1865,22 +2203,63 @@ export function DocumentImportDialog({
             <div className="document-import-section-head">
               <div>
                 <strong>PDF 图片切片</strong>
-	                <small>{pdfState ? `${pdfState.pageCount} 页 · 已提取文本 ${pdfState.extractedTextPages} 页 · 预计切片 ${estimatedRenderedSlices}${pdfTextAssessment ? ` · ${pdfTextAssessment.reason}` : ''}` : '导入 PDF 后可用'}</small>
+	                <small>{pdfState ? `${pdfState.fileName} · ${pdfState.pageCount} 页 · ${pdfSources.length} 个来源 · 已渲染 ${totalRenderedPdfPages} 页 · 预计切片 ${estimatedRenderedSlices}` : '导入 PDF 后可用'}</small>
 	              </div>
               <div className="button-row">
-                <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<FileText size={17} />} onClick={ocrRenderedPages}>
-                  识别已渲染页
-                </NativeButton>
-                <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
+                {pdfState ? (
+                  <NativeButton
+                    className={pdfFullscreen ? 'native-action-button active' : 'native-action-button'}
+                    leadingIcon={pdfFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+                    onClick={() => setPdfFullscreen((current) => !current)}
+                    aria-pressed={pdfFullscreen}
+                  >
+                    {pdfFullscreen ? '退出全屏' : '全屏编辑'}
+                  </NativeButton>
+                ) : null}
+                <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
                   整页加入
                 </NativeButton>
               </div>
             </div>
 
+            {pdfSources.length ? (
+              <div className="pdf-source-tabs">
+                {pdfSources.map((source) => (
+                  <div className={source.id === primaryPdfSource?.id ? 'pdf-source-tab active' : 'pdf-source-tab'} key={source.id}>
+                    <NativeButton type="button" onClick={() => {
+                      setActivePdfSourceId(source.id)
+                      setPrimaryPdfSourceId(source.id)
+                      setDragStart(null)
+                    }}>
+                      <strong>{source.fileName}</strong>
+                      <span>{source.pageCount} 页 · 已渲染 {source.pages.length}</span>
+                    </NativeButton>
+                    <NativeButton className="native-icon-action compact danger" title="移除 PDF 来源" disabled={loading} onClick={() => removePdfSource(source.id)}>
+                      <X size={13} />
+                    </NativeButton>
+                  </div>
+                ))}
+                {pdfSources.length > 1 ? (
+                  <label className="pdf-compare-select">
+                    <span>对照</span>
+                    <NativeMenu
+                      value={comparisonPdfSource?.id ?? ''}
+                      onChange={(event) => setComparisonPdfSourceId(event.target.value)}
+                      disabled={loading}
+                    >
+                      {pdfSources.filter((source) => source.id !== primaryPdfSource?.id).map((source) => (
+                        <option key={source.id} value={source.id}>{source.fileName}</option>
+                      ))}
+                    </NativeMenu>
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="pdf-range-row">
               <label>
                 <span>起始页</span>
-                <input
+                <NativeTextField
                   type="number"
                   min={1}
                   max={pdfState?.pageCount ?? 1}
@@ -1891,7 +2270,7 @@ export function DocumentImportDialog({
               </label>
               <label>
                 <span>结束页</span>
-                <input
+                <NativeTextField
                   type="number"
                   min={1}
                   max={pdfState?.pageCount ?? 1}
@@ -1900,58 +2279,170 @@ export function DocumentImportDialog({
                   disabled={!pdfState || loading}
                 />
               </label>
-              <NativeButton className="text-button" disabled={!pdfState || loading} leadingIcon={<RefreshCw size={17} />} onClick={renderCurrentPdfRange}>
+              <NativeButton className="native-action-button" disabled={!pdfState || loading} leadingIcon={<RefreshCw size={17} />} onClick={renderCurrentPdfRange}>
                 渲染页码
               </NativeButton>
-              <NativeButton className="text-button" disabled={!pdfState || loading} leadingIcon={<FileText size={17} />} onClick={extractCurrentPdfTextRange}>
-                提取文本
-              </NativeButton>
+              <div className="pdf-zoom-controls" aria-label="PDF 显示缩放">
+                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale <= PDF_MIN_VIEW_SCALE} title="缩小 PDF" onClick={() => updatePdfViewScale(pdfViewScale - PDF_VIEW_SCALE_STEP)}>
+                  <ZoomOut size={15} />
+                </NativeButton>
+                <span>{pdfViewScaleLabel}</span>
+                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale >= PDF_MAX_VIEW_SCALE} title="放大 PDF" onClick={() => updatePdfViewScale(pdfViewScale + PDF_VIEW_SCALE_STEP)}>
+                  <ZoomIn size={15} />
+                </NativeButton>
+                <div className="pdf-zoom-presets" aria-label="PDF 缩放预设">
+                  {PDF_VIEW_SCALE_PRESETS.map((scale) => (
+                    <NativeButton
+                      className={Math.abs(pdfViewScale - scale) < 0.001 ? 'native-action-button compact active' : 'native-action-button compact'}
+                      disabled={!pdfPages.length}
+                      key={scale}
+                      onClick={() => updatePdfViewScale(scale)}
+                      type="button"
+                    >
+                      {Math.round(scale * 100)}%
+                    </NativeButton>
+                  ))}
+                </div>
+                <NativeButton className="native-action-button" disabled={!pdfPages.length} onClick={() => updatePdfViewScale(1)}>
+                  适宽
+                </NativeButton>
+              </div>
             </div>
 
             {pdfPages.length ? (
               <>
-                <div className="pdf-page-strip">
-                  {pdfPages.map((page) => (
-                    <button
-                      className={page.id === activePage?.id ? 'active' : ''}
-                      key={page.id}
-                      onClick={() => {
-                        setActivePageId(page.id)
-                        setCropRect(null)
-                      }}
-                      type="button"
-                    >
-	                      <img src={page.previewUrl} alt={`第 ${page.pageNumber} 页`} loading="lazy" />
-                      <span>{page.pageNumber}</span>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="pdf-crop-stage">
-                  {activePage ? (
-                    <div
-                      className="pdf-crop-frame"
-                      onPointerDown={handleCropPointerDown}
-                      onPointerMove={handleCropPointerMove}
-                      onPointerUp={handleCropPointerUp}
-                      onPointerCancel={handleCropPointerUp}
-                    >
-                      <img ref={cropImageRef} src={activePage.previewUrl} alt={`第 ${activePage.pageNumber} 页`} draggable={false} />
-                      {cropOverlayStyle ? <span className="pdf-crop-rect" style={cropOverlayStyle} /> : null}
+                <div className={pdfGalleryTarget ? 'pdf-gallery-session active' : 'pdf-gallery-session'}>
+                  <div className="pdf-gallery-session-copy">
+                    <strong>当前多图素材</strong>
+                    <small>
+                      {pdfGalleryTarget
+                        ? `${pdfGalleryTarget.title} · ${pdfGalleryTarget.images.length}/${MAX_IMAGES_PER_MATERIAL} 张 · ${itemTargetGroupName(pdfGalleryTarget)}`
+                        : '第一次加入会创建一条素材，后续裁切默认追加到这条素材。'}
+                    </small>
+                  </div>
+                  {pdfGalleryTarget ? (
+                    <div className="pdf-gallery-session-thumbs">
+                      {pdfGalleryTarget.images.map((image, imageIndex) => (
+                        <div className="pdf-gallery-session-thumb-wrap" key={`${pdfGalleryTarget.id}-${image.name}-${imageIndex}`}>
+                          <NativeButton
+                            className="pdf-gallery-session-thumb"
+                            title={`预览第 ${imageIndex + 1} 张图`}
+                            onClick={() => openPreviewItem(pdfGalleryTarget, imageIndex)}
+                          >
+                            <img src={itemPreviewUrls(pdfGalleryTarget)[imageIndex] ?? pdfGalleryTarget.previewUrl ?? ''} alt={`${pdfGalleryTarget.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
+                            <span>{imageIndex + 1}</span>
+                          </NativeButton>
+                          <NativeButton
+                            aria-label={`删除第 ${imageIndex + 1} 张图`}
+                            className="pdf-gallery-session-thumb-remove native-icon-action compact danger"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              removeItemImage(pdfGalleryTarget.id, imageIndex)
+                            }}
+                            title={`删除第 ${imageIndex + 1} 张图`}
+                            type="button"
+                          >
+                            <X size={11} />
+                          </NativeButton>
+                        </div>
+                      ))}
                     </div>
                   ) : null}
+                  <div className="button-row">
+                    <NativeButton className="native-action-button" disabled={!pdfGalleryTarget} leadingIcon={<Eye size={16} />} onClick={previewCurrentPdfGallery}>
+                      预览当前素材
+                    </NativeButton>
+                    <NativeButton className="native-action-button" disabled={!pdfGalleryTarget} onClick={startNextPdfGalleryItem}>
+                      新建下一条素材
+                    </NativeButton>
+                  </div>
                 </div>
 
+                <div className={comparisonPdfSource ? 'pdf-dual-editor' : 'pdf-dual-editor single'}>
+                  {primaryPdfSource ? renderPdfSourcePane(primaryPdfSource) : null}
+                  {comparisonPdfSource ? renderPdfSourcePane(comparisonPdfSource) : null}
+                </div>
+
+                {activePage && cropRect ? (
+                  <div className={hasValidCropRect ? 'pdf-crop-selection-panel' : 'pdf-crop-selection-panel invalid'}>
+                    <div
+                      className="pdf-crop-selection-preview"
+                      style={{
+                        ...cropPreviewFrameStyle,
+                      }}
+                    >
+                      <img
+                        src={activePage.previewUrl}
+                        alt="当前框选预览"
+                        draggable={false}
+                        style={{
+                          display: 'block',
+                          maxWidth: 'none',
+                          objectFit: 'fill',
+                          ...cropPreviewImageStyle,
+                        }}
+                      />
+                    </div>
+                    <div className="pdf-crop-selection-copy">
+                      <strong>当前框选</strong>
+                      <small>{cropSelectionSummary}</small>
+                      <small>保存目标：{pdfGalleryTarget ? itemTargetGroupName(pdfGalleryTarget) : cropTargetGroupName}</small>
+                      <small>{pdfGalleryTarget ? '加入后会追加到当前多图素材。' : '加入后会创建一条多图素材，后续裁切自动追加。'}</small>
+                      <div className="button-row">
+                        <NativeButton
+                          className="native-action-button primary"
+                          disabled={loading || !hasValidCropRect}
+                          leadingIcon={<Check size={17} />}
+                          onClick={addCurrentCrop}
+                          variant="primary"
+                        >
+                          {pdfGalleryTarget ? '加入当前素材' : '创建多图素材'}
+                        </NativeButton>
+                        <NativeButton
+                          className="native-action-button"
+                          disabled={loading || !hasValidCropRect || selectedImageItems.length !== 1}
+                          leadingIcon={<ImagePlus size={17} />}
+                          onClick={appendCurrentCropToSelectedImageItem}
+                        >
+                          追加到左侧选中
+                        </NativeButton>
+                        <NativeButton
+                          className="native-action-button"
+                          disabled={loading || !hasValidCropRect || !pdfPages.length}
+                          leadingIcon={<ImagePlus size={17} />}
+                          onClick={applyCurrentCropToRenderedPages}
+                        >
+                          多页加入当前素材
+                        </NativeButton>
+                        <NativeButton
+                          className="native-action-button"
+                          disabled={loading || !hasValidCropRect || totalRenderedPdfPages < 1}
+                          leadingIcon={<ImagePlus size={17} />}
+                          onClick={applyCurrentCropToAllPdfSources}
+                        >
+                          全部来源加入当前素材
+                        </NativeButton>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="pdf-slice-actions">
-	                  <NativeButton className="text-button" disabled={loading || !cropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
-	                    加入裁剪
+	                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect} leadingIcon={<Check size={17} />} onClick={addCurrentCrop}>
+	                    {pdfGalleryTarget ? '加入当前' : '创建素材'}
 	                  </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || !cropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
-                    套用裁剪
+                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || selectedImageItems.length !== 1} leadingIcon={<ImagePlus size={17} />} onClick={appendCurrentCropToSelectedImageItem}>
+                    追加选中
+                  </NativeButton>
+                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToRenderedPages}>
+                    多页加入
+                  </NativeButton>
+                  <NativeButton className="native-action-button" disabled={loading || !hasValidCropRect || totalRenderedPdfPages < 1} leadingIcon={<ImagePlus size={17} />} onClick={applyCurrentCropToAllPdfSources}>
+                    全部来源
                   </NativeButton>
 	                  <label>
                     <span>切片高度</span>
-                    <input
+                    <NativeTextField
                       type="number"
                       min={MIN_CROP_SIZE}
                       value={autoSliceHeight}
@@ -1959,19 +2450,19 @@ export function DocumentImportDialog({
                       disabled={loading}
                     />
                   </label>
-                  <NativeButton className="text-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={autoSliceActivePage}>
+                  <NativeButton className="native-action-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={autoSliceActivePage}>
                     切当前页
                   </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={autoSliceRenderedPages}>
+                  <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={autoSliceRenderedPages}>
                     切已渲染页
                   </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={smartSliceActivePage}>
-                    智能切当前页
+                  <NativeButton className="native-action-button" disabled={loading || !activePage} leadingIcon={<ListPlus size={17} />} onClick={smartSliceActivePage}>
+                    智能当前页
                   </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={smartSliceRenderedPages}>
-                    智能切已渲染页
+                  <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={smartSliceRenderedPages}>
+                    智能已渲染页
                   </NativeButton>
-                  <NativeButton className="text-button" disabled={loading || selectedImageItems.length < 2} leadingIcon={<ImagePlus size={17} />} onClick={mergeSelectedImages}>
+                  <NativeButton className="native-action-button" disabled={loading || selectedImageItems.length < 2} leadingIcon={<ImagePlus size={17} />} onClick={mergeSelectedImages}>
                     合并选中
                   </NativeButton>
                 </div>
@@ -1979,7 +2470,7 @@ export function DocumentImportDialog({
             ) : (
               <div className="document-pdf-empty">
                 <ImagePlus size={30} />
-                <span>导入 PDF 后可渲染页面、OCR 识别、整页加入、框选裁剪或按固定高度自动切片。</span>
+                <span>导入 PDF 后可渲染页面、整页加入、框选裁剪或按固定高度自动切片。</span>
               </div>
             )}
           </section>
@@ -1988,130 +2479,117 @@ export function DocumentImportDialog({
             <div className="document-import-section-head">
               <div>
                 <strong>导入设置</strong>
-                <small>拆分、OCR、分发和输出预设</small>
+                <small>{isPdfImportMode ? 'PDF 图片保存、页码分发和输出预设' : '拆分、分发和输出预设'}</small>
               </div>
             </div>
 
-            <section className="document-inspector-section">
-              <div className="document-inspector-title">
-                <strong>拆分策略</strong>
-                <small>{splitOptions.mode === 'smart' ? '智能分隔会生成解释和置信度' : '导入后可随时重新拆分'}</small>
-              </div>
-              <div className="document-inspector-grid">
-                <label>
-                  <span>拆分方式</span>
-                  <select
-                    value={splitOptions.mode}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({
-                        ...current,
-                        mode: event.target.value as DocumentSplitMode,
-                        minChars: event.target.value === 'smart' && current.mode !== 'smart' && current.minChars === DEFAULT_DOCUMENT_SPLIT_OPTIONS.minChars
-                          ? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars
-                          : current.minChars,
-                      }))
-                    }
-                    disabled={loading}
-                  >
-                    <option value="auto">自动</option>
-                    <option value="heading">Markdown 标题</option>
-                    <option value="blank">空行段落</option>
-                    <option value="smart">智能分隔</option>
-                    <option value="separator">自定义分隔符</option>
-                    <option value="page">PDF 页</option>
-                    <option value="fixed">整段按长度</option>
-                  </select>
-                </label>
-                <label>
-                  <span>智能模式</span>
-                  <select
-                    value={splitOptions.smartMode ?? 'balanced'}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({
-                        ...current,
-                        smartMode: event.target.value as SmartSeparatorMode,
-                      }))
-                    }
-                    disabled={loading || splitOptions.mode !== 'smart'}
-                  >
-                    <option value="conservative">保守</option>
-                    <option value="balanced">均衡</option>
-                    <option value="aggressive">激进</option>
-                  </select>
-                </label>
-                <label className="wide">
-                  <span>分隔符</span>
-                  <input
-                    value={splitOptions.separator}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({ ...current, separator: event.target.value }))
-                    }
-                    disabled={loading}
-                  />
-                </label>
-                <label>
-                  <span>最小字数</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={splitOptions.minChars}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({ ...current, minChars: Number(event.target.value) }))
-                    }
-                    disabled={loading}
-                  />
-                </label>
-                <label>
-                  <span>最大字数</span>
-                  <input
-                    type="number"
-                    min={80}
-                    value={splitOptions.maxChars}
-                    onChange={(event) =>
-                      setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
-                    }
-                    disabled={loading}
-                  />
-                </label>
-              </div>
-            </section>
+            {!isPdfImportMode ? (
+              <section className="document-inspector-section">
+                <div className="document-inspector-title">
+                  <strong>拆分策略</strong>
+                  <small>{splitOptions.mode === 'smart' ? '智能分隔会生成解释和置信度' : '导入后可随时重新拆分'}</small>
+                </div>
+                <div className="document-inspector-grid">
+                  <label>
+                    <span>拆分方式</span>
+                    <NativeMenu
+                      value={splitOptions.mode}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({
+                          ...current,
+                          mode: event.target.value as DocumentSplitMode,
+                          minChars: event.target.value === 'smart' && current.mode !== 'smart' && current.minChars === DEFAULT_DOCUMENT_SPLIT_OPTIONS.minChars
+                            ? DEFAULT_SMART_SEPARATOR_OPTIONS.minChars
+                            : current.minChars,
+                        }))
+                      }
+                      disabled={loading}
+                    >
+                      <option value="auto">自动</option>
+                      <option value="heading">Markdown 标题</option>
+                      <option value="blank">空行段落</option>
+                      <option value="smart">智能分隔</option>
+                      <option value="separator">自定义分隔符</option>
+                      <option value="page">PDF 页</option>
+                      <option value="fixed">整段按长度</option>
+                    </NativeMenu>
+                  </label>
+                  <label>
+                    <span>智能模式</span>
+                    <NativeMenu
+                      value={splitOptions.smartMode ?? 'balanced'}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({
+                          ...current,
+                          smartMode: event.target.value as SmartSeparatorMode,
+                        }))
+                      }
+                      disabled={loading || splitOptions.mode !== 'smart'}
+                    >
+                      <option value="conservative">保守</option>
+                      <option value="balanced">均衡</option>
+                      <option value="aggressive">激进</option>
+                    </NativeMenu>
+                  </label>
+                  <label className="wide">
+                    <span>分隔符</span>
+                    <NativeTextField
+                      value={splitOptions.separator}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({ ...current, separator: event.target.value }))
+                      }
+                      disabled={loading}
+                    />
+                  </label>
+                  <label>
+                    <span>最小字数</span>
+                    <NativeTextField
+                      type="number"
+                      min={0}
+                      value={splitOptions.minChars}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({ ...current, minChars: Number(event.target.value) }))
+                      }
+                      disabled={loading}
+                    />
+                  </label>
+                  <label>
+                    <span>最大字数</span>
+                    <NativeTextField
+                      type="number"
+                      min={80}
+                      value={splitOptions.maxChars}
+                      onChange={(event) =>
+                        setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
+                      }
+                      disabled={loading}
+                    />
+                  </label>
+                </div>
+              </section>
+            ) : null}
 
             <section className="document-inspector-section">
               <div className="document-inspector-title">
-                <strong>OCR 处理</strong>
-                <small>{ocrQuality.ocrItems ? documentOcrQualitySummaryText(ocrQuality) : '支持本地 OCR 服务和人工校对'}</small>
+                <strong>{isPdfImportMode ? 'PDF 保存目标' : '分发规则'}</strong>
+                <small>{isPdfImportMode ? '确认图片保存素材库，支持按页码或选中项批量指定' : '按默认库、页码、关键词或当前选择批量指定目标'}</small>
               </div>
-              <div className="document-inspector-grid">
-                <label>
-                  <span>OCR 语言</span>
-                  <input
-                    value={ocrLanguageHint}
-                    onChange={(event) => setOcrLanguageHint(event.target.value)}
-                    placeholder="zh-Hans,en"
-                    disabled={loading}
-                  />
-                </label>
-                <label className="wide" title={ocrEndpointLabel}>
-                  <span>本地 OCR 地址</span>
-                  <input
-                    value={ocrEndpoint}
-                    onChange={(event) => setOcrEndpoint(event.target.value)}
-                    placeholder="http://127.0.0.1:8866/ocr"
-                    disabled={loading}
-                  />
-                </label>
-              </div>
-            </section>
-
-            <section className="document-inspector-section">
-              <div className="document-inspector-title">
-                <strong>分发规则</strong>
-                <small>按默认库、页码、关键词或当前选择批量指定目标</small>
-              </div>
+              {isPdfImportMode ? (
+                <div className="document-target-summary">
+                  <div>
+                    <span>默认保存到</span>
+                    <strong>{cropTargetGroupName}</strong>
+                  </div>
+                  <div>
+                    <span>{selectedItems.length ? `已选 ${selectedItems.length} 块 / ${selectedImageCount} 张图` : '当前选择'}</span>
+                    <strong>{selectedTargetSummary}</strong>
+                  </div>
+                </div>
+              ) : null}
               <div className="document-distribution-panel">
                 <label>
                   <span>默认目标库</span>
-                  <select
+                  <NativeMenu
                     value={defaultTargetGroupId}
                     onChange={(event) => setDefaultTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
@@ -2119,11 +2597,11 @@ export function DocumentImportDialog({
                     {targetGroups.map((group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
                 <label>
                   <span>页码从</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={1}
                     value={rangeStart}
@@ -2133,7 +2611,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>页码到</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={1}
                     value={rangeEnd}
@@ -2143,7 +2621,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>分发到</span>
-                  <select
+                  <NativeMenu
                     value={rangeTargetGroupId}
                     onChange={(event) => setRangeTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
@@ -2151,38 +2629,42 @@ export function DocumentImportDialog({
                     {targetGroups.map((group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
-                <NativeButton className="text-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
+                <NativeButton className="native-action-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
                   按页码分发
                 </NativeButton>
-                <label className="wide">
-                  <span>标题/正文关键词</span>
-                  <input
-                    value={keywordRule}
-                    onChange={(event) => setKeywordRule(event.target.value)}
-                    placeholder="例如：核心方法"
-                    disabled={loading}
-                  />
-                </label>
-                <label>
-                  <span>分发到</span>
-                  <select
-                    value={keywordTargetGroupId}
-                    onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
-                    disabled={loading || !targetGroups.length}
-                  >
-                    {targetGroups.map((group) => (
-                      <option key={group.id} value={group.id}>{group.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <NativeButton className="text-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
-                  按关键词分发
-                </NativeButton>
+                {!isPdfImportMode ? (
+                  <>
+                    <label className="wide">
+                      <span>标题/正文关键词</span>
+                      <NativeTextField
+                        value={keywordRule}
+                        onChange={(event) => setKeywordRule(event.target.value)}
+                        placeholder="例如：核心方法"
+                        disabled={loading}
+                      />
+                    </label>
+                    <label>
+                      <span>分发到</span>
+                      <NativeMenu
+                        value={keywordTargetGroupId}
+                        onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
+                        disabled={loading || !targetGroups.length}
+                      >
+                        {targetGroups.map((group) => (
+                          <option key={group.id} value={group.id}>{group.name}</option>
+                        ))}
+                      </NativeMenu>
+                    </label>
+                    <NativeButton className="native-action-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
+                      按关键词分发
+                    </NativeButton>
+                  </>
+                ) : null}
                 <label>
                   <span>选中分发到</span>
-                  <select
+                  <NativeMenu
                     value={selectedTargetGroupId}
                     onChange={(event) => setSelectedTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
@@ -2190,9 +2672,9 @@ export function DocumentImportDialog({
                     {targetGroups.map((group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
-                <NativeButton className="text-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
+                <NativeButton className="native-action-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
                   应用选中
                 </NativeButton>
               </div>
@@ -2206,7 +2688,7 @@ export function DocumentImportDialog({
               <div className="pdf-slice-actions document-inspector-grid">
                 <label>
                   <span>渲染倍率</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={0.8}
                     max={3}
@@ -2218,7 +2700,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>图片格式</span>
-                  <select
+                  <NativeMenu
                     value={imageOutputFormat}
                     onChange={(event) => setImageOutputFormat(event.target.value as ImageOutputFormat)}
                     disabled={loading}
@@ -2226,11 +2708,11 @@ export function DocumentImportDialog({
                     <option value="image/webp">WebP</option>
                     <option value="image/jpeg">JPEG</option>
                     <option value="image/png">PNG</option>
-                  </select>
+                  </NativeMenu>
                 </label>
                 <label>
                   <span>图片质量</span>
-                  <input
+                  <NativeTextField
                     type="number"
                     min={0.5}
                     max={1}
@@ -2242,7 +2724,7 @@ export function DocumentImportDialog({
                 </label>
                 <label className="wide">
                   <span>标题模板</span>
-                  <input
+                  <NativeTextField
                     value={titleTemplate}
                     onChange={(event) => setTitleTemplate(event.target.value)}
                     disabled={loading}
@@ -2250,7 +2732,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>预设名</span>
-                  <input
+                  <NativeTextField
                     value={presetName}
                     onChange={(event) => setPresetName(event.target.value)}
                     placeholder="保存导入参数"
@@ -2259,7 +2741,7 @@ export function DocumentImportDialog({
                 </label>
                 <label>
                   <span>当前预设</span>
-                  <select
+                  <NativeMenu
                     value={selectedPreset}
                     onChange={(event) => {
                       setSelectedPreset(event.target.value)
@@ -2271,10 +2753,10 @@ export function DocumentImportDialog({
                     {importPresets.map((preset) => (
                       <option key={preset.id} value={preset.id}>{preset.name}</option>
                     ))}
-                  </select>
+                  </NativeMenu>
                 </label>
-                <label className="toggle">
-                  <input
+                <label className="native-toggle">
+                  <NativeTextField
                     type="checkbox"
                     checked={skipBlankSlices}
                     onChange={(event) => setSkipBlankSlices(event.target.checked)}
@@ -2282,8 +2764,8 @@ export function DocumentImportDialog({
                   />
                   <span>跳过空白</span>
                 </label>
-                <label className="toggle">
-                  <input
+                <label className="native-toggle">
+                  <NativeTextField
                     type="checkbox"
                     checked={trimBlankMargins}
                     onChange={(event) => setTrimBlankMargins(event.target.checked)}
@@ -2291,7 +2773,7 @@ export function DocumentImportDialog({
                   />
                   <span>裁掉空边</span>
                 </label>
-                <NativeButton className="text-button" onClick={saveCurrentPreset} disabled={loading} leadingIcon={<Save size={17} />}>
+                <NativeButton className="native-action-button" onClick={saveCurrentPreset} disabled={loading} leadingIcon={<Save size={17} />}>
                   保存预设
                 </NativeButton>
               </div>
@@ -2305,28 +2787,36 @@ export function DocumentImportDialog({
             {lastReport ? ` · 最近${lastReport.queuedCount ? '提交' : '保存'} ${(lastReport.queuedCount ?? lastReport.savedCount)}/${lastReport.totalCount}` : ''}
           </span>
           <div className="button-row">
-	            <NativeButton className="text-button danger-text" disabled={loading || !selectedItems.length} leadingIcon={<Trash2 size={17} />} onClick={removeSelectedItems} variant="danger">
+	            <NativeButton className="native-action-button danger-text" disabled={loading || !selectedItems.length} leadingIcon={<Trash2 size={17} />} onClick={removeSelectedItems} variant="danger">
 	              删除选中
 	            </NativeButton>
             {lastReport ? (
-              <NativeButton className="text-button" disabled={loading} leadingIcon={<Download size={17} />} onClick={exportLastReport}>
+              <NativeButton className="native-action-button" disabled={loading} leadingIcon={<Download size={17} />} onClick={exportLastReport}>
                 导出报告
               </NativeButton>
             ) : null}
-	            <NativeButton className="text-button" disabled={disabled || loading || !selectedItems.length} leadingIcon={<ListPlus size={17} />} onClick={addSelectedToDrafts}>
+	            <NativeButton className="native-action-button" disabled={disabled || loading || !selectedItems.length} leadingIcon={<ListPlus size={17} />} onClick={addSelectedToDrafts}>
               加入待保存
             </NativeButton>
-            <NativeButton className="text-button primary" disabled={disabled || loading || !selectedItems.length} leadingIcon={<Save size={17} />} onClick={saveSelectedDirectly} variant="primary">
+            <NativeButton className="native-action-button primary" disabled={disabled || loading || !selectedItems.length} leadingIcon={<Save size={17} />} onClick={saveSelectedDirectly} variant="primary">
               直接保存
             </NativeButton>
           </div>
         </footer>
       </div>
+      {imageViewer ? (
+        <ImagePreviewViewer
+          viewer={imageViewer}
+          onClose={() => setImageViewer(null)}
+          onMove={moveImageViewer}
+        />
+      ) : null}
     </section>
   )
 
   async function renderPdfPages(
     pdf: PdfDocumentLike,
+    sourceId: string,
     name: string,
     fromPage: number,
     toPage: number,
@@ -2337,14 +2827,14 @@ export function DocumentImportDialog({
     for (let pageNumber = fromPage; pageNumber <= toPage; pageNumber += 1) {
       if (!shouldContinue()) break
       onProgress?.(pageNumber)
-      const page = await renderPdfPageImage(pdf, name, pageNumber)
+      const page = await renderPdfPageImage(pdf, sourceId, name, pageNumber)
       pages.push(page)
       if (pageNumber % 2 === 0) await yieldToBrowser()
     }
     return pages
   }
 
-  async function renderPdfPageImage(pdf: PdfDocumentLike, name: string, pageNumber: number) {
+  async function renderPdfPageImage(pdf: PdfDocumentLike, sourceId: string, name: string, pageNumber: number) {
     const page = await pdf.getPage(pageNumber)
     const viewport = page.getViewport({ scale: renderScale })
     const canvas = document.createElement('canvas')
@@ -2359,6 +2849,8 @@ export function DocumentImportDialog({
     })
     return {
       id: `pdf-page-${pageNumber}-${randomId()}`,
+      sourceId,
+      sourceFileName: name,
       file,
       pageNumber,
       previewUrl: trackPageUrl(URL.createObjectURL(file)),
@@ -2370,56 +2862,18 @@ export function DocumentImportDialog({
 
 async function loadPdfDocument(content: ArrayBuffer) {
   const pdfjs = await import('pdfjs-dist')
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  const workerUrl = new URL(
     'pdfjs-dist/build/pdf.worker.mjs',
     import.meta.url,
-  ).toString()
+  )
+  workerUrl.searchParams.set('v', PDF_WORKER_CACHE_VERSION)
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl.toString()
   const loadingTask = pdfjs.getDocument({ data: new Uint8Array(content.slice(0)) })
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
 }
 
-async function extractPdfText(
-  pdf: PdfDocumentLike,
-  fromPage = 1,
-  toPage = pdf.numPages,
-  shouldContinue: () => boolean = () => true,
-  onProgress?: (pageNumber: number) => void,
-) {
-  const pages: PdfTextPage[] = []
-  for (let pageNumber = fromPage; pageNumber <= toPage; pageNumber += 1) {
-    if (!shouldContinue()) break
-    onProgress?.(pageNumber)
-    const page = await pdf.getPage(pageNumber)
-    const content = await page.getTextContent()
-    const text = content.items
-      .map(pdfTextItemValue)
-      .join(' ')
-      .replace(/\s+\n/g, '\n')
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim()
-    pages.push({ pageNumber, text })
-    if (pageNumber % 4 === 0) await yieldToBrowser()
-  }
-  return pages
-}
-
-function pdfTextPagesToContent(pageTexts: PdfTextPage[]) {
-  const maxPage = Math.max(0, ...pageTexts.map((page) => page.pageNumber))
-  const pages = Array.from({ length: maxPage }, () => '')
-  for (const page of pageTexts) {
-    if (page.pageNumber >= 1) pages[page.pageNumber - 1] = page.text
-  }
-  return pages.join('\n\f\n')
-}
-
 function yieldToBrowser() {
   return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
-}
-
-function pdfTextItemValue(item: unknown) {
-  if (!item || typeof item !== 'object' || !('str' in item)) return ''
-  const value = (item as { str?: unknown }).str
-  return typeof value === 'string' ? value : ''
 }
 
 function imagePoint(
@@ -2433,6 +2887,31 @@ function imagePoint(
   return {
     x: clampNumber(x, 0, page.width),
     y: clampNumber(y, 0, page.height),
+  }
+}
+
+function cropOverlayStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
+  if (!page || !rect) return null
+  return {
+    left: `${(rect.x / page.width) * 100}%`,
+    top: `${(rect.y / page.height) * 100}%`,
+    width: `${(rect.width / page.width) * 100}%`,
+    height: `${(rect.height / page.height) * 100}%`,
+  }
+}
+
+function cropPreviewFrameStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
+  if (!page || !rect) return undefined
+  return { aspectRatio: `${Math.max(1, Math.round(rect.width))} / ${Math.max(1, Math.round(rect.height))}` }
+}
+
+function cropPreviewImageStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
+  if (!page || !rect) return undefined
+  return {
+    width: `${(page.width / Math.max(1, rect.width)) * 100}%`,
+    height: `${(page.height / Math.max(1, rect.height)) * 100}%`,
+    transform: `translate(-${(rect.x / page.width) * 100}%, -${(rect.y / page.height) * 100}%)`,
+    transformOrigin: 'top left',
   }
 }
 
@@ -2759,13 +3238,6 @@ function smartImportStatus(blockCount: number, result: SmartSeparatorResult) {
   return `已智能分隔为 ${blockCount} 块，置信度 ${smartConfidenceLabel(result.confidence)}${result.warning ? `；${result.warning}` : ''}`
 }
 
-function ocrQualityRecommendationText(recommendation: ReturnType<typeof summarizeDocumentOcrQuality>['recommendation']) {
-  if (recommendation === 'configure-provider') return '当前环境没有可用 OCR 引擎，请接入本地运行时、本机命令桥接或内网 HTTP OCR provider 后重试。'
-  if (recommendation === 'retry') return '存在 OCR 失败项，建议批量重试；仍失败的内容可人工录入后确认。'
-  if (recommendation === 'review') return '存在低置信度或等待项，请人工校对后再保存为正式素材。'
-  return 'OCR 结果已达到保存条件，报告会随导入任务一并保存。'
-}
-
 function smartSplitSignature(text: string, options: DocumentSplitOptions) {
   if (options.mode !== 'smart') return ''
   return JSON.stringify([
@@ -2831,7 +3303,7 @@ function matchesPreviewFilter(
   if (filter === 'image') return item.images.length > 0
   if (filter === 'duplicate') return duplicateKeys.has(previewDuplicateKey(item))
   if (filter === 'warning') {
-    return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000 || isOcrReviewNeeded(item)
+    return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
   }
   return true
 }
@@ -2889,304 +3361,17 @@ function isSmallScreen() {
   return typeof window !== 'undefined' && window.matchMedia('(max-width: 780px)').matches
 }
 
-class UnsupportedOcrError extends Error {
-  constructor() {
-    super('当前环境没有可用 OCR 引擎，请接入本地 OCR provider 或使用支持 TextDetector 的浏览器后重试')
-  }
-}
-
-async function recognizeImageText(file: File, options: OcrRecognizeOptions): Promise<OcrResult> {
-  const provider = localRuntimeOcrProvider()
-  if (provider) return normalizeProviderOcrResult(await provider.recognize(file, { languages: options.languages }), provider.name ?? 'local-runtime-ocr')
-
-  const endpoint = configuredLocalOcrEndpoint(options.endpoint)
-  if (endpoint) return recognizeViaLocalHttp(file, endpoint, options.languages)
-
-  const detector = browserTextDetector()
-  if (!detector || typeof createImageBitmap !== 'function') throw new UnsupportedOcrError()
-
-  const bitmap = await createImageBitmap(file)
-  try {
-    const detections = await detector.detect(bitmap)
-    const sorted = [...detections].sort(compareTextDetectionPosition)
-    const text = normalizeOcrText(sorted.map((entry) => entry.rawValue ?? '').join('\n'))
-    const engineConfidence = averageConfidence(sorted.map((entry) => entry.confidence))
-    const confidence = engineConfidence ?? estimateOcrConfidence(text)
-    return {
-      text,
-      confidence,
-      confidenceSource: engineConfidence === null ? 'estimated' : 'engine',
-      engine: 'browser-text-detector',
-      message: text ? undefined : '未识别到文字，可手动校对录入',
-    }
-  } finally {
-    bitmap.close()
-  }
-}
-
-async function recognizeViaLocalHttp(file: File, endpoint: string, languages: string[]): Promise<OcrResult> {
-  const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), DEFAULT_DOCUMENT_OCR_TIMEOUT_MS)
-  try {
-    const formData = new FormData()
-    formData.append('file', file, file.name || 'ocr-image')
-    formData.append('languages', languages.join(','))
-    formData.append('localOnly', 'true')
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      body: formData,
-      signal: controller.signal,
-    })
-    if (!response.ok) throw new Error(`本地 OCR 返回 ${response.status}`)
-    const contentType = response.headers.get('content-type') ?? ''
-    const payload = contentType.includes('application/json') ? await response.json() : await response.text()
-    return normalizeProviderOcrResult(normalizeLocalHttpOcrPayload(payload), 'local-http-ocr')
-  } finally {
-    window.clearTimeout(timeout)
-  }
-}
-
-function localRuntimeOcrProvider() {
-  const host = globalThis as {
-    randomTokenStudioLocalOcr?: OcrProvider
-    randomTokenStudioOcr?: OcrProvider
-    randomTokenStudioOcrProvider?: OcrProvider
-  }
-  const candidate = host.randomTokenStudioLocalOcr ?? host.randomTokenStudioOcr ?? host.randomTokenStudioOcrProvider
-  return typeof candidate?.recognize === 'function' ? candidate : null
-}
-
-function readStoredOcrEndpoint() {
-  try {
-    const saved = window.localStorage.getItem(OCR_SETTINGS_KEY)
-    if (!saved) return ''
-    const parsed = JSON.parse(saved) as { endpoint?: unknown }
-    return typeof parsed.endpoint === 'string' ? parsed.endpoint : ''
-  } catch {
-    return ''
-  }
-}
-
-function writeStoredOcrEndpoint(endpoint: string) {
-  const value = endpoint.trim()
-  if (!value) {
-    window.localStorage.removeItem(OCR_SETTINGS_KEY)
-    return
-  }
-  window.localStorage.setItem(OCR_SETTINGS_KEY, JSON.stringify({ endpoint: value }))
-}
-
-function ocrEndpointStatusText(endpoint: string) {
-  const value = endpoint.trim()
-  if (!value) return '未配置本地 OCR 地址'
-  return normalizeLocalOcrEndpoint(value)
-    ? '本地 OCR 地址仅在当前设备或内网使用'
-    : '地址无效：仅允许 localhost、127.0.0.1、内网 IP 或 .local'
-}
-
-function configuredLocalOcrEndpoint(value: unknown) {
-  const raw = typeof value === 'string' ? value.trim() : ''
-  if (!raw) return ''
-  const endpoint = normalizeLocalOcrEndpoint(raw)
-  if (!endpoint) throw new Error('本地 OCR 地址只允许 localhost、127.0.0.1、内网 IP 或 .local 地址')
-  return endpoint
-}
-
-function normalizeLocalHttpOcrPayload(payload: unknown): OcrProviderResult {
-  if (typeof payload === 'string') return payload
-  if (!payload || typeof payload !== 'object') return ''
-  const value = payload as Record<string, unknown>
-  const nested = value.result ?? value.data ?? value.payload
-  if (nested && nested !== payload) return normalizeLocalHttpOcrPayload(nested)
-  const text = typeof value.text === 'string'
-    ? value.text
-    : typeof value.fullText === 'string'
-      ? value.fullText
-      : textFromOcrLines(value.lines ?? value.blocks ?? value.items)
-  return {
-    text,
-    confidence: normalizeConfidence(value.confidence ?? value.score),
-    confidenceSource: typeof value.confidence === 'number' || typeof value.score === 'number' ? 'engine' : 'estimated',
-    engine: typeof value.engine === 'string' ? value.engine : 'local-http-ocr',
-    message: typeof value.message === 'string' ? value.message : undefined,
-  }
-}
-
-function browserTextDetector() {
-  const Detector = (globalThis as { TextDetector?: TextDetectorConstructor }).TextDetector
-  return Detector ? new Detector() : null
-}
-
-function normalizeProviderOcrResult(value: OcrProviderResult, fallbackEngine: string): OcrResult {
-  if (typeof value === 'string') {
-    const text = normalizeOcrText(value)
-    return {
-      text,
-      confidence: estimateOcrConfidence(text),
-      confidenceSource: 'estimated',
-      engine: fallbackEngine,
-      message: text ? undefined : '未识别到文字，可手动校对录入',
-    }
-  }
-  const text = normalizeOcrText(value.text ?? '')
-  const confidence = normalizeConfidence(value.confidence) ?? estimateOcrConfidence(text)
-  return {
-    text,
-    confidence,
-    confidenceSource: value.confidence === null || value.confidence === undefined ? 'estimated' : value.confidenceSource ?? 'engine',
-    engine: value.engine ?? fallbackEngine,
-    message: value.message,
-  }
-}
-
-function textFromOcrLines(value: unknown) {
-  if (!Array.isArray(value)) return ''
-  return value
-    .map((entry) => {
-      if (typeof entry === 'string') return entry
-      if (!entry || typeof entry !== 'object') return ''
-      const line = entry as Record<string, unknown>
-      return typeof line.text === 'string'
-        ? line.text
-        : typeof line.rawValue === 'string'
-          ? line.rawValue
-          : ''
-    })
-    .filter(Boolean)
-    .join('\n')
-}
-
-function applyOcrResult(item: DocumentPreviewItem, result: OcrResult): DocumentPreviewItem {
-  const text = normalizeOcrText(result.text)
-  return {
-    ...item,
-    text,
-    ocrStatus: text ? 'recognized' : 'failed',
-    ocrConfidence: result.confidence ?? undefined,
-    ocrConfidenceSource: result.confidenceSource,
-    ocrEngine: result.engine,
-    ocrMessage: result.message ?? (text ? `OCR 引擎：${result.engine}` : '未识别到文字，可手动校对录入'),
-  }
-}
-
-function applyOcrError(item: DocumentPreviewItem, error: unknown): DocumentPreviewItem {
-  return {
-    ...item,
-    ocrStatus: error instanceof UnsupportedOcrError ? 'unsupported' : 'failed',
-    ocrConfidence: undefined,
-    ocrConfidenceSource: 'unknown',
-    ocrEngine: 'unavailable',
-    ocrMessage: errorMessage(error),
-  }
-}
-
-function applyManualCorrection(item: DocumentPreviewItem, text: string): DocumentPreviewItem {
-  if (!item.ocrStatus) return { ...item, text }
-  const normalizedText = normalizeOcrText(text)
-  const hasText = normalizedText.trim().length > 0
-  return {
-    ...item,
-    text: normalizedText,
-    ocrStatus: hasText ? 'recognized' : item.ocrStatus,
-    ocrConfidence: hasText ? undefined : item.ocrConfidence,
-    ocrConfidenceSource: hasText ? 'unknown' : item.ocrConfidenceSource,
-    ocrEngine: hasText ? 'manual-correction' : item.ocrEngine,
-    ocrMessage: hasText ? '已人工校对' : item.ocrMessage,
-  }
-}
-
-function markOcrReviewed(item: DocumentPreviewItem): DocumentPreviewItem {
-  if (!item.ocrStatus) return item
-  const text = normalizeOcrText(item.text)
-  if (!text.trim()) return item
-  return {
-    ...item,
-    text,
-    ocrStatus: 'recognized',
-    ocrConfidence: undefined,
-    ocrConfidenceSource: 'unknown',
-    ocrEngine: item.ocrEngine === 'manual-correction' ? item.ocrEngine : 'manual-review',
-    ocrMessage: '已人工确认',
-  }
-}
-
-function ocrStatusMessage(results: OcrResult[]) {
-  const recognized = results.filter((result) => result.text.trim()).length
-  const lowConfidence = results.filter((result) =>
-    result.confidence !== null && result.confidence < LOW_OCR_CONFIDENCE,
-  ).length
-  const confidenceText = lowConfidence ? `，${lowConfidence} 条建议校对` : ''
-  return `OCR 已识别 ${recognized}/${results.length} 条${confidenceText}`
-}
-
 function imageItemStats(item: DocumentPreviewItem) {
   const textStats = item.text.trim() ? ` · ${formatTextStats(item.text)}` : ''
   return `${item.images.length} 张图片${textStats}`
 }
 
-function ocrSummary(item: DocumentPreviewItem) {
-  if (!item.ocrStatus) return ''
-  const labels: Record<OcrStatus, string> = {
-    pending: 'OCR 等待',
-    recognized: 'OCR 已识别',
-    failed: 'OCR 失败',
-    unsupported: 'OCR 不可用',
-  }
-  const confidence = item.ocrConfidence === undefined
-    ? ''
-    : ` · ${formatOcrConfidence(item.ocrConfidence, item.ocrConfidenceSource)}`
-  return ` · ${labels[item.ocrStatus]}${confidence}`
-}
-
-function isOcrReviewNeeded(item: DocumentPreviewItem) {
-  return isDocumentOcrReviewNeeded(item, LOW_OCR_CONFIDENCE)
-}
-
-function formatOcrConfidence(value: number, source: OcrConfidenceSource = 'unknown') {
-  const label = source === 'estimated' ? '估算置信度' : source === 'engine' ? '置信度' : '置信度'
-  return `${label} ${Math.round(clampNumber(value, 0, 1) * 100)}%`
-}
-
-function compareTextDetectionPosition(left: TextDetectorResultLike, right: TextDetectorResultLike) {
-  const leftBox = left.boundingBox
-  const rightBox = right.boundingBox
-  if (!leftBox || !rightBox) return 0
-  return leftBox.top - rightBox.top || leftBox.left - rightBox.left
-}
-
-function averageConfidence(values: Array<number | undefined>) {
-  const valid = values
-    .map((value) => normalizeConfidence(value))
-    .filter((value): value is number => value !== null)
-  if (!valid.length) return null
-  return valid.reduce((sum, value) => sum + value, 0) / valid.length
-}
-
-function normalizeConfidence(value: unknown) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null
-  return clampNumber(value > 1 ? value / 100 : value, 0, 1)
-}
-
-function estimateOcrConfidence(text: string) {
-  const compact = text.replace(/\s/g, '')
-  if (!compact) return 0
-  const suspicious = compact.match(/[�□■●○]/g)?.length ?? 0
-  const lengthScore = Math.min(0.2, compact.length / 500 * 0.2)
-  const suspiciousPenalty = Math.min(0.35, (suspicious / Math.max(1, compact.length)) * 2)
-  return clampNumber(0.62 + lengthScore - suspiciousPenalty, 0.4, 0.86)
-}
-
-function normalizeOcrText(text: string) {
-  return text
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n|\r/g, '\n')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
 function isSupportedImageImport(fileName: string, mimeType: string) {
   return isImageMimeType(mimeType) || /\.(?:png|jpe?g|webp)$/i.test(fileName)
+}
+
+function isPdfImportFile(file: { fileName: string; type: string }) {
+  return /\.pdf$/i.test(file.fileName) || file.type === 'application/pdf'
 }
 
 function normalizedImageMimeType(fileName: string, mimeType: string) {
@@ -3237,11 +3422,71 @@ function withImageExtension(fileName: string, mimeType: string) {
 }
 
 function sourceTags(item: DocumentPreviewItem) {
-  const tags = item.ocrStatus ? ['来源_ocr'] : item.kind === 'text' ? ['来源_文档'] : ['来源_pdf']
+  const tags = item.kind === 'text' ? ['来源_文档'] : item.pageNumber ? ['来源_pdf'] : ['来源_图片']
+  if (item.images.length > 1) tags.push('多图素材')
   if (item.pageNumber) tags.push(`第${item.pageNumber}页`)
-  if (item.ocrConfidence !== undefined) tags.push(`OCR置信度${Math.round(item.ocrConfidence * 100)}`)
-  if (isOcrReviewNeeded(item)) tags.push('OCR待校对')
   return tags
+}
+
+function itemImageSources(item: DocumentPreviewItem): Record<string, unknown>[] {
+  const sourceMeta = item.sourceMeta ?? {}
+  const sources = Array.isArray(sourceMeta.sources)
+    ? sourceMeta.sources.filter((source): source is Record<string, unknown> => Boolean(source) && typeof source === 'object')
+    : []
+  if (sources.length) {
+    return item.images.map((_, index) => ({
+      ...sources[Math.min(index, sources.length - 1)],
+      imageIndex: index,
+    }))
+  }
+  return item.images.map((_, index) => ({
+    ...sourceMeta,
+    sourceLabel: item.sourceLabel,
+    pageNumber: item.pageNumber ?? null,
+    imageIndex: index,
+  }))
+}
+
+function itemPreviewUrls(item: DocumentPreviewItem) {
+  if (item.previewUrls?.length) return item.previewUrls
+  return item.previewUrl ? [item.previewUrl] : []
+}
+
+function gallerySourceMeta(sources: Record<string, unknown>[], sourceLabel: string) {
+  const normalizedSources: Record<string, unknown>[] = sources.map((source, index) => ({
+    ...source,
+    imageIndex: index,
+  }))
+  const fileNames = uniqueSourceLabels(normalizedSources.map((source) => `${source['fileName'] ?? ''}`).filter(Boolean))
+  return {
+    sourceType: 'pdf-gallery',
+    sourceLabel,
+    fileNames,
+    imageCount: normalizedSources.length,
+    sources: normalizedSources,
+  }
+}
+
+function uniqueSourceLabels(values: string[]) {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+}
+
+function summarizeSelectedTargets(
+  items: DocumentPreviewItem[],
+  groupNames: Map<number, string>,
+  fallbackGroupId: number | null,
+) {
+  const counts = new Map<string, number>()
+  items.forEach((item) => {
+    const targetGroupId = item.targetGroupId ?? fallbackGroupId
+    const targetName = targetGroupId ? groupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}` : '未指定素材库'
+    counts.set(targetName, (counts.get(targetName) ?? 0) + 1)
+  })
+  const parts = [...counts.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, 2)
+    .map(([name, count]) => `${name} ${count} 块`)
+  return counts.size > 2 ? `${parts.join('，')}，另 ${counts.size - 2} 个素材库` : parts.join('，')
 }
 
 function withSourceTags(title: string, tags: string[]) {
@@ -3260,6 +3505,14 @@ function readImportPresets(): DocumentImportPreset[] {
     return parsed.map(normalizeImportPreset).filter((preset): preset is DocumentImportPreset => Boolean(preset))
   } catch {
     return []
+  }
+}
+
+function writeLocalStorageItem(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // 导入预设和报告属于辅助信息，存储失败时不应影响当前导入流程。
   }
 }
 
@@ -3289,16 +3542,16 @@ function isImageOutputFormat(value: unknown): value is ImageOutputFormat {
 }
 
 function writeImportPresets(presets: DocumentImportPreset[]) {
-  window.localStorage.setItem(IMPORT_PRESETS_KEY, JSON.stringify(presets))
+  writeLocalStorageItem(IMPORT_PRESETS_KEY, JSON.stringify(presets))
 }
 
 function writeImportReport(report: ImportReport) {
   try {
     const current = JSON.parse(window.localStorage.getItem(IMPORT_REPORTS_KEY) ?? '[]')
     const reports = Array.isArray(current) ? current : []
-    window.localStorage.setItem(IMPORT_REPORTS_KEY, JSON.stringify([report, ...reports].slice(0, 80)))
+    writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report, ...reports].slice(0, 80)))
   } catch {
-    window.localStorage.setItem(IMPORT_REPORTS_KEY, JSON.stringify([report]))
+    writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report]))
   }
 }
 

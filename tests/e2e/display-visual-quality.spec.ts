@@ -96,6 +96,17 @@ function appData() {
 
 async function mockApp(page: Page) {
   const data = appData()
+  const diagnostics = {
+    inputCount: data.items.length,
+    disabledCount: 0,
+    emptyValueCount: 0,
+    zeroWeightCount: 0,
+    groupRatioExcludedCount: 0,
+    previousExcludedCount: 0,
+    fairnessExcludedCount: 0,
+    effectiveCandidateCount: data.items.length,
+    uniqueCandidateCount: data.items.length,
+  }
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )
@@ -108,6 +119,61 @@ async function mockApp(page: Page) {
   await page.route('**/api/save_generation_history', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
   )
+  await page.route('**/api/generate_random_selection', async (route) => {
+    const body = (() => {
+      try {
+        return route.request().postDataJSON() as { rule?: { count?: number } }
+      } catch {
+        return {}
+      }
+    })()
+    const count = Math.max(1, Math.min(1000, Number(body.rule?.count ?? 1000)))
+    const selections = Array.from({ length: count }, (_, index) => {
+      const item = data.items[index % data.items.length]
+      return {
+        id: item.id,
+        groupId: item.groupId,
+        uniqueKey: item.contentHash,
+        value: item.value,
+        weight: item.weight,
+        item,
+        baseWeight: item.weight,
+        effectiveWeight: item.weight,
+        fairnessMultiplier: 1,
+      }
+    })
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        selections,
+        values: selections.map((selection) => selection.value),
+        itemIds: selections.map((selection) => selection.id),
+        meta: {
+          algorithm: 'fixture',
+          generatedAt: '2026-06-25 00:00:00',
+          engine: 'server',
+          rng: 'seeded',
+          allowRepeat: true,
+          weightMode: 'itemWeight',
+          fairnessMode: 'off',
+          excludeScope: 'material',
+          mixedMode: false,
+          candidateCount: data.items.length,
+          uniqueCandidateCount: data.items.length,
+          sourceGroupCount: 1,
+          seed: 'visual-regression',
+          excludePreviousResult: false,
+          poolHash: 'fixture',
+          poolSnapshot: { sampleSize: data.items.length, truncatedCount: 0, totalEffectiveWeight: data.items.length, items: [] },
+          diagnostics,
+        },
+        diagnostics,
+      }),
+    })
+  })
+  await page.route('**/api/load_items_for_groups', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data.items) }),
+  )
   await page.route('**/api/load_history_detail', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
   )
@@ -119,9 +185,18 @@ async function mockApp(page: Page) {
 async function generateLargeResult(page: Page) {
   await mockApp(page)
   await page.goto('/')
-  await page.getByPlaceholder('留空则每次随机').fill('visual-regression')
-  await page.getByLabel('生成数量').fill('1000')
-  await page.getByRole('button', { name: /生成/ }).click()
+  await expect(page.locator('.app-shell.app-ready')).toBeVisible()
+  const generatorNavButton = page.locator('.workspace-module-nav').getByRole('button', { name: /生成/ }).first()
+  if (await generatorNavButton.isVisible({ timeout: 5000 }).catch(() => false)) {
+    await generatorNavButton.click()
+  } else {
+    await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
+  }
+  const generatorInspector = page.locator('.module-inspector-generator')
+  await expect(generatorInspector).toBeVisible()
+  await generatorInspector.getByPlaceholder('留空则每次随机').fill('visual-regression')
+  await generatorInspector.getByLabel('生成数量').fill('1000')
+  await generatorInspector.locator('.generate-button').click()
   await expect(page.locator('.media-result-box')).toBeVisible()
   for (let index = 0; index < 6; index += 1) {
     const loadMore = page.getByRole('button', { name: /继续加载/ })
@@ -184,6 +259,8 @@ test.describe('display screenshot regression', () => {
     { name: 'mobile', width: 390, height: 844 },
   ]) {
     test(`${viewport.name} result area matches baseline`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await generateLargeResult(page)
       await page.addStyleTag({
         content: `
           *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
@@ -191,14 +268,14 @@ test.describe('display screenshot regression', () => {
           .media-result-box::-webkit-scrollbar { display: none; }
         `,
       })
-      await page.setViewportSize(viewport)
-      await generateLargeResult(page)
       await expect(page.locator('.media-result-box')).toHaveScreenshot(`display-${viewport.name}.png`, {
         animations: 'disabled',
         maxDiffPixelRatio: 0.02,
       })
 
-      await page.locator('.result-actions').getByTitle('全屏预览').click()
+      await page.locator('.result-actions').getByTitle('全屏预览').evaluate((button) => {
+        (button as HTMLButtonElement).click()
+      })
       await expect(page.locator('.result-fullscreen-panel')).toHaveScreenshot(`display-fullscreen-${viewport.name}.png`, {
         animations: 'disabled',
         maxDiffPixelRatio: 0.02,

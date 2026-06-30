@@ -90,6 +90,16 @@ describe('document import splitting', () => {
     expect(result.text).not.toContain('\n---\n')
   })
 
+  it('smart does not split Chinese action steps as separate materials', () => {
+    const result = smartInsertSeparators(
+      '操作步骤\n一、打开页面\n二、点击保存\n三、检查提示',
+      { smartMode: 'aggressive' },
+    )
+
+    expect(result.blockCount).toBe(1)
+    expect(result.text).not.toContain('\n---\n')
+  })
+
   it('smart keeps question and answer together across blank lines', () => {
     const result = smartInsertSeparators(
       '问题：如何连接 MySQL？\n\n答案：填写连接参数后点击刷新。\n\n问题：如何导入素材？\n\n答案：选择文档或粘贴文本。',
@@ -251,6 +261,36 @@ describe('document import splitting', () => {
     expect(blocks.map((block) => block.text)).toEqual(preview.result.blocks)
     expect(blocks.map((block) => block.text)).toEqual(preview.blocks.map((block) => block.text))
     expect(preview.result.blockDetails[1].reasonLabel).toBe('编号标题')
+  })
+
+  it('keeps unsafe runtime document import inputs from crashing split helpers', () => {
+    const throwingValue = {
+      toString() {
+        throw new Error('bad import text')
+      },
+      valueOf() {
+        throw new Error('bad import number')
+      },
+    }
+    const split = splitDocumentText(throwingValue as never, throwingValue as never, {
+      ...baseOptions,
+      mode: Symbol('bad-mode') as never,
+      minChars: throwingValue as never,
+      maxChars: Symbol('bad-max') as never,
+      separator: throwingValue as never,
+      sourceType: Symbol('bad-source') as never,
+    })
+    const smart = smartInsertSeparators('1. 第一题\n答案：A\n2. 第二题\n答案：B', {
+      separator: throwingValue as never,
+      minChars: throwingValue as never,
+      maxChars: Symbol('bad-max') as never,
+    })
+
+    expect(split).toEqual([])
+    expect(smart.separator).toBe('---')
+    expect(smart.blockCount).toBe(2)
+    expect(previewSmartDocumentText('正文', throwingValue as never).blocks[0].sourceLabel).toBe('导入文档')
+    expect(shuffleDocumentItems(null as never, throwingValue as never)).toEqual([])
   })
 
   it('smart handles common real-world regression samples conservatively', () => {

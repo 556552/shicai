@@ -2,20 +2,50 @@ button,
 input,
 textarea,
 select {
+  font: inherit;
   font-family: var(--apple-font);
+}
+
+button {
+  border: 0;
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+textarea:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
 }
 
 input,
 textarea,
 select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--apple-separator-strong);
   border-color: var(--apple-separator-strong);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: var(--apple-input);
+  outline: none;
   transition:
     border-color 150ms var(--apple-ease),
     background 150ms var(--apple-ease),
     box-shadow 150ms var(--apple-ease);
+}
+
+input,
+select {
+  height: var(--apple-control-height);
+  padding: 0 10px;
+}
+
+textarea {
+  padding: 10px;
+  resize: none;
 }
 
 input::placeholder,
@@ -34,8 +64,8 @@ select:focus,
   outline: none;
 }
 
-.icon-button,
-.text-button,
+.native-icon-action,
+.native-action-button,
 .generate-button,
 .tab,
 .load-more-button,
@@ -45,6 +75,11 @@ select:focus,
 .image-viewer-group-button,
 .memory-show-more,
 .compact-toggle {
+  min-height: var(--apple-control-height);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   border: 1px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -56,8 +91,37 @@ select:focus,
     transform 150ms var(--apple-ease);
 }
 
-.text-button:hover:not(:disabled),
-.icon-button:hover:not(:disabled),
+.native-icon-action {
+  width: var(--apple-control-height);
+  flex: 0 0 var(--apple-control-height);
+}
+
+.native-icon-action.compact {
+  width: var(--apple-control-height);
+  min-height: var(--apple-control-height);
+  flex-basis: var(--apple-control-height);
+}
+
+.native-icon-action.quiet {
+  background: transparent;
+}
+
+.native-action-button {
+  min-width: 92px;
+  padding: 0 13px;
+  font-weight: 650;
+}
+
+.native-action-button.inline {
+  min-width: 0;
+  min-height: var(--apple-control-height);
+  margin-left: 8px;
+  padding: 2px 7px;
+  font-size: 12px;
+}
+
+.native-action-button:hover:not(:disabled),
+.native-icon-action:hover:not(:disabled),
 .tab:hover,
 .load-more-button:hover,
 .material-input-tabs button:hover,
@@ -66,16 +130,16 @@ select:focus,
   background: var(--apple-control-hover);
 }
 
-.text-button:active:not(:disabled),
-.icon-button:active:not(:disabled),
+.native-action-button:active:not(:disabled),
+.native-icon-action:active:not(:disabled),
 .generate-button:active:not(:disabled),
 .tab:active,
 .load-more-button:active {
   transform: scale(0.98);
 }
 
-.text-button.primary,
-.icon-button.primary,
+.native-action-button.primary,
+.native-icon-action.primary,
 .generate-button,
 .tab.active,
 .material-input-tabs button.active,
@@ -86,8 +150,8 @@ select:focus,
   background: var(--apple-accent);
 }
 
-.text-button.primary:hover:not(:disabled),
-.icon-button.primary:hover:not(:disabled),
+.native-action-button.primary:hover:not(:disabled),
+.native-icon-action.primary:hover:not(:disabled),
 .generate-button:hover:not(:disabled),
 .tab.active:hover,
 .material-input-tabs button.active:hover,
@@ -95,21 +159,26 @@ select:focus,
   background: var(--apple-accent-hover);
 }
 
-.text-button.active {
+.native-icon-action.danger:hover:not(:disabled),
+.native-action-button.danger-text:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--apple-accent), transparent 82%);
+}
+
+.native-action-button.active {
   color: var(--apple-accent);
   background: var(--apple-red-soft);
 }
 
 .status-bad,
-.text-button.danger-text,
-.icon-button.danger {
+.native-action-button.danger-text,
+.native-icon-action.danger {
   color: var(--apple-accent-pressed);
   border-color: rgba(250, 36, 60, 0.22);
   background: var(--apple-red-soft);
 }
 
 .generate-button {
-  min-height: 50px;
+  min-height: var(--apple-touch-height);
   font-size: 17px;
   letter-spacing: 0;
   box-shadow: 0 10px 28px rgba(250, 36, 60, 0.18);
@@ -154,23 +223,74 @@ select:focus,
 
 .form-grid label,
 .preset-panel label,
-.rule-panel label:not(.toggle),
-.display-config-grid label:not(.toggle),
+.rule-panel label:not(.native-toggle),
+.display-config-grid label:not(.native-toggle),
 .template-box,
-.toggle,
+.native-toggle,
 .check-option {
   color: var(--apple-text-secondary);
 }
 
-.switch span {
-  background: var(--apple-control-active);
+.native-inline-input {
+  height: 34px;
 }
 
-.switch input:checked + span {
+.native-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  user-select: none;
+}
+
+.native-toggle input {
+  width: 18px;
+  height: 18px;
+}
+
+.native-switch {
+  width: 34px;
+  height: 22px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.native-switch input {
+  position: absolute;
+  opacity: 0;
+}
+
+.native-switch span {
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--apple-control-active);
+  transition: background 150ms var(--apple-ease);
+}
+
+.native-switch span::before {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  top: 3px;
+  left: 3px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  transition: transform 150ms var(--apple-ease);
+}
+
+.native-switch input:checked + span {
   background: var(--apple-green);
 }
 
-.toggle input,
+.native-switch input:checked + span::before {
+  transform: translateX(14px);
+}
+
+.native-toggle input,
 .select-box input,
 .check-option input,
 progress {

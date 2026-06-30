@@ -1,0 +1,69 @@
+name: Native UI Governance
+
+on:
+  pull_request:
+    paths:
+      - 'src/App.tsx'
+      - 'src/ui/**'
+      - 'src/styles/apple-*.css'
+      - 'src/modules/dialogA11y.ts'
+      - 'scripts/check-native-ui-contract.mjs'
+      - 'scripts/check-visual-acceptance.mjs'
+      - 'tests/e2e/native-visual-acceptance.spec.ts'
+      - 'docs/apple-native-ui-governance.md'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/native-ui-governance.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/App.tsx'
+      - 'src/ui/**'
+      - 'src/styles/apple-*.css'
+      - 'src/modules/dialogA11y.ts'
+      - 'scripts/check-native-ui-contract.mjs'
+      - 'scripts/check-visual-acceptance.mjs'
+      - 'tests/e2e/native-visual-acceptance.spec.ts'
+      - 'docs/apple-native-ui-governance.md'
+      - '.github/pull_request_template.md'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/native-ui-governance.yml'
+  workflow_dispatch:
+
+jobs:
+  native-ui-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:ui-system
+      - run: npm run check:visual-acceptance
+      - run: npx tsc -b --noEmit --pretty false
+
+  native-visual-acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: E2E_SERVER_TIMEOUT=90000 npm run test:native-visual
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-visual-results
+          path: |
+            test-results
+            playwright-report
+          if-no-files-found: ignore

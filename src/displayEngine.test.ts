@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildPendingDisplayItem,
   buildDisplayItem,
+  compareDisplayAlgorithms,
   displayCopyText,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
@@ -119,6 +121,61 @@ describe('display engine', () => {
     expect(display.title).toBe('9 风险管理')
     expect(displayCopyText(display, config)).toBe('9 风险管理 - 登记风险 -> 形成风险台账')
     expect(display.rules.some((rule) => rule.id === 'field-mappings')).toBe(true)
+  })
+
+  it('ignores unsafe runtime display mapping numbers', () => {
+    const throwingNumber = {
+      valueOf() {
+        throw new Error('bad display number')
+      },
+    }
+    const throwingText = {
+      toString() {
+        throw new Error('bad display text')
+      },
+    }
+    const config = normalizeDisplayConfig({
+      fieldMappings: [
+        { index: Symbol('bad-index'), label: '坏字段' },
+        { index: 0, label: '编号', maxLines: throwingNumber },
+        { index: 1, label: throwingText, sourceKey: throwingText },
+      ],
+      fieldSource: { type: 'regex', pattern: throwingText, customSeparator: throwingText },
+      templates: { title: throwingText, copy: throwingText },
+    } as never)
+
+    expect(config.fieldMappings).toHaveLength(1)
+    expect(config.fieldMappings[0]).toMatchObject({ index: 0, label: '编号', visible: true })
+    expect(normalizeDisplayConfig(Symbol('bad-config') as never).presetId).toBe('default')
+    expect(config.fieldSource.pattern).toBe('')
+    expect(config.templates.title).toBe('')
+  })
+
+  it('keeps unsafe runtime display inputs from crashing public helpers', () => {
+    const throwingValue = {
+      toString() {
+        throw new Error('bad display text')
+      },
+      valueOf() {
+        throw new Error('bad display number')
+      },
+    }
+    const display = buildDisplayItem({
+      id: throwingValue,
+      index: Symbol('bad-index'),
+      text: throwingValue,
+      assetCount: throwingValue,
+    } as never)
+    const pending = buildPendingDisplayItem(null as never)
+    const comparison = compareDisplayAlgorithms(null as never, { totalCount: Symbol('bad-count') } as never)
+
+    expect(display.id).toBe('display-item')
+    expect(display.index).toBe(0)
+    expect(pending.title).toBe('正在排版')
+    expect(buildDisplayItem({ id: throwingValue, index: throwingValue, missing: true } as never).id).toBe('display-item')
+    expect(resolveResultDisplayMode('auto', null as never)).toBe('card')
+    expect(summarizeDisplayQuality(null as never).total).toBe(0)
+    expect(comparison.total).toBe(0)
   })
 
   it('uses explicit field source config before automatic field splitting', () => {

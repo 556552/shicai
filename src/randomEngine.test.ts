@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   generateRandomSelection,
   inspectRandomSelectionPool,
+  normalizeRandomWeight,
   seededShuffle,
+  shuffleWithRandom,
   type RandomCandidate,
 } from './randomEngine'
+import { normalizedWeight } from './modules/appSupport'
 
 type TestItem = {
   id: number
@@ -155,10 +158,183 @@ describe('random engine', () => {
     expect(result.selections[0].effectiveWeight).toBe(2)
   })
 
+  it('falls back to safe modes for invalid runtime rule values', () => {
+    const result = generateRandomSelection(
+      {
+        count: 1,
+        allowRepeat: false,
+        weightMode: 'broken',
+        excludePrevious: true,
+        excludeScope: 'broken',
+        fairness: { enabled: true, mode: 'broken' },
+        engine: 'broken',
+      } as never,
+      candidates,
+      { selectedItemIds: [1] },
+    )
+
+    expect(result.meta.weightMode).toBe('item')
+    expect(result.meta.excludeScope).toBe('itemId')
+    expect(result.meta.fairnessMode).toBe('off')
+    expect(result.meta.engine).toBe('client')
+    expect(result.itemIds).not.toContain(1)
+  })
+
+  it('normalizes non-string candidate values before filtering', () => {
+    const result = generateRandomSelection(
+      { count: 1, allowRepeat: false, seed: 'runtime-value' },
+      [
+        {
+          ...material(1, 1, 'A', 1),
+          value: 123,
+          uniqueKey: null,
+        },
+      ] as unknown as RandomCandidate<TestItem>[],
+    )
+
+    expect(result.values).toEqual(['123'])
+    expect(result.selections[0].uniqueKey).toBe('1:123')
+  })
+
+  it('uses safe defaults for missing rule and malformed previous state', () => {
+    const result = generateRandomSelection(
+      null as never,
+      candidates,
+      { selectedItemIds: 1, selectedUniqueKeys: { broken: true } } as never,
+    )
+
+    expect(result.selections).toHaveLength(1)
+    expect(result.meta.weightMode).toBe('item')
+    expect(result.diagnostics.inputCount).toBe(candidates.length)
+  })
+
+  it('skips malformed candidates and ignores malformed group ratios', () => {
+    const brokenText = {
+      toString() {
+        throw new Error('cannot stringify')
+      },
+    }
+    const result = inspectRandomSelectionPool(
+      {
+        count: 1,
+        allowRepeat: false,
+        weightMode: 'groupRatio',
+        groupRatios: 'broken',
+      } as never,
+      [null, { ...material(4, 1, 'broken', 1), value: brokenText }, ...candidates] as never,
+    )
+
+    expect(result.diagnostics.inputCount).toBe(candidates.length + 2)
+    expect(result.diagnostics.emptyValueCount).toBe(2)
+    expect(result.candidateCount).toBe(candidates.length)
+  })
+
+  it('normalizes runtime group ids before exposing selections', () => {
+    const result = generateRandomSelection(
+      { count: 1, allowRepeat: false, seed: 'symbol-group', weightMode: 'groupRatio', groupRatios: { 1: 0 } },
+      [{
+        id: Symbol('runtime-id'),
+        groupId: Symbol('runtime-group'),
+        value: 'D',
+        weight: 1,
+        enabled: true,
+        uniqueKey: null,
+        item: {} as TestItem,
+      }] as never,
+    )
+
+    expect(result.itemIds).toEqual(['Symbol(runtime-id)'])
+    expect(result.selections[0].groupId).toBeNull()
+    expect(result.selections[0].uniqueKey).toBe('Symbol(runtime-group):D')
+    expect(result.meta.poolSnapshot.items[0].groupId).toBeNull()
+  })
+
+  it('bounds extreme material weights before they enter random pools', () => {
+    expect(normalizedWeight(Number.MAX_SAFE_INTEGER)).toBe(1_000_000)
+  })
+
+  it('keeps extreme engine weights and repeat counts bounded', () => {
+    const pool = inspectRandomSelectionPool(
+      {
+        count: Number.MAX_SAFE_INTEGER,
+        allowRepeat: true,
+        fairness: { enabled: true, mode: 'pity', maxBoost: Number.MAX_VALUE, pityAfterMisses: 1 },
+      },
+      [material(1, 1, 'A', Number.MAX_VALUE)],
+      { statsByItemId: { 1: { missRounds: Number.MAX_SAFE_INTEGER } } },
+    )
+    const repeated = generateRandomSelection(
+      { count: Number.MAX_SAFE_INTEGER, allowRepeat: true, seed: 'bounded-count' },
+      [material(1, 1, 'A', 1)],
+    )
+
+    expect(Number.isFinite(pool.poolSnapshot.totalEffectiveWeight)).toBe(true)
+    expect(pool.poolSnapshot.totalEffectiveWeight).toBeGreaterThan(0)
+    expect(repeated.selections).toHaveLength(10_000)
+  })
+
+  it('uses defaults for runtime numeric fields that cannot be converted', () => {
+    const result = generateRandomSelection(
+      {
+        count: Symbol('count'),
+        allowRepeat: true,
+        seed: 'unsafe-number-fields',
+        fairness: {
+          enabled: true,
+          mode: 'balanced',
+          cooldownRounds: Symbol('cooldown'),
+          recentPenalty: Symbol('penalty'),
+          longMissedBoost: Symbol('missed'),
+          maxBoost: Symbol('max'),
+          pityAfterMisses: Symbol('pity'),
+        },
+      } as never,
+      [material(1, 1, 'A', 1)],
+    )
+
+    expect(normalizeRandomWeight(Symbol('weight') as never)).toBe(0)
+    expect(result.selections).toHaveLength(1)
+    expect(result.meta.fairnessMode).toBe('balanced')
+  })
+
+  it('normalizes runtime seed and invalid shuffle random values', () => {
+    const result = generateRandomSelection(
+      { count: 1, allowRepeat: false, seed: 123 } as never,
+      candidates,
+    )
+
+    expect(result.meta.seed).toBe('123')
+    expect(shuffleWithRandom(null as never, () => 0)).toEqual([])
+    expect(seededShuffle(null as never, 'shuffle')).toEqual([])
+    expect(shuffleWithRandom([1, 2, 3], () => {
+      throw new Error('rng failed')
+    })).toEqual([2, 3, 1])
+    expect(shuffleWithRandom([1, 2, 3], () => 1)).toEqual([1, 2, 3])
+    expect(shuffleWithRandom([1, 2, 3], () => Number.NaN)).toEqual([2, 3, 1])
+  })
+
   it('uses seeded Fisher-Yates shuffle for deterministic document reorder', () => {
     expect(seededShuffle([1, 2, 3, 4, 5], 'shuffle')).toEqual(
       seededShuffle([1, 2, 3, 4, 5], 'shuffle'),
     )
+  })
+
+  it('bounds unsafe random pool snapshot limits', () => {
+    const pool = inspectRandomSelectionPool(
+      { count: 1, allowRepeat: false },
+      candidates,
+      {},
+      Symbol('bad-limit') as never,
+    )
+    const capped = inspectRandomSelectionPool(
+      { count: 1, allowRepeat: false },
+      candidates,
+      {},
+      Number.MAX_SAFE_INTEGER,
+    )
+
+    expect(pool.poolSnapshot.sampleSize).toBe(candidates.length)
+    expect(capped.poolSnapshot.sampleSize).toBe(candidates.length)
   })
 })
 

@@ -2,10 +2,15 @@ import { randomBytes } from 'node:crypto'
 
 export const RANDOM_ENGINE_VERSION = 'weighted-v3'
 
-export function generateRandomSelection(rule, candidates, previous = {}) {
+const DEFAULT_RANDOM_RULE = { count: 1, allowRepeat: false }
+const MAX_RANDOM_SELECTION_COUNT = 10_000
+const MAX_RANDOM_WEIGHT = 1_000_000
+const MAX_RANDOM_POOL_SNAPSHOT = 10_000
+
+export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates = [], previous = {}) {
   const normalizedRule = normalizeRule(rule)
   const prepared = prepareRandomPool(normalizedRule, candidates, previous)
-  const count = Math.max(1, Math.floor(normalizedRule.count || 1))
+  const count = normalizedRule.count
   const pool = normalizedRule.allowRepeat ? prepared.pool : prepared.uniquePool
 
   if (!prepared.pool.length) throw new Error('没有可随机抽取的素材')
@@ -49,16 +54,21 @@ export function generateRandomSelection(rule, candidates, previous = {}) {
 }
 
 function randomFloat() {
-  if (!globalThis.crypto?.getRandomValues) {
+  try {
+    if (globalThis.crypto?.getRandomValues) {
+      const array = new Uint32Array(1)
+      globalThis.crypto.getRandomValues(array)
+      return array[0] / 0x100000000
+    }
+  } catch {
     return randomBytes(4).readUInt32BE(0) / 0x100000000
   }
-  const array = new Uint32Array(1)
-  globalThis.crypto.getRandomValues(array)
-  return array[0] / 0x100000000
+
+  return randomBytes(4).readUInt32BE(0) / 0x100000000
 }
 
 function createSeededRandom(seed) {
-  let state = hashSeed(seed)
+  let state = hashSeed(candidateText(seed))
   return () => {
     state = (state + 0x6d2b79f5) | 0
     let value = Math.imul(state ^ (state >>> 15), 1 | state)
@@ -76,48 +86,67 @@ function hashSeed(seed) {
   return hash || 0x9e3779b9
 }
 
-function normalizeRandomWeight(value) {
-  const weight = Number(value)
-  if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(weight * 1000) / 1000
+function safeRandomUnit(random) {
+  let value
+  try {
+    value = random()
+  } catch {
+    return 0
+  }
+  if (Number.isNaN(value)) return 0
+  if (value === Number.POSITIVE_INFINITY) return 1 - Number.EPSILON
+  if (!Number.isFinite(value)) return 0
+  if (value <= 0) return 0
+  if (value >= 1) return 1 - Number.EPSILON
+  return value
 }
 
-function normalizeRule(rule = {}) {
-  const fairness = normalizeFairness(rule.fairness)
+function normalizeRandomWeight(value) {
+  const weight = safeNumber(value) ?? 0
+  if (!Number.isFinite(weight) || weight < 0) return 0
+  return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
+}
+
+function normalizeRule(rule = DEFAULT_RANDOM_RULE) {
+  const safeRule = isRecord(rule) ? rule : DEFAULT_RANDOM_RULE
+  const fairness = normalizeFairness(safeRule.fairness)
   return {
-    count: Math.max(1, Math.floor(Number(rule.count) || 1)),
-    allowRepeat: Boolean(rule.allowRepeat),
-    seed: `${rule.seed ?? ''}`.trim() || undefined,
-    weightMode: ['item', 'groupRatio', 'equal'].includes(rule.weightMode) ? rule.weightMode : 'item',
-    groupRatios: rule.groupRatios,
-    excludePrevious: Boolean(rule.excludePrevious),
-    excludeScope: ['itemId', 'uniqueKey', 'both'].includes(rule.excludeScope) ? rule.excludeScope : 'itemId',
+    count: normalizeSelectionCount(safeRule.count),
+    allowRepeat: Boolean(safeRule.allowRepeat),
+    seed: candidateText(safeRule.seed).trim() || undefined,
+    weightMode: ['item', 'groupRatio', 'equal'].includes(safeRule.weightMode) ? safeRule.weightMode : 'item',
+    groupRatios: normalizeGroupRatios(safeRule.groupRatios),
+    excludePrevious: Boolean(safeRule.excludePrevious),
+    excludeScope: ['itemId', 'uniqueKey', 'both'].includes(safeRule.excludeScope) ? safeRule.excludeScope : 'itemId',
     fairness,
-    engine: rule.engine === 'client' ? 'client' : 'server',
+    engine: safeRule.engine === 'client' ? 'client' : 'server',
   }
 }
 
 function normalizeFairness(fairness = {}) {
-  const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(fairness.mode)
-    ? fairness.mode
+  const safeFairness = isRecord(fairness) ? fairness : {}
+  const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(safeFairness.mode)
+    ? safeFairness.mode
     : 'off'
   return {
-    enabled: Boolean(fairness.enabled && mode !== 'off'),
+    enabled: Boolean(safeFairness.enabled && mode !== 'off'),
     mode,
-    cooldownRounds: Math.max(0, Math.floor(Number(fairness.cooldownRounds ?? 1) || 0)),
-    recentPenalty: clamp(Number(fairness.recentPenalty ?? 0.5), 0, 0.95),
-    longMissedBoost: clamp(Number(fairness.longMissedBoost ?? 0.2), 0, 10),
-    maxBoost: Math.max(1, Number(fairness.maxBoost ?? 3) || 3),
-    pityAfterMisses: Math.max(1, Math.floor(Number(fairness.pityAfterMisses ?? 8) || 8)),
+    cooldownRounds: Math.max(0, Math.floor(safeNumber(safeFairness.cooldownRounds) ?? 1)),
+    recentPenalty: clamp(safeNumber(safeFairness.recentPenalty) ?? 0.5, 0, 0.95),
+    longMissedBoost: clamp(safeNumber(safeFairness.longMissedBoost) ?? 0.2, 0, 10),
+    maxBoost: clamp(safeNumber(safeFairness.maxBoost) ?? 3, 1, MAX_RANDOM_WEIGHT),
+    pityAfterMisses: Math.max(1, Math.floor(safeNumber(safeFairness.pityAfterMisses) ?? 8)),
   }
 }
 
 function prepareRandomPool(rule, candidates, previous) {
-  const previousItemIds = toStringSet(previous.selectedItemIds)
-  const previousUniqueKeys = toStringSet(previous.selectedUniqueKeys)
-  const groupTotals = groupWeightTotals(candidates, rule)
+  const safeCandidates = Array.isArray(candidates) ? candidates : []
+  const safePrevious = isRecord(previous) ? previous : {}
+  const previousItemIds = toStringSet(safePrevious.selectedItemIds)
+  const previousUniqueKeys = toStringSet(safePrevious.selectedUniqueKeys)
+  const groupTotals = groupWeightTotals(safeCandidates, rule)
   const diagnostics = {
-    inputCount: candidates.length,
+    inputCount: safeCandidates.length,
     disabledCount: 0,
     emptyValueCount: 0,
     zeroWeightCount: 0,
@@ -128,36 +157,41 @@ function prepareRandomPool(rule, candidates, previous) {
     uniqueCandidateCount: 0,
   }
 
-  const pool = candidates
+  const pool = safeCandidates
     .map((candidate, order) => ({ candidate, order }))
     .filter(({ candidate }) => {
+      if (!isRecord(candidate)) {
+        diagnostics.emptyValueCount += 1
+        return false
+      }
       if (candidate.enabled === false) {
         diagnostics.disabledCount += 1
         return false
       }
-      if (!`${candidate.value ?? ''}`.trim()) {
+      if (!candidateText(candidate.value).trim()) {
         diagnostics.emptyValueCount += 1
         return false
       }
       return true
     })
     .map(({ candidate, order }) => {
+      const value = candidateText(candidate.value)
       const baseWeight = baseCandidateWeight(candidate, rule, groupTotals)
-      const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
-      const uniqueKey = `${candidate.uniqueKey ?? ''}`.trim() || `${candidate.groupId ?? 'none'}:${candidate.value}`
+      const groupRatio = groupRatioFor(rule, candidate.groupId)
+      const uniqueKey = candidateText(candidate.uniqueKey).trim() || `${candidateText(candidate.groupId) || 'none'}:${value}`
       const fairnessMultiplier = fairnessMultiplierFor(
         candidate,
         uniqueKey,
         rule.fairness,
-        previous,
+        safePrevious,
         previousItemIds,
         previousUniqueKeys,
       )
       const effectiveWeight = rule.weightMode === 'equal' ? fairnessMultiplier : baseWeight * fairnessMultiplier
       return {
-        id: candidate.id,
-        groupId: candidate.groupId ?? null,
-        value: candidate.value,
+        id: normalizedCandidateId(candidate.id),
+        groupId: normalizedGroupId(candidate.groupId),
+        value,
         weight: effectiveWeight,
         uniqueKey,
         item: candidate.item,
@@ -201,11 +235,12 @@ function groupWeightTotals(candidates, rule) {
   if (rule.weightMode !== 'groupRatio') return totals
 
   for (const candidate of candidates) {
-    if (candidate.enabled === false || !`${candidate.value ?? ''}`.trim()) continue
-    const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
+    if (!isRecord(candidate)) continue
+    if (candidate.enabled === false || !candidateText(candidate.value).trim()) continue
+    const groupRatio = groupRatioFor(rule, candidate.groupId)
     const weight = normalizeRandomWeight(candidate.weight ?? 1)
     if (groupRatio <= 0 || weight <= 0) continue
-    const groupId = candidate.groupId ?? null
+    const groupId = normalizedGroupId(candidate.groupId)
     totals.set(groupId, (totals.get(groupId) ?? 0) + weight)
   }
   return totals
@@ -216,17 +251,18 @@ function baseCandidateWeight(candidate, rule, groupTotals) {
   if (weight <= 0) return 0
   if (rule.weightMode !== 'groupRatio') return weight
 
-  const groupRatio = normalizeRandomWeight(rule.groupRatios?.[Number(candidate.groupId)] ?? 1)
-  const groupTotal = groupTotals.get(candidate.groupId ?? null) ?? 0
+  const groupRatio = groupRatioFor(rule, candidate.groupId)
+  const groupTotal = groupTotals.get(normalizedGroupId(candidate.groupId)) ?? 0
   return groupTotal > 0 ? (weight / groupTotal) * groupRatio : 0
 }
 
 function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previousItemIds, previousUniqueKeys) {
   if (!fairness.enabled) return 1
-  const stats = previous.statsByItemId?.[String(candidate.id)] ?? previous.statsByUniqueKey?.[uniqueKey]
-  const recent = previousItemIds.has(String(candidate.id)) ||
+  const itemId = candidateText(candidate.id)
+  const stats = recordValue(previous.statsByItemId, itemId) ?? recordValue(previous.statsByUniqueKey, uniqueKey)
+  const recent = previousItemIds.has(itemId) ||
     previousUniqueKeys.has(uniqueKey) ||
-    Number(stats?.lastHitRound ?? Infinity) < fairness.cooldownRounds
+    (safeNumber(stats?.lastHitRound) ?? Infinity) < fairness.cooldownRounds
   let multiplier = 1
 
   if ((fairness.mode === 'cooldown' || fairness.mode === 'balanced') && recent) return 0
@@ -234,7 +270,7 @@ function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previou
     multiplier *= 1 - fairness.recentPenalty
   }
   if (fairness.mode === 'pity' || fairness.mode === 'balanced') {
-    const missRounds = Math.max(0, Number(stats?.missRounds ?? 0))
+    const missRounds = Math.max(0, safeNumber(stats?.missRounds) ?? 0)
     if (missRounds >= fairness.pityAfterMisses) {
       const boost = 1 + (missRounds - fairness.pityAfterMisses + 1) * fairness.longMissedBoost
       multiplier *= Math.min(fairness.maxBoost, boost)
@@ -246,9 +282,10 @@ function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previou
 
 function isPreviousExcluded(candidate, rule, previousItemIds, previousUniqueKeys) {
   if (!rule.excludePrevious) return false
-  if (rule.excludeScope === 'itemId') return previousItemIds.has(String(candidate.id))
+  const itemId = candidateText(candidate.id)
+  if (rule.excludeScope === 'itemId') return previousItemIds.has(itemId)
   if (rule.excludeScope === 'uniqueKey') return previousUniqueKeys.has(candidate.uniqueKey)
-  return previousItemIds.has(String(candidate.id)) || previousUniqueKeys.has(candidate.uniqueKey)
+  return previousItemIds.has(itemId) || previousUniqueKeys.has(candidate.uniqueKey)
 }
 
 function aggregateUniqueCandidates(pool) {
@@ -266,19 +303,22 @@ function aggregateUniqueCandidates(pool) {
 }
 
 function createWeightedSampler(items, random) {
+  const pool = items
+    .map((item) => ({ item, weight: boundedPositiveWeight(item.weight) }))
+    .filter((entry) => entry.weight > 0)
   const cumulativeWeights = []
   let totalWeight = 0
-  for (const item of items) {
-    totalWeight += Math.max(0, item.weight)
+  for (const entry of pool) {
+    totalWeight += entry.weight
     cumulativeWeights.push(totalWeight)
   }
 
   return {
     pick() {
       if (!items.length) throw new Error('没有可随机抽取的素材')
-      if (totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
+      if (!pool.length || totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
 
-      const cursor = random() * totalWeight
+      const cursor = safeRandomUnit(random) * totalWeight
       let left = 0
       let right = cumulativeWeights.length - 1
       while (left < right) {
@@ -286,18 +326,25 @@ function createWeightedSampler(items, random) {
         if (cursor < cumulativeWeights[middle]) right = middle
         else left = middle + 1
       }
-      return items[left] ?? items[items.length - 1]
+      const selected = pool[left] ?? pool[pool.length - 1]
+      if (!selected) throw new Error('当前随机策略没有可用素材')
+      return selected.item
     },
   }
 }
 
 function weightedSampleWithoutRepeat(items, count, random) {
   return items
-    .filter((item) => item.weight > 0)
     .map((item, order) => ({
       item,
       order,
-      score: -Math.log(Math.max(Number.MIN_VALUE, random())) / item.weight,
+      weight: boundedPositiveWeight(item.weight),
+    }))
+    .filter((entry) => entry.weight > 0)
+    .map((entry) => ({
+      item: entry.item,
+      order: entry.order,
+      score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(random))) / entry.weight,
     }))
     .sort((left, right) => left.score - right.score || left.order - right.order)
     .slice(0, count)
@@ -311,9 +358,9 @@ function pickWithRepeat(pool, count, random) {
 
 function stableCandidateSort(left, right) {
   return (
-    Number(left.groupId ?? 0) - Number(right.groupId ?? 0) ||
+    (safeNumber(left.groupId) ?? 0) - (safeNumber(right.groupId) ?? 0) ||
     left.uniqueKey.localeCompare(right.uniqueKey) ||
-    String(left.id).localeCompare(String(right.id)) ||
+    candidateText(left.id).localeCompare(candidateText(right.id)) ||
     left.order - right.order
   )
 }
@@ -321,7 +368,7 @@ function stableCandidateSort(left, right) {
 function fingerprintPool(pool) {
   let hash = 0x811c9dc5
   for (const item of pool) {
-    const token = `${item.id}|${item.groupId ?? ''}|${item.uniqueKey}|${item.weight.toFixed(8)};`
+    const token = `${candidateText(item.id)}|${candidateText(item.groupId)}|${item.uniqueKey}|${item.weight.toFixed(8)};`
     for (let index = 0; index < token.length; index += 1) {
       hash ^= token.charCodeAt(index)
       hash = Math.imul(hash, 0x01000193)
@@ -331,7 +378,8 @@ function fingerprintPool(pool) {
 }
 
 function snapshotPool(pool, limit = 200) {
-  const items = pool.slice(0, limit).map((item) => ({
+  const snapshotLimit = normalizeSnapshotLimit(limit)
+  const items = pool.slice(0, snapshotLimit).map((item) => ({
     id: item.id,
     groupId: item.groupId,
     uniqueKey: item.uniqueKey,
@@ -348,7 +396,74 @@ function snapshotPool(pool, limit = 200) {
 }
 
 function toStringSet(values) {
-  return new Set([...(values ?? [])].map((value) => String(value)))
+  if (Array.isArray(values) || values instanceof Set) {
+    return new Set([...values].map(candidateText))
+  }
+  return new Set()
+}
+
+function candidateText(value) {
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
+}
+
+function normalizeGroupRatios(value) {
+  if (!isRecord(value)) return undefined
+  const ratios = {}
+  Object.entries(value).forEach(([key, ratio]) => {
+    const groupId = Number(key)
+    if (Number.isFinite(groupId)) ratios[groupId] = normalizeRandomWeight(ratio)
+  })
+  return Object.keys(ratios).length ? ratios : undefined
+}
+
+function recordValue(record, key) {
+  if (!isRecord(record)) return undefined
+  return record[key]
+}
+
+function groupRatioFor(rule, groupId) {
+  const key = safeNumber(groupId)
+  return normalizeRandomWeight(key === undefined ? 1 : rule.groupRatios?.[key] ?? 1)
+}
+
+function normalizedGroupId(groupId) {
+  return safeNumber(groupId) ?? null
+}
+
+function normalizedCandidateId(id) {
+  if (typeof id === 'string') return id
+  if (typeof id === 'number' && Number.isFinite(id)) return id
+  return candidateText(id)
+}
+
+function safeNumber(value) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function normalizeSelectionCount(value) {
+  const count = Math.floor(safeNumber(value) ?? 1)
+  if (!Number.isFinite(count)) return 1
+  return Math.min(MAX_RANDOM_SELECTION_COUNT, Math.max(1, count))
+}
+
+function normalizeSnapshotLimit(value) {
+  const count = Math.floor(safeNumber(value) ?? 200)
+  if (!Number.isFinite(count)) return 200
+  return Math.min(MAX_RANDOM_POOL_SNAPSHOT, Math.max(0, count))
+}
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function clamp(value, min, max) {
@@ -358,4 +473,10 @@ function clamp(value, min, max) {
 
 function roundSnapshotNumber(value) {
   return Math.round(value * 1_000_000) / 1_000_000
+}
+
+function boundedPositiveWeight(value) {
+  const weight = safeNumber(value) ?? 0
+  if (!Number.isFinite(weight) || weight <= 0) return 0
+  return Math.min(weight, MAX_RANDOM_WEIGHT)
 }

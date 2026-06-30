@@ -57,10 +57,13 @@ function appData() {
       createdAt: '2026-06-24 00:00:00',
       updatedAt: '2026-06-24 00:00:00',
       itemCount: items.length,
+      enabledCount: items.length,
     }],
     activeGroupId: 1,
     items,
+    materialPage: { total: items.length, limit: 120, offset: 0, hasMore: true },
     history: [],
+    historyPage: { total: 0, limit: 100, offset: 0, hasMore: false },
     presets: [],
     quoteGroups: [{ id: 1, name: '默认语录库', createdAt: '2026-06-24 00:00:00', updatedAt: '2026-06-24 00:00:00', itemCount: 0 }],
     quoteItems: [],
@@ -90,11 +93,58 @@ function appData() {
 
 async function mockApp(page: Page) {
   const data = appData()
+  const backgroundPage = {
+    items: [],
+    total: 0,
+    limit: 80,
+    offset: 0,
+    hasMore: false,
+    summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
+  }
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )
   await page.route('**/api/load_app_data', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/load_material_page', (route) => {
+    const body = route.request().postDataJSON() as { limit?: number; offset?: number }
+    const limit = Math.max(1, Number(body.limit ?? 120))
+    const offset = Math.max(0, Number(body.offset ?? 0))
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: data.items.slice(offset, offset + limit),
+        total: data.items.length,
+        limit,
+        offset,
+        hasMore: offset + limit < data.items.length,
+      }),
+    })
+  })
+  await page.route('**/api/load_items_for_groups', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data.items) }),
+  )
+  await page.route('**/api/load_history_page', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [], total: 0, limit: 100, offset: 0, hasMore: false }) }),
+  )
+  await page.route('**/api/list_import_sessions', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/load_recycle_bin', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/load_operation_journal', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/ops_status', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, service: 'fixture', startedAt: '2026-06-24 00:00:00', time: '2026-06-24 00:00:00', uptimeSeconds: 1, database: { ok: true }, disk: { ok: true }, backup: null }) }),
+  )
+  await page.route('**/api/list_background_assets', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(backgroundPage) }),
+  )
+  await page.route('**/api/pick_background_asset', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(null) }),
   )
   await page.route('**/api/save_app_settings', async (route) => {
     const body = route.request().postDataJSON() as { settings?: Record<string, unknown> }
@@ -109,14 +159,70 @@ async function mockApp(page: Page) {
   await page.route('**/api/load_history_detail', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
   )
+  await page.route('**/api/generate_random_selection', (route) => {
+    const body = route.request().postDataJSON() as { rule?: { count?: number } }
+    const count = Math.max(1, Math.min(100, Number(body.rule?.count ?? 12)))
+    const selections = data.items.slice(0, count).map((item) => ({
+      id: item.id,
+      groupId: item.groupId,
+      uniqueKey: item.contentHash,
+      value: item.value,
+      weight: item.weight,
+      item,
+      baseWeight: item.weight,
+      effectiveWeight: item.weight,
+      fairnessMultiplier: 1,
+    }))
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        selections,
+        values: selections.map((selection) => selection.value),
+        itemIds: selections.map((selection) => selection.id),
+        diagnostics: {
+          inputCount: data.items.length,
+          disabledCount: 0,
+          emptyValueCount: 0,
+          zeroWeightCount: 0,
+          groupRatioExcludedCount: 0,
+          previousExcludedCount: 0,
+          fairnessExcludedCount: 0,
+          effectiveCandidateCount: data.items.length,
+          uniqueCandidateCount: data.items.length,
+        },
+        meta: {
+          algorithm: 'e2e',
+          generatedAt: '2026-06-24 00:00:00',
+          engine: 'server',
+          rng: 'seeded',
+          allowRepeat: true,
+          weightMode: 'item',
+          fairnessMode: 'off',
+          excludeScope: 'itemId',
+          mixedMode: false,
+          candidateCount: data.items.length,
+          uniqueCandidateCount: data.items.length,
+          sourceGroupCount: 1,
+          seed: 'display-regression',
+          poolHash: 'display-engine-pool',
+          poolSnapshot: { sampleSize: 0, truncatedCount: 0, totalEffectiveWeight: data.items.length, items: [] },
+        },
+      }),
+    })
+  })
 }
 
 test('display engine renders robust result modes', async ({ page }) => {
   await mockApp(page)
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
+  })
   await page.goto('/')
 
-  await page.getByPlaceholder('留空则每次随机').fill('display-regression')
-  await page.getByRole('button', { name: /生成/ }).click()
+  const generatorPage = page.locator('.generator-page')
+  await expect(generatorPage).toBeVisible()
+  await generatorPage.getByPlaceholder('留空则每次随机').fill('display-regression')
+  await generatorPage.locator('.generate-button').click()
 
   const resultBox = page.locator('.media-result-box')
   await expect(resultBox).toBeVisible()
@@ -129,7 +235,7 @@ test('display engine renders robust result modes', async ({ page }) => {
   const screenshot = await resultBox.screenshot({ animations: 'disabled' })
   expect(screenshot.length).toBeGreaterThan(1000)
 
-  await page.getByTitle('全屏预览').click()
+  await page.getByTitle('全屏预览').first().click()
   await expect(page.locator('.result-fullscreen')).toBeVisible()
   await expect(page.locator('.result-fullscreen .media-result-card').first()).toBeVisible()
 })

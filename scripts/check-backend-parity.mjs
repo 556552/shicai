@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 const serverSource = await readFile(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const displaySource = await readFile(new URL('../src/displayEngine.ts', import.meta.url), 'utf8')
+const appSupportSource = await readFile(new URL('../src/modules/appSupport.ts', import.meta.url), 'utf8')
 const frontendRandomSource = await readFile(new URL('../src/randomEngine.ts', import.meta.url), 'utf8')
 const serverRandomSource = await readFile(new URL('../server/random-engine.mjs', import.meta.url), 'utf8')
 const operationsDoc = await readFile(new URL('../docs/operations.md', import.meta.url), 'utf8')
@@ -33,10 +34,7 @@ const tauriCommands = new Set(
 const browserOnly = new Set([
   'access_status',
   'verify_access',
-  'generate_random_selection',
-  'load_history_page',
   'load_material_versions',
-  'load_material_page',
   'load_operation_journal',
   'load_recycle_bin',
   'restore_recycle_entry',
@@ -64,11 +62,16 @@ if (missingInTauri.length || missingInServer.length) {
 
 const checkedConstants = [
   ['MAX_GENERATION_COUNT', /const MAX_GENERATION_COUNT = (\d+)/, /const MAX_GENERATION_COUNT: u64 = ([\d_]+);/],
+  ['MAX_RANDOM_WEIGHT', /const MAX_RANDOM_WEIGHT = ([\d_]+)/, /const MAX_RANDOM_WEIGHT: f64 = ([\d_]+)\.0;/],
   ['MAX_COMPLEX_MATERIAL_ITEMS', /const MAX_COMPLEX_MATERIAL_ITEMS = (\d+)/, /const MAX_COMPLEX_MATERIAL_ITEMS: usize = ([\d_]+);/],
   ['MAX_IMAGES_PER_MATERIAL', /const MAX_IMAGES_PER_MATERIAL = (\d+)/, /const MAX_IMAGES_PER_MATERIAL: usize = ([\d_]+);/],
   ['MAX_IMAGE_BYTES', /const MAX_IMAGE_BYTES = ([\d *]+)/, /const MAX_IMAGE_BYTES: usize = ([\d_ *]+);/],
   ['MAX_BACKUP_ASSET_BYTES', /const MAX_BACKUP_ASSET_BYTES = ([\d *]+)/, /const MAX_BACKUP_ASSET_BYTES: u64 = ([\d_ *]+);/],
   ['DISPLAY_CONFIG_VERSION', /const DISPLAY_CONFIG_VERSION = (\d+)/, /const DISPLAY_CONFIG_VERSION: u64 = (\d+);/],
+  ['MAX_MYSQL_UNSIGNED_INT', /const MAX_MYSQL_UNSIGNED_INT = ([\d_]+)/, /const MAX_MYSQL_UNSIGNED_INT: u64 = ([\d_]+);/],
+  ['MEMORY_FORGETTING_FACTOR', /const MEMORY_FORGETTING_FACTOR = ([\d.]+)/, /const MEMORY_FORGETTING_FACTOR: f64 = ([\d_.]+);/],
+  ['MAX_MEMORY_STABILITY_DAYS', /const MAX_MEMORY_STABILITY_DAYS = ([\d_]+)/, /const MAX_MEMORY_STABILITY_DAYS: f64 = ([\d_]+)\.0;/],
+  ['MAX_MEMORY_INTERVAL_MINUTES', /const MAX_MEMORY_INTERVAL_MINUTES = ([\d *]+)/, /const MAX_MEMORY_INTERVAL_MINUTES: u64 = ([\d_ *]+);/],
 ]
 
 function normalizedNumber(source, pattern, label) {
@@ -84,6 +87,32 @@ for (const [name, serverPattern, tauriPattern] of checkedConstants) {
     console.error(`${name} 不一致：browser=${serverValue}, tauri=${tauriValue}`)
     process.exit(1)
   }
+}
+
+function normalizedExpression(source, pattern, label) {
+  const match = source.match(pattern)
+  if (!match) throw new Error(`无法读取 ${label}`)
+  return match[1].replaceAll('_', '').replace(/\s+/g, '')
+}
+
+const serverMaxMemoryCounter = normalizedExpression(serverSource, /const MAX_MEMORY_COUNTER = ([^\n]+)/, 'browser MAX_MEMORY_COUNTER')
+const tauriMaxMemoryCounter = normalizedExpression(tauriSource, /const MAX_MEMORY_COUNTER: u64 = ([^;]+);/, 'tauri MAX_MEMORY_COUNTER')
+if (serverMaxMemoryCounter !== tauriMaxMemoryCounter) {
+  console.error(`MAX_MEMORY_COUNTER 不一致：browser=${serverMaxMemoryCounter}, tauri=${tauriMaxMemoryCounter}`)
+  process.exit(1)
+}
+
+const frontendEngineMaxRandomWeight = normalizedNumber(frontendRandomSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'frontend random MAX_RANDOM_WEIGHT')
+const frontendMaxRandomWeight = normalizedNumber(appSupportSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'frontend MAX_RANDOM_WEIGHT')
+const serverMaxRandomWeight = normalizedNumber(serverSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'browser MAX_RANDOM_WEIGHT')
+const serverEngineMaxRandomWeight = normalizedNumber(serverRandomSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'server random MAX_RANDOM_WEIGHT')
+if (
+  frontendEngineMaxRandomWeight !== serverMaxRandomWeight ||
+  frontendMaxRandomWeight !== serverMaxRandomWeight ||
+  serverEngineMaxRandomWeight !== serverMaxRandomWeight
+) {
+  console.error(`MAX_RANDOM_WEIGHT 前后端不一致：random=${frontendEngineMaxRandomWeight}, frontend=${frontendMaxRandomWeight}, backend=${serverMaxRandomWeight}, serverRandom=${serverEngineMaxRandomWeight}`)
+  process.exit(1)
 }
 
 const displayConfigVersion = normalizedNumber(displaySource, /export const DISPLAY_CONFIG_VERSION = (\d+)/, 'frontend DISPLAY_CONFIG_VERSION')
@@ -134,17 +163,17 @@ if (frontendRandomVersion !== serverRandomVersion) {
 assertSameList(
   'RandomFairnessMode',
   quotedValues(frontendRandomSource, /export type RandomFairnessMode = ([^\n]+)/, 'frontend RandomFairnessMode'),
-  quotedValues(serverRandomSource, /const mode = \[([^\]]+)\]\.includes\(fairness\.mode\)/, 'server RandomFairnessMode'),
+  quotedValues(serverRandomSource, /const mode = \[([^\]]+)\]\.includes\((?:safeFairness|fairness)\.mode\)/, 'server RandomFairnessMode'),
 )
 assertSameList(
   'RandomWeightMode',
   quotedValues(frontendRandomSource, /export type RandomWeightMode = ([^\n]+)/, 'frontend RandomWeightMode'),
-  quotedValues(serverRandomSource, /weightMode: \[([^\]]+)\]\.includes\(rule\.weightMode\)/, 'server RandomWeightMode'),
+  quotedValues(serverRandomSource, /weightMode: \[([^\]]+)\]\.includes\((?:safeRule|rule)\.weightMode\)/, 'server RandomWeightMode'),
 )
 assertSameList(
   'RandomExcludeScope',
   quotedValues(frontendRandomSource, /export type RandomExcludeScope = ([^\n]+)/, 'frontend RandomExcludeScope'),
-  quotedValues(serverRandomSource, /excludeScope: \[([^\]]+)\]\.includes\(rule\.excludeScope\)/, 'server RandomExcludeScope'),
+  quotedValues(serverRandomSource, /excludeScope: \[([^\]]+)\]\.includes\((?:safeRule|rule)\.excludeScope\)/, 'server RandomExcludeScope'),
 )
 
 function objectKeys(source, pattern, label) {

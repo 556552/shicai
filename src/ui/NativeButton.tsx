@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 
 export type NativeButtonVariant = 'plain' | 'primary' | 'secondary' | 'danger'
@@ -9,7 +9,11 @@ export type NativeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: NativeButtonVariant
 }
 
-export function NativeButton({
+function shouldUseNativeButtonBase(className: string | undefined) {
+  return !className || /\bnative-icon-button\b/.test(className)
+}
+
+export const NativeButton = forwardRef<HTMLButtonElement, NativeButtonProps>(function NativeButton({
   children,
   className,
   leadingIcon,
@@ -17,12 +21,18 @@ export function NativeButton({
   type = 'button',
   variant = 'plain',
   ...props
-}: NativeButtonProps) {
+}, ref) {
+  const rootClassName = shouldUseNativeButtonBase(className)
+    ? nativeClassNames('native-button', `native-button-${variant}`, className)
+    : className
+
   return (
-    <button className={nativeClassNames('native-button', `native-button-${variant}`, className)} type={type} {...props}>
+    <button className={rootClassName} ref={ref} type={type} {...props}>
       {leadingIcon ? <span className="native-button-icon">{leadingIcon}</span> : null}
-      {children ? <span className="native-button-label">{children}</span> : null}
+      {leadingIcon || trailingIcon ? (
+        children ? <span className="native-button-label">{children}</span> : null
+      ) : children}
       {trailingIcon ? <span className="native-button-icon">{trailingIcon}</span> : null}
     </button>
   )
-}
+})

@@ -1,5 +1,5 @@
-import { Check, Layers, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { Check, Layers, Plus, Search, Trash2, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type {
   MaterialGroup,
   MaterialSortMode,
@@ -7,9 +7,14 @@ import type {
   MaterialTypeFilter,
   MaterialWeightFilter,
 } from './appSupport'
-import { AmbientArtwork } from './AmbientArtwork'
-import { buildGroupAmbientVisual } from './visualIdentity'
-import { LibrarySidebar, NativeSelectField, type NativeSelectOption } from '../ui/native'
+import {
+  LibrarySidebar,
+  NativeButton,
+  NativeMenu,
+  NativeSelectField,
+  NativeTextField,
+  type NativeSelectOption
+} from '../ui/native'
 
 const materialStatusOptions: NativeSelectOption<MaterialStatusFilter>[] = [
   { value: 'all', label: '全部状态' },
@@ -42,168 +47,70 @@ const materialSortOptions: NativeSelectOption<MaterialSortMode>[] = [
 ]
 
 export type MaterialGroupPanelProps = {
-  groups: MaterialGroup[]
-  selectedGroupId: number | null
-  newGroupName: string
-  renamingGroupId: number | null
-  renameValue: string
-  statusOk: boolean
-  busy: boolean
-  onNewGroupNameChange: (value: string) => void
-  onCreateGroup: () => void | Promise<void>
-  onSelectGroup: (groupId: number) => void | Promise<void>
-  onStartRename: (group: MaterialGroup) => void
-  onRenameValueChange: (value: string) => void
-  onRenameGroup: () => void | Promise<void>
-  onCancelRename: () => void
-  onRequestDeleteGroup: (group: MaterialGroup) => void
+  navigation?: ReactNode
+  footer?: ReactNode
 }
 
 export function MaterialGroupPanel({
-  groups,
-  selectedGroupId,
-  newGroupName,
-  renamingGroupId,
-  renameValue,
-  statusOk,
-  busy,
-  onNewGroupNameChange,
-  onCreateGroup,
-  onSelectGroup,
-  onStartRename,
-  onRenameValueChange,
-  onRenameGroup,
-  onCancelRename,
-  onRequestDeleteGroup,
+  navigation,
+  footer,
 }: MaterialGroupPanelProps) {
-  function handleGroupListKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (renamingGroupId !== null) return
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-    const listElement = event.currentTarget
-    const buttons = Array.from(
-      listElement.querySelectorAll<HTMLButtonElement>('.group-main[data-group-id]'),
-    ).filter((button) => !button.disabled)
-    if (!buttons.length) return
-
-    const focusedIndex = buttons.indexOf(document.activeElement as HTMLButtonElement)
-    const selectedIndex = buttons.findIndex((button) => Number(button.dataset.groupId) === selectedGroupId)
-    let nextIndex = focusedIndex >= 0 ? focusedIndex : selectedIndex
-
-    if (nextIndex < 0) {
-      nextIndex = event.key === 'ArrowUp' || event.key === 'End' ? buttons.length - 1 : 0
-    } else {
-      if (event.key === 'ArrowDown') nextIndex = Math.min(buttons.length - 1, nextIndex + 1)
-      if (event.key === 'ArrowUp') nextIndex = Math.max(0, nextIndex - 1)
-      if (event.key === 'Home') nextIndex = 0
-      if (event.key === 'End') nextIndex = buttons.length - 1
-    }
-
-    event.preventDefault()
-    const nextButton = buttons[nextIndex]
-    listElement.focus()
-    const nextGroupId = Number(nextButton.dataset.groupId)
-    if (Number.isFinite(nextGroupId)) void onSelectGroup(nextGroupId)
-  }
-
   return (
-    <LibrarySidebar className="panel group-panel" aria-label="素材库">
-      <div className="panel-heading">
-        <div>
-          <span className="eyebrow">素材库</span>
-          <strong>{groups.length}</strong>
-        </div>
-        <Layers size={18} />
-      </div>
-
-      <div className="group-create">
-        <input
-          value={newGroupName}
-          onChange={(event) => onNewGroupNameChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') void onCreateGroup()
-          }}
-          placeholder="新素材库"
-          disabled={!statusOk || busy}
-        />
-        <button className="icon-button primary" title="新增素材库" onClick={onCreateGroup}>
-          <Plus size={18} />
-        </button>
-      </div>
-
-      <div className="group-list" aria-label="素材库列表" onKeyDown={handleGroupListKeyDown} tabIndex={0}>
-        {groups.map((group) => {
-          const active = group.id === selectedGroupId
-          const visual = buildGroupAmbientVisual(group)
-
-          return (
-            <div
-              className={active ? 'group-row ambient-group-row active' : 'group-row ambient-group-row'}
-              key={group.id}
-            >
-              <AmbientArtwork visual={visual} variant="tile" showMeta={false} active={active} />
-              {renamingGroupId === group.id ? (
-                <input
-                  className="inline-input"
-                  value={renameValue}
-                  onChange={(event) => onRenameValueChange(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') void onRenameGroup()
-                    if (event.key === 'Escape') onCancelRename()
-                  }}
-                  autoFocus
-                />
-              ) : (
-                <button
-                  className="group-main"
-                  data-group-id={group.id}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => void onSelectGroup(group.id)}
-                  disabled={busy}
-                >
-                  <span>{group.name}</span>
-                  <small>{group.itemCount}</small>
-                </button>
-              )}
-
-              <div className="row-actions">
-                {renamingGroupId === group.id ? (
-                  <>
-                    <button className="icon-button compact" title="保存" onClick={onRenameGroup}>
-                      <Check size={15} />
-                    </button>
-                    <button
-                      className="icon-button compact"
-                      title="取消"
-                      onClick={onCancelRename}
-                    >
-                      <X size={15} />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      className="icon-button compact"
-                      title="重命名"
-                      onClick={() => onStartRename(group)}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      className="icon-button compact danger"
-                      title="删除"
-                      disabled={busy}
-                      onClick={() => onRequestDeleteGroup(group)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
+    <LibrarySidebar className="native-panel group-panel" aria-label="素材库">
+      {navigation}
+      {footer}
     </LibrarySidebar>
+  )
+}
+
+export type MaterialLibraryDialogProps = {
+  busy: boolean
+  children: ReactNode
+  description: ReactNode
+  onClose: () => void
+  title: ReactNode
+}
+
+export function MaterialLibraryDialog({
+  busy,
+  children,
+  description,
+  onClose,
+  title,
+}: MaterialLibraryDialogProps) {
+  return (
+    <section
+      className="material-library-dialog-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="素材库内容"
+      aria-busy={busy}
+      data-dialog-busy={busy ? 'true' : undefined}
+      onMouseDown={(event) => {
+        if (!busy && event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="material-library-dialog">
+        <header className="material-library-dialog-header">
+          <div>
+            <span className="eyebrow">素材库内容</span>
+            <strong>{title}</strong>
+            <small>{description}</small>
+          </div>
+          <NativeButton
+            className="native-icon-action"
+            type="button"
+            title="关闭"
+            aria-label="关闭素材库内容"
+            onClick={onClose}
+            disabled={busy}
+          >
+            <X size={20} />
+          </NativeButton>
+        </header>
+        <div className="material-library-dialog-body">{children}</div>
+      </div>
+    </section>
   )
 }
 
@@ -284,7 +191,7 @@ export function MaterialToolsPanel({
       <div className="list-tools">
         <label className="search-box">
           <Search size={17} />
-          <input
+          <NativeTextField
             value={searchTerm}
             onChange={(event) => onSearchTermChange(event.target.value)}
             placeholder="搜索素材"
@@ -335,37 +242,37 @@ export function MaterialToolsPanel({
           title="排序"
           value={materialSortMode}
         />
-        <button
-          className="text-button"
+        <NativeButton
+          className="native-action-button"
           onClick={onSelectAllFiltered}
           disabled={!filteredItemCount}
         >
           <Check size={17} />
           <span>全选</span>
-        </button>
-        <button
-          className="icon-button danger"
+        </NativeButton>
+        <NativeButton
+          className="native-icon-action danger"
           title={selectedCount ? `删除已选 ${selectedCount} 条素材` : '清空当前素材库'}
           onClick={onRequestClearGroupItems}
           disabled={!statusOk || busy || currentItemCount === 0}
         >
           <Trash2 size={18} />
-        </button>
+        </NativeButton>
       </div>
 
       {selectedCount ? (
         <div className="batch-tools">
           <strong>已选 {selectedCount} 条</strong>
           <div className="button-row">
-            <button className="text-button" onClick={() => void onBatchUpdateItems(true)} disabled={busy}>
+            <NativeButton className="native-action-button" onClick={() => void onBatchUpdateItems(true)} disabled={busy}>
               <Check size={17} />
               <span>启用</span>
-            </button>
-            <button className="text-button" onClick={() => void onBatchUpdateItems(false)} disabled={busy}>
+            </NativeButton>
+            <NativeButton className="native-action-button" onClick={() => void onBatchUpdateItems(false)} disabled={busy}>
               <X size={17} />
               <span>停用</span>
-            </button>
-            <select
+            </NativeButton>
+            <NativeMenu
               value={moveTargetGroupId ?? ''}
               onChange={(event) => onMoveTargetGroupChange(Number(event.target.value) || null)}
             >
@@ -377,41 +284,41 @@ export function MaterialToolsPanel({
                     {group.name}
                   </option>
                 ))}
-            </select>
-            <button
-              className="text-button"
+            </NativeMenu>
+            <NativeButton
+              className="native-action-button"
               onClick={onMoveSelectedItems}
               disabled={moveTargetGroupId === null || busy}
             >
               <Layers size={17} />
               <span>移动</span>
-            </button>
-            <input
-              className="inline-input tag-input"
+            </NativeButton>
+            <NativeTextField
+              className="native-inline-input tag-input"
               value={batchTagValue}
               onChange={(event) => onBatchTagValueChange(event.target.value)}
               placeholder="标签"
               title="给已选文本素材批量打标签"
             />
-            <button
-              className="text-button"
+            <NativeButton
+              className="native-action-button"
               onClick={onTagSelectedItems}
               disabled={!batchTagValue.trim() || busy}
             >
               <Plus size={17} />
               <span>打标签</span>
-            </button>
-            <button
-              className="text-button danger-text"
+            </NativeButton>
+            <NativeButton
+              className="native-action-button danger-text"
               onClick={onRequestBatchDeleteItems}
               disabled={busy}
             >
               <Trash2 size={17} />
               <span>删除</span>
-            </button>
-            <button className="icon-button" title="取消选择" onClick={onClearSelectedItems}>
+            </NativeButton>
+            <NativeButton className="native-icon-action" title="取消选择" onClick={onClearSelectedItems}>
               <X size={17} />
-            </button>
+            </NativeButton>
           </div>
         </div>
       ) : null}
