@@ -32,7 +32,8 @@ const MAX_IMAGES_PER_MATERIAL: usize = 30;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES: usize = 1024 * 1024;
 const IMPORT_TEXT_PREVIEW_CHARS: usize = 1200;
-const MAX_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
+const DEFAULT_BACKUP_ASSET_BYTES: u64 = 200 * 1024 * 1024;
+const BACKUP_ASSET_LIMIT_ENV: &str = "MAX_BACKUP_ASSET_BYTES";
 const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
 const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
 const IMPORT_STAGING_TTL_SECS: u64 = 7 * 24 * 60 * 60;
@@ -40,6 +41,7 @@ const IMPORT_QUEUE_STALE_SECS: u64 = 30 * 60;
 const IMPORT_QUEUE_BATCH_LIMIT: u64 = 30;
 const DISPLAY_CONFIG_VERSION: u64 = 4;
 const DEFAULT_MARKDOWN_RENDER_CHARS: u64 = 30_000;
+const DESKTOP_ACTOR_LABEL: &str = "tauri:desktop";
 static BACKGROUND_SUMMARY_CACHE: OnceLock<Mutex<Option<BackgroundAssetSummary>>> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -362,8 +364,18 @@ struct QuoteItem {
     enabled: bool,
     weight: f64,
     pinned: bool,
+    click_count: u64,
+    last_clicked_at: Option<String>,
     created_at: String,
     updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QuoteClickResult {
+    id: u64,
+    click_count: u64,
+    last_clicked_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1052,6 +1064,31 @@ struct BackupAsset {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct BackupBackgroundAsset {
+    #[serde(default)]
+    backup_id: Option<String>,
+    #[serde(flatten)]
+    asset: BackupAsset,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    palette: Option<serde_json::Value>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default = "default_enabled")]
+    enabled: bool,
+    #[serde(default = "default_weight")]
+    weight: f64,
+    #[serde(default = "default_background_motion_preset")]
+    motion_preset: String,
+    #[serde(default)]
+    created_at: Option<String>,
+    #[serde(default)]
+    updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct BackupItem {
     #[serde(default)]
     backup_id: Option<String>,
@@ -1140,6 +1177,10 @@ struct BackupQuoteItem {
     weight: f64,
     #[serde(default)]
     pinned: bool,
+    #[serde(default)]
+    click_count: u64,
+    #[serde(default)]
+    last_clicked_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1222,6 +1263,8 @@ struct BackupData {
     default_group_name: Option<String>,
     settings: AppSettings,
     groups: Vec<BackupGroup>,
+    #[serde(default)]
+    background_assets: Vec<BackupBackgroundAsset>,
     #[serde(default)]
     quote_groups: Vec<BackupQuoteGroup>,
     #[serde(default)]
@@ -1316,6 +1359,10 @@ fn default_item_type() -> String {
     "text".to_string()
 }
 
+fn default_background_motion_preset() -> String {
+    "soft".to_string()
+}
+
 fn normalized_weight(value: f64) -> f64 {
     if !value.is_finite() || value < 0.0 {
         0.0
@@ -1360,6 +1407,89 @@ fn parse_json_object_value(value: Option<String>) -> Option<serde_json::Value> {
 
 fn json_text(value: Option<serde_json::Value>) -> Option<String> {
     value.map(|value| value.to_string())
+}
+
+fn operation_json(value: serde_json::Value) -> String {
+    value.to_string()
+}
+
+fn new_operation_key(action: &str) -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!("tauri-{action}-{nanos}")
+}
+
+fn write_operation_journal(
+    conn: &mut PooledConn,
+    action: &str,
+    target_type: &str,
+    summary: &str,
+    payload: Option<serde_json::Value>,
+    before: Option<serde_json::Value>,
+    after: Option<serde_json::Value>,
+) -> AppResult<()> {
+    conn.exec_drop(
+        r#"
+        INSERT INTO operation_journal
+            (operation_key, action, target_type, actor_label, summary, payload_json, before_json, after_json)
+        VALUES
+            (:operation_key, :action, :target_type, :actor_label, :summary, :payload_json, :before_json, :after_json)
+        "#,
+        params! {
+            "operation_key" => new_operation_key(action),
+            "action" => action,
+            "target_type" => target_type,
+            "actor_label" => DESKTOP_ACTOR_LABEL,
+            "summary" => summary,
+            "payload_json" => payload.map(operation_json),
+            "before_json" => before.map(operation_json),
+            "after_json" => after.map(operation_json),
+        },
+    )
+    .map_err(|err| format!("无法写入操作日志：{err}"))
+}
+
+fn deleted_after_json() -> serde_json::Value {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    serde_json::json!({ "deletedAt": format!("unix:{seconds}") })
+}
+
+fn begin_transaction(conn: &mut PooledConn, message: &str) -> AppResult<()> {
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("{message}：{err}"))
+}
+
+fn commit_transaction(conn: &mut PooledConn, message: &str) -> AppResult<()> {
+    conn.query_drop("COMMIT")
+        .map_err(|err| format!("{message}：{err}"))
+}
+
+fn rollback_transaction(conn: &mut PooledConn) {
+    let _ = conn.query_drop("ROLLBACK");
+}
+
+fn soft_delete_rows(conn: &mut PooledConn, table: &str, ids: &[u64]) -> AppResult<u64> {
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    match table {
+        "material_groups" | "material_items" | "quote_groups" | "quote_items" | "generation_history" => {}
+        _ => return Err("软删除目标不支持".to_string()),
+    }
+    conn.exec_drop(
+        format!(
+            "UPDATE {table} SET deleted_at = CURRENT_TIMESTAMP, deleted_by = :actor WHERE id IN ({}) AND deleted_at IS NULL",
+            id_list(ids)
+        ),
+        params! { "actor" => DESKTOP_ACTOR_LABEL },
+    )
+    .map_err(|err| format!("无法移入回收站：{err}"))?;
+    Ok(conn.affected_rows())
 }
 
 fn normalize_import_status(value: Option<String>, fallback: &str) -> String {
@@ -1820,6 +1950,29 @@ fn image_extension(mime_type: &str) -> AppResult<&'static str> {
     }
 }
 
+fn sniff_image_mime_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        return Some("image/jpeg");
+    }
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
+        return Some("image/png");
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some("image/gif");
+    }
+    None
+}
+
+fn assert_image_mime_matches(bytes: &[u8], mime_type: &str, file_name: &str) -> AppResult<()> {
+    match sniff_image_mime_type(bytes) {
+        Some(actual_mime_type) if actual_mime_type == mime_type => Ok(()),
+        _ => Err(format!("图片内容与格式不一致：{file_name}")),
+    }
+}
+
 struct DecodedThumbnailUpload {
     bytes: Vec<u8>,
     mime_type: String,
@@ -1869,15 +2022,18 @@ fn decode_image_upload_full(image: &MaterialImageUpload) -> AppResult<DecodedIma
     let mime_type = image.mime_type.trim().to_lowercase();
     image_extension(&mime_type)?;
     let bytes = decode_image_base64(&image.data_base64, &file_name, MAX_IMAGE_BYTES)?;
+    assert_image_mime_matches(&bytes, &mime_type, &file_name)?;
     let thumbnail = match (&image.thumbnail_mime_type, &image.thumbnail_data_base64) {
         (Some(thumbnail_mime_type), Some(thumbnail_data_base64)) => {
             let thumbnail_mime_type = thumbnail_mime_type.trim().to_lowercase();
             if image_extension(&thumbnail_mime_type).is_ok() {
+                let thumbnail_name = format!("{file_name} 缩略图");
                 let thumbnail_bytes = decode_image_base64(
                     thumbnail_data_base64,
-                    &format!("{file_name} 缩略图"),
+                    &thumbnail_name,
                     MAX_THUMBNAIL_BYTES,
                 )?;
+                assert_image_mime_matches(&thumbnail_bytes, &thumbnail_mime_type, &thumbnail_name)?;
                 (thumbnail_bytes.len() < bytes.len()).then_some(DecodedThumbnailUpload {
                     bytes: thumbnail_bytes,
                     mime_type: thumbnail_mime_type,
@@ -1900,6 +2056,30 @@ fn decode_image_upload_full(image: &MaterialImageUpload) -> AppResult<DecodedIma
 fn decode_image_upload(image: &MaterialImageUpload) -> AppResult<(Vec<u8>, String, String)> {
     let decoded = decode_image_upload_full(image)?;
     Ok((decoded.bytes, decoded.mime_type, decoded.content_hash))
+}
+
+fn decode_backup_image_upload(asset: &BackupAsset) -> AppResult<DecodedImageUpload> {
+    let image = MaterialImageUpload {
+        file_name: asset.file_name.clone(),
+        mime_type: asset.mime_type.clone(),
+        data_base64: asset.data_base64.clone(),
+        thumbnail_mime_type: None,
+        thumbnail_data_base64: None,
+    };
+    let decoded = decode_image_upload_full(&image)?;
+    let expected_hash = asset
+        .content_hash
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    if !expected_hash.is_empty() && decoded.content_hash != expected_hash {
+        return Err(format!("备份图片哈希校验失败：{}", decoded.file_name));
+    }
+    if asset.file_size > 0 && decoded.bytes.len() as u64 != asset.file_size {
+        return Err(format!("备份图片大小校验失败：{}", decoded.file_name));
+    }
+    Ok(decoded)
 }
 
 fn material_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
@@ -2049,11 +2229,20 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-fn import_library_quota_bytes() -> u64 {
-    std::env::var(IMPORT_LIBRARY_QUOTA_ENV)
+fn read_u64_env(name: &str, fallback: u64, min: u64) -> u64 {
+    std::env::var(name)
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(0)
+        .filter(|value| *value >= min)
+        .unwrap_or(fallback)
+}
+
+fn import_library_quota_bytes() -> u64 {
+    read_u64_env(IMPORT_LIBRARY_QUOTA_ENV, 0, 0)
+}
+
+fn backup_asset_limit_bytes() -> u64 {
+    read_u64_env(BACKUP_ASSET_LIMIT_ENV, DEFAULT_BACKUP_ASSET_BYTES, 1024 * 1024)
 }
 
 fn import_storage_status(app: &AppHandle, required_bytes: u64) -> AppResult<serde_json::Value> {
@@ -2214,14 +2403,10 @@ fn save_restored_material_asset(
     sort_order: u64,
     sequence: u64,
 ) -> AppResult<StoredMaterialAsset> {
-    let image = MaterialImageUpload {
-        file_name: asset.file_name.clone(),
-        mime_type: asset.mime_type.clone(),
-        data_base64: asset.data_base64.clone(),
-        thumbnail_mime_type: None,
-        thumbnail_data_base64: None,
-    };
-    let (bytes, mime_type, content_hash) = decode_image_upload(&image)?;
+    let decoded = decode_backup_image_upload(asset)?;
+    let bytes = decoded.bytes;
+    let mime_type = decoded.mime_type;
+    let content_hash = decoded.content_hash;
     let extension = image_extension(&mime_type)?;
     let upload_dir = material_upload_dir(app)?;
     let timestamp = SystemTime::now()
@@ -2236,7 +2421,7 @@ fn save_restored_material_asset(
     fs::write(&absolute_path, &bytes)
         .map_err(|err| format!("无法恢复图片 {}：{err}", asset.file_name))?;
     Ok(StoredMaterialAsset {
-        file_name: asset.file_name.trim().chars().take(255).collect(),
+        file_name: decoded.file_name,
         file_path: format!("uploads/materials/{stored_name}"),
         mime_type,
         file_size: bytes.len() as u64,
@@ -2416,12 +2601,17 @@ fn remove_unreferenced_material_files(
             .exec_first::<u64, _, _>(
                 r#"
                 SELECT
-                    (SELECT COUNT(*) FROM material_assets WHERE file_path = :material_path) +
-                    (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = :history_path)
+                    (SELECT COUNT(*) FROM material_assets WHERE file_path = :material_path OR thumbnail_path = :material_thumbnail_path) +
+                    (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = :history_path OR thumbnail_path = :history_thumbnail_path) +
+                    (SELECT COUNT(*) FROM background_assets WHERE file_path = :background_path OR thumbnail_path = :background_thumbnail_path)
                 "#,
                 params! {
                     "material_path" => file_path,
+                    "material_thumbnail_path" => file_path,
                     "history_path" => file_path,
+                    "history_thumbnail_path" => file_path,
+                    "background_path" => file_path,
+                    "background_thumbnail_path" => file_path,
                 },
             )
             .map_err(|err| format!("无法检查图片引用：{err}"))?
@@ -3126,6 +3316,8 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             enabled TINYINT(1) NOT NULL DEFAULT 1,
             weight DOUBLE NOT NULL DEFAULT 1,
             pinned TINYINT(1) NOT NULL DEFAULT 0,
+            click_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            last_clicked_at TIMESTAMP NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
@@ -3152,6 +3344,12 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(err) => return Err(format!("无法更新语录固定字段：{err}")),
     }
     add_column_if_missing(conn, "quote_items", "tags_json LONGTEXT NULL")?;
+    add_column_if_missing(
+        conn,
+        "quote_items",
+        "click_count BIGINT UNSIGNED NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(conn, "quote_items", "last_clicked_at TIMESTAMP NULL")?;
     create_formal_tag_schema(conn)?;
 
     conn.query_drop(
@@ -3357,6 +3555,8 @@ const MATERIAL_SOURCE_META_SCHEMA_VERSION: u64 = 15;
 const MATERIAL_SOURCE_META_SCHEMA_NAME: &str = "material_source_meta_columns";
 const LONG_MATERIAL_TEXT_SCHEMA_VERSION: u64 = 16;
 const LONG_MATERIAL_TEXT_SCHEMA_NAME: &str = "long_material_text_content";
+const QUOTE_CLICK_STATS_SCHEMA_VERSION: u64 = 17;
+const QUOTE_CLICK_STATS_SCHEMA_NAME: &str = "quote_click_stats";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -3485,6 +3685,15 @@ fn add_long_material_text_schema(conn: &mut PooledConn) -> AppResult<()> {
         "UPDATE import_items SET text_content = text_preview WHERE text_content IS NULL AND text_preview IS NOT NULL",
     )
     .map_err(|err| format!("无法回填导入完整正文：{err}"))
+}
+
+fn add_quote_click_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(
+        conn,
+        "quote_items",
+        "click_count BIGINT UNSIGNED NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(conn, "quote_items", "last_clicked_at TIMESTAMP NULL")
 }
 
 fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
@@ -3897,6 +4106,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             LONG_MATERIAL_TEXT_SCHEMA_VERSION,
             LONG_MATERIAL_TEXT_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, QUOTE_CLICK_STATS_SCHEMA_VERSION)? {
+        add_quote_click_stats_schema(conn)?;
+        record_schema_migration(
+            conn,
+            QUOTE_CLICK_STATS_SCHEMA_VERSION,
+            QUOTE_CLICK_STATS_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -4498,7 +4715,12 @@ fn write_import_audit(
 
 fn item_group_id(conn: &mut PooledConn, item_id: u64) -> AppResult<u64> {
     conn.exec_first::<u64, _, _>(
-        "SELECT group_id FROM material_items WHERE id = :id",
+        r#"
+        SELECT i.group_id
+        FROM material_items i
+        INNER JOIN material_groups g ON g.id = i.group_id
+        WHERE i.id = :id AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+        "#,
         params! { "id" => item_id },
     )
     .map_err(|err| format!("无法读取素材：{err}"))?
@@ -6151,6 +6373,8 @@ fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
             q.enabled,
             q.weight,
             q.pinned,
+            q.click_count,
+            DATE_FORMAT(q.last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at,
             DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
         FROM quote_items q
@@ -6158,7 +6382,7 @@ fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
         WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
         ORDER BY q.group_id ASC, q.id DESC
         "#,
-        |(id, group_id, value, tags_json, enabled, weight, pinned, created_at, updated_at): (
+        |(id, group_id, value, tags_json, enabled, weight, pinned, click_count, last_clicked_at, created_at, updated_at): (
             u64,
             u64,
             String,
@@ -6166,6 +6390,8 @@ fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
             u8,
             f64,
             u8,
+            u64,
+            Option<String>,
             String,
             String,
         )| QuoteItem {
@@ -6176,6 +6402,8 @@ fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
             enabled: enabled != 0,
             weight,
             pinned: pinned != 0,
+            click_count,
+            last_clicked_at,
             created_at,
             updated_at,
         },
@@ -6215,7 +6443,7 @@ fn load_tag_stats(conn: &mut PooledConn) -> AppResult<Vec<TagStat>> {
 fn quote_group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
     let count = conn
         .exec_first::<u64, _, _>(
-            "SELECT COUNT(*) FROM quote_groups WHERE id = :id",
+            "SELECT COUNT(*) FROM quote_groups WHERE id = :id AND deleted_at IS NULL",
             params! { "id" => group_id },
         )
         .map_err(|err| format!("无法读取语录库：{err}"))?
@@ -6225,7 +6453,12 @@ fn quote_group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
 
 fn quote_group_id(conn: &mut PooledConn, quote_id: u64) -> AppResult<u64> {
     conn.exec_first::<u64, _, _>(
-        "SELECT group_id FROM quote_items WHERE id = :id",
+        r#"
+        SELECT q.group_id
+        FROM quote_items q
+        INNER JOIN quote_groups g ON g.id = q.group_id
+        WHERE q.id = :id AND q.deleted_at IS NULL AND g.deleted_at IS NULL
+        "#,
         params! { "id" => quote_id },
     )
     .map_err(|err| format!("无法读取语录：{err}"))?
@@ -6671,6 +6904,8 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
                     SELECT file_path, file_size FROM material_assets
                     UNION ALL
                     SELECT file_path, file_size FROM generation_history_assets
+                    UNION ALL
+                    SELECT file_path, file_size FROM background_assets
                 ) asset_files
                 GROUP BY file_path
             ) unique_files
@@ -6678,8 +6913,12 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
         )
         .map_err(|err| format!("无法统计备份图片：{err}"))?
         .unwrap_or(0);
-    if estimated_asset_bytes > MAX_BACKUP_ASSET_BYTES {
-        return Err("图片数据超过 500MB，请分批导出素材或先清理不需要的图片".to_string());
+    let backup_asset_limit = backup_asset_limit_bytes();
+    if estimated_asset_bytes > backup_asset_limit {
+        return Err(format!(
+            "图片数据超过 {}，请分批导出素材或先清理不需要的图片",
+            format_bytes(backup_asset_limit)
+        ));
     }
     let exported_at = conn
         .query_first::<String, _>("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s')")
@@ -6712,6 +6951,18 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
             "SELECT item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order FROM material_assets ORDER BY item_id ASC, sort_order ASC, id ASC",
         )
         .map_err(|err| format!("无法读取素材图片：{err}"))?;
+    let background_rows: Vec<Row> = conn
+        .query(
+            r#"
+            SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+                palette_json, tags_json, weight, enabled, motion_preset,
+                DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM background_assets
+            ORDER BY id ASC
+            "#,
+        )
+        .map_err(|err| format!("无法读取背景图库：{err}"))?;
 
     let mut assets_by_item: HashMap<u64, Vec<BackupAsset>> = HashMap::new();
     for (item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order) in assets {
@@ -6728,6 +6979,36 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
             &mut asset_bytes,
         ) {
             assets_by_item.entry(item_id).or_default().push(asset);
+        }
+    }
+
+    let mut background_assets = Vec::new();
+    for row in background_rows {
+        let id = row.get::<u64, _>("id").unwrap_or_default();
+        if let Some(asset) = load_backup_asset(
+            app,
+            row_string(&row, "file_name"),
+            row_string(&row, "file_path"),
+            row_string(&row, "mime_type"),
+            row.get("file_size").unwrap_or_default(),
+            row_opt_string(&row, "content_hash"),
+            0,
+            &mut file_cache,
+            &mut warnings,
+            &mut asset_bytes,
+        ) {
+            background_assets.push(BackupBackgroundAsset {
+                backup_id: Some(format!("background-{id}")),
+                asset,
+                title: optional_title(row_opt_string(&row, "title")),
+                palette: normalize_background_palette(parse_json_object_value(row_opt_string(&row, "palette_json"))),
+                tags: parse_json_string_array(row_opt_string(&row, "tags_json")),
+                enabled: row.get::<u8, _>("enabled").unwrap_or(1) != 0,
+                weight: normalized_weight(row.get("weight").unwrap_or(1.0)),
+                motion_preset: normalize_background_motion_preset(row_opt_string(&row, "motion_preset")),
+                created_at: row_opt_string(&row, "created_at"),
+                updated_at: row_opt_string(&row, "updated_at"),
+            });
         }
     }
 
@@ -6875,17 +7156,21 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
     let quote_groups_rows: Vec<(u64, String)> = conn
         .query("SELECT id, name FROM quote_groups ORDER BY id ASC")
         .map_err(|err| format!("无法读取语录库：{err}"))?;
-    let quote_items_rows: Vec<(u64, String, Option<String>, u8, f64, u8)> = conn
-        .query("SELECT group_id, value, tags_json, enabled, weight, pinned FROM quote_items ORDER BY group_id ASC, id ASC")
+    let quote_items_rows: Vec<(u64, String, Option<String>, u8, f64, u8, u64, Option<String>)> = conn
+        .query(
+            "SELECT group_id, value, tags_json, enabled, weight, pinned, click_count, DATE_FORMAT(last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at FROM quote_items ORDER BY group_id ASC, id ASC",
+        )
         .map_err(|err| format!("无法读取语录：{err}"))?;
     let mut quote_items_by_group: HashMap<u64, Vec<BackupQuoteItem>> = HashMap::new();
-    for (group_id, value, tags_json, enabled, weight, pinned) in quote_items_rows {
+    for (group_id, value, tags_json, enabled, weight, pinned, click_count, last_clicked_at) in quote_items_rows {
         quote_items_by_group.entry(group_id).or_default().push(BackupQuoteItem {
             value,
             tags: parse_json_string_array(tags_json),
             enabled: enabled != 0,
             weight,
             pinned: pinned != 0,
+            click_count,
+            last_clicked_at,
         });
     }
     let quote_groups = quote_groups_rows
@@ -6975,6 +7260,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
         default_group_name,
         settings,
         groups: backup_groups,
+        background_assets,
         quote_groups,
         presets,
         history,
@@ -6994,6 +7280,7 @@ fn restore_backup_data(
         default_group_name,
         settings: backup_settings,
         groups: backup_groups,
+        background_assets: backup_background_assets,
         quote_groups,
         presets,
         history: backup_history,
@@ -7007,7 +7294,15 @@ fn restore_backup_data(
             r#"
             SELECT file_path FROM material_assets
             UNION
+            SELECT thumbnail_path AS file_path FROM material_assets WHERE thumbnail_path IS NOT NULL
+            UNION
             SELECT file_path FROM generation_history_assets
+            UNION
+            SELECT thumbnail_path AS file_path FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+            UNION
+            SELECT file_path FROM background_assets
+            UNION
+            SELECT thumbnail_path AS file_path FROM background_assets WHERE thumbnail_path IS NOT NULL
             "#,
             |file_path| file_path,
         )
@@ -7026,6 +7321,8 @@ fn restore_backup_data(
             .map_err(|err| format!("无法清空规则预设：{err}"))?;
         conn.query_drop("DELETE FROM material_groups")
             .map_err(|err| format!("无法清空素材库：{err}"))?;
+        conn.query_drop("DELETE FROM background_assets")
+            .map_err(|err| format!("无法清空背景图库：{err}"))?;
         if version >= 3 {
             conn.query_drop("DELETE FROM quote_items")
                 .map_err(|err| format!("无法清空语录：{err}"))?;
@@ -7187,6 +7484,59 @@ fn restore_backup_data(
                 },
             )
             .map_err(|err| format!("无法恢复规则预设：{err}"))?;
+        }
+
+        for background in backup_background_assets {
+            if background.asset.data_base64.trim().is_empty() {
+                continue;
+            }
+            let decoded = decode_backup_image_upload(&background.asset)?;
+            let file_size = decoded.bytes.len() as u64;
+            let file_name = decoded.file_name.clone();
+            let mime_type = decoded.mime_type.clone();
+            let content_hash = decoded.content_hash.clone();
+            let thumbnail_mime_type = decoded.thumbnail.as_ref().map(|thumbnail| thumbnail.mime_type.clone());
+            let thumbnail_size = decoded
+                .thumbnail
+                .as_ref()
+                .map(|thumbnail| thumbnail.bytes.len() as u64)
+                .unwrap_or(0);
+            let title = optional_title(background.title)
+                .unwrap_or_else(|| file_name.rsplit_once('.').map(|(name, _)| name).unwrap_or(file_name.as_str()).chars().take(200).collect());
+            let (file_path, thumbnail_path) = save_background_asset(app, &decoded)?;
+            written_file_paths.push(file_path.clone());
+            if let Some(path) = thumbnail_path.clone() {
+                written_file_paths.push(path);
+            }
+            conn.exec_drop(
+                r#"
+                INSERT INTO background_assets
+                    (title, file_name, file_path, mime_type, file_size, content_hash,
+                     thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+                     weight, enabled, motion_preset)
+                VALUES
+                    (:title, :file_name, :file_path, :mime_type, :file_size, :content_hash,
+                     :thumbnail_path, :thumbnail_mime_type, :thumbnail_size, :palette_json, :tags_json,
+                     :weight, :enabled, :motion_preset)
+                "#,
+                params! {
+                    "title" => title,
+                    "file_name" => file_name,
+                    "file_path" => file_path,
+                    "mime_type" => mime_type,
+                    "file_size" => file_size,
+                    "content_hash" => content_hash,
+                    "thumbnail_path" => thumbnail_path,
+                    "thumbnail_mime_type" => thumbnail_mime_type,
+                    "thumbnail_size" => thumbnail_size,
+                    "palette_json" => json_text(normalize_background_palette(background.palette)),
+                    "tags_json" => serde_json::to_string(&normalize_backup_tags(&background.tags, &[])).unwrap_or_else(|_| "[]".to_string()),
+                    "weight" => normalized_weight(background.weight),
+                    "enabled" => if background.enabled { 1 } else { 0 },
+                    "motion_preset" => normalize_background_motion_preset(Some(background.motion_preset)),
+                },
+            )
+            .map_err(|err| format!("无法恢复背景图库：{err}"))?;
         }
 
         for (history_index, entry) in backup_history.into_iter().enumerate() {
@@ -7445,6 +7795,7 @@ fn restore_backup_data(
         Ok(default_group_id) => {
             conn.query_drop("COMMIT")
                 .map_err(|err| format!("无法提交恢复事务：{err}"))?;
+            clear_background_summary_cache();
             remove_material_files(app, &old_file_paths);
             Ok(default_group_id)
         }
@@ -8964,47 +9315,53 @@ fn rollback_import_session(app: AppHandle, session_id: u64) -> AppResult<Mutatio
         )
         .map_err(|err| format!("无法读取导入素材：{err}"))?;
     let ids = unique_ids(ids);
-    let mut deleted_count = 0;
-    if !ids.is_empty() {
-        let file_paths: Vec<String> = conn
-            .query_map(
-                format!(
-                    "SELECT a.file_path FROM material_assets a INNER JOIN material_items i ON i.id = a.item_id WHERE i.id IN ({})",
-                    id_list(&ids)
-                ),
-                |file_path| file_path,
-            )
-            .map_err(|err| format!("无法读取导入图片：{err}"))?;
-        conn.query_drop(format!("DELETE FROM material_items WHERE id IN ({})", id_list(&ids)))
-            .map_err(|err| format!("无法撤回导入素材：{err}"))?;
-        deleted_count = conn.affected_rows();
-        conn.query_drop(format!(
-            "DELETE FROM item_tags WHERE target_type = 'material' AND item_id IN ({})",
-            id_list(&ids)
-        ))
-        .map_err(|err| format!("无法清理导入标签：{err}"))?;
-        remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
-    }
-    conn.exec_drop(
-        "UPDATE import_items SET status = 'rolled_back' WHERE session_id = :session_id AND material_item_id IS NOT NULL",
-        params! { "session_id" => session_id },
-    )
-    .map_err(|err| format!("无法更新导入明细：{err}"))?;
-    conn.exec_drop(
-        "UPDATE import_sessions SET status = 'rolled_back', completed_at = CURRENT_TIMESTAMP WHERE id = :session_id",
-        params! { "session_id" => session_id },
-    )
-    .map_err(|err| format!("无法更新导入任务：{err}"))?;
+    begin_transaction(&mut conn, "无法开始撤回导入事务")?;
+    let result: AppResult<u64> = (|| {
+        let mut deleted_count = 0;
+        if !ids.is_empty() {
+            deleted_count = soft_delete_rows(&mut conn, "material_items", &ids)?;
+            write_operation_journal(
+                &mut conn,
+                "rollback_import_session",
+                "material_item",
+                &format!("撤回导入 {deleted_count} 条素材"),
+                Some(serde_json::json!({ "sessionId": session_id, "sessionKey": session.session_key.clone() })),
+                Some(serde_json::json!({ "itemIds": ids })),
+                Some(deleted_after_json()),
+            )?;
+        }
+        conn.exec_drop(
+            "UPDATE import_items SET status = 'rolled_back' WHERE session_id = :session_id AND material_item_id IS NOT NULL",
+            params! { "session_id" => session_id },
+        )
+        .map_err(|err| format!("无法更新导入明细：{err}"))?;
+        conn.exec_drop(
+            "UPDATE import_sessions SET status = 'rolled_back', completed_at = CURRENT_TIMESTAMP WHERE id = :session_id",
+            params! { "session_id" => session_id },
+        )
+        .map_err(|err| format!("无法更新导入任务：{err}"))?;
+        write_import_audit(
+            &mut conn,
+            session_id,
+            "rollback",
+            Some(&session.status),
+            Some("rolled_back"),
+            Some(serde_json::json!({ "deletedCount": deleted_count })),
+            None,
+        )?;
+        Ok(deleted_count)
+    })();
+    let deleted_count = match result {
+        Ok(deleted_count) => {
+            commit_transaction(&mut conn, "无法提交撤回导入事务")?;
+            deleted_count
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    };
     remove_import_session_staging(&mut conn, &app, session_id)?;
-    write_import_audit(
-        &mut conn,
-        session_id,
-        "rollback",
-        Some(&session.status),
-        Some("rolled_back"),
-        Some(serde_json::json!({ "deletedCount": deleted_count })),
-        None,
-    )?;
     Ok(MutationResult {
         message: format!("已撤回 {} 条导入素材", deleted_count),
         data: app_data(&app, session.target_group_id),
@@ -9443,7 +9800,7 @@ fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let group_count = conn
-        .query_first::<u64, _>("SELECT COUNT(*) FROM material_groups")
+        .query_first::<u64, _>("SELECT COUNT(*) FROM material_groups WHERE deleted_at IS NULL")
         .map_err(|err| format!("无法读取素材库数量：{err}"))?
         .unwrap_or(0);
     if group_count <= 1 {
@@ -9451,38 +9808,47 @@ fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     }
     let fallback_group_id = conn
         .exec_first::<u64, _, _>(
-            "SELECT id FROM material_groups WHERE id <> :id ORDER BY id LIMIT 1",
+            "SELECT id FROM material_groups WHERE id <> :id AND deleted_at IS NULL ORDER BY id LIMIT 1",
             params! { "id" => id },
         )
         .map_err(|err| format!("无法读取备用素材库：{err}"))?;
-    let file_paths: Vec<String> = conn
-        .exec_map(
-            r#"
-            SELECT a.file_path
-            FROM material_assets a
-            INNER JOIN material_items i ON i.id = a.item_id
-            WHERE i.group_id = :group_id
-            "#,
-            params! { "group_id" => id },
-            |file_path| file_path,
-        )
-        .map_err(|err| format!("无法读取素材图片：{err}"))?;
-    conn.exec_drop(
-        "DELETE FROM material_groups WHERE id = :id",
+    let group_name = conn.exec_first::<String, _, _>(
+        "SELECT name FROM material_groups WHERE id = :id AND deleted_at IS NULL",
         params! { "id" => id },
     )
-    .map_err(|err| format!("无法删除素材库：{err}"))?;
-    if conn.affected_rows() == 0 {
-        return Err("素材库不存在".to_string());
-    }
-    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
-    let mut settings = load_settings(&mut conn).unwrap_or_default();
-    if settings.default_group_id == Some(id) {
-        settings.default_group_id = fallback_group_id;
-        save_settings_to_db(&mut conn, &settings)?;
+    .map_err(|err| format!("无法读取素材库：{err}"))?
+    .ok_or_else(|| "素材库不存在".to_string())?;
+
+    begin_transaction(&mut conn, "无法开始删除素材库事务")?;
+    let result: AppResult<()> = (|| {
+        let deleted_count = soft_delete_rows(&mut conn, "material_groups", &[id])?;
+        if deleted_count == 0 {
+            return Err("素材库不存在".to_string());
+        }
+        let mut settings = load_settings(&mut conn).unwrap_or_default();
+        if settings.default_group_id == Some(id) {
+            settings.default_group_id = fallback_group_id;
+            save_settings_to_db(&mut conn, &settings)?;
+        }
+        write_operation_journal(
+            &mut conn,
+            "delete_group",
+            "material_group",
+            &format!("删除素材库：{group_name}"),
+            None,
+            Some(serde_json::json!({ "groupIds": [id] })),
+            Some(deleted_after_json()),
+        )
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交删除素材库事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
     }
     Ok(MutationResult {
-        message: "素材库已删除".to_string(),
+        message: "素材库已移入回收站".to_string(),
         data: app_data(&app, fallback_group_id),
     })
 }
@@ -9540,22 +9906,44 @@ fn delete_quote_group(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let group_count = conn
-        .query_first::<u64, _>("SELECT COUNT(*) FROM quote_groups")
+        .query_first::<u64, _>("SELECT COUNT(*) FROM quote_groups WHERE deleted_at IS NULL")
         .map_err(|err| format!("无法读取语录库数量：{err}"))?
         .unwrap_or(0);
     if group_count <= 1 {
         return Err("至少需要保留一个语录库".to_string());
     }
-    conn.exec_drop(
-        "DELETE FROM quote_groups WHERE id = :id",
+    let group_name = conn.exec_first::<String, _, _>(
+        "SELECT name FROM quote_groups WHERE id = :id AND deleted_at IS NULL",
         params! { "id" => id },
     )
-    .map_err(|err| format!("无法删除语录库：{err}"))?;
-    if conn.affected_rows() == 0 {
-        return Err("语录库不存在".to_string());
+    .map_err(|err| format!("无法读取语录库：{err}"))?
+    .ok_or_else(|| "语录库不存在".to_string())?;
+
+    begin_transaction(&mut conn, "无法开始删除语录库事务")?;
+    let result: AppResult<()> = (|| {
+        let deleted_count = soft_delete_rows(&mut conn, "quote_groups", &[id])?;
+        if deleted_count == 0 {
+            return Err("语录库不存在".to_string());
+        }
+        write_operation_journal(
+            &mut conn,
+            "delete_quote_group",
+            "quote_group",
+            &format!("删除语录库：{group_name}"),
+            None,
+            Some(serde_json::json!({ "groupIds": [id] })),
+            Some(deleted_after_json()),
+        )
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交删除语录库事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
     }
     Ok(MutationResult {
-        message: "语录库已删除".to_string(),
+        message: "语录库已移入回收站".to_string(),
         data: app_data(&app, material_group_id),
     })
 }
@@ -9584,7 +9972,7 @@ fn add_quotes(
     if auto_deduplicate {
         let existing: Vec<String> = conn
             .exec_map(
-                "SELECT value FROM quote_items WHERE group_id = :group_id",
+                "SELECT value FROM quote_items WHERE group_id = :group_id AND deleted_at IS NULL",
                 params! { "group_id" => group_id },
                 |value| value,
             )
@@ -9606,19 +9994,41 @@ fn add_quotes(
         });
     }
 
-    let params = values.iter().map(|value| {
-        params! {
-            "group_id" => group_id,
-            "value" => value,
-            "tags_json" => tags_json(&[value.as_str()]),
+    begin_transaction(&mut conn, "无法开始保存语录事务")?;
+    let result: AppResult<Vec<u64>> = (|| {
+        let mut inserted_ids = Vec::new();
+        for value in &values {
+            conn.exec_drop(
+                "INSERT INTO quote_items (group_id, value, tags_json) VALUES (:group_id, :value, :tags_json)",
+                params! {
+                    "group_id" => group_id,
+                    "value" => value,
+                    "tags_json" => tags_json(&[value.as_str()]),
+                },
+            )
+            .map_err(|err| format!("无法保存语录：{err}"))?;
+            let item_id = conn.last_insert_id();
+            sync_item_tags(&mut conn, "quote", item_id, &extract_tags(&[value.as_str()]))?;
+            inserted_ids.push(item_id);
         }
-    });
-    conn.exec_batch(
-        "INSERT INTO quote_items (group_id, value, tags_json) VALUES (:group_id, :value, :tags_json)",
-        params,
-    )
-    .map_err(|err| format!("无法保存语录：{err}"))?;
-    rebuild_tag_index(&mut conn)?;
+        write_operation_journal(
+            &mut conn,
+            "add_quotes",
+            "quote_item",
+            &format!("新增 {} 条语录", inserted_ids.len()),
+            Some(serde_json::json!({ "groupId": group_id })),
+            None,
+            Some(serde_json::json!({ "itemIds": inserted_ids.clone() })),
+        )?;
+        Ok(inserted_ids)
+    })();
+    match result {
+        Ok(_) => commit_transaction(&mut conn, "无法提交保存语录事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
 
     Ok(MutationResult {
         message: format!("已新增 {} 条语录", values.len()),
@@ -9642,7 +10052,7 @@ fn update_quote(
     let mut conn = mysql_conn(&config)?;
     quote_group_id(&mut conn, id)?;
     conn.exec_drop(
-        "UPDATE quote_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, pinned = :pinned WHERE id = :id",
+        "UPDATE quote_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, pinned = :pinned WHERE id = :id AND deleted_at IS NULL",
         params! {
             "value" => &value,
             "tags_json" => tags_json(&[value.as_str()]),
@@ -9661,6 +10071,42 @@ fn update_quote(
 }
 
 #[tauri::command]
+fn record_quote_click(app: AppHandle, id: u64) -> AppResult<QuoteClickResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    quote_group_id(&mut conn, id)?;
+    conn.exec_drop(
+        r#"
+        UPDATE quote_items
+        SET click_count = click_count + 1,
+            last_clicked_at = CURRENT_TIMESTAMP
+        WHERE id = :id AND deleted_at IS NULL
+        "#,
+        params! { "id" => id },
+    )
+    .map_err(|err| format!("无法记录语录点击：{err}"))?;
+
+    conn.exec_first::<(u64, u64, Option<String>), _, _>(
+        r#"
+        SELECT
+            id,
+            click_count,
+            DATE_FORMAT(last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at
+        FROM quote_items
+        WHERE id = :id AND deleted_at IS NULL
+        "#,
+        params! { "id" => id },
+    )
+    .map_err(|err| format!("无法读取语录点击次数：{err}"))?
+    .map(|(id, click_count, last_clicked_at)| QuoteClickResult {
+        id,
+        click_count,
+        last_clicked_at,
+    })
+    .ok_or_else(|| "语录不存在".to_string())
+}
+
+#[tauri::command]
 fn delete_quote(
     app: AppHandle,
     id: u64,
@@ -9669,18 +10115,31 @@ fn delete_quote(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     quote_group_id(&mut conn, id)?;
-    conn.exec_drop(
-        "DELETE FROM quote_items WHERE id = :id",
-        params! { "id" => id },
-    )
-    .map_err(|err| format!("无法删除语录：{err}"))?;
-    conn.exec_drop(
-        "DELETE FROM item_tags WHERE target_type = 'quote' AND item_id = :id",
-        params! { "id" => id },
-    )
-    .map_err(|err| format!("无法清理语录标签：{err}"))?;
+    begin_transaction(&mut conn, "无法开始删除语录事务")?;
+    let result: AppResult<()> = (|| {
+        let deleted_count = soft_delete_rows(&mut conn, "quote_items", &[id])?;
+        if deleted_count == 0 {
+            return Err("语录不存在".to_string());
+        }
+        write_operation_journal(
+            &mut conn,
+            "delete_quote",
+            "quote_item",
+            "删除语录",
+            None,
+            Some(serde_json::json!({ "itemIds": [id] })),
+            Some(deleted_after_json()),
+        )
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交删除语录事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
     Ok(MutationResult {
-        message: "语录已删除".to_string(),
+        message: "语录已移入回收站".to_string(),
         data: app_data(&app, material_group_id),
     })
 }
@@ -9708,7 +10167,7 @@ fn add_items(
     if auto_deduplicate {
         let existing: Vec<String> = conn
             .exec_map(
-                "SELECT value FROM material_items WHERE group_id = :group_id AND item_type = 'text'",
+                "SELECT value FROM material_items WHERE group_id = :group_id AND item_type = 'text' AND deleted_at IS NULL",
                 params! { "group_id" => group_id },
                 |value| value,
             )
@@ -9730,20 +10189,41 @@ fn add_items(
         });
     }
 
-    let params = values.iter().map(|value| {
-        params! {
-            "group_id" => group_id,
-            "value" => value,
-            "tags_json" => tags_json(&[value.as_str()]),
+    begin_transaction(&mut conn, "无法开始保存素材事务")?;
+    let result: AppResult<Vec<u64>> = (|| {
+        let mut inserted_ids = Vec::new();
+        for value in &values {
+            conn.exec_drop(
+                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES (:group_id, 'text', NULL, :value, :tags_json, SHA2(CONCAT('text:', :value), 256))",
+                params! {
+                    "group_id" => group_id,
+                    "value" => value,
+                    "tags_json" => tags_json(&[value.as_str()]),
+                },
+            )
+            .map_err(|err| format!("无法保存素材：{err}"))?;
+            let item_id = conn.last_insert_id();
+            sync_item_tags(&mut conn, "material", item_id, &extract_tags(&[value.as_str()]))?;
+            inserted_ids.push(item_id);
         }
-    });
-
-    conn.exec_batch(
-        "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES (:group_id, 'text', NULL, :value, :tags_json, SHA2(CONCAT('text:', :value), 256))",
-        params,
-    )
-    .map_err(|err| format!("无法保存素材：{err}"))?;
-    rebuild_tag_index(&mut conn)?;
+        write_operation_journal(
+            &mut conn,
+            "add_items",
+            "material_item",
+            &format!("新增 {} 条素材", inserted_ids.len()),
+            Some(serde_json::json!({ "groupId": group_id })),
+            None,
+            Some(serde_json::json!({ "itemIds": inserted_ids.clone() })),
+        )?;
+        Ok(inserted_ids)
+    })();
+    match result {
+        Ok(_) => commit_transaction(&mut conn, "无法提交保存素材事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
 
     Ok(MutationResult {
         message: format!("已新增 {} 条素材", values.len()),
@@ -9775,7 +10255,7 @@ fn add_complex_items(
     }
     let existing: Vec<String> = conn
         .exec_map(
-            "SELECT content_hash FROM material_items WHERE group_id = :group_id AND content_hash IS NOT NULL",
+            "SELECT content_hash FROM material_items WHERE group_id = :group_id AND content_hash IS NOT NULL AND deleted_at IS NULL",
             params! { "group_id" => group_id },
             |value| value,
         )
@@ -10130,7 +10610,7 @@ fn update_complex_item(
     if auto_deduplicate {
         let duplicate = conn
             .exec_first::<u64, _, _>(
-                "SELECT id FROM material_items WHERE group_id = :group_id AND content_hash = :content_hash AND id <> :id LIMIT 1",
+                "SELECT id FROM material_items WHERE group_id = :group_id AND content_hash = :content_hash AND id <> :id AND deleted_at IS NULL LIMIT 1",
                 params! {
                     "group_id" => group_id,
                     "content_hash" => &content_hash,
@@ -10217,7 +10697,7 @@ fn update_complex_item(
             .map_err(|err| format!("无法删除旧图片记录：{err}"))?;
         }
         conn.exec_drop(
-            "UPDATE material_items SET item_type = :item_type, title = :title, value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = :content_hash WHERE id = :id",
+            "UPDATE material_items SET item_type = :item_type, title = :title, value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = :content_hash WHERE id = :id AND deleted_at IS NULL",
             params! {
                 "item_type" => item_type,
                 "title" => &title,
@@ -10280,7 +10760,7 @@ fn update_item(
     let mut conn = mysql_conn(&config)?;
     let group_id = item_group_id(&mut conn, id)?;
     conn.exec_drop(
-        "UPDATE material_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', :value), 256) ELSE content_hash END WHERE id = :id",
+        "UPDATE material_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', :value), 256) ELSE content_hash END WHERE id = :id AND deleted_at IS NULL",
         params! {
             "value" => &value,
             "tags_json" => tags_json(&[value.as_str()]),
@@ -10302,26 +10782,31 @@ fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let group_id = item_group_id(&mut conn, id)?;
-    let file_paths: Vec<String> = conn
-        .exec_map(
-            "SELECT file_path FROM material_assets WHERE item_id = :item_id",
-            params! { "item_id" => id },
-            |file_path| file_path,
+    begin_transaction(&mut conn, "无法开始删除素材事务")?;
+    let result: AppResult<()> = (|| {
+        let deleted_count = soft_delete_rows(&mut conn, "material_items", &[id])?;
+        if deleted_count == 0 {
+            return Err("素材不存在".to_string());
+        }
+        write_operation_journal(
+            &mut conn,
+            "delete_item",
+            "material_item",
+            "删除素材",
+            None,
+            Some(serde_json::json!({ "itemIds": [id] })),
+            Some(deleted_after_json()),
         )
-        .map_err(|err| format!("无法读取素材图片：{err}"))?;
-    conn.exec_drop(
-        "DELETE FROM material_items WHERE id = :id",
-        params! { "id" => id },
-    )
-    .map_err(|err| format!("无法删除素材：{err}"))?;
-    conn.exec_drop(
-        "DELETE FROM item_tags WHERE target_type = 'material' AND item_id = :id",
-        params! { "id" => id },
-    )
-    .map_err(|err| format!("无法清理素材标签：{err}"))?;
-    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交删除素材事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
     Ok(MutationResult {
-        message: "素材已删除".to_string(),
+        message: "素材已移入回收站".to_string(),
         data: app_data(&app, Some(group_id)),
     })
 }
@@ -10347,7 +10832,7 @@ fn first_selected_group_id(conn: &mut PooledConn, ids: &[u64]) -> AppResult<Opti
     }
 
     conn.query_first::<u64, _>(format!(
-        "SELECT group_id FROM material_items WHERE id IN ({}) LIMIT 1",
+        "SELECT group_id FROM material_items WHERE id IN ({}) AND deleted_at IS NULL LIMIT 1",
         id_list(ids)
     ))
     .map_err(|err| format!("无法读取已选素材：{err}"))
@@ -10371,7 +10856,7 @@ fn batch_update_items(
     if let Some(group_id) = group_id {
         conn.exec_drop(
             format!(
-                "UPDATE material_items SET enabled = :enabled WHERE id IN ({}) AND group_id = :group_id",
+                "UPDATE material_items SET enabled = :enabled WHERE id IN ({}) AND deleted_at IS NULL AND group_id = :group_id",
                 id_list(&ids)
             ),
             params! {
@@ -10383,7 +10868,7 @@ fn batch_update_items(
     } else {
         conn.exec_drop(
             format!(
-                "UPDATE material_items SET enabled = :enabled WHERE id IN ({})",
+                "UPDATE material_items SET enabled = :enabled WHERE id IN ({}) AND deleted_at IS NULL",
                 id_list(&ids)
             ),
             params! {
@@ -10418,51 +10903,56 @@ fn batch_delete_items(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let active_group_id = group_id.or(first_selected_group_id(&mut conn, &ids)?);
-    let file_paths: Vec<String> = if let Some(group_id) = group_id {
+    let selected_ids: Vec<u64> = if let Some(group_id) = group_id {
         conn.exec_map(
             format!(
-                "SELECT a.file_path FROM material_assets a INNER JOIN material_items i ON i.id = a.item_id WHERE i.id IN ({}) AND i.group_id = :group_id",
+                "SELECT id FROM material_items WHERE id IN ({}) AND group_id = :group_id AND deleted_at IS NULL",
                 id_list(&ids)
             ),
             params! { "group_id" => group_id },
-            |file_path| file_path,
+            |id| id,
         )
     } else {
         conn.query_map(
             format!(
-                "SELECT a.file_path FROM material_assets a INNER JOIN material_items i ON i.id = a.item_id WHERE i.id IN ({})",
+                "SELECT id FROM material_items WHERE id IN ({}) AND deleted_at IS NULL",
                 id_list(&ids)
             ),
-            |file_path| file_path,
+            |id| id,
         )
     }
-    .map_err(|err| format!("无法读取素材图片：{err}"))?;
-    if let Some(group_id) = group_id {
-        conn.exec_drop(
-            format!(
-                "DELETE FROM material_items WHERE id IN ({}) AND group_id = :group_id",
-                id_list(&ids)
-            ),
-            params! { "group_id" => group_id },
-        )
-        .map_err(|err| format!("无法批量删除素材：{err}"))?;
+    .map_err(|err| format!("无法读取已选素材：{err}"))?;
+    let affected_rows = if selected_ids.is_empty() {
+        0
     } else {
-        conn.query_drop(format!(
-            "DELETE FROM material_items WHERE id IN ({})",
-            id_list(&ids)
-        ))
-        .map_err(|err| format!("无法批量删除素材：{err}"))?;
-    }
-    let affected_rows = conn.affected_rows();
-    conn.query_drop(format!(
-        "DELETE FROM item_tags WHERE target_type = 'material' AND item_id IN ({})",
-        id_list(&ids)
-    ))
-    .map_err(|err| format!("无法清理素材标签：{err}"))?;
-    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
+        begin_transaction(&mut conn, "无法开始批量删除素材事务")?;
+        let result: AppResult<u64> = (|| {
+            let deleted_count = soft_delete_rows(&mut conn, "material_items", &selected_ids)?;
+            write_operation_journal(
+                &mut conn,
+                "batch_delete_items",
+                "material_item",
+                &format!("批量删除 {deleted_count} 条素材"),
+                group_id.map(|group_id| serde_json::json!({ "groupId": group_id })),
+                Some(serde_json::json!({ "itemIds": selected_ids.clone() })),
+                Some(deleted_after_json()),
+            )?;
+            Ok(deleted_count)
+        })();
+        match result {
+            Ok(deleted_count) => {
+                commit_transaction(&mut conn, "无法提交批量删除素材事务")?;
+                deleted_count
+            }
+            Err(error) => {
+                rollback_transaction(&mut conn);
+                return Err(error);
+            }
+        }
+    };
 
     Ok(MutationResult {
-        message: format!("已删除 {} 条素材", affected_rows),
+        message: format!("已移入回收站 {} 条素材", affected_rows),
         data: app_data(&app, active_group_id),
     })
 }
@@ -10488,7 +10978,7 @@ fn move_items(
     if let Some(group_id) = group_id {
         conn.exec_drop(
             format!(
-                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND group_id = :group_id",
+                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL AND group_id = :group_id",
                 id_list(&ids)
             ),
             params! {
@@ -10500,7 +10990,7 @@ fn move_items(
     } else {
         conn.exec_drop(
             format!(
-                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({})",
+                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL",
                 id_list(&ids)
             ),
             params! {
@@ -10524,30 +11014,37 @@ fn clear_group_items(app: AppHandle, group_id: u64) -> AppResult<MutationResult>
     if !group_exists(&mut conn, group_id)? {
         return Err("素材库不存在".to_string());
     }
-    let file_paths: Vec<String> = conn
+    let item_ids: Vec<u64> = conn
         .exec_map(
-            r#"
-            SELECT a.file_path
-            FROM material_assets a
-            INNER JOIN material_items i ON i.id = a.item_id
-            WHERE i.group_id = :group_id
-            "#,
+            "SELECT id FROM material_items WHERE group_id = :group_id AND deleted_at IS NULL",
             params! { "group_id" => group_id },
-            |file_path| file_path,
+            |id| id,
         )
-        .map_err(|err| format!("无法读取素材图片：{err}"))?;
-    conn.exec_drop(
-        "DELETE FROM material_items WHERE group_id = :group_id",
-        params! { "group_id" => group_id },
-    )
-    .map_err(|err| format!("无法清空素材：{err}"))?;
-    conn.query_drop(
-        "DELETE FROM item_tags WHERE target_type = 'material' AND item_id NOT IN (SELECT id FROM material_items)",
-    )
-    .map_err(|err| format!("无法清理素材标签：{err}"))?;
-    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
+        .map_err(|err| format!("无法读取素材：{err}"))?;
+    if !item_ids.is_empty() {
+        begin_transaction(&mut conn, "无法开始清空素材事务")?;
+        let result: AppResult<()> = (|| {
+            let deleted_count = soft_delete_rows(&mut conn, "material_items", &item_ids)?;
+            write_operation_journal(
+                &mut conn,
+                "clear_group_items",
+                "material_item",
+                &format!("清空素材 {deleted_count} 条"),
+                Some(serde_json::json!({ "groupId": group_id })),
+                Some(serde_json::json!({ "itemIds": item_ids })),
+                Some(deleted_after_json()),
+            )
+        })();
+        match result {
+            Ok(()) => commit_transaction(&mut conn, "无法提交清空素材事务")?,
+            Err(error) => {
+                rollback_transaction(&mut conn);
+                return Err(error);
+            }
+        }
+    }
     Ok(MutationResult {
-        message: "素材已清空".to_string(),
+        message: "素材已移入回收站".to_string(),
         data: app_data(&app, Some(group_id)),
     })
 }
@@ -11162,22 +11659,29 @@ fn load_memory_timeline(app: AppHandle, history_id: u64) -> AppResult<Vec<Memory
 fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<AppData> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    let file_paths: Vec<String> = conn
-        .exec_map(
-            "SELECT file_path FROM generation_history_assets WHERE history_id = :history_id",
-            params! { "history_id" => id },
-            |file_path| file_path,
+    begin_transaction(&mut conn, "无法开始删除历史事务")?;
+    let result: AppResult<()> = (|| {
+        let deleted_count = soft_delete_rows(&mut conn, "generation_history", &[id])?;
+        if deleted_count == 0 {
+            return Err("历史记录不存在".to_string());
+        }
+        write_operation_journal(
+            &mut conn,
+            "delete_history",
+            "history",
+            "删除历史记录",
+            None,
+            Some(serde_json::json!({ "historyIds": [id] })),
+            Some(deleted_after_json()),
         )
-        .map_err(|err| format!("无法读取历史图片：{err}"))?;
-    conn.exec_drop(
-        "DELETE FROM generation_history WHERE id = :id",
-        params! { "id" => id },
-    )
-    .map_err(|err| format!("无法删除历史记录：{err}"))?;
-    if conn.affected_rows() == 0 {
-        return Err("历史记录不存在".to_string());
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交删除历史事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
     }
-    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
     Ok(app_data(&app, group_id))
 }
 
@@ -11205,34 +11709,56 @@ fn clear_history(
         None,
     );
     let (where_sql, params) = history_where_clause(&query);
-    let file_paths: Vec<String> = conn
+    let history_ids: Vec<u64> = conn
         .exec_map(
             format!(
                 r#"
-                SELECT a.file_path
-                FROM generation_history_assets a
-                INNER JOIN generation_history h ON h.id = a.history_id
+                SELECT h.id
+                FROM generation_history h
                 LEFT JOIN material_groups g ON g.id = h.group_id
                 {where_sql}
                 "#
             ),
             Params::Positional(params.clone()),
-            |file_path| file_path,
+            |id| id,
         )
-        .map_err(|err| format!("无法读取历史图片：{err}"))?;
-    conn.exec_drop(
-        format!(
-            r#"
-            DELETE h
-            FROM generation_history h
-            LEFT JOIN material_groups g ON g.id = h.group_id
-            {where_sql}
-            "#
-        ),
-        Params::Positional(params),
-    )
-        .map_err(|err| format!("无法清空历史记录：{err}"))?;
-    remove_unreferenced_material_files(&mut conn, &app, &file_paths)?;
+        .map_err(|err| format!("无法读取历史记录：{err}"))?;
+    if !history_ids.is_empty() {
+        begin_transaction(&mut conn, "无法开始清空历史事务")?;
+        let result: AppResult<()> = (|| {
+            let mut update_params = vec![Value::from(DESKTOP_ACTOR_LABEL)];
+            update_params.extend(params.clone());
+            conn.exec_drop(
+                format!(
+                    r#"
+                    UPDATE generation_history h
+                    LEFT JOIN material_groups g ON g.id = h.group_id
+                    SET h.deleted_at = CURRENT_TIMESTAMP, h.deleted_by = ?
+                    {where_sql}
+                    "#
+                ),
+                Params::Positional(update_params),
+            )
+            .map_err(|err| format!("无法清空历史记录：{err}"))?;
+            let deleted_count = conn.affected_rows();
+            write_operation_journal(
+                &mut conn,
+                "clear_history",
+                "history",
+                &format!("清空历史 {deleted_count} 条"),
+                None,
+                Some(serde_json::json!({ "historyIds": history_ids })),
+                Some(deleted_after_json()),
+            )
+        })();
+        match result {
+            Ok(()) => commit_transaction(&mut conn, "无法提交清空历史事务")?,
+            Err(error) => {
+                rollback_transaction(&mut conn);
+                return Err(error);
+            }
+        }
+    }
     Ok(app_data(&app, group_id))
 }
 
@@ -11342,6 +11868,7 @@ pub fn run() {
             delete_quote_group,
             add_quotes,
             update_quote,
+            record_quote_click,
             delete_quote,
             load_items_for_groups,
             generate_random_selection,

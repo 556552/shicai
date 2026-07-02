@@ -322,6 +322,7 @@ import type {
   OperationJournalEntry,
   PagedResult,
   PwaInstallPromptEvent,
+  QuoteClickResult,
   QuoteGroup,
   QuoteItem,
   RandomSimulationRow,
@@ -587,6 +588,7 @@ function App() {
   const [quoteTagFilter, setQuoteTagFilter] = useState('')
   const [quoteSortMode, setQuoteSortMode] = useState<QuoteSortMode>('updated_desc')
   const [currentQuoteId, setCurrentQuoteId] = useState<number | null>(null)
+  const [quoteClickEffectKey, setQuoteClickEffectKey] = useState(0)
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null)
   const [editingQuoteValue, setEditingQuoteValue] = useState('')
   const [editingQuoteWeight, setEditingQuoteWeight] = useState(1)
@@ -2412,6 +2414,15 @@ function App() {
     } catch (error) {
       setNotice(errorMessage(error))
     }
+  }
+
+  async function refreshBackgroundAssetsAfterRestore() {
+    setBackgroundAssets([])
+    setBackgroundPage(null)
+    setBackgroundSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
+    setFullscreenBackground(null)
+    setBackgroundDetailAsset(null)
+    await loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
   }
 
   function clearResultMedia() {
@@ -4720,6 +4731,7 @@ function App() {
 
       const result = await callBackend<MutationResult>('restore_backup', { backup })
       applyData(result.data)
+      await refreshBackgroundAssetsAfterRestore()
       setNotice(result.message)
     })
   }
@@ -4729,6 +4741,7 @@ function App() {
       if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
         const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
         applyData(result.data)
+        await refreshBackgroundAssetsAfterRestore()
         setNotice(result.message)
         return
       }
@@ -4741,6 +4754,7 @@ function App() {
       }
       const result = await callBackend<MutationResult>('restore_backup', { backup })
       applyData(result.data)
+      await refreshBackgroundAssetsAfterRestore()
       setNotice(result.message)
     })
   }
@@ -4769,6 +4783,52 @@ function App() {
   async function copyCurrentQuote() {
     if (!currentQuote?.value.trim()) return
     await copyResult(currentQuote.value)
+  }
+
+  function updateQuoteClickState(result: QuoteClickResult) {
+    setData((current) => {
+      if (!current) return current
+      let changed = false
+      const quoteItems = current.quoteItems.map((item) => {
+        if (item.id !== result.id) return item
+        changed = true
+        return {
+          ...item,
+          clickCount: Math.max(item.clickCount ?? 0, result.clickCount),
+          lastClickedAt: result.lastClickedAt,
+        }
+      })
+      return changed ? { ...current, quoteItems } : current
+    })
+  }
+
+  function bumpQuoteClickState(id: number) {
+    setData((current) => {
+      if (!current) return current
+      let changed = false
+      const quoteItems = current.quoteItems.map((item) => {
+        if (item.id !== id) return item
+        changed = true
+        return {
+          ...item,
+          clickCount: (item.clickCount ?? 0) + 1,
+        }
+      })
+      return changed ? { ...current, quoteItems } : current
+    })
+  }
+
+  async function recordCurrentQuoteClick() {
+    if (!currentQuote?.value.trim() || !statusOk) return
+    const id = currentQuote.id
+    setQuoteClickEffectKey((current) => current + 1)
+    bumpQuoteClickState(id)
+    try {
+      const result = await callBackend<QuoteClickResult>('record_quote_click', { id })
+      updateQuoteClickState(result)
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
   }
 
   async function createQuoteGroup() {
@@ -5057,10 +5117,24 @@ function App() {
         </div>
         <section className="quote-widget" aria-label="随机语录">
           <Quote size={18} />
-          <div className="quote-widget-body">
-            <span>{selectedQuoteGroup?.name ?? '语录库'}</span>
+          <NativeButton
+            type="button"
+            className={`quote-widget-body quote-click-target${quoteClickEffectKey ? ' active' : ''}`}
+            title={currentQuote ? '记录语录点击' : '暂无可点击语录'}
+            onClick={recordCurrentQuoteClick}
+            onAnimationEnd={(event) => {
+              if (event.currentTarget === event.target) setQuoteClickEffectKey(0)
+            }}
+            disabled={!currentQuote || !statusOk}
+          >
+            <span>
+              {currentQuote
+                ? `${selectedQuoteGroup?.name ?? '语录库'} · 点击 ${currentQuote.clickCount ?? 0}`
+                : selectedQuoteGroup?.name ?? '语录库'}
+            </span>
             <strong>{currentQuote?.value ?? '暂无语录，点击管理添加'}</strong>
-          </div>
+            {quoteClickEffectKey ? <i className="quote-click-plus" key={quoteClickEffectKey}>+1</i> : null}
+          </NativeButton>
           <NativeMenu
             value={selectedQuoteGroupId ?? ''}
             onChange={(event) => {
@@ -8464,6 +8538,7 @@ function App() {
                               <strong>{quote.value}</strong>
                               <span>
                                 权重 {quote.weight}
+                                {' · '}点击 {quote.clickCount ?? 0}
                                 {quote.pinned ? ' · 已固定' : ''}
                                 {quoteTags(quote).length
                                   ? ` · ${quoteTags(quote).map((tag) => `#${tag}`).join(' ')}`

@@ -167,6 +167,7 @@ docker image prune -f
 - `14 background_asset_library`：创建图片背景库表、缩略图字段和筛选排序索引。
 - `15 material_source_meta_columns`：确保素材和素材图片保留导入来源元数据字段。
 - `16 long_material_text_content`：把素材正文升级为 `LONGTEXT`，并为导入明细保留完整正文，列表预览仍单独限长。
+- `17 quote_click_stats`：为语录增加点击次数和最后点击时间统计字段。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
 

@@ -135,9 +135,13 @@ export type QuoteItem = {
   enabled: boolean
   weight: number
   pinned: boolean
+  clickCount: number
+  lastClickedAt: string | null
   createdAt: string
   updatedAt: string
 }
+
+export type QuoteClickResult = Pick<QuoteItem, 'id' | 'clickCount' | 'lastClickedAt'>
 
 export type TagStat = {
   name: string

@@ -66,7 +66,7 @@ const checkedConstants = [
   ['MAX_COMPLEX_MATERIAL_ITEMS', /const MAX_COMPLEX_MATERIAL_ITEMS = (\d+)/, /const MAX_COMPLEX_MATERIAL_ITEMS: usize = ([\d_]+);/],
   ['MAX_IMAGES_PER_MATERIAL', /const MAX_IMAGES_PER_MATERIAL = (\d+)/, /const MAX_IMAGES_PER_MATERIAL: usize = ([\d_]+);/],
   ['MAX_IMAGE_BYTES', /const MAX_IMAGE_BYTES = ([\d *]+)/, /const MAX_IMAGE_BYTES: usize = ([\d_ *]+);/],
-  ['MAX_BACKUP_ASSET_BYTES', /const MAX_BACKUP_ASSET_BYTES = ([\d *]+)/, /const MAX_BACKUP_ASSET_BYTES: u64 = ([\d_ *]+);/],
+  ['DEFAULT_BACKUP_ASSET_BYTES', /const DEFAULT_BACKUP_ASSET_BYTES = ([\d *]+)/, /const DEFAULT_BACKUP_ASSET_BYTES: u64 = ([\d_ *]+);/],
   ['DISPLAY_CONFIG_VERSION', /const DISPLAY_CONFIG_VERSION = (\d+)/, /const DISPLAY_CONFIG_VERSION: u64 = (\d+);/],
   ['MAX_MYSQL_UNSIGNED_INT', /const MAX_MYSQL_UNSIGNED_INT = ([\d_]+)/, /const MAX_MYSQL_UNSIGNED_INT: u64 = ([\d_]+);/],
   ['MEMORY_FORGETTING_FACTOR', /const MEMORY_FORGETTING_FACTOR = ([\d.]+)/, /const MEMORY_FORGETTING_FACTOR: f64 = ([\d_.]+);/],
@@ -87,6 +87,29 @@ for (const [name, serverPattern, tauriPattern] of checkedConstants) {
     console.error(`${name} 不一致：browser=${serverValue}, tauri=${tauriValue}`)
     process.exit(1)
   }
+}
+
+function quotedValue(source, pattern, label) {
+  const match = source.match(pattern)
+  if (!match) throw new Error(`无法读取 ${label}`)
+  const quoted = match[1].match(/['"]([^'"]+)['"]/)
+  if (!quoted) throw new Error(`无法读取 ${label}`)
+  return quoted[1]
+}
+
+const serverBackupLimitEnv = quotedValue(
+  serverSource,
+  /const MAX_BACKUP_ASSET_BYTES = readNumberEnv\((['"][^'"]+['"]), DEFAULT_BACKUP_ASSET_BYTES/,
+  'browser backup asset limit env',
+)
+const tauriBackupLimitEnv = quotedValue(
+  tauriSource,
+  /const BACKUP_ASSET_LIMIT_ENV: &str = (["'][^"']+["']);/,
+  'tauri backup asset limit env',
+)
+if (serverBackupLimitEnv !== tauriBackupLimitEnv) {
+  console.error(`备份资产上限环境变量不一致：browser=${serverBackupLimitEnv}, tauri=${tauriBackupLimitEnv}`)
+  process.exit(1)
 }
 
 function normalizedExpression(source, pattern, label) {

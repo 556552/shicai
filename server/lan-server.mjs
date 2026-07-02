@@ -94,8 +94,9 @@ const IMPORT_TEXT_PREVIEW_CHARS = 1200
 const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
 const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
 const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
-const MAX_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
-const MAX_ZIP_RESTORE_BYTES = 600 * 1024 * 1024
+const DEFAULT_BACKUP_ASSET_BYTES = 200 * 1024 * 1024
+const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
+const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', MAX_BACKUP_ASSET_BYTES + 50 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
 const MAX_JSON_BODY_BYTES = 80 * 1024 * 1024
 const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
 const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
@@ -1043,6 +1044,8 @@ async function createSchema(conn) {
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
       pinned TINYINT(1) NOT NULL DEFAULT 0,
+      click_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      last_clicked_at TIMESTAMP NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
@@ -1067,6 +1070,16 @@ async function createSchema(conn) {
     })
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN tags_json LONGTEXT NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE quote_items ADD COLUMN click_count BIGINT UNSIGNED NOT NULL DEFAULT 0')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE quote_items ADD COLUMN last_clicked_at TIMESTAMP NULL')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -1531,6 +1544,17 @@ async function addLongMaterialTextSchema(conn) {
   `)
 }
 
+async function addQuoteClickStatsSchema(conn) {
+  const addColumn = async (definition) => {
+    await conn.query(`ALTER TABLE quote_items ADD COLUMN ${definition}`).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+
+  await addColumn('click_count BIGINT UNSIGNED NOT NULL DEFAULT 0')
+  await addColumn('last_clicked_at TIMESTAMP NULL')
+}
+
 const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1611,6 +1635,11 @@ const SCHEMA_MIGRATIONS = [
     version: 16,
     name: 'long_material_text_content',
     up: addLongMaterialTextSchema,
+  },
+  {
+    version: 17,
+    name: 'quote_click_stats',
+    up: addQuoteClickStatsSchema,
   },
 ]
 
@@ -2310,6 +2339,8 @@ async function loadQuoteItems(conn) {
       q.enabled,
       q.weight,
       q.pinned,
+      q.click_count,
+      DATE_FORMAT(q.last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at,
       DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM quote_items q
@@ -2326,6 +2357,8 @@ async function loadQuoteItems(conn) {
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
     pinned: Number(row.pinned ?? 0) !== 0,
+    clickCount: Number(row.click_count ?? 0),
+    lastClickedAt: row.last_clicked_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }))
@@ -2786,6 +2819,35 @@ async function writeOperationJournal(conn, entry) {
     ],
   )
   return operationKey
+}
+
+function backupManifestStats(backup) {
+  const groups = Array.isArray(backup?.groups) ? backup.groups : []
+  return {
+    version: backup?.version ?? null,
+    groups: groups.length,
+    items: groups.reduce((count, group) => count + (Array.isArray(group?.items) ? group.items.length : 0), 0),
+    history: Array.isArray(backup?.history) ? backup.history.length : 0,
+    quoteGroups: Array.isArray(backup?.quoteGroups) ? backup.quoteGroups.length : 0,
+    backgroundAssets: Array.isArray(backup?.backgroundAssets) ? backup.backgroundAssets.length : 0,
+    assetBytes: Number(backup?.assetBytes ?? 0) || 0,
+  }
+}
+
+async function writeRestoreOperationJournal(conn, { actorLabel, backup, source }) {
+  try {
+    await writeOperationJournal(conn, {
+      action: 'restore_backup',
+      targetType: 'backup',
+      actorLabel,
+      reversible: false,
+      summary: source === 'zip' ? '恢复 ZIP 备份' : '恢复 JSON 备份',
+      payload: { source, ...backupManifestStats(backup) },
+      after: { restoredAt: new Date().toISOString(), source, version: backup.version ?? null },
+    })
+  } catch (error) {
+    console.warn('[operation-journal] 恢复备份日志写入失败：', error?.message ?? error)
+  }
 }
 
 async function writeDataVersion(conn, targetType, targetId, action, before, after, operationKey, actor) {
@@ -3759,11 +3821,50 @@ function imageExtension(mimeType) {
   return '.img'
 }
 
+function sniffImageMimeType(buffer) {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg'
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png'
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp'
+  }
+  if (
+    buffer.length >= 6 &&
+    (buffer.subarray(0, 6).toString('ascii') === 'GIF87a' ||
+      buffer.subarray(0, 6).toString('ascii') === 'GIF89a')
+  ) {
+    return 'image/gif'
+  }
+  return null
+}
+
+function assertImageMimeMatches(buffer, mimeType, fileName) {
+  if (sniffImageMimeType(buffer) !== mimeType) {
+    throw new Error(`图片内容与格式不一致：${fileName}`)
+  }
+}
+
 function decodeImageBase64(dataBase64, fileName, mimeType, maxBytes) {
   const rawBase64 = `${dataBase64 ?? ''}`.replace(/^data:[^;]+;base64,/, '')
   const buffer = Buffer.from(rawBase64, 'base64')
   if (!buffer.length) throw new Error(`图片内容为空：${fileName}`)
   if (buffer.length > maxBytes) throw new Error(`图片超过 ${Math.round(maxBytes / 1024 / 1024)}MB：${fileName}`)
+  assertImageMimeMatches(buffer, mimeType, fileName)
   return buffer
 }
 
@@ -3800,6 +3901,23 @@ function decodeImageUpload(image) {
     hash: sha256(buffer),
     thumbnail,
   }
+}
+
+function decodeBackupImage(asset, dataBase64) {
+  const image = decodeImageUpload({
+    fileName: asset.fileName,
+    mimeType: asset.mimeType,
+    dataBase64,
+  })
+  const expectedHash = `${asset.contentHash ?? ''}`.trim().toLowerCase()
+  if (expectedHash && image.hash !== expectedHash) {
+    throw new Error(`备份图片哈希校验失败：${image.fileName}`)
+  }
+  const expectedSize = Number(asset.fileSize)
+  if (Number.isFinite(expectedSize) && expectedSize > 0 && image.buffer.length !== expectedSize) {
+    throw new Error(`备份图片大小校验失败：${image.fileName}`)
+  }
+  return image
 }
 
 function materialItemType(text, imageCount) {
@@ -5633,6 +5751,7 @@ function parseZipArchive(buffer) {
     assertZipRange(buffer, offset, 46, '备份 ZIP 目录损坏')
     if (buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error('备份 ZIP 目录损坏')
     const method = buffer.readUInt16LE(offset + 10)
+    const expectedChecksum = buffer.readUInt32LE(offset + 16)
     const compressedSize = buffer.readUInt32LE(offset + 20)
     const uncompressedSize = buffer.readUInt32LE(offset + 24)
     const nameLength = buffer.readUInt16LE(offset + 28)
@@ -5647,6 +5766,18 @@ function parseZipArchive(buffer) {
     if (totalUncompressed > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 解压后文件过大')
     assertZipRange(buffer, localOffset, 30, '备份 ZIP 文件头损坏')
     if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('备份 ZIP 文件头损坏')
+    const localMethod = buffer.readUInt16LE(localOffset + 8)
+    const localChecksum = buffer.readUInt32LE(localOffset + 14)
+    const localCompressedSize = buffer.readUInt32LE(localOffset + 18)
+    const localUncompressedSize = buffer.readUInt32LE(localOffset + 22)
+    if (
+      localMethod !== method ||
+      localChecksum !== expectedChecksum ||
+      localCompressedSize !== compressedSize ||
+      localUncompressedSize !== uncompressedSize
+    ) {
+      throw new Error(`备份 ZIP 文件头不一致：${name}`)
+    }
     const localNameLength = buffer.readUInt16LE(localOffset + 26)
     const localExtraLength = buffer.readUInt16LE(localOffset + 28)
     const dataOffset = localOffset + 30 + localNameLength + localExtraLength
@@ -5661,6 +5792,7 @@ function parseZipArchive(buffer) {
           : null
     if (!content) throw new Error(`不支持的 ZIP 压缩方式：${method}`)
     if (content.length !== uncompressedSize) throw new Error(`ZIP 文件大小校验失败：${name}`)
+    if (crc32(content) !== expectedChecksum) throw new Error(`ZIP 文件 CRC 校验失败：${name}`)
     files.set(name, content)
   }
 
@@ -5701,7 +5833,7 @@ async function restoreBackupZip(conn, buffer) {
       return content.toString('base64')
     },
   })
-  return defaultGroupId
+  return { defaultGroupId, backup }
 }
 
 async function createBackupData(conn, options = {}) {
@@ -5733,7 +5865,7 @@ async function createBackupData(conn, options = {}) {
   `)
   const estimatedAssetBytes = Number(backupSizeRows[0]?.total_bytes ?? 0)
   if (estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
-    throw new Error('图片数据超过 500MB，请分批导出素材或先清理不需要的图片')
+    throw new Error(`图片数据超过 ${formatBytes(MAX_BACKUP_ASSET_BYTES)}，请分批导出素材或先清理不需要的图片`)
   }
   const [groupRows] = await conn.query('SELECT id, name, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
   const [itemRows] = await conn.query(
@@ -5787,7 +5919,15 @@ async function createBackupData(conn, options = {}) {
     'SELECT id, name FROM quote_groups WHERE deleted_at IS NULL ORDER BY id ASC',
   )
   const [quoteItemRows] = await conn.query(
-    `SELECT q.group_id, q.value, q.tags_json, q.enabled, q.weight, q.pinned
+    `SELECT
+       q.group_id,
+       q.value,
+       q.tags_json,
+       q.enabled,
+       q.weight,
+       q.pinned,
+       q.click_count,
+       DATE_FORMAT(q.last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at
      FROM quote_items q
      INNER JOIN quote_groups g ON g.id = q.group_id
      WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
@@ -5946,6 +6086,8 @@ async function createBackupData(conn, options = {}) {
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),
       pinned: Number(item.pinned) !== 0,
+      clickCount: Number(item.click_count ?? 0),
+      lastClickedAt: item.last_clicked_at ?? null,
     })
     quoteItemsByGroupId.set(groupId, current)
   }
@@ -6198,11 +6340,7 @@ async function restoreBackupData(conn, backup, options = {}) {
         for (const [assetIndex, asset] of backupAssets.entries()) {
           const dataBase64 = await backupAssetDataBase64(asset)
           if (!dataBase64) continue
-          const image = decodeImageUpload({
-            fileName: asset.fileName,
-            mimeType: asset.mimeType,
-            dataBase64,
-          })
+          const image = decodeBackupImage(asset, dataBase64)
           const savedAsset = await saveMaterialAsset(
             itemId,
             image,
@@ -6268,11 +6406,7 @@ async function restoreBackupData(conn, backup, options = {}) {
     for (const asset of backgroundAssets) {
       const dataBase64 = await backupAssetDataBase64(asset)
       if (!dataBase64) continue
-      const image = decodeImageUpload({
-        fileName: asset.fileName,
-        mimeType: asset.mimeType,
-        dataBase64,
-      })
+      const image = decodeBackupImage(asset, dataBase64)
       const savedAsset = await saveBackgroundAsset(image)
       writtenPaths.push(...assetStoredPaths(savedAsset))
       await conn.execute(
@@ -6341,11 +6475,7 @@ async function restoreBackupData(conn, backup, options = {}) {
           for (const [assetIndex, asset] of (mediaItem.assets ?? []).entries()) {
             const dataBase64 = await backupAssetDataBase64(asset)
             if (!dataBase64) continue
-            const image = decodeImageUpload({
-              fileName: asset.fileName,
-              mimeType: asset.mimeType,
-              dataBase64,
-            })
+            const image = decodeBackupImage(asset, dataBase64)
             const savedAsset = await saveMaterialAsset(
               sourceItemId,
               image,
@@ -6407,8 +6537,14 @@ async function restoreBackupData(conn, backup, options = {}) {
         for (const item of Array.isArray(group.items) ? group.items : []) {
           const value = `${item.value ?? ''}`.trim()
           if (!value) continue
+          const clickCount = Math.max(0, Math.floor(Number(item.clickCount ?? 0) || 0))
+          const lastClickedAt = typeof item.lastClickedAt === 'string' && item.lastClickedAt.trim()
+            ? item.lastClickedAt.trim()
+            : null
           await conn.execute(
-            'INSERT INTO quote_items (group_id, value, tags_json, enabled, weight, pinned) VALUES (?, ?, ?, ?, ?, ?)',
+            `INSERT INTO quote_items
+              (group_id, value, tags_json, enabled, weight, pinned, click_count, last_clicked_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               quoteGroupId,
               value,
@@ -6416,6 +6552,8 @@ async function restoreBackupData(conn, backup, options = {}) {
               item.enabled === false ? 0 : 1,
               normalizedWeight(item.weight ?? 1),
               item.pinned ? 1 : 0,
+              clickCount,
+              lastClickedAt,
             ],
           )
         }
@@ -7884,6 +8022,38 @@ const commands = {
     })
   },
 
+  async record_quote_click(payload) {
+    const id = Number(payload.id)
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('语录不存在')
+
+    return withConfiguredConn(async (conn) => {
+      await quoteGroupId(conn, id)
+      await conn.execute(
+        `UPDATE quote_items
+         SET click_count = click_count + 1,
+             last_clicked_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND deleted_at IS NULL`,
+        [id],
+      )
+      const [rows] = await conn.execute(
+        `SELECT
+           id,
+           click_count,
+           DATE_FORMAT(last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at
+         FROM quote_items
+         WHERE id = ? AND deleted_at IS NULL`,
+        [id],
+      )
+      const row = rows[0]
+      if (!row) throw new Error('语录不存在')
+      return {
+        id: Number(row.id),
+        clickCount: Number(row.click_count ?? 0),
+        lastClickedAt: row.last_clicked_at ?? null,
+      }
+    })
+  },
+
   async delete_quote(payload, req) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
@@ -9204,17 +9374,8 @@ const commands = {
       if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
         throw new Error('备份文件格式不正确')
       }
-      const before = await createBackupData(conn)
       const defaultGroupId = await restoreBackupData(conn, backup)
-      await writeOperationJournal(conn, {
-        action: 'restore_backup',
-        targetType: 'backup',
-        actorLabel: actor,
-        summary: '恢复 JSON 备份',
-        payload: { version: backup.version ?? null },
-        before: { backup: before },
-        after: { restoredAt: new Date().toISOString(), version: backup.version ?? null },
-      })
+      await writeRestoreOperationJournal(conn, { actorLabel: actor, backup, source: 'json' })
       return {
         message: '备份已恢复',
         data: await appData(defaultGroupId),
@@ -9764,20 +9925,11 @@ const server = http.createServer(async (req, res) => {
       }
       const body = await readRawBody(req, MAX_ZIP_RESTORE_BYTES)
       const result = await withConfiguredConn(async (conn) => {
-        const before = await createBackupData(conn)
-        const defaultGroupId = await restoreBackupZip(conn, body)
-        await writeOperationJournal(conn, {
-          action: 'restore_backup',
-          targetType: 'backup',
-          actorLabel: actorLabel(req),
-          summary: '恢复 ZIP 备份',
-          payload: { source: 'zip' },
-          before: { backup: before },
-          after: { restoredAt: new Date().toISOString(), source: 'zip' },
-        })
+        const restored = await restoreBackupZip(conn, body)
+        await writeRestoreOperationJournal(conn, { actorLabel: actorLabel(req), backup: restored.backup, source: 'zip' })
         return {
           message: '完整备份已恢复',
-          data: await appData(defaultGroupId),
+          data: await appData(restored.defaultGroupId),
         }
       })
       sendJson(res, 200, result)

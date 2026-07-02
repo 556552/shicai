@@ -106,6 +106,45 @@ body,
   flex: 1 1 auto;
 }
 
+.quote-click-target {
+  position: relative;
+  min-height: 28px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--apple-radius-control);
+  appearance: none;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.quote-click-target:disabled {
+  cursor: default;
+}
+
+.quote-click-target:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.18);
+}
+
+.quote-click-target.active {
+  animation: quote-click-pulse 240ms var(--apple-ease);
+}
+
+.quote-click-plus {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  color: var(--apple-accent);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  pointer-events: none;
+  animation: quote-click-plus 520ms var(--apple-ease) forwards;
+}
+
 .quote-widget-body span,
 .quote-widget-body strong {
   display: block;
@@ -151,6 +190,27 @@ body,
 .quote-editor-head strong,
 .memory-section-head strong {
   color: var(--apple-text);
+}
+
+@keyframes quote-click-pulse {
+  50% {
+    background: rgba(250, 36, 60, 0.08);
+    transform: scale(0.985);
+  }
+}
+
+@keyframes quote-click-plus {
+  0% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
 }
 
 .workspace {
