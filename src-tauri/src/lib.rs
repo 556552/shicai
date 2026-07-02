@@ -7733,8 +7733,14 @@ fn restore_backup_data(
                     if value.is_empty() {
                         continue;
                     }
+                    let last_clicked_at = item
+                        .last_clicked_at
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(String::from);
                     conn.exec_drop(
-                        "INSERT INTO quote_items (group_id, value, tags_json, enabled, weight, pinned) VALUES (:group_id, :value, :tags_json, :enabled, :weight, :pinned)",
+                        "INSERT INTO quote_items (group_id, value, tags_json, enabled, weight, pinned, click_count, last_clicked_at) VALUES (:group_id, :value, :tags_json, :enabled, :weight, :pinned, :click_count, :last_clicked_at)",
                         params! {
                             "group_id" => quote_group_id,
                             "value" => value,
@@ -7742,6 +7748,8 @@ fn restore_backup_data(
                             "enabled" => if item.enabled { 1 } else { 0 },
                             "weight" => normalized_weight(item.weight),
                             "pinned" => if item.pinned { 1 } else { 0 },
+                            "click_count" => item.click_count,
+                            "last_clicked_at" => last_clicked_at,
                         },
                     )
                     .map_err(|err| format!("无法恢复语录：{err}"))?;
