@@ -9,6 +9,7 @@ import {
   subscribePreferredColorScheme,
   writeCodeBlockClipboardText,
 } from './codeBlockUtils'
+import { NativeButton } from './ui/NativeButton'
 
 export type CodeBlockProps = {
   source: string
@@ -83,7 +84,7 @@ export function CodeBlock({
       {showCodeHeader ? (
         <figcaption className="display-code-header">
           <span className="display-code-language">{displayLanguage || 'text'}</span>
-          <button
+          <NativeButton
             className="display-code-copy"
             type="button"
             aria-label={copied ? '已复制代码' : '复制代码'}
@@ -91,7 +92,7 @@ export function CodeBlock({
             onClick={copyCode}
           >
             {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          </button>
+          </NativeButton>
         </figcaption>
       ) : null}
       <div className="display-code-body">
