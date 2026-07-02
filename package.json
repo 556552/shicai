@@ -8,7 +8,7 @@
     "build": "npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests *.config.ts",
     "test": "vitest run src",
-    "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts",
+    "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts src/CodeBlock.test.tsx src/MarkdownDisplay.test.tsx",
     "check:display": "npx tsc -b --noEmit && npm run test:display",
     "fixtures:import-stress": "node scripts/generate-import-stress-fixtures.mjs",
     "fixtures:import-stress:dry": "node scripts/generate-import-stress-fixtures.mjs --dry-run",

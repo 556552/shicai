@@ -11,9 +11,9 @@ type MarkdownDisplayProps = {
 }
 
 type MermaidState =
-  | { status: 'rendering'; svg: string; error: string }
-  | { status: 'rendered'; svg: string; error: string }
-  | { status: 'failed'; svg: string; error: string }
+  | { key: string; status: 'rendering'; svg: string; error: string }
+  | { key: string; status: 'rendered'; svg: string; error: string }
+  | { key: string; status: 'failed'; svg: string; error: string }
 
 type MermaidTheme = 'default' | 'dark'
 
@@ -55,6 +55,9 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
       if (isValidElement(child) && child.type === MermaidDiagram) return child
       const codeBlock = markdownPreCodeBlock(child)
       if (codeBlock) {
+        if (markdownConfig.renderMermaid && codeBlock.language === 'mermaid') {
+          return <MermaidDiagram source={codeBlock.code} />
+        }
         return (
           <CodeBlock
             source={codeBlock.code}
@@ -89,27 +92,26 @@ function MermaidDiagram({ source }: { source: string }) {
   const reactId = useId()
   const diagramId = useMemo(() => `display-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`, [reactId])
   const theme = useMermaidTheme()
-  const [state, setState] = useState<MermaidState>({ status: 'rendering', svg: '', error: '' })
+  const renderKey = useMemo(() => [diagramId, theme, source].join('\u0000'), [diagramId, source, theme])
+  const canRenderMermaid = typeof window !== 'undefined' && typeof document !== 'undefined'
+  const [state, setState] = useState<MermaidState>({ key: '', status: 'rendering', svg: '', error: '' })
+  const activeState: MermaidState = state.key === renderKey
+    ? state
+    : { key: renderKey, status: 'rendering', svg: '', error: '' }
 
   useEffect(() => {
+    if (!canRenderMermaid) return
     let cancelled = false
-    if (typeof window === 'undefined' || typeof document === 'undefined') {
-      setState({ status: 'failed', svg: '', error: '当前环境无法渲染 Mermaid' })
-      return () => {
-        cancelled = true
-      }
-    }
-
-    setState({ status: 'rendering', svg: '', error: '' })
 
     async function renderDiagram() {
       try {
         const svg = await enqueueMermaidRender(diagramId, source, theme)
         if (cancelled) return
-        setState({ status: 'rendered', svg, error: '' })
+        setState({ key: renderKey, status: 'rendered', svg, error: '' })
       } catch (error) {
         if (cancelled) return
         setState({
+          key: renderKey,
           status: 'failed',
           svg: '',
           error: error instanceof Error ? error.message : 'Mermaid 渲染失败',
@@ -120,25 +122,33 @@ function MermaidDiagram({ source }: { source: string }) {
     renderDiagram()
     return () => {
       cancelled = true
-      if (hostRef.current) hostRef.current.replaceChildren()
     }
-  }, [diagramId, source, theme])
+  }, [canRenderMermaid, diagramId, renderKey, source, theme])
 
-  if (state.status === 'failed') {
+  if (!canRenderMermaid) {
     return (
       <figure className="display-mermaid failed">
-        <figcaption>{state.error}</figcaption>
+        <figcaption>当前环境无法渲染 Mermaid</figcaption>
+        <pre><code className="language-mermaid">{source}</code></pre>
+      </figure>
+    )
+  }
+
+  if (activeState.status === 'failed') {
+    return (
+      <figure className="display-mermaid failed">
+        <figcaption>{activeState.error}</figcaption>
         <pre><code className="language-mermaid">{source}</code></pre>
       </figure>
     )
   }
 
   return (
-    <figure className={`display-mermaid ${state.status}`}>
-      {state.status === 'rendering' ? (
+    <figure className={`display-mermaid ${activeState.status}`}>
+      {activeState.status === 'rendering' ? (
         <figcaption>流程图渲染中</figcaption>
       ) : (
-        <div ref={hostRef} dangerouslySetInnerHTML={{ __html: state.svg }} />
+        <div ref={hostRef} dangerouslySetInnerHTML={{ __html: activeState.svg }} />
       )}
     </figure>
   )
@@ -156,7 +166,7 @@ function safeMarkdownUrl(value: string) {
 }
 
 function markdownCodeLanguage(className: string | undefined) {
-  const match = /(?:^|\s)language-([A-Za-z0-9_-]+)/.exec(className ?? '')
+  const match = /(?:^|\s)language-([^\s]+)/.exec(className ?? '')
   return match?.[1]?.toLowerCase() ?? ''
 }
 
@@ -165,7 +175,7 @@ function markdownCodeText(children: unknown) {
 }
 
 function markdownPreCodeBlock(child: ReactNode) {
-  if (!isValidElement<{ className?: string; children?: ReactNode }>(child) || child.type !== 'code') return null
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(child)) return null
   return {
     language: markdownCodeLanguage(child.props.className),
     code: markdownCodeText(child.props.children),

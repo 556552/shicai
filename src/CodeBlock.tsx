@@ -1,5 +1,14 @@
 import { Check, Copy } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  codeLineNumbers,
+  codeThemeForColorScheme,
+  normalizeCodeLanguage,
+  normalizeCodeSource,
+  preferredDarkColorSchemeSnapshot,
+  subscribePreferredColorScheme,
+  writeCodeBlockClipboardText,
+} from './codeBlockUtils'
 
 export type CodeBlockProps = {
   source: string
@@ -11,11 +20,9 @@ export type CodeBlockProps = {
 }
 
 type HighlightState =
-  | { status: 'plain'; html: string }
-  | { status: 'highlighted'; html: string }
+  | { key: string; status: 'highlighted'; html: string }
 
 const CODE_COPY_FEEDBACK_MS = 1400
-const SHIKI_THEME = 'github-light'
 
 export function CodeBlock({
   source,
@@ -29,26 +36,29 @@ export function CodeBlock({
   const displayLanguage = useMemo(() => normalizeCodeLanguage(language), [language])
   const lineNumbers = useMemo(() => codeLineNumbers(normalizedSource), [normalizedSource])
   const shouldHighlight = highlightCode && normalizedSource.length <= maxHighlightChars
-  const [highlight, setHighlight] = useState<HighlightState>({ status: 'plain', html: '' })
+  const shikiTheme = codeThemeForColorScheme(usePreferredDarkColorScheme())
+  const highlightKey = useMemo(
+    () => [shikiTheme, displayLanguage || 'text', normalizedSource].join('\u0000'),
+    [displayLanguage, normalizedSource, shikiTheme],
+  )
+  const [highlight, setHighlight] = useState<HighlightState | null>(null)
+  const activeHighlight = shouldHighlight && highlight?.key === highlightKey ? highlight : null
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    let cancelled = false
-    setHighlight({ status: 'plain', html: '' })
     if (!shouldHighlight) return
+    let cancelled = false
 
-    void highlightCodeSource(normalizedSource, displayLanguage || 'text')
+    void highlightCodeSource(normalizedSource, displayLanguage || 'text', shikiTheme)
       .then((html) => {
-        if (!cancelled) setHighlight({ status: 'highlighted', html })
+        if (!cancelled) setHighlight({ key: highlightKey, status: 'highlighted', html })
       })
-      .catch(() => {
-        if (!cancelled) setHighlight({ status: 'plain', html: '' })
-      })
+      .catch(() => undefined)
 
     return () => {
       cancelled = true
     }
-  }, [displayLanguage, normalizedSource, shouldHighlight])
+  }, [displayLanguage, highlightKey, normalizedSource, shouldHighlight, shikiTheme])
 
   useEffect(() => {
     if (!copied) return
@@ -57,7 +67,7 @@ export function CodeBlock({
   }, [copied])
 
   const copyCode = async () => {
-    await writeClipboardText(normalizedSource)
+    await writeCodeBlockClipboardText(normalizedSource)
     setCopied(true)
   }
 
@@ -66,7 +76,8 @@ export function CodeBlock({
       className={[
         'display-code-block',
         showLineNumbers ? 'with-lines' : 'without-lines',
-        highlight.status === 'highlighted' ? 'highlighted' : 'plain',
+        shikiTheme === 'github-dark' ? 'theme-dark' : 'theme-light',
+        activeHighlight ? 'highlighted' : 'plain',
       ].join(' ')}
     >
       {showCodeHeader ? (
@@ -91,8 +102,8 @@ export function CodeBlock({
             ))}
           </ol>
         ) : null}
-        {highlight.status === 'highlighted' ? (
-          <div className="display-code-html" dangerouslySetInnerHTML={{ __html: highlight.html }} />
+        {activeHighlight ? (
+          <div className="display-code-html" dangerouslySetInnerHTML={{ __html: activeHighlight.html }} />
         ) : (
           <pre className="display-code-plain"><code>{normalizedSource}</code></pre>
         )}
@@ -101,58 +112,22 @@ export function CodeBlock({
   )
 }
 
-function normalizeCodeSource(value: string) {
-  return value.replace(/\r\n|\r/g, '\n')
+function usePreferredDarkColorScheme() {
+  return useSyncExternalStore(subscribePreferredColorScheme, preferredDarkColorSchemeSnapshot, () => false)
 }
 
-function normalizeCodeLanguage(value: string) {
-  return value.trim().replace(/[^a-zA-Z0-9_+.#-]/g, '').toLowerCase()
-}
-
-function codeLineNumbers(source: string) {
-  const lineCount = Math.max(1, source.split('\n').length)
-  return Array.from({ length: lineCount }, (_, index) => index + 1)
-}
-
-async function highlightCodeSource(source: string, language: string) {
+async function highlightCodeSource(source: string, language: string, theme: ReturnType<typeof codeThemeForColorScheme>) {
   const [{ codeToHtml }, { default: DOMPurify }] = await Promise.all([
     import('shiki'),
     import('dompurify'),
   ])
   const html = await codeToHtml(source, {
     lang: language,
-    theme: SHIKI_THEME,
+    theme,
   })
   return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['script'],
     FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover'],
   })
-}
-
-async function writeClipboardText(text: string) {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return
-    } catch {
-      // Fall back to the textarea path when clipboard permission is unavailable.
-    }
-  }
-
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', 'true')
-  textarea.style.position = 'fixed'
-  textarea.style.left = '-9999px'
-  textarea.style.top = '0'
-  document.body.appendChild(textarea)
-  textarea.focus()
-  textarea.select()
-
-  try {
-    document.execCommand('copy')
-  } finally {
-    document.body.removeChild(textarea)
-  }
 }
