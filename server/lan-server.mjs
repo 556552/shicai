@@ -3696,7 +3696,7 @@ async function syncMaterialGroupTags(conn, groupId) {
     [groupId],
   )
   const [rows] = await conn.execute(
-    'SELECT id, title, value, tags_json FROM material_items WHERE group_id = ?',
+    'SELECT id, title, value, tags_json FROM material_items WHERE group_id = ? AND deleted_at IS NULL',
     [groupId],
   )
   for (const row of rows) {
@@ -3717,7 +3717,7 @@ async function syncQuoteGroupTags(conn, groupId) {
     [groupId],
   )
   const [rows] = await conn.execute(
-    'SELECT id, value, tags_json FROM quote_items WHERE group_id = ?',
+    'SELECT id, value, tags_json FROM quote_items WHERE group_id = ? AND deleted_at IS NULL',
     [groupId],
   )
   for (const row of rows) {

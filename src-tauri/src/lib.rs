@@ -1850,7 +1850,14 @@ fn rebuild_tag_index(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop("DELETE FROM item_tags")
         .map_err(|err| format!("无法重建标签索引：{err}"))?;
     let material_rows: Vec<(u64, Option<String>, String, Option<String>)> = conn
-        .query("SELECT id, title, value, tags_json FROM material_items")
+        .query(
+            r#"
+            SELECT i.id, i.title, i.value, i.tags_json
+            FROM material_items i
+            INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
+            WHERE i.deleted_at IS NULL
+            "#,
+        )
         .map_err(|err| format!("无法读取素材标签：{err}"))?;
     for (id, title, value, tags_json) in material_rows {
         let tags = normalize_backup_tags(
@@ -1860,7 +1867,14 @@ fn rebuild_tag_index(conn: &mut PooledConn) -> AppResult<()> {
         sync_item_tags(conn, "material", id, &tags)?;
     }
     let quote_rows: Vec<(u64, String, Option<String>)> = conn
-        .query("SELECT id, value, tags_json FROM quote_items")
+        .query(
+            r#"
+            SELECT q.id, q.value, q.tags_json
+            FROM quote_items q
+            INNER JOIN quote_groups g ON g.id = q.group_id AND g.deleted_at IS NULL
+            WHERE q.deleted_at IS NULL
+            "#,
+        )
         .map_err(|err| format!("无法读取语录标签：{err}"))?;
     for (id, value, tags_json) in quote_rows {
         let tags = normalize_backup_tags(&parse_json_string_array(tags_json), &[value.as_str()]);
