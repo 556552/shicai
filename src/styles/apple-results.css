@@ -289,6 +289,12 @@
   overflow-wrap: anywhere;
 }
 
+.media-result-card.kind-code .media-result-content > pre {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .display-markdown {
   max-height: 520px;
   overflow: auto;
