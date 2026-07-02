@@ -4802,7 +4802,7 @@ function App() {
     })
   }
 
-  function bumpQuoteClickState(id: number) {
+  function adjustQuoteClickState(id: number, delta: number) {
     setData((current) => {
       if (!current) return current
       let changed = false
@@ -4811,11 +4811,19 @@ function App() {
         changed = true
         return {
           ...item,
-          clickCount: (item.clickCount ?? 0) + 1,
+          clickCount: Math.max(0, (item.clickCount ?? 0) + delta),
         }
       })
       return changed ? { ...current, quoteItems } : current
     })
+  }
+
+  function bumpQuoteClickState(id: number) {
+    adjustQuoteClickState(id, 1)
+  }
+
+  function rollbackQuoteClickState(id: number) {
+    adjustQuoteClickState(id, -1)
   }
 
   async function recordCurrentQuoteClick() {
@@ -4827,6 +4835,7 @@ function App() {
       const result = await callBackend<QuoteClickResult>('record_quote_click', { id })
       updateQuoteClickState(result)
     } catch (error) {
+      rollbackQuoteClickState(id)
       setNotice(errorMessage(error))
     }
   }
