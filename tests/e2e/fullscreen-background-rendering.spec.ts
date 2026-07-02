@@ -463,6 +463,57 @@ async function readCompositedBackgroundReport(page: Page, screenshot: Buffer) {
   )
 }
 
+async function readScreenshotMotionReport(page: Page, firstScreenshot: Buffer, secondScreenshot: Buffer) {
+  return page.evaluate(
+    async ({ firstImageDataUrl, secondImageDataUrl }) => {
+      const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+        const nextImage = new Image()
+        nextImage.onload = () => resolve(nextImage)
+        nextImage.onerror = () => reject(new Error('Unable to load fullscreen motion screenshot'))
+        nextImage.src = src
+      })
+      const [firstImage, secondImage] = await Promise.all([
+        loadImage(firstImageDataUrl),
+        loadImage(secondImageDataUrl),
+      ])
+      const width = Math.min(96, firstImage.naturalWidth, secondImage.naturalWidth)
+      const height = Math.min(64, firstImage.naturalHeight, secondImage.naturalHeight)
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d', { willReadFrequently: true })
+      if (!context || width <= 0 || height <= 0) {
+        return { averageDelta: 0, changedPixels: 0, sampledPixels: 0, reason: 'missing-2d-context' }
+      }
+      context.drawImage(firstImage, 0, 0, width, height)
+      const first = context.getImageData(0, 0, width, height).data
+      context.clearRect(0, 0, width, height)
+      context.drawImage(secondImage, 0, 0, width, height)
+      const second = context.getImageData(0, 0, width, height).data
+      let totalDelta = 0
+      let changedPixels = 0
+      for (let index = 0; index < first.length; index += 4) {
+        const pixelDelta =
+          Math.abs(first[index] - second[index]) +
+          Math.abs(first[index + 1] - second[index + 1]) +
+          Math.abs(first[index + 2] - second[index + 2])
+        totalDelta += pixelDelta
+        if (pixelDelta > 2) changedPixels += 1
+      }
+      return {
+        averageDelta: totalDelta / Math.max(1, first.length / 4),
+        changedPixels,
+        sampledPixels: first.length / 4,
+        reason: 'ok',
+      }
+    },
+    {
+      firstImageDataUrl: `data:image/png;base64,${Buffer.from(firstScreenshot).toString('base64')}`,
+      secondImageDataUrl: `data:image/png;base64,${Buffer.from(secondScreenshot).toString('base64')}`,
+    },
+  )
+}
+
 test('fullscreen dynamic background renders nonblank WebGL canvas and material profile', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await openFullscreenResult(page)
@@ -480,6 +531,10 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
     const canvas = canvasElement as HTMLCanvasElement
     return { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight }
   })
+  const firstMotionScreenshot = await background.screenshot({ animations: 'allow' })
+  await page.waitForTimeout(1800)
+  const secondMotionScreenshot = await background.screenshot({ animations: 'allow' })
+  const motionReport = await readScreenshotMotionReport(page, firstMotionScreenshot, secondMotionScreenshot)
   const fullscreenScreenshot = await page.locator('.result-fullscreen').screenshot({ animations: 'disabled' })
   const screenshotReport = await readCompositedBackgroundReport(page, fullscreenScreenshot)
 
@@ -492,6 +547,9 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
   expect(canvasReport.height).toBeGreaterThan(180)
   expect(canvasReport.clientWidth).toBeGreaterThan(300)
   expect(canvasReport.clientHeight).toBeGreaterThan(180)
+  expect(motionReport.reason, JSON.stringify(motionReport)).toBe('ok')
+  expect(motionReport.averageDelta, JSON.stringify(motionReport)).toBeGreaterThan(0.15)
+  expect(motionReport.changedPixels, JSON.stringify(motionReport)).toBeGreaterThan(24)
   expect(screenshotReport.sampledPixels, JSON.stringify(screenshotReport)).toBeGreaterThan(80)
   expect(screenshotReport.nonBlankPixels, JSON.stringify(screenshotReport)).toBeGreaterThan(70)
   expect(screenshotReport.uniqueColors, JSON.stringify(screenshotReport)).toBeGreaterThan(6)
