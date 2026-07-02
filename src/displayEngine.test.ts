@@ -6,6 +6,7 @@ import {
   displayCopyText,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
+  shouldRenderMarkdownDisplay,
   summarizeDisplayQuality,
   visibleRawText,
   type DisplayInput,
@@ -116,11 +117,24 @@ describe('display engine', () => {
     })
     const display = item('9 风险管理 登记风险 形成风险台账', { config })
 
-    expect(config.version).toBe(3)
+    expect(config.version).toBe(4)
     expect(config.presetId).toBe('workflow')
     expect(display.title).toBe('9 风险管理')
     expect(displayCopyText(display, config)).toBe('9 风险管理 - 登记风险 -> 形成风险台账')
     expect(display.rules.some((rule) => rule.id === 'field-mappings')).toBe(true)
+  })
+
+  it('detects markdown and Mermaid rendering candidates with configurable limits', () => {
+    const mermaid = '```mermaid\nflowchart TD\n  A --> B\n```'
+    const display = item(mermaid)
+
+    expect(display.kind).toBe('code')
+    expect(display.preferredMode).toBe('reader')
+    expect(display.body).toContain('flowchart TD')
+    expect(shouldRenderMarkdownDisplay(display.body, display.kind)).toBe(true)
+    expect(shouldRenderMarkdownDisplay(display.body, display.kind, { enabled: false })).toBe(false)
+    expect(shouldRenderMarkdownDisplay(display.body, display.kind, { maxRenderChars: 1000 })).toBe(true)
+    expect(shouldRenderMarkdownDisplay(display.body.repeat(1000), display.kind, { maxRenderChars: 1000 })).toBe(false)
   })
 
   it('ignores unsafe runtime display mapping numbers', () => {

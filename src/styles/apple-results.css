@@ -289,6 +289,127 @@
   overflow-wrap: anywhere;
 }
 
+.display-markdown {
+  max-height: 520px;
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+  color: var(--apple-text);
+  font-size: 14px;
+  line-height: 1.58;
+  overflow-wrap: anywhere;
+}
+
+.display-markdown > * {
+  margin: 0;
+}
+
+.display-markdown h1,
+.display-markdown h2,
+.display-markdown h3,
+.display-markdown h4 {
+  color: var(--apple-text);
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.display-markdown p,
+.display-markdown ul,
+.display-markdown ol,
+.display-markdown blockquote {
+  margin: 0;
+}
+
+.display-markdown ul,
+.display-markdown ol {
+  padding-left: 20px;
+}
+
+.display-markdown blockquote {
+  padding: 8px 10px;
+  border-left: 3px solid var(--apple-accent);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+  color: var(--apple-text-secondary);
+}
+
+.display-markdown pre,
+.display-mermaid.failed pre {
+  max-height: 360px;
+  margin: 0;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+  color: var(--apple-text);
+  font-family: var(--apple-mono);
+  white-space: pre;
+}
+
+.display-markdown code {
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--apple-control);
+  font-family: var(--apple-mono);
+}
+
+.display-markdown pre code,
+.display-mermaid.failed pre code {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.display-markdown table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.display-markdown th,
+.display-markdown td {
+  padding: 7px 9px;
+  border: 1px solid var(--apple-separator);
+  text-align: left;
+  vertical-align: top;
+}
+
+.display-markdown th {
+  background: var(--apple-control);
+  color: var(--apple-text);
+  font-weight: 700;
+}
+
+.display-markdown a {
+  color: var(--apple-accent);
+}
+
+.display-mermaid {
+  min-width: 0;
+  margin: 0;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-bg-elevated);
+}
+
+.display-mermaid.rendering,
+.display-mermaid.failed figcaption {
+  color: var(--apple-text-secondary);
+}
+
+.display-mermaid > div {
+  min-width: max-content;
+}
+
+.display-mermaid svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
 .result-display-mode.native-select-field label {
   background: var(--apple-control);
 }

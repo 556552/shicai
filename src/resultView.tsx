@@ -23,14 +23,17 @@ import {
   displayModeLabel,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
+  shouldRenderMarkdownDisplay,
   visibleRawText,
   type DisplayInput,
   type DisplayItem,
+  type DisplayMarkdownConfig,
   type MaterialGroupDisplayConfig,
   type DisplayReaderConfig,
   type ResultItemDisplayMode,
   type ResultDisplayMode,
 } from './displayEngine'
+import { MarkdownDisplay } from './MarkdownDisplay'
 import { materialAssetImageSrc } from './modules/appSupport'
 import type {
   MaterialAsset,
@@ -308,6 +311,7 @@ export function MediaResultGrid({
             mode={itemMode}
             isExpanded={isExpanded}
             readerConfig={displayConfig?.reader}
+            markdownConfig={normalizeDisplayConfig(model.displayInput.config).markdown}
             safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
             showDiagnostics={showDiagnostics}
             onFeedback={() => onFeedback?.(model.display)}
@@ -365,6 +369,7 @@ export function TextResultPreview({
     }),
   ), [displayConfig, visibleRawItems])
   const displayItems = useDisplayItems(displayInputs)
+  const markdownConfig = useMemo(() => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
   const [
     setVirtualContainer,
@@ -399,6 +404,7 @@ export function TextResultPreview({
                 mode={itemMode}
                 isExpanded={isExpanded}
                 readerConfig={displayConfig?.reader}
+                markdownConfig={markdownConfig}
                 safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
                 showDiagnostics={showDiagnostics}
                 onFeedback={() => onFeedback?.(display)}
@@ -714,6 +720,7 @@ function ResultDisplayCard({
   mode,
   isExpanded,
   readerConfig,
+  markdownConfig,
   safeRenderer = true,
   showDiagnostics,
   assetSlots = [],
@@ -729,6 +736,7 @@ function ResultDisplayCard({
   mode: ResultItemDisplayMode
   isExpanded: boolean
   readerConfig?: DisplayReaderConfig
+  markdownConfig?: DisplayMarkdownConfig
   safeRenderer?: boolean
   showDiagnostics?: boolean
   assetSlots?: Array<MaterialAsset | null>
@@ -747,6 +755,7 @@ function ResultDisplayCard({
   const showFields = mode !== 'raw' && mode !== 'reader' && display.fields.length > 0
   const showFieldTable = showFields && (mode === 'table' || display.kind === 'table')
   const bodyText = showRaw ? rawText : showReader ? display.body || display.summary || rawText : display.body
+  const showMarkdown = !showRaw && shouldRenderMarkdownDisplay(bodyText, display.kind, markdownConfig)
   const canExpand =
     mode !== 'raw' &&
     Boolean(rawText) &&
@@ -819,7 +828,11 @@ function ResultDisplayCard({
           ) : null}
 
           {bodyText ? (
-            <pre className={showRaw ? 'display-raw-text' : ''}>{highlightReaderText(bodyText, readerConfig)}</pre>
+            showMarkdown ? (
+              <MarkdownDisplay source={bodyText} config={markdownConfig} />
+            ) : (
+              <pre className={showRaw ? 'display-raw-text' : ''}>{highlightReaderText(bodyText, readerConfig)}</pre>
+            )
           ) : null}
 
           {canExpand ? (

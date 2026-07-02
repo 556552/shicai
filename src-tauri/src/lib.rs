@@ -7,6 +7,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
+    sync::{Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Manager};
@@ -37,7 +38,9 @@ const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
 const IMPORT_STAGING_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const IMPORT_QUEUE_STALE_SECS: u64 = 30 * 60;
 const IMPORT_QUEUE_BATCH_LIMIT: u64 = 30;
-const DISPLAY_CONFIG_VERSION: u64 = 3;
+const DISPLAY_CONFIG_VERSION: u64 = 4;
+const DEFAULT_MARKDOWN_RENDER_CHARS: u64 = 30_000;
+static BACKGROUND_SUMMARY_CACHE: OnceLock<Mutex<Option<BackgroundAssetSummary>>> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,6 +128,7 @@ struct MaterialGroupDisplayConfig {
     field_source: DisplayFieldSourceConfig,
     templates: DisplayTemplateConfig,
     reader: DisplayReaderConfig,
+    markdown: DisplayMarkdownConfig,
     feature_flags: DisplayFeatureFlags,
     algorithm_variant: String,
 }
@@ -199,6 +203,27 @@ impl Default for DisplayReaderConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
+struct DisplayMarkdownConfig {
+    enabled: bool,
+    auto_detect: bool,
+    render_mermaid: bool,
+    max_render_chars: u64,
+}
+
+impl Default for DisplayMarkdownConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            auto_detect: true,
+            render_mermaid: true,
+            max_render_chars: DEFAULT_MARKDOWN_RENDER_CHARS,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
 struct DisplayFeatureFlags {
     diagnostics: bool,
     visual_scoring: bool,
@@ -254,6 +279,7 @@ impl Default for MaterialGroupDisplayConfig {
             field_source: DisplayFieldSourceConfig::default(),
             templates: DisplayTemplateConfig::default(),
             reader: DisplayReaderConfig::default(),
+            markdown: DisplayMarkdownConfig::default(),
             feature_flags: DisplayFeatureFlags::default(),
             algorithm_variant: "stable".to_string(),
         }
@@ -1419,6 +1445,7 @@ fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> Materia
         field_source: normalize_field_source(config.field_source),
         templates: normalize_display_templates(config.templates),
         reader: normalize_reader_config(config.reader),
+        markdown: normalize_markdown_config(config.markdown),
         feature_flags: config.feature_flags,
         algorithm_variant: if config.algorithm_variant == "next" {
             "next".to_string()
@@ -1535,6 +1562,15 @@ fn normalize_reader_config(reader: DisplayReaderConfig) -> DisplayReaderConfig {
         },
         highlight_keywords: normalize_string_list(reader.highlight_keywords, 24),
         show_outline: reader.show_outline,
+    }
+}
+
+fn normalize_markdown_config(markdown: DisplayMarkdownConfig) -> DisplayMarkdownConfig {
+    DisplayMarkdownConfig {
+        enabled: markdown.enabled,
+        auto_detect: markdown.auto_detect,
+        render_mermaid: markdown.render_mermaid,
+        max_render_chars: markdown.max_render_chars.clamp(1_000, 100_000),
     }
 }
 
@@ -5613,7 +5649,15 @@ fn background_asset_from_row(app: &AppHandle, mut row: Row) -> BackgroundAsset {
 }
 
 fn background_asset_summary(conn: &mut PooledConn) -> AppResult<BackgroundAssetSummary> {
-    conn.query_first::<(u64, Option<u64>, Option<u64>, Option<f64>), _>(
+    let cache = BACKGROUND_SUMMARY_CACHE.get_or_init(|| Mutex::new(None));
+    if let Some(summary) = cache
+        .lock()
+        .map_err(|_| "背景图库统计缓存不可用".to_string())?
+        .clone()
+    {
+        return Ok(summary);
+    }
+    let summary = conn.query_first::<(u64, Option<u64>, Option<u64>, Option<f64>), _>(
         r#"
         SELECT
             COUNT(*) AS total,
@@ -5632,7 +5676,19 @@ fn background_asset_summary(conn: &mut PooledConn) -> AppResult<BackgroundAssetS
             disabled_count: disabled_count.unwrap_or(0),
             total_weight: total_weight.unwrap_or(0.0),
         }
-    })
+    })?;
+    *cache
+        .lock()
+        .map_err(|_| "背景图库统计缓存不可用".to_string())? = Some(summary.clone());
+    Ok(summary)
+}
+
+fn clear_background_summary_cache() {
+    if let Some(cache) = BACKGROUND_SUMMARY_CACHE.get() {
+        if let Ok(mut summary) = cache.lock() {
+            *summary = None;
+        }
+    }
 }
 
 fn load_background_page_rows(
@@ -9099,6 +9155,7 @@ fn upload_background_asset(
         remove_material_files(&app, &written_paths);
         return Err(format!("无法保存背景图片：{err}"));
     }
+    clear_background_summary_cache();
     let id = conn.last_insert_id();
     load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
 }
@@ -9152,6 +9209,7 @@ fn update_background_asset(
             Params::Positional(params),
         )
         .map_err(|err| format!("无法更新背景图片：{err}"))?;
+        clear_background_summary_cache();
     }
     load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
 }
@@ -9172,6 +9230,7 @@ fn delete_background_asset(app: AppHandle, id: u64) -> AppResult<serde_json::Val
     };
     conn.exec_drop("DELETE FROM background_assets WHERE id = :id", params! { "id" => id })
         .map_err(|err| format!("无法删除背景图片：{err}"))?;
+    clear_background_summary_cache();
     remove_material_files(
         &app,
         &[Some(file_path), thumbnail_path]

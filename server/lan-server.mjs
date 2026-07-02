@@ -48,6 +48,7 @@ const accessFailures = new Map()
 const assetDataUrlCache = new Map()
 const missingMediaCache = new Map()
 const mediaAssetRowCache = new Map()
+let backgroundSummaryCache = null
 let accessConfig = null
 let importQueueRunning = false
 let importAssetRepairRunning = false
@@ -123,7 +124,8 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 ])
 const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
 const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
-const DISPLAY_CONFIG_VERSION = 3
+const DISPLAY_CONFIG_VERSION = 4
+const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
 const DISPLAY_PRESET_IDS = new Set(['default', 'exam', 'workflow', 'knowledge', 'quote', 'longform', 'media', 'table', 'code'])
 const DEFAULT_GROUP_DISPLAY_CONFIG = {
   version: DISPLAY_CONFIG_VERSION,
@@ -147,6 +149,12 @@ const DEFAULT_GROUP_DISPLAY_CONFIG = {
     lineHeight: 'standard',
     highlightKeywords: [],
     showOutline: false,
+  },
+  markdown: {
+    enabled: true,
+    autoDetect: true,
+    renderMermaid: true,
+    maxRenderChars: DEFAULT_MARKDOWN_RENDER_CHARS,
   },
   featureFlags: {
     diagnostics: false,
@@ -3418,6 +3426,7 @@ function normalizeGroupDisplayConfig(config = null) {
     fieldSource: normalizeFieldSource(source.fieldSource),
     templates: normalizeDisplayTemplates(source.templates),
     reader: normalizeReaderConfig(source.reader),
+    markdown: normalizeMarkdownConfig(source.markdown),
     featureFlags: normalizeDisplayFeatureFlags(source.featureFlags),
     algorithmVariant: source.algorithmVariant === 'next' ? 'next' : 'stable',
   }
@@ -3492,6 +3501,17 @@ function normalizeReaderConfig(value) {
     lineHeight: ['compact', 'standard', 'relaxed'].includes(source.lineHeight) ? source.lineHeight : 'standard',
     highlightKeywords: normalizeStringList(source.highlightKeywords, 24),
     showOutline: Boolean(source.showOutline),
+  }
+}
+
+function normalizeMarkdownConfig(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const maxRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
+  return {
+    enabled: source.enabled !== false,
+    autoDetect: source.autoDetect !== false,
+    renderMermaid: source.renderMermaid !== false,
+    maxRenderChars: Math.max(1000, Math.min(100000, maxRenderChars)),
   }
 }
 
@@ -4174,6 +4194,7 @@ function clearMediaRuntimeCaches(scope = '') {
   }
   // Data URL cache is path keyed, so a scoped mutation still has to drop it globally.
   assetDataUrlCache.clear()
+  if (!scope || scope === 'background') backgroundSummaryCache = null
 }
 
 function mediaAssetFromRow(row, scope) {
@@ -4292,6 +4313,7 @@ function backgroundOrderBy(sortMode) {
 }
 
 async function backgroundAssetSummary(conn) {
+  if (backgroundSummaryCache) return backgroundSummaryCache
   const [rows] = await conn.query(`
     SELECT
       COUNT(*) AS total,
@@ -4301,12 +4323,13 @@ async function backgroundAssetSummary(conn) {
     FROM background_assets
   `)
   const row = rows[0] ?? {}
-  return {
+  backgroundSummaryCache = {
     total: Number(row.total ?? 0),
     enabledCount: Number(row.enabled_count ?? 0),
     disabledCount: Number(row.disabled_count ?? 0),
     totalWeight: Number(row.total_weight ?? 0),
   }
+  return backgroundSummaryCache
 }
 
 function backgroundRandomCandidates(assets) {

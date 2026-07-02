@@ -6765,6 +6765,73 @@ function App() {
                     <label className="native-toggle">
                       <NativeTextField
                         type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.enabled !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              enabled: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>启用 Markdown 展示</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.autoDetect !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              autoDetect: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>自动识别 Markdown</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.renderMermaid !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              renderMermaid: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>渲染 Mermaid 流程图</span>
+                    </label>
+                    <label>
+                      <span>Markdown 字符上限</span>
+                      <NativeTextField
+                        type="number"
+                        min={1000}
+                        max={100000}
+                        step={1000}
+                        value={activeGroupDisplayConfig.markdown?.maxRenderChars ?? 30000}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              maxRenderChars: Number(event.target.value),
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
                         checked={Boolean(activeGroupDisplayConfig.featureFlags?.diagnostics)}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6975,6 +7042,8 @@ function App() {
                   <strong>{activeGroupDisplayConfig?.featureFlags?.diagnostics ? '默认开启' : '按全局设置'}</strong>
                   <span>渲染</span>
                   <strong>{activeGroupDisplayConfig?.featureFlags?.worker === false ? '同步渲染' : 'Worker 异步'}</strong>
+                  <span>Markdown</span>
+                  <strong>{activeGroupDisplayConfig?.markdown?.enabled === false ? '关闭' : activeGroupDisplayConfig?.markdown?.renderMermaid === false ? '仅文本' : '流程图'}</strong>
                 </div>
                 <small className="module-inspector-note">展示配置会影响结果区自动卡片、列表、表格与原文模式的判断。</small>
               </NativeInspectorSection>

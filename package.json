@@ -35,11 +35,14 @@
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
     "lucide-react": "^1.21.0",
+    "mermaid": "^11.16.0",
     "mysql2": "^3.22.5",
     "pdfjs-dist": "^6.0.227",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "read-excel-file": "^9.2.0"
+    "react-markdown": "^10.1.0",
+    "read-excel-file": "^9.2.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
