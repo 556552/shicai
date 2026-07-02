@@ -125,20 +125,15 @@
     min-width: 0;
   }
 
-  .topbar-actions .native-icon-action {
-    width: 34px;
-    min-height: 34px;
-    flex: 0 0 34px;
-  }
-
+  .topbar-actions .native-icon-action,
   .topbar .quote-widget .native-icon-action {
-    width: 32px;
-    min-height: 32px;
-    flex: 0 0 32px;
+    width: var(--apple-touch-height);
+    min-height: var(--apple-touch-height);
+    flex: 0 0 var(--apple-touch-height);
   }
 
   .topbar-actions .native-action-button {
-    min-height: 36px;
+    min-height: var(--apple-touch-height);
   }
 
   .topbar .status {
@@ -154,7 +149,7 @@
 
   .quote-widget select {
     width: 96px;
-    height: 34px;
+    height: var(--apple-touch-height);
     flex: 0 0 96px;
     padding: 0 8px;
   }
@@ -329,7 +324,6 @@
   .ambient-workbench.mobile-view-backgrounds .side-panel,
   .ambient-workbench.mobile-view-imports .content-pane,
   .ambient-workbench.mobile-view-imports .side-panel,
-  .ambient-workbench.mobile-view-history .content-pane,
   .ambient-workbench.mobile-view-history .side-panel,
   .ambient-workbench.mobile-view-memory .content-pane,
   .ambient-workbench.mobile-view-memory .side-panel,
@@ -339,11 +333,27 @@
   .history-workspace-page,
   .memory-workspace-page,
   .material-library-page,
-  .ambient-workbench.mobile-view-history .history-page,
   .ambient-workbench.mobile-view-memory .memory-page {
     height: auto;
     min-height: max-content;
     overflow: visible;
+  }
+
+  .ambient-workbench.mobile-view-history .workspace {
+    grid-template-rows: minmax(420px, 1fr) max-content;
+  }
+
+  .ambient-workbench.mobile-view-history .content-pane,
+  .ambient-workbench.mobile-view-history .history-page {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .ambient-workbench.mobile-view-history .history-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .generator-workspace-page .result-ambient-panel {
