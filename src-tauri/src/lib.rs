@@ -6901,9 +6901,14 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
             SELECT COALESCE(SUM(file_size), 0)
             FROM (
                 SELECT file_path, MAX(file_size) AS file_size FROM (
-                    SELECT file_path, file_size FROM material_assets
+                    SELECT ma.file_path, ma.file_size
+                    FROM material_assets ma
+                    INNER JOIN material_items mi ON mi.id = ma.item_id AND mi.deleted_at IS NULL
+                    INNER JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
                     UNION ALL
-                    SELECT file_path, file_size FROM generation_history_assets
+                    SELECT gha.file_path, gha.file_size
+                    FROM generation_history_assets gha
+                    INNER JOIN generation_history h ON h.id = gha.history_id AND h.deleted_at IS NULL
                     UNION ALL
                     SELECT file_path, file_size FROM background_assets
                 ) asset_files
@@ -6929,7 +6934,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
     let mut asset_bytes = 0u64;
 
     let groups: Vec<(u64, String, Option<String>)> = conn
-        .query("SELECT id, name, display_config_json FROM material_groups ORDER BY id ASC")
+        .query("SELECT id, name, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC")
         .map_err(|err| format!("无法读取素材库：{err}"))?;
     let items: Vec<(
         u64,
@@ -6943,12 +6948,24 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
         Option<String>,
     )> = conn
         .query(
-            "SELECT id, group_id, item_type, title, value, tags_json, enabled, weight, content_hash FROM material_items ORDER BY group_id ASC, id ASC",
+            r#"
+            SELECT mi.id, mi.group_id, mi.item_type, mi.title, mi.value, mi.tags_json, mi.enabled, mi.weight, mi.content_hash
+            FROM material_items mi
+            INNER JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
+            WHERE mi.deleted_at IS NULL
+            ORDER BY mi.group_id ASC, mi.id ASC
+            "#,
         )
         .map_err(|err| format!("无法读取素材：{err}"))?;
     let assets: Vec<(u64, String, String, String, u64, Option<String>, u64)> = conn
         .query(
-            "SELECT item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order FROM material_assets ORDER BY item_id ASC, sort_order ASC, id ASC",
+            r#"
+            SELECT ma.item_id, ma.file_name, ma.file_path, ma.mime_type, ma.file_size, ma.content_hash, ma.sort_order
+            FROM material_assets ma
+            INNER JOIN material_items mi ON mi.id = ma.item_id AND mi.deleted_at IS NULL
+            INNER JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
+            ORDER BY ma.item_id ASC, ma.sort_order ASC, ma.id ASC
+            "#,
         )
         .map_err(|err| format!("无法读取素材图片：{err}"))?;
     let background_rows: Vec<Row> = conn
@@ -7050,7 +7067,12 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
 
     let history_asset_rows: Vec<(u64, u64, String, String, String, u64, u64)> = conn
         .query(
-            "SELECT id, history_id, file_name, file_path, mime_type, file_size, sort_order FROM generation_history_assets ORDER BY history_id ASC, source_item_id ASC, sort_order ASC, id ASC",
+            r#"
+            SELECT gha.id, gha.history_id, gha.file_name, gha.file_path, gha.mime_type, gha.file_size, gha.sort_order
+            FROM generation_history_assets gha
+            INNER JOIN generation_history h ON h.id = gha.history_id AND h.deleted_at IS NULL
+            ORDER BY gha.history_id ASC, gha.source_item_id ASC, gha.sort_order ASC, gha.id ASC
+            "#,
         )
         .map_err(|err| format!("无法读取历史图片：{err}"))?;
     let history_assets_by_id = history_asset_rows
@@ -7068,6 +7090,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
                 DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
             FROM generation_history h
             LEFT JOIN material_groups g ON g.id = h.group_id
+            WHERE h.deleted_at IS NULL
             ORDER BY h.created_at ASC, h.id ASC
             "#,
         )
@@ -7154,11 +7177,18 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
     }
 
     let quote_groups_rows: Vec<(u64, String)> = conn
-        .query("SELECT id, name FROM quote_groups ORDER BY id ASC")
+        .query("SELECT id, name FROM quote_groups WHERE deleted_at IS NULL ORDER BY id ASC")
         .map_err(|err| format!("无法读取语录库：{err}"))?;
     let quote_items_rows: Vec<(u64, String, Option<String>, u8, f64, u8, u64, Option<String>)> = conn
         .query(
-            "SELECT group_id, value, tags_json, enabled, weight, pinned, click_count, DATE_FORMAT(last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at FROM quote_items ORDER BY group_id ASC, id ASC",
+            r#"
+            SELECT qi.group_id, qi.value, qi.tags_json, qi.enabled, qi.weight, qi.pinned, qi.click_count,
+                DATE_FORMAT(qi.last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at
+            FROM quote_items qi
+            INNER JOIN quote_groups qg ON qg.id = qi.group_id AND qg.deleted_at IS NULL
+            WHERE qi.deleted_at IS NULL
+            ORDER BY qi.group_id ASC, qi.id ASC
+            "#,
         )
         .map_err(|err| format!("无法读取语录：{err}"))?;
     let mut quote_items_by_group: HashMap<u64, Vec<BackupQuoteItem>> = HashMap::new();
@@ -7181,9 +7211,9 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
         })
         .collect();
 
-    let plan_rows: Vec<Row> = conn.query("SELECT id, history_id, enabled, state, difficulty, stability_days, desired_retention, review_count, lapse_count, DATE_FORMAT(last_reviewed_at, '%Y-%m-%d %H:%i:%s') AS last_reviewed_at, DATE_FORMAT(due_at, '%Y-%m-%d %H:%i:%s') AS due_at, algorithm_version, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at, DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at FROM memory_plans ORDER BY id ASC").map_err(|err| format!("无法读取记忆计划：{err}"))?;
-    let review_rows: Vec<Row> = conn.query("SELECT id, plan_id, history_id, stage, interval_minutes, interval_label, DATE_FORMAT(due_at, '%Y-%m-%d %H:%i:%s') AS due_at, status, DATE_FORMAT(reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at, DATE_FORMAT(postponed_until, '%Y-%m-%d %H:%i:%s') AS postponed_until, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at, DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at FROM memory_reviews ORDER BY id ASC").map_err(|err| format!("无法读取记忆节点：{err}"))?;
-    let log_rows: Vec<Row> = conn.query("SELECT id, request_id, plan_id, review_id, next_review_id, history_id, rating, elapsed_days, previous_state, previous_difficulty, previous_stability_days, previous_review_count, previous_lapse_count, DATE_FORMAT(previous_due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at, next_state, next_difficulty, next_stability_days, DATE_FORMAT(next_due_at, '%Y-%m-%d %H:%i:%s') AS next_due_at, undone, DATE_FORMAT(reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at FROM memory_review_logs ORDER BY id ASC").map_err(|err| format!("无法读取记忆日志：{err}"))?;
+    let plan_rows: Vec<Row> = conn.query("SELECT mp.id, mp.history_id, mp.enabled, mp.state, mp.difficulty, mp.stability_days, mp.desired_retention, mp.review_count, mp.lapse_count, DATE_FORMAT(mp.last_reviewed_at, '%Y-%m-%d %H:%i:%s') AS last_reviewed_at, DATE_FORMAT(mp.due_at, '%Y-%m-%d %H:%i:%s') AS due_at, mp.algorithm_version, DATE_FORMAT(mp.created_at, '%Y-%m-%d %H:%i:%s') AS created_at, DATE_FORMAT(mp.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at FROM memory_plans mp INNER JOIN generation_history h ON h.id = mp.history_id AND h.deleted_at IS NULL ORDER BY mp.id ASC").map_err(|err| format!("无法读取记忆计划：{err}"))?;
+    let review_rows: Vec<Row> = conn.query("SELECT mr.id, mr.plan_id, mr.history_id, mr.stage, mr.interval_minutes, mr.interval_label, DATE_FORMAT(mr.due_at, '%Y-%m-%d %H:%i:%s') AS due_at, mr.status, DATE_FORMAT(mr.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at, DATE_FORMAT(mr.postponed_until, '%Y-%m-%d %H:%i:%s') AS postponed_until, DATE_FORMAT(mr.created_at, '%Y-%m-%d %H:%i:%s') AS created_at, DATE_FORMAT(mr.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at FROM memory_reviews mr INNER JOIN generation_history h ON h.id = mr.history_id AND h.deleted_at IS NULL ORDER BY mr.id ASC").map_err(|err| format!("无法读取记忆节点：{err}"))?;
+    let log_rows: Vec<Row> = conn.query("SELECT mrl.id, mrl.request_id, mrl.plan_id, mrl.review_id, mrl.next_review_id, mrl.history_id, mrl.rating, mrl.elapsed_days, mrl.previous_state, mrl.previous_difficulty, mrl.previous_stability_days, mrl.previous_review_count, mrl.previous_lapse_count, DATE_FORMAT(mrl.previous_due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at, mrl.next_state, mrl.next_difficulty, mrl.next_stability_days, DATE_FORMAT(mrl.next_due_at, '%Y-%m-%d %H:%i:%s') AS next_due_at, mrl.undone, DATE_FORMAT(mrl.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at FROM memory_review_logs mrl INNER JOIN generation_history h ON h.id = mrl.history_id AND h.deleted_at IS NULL ORDER BY mrl.id ASC").map_err(|err| format!("无法读取记忆日志：{err}"))?;
     let plan_id_to_backup_id = plan_rows.iter().filter_map(|row| row.get::<u64, _>("id").map(|id| (id, format!("memory-plan-{id}")))).collect::<HashMap<_, _>>();
     let review_id_to_backup_id = review_rows.iter().filter_map(|row| row.get::<u64, _>("id").map(|id| (id, format!("memory-review-{id}")))).collect::<HashMap<_, _>>();
     let memory_plans = plan_rows.into_iter().filter_map(|row| {

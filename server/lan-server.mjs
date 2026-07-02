@@ -7967,22 +7967,30 @@ const commands = {
         }
       }
 
-      const [result] = await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
-        values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
-      ])
-      const firstId = Number(result.insertId ?? 0)
-      const insertedIds = firstId
-        ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
-        : []
-      await syncQuoteGroupTags(conn, groupId)
-      await writeOperationJournal(conn, {
-        action: 'add_quotes',
-        targetType: 'quote_item',
-        actorLabel: actor,
-        summary: `新增 ${values.length} 条语录`,
-        payload: { groupId },
-        after: { itemIds: insertedIds },
-      })
+      let insertedIds = []
+      await conn.beginTransaction()
+      try {
+        const [result] = await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
+          values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
+        ])
+        const firstId = Number(result.insertId ?? 0)
+        insertedIds = firstId
+          ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
+          : []
+        await syncQuoteGroupTags(conn, groupId)
+        await writeOperationJournal(conn, {
+          action: 'add_quotes',
+          targetType: 'quote_item',
+          actorLabel: actor,
+          summary: `新增 ${values.length} 条语录`,
+          payload: { groupId },
+          after: { itemIds: insertedIds },
+        })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
 
       return {
         message: `已新增 ${values.length} 条语录`,
@@ -8116,27 +8124,35 @@ const commands = {
         }
       }
 
-      const [result] = await conn.query(
-        "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
-        [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
-      )
-      const firstId = Number(result.insertId ?? 0)
-      const insertedIds = firstId
-        ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
-        : []
-      await conn.query(
-        "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
-        [groupId],
-      )
-      await syncMaterialGroupTags(conn, groupId)
-      await writeOperationJournal(conn, {
-        action: 'add_items',
-        targetType: 'material_item',
-        actorLabel: actor,
-        summary: `新增 ${values.length} 条素材`,
-        payload: { groupId },
-        after: { itemIds: insertedIds },
-      })
+      let insertedIds = []
+      await conn.beginTransaction()
+      try {
+        const [result] = await conn.query(
+          "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
+          [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
+        )
+        const firstId = Number(result.insertId ?? 0)
+        insertedIds = firstId
+          ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
+          : []
+        await conn.query(
+          "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL AND (content_hash IS NULL OR content_hash = '')",
+          [groupId],
+        )
+        await syncMaterialGroupTags(conn, groupId)
+        await writeOperationJournal(conn, {
+          action: 'add_items',
+          targetType: 'material_item',
+          actorLabel: actor,
+          summary: `新增 ${values.length} 条素材`,
+          payload: { groupId },
+          after: { itemIds: insertedIds },
+        })
+        await conn.commit()
+      } catch (error) {
+        await conn.rollback()
+        throw error
+      }
 
       return {
         message: `已新增 ${values.length} 条素材`,
