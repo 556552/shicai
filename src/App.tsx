@@ -36,6 +36,9 @@ import {
 import {
   type ClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  lazy,
+  type MouseEvent as ReactMouseEvent,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -43,7 +46,6 @@ import {
   useState,
 } from 'react'
 import './styles/apple-system.css'
-import { DocumentImportDialog } from './DocumentImportDialog'
 import {
   callBackend,
   clearAccessToken,
@@ -338,6 +340,10 @@ import type {
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 
+const DocumentImportDialog = lazy(() =>
+  import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
+)
+
 const IMPORT_REPORT_VIRTUAL_THRESHOLD = 350
 const IMPORT_REPORT_ROW_HEIGHT = 92
 const IMPORT_REPORT_OVERSCAN = 8
@@ -345,6 +351,8 @@ const MATERIAL_PAGE_SIZE = 120
 const MATERIAL_LIBRARY_PAGE_SIZE = 80
 const HISTORY_PAGE_SIZE = 80
 const BACKGROUND_ASSET_PAGE_SIZE = 80
+const RANDOM_SIMULATION_MAX_ITERATIONS = 5000
+const RANDOM_SIMULATION_BATCH_SIZE = 100
 const MATERIAL_VIRTUAL_THRESHOLD = 60
 const HISTORY_VIRTUAL_THRESHOLD = 80
 const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
@@ -371,6 +379,10 @@ function readLocalStorageItem(key: string) {
   } catch {
     return null
   }
+}
+
+function yieldToMainThread() {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
 }
 
 function writeLocalStorageItem(key: string, value: string) {
@@ -640,6 +652,7 @@ function App() {
   const [randomStatsLoading, setRandomStatsLoading] = useState(false)
   const [randomSimulationRows, setRandomSimulationRows] = useState<RandomSimulationRow[]>([])
   const [randomSimulationRunning, setRandomSimulationRunning] = useState(false)
+  const [dialogA11yRefreshKey, setDialogA11yRefreshKey] = useState(0)
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
   const [resultText, setResultText] = useState('')
@@ -746,6 +759,7 @@ function App() {
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
+  const documentImportTriggerRef = useRef<HTMLElement | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
 
@@ -797,6 +811,16 @@ function App() {
   const closeMysqlSettingsDialog = useCallback(() => {
     setMysqlSettingsOpen(false)
     focusAfterStateUpdate(systemSettingsTriggerRef.current)
+  }, [focusAfterStateUpdate])
+
+  const openDocumentImport = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
+    documentImportTriggerRef.current = event?.currentTarget ?? (document.activeElement as HTMLElement | null)
+    setDocumentImportOpen(true)
+  }, [])
+
+  const closeDocumentImport = useCallback(() => {
+    setDocumentImportOpen(false)
+    focusAfterStateUpdate(documentImportTriggerRef.current)
   }, [focusAfterStateUpdate])
 
   const applyData = useCallback((next: AppData) => {
@@ -1018,7 +1042,7 @@ function App() {
       return
     }
     if (root.classList.contains('document-import-overlay')) {
-      setDocumentImportOpen(false)
+      closeDocumentImport()
       return
     }
     if (root.classList.contains('import-report-overlay')) {
@@ -1107,6 +1131,7 @@ function App() {
       setPendingClearGroup(null)
     }
   }, [
+    closeDocumentImport,
     closeMaterialLibraryDialog,
     closeMysqlSettingsDialog,
     confirmAction,
@@ -1142,6 +1167,7 @@ function App() {
       complexEditorItem?.id ?? '',
       confirmAction?.title ?? '',
       documentImportOpen,
+      dialogA11yRefreshKey,
       imageViewer?.index ?? '',
       importPreview?.fileName ?? '',
       importReportSession?.id ?? '',
@@ -1160,6 +1186,12 @@ function App() {
     ].join('|'),
     onEscape: closeTopDialog,
   })
+
+  useEffect(() => {
+    if (!documentImportOpen) return
+    const timer = window.setTimeout(() => setDialogA11yRefreshKey((value) => value + 1), 80)
+    return () => window.clearTimeout(timer)
+  }, [documentImportOpen])
 
   useEffect(() => {
     if (!data?.status.ok || selectedGroupId === null || data.activeGroupId !== selectedGroupId) return
@@ -3885,22 +3917,26 @@ function App() {
       }
 
       let randomResult: RandomSelectionResult<MaterialItem> | null = null
+      let randomError: unknown = null
       if (statusOk) {
         randomResult = await callBackend<RandomSelectionResult<MaterialItem>>('generate_random_selection', {
           groupId: historyGroupId,
           groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
           rule: { ...randomRule, engine: 'server' },
           previous: previousRandomState,
-        }).catch(() => null)
+        }).catch((error) => {
+          randomError = error
+          return null
+        })
       }
 
       if (!randomResult) {
-        let sourceItems = enabledItems
-        if (useMixedGroups || (statusOk && selectedGroupId !== null)) {
-          sourceItems = await callBackend<MaterialItem[]>('load_items_for_groups', {
-            groupIds: useMixedGroups ? activeMixedGroupIds : [selectedGroupId],
-          })
+        const canUseLoadedClientCandidates = !useMixedGroups && enabledItems.length > 0 && !data?.materialPage?.hasMore
+        if (statusOk && !canUseLoadedClientCandidates) {
+          setNotice(errorMessage(randomError ?? new Error('服务端随机生成失败')))
+          return
         }
+        const sourceItems = enabledItems
         try {
           randomResult = generateRandomSelection(
             { ...randomRule, engine: 'client' },
@@ -3972,6 +4008,11 @@ function App() {
             ruleSnapshot,
           })
           applyData(saved.data)
+          setResultText(text)
+          setResultCount(values.length)
+          setResultDisplayFormat(outputFormat)
+          setResultDisplayIncludeIndex(includeIndex)
+          setResultMediaPayload(generatedPayload)
           setResultSource({
             historyId: saved.historyId,
             label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
@@ -4125,9 +4166,12 @@ function App() {
     if (randomSimulationRunning) return
     setRandomSimulationRunning(true)
     try {
+      const requestedIterations = Math.max(1, Math.floor(Number(iterations) || 1))
+      const effectiveIterations = Math.min(requestedIterations, RANDOM_SIMULATION_MAX_ITERATIONS)
       const sourceItems = await loadRandomSimulationItems()
       const candidates = materialRandomCandidates(sourceItems)
       const seed = randomSeed.trim()
+      const unseededRunSeed = `simulation:${Date.now()}`
       const rule: RandomSelectionRule = {
         count: 1,
         allowRepeat,
@@ -4166,9 +4210,12 @@ function App() {
         expectedByItemId.set(String(item.id), totalEffectiveWeight > 0 ? item.effectiveWeight / totalEffectiveWeight : 0)
       })
       const hits = new Map<string, { itemId: number | string; value: string; hits: number }>()
-      for (let index = 0; index < iterations; index += 1) {
+      for (let index = 0; index < effectiveIterations; index += 1) {
+        if (index > 0 && index % RANDOM_SIMULATION_BATCH_SIZE === 0) {
+          await yieldToMainThread()
+        }
         const result = generateRandomSelection(
-          { ...rule, seed: seed ? `${seed}:simulation:${index}` : `simulation:${Date.now()}:${index}` },
+          { ...rule, seed: seed ? `${seed}:simulation:${index}` : `${unseededRunSeed}:${index}` },
           candidates,
           previousRandomState,
         )
@@ -4193,7 +4240,10 @@ function App() {
         })
         .sort((left, right) => right.deviation - left.deviation || right.hits - left.hits)
       setRandomSimulationRows(rows)
-      setNotice(`已完成 ${iterations.toLocaleString()} 次随机模拟`)
+      const cappedText = requestedIterations > effectiveIterations
+        ? `（已按性能上限限制为 ${effectiveIterations.toLocaleString()} 次）`
+        : ''
+      setNotice(`已完成 ${effectiveIterations.toLocaleString()} 次随机模拟${cappedText}`)
     } catch (error) {
       setNotice(errorMessage(error))
     } finally {
@@ -5488,7 +5538,7 @@ function App() {
                 <div className="complex-document-import">
                   <NativeButton
                     className="native-action-button"
-                    onClick={() => setDocumentImportOpen(true)}
+                    onClick={openDocumentImport}
                     disabled={!statusOk || busy}
                   >
                     <FileText size={17} />
@@ -6135,7 +6185,7 @@ function App() {
                   <strong>导入任务</strong>
                   <small>活动 {runningImportSessions.length} · 最近 {recentImportSessions.length}</small>
                 </div>
-                <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                   <FileText size={16} />
                   <span>导入文档</span>
                 </NativeButton>
@@ -6174,7 +6224,7 @@ function App() {
                   title="暂无导入任务"
                   description="导入 Markdown / PDF 或图片后，任务进度、报告和回滚入口会显示在这里。"
                   action={(
-                    <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                       <FileText size={16} />
                       <span>导入文档</span>
                     </NativeButton>
@@ -7023,7 +7073,7 @@ function App() {
 
               <NativeInspectorSection eyebrow="导入" title="素材入口">
                 <div className="module-inspector-action-list">
-                  <NativeButton className="native-action-button" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                  <NativeButton className="native-action-button" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                     <FileText size={16} />
                     <span>导入 Markdown / PDF</span>
                   </NativeButton>
@@ -7115,7 +7165,7 @@ function App() {
                   <strong>{importCleanupScope}</strong>
                 </div>
                 <div className="button-row stretch">
-                  <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                  <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                     <FileText size={16} />
                     <span>导入文档</span>
                   </NativeButton>
@@ -8508,16 +8558,18 @@ function App() {
       ) : null}
 
       {documentImportOpen ? (
-        <DocumentImportDialog
-          disabled={!statusOk || busy}
-          groups={data?.groups ?? []}
-          groupName={selectedGroup?.name ?? null}
-          selectedGroupId={selectedGroupId}
-          onAddDrafts={addDocumentDrafts}
-          onClose={() => setDocumentImportOpen(false)}
-          onNotice={setNotice}
-          onSaveDrafts={saveDocumentDrafts}
-        />
+        <Suspense fallback={null}>
+          <DocumentImportDialog
+            disabled={!statusOk || busy}
+            groups={data?.groups ?? []}
+            groupName={selectedGroup?.name ?? null}
+            selectedGroupId={selectedGroupId}
+            onAddDrafts={addDocumentDrafts}
+            onClose={closeDocumentImport}
+            onNotice={setNotice}
+            onSaveDrafts={saveDocumentDrafts}
+          />
+        </Suspense>
       ) : null}
 
       {importPreview ? (
