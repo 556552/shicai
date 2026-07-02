@@ -43,7 +43,8 @@
     "react-dom": "^19.2.6",
     "react-markdown": "^10.1.0",
     "read-excel-file": "^9.2.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "shiki": "^4.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,6 +1,7 @@
 import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { isStandaloneMermaidSource } from './markdownUtils'
 
@@ -52,9 +53,22 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
       const childArray = Children.toArray(children)
       const child = childArray.length === 1 ? childArray[0] : null
       if (isValidElement(child) && child.type === MermaidDiagram) return child
+      const codeBlock = markdownPreCodeBlock(child)
+      if (codeBlock) {
+        return (
+          <CodeBlock
+            source={codeBlock.code}
+            language={codeBlock.language}
+            highlightCode={markdownConfig.highlightCode}
+            showLineNumbers={markdownConfig.showLineNumbers}
+            showCodeHeader={markdownConfig.showCodeHeader}
+            maxHighlightChars={markdownConfig.maxHighlightChars}
+          />
+        )
+      }
       return <pre>{children}</pre>
     },
-  }), [markdownConfig.renderMermaid])
+  }), [markdownConfig.highlightCode, markdownConfig.maxHighlightChars, markdownConfig.renderMermaid, markdownConfig.showCodeHeader, markdownConfig.showLineNumbers])
 
   return (
     <div className="display-markdown">
@@ -148,6 +162,14 @@ function markdownCodeLanguage(className: string | undefined) {
 
 function markdownCodeText(children: unknown) {
   return Children.toArray(children as ReactNode).map((child) => String(child)).join('').replace(/\n$/, '')
+}
+
+function markdownPreCodeBlock(child: ReactNode) {
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(child) || child.type !== 'code') return null
+  return {
+    language: markdownCodeLanguage(child.props.className),
+    code: markdownCodeText(child.props.children),
+  }
 }
 
 function useMermaidTheme(): MermaidTheme {

@@ -4,6 +4,7 @@ import { hasMermaidSignal } from './markdownUtils'
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.2'
 export const DISPLAY_CONFIG_VERSION = 4
 export const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
+export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
 const DISPLAY_REGEX_MAX_PATTERN_CHARS = 240
 const DISPLAY_REGEX_MAX_INPUT_CHARS = 12000
 
@@ -70,6 +71,10 @@ export type DisplayMarkdownConfig = {
   autoDetect?: boolean
   renderMermaid?: boolean
   maxRenderChars?: number
+  highlightCode?: boolean
+  showLineNumbers?: boolean
+  showCodeHeader?: boolean
+  maxHighlightChars?: number
 }
 
 export type DisplayFeatureFlags = {
@@ -873,11 +878,16 @@ export function normalizeMarkdownConfig(value: unknown): Required<DisplayMarkdow
     ? value as Partial<DisplayMarkdownConfig>
     : {}
   const maxRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
+  const maxHighlightChars = Math.floor(safeNumber(source.maxHighlightChars) ?? DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS)
   return {
     enabled: source.enabled !== false,
     autoDetect: source.autoDetect !== false,
     renderMermaid: source.renderMermaid !== false,
     maxRenderChars: Math.max(1000, Math.min(100000, maxRenderChars)),
+    highlightCode: source.highlightCode !== false,
+    showLineNumbers: source.showLineNumbers !== false,
+    showCodeHeader: source.showCodeHeader !== false,
+    maxHighlightChars: Math.max(500, Math.min(100000, maxHighlightChars)),
   }
 }
 

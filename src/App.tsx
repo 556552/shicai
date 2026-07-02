@@ -6935,6 +6935,73 @@ function App() {
                       />
                       <span>渲染 Mermaid 流程图</span>
                     </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.highlightCode !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              highlightCode: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>代码语法高亮</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.showLineNumbers !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              showLineNumbers: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>代码显示行号</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.showCodeHeader !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              showCodeHeader: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>代码显示工具栏</span>
+                    </label>
+                    <label>
+                      <span>代码高亮字符上限</span>
+                      <NativeTextField
+                        type="number"
+                        min={500}
+                        max={100000}
+                        step={500}
+                        value={activeGroupDisplayConfig.markdown?.maxHighlightChars ?? 20000}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              maxHighlightChars: Number(event.target.value),
+                            },
+                          }))
+                        }
+                      />
+                    </label>
                     <label>
                       <span>Markdown 字符上限</span>
                       <NativeTextField

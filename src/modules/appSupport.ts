@@ -1228,6 +1228,10 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
       autoDetect: source?.markdown?.autoDetect !== false,
       renderMermaid: source?.markdown?.renderMermaid !== false,
       maxRenderChars: base.markdown.maxRenderChars,
+      highlightCode: source?.markdown?.highlightCode !== false,
+      showLineNumbers: source?.markdown?.showLineNumbers !== false,
+      showCodeHeader: source?.markdown?.showCodeHeader !== false,
+      maxHighlightChars: base.markdown.maxHighlightChars,
     },
     featureFlags: {
       diagnostics: Boolean(source?.featureFlags?.diagnostics),

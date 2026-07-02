@@ -447,6 +447,13 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+.result-fullscreen .display-code-html pre,
+.result-fullscreen .display-code-html code,
+.result-fullscreen .display-code-plain,
+.result-fullscreen .display-code-plain code {
+  background: transparent !important;
+}
+
 .result-fullscreen .load-more-button {
   width: auto;
   margin: 0 28px 22px;
@@ -974,6 +981,13 @@
 .result-fullscreen .display-field-table div,
 .result-fullscreen .display-field-list span {
   background: rgba(255, 255, 255, 0.08);
+}
+
+.result-fullscreen .display-code-html pre,
+.result-fullscreen .display-code-html code,
+.result-fullscreen .display-code-plain,
+.result-fullscreen .display-code-plain code {
+  background: transparent !important;
 }
 
 .background-library-backdrop {
