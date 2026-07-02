@@ -6268,7 +6268,7 @@ function App() {
           ) : null}
 
           {activeWorkspaceModule === 'memory' ? (
-            <div className="tab-page memory-page workspace-module-page">
+            <div className="tab-page memory-page workspace-module-page memory-workspace-page">
               <div className="module-page-header memory-module-header">
                 <div>
                   <span className="eyebrow">记忆</span>

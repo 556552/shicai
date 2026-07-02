@@ -67,12 +67,12 @@
     align-items: stretch;
     flex-direction: column;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
     padding:
-      calc(12px + env(safe-area-inset-top))
-      calc(12px + env(safe-area-inset-right))
-      12px
-      calc(12px + env(safe-area-inset-left));
+      calc(8px + env(safe-area-inset-top))
+      calc(10px + env(safe-area-inset-right))
+      8px
+      calc(10px + env(safe-area-inset-left));
   }
 
   .topbar > div:first-child {
@@ -100,7 +100,16 @@
     flex-basis: auto;
     min-width: 0;
     max-width: 100%;
-    flex-wrap: wrap;
+    min-height: 44px;
+    flex-wrap: nowrap;
+    gap: 5px;
+    padding: 6px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .topbar .quote-widget::-webkit-scrollbar {
+    display: none;
   }
 
   .topbar-actions {
@@ -116,13 +125,38 @@
     min-width: 0;
   }
 
+  .topbar-actions .native-icon-action {
+    width: 34px;
+    min-height: 34px;
+    flex: 0 0 34px;
+  }
+
+  .topbar .quote-widget .native-icon-action {
+    width: 32px;
+    min-height: 32px;
+    flex: 0 0 32px;
+  }
+
+  .topbar-actions .native-action-button {
+    min-height: 36px;
+  }
+
+  .topbar .status {
+    min-height: 30px;
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+
   .quote-widget-body {
-    flex-basis: calc(100% - 42px);
+    flex: 1 1 96px;
+    flex-basis: 96px;
   }
 
   .quote-widget select {
-    width: 100%;
-    flex: 1 1 100%;
+    width: 96px;
+    height: 34px;
+    flex: 0 0 96px;
+    padding: 0 8px;
   }
 
   .result-source {
@@ -232,6 +266,7 @@
   .ambient-workbench.mobile-view-history .workspace,
   .ambient-workbench.mobile-view-memory .workspace {
     align-content: start;
+    grid-template-rows: max-content max-content;
   }
 
   .ambient-workbench.mobile-view-generator .workspace {
@@ -290,12 +325,24 @@
     overflow: visible;
   }
 
+  .ambient-workbench.mobile-view-backgrounds .content-pane,
+  .ambient-workbench.mobile-view-backgrounds .side-panel,
+  .ambient-workbench.mobile-view-imports .content-pane,
+  .ambient-workbench.mobile-view-imports .side-panel,
+  .ambient-workbench.mobile-view-history .content-pane,
+  .ambient-workbench.mobile-view-history .side-panel,
+  .ambient-workbench.mobile-view-memory .content-pane,
+  .ambient-workbench.mobile-view-memory .side-panel,
   .generator-workspace-page,
   .background-workspace-page,
   .import-workspace-page,
   .history-workspace-page,
   .memory-workspace-page,
-  .material-library-page {
+  .material-library-page,
+  .ambient-workbench.mobile-view-history .history-page,
+  .ambient-workbench.mobile-view-memory .memory-page {
+    height: auto;
+    min-height: max-content;
     overflow: visible;
   }
 
@@ -317,6 +364,11 @@
     height: calc(100vh - 392px);
     min-height: 280px;
     max-height: 460px;
+  }
+
+  .ambient-workbench.mobile-view-memory .memory-review-preview {
+    max-height: 11.6em;
+    overflow: auto;
   }
 
   .system-settings-overlay {
@@ -521,9 +573,9 @@
   }
 
   .mobile-nav-item {
-    flex: 1 0 54px;
+    flex: 1 1 48px;
     min-width: 0;
-    max-width: 84px;
+    max-width: 72px;
     min-height: 52px;
     padding-right: 2px;
     padding-left: 2px;

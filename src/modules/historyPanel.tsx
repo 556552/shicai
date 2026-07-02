@@ -96,7 +96,7 @@ export function HistoryPanel({
   }
 
   return (
-    <div className="tab-page history-page">
+    <div className="tab-page history-page workspace-module-page history-workspace-page">
       <div className="history-tools">
         <strong>{totalCount === undefined ? `${histories.length} 条历史` : `${totalCount} 条历史`}</strong>
         <label className="search-box">
