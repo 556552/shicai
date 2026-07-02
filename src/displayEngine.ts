@@ -1,4 +1,5 @@
 import type { MaterialItemType } from './resultTypes'
+import { hasMermaidSignal } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.2'
 export const DISPLAY_CONFIG_VERSION = 4
@@ -1603,11 +1604,6 @@ function isCodeLike(text: string, lines: string[]) {
   return /(^|\n)\s*(import|export|const|let|function|class|SELECT|INSERT|UPDATE|DELETE|CREATE)\b/i.test(text) ||
     lines.some((line) => /^\[?\d{4}-\d{2}-\d{2}/.test(line) && /\b(INFO|WARN|ERROR|DEBUG)\b/i.test(line)) ||
     lines.some((line) => /[{}()[\];]|=>|<\/?[a-z][\s>]/i.test(line)) && lines.length > 1
-}
-
-function hasMermaidSignal(text: string) {
-  return /```(?:mermaid|mmd)\b[\s\S]*?```/i.test(text) ||
-    /(^|\n)\s*(?:(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|gitGraph)\b/i.test(text)
 }
 
 function hasFencedCodeBlock(text: string) {

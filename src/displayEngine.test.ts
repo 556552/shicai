@@ -12,6 +12,13 @@ import {
   type DisplayInput,
 } from './displayEngine'
 import { DISPLAY_FIXTURES } from './displayFixtures'
+import { hasMermaidSignal, isStandaloneMermaidSource } from './markdownUtils'
+
+const rendererSourceFiles = import.meta.glob('./{resultView,MarkdownDisplay}.tsx', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>
 
 const item = (text: string, extra: Partial<DisplayInput> = {}) =>
   buildDisplayItem({
@@ -135,6 +142,24 @@ describe('display engine', () => {
     expect(shouldRenderMarkdownDisplay(display.body, display.kind, { enabled: false })).toBe(false)
     expect(shouldRenderMarkdownDisplay(display.body, display.kind, { maxRenderChars: 1000 })).toBe(true)
     expect(shouldRenderMarkdownDisplay(display.body.repeat(1000), display.kind, { maxRenderChars: 1000 })).toBe(false)
+  })
+
+  it('detects standalone Mermaid with leading comments but avoids loading renderers eagerly', () => {
+    const mermaid = '%% comment\nflowchart TD\n  A --> B'
+
+    expect(hasMermaidSignal(mermaid)).toBe(true)
+    expect(isStandaloneMermaidSource(mermaid)).toBe(true)
+    expect(hasMermaidSignal('graph paper summary')).toBe(false)
+  })
+
+  it('keeps markdown and Mermaid renderers out of the eager result view graph', () => {
+    const resultViewSource = rendererSourceFiles['./resultView.tsx'] ?? ''
+    const markdownSource = rendererSourceFiles['./MarkdownDisplay.tsx'] ?? ''
+
+    expect(resultViewSource).not.toContain("from './MarkdownDisplay'")
+    expect(resultViewSource).toContain("import('./MarkdownDisplay')")
+    expect(markdownSource).not.toContain("from 'mermaid'")
+    expect(markdownSource).toContain("import('mermaid')")
   })
 
   it('ignores unsafe runtime display mapping numbers', () => {

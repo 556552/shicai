@@ -1,8 +1,8 @@
-import mermaid from 'mermaid'
 import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
+import { isStandaloneMermaidSource } from './markdownUtils'
 
 type MarkdownDisplayProps = {
   source: string
@@ -13,6 +13,18 @@ type MermaidState =
   | { status: 'rendering'; svg: string; error: string }
   | { status: 'rendered'; svg: string; error: string }
   | { status: 'failed'; svg: string; error: string }
+
+type MermaidTheme = 'default' | 'dark'
+
+const MERMAID_RENDER_CONFIG = {
+  startOnLoad: false,
+  securityLevel: 'strict' as const,
+  flowchart: { htmlLabels: false, useMaxWidth: true },
+  sequence: { useMaxWidth: true },
+  gantt: { useMaxWidth: true },
+}
+
+let mermaidRenderQueue = Promise.resolve()
 
 export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
@@ -62,27 +74,25 @@ function MermaidDiagram({ source }: { source: string }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const reactId = useId()
   const diagramId = useMemo(() => `display-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`, [reactId])
+  const theme = useMermaidTheme()
   const [state, setState] = useState<MermaidState>({ status: 'rendering', svg: '', error: '' })
 
   useEffect(() => {
     let cancelled = false
-    const renderingTimer = window.setTimeout(() => {
-      if (!cancelled) setState({ status: 'rendering', svg: '', error: '' })
-    }, 0)
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      setState({ status: 'failed', svg: '', error: '当前环境无法渲染 Mermaid' })
+      return () => {
+        cancelled = true
+      }
+    }
+
+    setState({ status: 'rendering', svg: '', error: '' })
 
     async function renderDiagram() {
       try {
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: prefersDarkColorScheme() ? 'dark' : 'default',
-          flowchart: { htmlLabels: false, useMaxWidth: true },
-          sequence: { useMaxWidth: true },
-          gantt: { useMaxWidth: true },
-        })
-        const result = await mermaid.render(diagramId, source)
+        const svg = await enqueueMermaidRender(diagramId, source, theme)
         if (cancelled) return
-        setState({ status: 'rendered', svg: result.svg, error: '' })
+        setState({ status: 'rendered', svg, error: '' })
       } catch (error) {
         if (cancelled) return
         setState({
@@ -96,9 +106,9 @@ function MermaidDiagram({ source }: { source: string }) {
     renderDiagram()
     return () => {
       cancelled = true
-      window.clearTimeout(renderingTimer)
+      if (hostRef.current) hostRef.current.replaceChildren()
     }
-  }, [diagramId, source])
+  }, [diagramId, source, theme])
 
   if (state.status === 'failed') {
     return (
@@ -140,11 +150,44 @@ function markdownCodeText(children: unknown) {
   return Children.toArray(children as ReactNode).map((child) => String(child)).join('').replace(/\n$/, '')
 }
 
-function isStandaloneMermaidSource(value: string) {
-  const text = value.trim()
-  return /^(?:(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|gitGraph)\b/i.test(text)
+function useMermaidTheme(): MermaidTheme {
+  const [theme, setTheme] = useState<MermaidTheme>(() => prefersDarkColorScheme() ? 'dark' : 'default')
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const updateTheme = () => setTheme(query.matches ? 'dark' : 'default')
+    updateTheme()
+    query.addEventListener('change', updateTheme)
+    return () => query.removeEventListener('change', updateTheme)
+  }, [])
+
+  return theme
+}
+
+function enqueueMermaidRender(id: string, source: string, theme: MermaidTheme) {
+  const task = () => renderMermaidSvg(id, source, theme)
+  const next = mermaidRenderQueue.then(task, task)
+  mermaidRenderQueue = next.then(() => undefined, () => undefined)
+  return next
+}
+
+async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme) {
+  const [{ default: mermaid }, { default: DOMPurify }] = await Promise.all([
+    import('mermaid'),
+    import('dompurify'),
+  ])
+  mermaid.initialize({ ...MERMAID_RENDER_CONFIG, theme })
+  const result = await mermaid.render(id, source)
+  return DOMPurify.sanitize(result.svg, {
+    USE_PROFILES: { svg: true, svgFilters: true },
+    FORBID_TAGS: ['script', 'foreignObject'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'style'],
+  })
 }
 
 function prefersDarkColorScheme() {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
+  return typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
 }

@@ -7,8 +7,10 @@ import {
 } from 'lucide-react'
 import {
   Component,
+  lazy,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  Suspense,
   type WheelEvent as ReactWheelEvent,
   useCallback,
   useEffect,
@@ -33,7 +35,6 @@ import {
   type ResultItemDisplayMode,
   type ResultDisplayMode,
 } from './displayEngine'
-import { MarkdownDisplay } from './MarkdownDisplay'
 import { materialAssetImageSrc } from './modules/appSupport'
 import type {
   MaterialAsset,
@@ -57,6 +58,9 @@ const DISPLAY_WORKER_FIRST_BATCH = 32
 const DISPLAY_WORKER_BATCH_SIZE = 80
 const FAILED_IMAGE_SRC_CACHE_LIMIT = 300
 const failedImageSrcCache = new Set<string>()
+const LazyMarkdownDisplay = lazy(() =>
+  import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
+)
 
 export function ResultDensityToggle({
   density,
@@ -829,7 +833,9 @@ function ResultDisplayCard({
 
           {bodyText ? (
             showMarkdown ? (
-              <MarkdownDisplay source={bodyText} config={markdownConfig} />
+              <Suspense fallback={<pre>{bodyText}</pre>}>
+                <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />
+              </Suspense>
             ) : (
               <pre className={showRaw ? 'display-raw-text' : ''}>{highlightReaderText(bodyText, readerConfig)}</pre>
             )
