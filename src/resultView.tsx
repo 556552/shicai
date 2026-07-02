@@ -56,6 +56,7 @@ const VIRTUAL_OVERSCAN = 8
 const DISPLAY_WORKER_THRESHOLD = 60
 const DISPLAY_WORKER_FIRST_BATCH = 32
 const DISPLAY_WORKER_BATCH_SIZE = 80
+const DISPLAY_WORKER_TIMEOUT_MS = 4000
 const FAILED_IMAGE_SRC_CACHE_LIMIT = 300
 const failedImageSrcCache = new Set<string>()
 const LazyMarkdownDisplay = lazy(() =>
@@ -456,6 +457,7 @@ function useDisplayItems(inputs: DisplayInput[]) {
 
     let cancelled = false
     const jobId = Date.now()
+    let workerTimeoutId: number | null = null
 
     let worker: Worker
     try {
@@ -465,10 +467,24 @@ function useDisplayItems(inputs: DisplayInput[]) {
       return
     }
 
+    const clearWorkerTimeout = () => {
+      if (workerTimeoutId === null) return
+      window.clearTimeout(workerTimeoutId)
+      workerTimeoutId = null
+    }
+
+    workerTimeoutId = window.setTimeout(() => {
+      if (cancelled) return
+      cancelled = true
+      worker.terminate()
+      setWorkerItems(null)
+    }, DISPLAY_WORKER_TIMEOUT_MS)
+
     worker.onmessage = (event: MessageEvent<DisplayWorkerResponse>) => {
       const message = event.data
       if (cancelled || message.jobId !== jobId) return
       if (message.error) {
+        clearWorkerTimeout()
         setWorkerItems(null)
         return
       }
@@ -485,14 +501,17 @@ function useDisplayItems(inputs: DisplayInput[]) {
         trimDisplayCache(displayCache)
         return { inputKey, items: next }
       })
+      if (message.done) clearWorkerTimeout()
     }
     worker.onerror = () => {
+      clearWorkerTimeout()
       if (!cancelled) setWorkerItems(null)
     }
     worker.postMessage({ jobId, inputs, batchSize: DISPLAY_WORKER_BATCH_SIZE })
 
     return () => {
       cancelled = true
+      clearWorkerTimeout()
       worker.terminate()
     }
   }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled])

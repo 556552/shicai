@@ -41,6 +41,7 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
     excludePreviousResult: normalizedRule.excludePrevious || undefined,
     poolHash: fingerprintPool(prepared.pool),
     poolSnapshot: snapshotPool(prepared.pool),
+    selectionPoolSnapshot: snapshotPool(pool),
     diagnostics: prepared.diagnostics,
   }
 
@@ -265,7 +266,7 @@ function fairnessMultiplierFor(candidate, uniqueKey, fairness, previous, previou
     (safeNumber(stats?.lastHitRound) ?? Infinity) < fairness.cooldownRounds
   let multiplier = 1
 
-  if ((fairness.mode === 'cooldown' || fairness.mode === 'balanced') && recent) return 0
+  if (fairness.mode === 'cooldown' && recent) return 0
   if ((fairness.mode === 'decay' || fairness.mode === 'balanced') && recent) {
     multiplier *= 1 - fairness.recentPenalty
   }

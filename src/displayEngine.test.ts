@@ -236,6 +236,35 @@ describe('display engine', () => {
     ])
   })
 
+  it('keeps custom regex field extraction on a safe subset', () => {
+    const config = normalizeDisplayConfig({
+      fieldSource: { type: 'regex', pattern: '^([^:]+):([^:]+)$' },
+      fieldMappings: [
+        { index: 0, label: '编号' },
+        { index: 1, label: '内容' },
+      ],
+    })
+    const display = item('A001:安全解析', { config })
+
+    expect(display.fields.map((field) => `${field.label}:${field.value}`)).toEqual([
+      '编号:A001',
+      '内容:安全解析',
+    ])
+  })
+
+  it('rejects unsafe custom regex field patterns before execution', () => {
+    const config = normalizeDisplayConfig({
+      fieldSource: { type: 'regex', pattern: '^(a+)+:(.+)$' },
+      fieldMappings: [
+        { index: 0, label: '重复段' },
+        { index: 1, label: '内容' },
+      ],
+    })
+    const display = item('aaa:secret', { config })
+
+    expect(display.fields.map((field) => field.value)).not.toEqual(['aaa', 'secret'])
+  })
+
   it('falls back to list for many plain items and raw for low quality items', () => {
     const manyPlain = Array.from({ length: 130 }, (_, index) => item(`第 ${index + 1} 条`))
     expect(resolveResultDisplayMode('auto', manyPlain)).toBe('list')

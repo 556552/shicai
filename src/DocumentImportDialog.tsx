@@ -192,6 +192,8 @@ const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
 const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
 const MAX_DOCUMENT_IMPORT_ITEMS = 2500
+const DOCUMENT_IMPORT_MAX_FILE_BYTES = 120 * 1024 * 1024
+const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = 240 * 1024 * 1024
 const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
 const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
@@ -491,7 +493,11 @@ export function DocumentImportDialog({
     setLoading(true)
     let jobId = 0
     try {
-      const importedFiles = await pickBinaryFilesFromBrowser(DOCUMENT_IMPORT_ACCEPT)
+      const importedFiles = await pickBinaryFilesFromBrowser(DOCUMENT_IMPORT_ACCEPT, {
+        maxBytes: DOCUMENT_IMPORT_MAX_FILE_BYTES,
+        maxTotalBytes: DOCUMENT_IMPORT_MAX_TOTAL_BYTES,
+        label: '导入文档',
+      })
       if (!importedFiles.length) return
       resetImportState()
       jobId = startDocumentJob()
@@ -549,7 +555,11 @@ export function DocumentImportDialog({
     setLoading(true)
     const jobId = startDocumentJob()
     try {
-      const importedFiles = await pickBinaryFilesFromBrowser('.pdf,application/pdf')
+      const importedFiles = await pickBinaryFilesFromBrowser('.pdf,application/pdf', {
+        maxBytes: DOCUMENT_IMPORT_MAX_FILE_BYTES,
+        maxTotalBytes: DOCUMENT_IMPORT_MAX_TOTAL_BYTES,
+        label: 'PDF 文件',
+      })
       if (!importedFiles.length) return
       if (!importedFiles.every(isPdfImportFile)) {
         setStatusText('请选择 PDF 文件')
@@ -576,6 +586,7 @@ export function DocumentImportDialog({
   }
 
   async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number, append = false) {
+    const pdfFileSize = content.byteLength
     const pdf = await loadPdfDocument(content)
     if (!isCurrentDocumentJob(jobId)) {
       await pdf.destroy?.()
@@ -583,7 +594,7 @@ export function DocumentImportDialog({
     }
     if (!append || !pdfSources.length) {
       setFileName(name)
-      setFileSize(content.byteLength)
+      setFileSize(pdfFileSize)
     }
     const sourceId = randomId()
     pdfDocumentsRef.current.set(sourceId, pdf)
@@ -592,7 +603,7 @@ export function DocumentImportDialog({
     const source: PdfSource = {
       id: sourceId,
       fileName: name,
-      fileSize: content.byteLength,
+      fileSize: pdfFileSize,
       pageCount,
       pages: [],
       pageStart: 1,
@@ -2868,7 +2879,7 @@ async function loadPdfDocument(content: ArrayBuffer) {
   )
   workerUrl.searchParams.set('v', PDF_WORKER_CACHE_VERSION)
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl.toString()
-  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(content.slice(0)) })
+  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(content) })
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
 }
 

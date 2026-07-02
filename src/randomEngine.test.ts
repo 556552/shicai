@@ -101,6 +101,25 @@ describe('random engine', () => {
     expect(result.selections).toHaveLength(1)
   })
 
+  it('exposes the actual no-repeat selection pool after unique key aggregation', () => {
+    const result = inspectRandomSelectionPool(
+      { count: 1, allowRepeat: false },
+      [
+        { ...material(1, 1, 'same', 1), uniqueKey: 'same' },
+        { ...material(2, 1, 'same copy', 4), uniqueKey: 'same' },
+      ],
+    )
+
+    expect(result.poolSnapshot.sampleSize).toBe(2)
+    expect(result.selectionPoolSnapshot.sampleSize).toBe(1)
+    expect(result.selectionPoolSnapshot.totalEffectiveWeight).toBe(5)
+    expect(result.selectionPoolSnapshot.items[0]).toMatchObject({
+      id: 1,
+      uniqueKey: 'same',
+      effectiveWeight: 5,
+    })
+  })
+
   it('applies fairness cooldown as an optional strategy', () => {
     const result = generateRandomSelection(
       {
@@ -134,6 +153,28 @@ describe('random engine', () => {
 
     expect(result.itemIds).toEqual([2])
     expect(result.diagnostics.fairnessExcludedCount).toBe(1)
+  })
+
+  it('applies balanced fairness as recent decay instead of hard cooldown', () => {
+    const result = inspectRandomSelectionPool(
+      {
+        count: 1,
+        allowRepeat: false,
+        fairness: {
+          enabled: true,
+          mode: 'balanced',
+          cooldownRounds: 1,
+          recentPenalty: 0.25,
+        },
+      },
+      candidates,
+      { selectedItemIds: [2] },
+    )
+    const recentItem = result.poolSnapshot.items.find((item) => item.id === 2)
+
+    expect(result.diagnostics.fairnessExcludedCount).toBe(0)
+    expect(recentItem?.fairnessMultiplier).toBe(0.75)
+    expect(recentItem?.effectiveWeight).toBe(2.25)
   })
 
   it('boosts long-missed candidates in pity mode', () => {

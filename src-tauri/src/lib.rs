@@ -4766,7 +4766,7 @@ fn random_fairness_multiplier(
             .unwrap_or(false);
     let mut multiplier = 1.0;
 
-    if matches!(rule.mode.as_str(), "cooldown" | "balanced") && recent {
+    if rule.mode == "cooldown" && recent {
         return 0.0;
     }
     if matches!(rule.mode.as_str(), "decay" | "balanced") && recent {
@@ -4904,22 +4904,34 @@ fn aggregate_random_unique_candidates(pool: &[RandomSelectionItem]) -> Vec<Rando
     values
 }
 
-struct RandomNumberSource {
-    state: u32,
+enum RandomNumberSource {
+    Seeded { state: u32 },
+    System,
 }
 
 impl RandomNumberSource {
     fn new(seed: Option<&str>) -> Self {
-        let state = seed.map(hash_random_seed).unwrap_or_else(system_random_seed);
-        Self { state }
+        match seed {
+            Some(seed) => Self::Seeded {
+                state: hash_random_seed(seed),
+            },
+            None => Self::System,
+        }
     }
 
     fn next_f64(&mut self) -> f64 {
-        self.state = self.state.wrapping_add(0x6d2b79f5);
-        let mut value = (self.state ^ (self.state >> 15)).wrapping_mul(1 | self.state);
-        value ^= value.wrapping_add((value ^ (value >> 7)).wrapping_mul(61 | value));
-        ((value ^ (value >> 14)) as f64) / 4_294_967_296.0
+        match self {
+            Self::Seeded { state } => seeded_random_unit(state),
+            Self::System => system_random_unit(),
+        }
     }
+}
+
+fn seeded_random_unit(state: &mut u32) -> f64 {
+    *state = state.wrapping_add(0x6d2b79f5);
+    let mut value = (*state ^ (*state >> 15)).wrapping_mul(1_u32 | *state);
+    value ^= value.wrapping_add((value ^ (value >> 7)).wrapping_mul(61 | value));
+    ((value ^ (value >> 14)) as f64) / 4_294_967_296.0
 }
 
 fn hash_random_seed(seed: &str) -> u32 {
@@ -4946,6 +4958,16 @@ fn system_random_seed() -> u32 {
         .unwrap_or_else(|_| Duration::from_secs(0));
     let nanos = duration.as_nanos();
     ((nanos >> 32) as u32) ^ (nanos as u32) ^ 0x9e3779b9
+}
+
+fn system_random_unit() -> f64 {
+    let mut bytes = [0_u8; 4];
+    if getrandom::getrandom(&mut bytes).is_ok() {
+        return (u32::from_le_bytes(bytes) as f64) / 4_294_967_296.0;
+    }
+
+    let mut fallback_state = system_random_seed();
+    seeded_random_unit(&mut fallback_state)
 }
 
 fn pick_random_with_repeat(
@@ -5158,6 +5180,7 @@ fn generate_random_selection_core(
         "excludePreviousResult": rule.exclude_previous.then_some(true),
         "poolHash": random_pool_hash(&pool),
         "poolSnapshot": random_pool_snapshot(&pool),
+        "selectionPoolSnapshot": random_pool_snapshot(draw_pool),
         "diagnostics": diagnostics,
     });
 

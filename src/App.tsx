@@ -4205,8 +4205,9 @@ function App() {
       }
       const inspected = inspectRandomSelectionPool(rule, candidates, previousRandomState, candidates.length)
       const expectedByItemId = new Map<string, number>()
-      const totalEffectiveWeight = inspected.poolSnapshot.totalEffectiveWeight || 0
-      inspected.poolSnapshot.items.forEach((item) => {
+      const expectedSnapshot = rule.allowRepeat ? inspected.poolSnapshot : inspected.selectionPoolSnapshot
+      const totalEffectiveWeight = expectedSnapshot.totalEffectiveWeight || 0
+      expectedSnapshot.items.forEach((item) => {
         expectedByItemId.set(String(item.id), totalEffectiveWeight > 0 ? item.effectiveWeight / totalEffectiveWeight : 0)
       })
       const hits = new Map<string, { itemId: number | string; value: string; hits: number }>()

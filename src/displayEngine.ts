@@ -4,6 +4,8 @@ import { hasMermaidSignal } from './markdownUtils'
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.2'
 export const DISPLAY_CONFIG_VERSION = 4
 export const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
+const DISPLAY_REGEX_MAX_PATTERN_CHARS = 240
+const DISPLAY_REGEX_MAX_INPUT_CHARS = 12000
 
 export type ResultDisplayMode = 'auto' | 'card' | 'list' | 'table' | 'raw'
 export type ResultItemDisplayMode = Exclude<ResultDisplayMode, 'auto'> | 'reader'
@@ -803,7 +805,7 @@ function normalizeFieldSource(value: unknown): DisplayFieldSourceConfig {
     type,
     separator,
     customSeparator: normalizeConfigText(source.customSeparator).slice(0, 12),
-    pattern: normalizeConfigText(source.pattern).slice(0, 400),
+    pattern: normalizeConfigText(source.pattern).slice(0, DISPLAY_REGEX_MAX_PATTERN_CHARS),
   }
 }
 
@@ -1461,9 +1463,10 @@ function splitJsonFields(text: string, config: Required<MaterialGroupDisplayConf
 
 function splitRegexFields(text: string, config: Required<MaterialGroupDisplayConfig>) {
   if (!config.fieldSource.pattern) return []
+  if (!isSafeFieldRegexPattern(config.fieldSource.pattern)) return []
   try {
     const pattern = new RegExp(config.fieldSource.pattern, 's')
-    const match = pattern.exec(text)
+    const match = pattern.exec(text.slice(0, DISPLAY_REGEX_MAX_INPUT_CHARS))
     if (!match) return []
     if (config.fieldMappings.length) {
       return config.fieldMappings
@@ -1478,6 +1481,22 @@ function splitRegexFields(text: string, config: Required<MaterialGroupDisplayCon
   } catch {
     return []
   }
+}
+
+function isSafeFieldRegexPattern(pattern: string) {
+  const source = pattern.trim()
+  if (!source || source.length > DISPLAY_REGEX_MAX_PATTERN_CHARS) return false
+  if (/\\[1-9]/.test(source)) return false
+  if (/\(\?(?:=|!|<=|<!)/.test(source)) return false
+
+  const compact = source.replace(/\\./g, '')
+  const repeatedGroupWithInnerRepeat = /\((?:[^()[\]]|\[[^\]]*\])*(?:[+*]|\{\d+(?:,\d*)?})(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
+  if (repeatedGroupWithInnerRepeat.test(compact)) return false
+
+  const repeatedAlternationGroup = /\((?:[^()[\]]|\[[^\]]*\])*\|(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
+  if (repeatedAlternationGroup.test(compact)) return false
+
+  return !/(?:\.\*|\.\+).*(?:\.\*|\.\+)/.test(compact)
 }
 
 function splitSeparatorFields(text: string, source: DisplayFieldSourceConfig) {

@@ -4558,6 +4558,7 @@ function normalizeResultMeta(meta) {
     excludePreviousResult: typeof meta.excludePreviousResult === 'boolean' ? meta.excludePreviousResult : undefined,
     poolHash: optionalLabel(meta.poolHash) ?? undefined,
     poolSnapshot: normalizeRandomPoolSnapshot(meta.poolSnapshot),
+    selectionPoolSnapshot: normalizeRandomPoolSnapshot(meta.selectionPoolSnapshot),
     ...(Object.keys(diagnostics).length ? { diagnostics } : {}),
   }
 }
