@@ -1,0 +1,46 @@
+name: Structure Governance
+
+on:
+  pull_request:
+    paths:
+      - 'src/App.tsx'
+      - 'src/DocumentImportDialog.tsx'
+      - 'src/modules/appSupport.ts'
+      - 'server/lan-server.mjs'
+      - 'src-tauri/src/lib.rs'
+      - 'scripts/check-structure-governance.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'README.md'
+      - 'docs/operations.md'
+      - 'docs/apple-native-ui-governance.md'
+      - '.github/pull_request_template.md'
+      - '.github/workflows/structure-governance.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/App.tsx'
+      - 'src/DocumentImportDialog.tsx'
+      - 'src/modules/appSupport.ts'
+      - 'server/lan-server.mjs'
+      - 'src-tauri/src/lib.rs'
+      - 'scripts/check-structure-governance.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'README.md'
+      - 'docs/operations.md'
+      - 'docs/apple-native-ui-governance.md'
+      - '.github/pull_request_template.md'
+      - '.github/workflows/structure-governance.yml'
+  workflow_dispatch:
+
+jobs:
+  structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run check:structure

@@ -4,6 +4,7 @@
 
 ```bash
 npm run lint
+npm run check:structure
 npm run test
 npx tsc -b --pretty false
 npm run check:backend-parity
@@ -50,6 +51,16 @@ npm run check:backend-parity
 ```
 
 脚本会对比 `server/lan-server.mjs` 的 `commands` 和 `src-tauri/src/lib.rs` 的 `generate_handler`，并校验两端共享默认值、迁移版本和历史读取范围。其中 `access_status`、`verify_access` 属于浏览器服务；`import_text_file`、`export_text_file` 属于 Tauri 桌面端。
+
+## 结构治理检查
+
+热点文件使用结构预算防止继续膨胀。新增页面、弹层、后端命令或跨端逻辑时，先执行：
+
+```bash
+npm run check:structure
+```
+
+脚本会检查 `src/App.tsx`、`server/lan-server.mjs`、`src-tauri/src/lib.rs`、`src/modules/appSupport.ts` 和 `src/DocumentImportDialog.tsx` 的行数预算，并限制 `App.tsx` 内 `useState`、`useEffect` 和直接 `callBackend` 数量。触发失败时，应优先把新增代码放到现有 `src/modules`、`src/ui`、领域 hook/service 或后端 domain 模块；只有在同一变更已经抽离足够代码时，才调整预算。
 
 ## 运行环境变量
 

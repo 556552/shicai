@@ -115,6 +115,7 @@ src-tauri/target/release/bundle/macos/蓍蔡.app
 
 ```bash
 npm run lint
+npm run check:structure
 npm test
 npm run build
 npm run test:e2e

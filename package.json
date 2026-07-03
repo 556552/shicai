@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build",
+    "build": "npm run check:structure && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests *.config.ts",
     "test": "vitest run src",
     "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts src/CodeBlock.test.tsx src/MarkdownDisplay.test.tsx",
@@ -17,6 +17,7 @@
     "test:native-visual": "npm run build && playwright test tests/e2e/native-visual-acceptance.spec.ts",
     "test:visual:snapshot": "npm run build && DISPLAY_SCREENSHOT=1 playwright test tests/e2e/display-visual-quality.spec.ts",
     "test:visual:update": "npm run build && DISPLAY_SCREENSHOT=1 playwright test tests/e2e/display-visual-quality.spec.ts --update-snapshots",
+    "check:structure": "node scripts/check-structure-governance.mjs",
     "check:backend-parity": "node scripts/check-backend-parity.mjs",
     "check:ui-system": "node scripts/check-native-ui-contract.mjs",
     "check:visual-acceptance": "node scripts/check-visual-acceptance.mjs",

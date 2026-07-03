@@ -68,11 +68,12 @@
 
 - `npm run check:ui-system`
 - `npm run check:visual-acceptance`
+- `npm run check:structure`
 - `npx tsc -b --noEmit --pretty false`
 - 涉及 UI 页面、弹层、移动端、深色模式或布局时执行 `npm run test:native-visual`
 - 涉及结果区展示时执行 `npm run test:visual`
 
-`npm run build` 必须继续接入 UI 合约和视觉合约。CI 必须在 pull_request 和 push 上强制执行，不得只保留 workflow_dispatch。
+`npm run build` 必须继续接入 UI 合约、视觉合约和结构预算。CI 必须在 pull_request 和 push 上强制执行，不得只保留 workflow_dispatch。
 
 ## 页面级视觉验收
 
@@ -97,6 +98,7 @@ Playwright 必须覆盖：
 - 页面级 Playwright 需要检查 DOM 数量，防止列表和卡片无限渲染造成卡顿。
 - 需要检查横向滚动溢出、过多 blur/backdrop-filter 层、卡片高度异常和移动端 viewport 溢出。
 - 大数据列表继续使用虚拟滚动或分页，不允许一次性渲染所有行。
+- `App.tsx` 新增状态、副作用或直接后端调用前，应先判断能否进入 `src/modules`、领域 hook 或 service，避免入口文件继续承接业务细节。
 
 ## PR / Commit 要求
 
@@ -107,5 +109,6 @@ Playwright 必须覆盖：
 - 是否通过视觉验收
 - 是否覆盖移动端 / 深色模式 / 弹层 a11y
 - 是否涉及 token、动效、密度、图标或可访问性规则变更
+- 是否通过结构预算检查，新增 UI 是否已进入模块或 Native primitive
 
 如果有视觉差异，必须说明是通过 token 调整还是新增 Native primitive，不允许在业务页面局部硬编码。
