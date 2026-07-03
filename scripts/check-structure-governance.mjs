@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import ts from 'typescript'
 
 const ROOT = process.cwd()
 
@@ -31,26 +32,26 @@ const fileBudgets = [
   },
 ]
 
-const patternBudgets = [
+const callExpressionBudgets = [
   {
     file: 'src/App.tsx',
     label: 'App.tsx useState',
     max: 161,
-    pattern: /\buseState(?:<[^>]+>)?\s*\(/g,
+    callExpression: 'useState',
     guidance: '新增页面状态应优先进入领域 hook 或独立组件。',
   },
   {
     file: 'src/App.tsx',
     label: 'App.tsx useEffect',
     max: 29,
-    pattern: /\buseEffect\s*\(/g,
+    callExpression: 'useEffect',
     guidance: '新增副作用应优先进入领域 hook，避免 App 继续承担编排细节。',
   },
   {
     file: 'src/App.tsx',
     label: 'App 直接 callBackend',
     max: 96,
-    pattern: /\bcallBackend(?:<[^>]+>)?\s*\(/g,
+    callExpression: 'callBackend',
     guidance: '新增后端调用应优先进入领域 service 或 hook。',
   },
 ]
@@ -63,8 +64,23 @@ function lineCount(source) {
   return source.split(/\r\n|\r|\n/).length - (source.endsWith('\n') ? 1 : 0)
 }
 
-function countMatches(source, pattern) {
-  return [...source.matchAll(pattern)].length
+function countCallExpressions(source, file, callExpression) {
+  const sourceFile = ts.createSourceFile(
+    file,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  let count = 0
+  function visit(node) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === callExpression) {
+      count += 1
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return count
 }
 
 const failures = []
@@ -79,9 +95,10 @@ for (const budget of fileBudgets) {
   }
 }
 
-for (const budget of patternBudgets) {
+for (const budget of callExpressionBudgets) {
   const source = cachedSources.get(budget.file) ?? readSource(budget.file)
-  const actual = countMatches(source, budget.pattern)
+  // TypeScript AST counting handles nested generics like callBackend<PagedResult<Item>>().
+  const actual = countCallExpressions(source, budget.file, budget.callExpression)
   if (actual > budget.max) {
     failures.push(`${budget.file}: ${budget.label} 为 ${actual}，超过结构预算 ${budget.max}。${budget.guidance}`)
   }

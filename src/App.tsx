@@ -211,6 +211,9 @@ import {
   MaterialLibraryDialog,
   materialPayloadFromItem,
   materialRandomCandidates,
+  generateServerRandomSelection,
+  loadHistoryPage,
+  loadMaterialPage,
   materialSourceSearchText,
   materialTags,
   MaterialToolsPanel,
@@ -320,7 +323,6 @@ import type {
   MobileView,
   MutationResult,
   OperationJournalEntry,
-  PagedResult,
   PwaInstallPromptEvent,
   QuoteClickResult,
   QuoteGroup,
@@ -2005,7 +2007,7 @@ function App() {
     const timer = window.setTimeout(() => {
       if (cancelled) return
       setMaterialPageLoading(true)
-      callBackend<PagedResult<MaterialItem>>('load_material_page', materialQueryPayload)
+      loadMaterialPage(materialQueryPayload)
         .then((page) => {
           if (cancelled) return
           loadedMaterialQueryKeyRef.current = queryKey
@@ -2050,7 +2052,7 @@ function App() {
     const timer = window.setTimeout(() => {
       if (cancelled) return
       setHistoryPageLoading(true)
-      const request = callBackend<PagedResult<GenerationHistory>>('load_history_page', historyQueryPayload)
+      const request = loadHistoryPage(historyQueryPayload)
       request
         .then((history) => {
           if (cancelled) return
@@ -2087,10 +2089,7 @@ function App() {
     const nextOffset = currentItems.length
     setMaterialPageLoading(true)
     try {
-      const page = await callBackend<PagedResult<MaterialItem>>('load_material_page', {
-        ...materialQueryPayload,
-        offset: nextOffset,
-      })
+      const page = await loadMaterialPage({ ...materialQueryPayload, offset: nextOffset })
       setData((current) => {
         if (!current || current.activeGroupId !== selectedGroupId) return current
         const existing = current.items.filter((item) => item.groupId === selectedGroupId)
@@ -2122,10 +2121,7 @@ function App() {
     const nextOffset = data.history.length
     setHistoryPageLoading(true)
     try {
-      const page = await callBackend<PagedResult<GenerationHistory>>('load_history_page', {
-        ...historyQueryPayload,
-        offset: nextOffset,
-      })
+      const page = await loadHistoryPage({ ...historyQueryPayload, offset: nextOffset })
       setData((current) => {
         if (!current) return current
         const seen = new Set(current.history.map((entry) => entry.id))
@@ -3930,7 +3926,7 @@ function App() {
       let randomResult: RandomSelectionResult<MaterialItem> | null = null
       let randomError: unknown = null
       if (statusOk) {
-        randomResult = await callBackend<RandomSelectionResult<MaterialItem>>('generate_random_selection', {
+        randomResult = await generateServerRandomSelection({
           groupId: historyGroupId,
           groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
           rule: { ...randomRule, engine: 'server' },
