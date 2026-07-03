@@ -20,8 +20,11 @@ export type BinaryImportResult = {
 }
 
 const FILE_PICKER_CANCEL_DELAY_MS = 1200
+const DEFAULT_BACKUP_RESTORE_MAX_BYTES = 600 * 1024 * 1024
 export const DEFAULT_TEXT_IMPORT_MAX_BYTES = 8 * 1024 * 1024
 export const DEFAULT_BINARY_IMPORT_MAX_BYTES = 128 * 1024 * 1024
+export const BROWSER_BACKUP_RESTORE_MAX_BYTES =
+  normalizeFileSizeLimit(import.meta.env.VITE_MAX_ZIP_RESTORE_BYTES) ?? DEFAULT_BACKUP_RESTORE_MAX_BYTES
 
 declare global {
   interface Window {

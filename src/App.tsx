@@ -48,6 +48,7 @@ import {
 import './styles/apple-system.css'
 import {
   callBackend,
+  BROWSER_BACKUP_RESTORE_MAX_BYTES,
   clearAccessToken,
   downloadBackupZipFromBrowser,
   downloadTextFileFromBrowser,
@@ -4708,6 +4709,7 @@ function App() {
     if (browserMode) {
       const imported = await pickBinaryFileFromBrowser(
         '.zip,.json,application/zip,application/json,text/plain',
+        { maxBytes: BROWSER_BACKUP_RESTORE_MAX_BYTES, label: '备份文件' },
       )
       if (!imported) return
       await restoreBrowserBackupImport(imported)

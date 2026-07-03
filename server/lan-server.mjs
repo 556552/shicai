@@ -3788,11 +3788,21 @@ async function syncQuoteGroupTags(conn, groupId) {
 
 async function rebuildTagIndex(conn) {
   await conn.query('DELETE FROM item_tags')
-  const [materialRows] = await conn.query('SELECT DISTINCT group_id FROM material_items')
+  const [materialRows] = await conn.query(`
+    SELECT DISTINCT i.group_id
+    FROM material_items i
+    INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
+    WHERE i.deleted_at IS NULL
+  `)
   for (const row of materialRows) {
     await syncMaterialGroupTags(conn, Number(row.group_id))
   }
-  const [quoteRows] = await conn.query('SELECT DISTINCT group_id FROM quote_items')
+  const [quoteRows] = await conn.query(`
+    SELECT DISTINCT q.group_id
+    FROM quote_items q
+    INNER JOIN quote_groups g ON g.id = q.group_id AND g.deleted_at IS NULL
+    WHERE q.deleted_at IS NULL
+  `)
   for (const row of quoteRows) {
     await syncQuoteGroupTags(conn, Number(row.group_id))
   }
