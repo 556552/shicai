@@ -36,6 +36,9 @@ import {
 import {
   type ClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  lazy,
+  type MouseEvent as ReactMouseEvent,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -43,7 +46,6 @@ import {
   useState,
 } from 'react'
 import './styles/apple-system.css'
-import { DocumentImportDialog } from './DocumentImportDialog'
 import {
   callBackend,
   clearAccessToken,
@@ -320,6 +322,7 @@ import type {
   OperationJournalEntry,
   PagedResult,
   PwaInstallPromptEvent,
+  QuoteClickResult,
   QuoteGroup,
   QuoteItem,
   RandomSimulationRow,
@@ -338,6 +341,10 @@ import type {
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 
+const DocumentImportDialog = lazy(() =>
+  import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
+)
+
 const IMPORT_REPORT_VIRTUAL_THRESHOLD = 350
 const IMPORT_REPORT_ROW_HEIGHT = 92
 const IMPORT_REPORT_OVERSCAN = 8
@@ -345,6 +352,8 @@ const MATERIAL_PAGE_SIZE = 120
 const MATERIAL_LIBRARY_PAGE_SIZE = 80
 const HISTORY_PAGE_SIZE = 80
 const BACKGROUND_ASSET_PAGE_SIZE = 80
+const RANDOM_SIMULATION_MAX_ITERATIONS = 5000
+const RANDOM_SIMULATION_BATCH_SIZE = 100
 const MATERIAL_VIRTUAL_THRESHOLD = 60
 const HISTORY_VIRTUAL_THRESHOLD = 80
 const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
@@ -371,6 +380,10 @@ function readLocalStorageItem(key: string) {
   } catch {
     return null
   }
+}
+
+function yieldToMainThread() {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
 }
 
 function writeLocalStorageItem(key: string, value: string) {
@@ -575,6 +588,7 @@ function App() {
   const [quoteTagFilter, setQuoteTagFilter] = useState('')
   const [quoteSortMode, setQuoteSortMode] = useState<QuoteSortMode>('updated_desc')
   const [currentQuoteId, setCurrentQuoteId] = useState<number | null>(null)
+  const [quoteClickEffectKey, setQuoteClickEffectKey] = useState(0)
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null)
   const [editingQuoteValue, setEditingQuoteValue] = useState('')
   const [editingQuoteWeight, setEditingQuoteWeight] = useState(1)
@@ -640,6 +654,7 @@ function App() {
   const [randomStatsLoading, setRandomStatsLoading] = useState(false)
   const [randomSimulationRows, setRandomSimulationRows] = useState<RandomSimulationRow[]>([])
   const [randomSimulationRunning, setRandomSimulationRunning] = useState(false)
+  const [dialogA11yRefreshKey, setDialogA11yRefreshKey] = useState(0)
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
   const [resultText, setResultText] = useState('')
@@ -746,6 +761,7 @@ function App() {
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
+  const documentImportTriggerRef = useRef<HTMLElement | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
 
@@ -797,6 +813,16 @@ function App() {
   const closeMysqlSettingsDialog = useCallback(() => {
     setMysqlSettingsOpen(false)
     focusAfterStateUpdate(systemSettingsTriggerRef.current)
+  }, [focusAfterStateUpdate])
+
+  const openDocumentImport = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
+    documentImportTriggerRef.current = event?.currentTarget ?? (document.activeElement as HTMLElement | null)
+    setDocumentImportOpen(true)
+  }, [])
+
+  const closeDocumentImport = useCallback(() => {
+    setDocumentImportOpen(false)
+    focusAfterStateUpdate(documentImportTriggerRef.current)
   }, [focusAfterStateUpdate])
 
   const applyData = useCallback((next: AppData) => {
@@ -1018,7 +1044,7 @@ function App() {
       return
     }
     if (root.classList.contains('document-import-overlay')) {
-      setDocumentImportOpen(false)
+      closeDocumentImport()
       return
     }
     if (root.classList.contains('import-report-overlay')) {
@@ -1107,6 +1133,7 @@ function App() {
       setPendingClearGroup(null)
     }
   }, [
+    closeDocumentImport,
     closeMaterialLibraryDialog,
     closeMysqlSettingsDialog,
     confirmAction,
@@ -1142,6 +1169,7 @@ function App() {
       complexEditorItem?.id ?? '',
       confirmAction?.title ?? '',
       documentImportOpen,
+      dialogA11yRefreshKey,
       imageViewer?.index ?? '',
       importPreview?.fileName ?? '',
       importReportSession?.id ?? '',
@@ -1160,6 +1188,12 @@ function App() {
     ].join('|'),
     onEscape: closeTopDialog,
   })
+
+  useEffect(() => {
+    if (!documentImportOpen) return
+    const timer = window.setTimeout(() => setDialogA11yRefreshKey((value) => value + 1), 80)
+    return () => window.clearTimeout(timer)
+  }, [documentImportOpen])
 
   useEffect(() => {
     if (!data?.status.ok || selectedGroupId === null || data.activeGroupId !== selectedGroupId) return
@@ -2380,6 +2414,15 @@ function App() {
     } catch (error) {
       setNotice(errorMessage(error))
     }
+  }
+
+  async function refreshBackgroundAssetsAfterRestore() {
+    setBackgroundAssets([])
+    setBackgroundPage(null)
+    setBackgroundSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
+    setFullscreenBackground(null)
+    setBackgroundDetailAsset(null)
+    await loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
   }
 
   function clearResultMedia() {
@@ -3885,22 +3928,26 @@ function App() {
       }
 
       let randomResult: RandomSelectionResult<MaterialItem> | null = null
+      let randomError: unknown = null
       if (statusOk) {
         randomResult = await callBackend<RandomSelectionResult<MaterialItem>>('generate_random_selection', {
           groupId: historyGroupId,
           groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
           rule: { ...randomRule, engine: 'server' },
           previous: previousRandomState,
-        }).catch(() => null)
+        }).catch((error) => {
+          randomError = error
+          return null
+        })
       }
 
       if (!randomResult) {
-        let sourceItems = enabledItems
-        if (useMixedGroups || (statusOk && selectedGroupId !== null)) {
-          sourceItems = await callBackend<MaterialItem[]>('load_items_for_groups', {
-            groupIds: useMixedGroups ? activeMixedGroupIds : [selectedGroupId],
-          })
+        const canUseLoadedClientCandidates = !useMixedGroups && enabledItems.length > 0 && !data?.materialPage?.hasMore
+        if (statusOk && !canUseLoadedClientCandidates) {
+          setNotice(errorMessage(randomError ?? new Error('服务端随机生成失败')))
+          return
         }
+        const sourceItems = enabledItems
         try {
           randomResult = generateRandomSelection(
             { ...randomRule, engine: 'client' },
@@ -3972,6 +4019,11 @@ function App() {
             ruleSnapshot,
           })
           applyData(saved.data)
+          setResultText(text)
+          setResultCount(values.length)
+          setResultDisplayFormat(outputFormat)
+          setResultDisplayIncludeIndex(includeIndex)
+          setResultMediaPayload(generatedPayload)
           setResultSource({
             historyId: saved.historyId,
             label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
@@ -4125,9 +4177,12 @@ function App() {
     if (randomSimulationRunning) return
     setRandomSimulationRunning(true)
     try {
+      const requestedIterations = Math.max(1, Math.floor(Number(iterations) || 1))
+      const effectiveIterations = Math.min(requestedIterations, RANDOM_SIMULATION_MAX_ITERATIONS)
       const sourceItems = await loadRandomSimulationItems()
       const candidates = materialRandomCandidates(sourceItems)
       const seed = randomSeed.trim()
+      const unseededRunSeed = `simulation:${Date.now()}`
       const rule: RandomSelectionRule = {
         count: 1,
         allowRepeat,
@@ -4161,14 +4216,18 @@ function App() {
       }
       const inspected = inspectRandomSelectionPool(rule, candidates, previousRandomState, candidates.length)
       const expectedByItemId = new Map<string, number>()
-      const totalEffectiveWeight = inspected.poolSnapshot.totalEffectiveWeight || 0
-      inspected.poolSnapshot.items.forEach((item) => {
+      const expectedSnapshot = rule.allowRepeat ? inspected.poolSnapshot : inspected.selectionPoolSnapshot
+      const totalEffectiveWeight = expectedSnapshot.totalEffectiveWeight || 0
+      expectedSnapshot.items.forEach((item) => {
         expectedByItemId.set(String(item.id), totalEffectiveWeight > 0 ? item.effectiveWeight / totalEffectiveWeight : 0)
       })
       const hits = new Map<string, { itemId: number | string; value: string; hits: number }>()
-      for (let index = 0; index < iterations; index += 1) {
+      for (let index = 0; index < effectiveIterations; index += 1) {
+        if (index > 0 && index % RANDOM_SIMULATION_BATCH_SIZE === 0) {
+          await yieldToMainThread()
+        }
         const result = generateRandomSelection(
-          { ...rule, seed: seed ? `${seed}:simulation:${index}` : `simulation:${Date.now()}:${index}` },
+          { ...rule, seed: seed ? `${seed}:simulation:${index}` : `${unseededRunSeed}:${index}` },
           candidates,
           previousRandomState,
         )
@@ -4193,7 +4252,10 @@ function App() {
         })
         .sort((left, right) => right.deviation - left.deviation || right.hits - left.hits)
       setRandomSimulationRows(rows)
-      setNotice(`已完成 ${iterations.toLocaleString()} 次随机模拟`)
+      const cappedText = requestedIterations > effectiveIterations
+        ? `（已按性能上限限制为 ${effectiveIterations.toLocaleString()} 次）`
+        : ''
+      setNotice(`已完成 ${effectiveIterations.toLocaleString()} 次随机模拟${cappedText}`)
     } catch (error) {
       setNotice(errorMessage(error))
     } finally {
@@ -4669,6 +4731,7 @@ function App() {
 
       const result = await callBackend<MutationResult>('restore_backup', { backup })
       applyData(result.data)
+      await refreshBackgroundAssetsAfterRestore()
       setNotice(result.message)
     })
   }
@@ -4678,6 +4741,7 @@ function App() {
       if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
         const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
         applyData(result.data)
+        await refreshBackgroundAssetsAfterRestore()
         setNotice(result.message)
         return
       }
@@ -4690,6 +4754,7 @@ function App() {
       }
       const result = await callBackend<MutationResult>('restore_backup', { backup })
       applyData(result.data)
+      await refreshBackgroundAssetsAfterRestore()
       setNotice(result.message)
     })
   }
@@ -4718,6 +4783,61 @@ function App() {
   async function copyCurrentQuote() {
     if (!currentQuote?.value.trim()) return
     await copyResult(currentQuote.value)
+  }
+
+  function updateQuoteClickState(result: QuoteClickResult) {
+    setData((current) => {
+      if (!current) return current
+      let changed = false
+      const quoteItems = current.quoteItems.map((item) => {
+        if (item.id !== result.id) return item
+        changed = true
+        return {
+          ...item,
+          clickCount: Math.max(item.clickCount ?? 0, result.clickCount),
+          lastClickedAt: result.lastClickedAt,
+        }
+      })
+      return changed ? { ...current, quoteItems } : current
+    })
+  }
+
+  function adjustQuoteClickState(id: number, delta: number) {
+    setData((current) => {
+      if (!current) return current
+      let changed = false
+      const quoteItems = current.quoteItems.map((item) => {
+        if (item.id !== id) return item
+        changed = true
+        return {
+          ...item,
+          clickCount: Math.max(0, (item.clickCount ?? 0) + delta),
+        }
+      })
+      return changed ? { ...current, quoteItems } : current
+    })
+  }
+
+  function bumpQuoteClickState(id: number) {
+    adjustQuoteClickState(id, 1)
+  }
+
+  function rollbackQuoteClickState(id: number) {
+    adjustQuoteClickState(id, -1)
+  }
+
+  async function recordCurrentQuoteClick() {
+    if (!currentQuote?.value.trim() || !statusOk) return
+    const id = currentQuote.id
+    setQuoteClickEffectKey((current) => current + 1)
+    bumpQuoteClickState(id)
+    try {
+      const result = await callBackend<QuoteClickResult>('record_quote_click', { id })
+      updateQuoteClickState(result)
+    } catch (error) {
+      rollbackQuoteClickState(id)
+      setNotice(errorMessage(error))
+    }
   }
 
   async function createQuoteGroup() {
@@ -5006,10 +5126,24 @@ function App() {
         </div>
         <section className="quote-widget" aria-label="随机语录">
           <Quote size={18} />
-          <div className="quote-widget-body">
-            <span>{selectedQuoteGroup?.name ?? '语录库'}</span>
+          <NativeButton
+            type="button"
+            className={`quote-widget-body quote-click-target${quoteClickEffectKey ? ' active' : ''}`}
+            title={currentQuote ? '记录语录点击' : '暂无可点击语录'}
+            onClick={recordCurrentQuoteClick}
+            onAnimationEnd={(event) => {
+              if (event.currentTarget === event.target) setQuoteClickEffectKey(0)
+            }}
+            disabled={!currentQuote || !statusOk}
+          >
+            <span>
+              {currentQuote
+                ? `${selectedQuoteGroup?.name ?? '语录库'} · 点击 ${currentQuote.clickCount ?? 0}`
+                : selectedQuoteGroup?.name ?? '语录库'}
+            </span>
             <strong>{currentQuote?.value ?? '暂无语录，点击管理添加'}</strong>
-          </div>
+            {quoteClickEffectKey ? <i className="quote-click-plus" key={quoteClickEffectKey}>+1</i> : null}
+          </NativeButton>
           <NativeMenu
             value={selectedQuoteGroupId ?? ''}
             onChange={(event) => {
@@ -5488,7 +5622,7 @@ function App() {
                 <div className="complex-document-import">
                   <NativeButton
                     className="native-action-button"
-                    onClick={() => setDocumentImportOpen(true)}
+                    onClick={openDocumentImport}
                     disabled={!statusOk || busy}
                   >
                     <FileText size={17} />
@@ -6135,7 +6269,7 @@ function App() {
                   <strong>导入任务</strong>
                   <small>活动 {runningImportSessions.length} · 最近 {recentImportSessions.length}</small>
                 </div>
-                <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                   <FileText size={16} />
                   <span>导入文档</span>
                 </NativeButton>
@@ -6174,7 +6308,7 @@ function App() {
                   title="暂无导入任务"
                   description="导入 Markdown / PDF 或图片后，任务进度、报告和回滚入口会显示在这里。"
                   action={(
-                    <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                       <FileText size={16} />
                       <span>导入文档</span>
                     </NativeButton>
@@ -6218,7 +6352,7 @@ function App() {
           ) : null}
 
           {activeWorkspaceModule === 'memory' ? (
-            <div className="tab-page memory-page workspace-module-page">
+            <div className="tab-page memory-page workspace-module-page memory-workspace-page">
               <div className="module-page-header memory-module-header">
                 <div>
                   <span className="eyebrow">记忆</span>
@@ -6765,6 +6899,140 @@ function App() {
                     <label className="native-toggle">
                       <NativeTextField
                         type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.enabled !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              enabled: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>启用 Markdown 展示</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.autoDetect !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              autoDetect: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>自动识别 Markdown</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.renderMermaid !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              renderMermaid: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>渲染 Mermaid 流程图</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.highlightCode !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              highlightCode: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>代码语法高亮</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.showLineNumbers !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              showLineNumbers: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>代码显示行号</span>
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
+                        checked={activeGroupDisplayConfig.markdown?.showCodeHeader !== false}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              showCodeHeader: event.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>代码显示工具栏</span>
+                    </label>
+                    <label>
+                      <span>代码高亮字符上限</span>
+                      <NativeTextField
+                        type="number"
+                        min={500}
+                        max={100000}
+                        step={500}
+                        value={activeGroupDisplayConfig.markdown?.maxHighlightChars ?? 20000}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              maxHighlightChars: Number(event.target.value),
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>Markdown 字符上限</span>
+                      <NativeTextField
+                        type="number"
+                        min={1000}
+                        max={100000}
+                        step={1000}
+                        value={activeGroupDisplayConfig.markdown?.maxRenderChars ?? 30000}
+                        onChange={(event) =>
+                          updateGroupDisplayConfigDraft((current) => ({
+                            ...editableDisplayConfig(current),
+                            markdown: {
+                              ...editableDisplayConfig(current).markdown,
+                              maxRenderChars: Number(event.target.value),
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="native-toggle">
+                      <NativeTextField
+                        type="checkbox"
                         checked={Boolean(activeGroupDisplayConfig.featureFlags?.diagnostics)}
                         onChange={(event) =>
                           updateGroupDisplayConfigDraft((current) => ({
@@ -6956,7 +7224,7 @@ function App() {
 
               <NativeInspectorSection eyebrow="导入" title="素材入口">
                 <div className="module-inspector-action-list">
-                  <NativeButton className="native-action-button" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                  <NativeButton className="native-action-button" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                     <FileText size={16} />
                     <span>导入 Markdown / PDF</span>
                   </NativeButton>
@@ -6975,6 +7243,8 @@ function App() {
                   <strong>{activeGroupDisplayConfig?.featureFlags?.diagnostics ? '默认开启' : '按全局设置'}</strong>
                   <span>渲染</span>
                   <strong>{activeGroupDisplayConfig?.featureFlags?.worker === false ? '同步渲染' : 'Worker 异步'}</strong>
+                  <span>Markdown</span>
+                  <strong>{activeGroupDisplayConfig?.markdown?.enabled === false ? '关闭' : activeGroupDisplayConfig?.markdown?.renderMermaid === false ? '仅文本' : '流程图'}</strong>
                 </div>
                 <small className="module-inspector-note">展示配置会影响结果区自动卡片、列表、表格与原文模式的判断。</small>
               </NativeInspectorSection>
@@ -7046,7 +7316,7 @@ function App() {
                   <strong>{importCleanupScope}</strong>
                 </div>
                 <div className="button-row stretch">
-                  <NativeButton className="native-action-button primary" type="button" onClick={() => setDocumentImportOpen(true)} disabled={!statusOk || busy}>
+                  <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                     <FileText size={16} />
                     <span>导入文档</span>
                   </NativeButton>
@@ -8344,6 +8614,7 @@ function App() {
                               <strong>{quote.value}</strong>
                               <span>
                                 权重 {quote.weight}
+                                {' · '}点击 {quote.clickCount ?? 0}
                                 {quote.pinned ? ' · 已固定' : ''}
                                 {quoteTags(quote).length
                                   ? ` · ${quoteTags(quote).map((tag) => `#${tag}`).join(' ')}`
@@ -8439,16 +8710,18 @@ function App() {
       ) : null}
 
       {documentImportOpen ? (
-        <DocumentImportDialog
-          disabled={!statusOk || busy}
-          groups={data?.groups ?? []}
-          groupName={selectedGroup?.name ?? null}
-          selectedGroupId={selectedGroupId}
-          onAddDrafts={addDocumentDrafts}
-          onClose={() => setDocumentImportOpen(false)}
-          onNotice={setNotice}
-          onSaveDrafts={saveDocumentDrafts}
-        />
+        <Suspense fallback={null}>
+          <DocumentImportDialog
+            disabled={!statusOk || busy}
+            groups={data?.groups ?? []}
+            groupName={selectedGroup?.name ?? null}
+            selectedGroupId={selectedGroupId}
+            onAddDrafts={addDocumentDrafts}
+            onClose={closeDocumentImport}
+            onNotice={setNotice}
+            onSaveDrafts={saveDocumentDrafts}
+          />
+        </Suspense>
       ) : null}
 
       {importPreview ? (

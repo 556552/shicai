@@ -1,7 +1,12 @@
 import type { MaterialItemType } from './resultTypes'
+import { hasMermaidSignal } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.2'
-export const DISPLAY_CONFIG_VERSION = 3
+export const DISPLAY_CONFIG_VERSION = 4
+export const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
+export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
+const DISPLAY_REGEX_MAX_PATTERN_CHARS = 240
+const DISPLAY_REGEX_MAX_INPUT_CHARS = 12000
 
 export type ResultDisplayMode = 'auto' | 'card' | 'list' | 'table' | 'raw'
 export type ResultItemDisplayMode = Exclude<ResultDisplayMode, 'auto'> | 'reader'
@@ -61,6 +66,17 @@ export type DisplayReaderConfig = {
   showOutline?: boolean
 }
 
+export type DisplayMarkdownConfig = {
+  enabled?: boolean
+  autoDetect?: boolean
+  renderMermaid?: boolean
+  maxRenderChars?: number
+  highlightCode?: boolean
+  showLineNumbers?: boolean
+  showCodeHeader?: boolean
+  maxHighlightChars?: number
+}
+
 export type DisplayFeatureFlags = {
   diagnostics?: boolean
   visualScoring?: boolean
@@ -81,6 +97,7 @@ export type MaterialGroupDisplayConfig = {
   fieldSource?: DisplayFieldSourceConfig
   templates?: DisplayTemplateConfig
   reader?: DisplayReaderConfig
+  markdown?: DisplayMarkdownConfig
   featureFlags?: DisplayFeatureFlags
   algorithmVariant?: 'stable' | 'next'
 }
@@ -614,6 +631,7 @@ function mergeDisplayConfig(
     fieldSource: { ...(source?.fieldSource ?? {}), ...(overrides.fieldSource ?? {}) },
     templates: { ...(source?.templates ?? {}), ...(overrides.templates ?? {}) },
     reader: { ...(source?.reader ?? {}), ...(overrides.reader ?? {}) },
+    markdown: { ...(source?.markdown ?? {}), ...(overrides.markdown ?? {}) },
     featureFlags: { ...(source?.featureFlags ?? {}), ...(overrides.featureFlags ?? {}) },
   }
 }
@@ -636,6 +654,20 @@ function displayComparisonReason(
 
 export function visibleRawText(item: DisplayItem) {
   return item.rawText || item.title || item.summary
+}
+
+export function shouldRenderMarkdownDisplay(
+  text: string,
+  kind: DisplayKind,
+  config?: DisplayMarkdownConfig | null,
+) {
+  const markdown = normalizeMarkdownConfig(config)
+  const normalized = normalizeLineBreaks(text).trim()
+  if (!markdown.enabled || !normalized) return false
+  if (normalized.length > markdown.maxRenderChars) return false
+  if (markdown.renderMermaid && hasMermaidSignal(normalized)) return true
+  if (!markdown.autoDetect) return false
+  return hasMarkdownSignal(normalized) || (kind === 'code' && hasFencedCodeBlock(normalized))
 }
 
 export function displayCopyText(item: DisplayItem, config?: MaterialGroupDisplayConfig | null) {
@@ -671,6 +703,7 @@ export function normalizeDisplayConfig(
   const fieldMappings = normalizeFieldMappings(source.fieldMappings ?? preset.fieldMappings)
   const fieldSource = normalizeFieldSource(source.fieldSource ?? preset.fieldSource)
   const reader = normalizeReaderConfig(source.reader ?? preset.reader)
+  const markdown = normalizeMarkdownConfig(source.markdown ?? preset.markdown)
   const templates = normalizeTemplateConfig(source.templates ?? preset.templates)
   const featureFlags = normalizeFeatureFlags(source.featureFlags ?? preset.featureFlags)
   const defaultModeSource = source.defaultMode ?? preset.defaultMode
@@ -688,6 +721,7 @@ export function normalizeDisplayConfig(
     fieldSource,
     templates,
     reader,
+    markdown,
     featureFlags,
     algorithmVariant: source.algorithmVariant === 'next' ? 'next' : 'stable',
   }
@@ -776,7 +810,7 @@ function normalizeFieldSource(value: unknown): DisplayFieldSourceConfig {
     type,
     separator,
     customSeparator: normalizeConfigText(source.customSeparator).slice(0, 12),
-    pattern: normalizeConfigText(source.pattern).slice(0, 400),
+    pattern: normalizeConfigText(source.pattern).slice(0, DISPLAY_REGEX_MAX_PATTERN_CHARS),
   }
 }
 
@@ -836,6 +870,24 @@ function normalizeReaderConfig(value: unknown): DisplayReaderConfig {
     lineHeight: source.lineHeight === 'compact' || source.lineHeight === 'relaxed' ? source.lineHeight : 'standard',
     highlightKeywords: normalizeConfigStringList(source.highlightKeywords, 24),
     showOutline: Boolean(source.showOutline),
+  }
+}
+
+export function normalizeMarkdownConfig(value: unknown): Required<DisplayMarkdownConfig> {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Partial<DisplayMarkdownConfig>
+    : {}
+  const maxRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
+  const maxHighlightChars = Math.floor(safeNumber(source.maxHighlightChars) ?? DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS)
+  return {
+    enabled: source.enabled !== false,
+    autoDetect: source.autoDetect !== false,
+    renderMermaid: source.renderMermaid !== false,
+    maxRenderChars: Math.max(1000, Math.min(100000, maxRenderChars)),
+    highlightCode: source.highlightCode !== false,
+    showLineNumbers: source.showLineNumbers !== false,
+    showCodeHeader: source.showCodeHeader !== false,
+    maxHighlightChars: Math.max(500, Math.min(100000, maxHighlightChars)),
   }
 }
 
@@ -941,8 +993,10 @@ function classifyDisplayKind(
   if (itemType === 'mixed' || assetCount > 0) return metrics.charCount ? 'mixed' : 'media'
   if (!metrics.charCount) return 'plain'
   if (config.fieldSource.type !== 'auto') return config.fieldSource.type === 'separator' ? 'table' : 'structured'
+  if (hasMermaidSignal(metrics.normalized) || hasFencedCodeBlock(metrics.normalized)) return 'code'
   if (metrics.codeLike) return 'code'
   if (metrics.tableLike) return 'table'
+  if (hasMarkdownSignal(metrics.normalized)) return 'longText'
   if (isQuestionAnswerBlock(metrics.lines)) return 'longText'
 
   const fields = splitLikelyFields(metrics.normalized, config)
@@ -1207,7 +1261,7 @@ function choosePreferredMode(
   if (config.defaultMode !== 'auto') return config.defaultMode
   if (config.forceRawWhenLowConfidence && quality.score < 55) return 'raw'
   if (kind === 'missing') return 'raw'
-  if (kind === 'code') return 'raw'
+  if (kind === 'code') return shouldRenderMarkdownDisplay(metrics.normalized, kind, config.markdown) ? 'reader' : 'raw'
   if (kind === 'table') return 'table'
   if (kind === 'media' || kind === 'mixed') return 'card'
   if (config.algorithmVariant === 'next' && quality.score < 58) return 'raw'
@@ -1419,9 +1473,10 @@ function splitJsonFields(text: string, config: Required<MaterialGroupDisplayConf
 
 function splitRegexFields(text: string, config: Required<MaterialGroupDisplayConfig>) {
   if (!config.fieldSource.pattern) return []
+  if (!isSafeFieldRegexPattern(config.fieldSource.pattern)) return []
   try {
     const pattern = new RegExp(config.fieldSource.pattern, 's')
-    const match = pattern.exec(text)
+    const match = pattern.exec(text.slice(0, DISPLAY_REGEX_MAX_INPUT_CHARS))
     if (!match) return []
     if (config.fieldMappings.length) {
       return config.fieldMappings
@@ -1436,6 +1491,22 @@ function splitRegexFields(text: string, config: Required<MaterialGroupDisplayCon
   } catch {
     return []
   }
+}
+
+function isSafeFieldRegexPattern(pattern: string) {
+  const source = pattern.trim()
+  if (!source || source.length > DISPLAY_REGEX_MAX_PATTERN_CHARS) return false
+  if (/\\[1-9]/.test(source)) return false
+  if (/\(\?(?:=|!|<=|<!)/.test(source)) return false
+
+  const compact = source.replace(/\\./g, '')
+  const repeatedGroupWithInnerRepeat = /\((?:[^()[\]]|\[[^\]]*\])*(?:[+*]|\{\d+(?:,\d*)?})(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
+  if (repeatedGroupWithInnerRepeat.test(compact)) return false
+
+  const repeatedAlternationGroup = /\((?:[^()[\]]|\[[^\]]*\])*\|(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
+  if (repeatedAlternationGroup.test(compact)) return false
+
+  return !/(?:\.\*|\.\+).*(?:\.\*|\.\+)/.test(compact)
 }
 
 function splitSeparatorFields(text: string, source: DisplayFieldSourceConfig) {
@@ -1562,6 +1633,19 @@ function isCodeLike(text: string, lines: string[]) {
   return /(^|\n)\s*(import|export|const|let|function|class|SELECT|INSERT|UPDATE|DELETE|CREATE)\b/i.test(text) ||
     lines.some((line) => /^\[?\d{4}-\d{2}-\d{2}/.test(line) && /\b(INFO|WARN|ERROR|DEBUG)\b/i.test(line)) ||
     lines.some((line) => /[{}()[\];]|=>|<\/?[a-z][\s>]/i.test(line)) && lines.length > 1
+}
+
+function hasFencedCodeBlock(text: string) {
+  return /```[\s\S]*?```/.test(text)
+}
+
+function hasMarkdownSignal(text: string) {
+  return hasFencedCodeBlock(text) ||
+    /(^|\n)\s{0,3}#{1,6}\s+\S/.test(text) ||
+    /(^|\n)\s{0,3}>\s+\S/.test(text) ||
+    /(^|\n)\s{0,3}(?:[-*+]|\d+[.)])\s+\S/.test(text) ||
+    /(^|\n)\s*\|.+\|\s*\n\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?/.test(text) ||
+    /\[[^\]\n]{1,80}\]\((https?:\/\/|mailto:)[^)]+\)/i.test(text)
 }
 
 function isTableLike(text: string, lines: string[], tabCount: number, longSpaceCount: number) {

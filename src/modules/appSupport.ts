@@ -135,9 +135,13 @@ export type QuoteItem = {
   enabled: boolean
   weight: number
   pinned: boolean
+  clickCount: number
+  lastClickedAt: string | null
   createdAt: string
   updatedAt: string
 }
+
+export type QuoteClickResult = Pick<QuoteItem, 'id' | 'clickCount' | 'lastClickedAt'>
 
 export type TagStat = {
   name: string
@@ -1071,6 +1075,9 @@ export function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): 
   if (source.algorithmVariant === 'next' && source.featureFlags?.safeRenderer === false) {
     issues.push({ level: 'warning', message: '灰度算法建议保持安全渲染兜底开启，便于单条异常时回退原文。' })
   }
+  if (source.markdown?.renderMermaid !== false && source.featureFlags?.safeRenderer === false) {
+    issues.push({ level: 'warning', message: 'Mermaid 流程图建议保持安全渲染兜底开启，便于失败时回退原文。' })
+  }
   if (fieldSource.type === 'regex' && !safeText(fieldSource.pattern).trim()) {
     issues.push({ level: 'warning', message: '正则字段来源需要填写捕获表达式，否则会退回自动识别。' })
   }
@@ -1191,6 +1198,7 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
     fieldSource: source?.fieldSource,
     templates: source?.templates,
     reader: source?.reader,
+    markdown: source?.markdown,
     featureFlags: source?.featureFlags,
   })
   return {
@@ -1214,6 +1222,16 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
       lineHeight: base.reader.lineHeight,
       highlightKeywords: displayConfigStringList(source?.reader?.highlightKeywords, 24),
       showOutline: Boolean(source?.reader?.showOutline),
+    },
+    markdown: {
+      enabled: source?.markdown?.enabled !== false,
+      autoDetect: source?.markdown?.autoDetect !== false,
+      renderMermaid: source?.markdown?.renderMermaid !== false,
+      maxRenderChars: base.markdown.maxRenderChars,
+      highlightCode: source?.markdown?.highlightCode !== false,
+      showLineNumbers: source?.markdown?.showLineNumbers !== false,
+      showCodeHeader: source?.markdown?.showCodeHeader !== false,
+      maxHighlightChars: base.markdown.maxHighlightChars,
     },
     featureFlags: {
       diagnostics: Boolean(source?.featureFlags?.diagnostics),

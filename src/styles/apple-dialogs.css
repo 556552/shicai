@@ -55,7 +55,7 @@
 }
 
 .image-viewer-overlay {
-  --image-viewer-top-safe: clamp(124px, 16dvh, 168px);
+  --image-viewer-top-safe: clamp(136px, 17dvh, 184px);
   --image-viewer-bottom-safe: clamp(96px, 13dvh, 124px);
   --image-viewer-inline-safe: clamp(18px, 6vw, 68px);
   z-index: 1800;

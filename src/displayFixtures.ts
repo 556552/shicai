@@ -179,10 +179,21 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
     expectedMode: 'raw',
   },
   {
+    name: 'mermaid flowchart',
+    input: {
+      id: 'mermaid-flowchart',
+      index: 15,
+      text: '```mermaid\nflowchart TD\n  A[开始] --> B[处理]\n  B --> C[结束]\n```',
+      itemType: 'text',
+    },
+    expectedKind: 'code',
+    expectedMode: 'reader',
+  },
+  {
     name: 'mixed material',
     input: {
       id: 'mixed-material',
-      index: 15,
+      index: 16,
       title: '图文素材',
       text: '带图片的说明文本',
       itemType: 'mixed',
@@ -195,7 +206,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
     name: 'missing material',
     input: {
       id: 'missing-material',
-      index: 16,
+      index: 17,
       missing: true,
     },
     expectedKind: 'missing',

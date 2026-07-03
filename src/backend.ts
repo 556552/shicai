@@ -7,6 +7,12 @@ type ImportResult = {
   content: string
 }
 
+export type BrowserFileReadOptions = {
+  maxBytes?: number
+  maxTotalBytes?: number
+  label?: string
+}
+
 export type BinaryImportResult = {
   fileName: string
   content: ArrayBuffer
@@ -14,6 +20,8 @@ export type BinaryImportResult = {
 }
 
 const FILE_PICKER_CANCEL_DELAY_MS = 1200
+export const DEFAULT_TEXT_IMPORT_MAX_BYTES = 8 * 1024 * 1024
+export const DEFAULT_BINARY_IMPORT_MAX_BYTES = 128 * 1024 * 1024
 
 declare global {
   interface Window {
@@ -275,44 +283,62 @@ export async function loadOpsStatusFromBrowser<T>() {
 
 export async function pickTextFileFromBrowser(
   accept = '.txt,.csv,.json,text/plain,text/csv,application/json',
+  options: BrowserFileReadOptions = {},
 ): Promise<ImportResult | null> {
-  return pickFileFromBrowser(accept, async (file) => ({
-    fileName: file.name,
-    content: await file.text(),
-  }))
+  return pickFileFromBrowser(
+    accept,
+    async (file) => ({
+      fileName: file.name,
+      content: await file.text(),
+    }),
+    withFileReadDefaults(options, DEFAULT_TEXT_IMPORT_MAX_BYTES),
+  )
 }
 
 export async function pickBinaryFileFromBrowser(
   accept = '.zip,application/zip,application/x-zip-compressed',
+  options: BrowserFileReadOptions = {},
 ): Promise<BinaryImportResult | null> {
-  return pickFileFromBrowser(accept, async (file) => ({
-    fileName: file.name,
-    content: await file.arrayBuffer(),
-    type: file.type,
-  }))
+  return pickFileFromBrowser(
+    accept,
+    async (file) => ({
+      fileName: file.name,
+      content: await file.arrayBuffer(),
+      type: file.type,
+    }),
+    withFileReadDefaults(options, DEFAULT_BINARY_IMPORT_MAX_BYTES),
+  )
 }
 
 export async function pickBinaryFilesFromBrowser(
   accept = '.zip,application/zip,application/x-zip-compressed',
+  options: BrowserFileReadOptions = {},
 ): Promise<BinaryImportResult[]> {
-  return pickFilesFromBrowser(accept, async (file) => ({
-    fileName: file.name,
-    content: await file.arrayBuffer(),
-    type: file.type,
-  }))
+  return pickFilesFromBrowser(
+    accept,
+    async (file) => ({
+      fileName: file.name,
+      content: await file.arrayBuffer(),
+      type: file.type,
+    }),
+    true,
+    withFileReadDefaults(options, DEFAULT_BINARY_IMPORT_MAX_BYTES),
+  )
 }
 
 function pickFileFromBrowser<T>(
   accept: string,
   readFile: (file: File) => Promise<T>,
+  options: BrowserFileReadOptions = {},
 ): Promise<T | null> {
-  return pickFilesFromBrowser(accept, readFile, false).then((files) => files[0] ?? null)
+  return pickFilesFromBrowser(accept, readFile, false, options).then((files) => files[0] ?? null)
 }
 
 function pickFilesFromBrowser<T>(
   accept: string,
   readFile: (file: File) => Promise<T>,
   multiple = true,
+  options: BrowserFileReadOptions = {},
 ): Promise<T[]> {
   return new Promise((resolve, reject) => {
     let settled = false
@@ -376,6 +402,7 @@ function pickFilesFromBrowser<T>(
       }
 
       try {
+        assertBrowserFileSizeLimits(files, options)
         const values: T[] = []
         for (const file of files) {
           values.push(await readFile(file))
@@ -391,6 +418,50 @@ function pickFilesFromBrowser<T>(
     window.addEventListener('focus', handleFocus)
     input.click()
   })
+}
+
+function withFileReadDefaults(options: BrowserFileReadOptions, maxBytes: number): BrowserFileReadOptions {
+  return {
+    ...options,
+    maxBytes: normalizeFileSizeLimit(options.maxBytes) ?? maxBytes,
+  }
+}
+
+function assertBrowserFileSizeLimits(files: File[], options: BrowserFileReadOptions) {
+  const maxBytes = normalizeFileSizeLimit(options.maxBytes)
+  const maxTotalBytes = normalizeFileSizeLimit(options.maxTotalBytes)
+  const label = options.label?.trim() || '文件'
+  if (maxBytes) {
+    const oversized = files.find((file) => file.size > maxBytes)
+    if (oversized) {
+      throw new Error(
+        `${label}过大：${oversized.name} ${formatBrowserFileSize(oversized.size)}，单个上限 ${formatBrowserFileSize(maxBytes)}`,
+      )
+    }
+  }
+  if (maxTotalBytes) {
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
+    if (totalBytes > maxTotalBytes) {
+      throw new Error(`${label}总大小 ${formatBrowserFileSize(totalBytes)} 超过上限 ${formatBrowserFileSize(maxTotalBytes)}，请分批导入`)
+    }
+  }
+}
+
+function normalizeFileSizeLimit(value: unknown) {
+  const size = Number(value)
+  return Number.isFinite(size) && size > 0 ? Math.floor(size) : undefined
+}
+
+function formatBrowserFileSize(size: number) {
+  if (size < 1024) return `${size} B`
+  const units = ['KB', 'MB', 'GB']
+  let value = size / 1024
+  let unitIndex = 0
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024
+    unitIndex += 1
+  }
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`
 }
 
 export function downloadTextFileFromBrowser(fileName: string, content: string) {

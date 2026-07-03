@@ -7,8 +7,10 @@ import {
 } from 'lucide-react'
 import {
   Component,
+  lazy,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  Suspense,
   type WheelEvent as ReactWheelEvent,
   useCallback,
   useEffect,
@@ -23,9 +25,11 @@ import {
   displayModeLabel,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
+  shouldRenderMarkdownDisplay,
   visibleRawText,
   type DisplayInput,
   type DisplayItem,
+  type DisplayMarkdownConfig,
   type MaterialGroupDisplayConfig,
   type DisplayReaderConfig,
   type ResultItemDisplayMode,
@@ -52,8 +56,12 @@ const VIRTUAL_OVERSCAN = 8
 const DISPLAY_WORKER_THRESHOLD = 60
 const DISPLAY_WORKER_FIRST_BATCH = 32
 const DISPLAY_WORKER_BATCH_SIZE = 80
+const DISPLAY_WORKER_TIMEOUT_MS = 4000
 const FAILED_IMAGE_SRC_CACHE_LIMIT = 300
 const failedImageSrcCache = new Set<string>()
+const LazyMarkdownDisplay = lazy(() =>
+  import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
+)
 
 export function ResultDensityToggle({
   density,
@@ -308,6 +316,7 @@ export function MediaResultGrid({
             mode={itemMode}
             isExpanded={isExpanded}
             readerConfig={displayConfig?.reader}
+            markdownConfig={normalizeDisplayConfig(model.displayInput.config).markdown}
             safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
             showDiagnostics={showDiagnostics}
             onFeedback={() => onFeedback?.(model.display)}
@@ -365,6 +374,7 @@ export function TextResultPreview({
     }),
   ), [displayConfig, visibleRawItems])
   const displayItems = useDisplayItems(displayInputs)
+  const markdownConfig = useMemo(() => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
   const [
     setVirtualContainer,
@@ -399,6 +409,7 @@ export function TextResultPreview({
                 mode={itemMode}
                 isExpanded={isExpanded}
                 readerConfig={displayConfig?.reader}
+                markdownConfig={markdownConfig}
                 safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
                 showDiagnostics={showDiagnostics}
                 onFeedback={() => onFeedback?.(display)}
@@ -446,6 +457,7 @@ function useDisplayItems(inputs: DisplayInput[]) {
 
     let cancelled = false
     const jobId = Date.now()
+    let workerTimeoutId: number | null = null
 
     let worker: Worker
     try {
@@ -455,10 +467,24 @@ function useDisplayItems(inputs: DisplayInput[]) {
       return
     }
 
+    const clearWorkerTimeout = () => {
+      if (workerTimeoutId === null) return
+      window.clearTimeout(workerTimeoutId)
+      workerTimeoutId = null
+    }
+
+    workerTimeoutId = window.setTimeout(() => {
+      if (cancelled) return
+      cancelled = true
+      worker.terminate()
+      setWorkerItems(null)
+    }, DISPLAY_WORKER_TIMEOUT_MS)
+
     worker.onmessage = (event: MessageEvent<DisplayWorkerResponse>) => {
       const message = event.data
       if (cancelled || message.jobId !== jobId) return
       if (message.error) {
+        clearWorkerTimeout()
         setWorkerItems(null)
         return
       }
@@ -475,14 +501,17 @@ function useDisplayItems(inputs: DisplayInput[]) {
         trimDisplayCache(displayCache)
         return { inputKey, items: next }
       })
+      if (message.done) clearWorkerTimeout()
     }
     worker.onerror = () => {
+      clearWorkerTimeout()
       if (!cancelled) setWorkerItems(null)
     }
     worker.postMessage({ jobId, inputs, batchSize: DISPLAY_WORKER_BATCH_SIZE })
 
     return () => {
       cancelled = true
+      clearWorkerTimeout()
       worker.terminate()
     }
   }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled])
@@ -714,6 +743,7 @@ function ResultDisplayCard({
   mode,
   isExpanded,
   readerConfig,
+  markdownConfig,
   safeRenderer = true,
   showDiagnostics,
   assetSlots = [],
@@ -729,6 +759,7 @@ function ResultDisplayCard({
   mode: ResultItemDisplayMode
   isExpanded: boolean
   readerConfig?: DisplayReaderConfig
+  markdownConfig?: DisplayMarkdownConfig
   safeRenderer?: boolean
   showDiagnostics?: boolean
   assetSlots?: Array<MaterialAsset | null>
@@ -747,6 +778,7 @@ function ResultDisplayCard({
   const showFields = mode !== 'raw' && mode !== 'reader' && display.fields.length > 0
   const showFieldTable = showFields && (mode === 'table' || display.kind === 'table')
   const bodyText = showRaw ? rawText : showReader ? display.body || display.summary || rawText : display.body
+  const showMarkdown = !showRaw && shouldRenderMarkdownDisplay(bodyText, display.kind, markdownConfig)
   const canExpand =
     mode !== 'raw' &&
     Boolean(rawText) &&
@@ -819,7 +851,13 @@ function ResultDisplayCard({
           ) : null}
 
           {bodyText ? (
-            <pre className={showRaw ? 'display-raw-text' : ''}>{highlightReaderText(bodyText, readerConfig)}</pre>
+            showMarkdown ? (
+              <Suspense fallback={<pre>{bodyText}</pre>}>
+                <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />
+              </Suspense>
+            ) : (
+              <pre className={showRaw ? 'display-raw-text' : ''}>{highlightReaderText(bodyText, readerConfig)}</pre>
+            )
           ) : null}
 
           {canExpand ? (

@@ -8,7 +8,7 @@
     "build": "npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests *.config.ts",
     "test": "vitest run src",
-    "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts",
+    "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts src/CodeBlock.test.tsx src/MarkdownDisplay.test.tsx",
     "check:display": "npx tsc -b --noEmit && npm run test:display",
     "fixtures:import-stress": "node scripts/generate-import-stress-fixtures.mjs",
     "fixtures:import-stress:dry": "node scripts/generate-import-stress-fixtures.mjs --dry-run",
@@ -34,12 +34,17 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
+    "dompurify": "^3.4.11",
     "lucide-react": "^1.21.0",
+    "mermaid": "^11.16.0",
     "mysql2": "^3.22.5",
     "pdfjs-dist": "^6.0.227",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "read-excel-file": "^9.2.0"
+    "react-markdown": "^10.1.0",
+    "read-excel-file": "^9.2.0",
+    "remark-gfm": "^4.0.1",
+    "shiki": "^4.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

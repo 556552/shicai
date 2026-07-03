@@ -447,6 +447,13 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+.result-fullscreen .display-code-html pre,
+.result-fullscreen .display-code-html code,
+.result-fullscreen .display-code-plain,
+.result-fullscreen .display-code-plain code {
+  background: transparent !important;
+}
+
 .result-fullscreen .load-more-button {
   width: auto;
   margin: 0 28px 22px;
@@ -958,6 +965,7 @@
 .result-fullscreen .media-result-card-head strong,
 .result-fullscreen .media-result-card-head em,
 .result-fullscreen .display-summary,
+.result-fullscreen .display-markdown,
 .result-fullscreen .media-result-content > pre,
 .result-fullscreen .display-raw-text,
 .result-fullscreen .text-result-card pre {
@@ -967,9 +975,19 @@
 .result-fullscreen .media-result-content > pre,
 .result-fullscreen .media-result-content > pre.display-raw-text,
 .result-fullscreen .media-result-card.kind-code .media-result-content > pre,
+.result-fullscreen .display-markdown pre,
+.result-fullscreen .display-markdown code,
+.result-fullscreen .display-mermaid,
 .result-fullscreen .display-field-table div,
 .result-fullscreen .display-field-list span {
   background: rgba(255, 255, 255, 0.08);
+}
+
+.result-fullscreen .display-code-html pre,
+.result-fullscreen .display-code-html code,
+.result-fullscreen .display-code-plain,
+.result-fullscreen .display-code-plain code {
+  background: transparent !important;
 }
 
 .background-library-backdrop {
@@ -1873,7 +1891,7 @@
 }
 
 .fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-color {
-  opacity: 0.28;
+  opacity: 0.34;
 }
 
 .fullscreen-background.render-style-appleAmbient .fullscreen-background-flow {
@@ -1883,7 +1901,7 @@
     radial-gradient(ellipse at 18% 36%, color-mix(in srgb, var(--apple-ambient-left), transparent 2%), transparent 42%),
     radial-gradient(ellipse at 78% 24%, color-mix(in srgb, var(--apple-ambient-right), transparent 0%), transparent 46%),
     radial-gradient(ellipse at 50% 82%, color-mix(in srgb, var(--apple-ambient-highlight), transparent 12%), transparent 48%);
-  filter: blur(86px) saturate(1.28);
+  filter: blur(88px) saturate(1.36);
   mix-blend-mode: soft-light;
 }
 
@@ -1897,7 +1915,7 @@
 }
 
 .fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-flow {
-  opacity: 0.38;
+  opacity: 0.46;
 }
 
 .fullscreen-background.render-style-appleAmbient .fullscreen-background-scrim {
@@ -1951,71 +1969,71 @@
 
 @keyframes fullscreen-apple-ambient-main {
   0% {
-    filter: blur(0) saturate(1.02);
-    transform: translate3d(-2%, -1%, 0) scale(1.02);
+    filter: blur(2px) saturate(1.04);
+    transform: translate3d(-5%, -3%, 0) scale(1.04);
   }
 
   48% {
-    filter: blur(10px) saturate(1.12);
-    transform: translate3d(3%, 2%, 0) scale(1.08);
+    filter: blur(18px) saturate(1.18);
+    transform: translate3d(6%, 4%, 0) scale(1.12);
   }
 
   100% {
-    filter: blur(4px) saturate(1.06);
-    transform: translate3d(1%, 4%, 0) scale(1.04);
+    filter: blur(8px) saturate(1.1);
+    transform: translate3d(2%, 7%, 0) scale(1.07);
   }
 }
 
 @keyframes fullscreen-apple-ambient-highlight {
   0% {
-    filter: blur(86px) saturate(1.14);
-    transform: translate3d(4%, -5%, 0) scale(1.02);
+    filter: blur(96px) saturate(1.18);
+    transform: translate3d(7%, -8%, 0) scale(1.04);
   }
 
   52% {
-    filter: blur(58px) saturate(1.36);
-    transform: translate3d(-5%, 4%, 0) scale(1.12);
+    filter: blur(64px) saturate(1.48);
+    transform: translate3d(-8%, 6%, 0) scale(1.18);
   }
 
   100% {
-    filter: blur(78px) saturate(1.22);
-    transform: translate3d(2%, 7%, 0) scale(1.06);
+    filter: blur(88px) saturate(1.3);
+    transform: translate3d(4%, 10%, 0) scale(1.1);
   }
 }
 
 @keyframes fullscreen-apple-ambient-flow {
   0% {
-    filter: blur(94px) saturate(1.18);
-    transform: translate3d(-5%, -3%, 0) scale(1.1);
+    filter: blur(106px) saturate(1.22);
+    transform: translate3d(-8%, -5%, 0) scale(1.12);
   }
 
   46% {
-    filter: blur(76px) saturate(1.34);
-    transform: translate3d(6%, 3%, 0) scale(1.18);
+    filter: blur(82px) saturate(1.48);
+    transform: translate3d(9%, 5%, 0) scale(1.22);
   }
 
   100% {
-    filter: blur(104px) saturate(1.24);
-    transform: translate3d(2%, 6%, 0) scale(1.12);
+    filter: blur(118px) saturate(1.32);
+    transform: translate3d(4%, 9%, 0) scale(1.15);
   }
 }
 
 @keyframes fullscreen-apple-ambient-shadow {
   0% {
-    filter: blur(116px) saturate(0.98);
-    opacity: 0.48;
-    transform: translate3d(5%, 4%, 0) scale(1.08);
+    filter: blur(124px) saturate(0.98);
+    opacity: 0.5;
+    transform: translate3d(8%, 6%, 0) scale(1.1);
   }
 
   50% {
-    filter: blur(92px) saturate(1.08);
-    opacity: 0.62;
-    transform: translate3d(-4%, -3%, 0) scale(1.16);
+    filter: blur(98px) saturate(1.12);
+    opacity: 0.66;
+    transform: translate3d(-7%, -5%, 0) scale(1.2);
   }
 
   100% {
-    filter: blur(126px) saturate(1.02);
-    opacity: 0.52;
-    transform: translate3d(1%, -6%, 0) scale(1.1);
+    filter: blur(136px) saturate(1.04);
+    opacity: 0.56;
+    transform: translate3d(2%, -9%, 0) scale(1.13);
   }
 }

@@ -3,6 +3,7 @@ export {
   quoteTags,
 } from './appSupport'
 export type {
+  QuoteClickResult,
   QuoteGroup,
   QuoteItem,
   QuoteSortMode,

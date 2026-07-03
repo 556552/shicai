@@ -43,7 +43,9 @@ export function useDialogA11y({
     const previousOverflow = document.body.style.overflow
     const previousTabIndex = root.getAttribute('tabindex')
     const hadTabIndex = root.hasAttribute('tabindex')
-    const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousActive = document.activeElement instanceof HTMLElement && !root.contains(document.activeElement)
+      ? document.activeElement
+      : null
 
     root.setAttribute('tabindex', previousTabIndex ?? '-1')
     document.body.style.overflow = 'hidden'
@@ -75,7 +77,10 @@ export function useDialogA11y({
 
       const first = currentFocusables[0]
       const last = currentFocusables[currentFocusables.length - 1]
-      if (event.shiftKey && document.activeElement === first) {
+      if (!root.contains(document.activeElement)) {
+        event.preventDefault()
+        first.focus({ preventScroll: true })
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault()
         last.focus({ preventScroll: true })
       } else if (!event.shiftKey && document.activeElement === last) {

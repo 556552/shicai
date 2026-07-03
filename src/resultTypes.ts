@@ -13,6 +13,20 @@ export type MaterialAsset = {
   thumbnailUrl?: string | null
 }
 
+export type ResultPoolSnapshotMeta = {
+  sampleSize: number
+  truncatedCount: number
+  totalEffectiveWeight: number
+  items: Array<{
+    id: number | string
+    groupId: number | null
+    uniqueKey: string
+    baseWeight: number
+    effectiveWeight: number
+    fairnessMultiplier: number
+  }>
+}
+
 export type ResultPayloadMeta = {
   algorithm?: string
   generatedAt?: string
@@ -29,19 +43,8 @@ export type ResultPayloadMeta = {
   fairnessMode?: string
   excludeScope?: string
   poolHash?: string
-  poolSnapshot?: {
-    sampleSize: number
-    truncatedCount: number
-    totalEffectiveWeight: number
-    items: Array<{
-      id: number | string
-      groupId: number | null
-      uniqueKey: string
-      baseWeight: number
-      effectiveWeight: number
-      fairnessMultiplier: number
-    }>
-  }
+  poolSnapshot?: ResultPoolSnapshotMeta
+  selectionPoolSnapshot?: ResultPoolSnapshotMeta
   diagnostics?: Record<string, number>
 }
 

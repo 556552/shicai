@@ -6,11 +6,19 @@ import {
   displayCopyText,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
+  shouldRenderMarkdownDisplay,
   summarizeDisplayQuality,
   visibleRawText,
   type DisplayInput,
 } from './displayEngine'
 import { DISPLAY_FIXTURES } from './displayFixtures'
+import { hasMermaidSignal, isStandaloneMermaidSource } from './markdownUtils'
+
+const rendererSourceFiles = import.meta.glob('./{resultView,MarkdownDisplay}.tsx', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>
 
 const item = (text: string, extra: Partial<DisplayInput> = {}) =>
   buildDisplayItem({
@@ -116,11 +124,42 @@ describe('display engine', () => {
     })
     const display = item('9 风险管理 登记风险 形成风险台账', { config })
 
-    expect(config.version).toBe(3)
+    expect(config.version).toBe(4)
     expect(config.presetId).toBe('workflow')
     expect(display.title).toBe('9 风险管理')
     expect(displayCopyText(display, config)).toBe('9 风险管理 - 登记风险 -> 形成风险台账')
     expect(display.rules.some((rule) => rule.id === 'field-mappings')).toBe(true)
+  })
+
+  it('detects markdown and Mermaid rendering candidates with configurable limits', () => {
+    const mermaid = '```mermaid\nflowchart TD\n  A --> B\n```'
+    const display = item(mermaid)
+
+    expect(display.kind).toBe('code')
+    expect(display.preferredMode).toBe('reader')
+    expect(display.body).toContain('flowchart TD')
+    expect(shouldRenderMarkdownDisplay(display.body, display.kind)).toBe(true)
+    expect(shouldRenderMarkdownDisplay(display.body, display.kind, { enabled: false })).toBe(false)
+    expect(shouldRenderMarkdownDisplay(display.body, display.kind, { maxRenderChars: 1000 })).toBe(true)
+    expect(shouldRenderMarkdownDisplay(display.body.repeat(1000), display.kind, { maxRenderChars: 1000 })).toBe(false)
+  })
+
+  it('detects standalone Mermaid with leading comments but avoids loading renderers eagerly', () => {
+    const mermaid = '%% comment\nflowchart TD\n  A --> B'
+
+    expect(hasMermaidSignal(mermaid)).toBe(true)
+    expect(isStandaloneMermaidSource(mermaid)).toBe(true)
+    expect(hasMermaidSignal('graph paper summary')).toBe(false)
+  })
+
+  it('keeps markdown and Mermaid renderers out of the eager result view graph', () => {
+    const resultViewSource = rendererSourceFiles['./resultView.tsx'] ?? ''
+    const markdownSource = rendererSourceFiles['./MarkdownDisplay.tsx'] ?? ''
+
+    expect(resultViewSource).not.toContain("from './MarkdownDisplay'")
+    expect(resultViewSource).toContain("import('./MarkdownDisplay')")
+    expect(markdownSource).not.toContain("from 'mermaid'")
+    expect(markdownSource).toContain("import('mermaid')")
   })
 
   it('ignores unsafe runtime display mapping numbers', () => {
@@ -195,6 +234,35 @@ describe('display engine', () => {
       '模块:知识库',
       '动作:查询',
     ])
+  })
+
+  it('keeps custom regex field extraction on a safe subset', () => {
+    const config = normalizeDisplayConfig({
+      fieldSource: { type: 'regex', pattern: '^([^:]+):([^:]+)$' },
+      fieldMappings: [
+        { index: 0, label: '编号' },
+        { index: 1, label: '内容' },
+      ],
+    })
+    const display = item('A001:安全解析', { config })
+
+    expect(display.fields.map((field) => `${field.label}:${field.value}`)).toEqual([
+      '编号:A001',
+      '内容:安全解析',
+    ])
+  })
+
+  it('rejects unsafe custom regex field patterns before execution', () => {
+    const config = normalizeDisplayConfig({
+      fieldSource: { type: 'regex', pattern: '^(a+)+:(.+)$' },
+      fieldMappings: [
+        { index: 0, label: '重复段' },
+        { index: 1, label: '内容' },
+      ],
+    })
+    const display = item('aaa:secret', { config })
+
+    expect(display.fields.map((field) => field.value)).not.toEqual(['aaa', 'secret'])
   })
 
   it('falls back to list for many plain items and raw for low quality items', () => {

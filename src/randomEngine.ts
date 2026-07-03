@@ -119,6 +119,7 @@ export type RandomSelectionMeta = {
   excludePreviousResult?: boolean
   poolHash: string
   poolSnapshot: RandomPoolSnapshot
+  selectionPoolSnapshot: RandomPoolSnapshot
   diagnostics: RandomSelectionDiagnostics
 }
 
@@ -178,13 +179,16 @@ export function inspectRandomSelectionPool<T>(
   previous: RandomPreviousState = {},
   snapshotLimit = 200,
 ) {
-  const prepared = prepareRandomPool(rule, candidates, previous)
+  const normalizedRule = normalizeRule(rule)
+  const prepared = prepareRandomPool(normalizedRule, candidates, previous)
+  const selectionPool = normalizedRule.allowRepeat ? prepared.pool : prepared.uniquePool
   return {
     diagnostics: prepared.diagnostics,
     candidateCount: prepared.pool.length,
     uniqueCandidateCount: prepared.uniquePool.length,
     poolHash: fingerprintPool(prepared.pool),
     poolSnapshot: snapshotPool(prepared.pool, snapshotLimit),
+    selectionPoolSnapshot: snapshotPool(selectionPool, snapshotLimit),
   }
 }
 
@@ -227,6 +231,7 @@ export function generateRandomSelection<T>(
     excludePreviousResult: normalizedRule.excludePrevious || undefined,
     poolHash: fingerprintPool(prepared.pool),
     poolSnapshot: snapshotPool(prepared.pool),
+    selectionPoolSnapshot: snapshotPool(pool),
     diagnostics,
   }
 
@@ -424,7 +429,7 @@ function fairnessMultiplierFor<T>(
     (safeNumber(stats?.lastHitRound) ?? Infinity) < fairness.cooldownRounds
   let multiplier = 1
 
-  if ((fairness.mode === 'cooldown' || fairness.mode === 'balanced') && recent) return 0
+  if (fairness.mode === 'cooldown' && recent) return 0
   if ((fairness.mode === 'decay' || fairness.mode === 'balanced') && recent) {
     multiplier *= 1 - fairness.recentPenalty
   }
