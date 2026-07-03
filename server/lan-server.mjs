@@ -242,17 +242,41 @@ function readNumberEnv(name, fallback, options = {}) {
   return normalized
 }
 
+function readDbEnvOverrides() {
+  const overrides = {}
+  const dbEnvNames = ['DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME']
+  const hasDbEnv = dbEnvNames.some((name) => process.env[name] !== undefined && process.env[name] !== '')
+  if (process.env.DB_HOST?.trim()) overrides.host = process.env.DB_HOST.trim()
+  if (process.env.DB_PORT) {
+    overrides.port = readNumberEnv('DB_PORT', DEFAULT_DB_CONFIG.port, { integer: true, min: 1, max: 65535 })
+  }
+  if (process.env.DB_USER?.trim()) overrides.user = process.env.DB_USER.trim()
+  if (process.env.DB_PASSWORD !== undefined && process.env.DB_PASSWORD !== '') {
+    overrides.password = process.env.DB_PASSWORD
+  } else if (hasDbEnv && process.env.MYSQL_ROOT_PASSWORD) {
+    overrides.password = process.env.MYSQL_ROOT_PASSWORD
+  }
+  if (process.env.DB_NAME?.trim()) overrides.database = process.env.DB_NAME.trim()
+  return overrides
+}
+
+function defaultDbConfig(overrides = readDbEnvOverrides()) {
+  return { ...DEFAULT_DB_CONFIG, ...overrides }
+}
+
 function isPathInside(basePath, targetPath) {
   const relativePath = path.relative(path.resolve(basePath), path.resolve(targetPath))
   return !relativePath || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath))
 }
 
 async function readDbConfig() {
+  const envOverrides = readDbEnvOverrides()
+  const envDefaults = defaultDbConfig(envOverrides)
   try {
     const content = await readFile(configPath, 'utf8')
-    return { ...DEFAULT_DB_CONFIG, ...JSON.parse(content) }
+    return { ...envDefaults, ...JSON.parse(content), ...envOverrides }
   } catch {
-    return DEFAULT_DB_CONFIG
+    return envDefaults
   }
 }
 
@@ -1399,6 +1423,33 @@ async function addDataGovernanceSchema(conn) {
   `)
 }
 
+async function addActiveGroupNameIndexes(conn) {
+  const addGeneratedNameColumn = async (table) => {
+    await conn
+      .query(`ALTER TABLE ${table} ADD COLUMN active_name VARCHAR(120) GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL THEN name ELSE NULL END) STORED`)
+      .catch((error) => {
+        if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+      })
+  }
+  const dropIndex = async (table, indexName) => {
+    await conn.query(`ALTER TABLE ${table} DROP INDEX ${indexName}`).catch((error) => {
+      if (error?.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw error
+    })
+  }
+  const addUniqueIndex = async (table, indexName) => {
+    await conn.query(`ALTER TABLE ${table} ADD UNIQUE KEY ${indexName} (active_name)`).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addGeneratedNameColumn('material_groups')
+  await dropIndex('material_groups', 'uniq_material_group_name')
+  await addUniqueIndex('material_groups', 'uniq_material_group_active_name')
+  await addGeneratedNameColumn('quote_groups')
+  await dropIndex('quote_groups', 'uniq_quote_group_name')
+  await addUniqueIndex('quote_groups', 'uniq_quote_group_active_name')
+}
+
 async function addScalePerformanceIndexes(conn) {
   const addIndex = async (sql) => {
     await conn.query(sql).catch((error) => {
@@ -1640,6 +1691,11 @@ const SCHEMA_MIGRATIONS = [
     version: 17,
     name: 'quote_click_stats',
     up: addQuoteClickStatsSchema,
+  },
+  {
+    version: 18,
+    name: 'active_group_name_indexes',
+    up: addActiveGroupNameIndexes,
   },
 ]
 
@@ -9892,10 +9948,6 @@ const server = http.createServer(async (req, res) => {
         ok: status.ok,
         service: 'random-token-studio',
         time: status.time,
-        uptimeSeconds: status.uptimeSeconds,
-        database: status.database,
-        disk: status.disk,
-        alerts: status.alerts,
       })
       return
     }

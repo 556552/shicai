@@ -65,6 +65,7 @@ npm run check:backend-parity
 - `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
 - `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码，Docker 部署前必须配置。
+- `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME`：应用容器默认 MySQL 连接配置；`DB_PASSWORD` 留空时默认使用 `MYSQL_ROOT_PASSWORD`。
 - `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。
 Caddy 默认使用 HTTP 直连反代，适合没有备案域名时通过公网 IP 临时访问。正式公网 HTTPS 部署时，建议改用已备案真实域名，并让 Caddy 自动签发证书。
 
@@ -168,6 +169,7 @@ docker image prune -f
 - `15 material_source_meta_columns`：确保素材和素材图片保留导入来源元数据字段。
 - `16 long_material_text_content`：把素材正文升级为 `LONGTEXT`，并为导入明细保留完整正文，列表预览仍单独限长。
 - `17 quote_click_stats`：为语录增加点击次数和最后点击时间统计字段。
+- `18 active_group_name_indexes`：让素材库和语录库名称只在未删除状态下保持唯一，避免回收站记录永久占用名称。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/lan-server.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
 
@@ -178,4 +180,4 @@ docker compose ps
 curl -fsS http://<服务器公网IP>/api/health
 ```
 
-健康检查会返回 HTTP、数据库和磁盘状态。登录后也可以在应用 MySQL 页查看“服务器运维”状态；若用户看到错误提示中的请求 ID，可用该 ID 到服务器日志中定位。
+公开健康检查只返回 `ok`、服务名和检查时间。登录后可以在应用 MySQL 页查看“服务器运维”状态，包括数据库、磁盘、备份和告警详情；若用户看到错误提示中的请求 ID，可用该 ID 到服务器日志中定位。

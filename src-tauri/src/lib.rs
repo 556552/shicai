@@ -3571,6 +3571,8 @@ const LONG_MATERIAL_TEXT_SCHEMA_VERSION: u64 = 16;
 const LONG_MATERIAL_TEXT_SCHEMA_NAME: &str = "long_material_text_content";
 const QUOTE_CLICK_STATS_SCHEMA_VERSION: u64 = 17;
 const QUOTE_CLICK_STATS_SCHEMA_NAME: &str = "quote_click_stats";
+const ACTIVE_GROUP_NAME_SCHEMA_VERSION: u64 = 18;
+const ACTIVE_GROUP_NAME_SCHEMA_NAME: &str = "active_group_name_indexes";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -3804,6 +3806,30 @@ fn add_data_governance_schema(conn: &mut PooledConn) -> AppResult<()> {
         "#,
     )
     .map_err(|err| format!("无法创建媒体一致性报告表：{err}"))
+}
+
+fn add_active_group_name_indexes(conn: &mut PooledConn) -> AppResult<()> {
+    for (table, old_index, active_index) in [
+        (
+            "material_groups",
+            "uniq_material_group_name",
+            "uniq_material_group_active_name",
+        ),
+        (
+            "quote_groups",
+            "uniq_quote_group_name",
+            "uniq_quote_group_active_name",
+        ),
+    ] {
+        add_column_if_missing(
+            conn,
+            table,
+            "active_name VARCHAR(120) GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL THEN name ELSE NULL END) STORED",
+        )?;
+        drop_index_if_exists(conn, table, old_index)?;
+        add_index_if_missing(conn, table, &format!("UNIQUE KEY {active_index} (active_name)"))?;
+    }
+    Ok(())
 }
 
 fn add_scale_performance_indexes(conn: &mut PooledConn) -> AppResult<()> {
@@ -4128,6 +4154,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             QUOTE_CLICK_STATS_SCHEMA_VERSION,
             QUOTE_CLICK_STATS_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, ACTIVE_GROUP_NAME_SCHEMA_VERSION)? {
+        add_active_group_name_indexes(conn)?;
+        record_schema_migration(
+            conn,
+            ACTIVE_GROUP_NAME_SCHEMA_VERSION,
+            ACTIVE_GROUP_NAME_SCHEMA_NAME,
         )?;
     }
     Ok(())
