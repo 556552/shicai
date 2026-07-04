@@ -133,33 +133,45 @@ import type {
 } from './resultTypes'
 import {
   BrandTitle,
+  BackgroundsInspector,
   COMPACT_RESULT_PAGE_SIZE,
   ConfirmDialog,
   DEFAULT_DB_CONFIG,
   DEFAULT_TEMPLATE,
   DISPLAY_DIAGNOSTICS_KEY,
+  DisplayConfigInspectorPanel,
   GenerationBasicsPanel,
   GenerationOptionsPanel,
   GenerationPresetPanel,
   HISTORY_FAVORITES_KEY,
+  HistoryInspector,
   HistoryPanel,
   IMPORT_CLEANUP_SCOPES,
   IMPORT_FILE_ACCEPT,
+  ImportReportDialog,
   ImportPreviewDialog,
   ImportTaskPanel,
+  ImportsInspector,
   MAX_COMPLEX_BATCH_BYTES,
   MAX_COMPLEX_MATERIAL_ITEMS,
   MAX_GENERATION_COUNT,
+  MaterialsInspector,
+  MaterialDetailDialog,
   MEDIA_RESULT_PAGE_SIZE,
   MEMORY_NOTICE_KEY,
   MEMORY_REVIEW_PAGE_SIZE,
+  MemoryInspector,
+  MemoryStudyDialog,
+  MemoryTimelineDialog,
   MixedGroupsPanel,
-  OpsGovernancePanel,
   RandomRulePanel,
   RandomSimulationPanel,
   RandomStatsPanel,
   SAMPLE_TEXT,
   SmartSeparatorPreviewDialog,
+  SystemSettingsDialog,
+  WorkspaceNavigation,
+  WorkspaceSystemButton,
   appendStoredDisplayFeedback,
   complexDraftBatches,
   complexDraftTitle,
@@ -168,13 +180,11 @@ import {
   createSmartSeparatorPreview,
   csvCell,
   dateStamp,
-  displayFieldSourceDetail,
   editableDisplayConfig,
   enrichImportItemsWithWorker,
   errorMessage,
   estimateComplexDrafts,
   focusableElements,
-  formatFieldMappings,
   formatFileSize,
   formatQuoteSaveNotice,
   formatSaveNotice,
@@ -183,10 +193,7 @@ import {
   historySourceName,
   imageFileExtension,
   importClientItemId,
-  importItemOcrLabel,
-  importItemPageNumber,
   importItemStatusCounts,
-  importItemStatusLabel,
   importPriorityLabel,
   importReportFilterMatches,
   importReportSearchMatches,
@@ -198,7 +205,6 @@ import {
   importSourceName,
   importStorageWarning,
   importTaskSearchMatches,
-  importTaskStatusLabel,
   importedValuesFromBinary,
   isComplexMaterial,
   matchesMaterialType,
@@ -219,9 +225,7 @@ import {
   materialTags,
   MaterialToolsPanel,
   materialTypeLabel,
-  materialValuePreview,
   materialsTextForGroup,
-  memoryRatingLabel,
   memoryReviewPreviewText,
   memoryReviewStateLabel,
   MemoryCurveCard,
@@ -251,7 +255,6 @@ import {
   normalizeTagInput,
   normalizedWeight,
   optimizedImageUpload,
-  parseFieldMappings,
   parseMaterialLines,
   previewImagesFromAssets,
   quoteTags,
@@ -265,10 +268,8 @@ import {
   buildResultAmbientVisual,
   resolveAmbientImagePalette,
   smartSeparatorNotice,
-  splitDisplayConfigList,
   timeValue,
   uniqueTags,
-  updateDisplayFieldSourceDetail,
   upsertImportSession,
   validateDisplayConfigDraft,
   validateMaterialImages,
@@ -1737,17 +1738,6 @@ function App() {
       activeMemoryReview.includeIndex,
     )
   }, [activeMemoryReview, memoryAnswerVisible, memoryReviewText])
-  const visibleMemoryReviewItems = useMemo(
-    () => fallbackMemoryReviewItems.slice(0, memoryReviewVisibleLimit),
-    [fallbackMemoryReviewItems, memoryReviewVisibleLimit],
-  )
-  const hiddenMemoryReviewCount = Math.max(
-    0,
-    fallbackMemoryReviewItems.length - visibleMemoryReviewItems.length,
-  )
-  const hasMemoryPayload = Boolean(memoryReviewDetail?.payload)
-  const memoryPayloadTotal = memoryReviewDetail?.payload?.sequence.length ?? 0
-  const visibleMemoryPayloadCount = Math.min(memoryReviewVisibleLimit, memoryPayloadTotal)
   const leechReviews = useMemo(() => {
     const reviews = [...(data?.memory.dueReviews ?? []), ...(data?.memory.upcomingReviews ?? [])]
     const uniqueReviews = new Map<number, MemoryReview>()
@@ -5259,89 +5249,23 @@ function App() {
       <Workspace>
         <MaterialGroupPanel
           navigation={(
-            <nav className="workspace-module-nav" aria-label="工作区模块">
-              <div className="module-nav-group">
-                <span>功能</span>
-                <NativeButton
-                  className={activeWorkspaceModule === 'generator' ? 'module-nav-row active' : 'module-nav-row'}
-                  type="button"
-                  aria-current={activeWorkspaceModule === 'generator' ? 'page' : undefined}
-                  onClick={() => openWorkspaceModule('generator')}
-                >
-                  <Shuffle size={20} />
-                  <strong>生成</strong>
-                  <small>{randomCandidateSummary}</small>
-                </NativeButton>
-                <NativeButton
-                  className={activeWorkspaceModule === 'history' ? 'module-nav-row active' : 'module-nav-row'}
-                  type="button"
-                  aria-current={activeWorkspaceModule === 'history' ? 'page' : undefined}
-                  onClick={() => openWorkspaceModule('history')}
-                >
-                  <History size={20} />
-                  <strong>历史</strong>
-                  <small>{data?.historyPage?.total ?? selectedHistory.length} 条</small>
-                </NativeButton>
-                <NativeButton
-                  className={activeWorkspaceModule === 'memory' ? 'module-nav-row active' : 'module-nav-row'}
-                  type="button"
-                  aria-current={activeWorkspaceModule === 'memory' ? 'page' : undefined}
-                  onClick={() => openWorkspaceModule('memory')}
-                >
-                  <Brain size={20} />
-                  <strong>记忆</strong>
-                  <small>{data?.memory.dueReviews.length ?? 0} 待复习</small>
-                </NativeButton>
-              </div>
-              <div className="module-nav-group">
-                <span>资料库</span>
-                <NativeButton
-                  className={activeWorkspaceModule === 'materials' ? 'module-nav-row active' : 'module-nav-row'}
-                  type="button"
-                  aria-current={activeWorkspaceModule === 'materials' ? 'page' : undefined}
-                  onClick={() => openWorkspaceModule('materials')}
-                >
-                  <Layers size={20} />
-                  <strong>素材库</strong>
-                  <small>{libraryMaterialTotalCount} 条素材</small>
-                </NativeButton>
-                <NativeButton
-                  className={activeWorkspaceModule === 'backgrounds' ? 'module-nav-row active' : 'module-nav-row'}
-                  type="button"
-                  aria-current={activeWorkspaceModule === 'backgrounds' ? 'page' : undefined}
-                  onClick={() => openWorkspaceModule('backgrounds')}
-                >
-                  <ImagePlus size={20} />
-                  <strong>背景库</strong>
-                  <small>{backgroundAssetTotalCount} 张背景</small>
-                </NativeButton>
-                <NativeButton
-                  className={activeWorkspaceModule === 'imports' ? 'module-nav-row active' : 'module-nav-row'}
-                  type="button"
-                  aria-current={activeWorkspaceModule === 'imports' ? 'page' : undefined}
-                  onClick={() => openWorkspaceModule('imports')}
-                >
-                  <Upload size={20} />
-                  <strong>导入任务</strong>
-                  <small>活动 {runningImportSessions.length}</small>
-                </NativeButton>
-              </div>
-            </nav>
+            <WorkspaceNavigation
+              activeModule={activeWorkspaceModule}
+              randomCandidateSummary={randomCandidateSummary}
+              historyTotal={data?.historyPage?.total ?? selectedHistory.length}
+              memoryDueCount={data?.memory.dueReviews.length ?? 0}
+              materialTotalCount={libraryMaterialTotalCount}
+              backgroundTotalCount={backgroundAssetTotalCount}
+              runningImportCount={runningImportSessions.length}
+              onOpenModule={openWorkspaceModule}
+            />
           )}
           footer={(
-            <div className="sidebar-system-launcher">
-              <NativeButton
-                className="native-icon-action sidebar-system-button"
-                ref={systemSettingsTriggerRef}
-                type="button"
-                title="MySQL 与运维设置"
-                aria-label="打开 MySQL 与运维设置"
-                onClick={() => setMysqlSettingsOpen(true)}
-                disabled={busy}
-              >
-                <Settings size={20} />
-              </NativeButton>
-            </div>
+            <WorkspaceSystemButton
+              busy={busy}
+              triggerRef={systemSettingsTriggerRef}
+              onOpen={() => setMysqlSettingsOpen(true)}
+            />
           )}
         />
 
@@ -6592,532 +6516,16 @@ function App() {
               />
 
               {selectedGroup && activeGroupDisplayConfig ? (
-                <div className="display-config-panel">
-                  <div className="display-config-head">
-                    <div>
-                      <strong>素材库展示配置</strong>
-                      <small>{selectedGroup.name} · 影响自动展示算法</small>
-                    </div>
-                    <NativeButton
-                      className="native-action-button"
-                      type="button"
-                      onClick={applySelectedDisplayPreset}
-                      disabled={!statusOk || busy}
-                    >
-                      <Undo2 size={16} />
-                      <span>应用预设</span>
-                    </NativeButton>
-                    <NativeButton
-                      className="native-action-button"
-                      type="button"
-                      onClick={saveGroupDisplayConfig}
-                      disabled={!statusOk || busy}
-                    >
-                      <Save size={16} />
-                      <span>保存</span>
-                    </NativeButton>
-                  </div>
-                  <div className="display-config-grid">
-                    <label>
-                      <span>展示预设</span>
-                      <NativeMenu
-                        value={activeGroupDisplayConfig.presetId ?? 'default'}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            presetId: event.target.value as MaterialGroupDisplayConfig['presetId'],
-                          }))
-                        }
-                      >
-                        {DISPLAY_PRESETS.map((preset) => (
-                          <option value={preset.id} key={preset.id}>
-                            {preset.label}
-                          </option>
-                        ))}
-                      </NativeMenu>
-                    </label>
-                    <label>
-                      <span>默认模式</span>
-                      <NativeMenu
-                        value={activeGroupDisplayConfig.defaultMode ?? 'auto'}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            defaultMode: event.target.value as ResultDisplayMode,
-                          }))
-                        }
-                      >
-                        {(['auto', 'card', 'list', 'table', 'raw'] as const).map((mode) => (
-                          <option value={mode} key={mode}>
-                            {displayModeLabel(mode)}
-                          </option>
-                        ))}
-                      </NativeMenu>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.preferReaderForLongText !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            preferReaderForLongText: event.target.checked,
-                          }))
-                        }
-                      />
-                      <span>长文本优先阅读模式</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={Boolean(activeGroupDisplayConfig.forceRawWhenLowConfidence)}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            forceRawWhenLowConfidence: event.target.checked,
-                          }))
-                        }
-                      />
-                      <span>低置信度自动原文</span>
-                    </label>
-                    <label>
-                      <span>字段标签</span>
-                      <NativeTextField
-                        value={(activeGroupDisplayConfig.fieldLabels ?? []).join('，')}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            fieldLabels: splitDisplayConfigList(event.target.value),
-                          }))
-                        }
-                        placeholder="编号，模块，动作，结果"
-                      />
-                    </label>
-                    <label>
-                      <span>字段映射</span>
-                      <NativeTextField
-                        value={formatFieldMappings(activeGroupDisplayConfig.fieldMappings)}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            fieldMappings: parseFieldMappings(event.target.value),
-                          }))
-                        }
-                        placeholder="0:编号:id，1:模块:module，2:动作:action"
-                      />
-                    </label>
-                    <label>
-                      <span>字段来源</span>
-                      <NativeMenu
-                        value={activeGroupDisplayConfig.fieldSource?.type ?? 'auto'}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => {
-                            const editable = editableDisplayConfig(current)
-                            return {
-                              ...editable,
-                              fieldSource: {
-                                ...editable.fieldSource,
-                                type: event.target.value as NonNullable<MaterialGroupDisplayConfig['fieldSource']>['type'],
-                              },
-                            }
-                          })
-                        }
-                      >
-                        <option value="auto">自动识别</option>
-                        <option value="separator">按分隔符</option>
-                        <option value="line">按行</option>
-                        <option value="regex">按正则</option>
-                        <option value="json">按 JSON</option>
-                      </NativeMenu>
-                    </label>
-                    <label>
-                      <span>分隔符</span>
-                      <NativeMenu
-                        value={activeGroupDisplayConfig.fieldSource?.separator ?? 'auto'}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => {
-                            const editable = editableDisplayConfig(current)
-                            return {
-                              ...editable,
-                              fieldSource: {
-                                ...editable.fieldSource,
-                                separator: event.target.value as NonNullable<MaterialGroupDisplayConfig['fieldSource']>['separator'],
-                              },
-                            }
-                          })
-                        }
-                        disabled={(activeGroupDisplayConfig.fieldSource?.type ?? 'auto') !== 'separator'}
-                      >
-                        <option value="auto">自动</option>
-                        <option value="tab">Tab</option>
-                        <option value="space">空格</option>
-                        <option value="comma">逗号</option>
-                        <option value="pipe">竖线</option>
-                        <option value="custom">自定义</option>
-                      </NativeMenu>
-                    </label>
-                    <label>
-                      <span>自定义分隔/正则</span>
-                      <NativeTextField
-                        value={displayFieldSourceDetail(activeGroupDisplayConfig)}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => updateDisplayFieldSourceDetail(current, event.target.value))
-                        }
-                        placeholder="自定义分隔符，或正则捕获表达式"
-                      />
-                    </label>
-                    <label>
-                      <span>动作词</span>
-                      <NativeTextField
-                        value={(activeGroupDisplayConfig.actionWords ?? []).join('，')}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            actionWords: splitDisplayConfigList(event.target.value),
-                          }))
-                        }
-                        placeholder="新增，编辑，查询，导入"
-                      />
-                    </label>
-                    <label>
-                      <span>结果词</span>
-                      <NativeTextField
-                        value={(activeGroupDisplayConfig.resultWords ?? []).join('，')}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            resultWords: splitDisplayConfigList(event.target.value),
-                          }))
-                        }
-                        placeholder="形成，支撑，提升，沉淀"
-                      />
-                    </label>
-                    <label>
-                      <span>标题模板</span>
-                      <NativeTextField
-                        value={activeGroupDisplayConfig.templates?.title ?? ''}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            templates: {
-                              ...editableDisplayConfig(current).templates,
-                              title: event.target.value,
-                            },
-                          }))
-                        }
-                        placeholder="{{编号}} {{模块}}"
-                      />
-                    </label>
-                    <label>
-                      <span>摘要模板</span>
-                      <NativeTextField
-                        value={activeGroupDisplayConfig.templates?.summary ?? ''}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            templates: {
-                              ...editableDisplayConfig(current).templates,
-                              summary: event.target.value,
-                            },
-                          }))
-                        }
-                        placeholder="{{动作}} -> {{结果}}"
-                      />
-                    </label>
-                    <label>
-                      <span>复制模板</span>
-                      <NativeTextField
-                        value={activeGroupDisplayConfig.templates?.copy ?? ''}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            templates: {
-                              ...editableDisplayConfig(current).templates,
-                              copy: event.target.value,
-                            },
-                          }))
-                        }
-                        placeholder="{{编号}} {{模块}} - {{动作}} -> {{结果}}"
-                      />
-                    </label>
-                    <label>
-                      <span>阅读行距</span>
-                      <NativeMenu
-                        value={activeGroupDisplayConfig.reader?.lineHeight ?? 'standard'}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            reader: {
-                              ...editableDisplayConfig(current).reader,
-                              lineHeight: event.target.value as NonNullable<MaterialGroupDisplayConfig['reader']>['lineHeight'],
-                            },
-                          }))
-                        }
-                      >
-                        <option value="compact">紧凑</option>
-                        <option value="standard">标准</option>
-                        <option value="relaxed">舒展</option>
-                      </NativeMenu>
-                    </label>
-                    <label>
-                      <span>阅读字号</span>
-                      <NativeMenu
-                        value={activeGroupDisplayConfig.reader?.fontScale ?? 'standard'}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            reader: {
-                              ...editableDisplayConfig(current).reader,
-                              fontScale: event.target.value as NonNullable<MaterialGroupDisplayConfig['reader']>['fontScale'],
-                            },
-                          }))
-                        }
-                      >
-                        <option value="small">小</option>
-                        <option value="standard">标准</option>
-                        <option value="large">大</option>
-                      </NativeMenu>
-                    </label>
-                    <label>
-                      <span>高亮词</span>
-                      <NativeTextField
-                        value={(activeGroupDisplayConfig.reader?.highlightKeywords ?? []).join('，')}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            reader: {
-                              ...editableDisplayConfig(current).reader,
-                              highlightKeywords: splitDisplayConfigList(event.target.value),
-                            },
-                          }))
-                        }
-                        placeholder="风险，重点，答案"
-                      />
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.markdown?.enabled !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            markdown: {
-                              ...editableDisplayConfig(current).markdown,
-                              enabled: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>启用 Markdown 展示</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.markdown?.autoDetect !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            markdown: {
-                              ...editableDisplayConfig(current).markdown,
-                              autoDetect: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>自动识别 Markdown</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.markdown?.renderMermaid !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            markdown: {
-                              ...editableDisplayConfig(current).markdown,
-                              renderMermaid: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>渲染 Mermaid 流程图</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.markdown?.highlightCode !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            markdown: {
-                              ...editableDisplayConfig(current).markdown,
-                              highlightCode: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>代码语法高亮</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.markdown?.showLineNumbers !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            markdown: {
-                              ...editableDisplayConfig(current).markdown,
-                              showLineNumbers: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>代码显示行号</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.markdown?.showCodeHeader !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            markdown: {
-                              ...editableDisplayConfig(current).markdown,
-                              showCodeHeader: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>代码显示工具栏</span>
-                    </label>
-                    <label>
-                      <span>代码高亮字符上限</span>
-                      <NativeTextField
-                        type="number"
-                        min={500}
-                        max={100000}
-                        step={500}
-                        value={activeGroupDisplayConfig.markdown?.maxHighlightChars ?? 20000}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            markdown: {
-                              ...editableDisplayConfig(current).markdown,
-                              maxHighlightChars: Number(event.target.value),
-                            },
-                          }))
-                        }
-                      />
-                    </label>
-                    <label>
-                      <span>Markdown 字符上限</span>
-                      <NativeTextField
-                        type="number"
-                        min={1000}
-                        max={100000}
-                        step={1000}
-                        value={activeGroupDisplayConfig.markdown?.maxRenderChars ?? 30000}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            markdown: {
-                              ...editableDisplayConfig(current).markdown,
-                              maxRenderChars: Number(event.target.value),
-                            },
-                          }))
-                        }
-                      />
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={Boolean(activeGroupDisplayConfig.featureFlags?.diagnostics)}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            featureFlags: {
-                              ...editableDisplayConfig(current).featureFlags,
-                              diagnostics: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>素材库默认诊断</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.featureFlags?.visualScoring !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            featureFlags: {
-                              ...editableDisplayConfig(current).featureFlags,
-                              visualScoring: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>启用视觉质量评分</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.featureFlags?.worker !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            featureFlags: {
-                              ...editableDisplayConfig(current).featureFlags,
-                              worker: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>Web Worker 异步排版</span>
-                    </label>
-                    <label className="native-toggle">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={activeGroupDisplayConfig.featureFlags?.safeRenderer !== false}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            featureFlags: {
-                              ...editableDisplayConfig(current).featureFlags,
-                              safeRenderer: event.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>安全渲染兜底</span>
-                    </label>
-                    <label>
-                      <span>算法版本</span>
-                      <NativeMenu
-                        value={activeGroupDisplayConfig.algorithmVariant ?? 'stable'}
-                        onChange={(event) =>
-                          updateGroupDisplayConfigDraft((current) => ({
-                            ...editableDisplayConfig(current),
-                            algorithmVariant: event.target.value as MaterialGroupDisplayConfig['algorithmVariant'],
-                          }))
-                        }
-                      >
-                        <option value="stable">稳定版</option>
-                        <option value="next">下一版灰度</option>
-                      </NativeMenu>
-                    </label>
-                  </div>
-                  {activeDisplayConfigIssues.length ? (
-                    <div className="display-config-issues">
-                      {activeDisplayConfigIssues.map((issue) => (
-                        <span className={issue.level} key={issue.message}>
-                          {issue.message}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
+                <DisplayConfigInspectorPanel
+                  groupName={selectedGroup.name}
+                  config={activeGroupDisplayConfig}
+                  issues={activeDisplayConfigIssues}
+                  statusOk={statusOk}
+                  busy={busy}
+                  onApplyPreset={applySelectedDisplayPreset}
+                  onSave={saveGroupDisplayConfig}
+                  onUpdateConfig={updateGroupDisplayConfigDraft}
+                />
               ) : null}
 
               <MixedGroupsPanel
@@ -7191,425 +6599,117 @@ function App() {
           ) : null}
 
           {activeWorkspaceModule === 'materials' ? (
-            <div className="tab-page module-inspector-page">
-              <NativeInspectorSection eyebrow="素材库" title={selectedGroup?.name ?? '未选择素材库'}>
-                <div className="module-inspector-stats">
-                  <span>素材库</span>
-                  <strong>{materialLibraryGroups.length} 个</strong>
-                  <span>素材总数</span>
-                  <strong>{libraryMaterialTotalCount} 条</strong>
-                  <span>当前库</span>
-                  <strong>{selectedGroup ? `${selectedGroupEnabledCount} 可用 / ${materialTotalCount} 条` : '未选择'}</strong>
-                  <span>已载入</span>
-                  <strong>{materialLoadedCount} 条</strong>
-                </div>
-                <div className="button-row stretch">
-                  <NativeButton
-                    className="native-action-button primary"
-                    type="button"
-                    onClick={() => selectedGroupId ? void openMaterialLibrary(selectedGroupId) : void createGroup()}
-                    disabled={!statusOk || busy}
-                  >
-                    <Layers size={16} />
-                    <span>{selectedGroupId ? '打开当前库' : '创建素材库'}</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
-                    <RefreshCw size={16} />
-                    <span>刷新</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-
-              <NativeInspectorSection eyebrow="导入" title="素材入口">
-                <div className="module-inspector-action-list">
-                  <NativeButton className="native-action-button" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
-                    <FileText size={16} />
-                    <span>导入 Markdown / PDF</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" type="button" onClick={() => setMaterialInputMode('complex')} disabled={!statusOk || busy || !selectedGroupId}>
-                    <ImagePlus size={16} />
-                    <span>切到复杂素材</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-
-              <NativeInspectorSection eyebrow="展示" title={activeGroupDisplayConfig ? displayModeLabel(activeGroupDisplayConfig.defaultMode ?? 'auto') : '自动'}>
-                <div className="module-inspector-stats">
-                  <span>阅读模式</span>
-                  <strong>{activeGroupDisplayConfig?.preferReaderForLongText !== false ? '长文本优先' : '按素材判断'}</strong>
-                  <span>诊断</span>
-                  <strong>{activeGroupDisplayConfig?.featureFlags?.diagnostics ? '默认开启' : '按全局设置'}</strong>
-                  <span>渲染</span>
-                  <strong>{activeGroupDisplayConfig?.featureFlags?.worker === false ? '同步渲染' : 'Worker 异步'}</strong>
-                  <span>Markdown</span>
-                  <strong>{activeGroupDisplayConfig?.markdown?.enabled === false ? '关闭' : activeGroupDisplayConfig?.markdown?.renderMermaid === false ? '仅文本' : '流程图'}</strong>
-                </div>
-                <small className="module-inspector-note">展示配置会影响结果区自动卡片、列表、表格与原文模式的判断。</small>
-              </NativeInspectorSection>
-            </div>
+            <MaterialsInspector
+              selectedGroup={selectedGroup}
+              materialLibraryGroupCount={materialLibraryGroups.length}
+              libraryMaterialTotalCount={libraryMaterialTotalCount}
+              selectedGroupEnabledCount={selectedGroupEnabledCount}
+              materialTotalCount={materialTotalCount}
+              materialLoadedCount={materialLoadedCount}
+              statusOk={statusOk}
+              busy={busy}
+              selectedGroupId={selectedGroupId}
+              activeGroupDisplayConfig={activeGroupDisplayConfig}
+              onOpenCurrentOrCreate={() => selectedGroupId ? void openMaterialLibrary(selectedGroupId) : void createGroup()}
+              onRefresh={refreshData}
+              onOpenDocumentImport={openDocumentImport}
+              onUseComplexInput={() => setMaterialInputMode('complex')}
+            />
           ) : null}
 
           {activeWorkspaceModule === 'backgrounds' ? (
-            <div className="tab-page module-inspector-page">
-              <NativeInspectorSection eyebrow="背景库" title={`${backgroundAssetTotalCount} 张`}>
-                <div className="module-inspector-stats">
-                  <span>参与随机</span>
-                  <strong>{enabledBackgroundAssetCount} 张</strong>
-                  <span>总权重</span>
-                  <strong>{backgroundAssetWeightTotal.toFixed(1)}</strong>
-                  <span>停用</span>
-                  <strong>{backgroundSummary.disabledCount} 张</strong>
-                  <span>当前背景</span>
-                  <strong>{fullscreenBackground?.title || fullscreenBackground?.fileName || '未选择'}</strong>
-                </div>
-                <div className="button-row stretch">
-                  <NativeButton className="native-action-button primary" type="button" onClick={() => setBackgroundLibraryOpen(true)} disabled={!statusOk || busy}>
-                    <ImagePlus size={16} />
-                    <span>管理背景库</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" type="button" onClick={() => void loadBackgroundAssets()} disabled={!statusOk || backgroundAssetsLoading}>
-                    <RefreshCw size={16} />
-                    <span>{backgroundAssetsLoading ? '刷新中' : '刷新'}</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-
-              <NativeInspectorSection eyebrow="全屏" title="结果背景">
-                <div className="module-inspector-action-list">
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    onClick={() => pickFullscreenBackground(true)}
-                    disabled={!statusOk || backgroundAssetsLoading || !enabledBackgroundAssetCount}
-                  >
-                    <RefreshCw size={16} />
-                    <span>随机切换背景</span>
-                  </NativeButton>
-                  <NativeButton
-                    className={fullscreenBackgroundMotionActive ? 'native-action-button active' : 'native-action-button'}
-                    type="button"
-                    onClick={() => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)}
-                    disabled={fullscreenBackgroundViewportFallback}
-                    aria-pressed={fullscreenBackgroundMotionActive}
-                  >
-                    <Sparkles size={16} />
-                    <span>{fullscreenBackgroundMotionActive ? '动态已开' : '动态关闭'}</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-            </div>
+            <BackgroundsInspector
+              backgroundAssetTotalCount={backgroundAssetTotalCount}
+              enabledBackgroundAssetCount={enabledBackgroundAssetCount}
+              backgroundAssetWeightTotal={backgroundAssetWeightTotal}
+              disabledBackgroundAssetCount={backgroundSummary.disabledCount}
+              currentBackgroundTitle={fullscreenBackground?.title || fullscreenBackground?.fileName || '未选择'}
+              statusOk={statusOk}
+              busy={busy}
+              loading={backgroundAssetsLoading}
+              motionActive={fullscreenBackgroundMotionActive}
+              motionEnabled={fullscreenBackgroundMotionEnabled}
+              motionViewportFallback={fullscreenBackgroundViewportFallback}
+              onOpenLibrary={() => setBackgroundLibraryOpen(true)}
+              onRefresh={() => loadBackgroundAssets()}
+              onPickRandom={() => pickFullscreenBackground(true)}
+              onToggleMotion={updateFullscreenBackgroundMotion}
+            />
           ) : null}
 
           {activeWorkspaceModule === 'imports' ? (
-            <div className="tab-page module-inspector-page">
-              <NativeInspectorSection eyebrow="导入任务" title={`${runningImportSessions.length} 个活动`}>
-                <div className="module-inspector-stats">
-                  <span>活动任务</span>
-                  <strong>{runningImportSessions.length}</strong>
-                  <span>最近任务</span>
-                  <strong>{recentImportSessions.length}</strong>
-                  <span>当前筛选</span>
-                  <strong>{importTaskSearch.trim() || '全部任务'}</strong>
-                  <span>清理范围</span>
-                  <strong>{importCleanupScope}</strong>
-                </div>
-                <div className="button-row stretch">
-                  <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
-                    <FileText size={16} />
-                    <span>导入文档</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" type="button" onClick={() => void refreshImportSessions()} disabled={!statusOk || busy}>
-                    <RefreshCw size={16} />
-                    <span>刷新任务</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-
-              <NativeInspectorSection eyebrow="维护" title="任务队列">
-                <div className="module-inspector-action-list">
-                  <NativeButton className="native-action-button" type="button" onClick={cleanupImportSessions} disabled={!statusOk || busy || !importSessions.length}>
-                    <Trash2 size={16} />
-                    <span>按当前范围清理</span>
-                  </NativeButton>
-                  <small className="module-inspector-note">导入弹层关闭后，任务仍会在这里持续显示进度、报告与回滚入口。</small>
-                </div>
-              </NativeInspectorSection>
-            </div>
+            <ImportsInspector
+              runningCount={runningImportSessions.length}
+              recentCount={recentImportSessions.length}
+              searchTerm={importTaskSearch}
+              cleanupScope={importCleanupScope}
+              sessionCount={importSessions.length}
+              statusOk={statusOk}
+              busy={busy}
+              onOpenDocumentImport={openDocumentImport}
+              onRefresh={() => refreshImportSessions()}
+              onCleanup={cleanupImportSessions}
+            />
           ) : null}
 
           {activeWorkspaceModule === 'history' ? (
-            <div className="tab-page module-inspector-page">
-              <NativeInspectorSection eyebrow="历史" title={`${data?.historyPage?.total ?? selectedHistory.length} 条`}>
-                <div className="module-inspector-stats">
-                  <span>当前显示</span>
-                  <strong>{selectedHistory.length} 条</strong>
-                  <span>收藏</span>
-                  <strong>{favoriteHistoryIds.size} 条</strong>
-                  <span>分组筛选</span>
-                  <strong>{historyGroupFilter === 'all' ? '全部素材库' : historyGroupFilter === 'current' ? '当前素材库' : historyGroupFilter}</strong>
-                  <span>排序</span>
-                  <strong>{historySortMode === 'oldest' ? '最早优先' : '最新优先'}</strong>
-                </div>
-                <div className="button-row stretch">
-                  <NativeButton className="native-action-button" type="button" onClick={exportFilteredHistory} disabled={!selectedHistory.length}>
-                    <Download size={16} />
-                    <span>导出筛选</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button danger-text" type="button" onClick={requestClearHistory} disabled={!selectedHistory.length || busy}>
-                    <Trash2 size={16} />
-                    <span>清理历史</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-
-              <NativeInspectorSection eyebrow="结果" title="回放">
-                <div className="module-inspector-action-list">
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    onClick={loadMoreHistory}
-                    disabled={!data?.historyPage?.hasMore || historyPageLoading}
-                  >
-                    <Plus size={16} />
-                    <span>{historyPageLoading ? '加载中' : '加载更多历史'}</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
-                    <RefreshCw size={16} />
-                    <span>刷新历史</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-            </div>
+            <HistoryInspector
+              totalCount={data?.historyPage?.total ?? selectedHistory.length}
+              selectedCount={selectedHistory.length}
+              favoriteCount={favoriteHistoryIds.size}
+              groupFilterLabel={historyGroupFilter === 'all' ? '全部素材库' : historyGroupFilter === 'current' ? '当前素材库' : historyGroupFilter}
+              sortLabel={historySortMode === 'oldest' ? '最早优先' : '最新优先'}
+              busy={busy}
+              hasMore={Boolean(data?.historyPage?.hasMore)}
+              loadingMore={historyPageLoading}
+              onExportFiltered={exportFilteredHistory}
+              onRequestClear={requestClearHistory}
+              onLoadMore={loadMoreHistory}
+              onRefresh={refreshData}
+            />
           ) : null}
 
           {activeWorkspaceModule === 'memory' ? (
-            <div className="tab-page module-inspector-page">
-              <NativeInspectorSection eyebrow="记忆" title={`${data?.memory.dueReviews.length ?? 0} 待复习`}>
-                <div className="module-inspector-stats">
-                  <span>总复习</span>
-                  <strong>{memorySummary?.totalReviews ?? 0}</strong>
-                  <span>到期</span>
-                  <strong>{data?.memory.dueReviews.length ?? 0}</strong>
-                  <span>未来</span>
-                  <strong>{data?.memory.upcomingReviews.length ?? 0}</strong>
-                  <span>难记项</span>
-                  <strong>{leechReviews.length}</strong>
-                </div>
-                <div className="button-row stretch">
-                  <NativeButton className="native-action-button" type="button" onClick={requestMemoryNotificationPermission} disabled={!statusOk || busy}>
-                    <Clock3 size={16} />
-                    <span>浏览器通知</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" type="button" onClick={backfillMemory} disabled={!statusOk || busy}>
-                    <History size={16} />
-                    <span>旧历史加入记忆</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-
-              <NativeInspectorSection eyebrow="复习" title="操作">
-                <div className="module-inspector-action-list">
-                  <NativeButton className="native-action-button" type="button" onClick={undoLastMemoryReview} disabled={!statusOk || busy}>
-                    <Undo2 size={16} />
-                    <span>撤销最近反馈</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
-                    <RefreshCw size={16} />
-                    <span>刷新记忆</span>
-                  </NativeButton>
-                </div>
-              </NativeInspectorSection>
-            </div>
+            <MemoryInspector
+              memorySummary={memorySummary ?? null}
+              dueCount={data?.memory.dueReviews.length ?? 0}
+              upcomingCount={data?.memory.upcomingReviews.length ?? 0}
+              leechCount={leechReviews.length}
+              statusOk={statusOk}
+              busy={busy}
+              onRequestNotificationPermission={requestMemoryNotificationPermission}
+              onBackfillMemory={backfillMemory}
+              onUndoLastReview={undoLastMemoryReview}
+              onRefresh={refreshData}
+            />
           ) : null}
 
         </InspectorPane>
       </Workspace>
 
       {mysqlSettingsOpen ? (
-        <section
-          className="system-settings-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="MySQL 与运维设置"
-          aria-busy={busy}
-          data-dialog-busy={busy ? 'true' : undefined}
-          onMouseDown={(event) => {
-            if (!busy && event.target === event.currentTarget) closeMysqlSettingsDialog()
-          }}
-        >
-          <div className="system-settings-drawer">
-            <header className="system-settings-header">
-              <div className="system-settings-title">
-                <span className="eyebrow">系统</span>
-                <strong>MySQL 与运维设置</strong>
-                <small>{statusOk ? '数据库已连接' : '请先配置并初始化数据库'}</small>
-              </div>
-              <NativeButton
-                className="native-icon-action"
-                type="button"
-                title="关闭"
-                aria-label="关闭 MySQL 与运维设置"
-                onClick={closeMysqlSettingsDialog}
-                disabled={busy}
-              >
-                <X size={18} />
-              </NativeButton>
-            </header>
-
-            <div className="system-settings-summary" aria-label="系统状态摘要">
-              <span>
-                <small>数据库</small>
-                <strong>{statusOk ? 'MySQL 已连接' : 'MySQL 未就绪'}</strong>
-              </span>
-              <span>
-                <small>运行模式</small>
-                <strong>{browserMode ? '浏览器模式' : '桌面模式'}</strong>
-              </span>
-              <span>
-                <small>服务器</small>
-                <strong>{opsStatus?.ok ? '运维正常' : '待检查'}</strong>
-              </span>
-              <span>
-                <small>回收站</small>
-                <strong>{recycleBin.length} 条</strong>
-              </span>
-            </div>
-
-            <div className="system-settings-body mysql-page">
-              <div className="system-settings-primary">
-                <section className="system-settings-card system-settings-connection-card">
-                  <div className="system-settings-card-head">
-                    <span className="eyebrow">连接</span>
-                    <strong>本地 MySQL</strong>
-                    <small>用于保存素材、生成历史、图片资源和系统规则。</small>
-                  </div>
-
-                  <div className="form-grid mysql-grid">
-                    <label>
-                      <span>主机</span>
-                      <NativeTextField
-                        value={dbConfig.host}
-                        onChange={(event) =>
-                          setDbConfig((current) => ({ ...current, host: event.target.value }))
-                        }
-                      />
-                    </label>
-                    <label>
-                      <span>端口</span>
-                      <NativeTextField
-                        type="number"
-                        min={1}
-                        max={65535}
-                        value={dbConfig.port}
-                        onChange={(event) =>
-                          setDbConfig((current) => ({
-                            ...current,
-                            port: Number(event.target.value),
-                          }))
-                        }
-                      />
-                    </label>
-                    <label>
-                      <span>用户</span>
-                      <NativeTextField
-                        value={dbConfig.user}
-                        onChange={(event) =>
-                          setDbConfig((current) => ({ ...current, user: event.target.value }))
-                        }
-                      />
-                    </label>
-                    <label>
-                      <span>密码</span>
-                      <NativeTextField
-                        type="password"
-                        value={dbConfig.password}
-                        onChange={(event) =>
-                          setDbConfig((current) => ({ ...current, password: event.target.value }))
-                        }
-                      />
-                    </label>
-                    <label className="wide">
-                      <span>数据库</span>
-                      <NativeTextField
-                        value={dbConfig.database}
-                        onChange={(event) =>
-                          setDbConfig((current) => ({ ...current, database: event.target.value }))
-                        }
-                      />
-                    </label>
-                  </div>
-
-                  <div className="button-row stretch system-settings-actions">
-                    <NativeButton className="native-action-button" onClick={testDb} disabled={busy}>
-                      <RefreshCw size={17} />
-                      <span>测试</span>
-                    </NativeButton>
-                    <NativeButton className="native-action-button primary" onClick={initializeDb} disabled={busy}>
-                      <Database size={17} />
-                      <span>保存并初始化</span>
-                    </NativeButton>
-                  </div>
-                </section>
-
-                <section className="system-settings-card system-settings-data-card">
-                  <div className="system-settings-card-head">
-                    <span className="eyebrow">数据</span>
-                    <strong>表结构与访问</strong>
-                    <small>初始化会创建公共产品需要的通用数据表。</small>
-                  </div>
-
-                  <div className="schema-box">
-                    <FileText size={18} />
-                    <span>
-                      material_groups / material_items / material_assets / generation_history /
-                      generation_history_assets / generation_presets / memory_plans / memory_reviews /
-                      quote_groups / quote_items / app_settings
-                    </span>
-                  </div>
-
-                  <div className="schema-box warning">
-                    <Settings size={18} />
-                    <span>密码会保存在本机配置文件中，界面和手机接口不会回显已保存密码。</span>
-                  </div>
-
-                  {browserMode ? (
-                    <div className="schema-box">
-                      <Database size={18} />
-                      <span>
-                        当前为手机浏览器模式。手机和电脑连接同一 Wi-Fi 后，使用当前地址访问：
-                        {browserAddress}
-                      </span>
-                    </div>
-                  ) : null}
-                </section>
-              </div>
-
-              <aside className="system-settings-governance" aria-label="运维与恢复">
-                <div className="system-settings-card-head system-settings-governance-head">
-                  <span className="eyebrow">运维</span>
-                  <strong>备份、巡检与恢复</strong>
-                  <small>集中处理备份恢复、媒体巡检、回收站和操作审计。</small>
-                </div>
-                <OpsGovernancePanel
-                  statusOk={statusOk}
-                  busy={busy}
-                  browserMode={browserMode}
-                  opsStatus={opsStatus}
-                  recycleBin={recycleBin}
-                  operationJournal={operationJournal}
-                  mediaConsistencyReport={mediaConsistencyReport}
-                  onExportBackup={exportBackup}
-                  onImportBackup={importBackup}
-                  onRefreshOpsStatus={refreshOpsStatus}
-                  onRefreshGovernance={refreshGovernanceData}
-                  onRunMediaConsistencyCheck={runMediaConsistencyCheck}
-                  onRestoreRecycleEntry={restoreRecycleEntry}
-                  onUndoOperationEntry={undoOperationEntry}
-                />
-              </aside>
-            </div>
-          </div>
-        </section>
+        <SystemSettingsDialog
+          busy={busy}
+          statusOk={statusOk}
+          browserMode={browserMode}
+          browserAddress={browserAddress}
+          dbConfig={dbConfig}
+          opsStatus={opsStatus}
+          recycleBin={recycleBin}
+          operationJournal={operationJournal}
+          mediaConsistencyReport={mediaConsistencyReport}
+          onClose={closeMysqlSettingsDialog}
+          onDbConfigChange={(patch) => setDbConfig((current) => ({ ...current, ...patch }))}
+          onTestDb={testDb}
+          onInitializeDb={initializeDb}
+          onExportBackup={exportBackup}
+          onImportBackup={importBackup}
+          onRefreshOpsStatus={refreshOpsStatus}
+          onRefreshGovernance={refreshGovernanceData}
+          onRunMediaConsistencyCheck={runMediaConsistencyCheck}
+          onRestoreRecycleEntry={restoreRecycleEntry}
+          onUndoOperationEntry={undoOperationEntry}
+        />
       ) : null}
 
       {isResultFullscreen ? (
@@ -7815,223 +6915,48 @@ function App() {
       ) : null}
 
       {importReportSession ? (
-        <section
-          className="import-report-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="导入报告"
-          aria-busy={busy}
-          data-dialog-busy={busy ? 'true' : undefined}
-        >
-          <div className="import-report-dialog">
-            <header className="import-report-header">
-              <div>
-                <span className="eyebrow">导入报告</span>
-                <strong>{importReportSession.sourceFileName || `导入任务 ${importReportSession.id}`}</strong>
-                <small>
-                  {importTaskStatusLabel(importReportSession.status)} · 成功 {importReportSession.savedCount} · 跳过 {importReportSession.skippedCount} · 失败 {importReportSession.failedCount}
-                </small>
-              </div>
-              <div className="button-row">
-                {importReportSession.failedCount ? (
-                  <NativeButton className="native-action-button" onClick={() => retryFailedImportSession(importReportSession)} disabled={busy}>
-                    <RefreshCw size={17} />
-                    <span>重试失败</span>
-                  </NativeButton>
-                ) : null}
-                <NativeButton className="native-action-button" onClick={() => exportImportSessionReport(importReportSession, 'json')}>
-                  <Download size={17} />
-                  <span>JSON</span>
-                </NativeButton>
-                <NativeButton className="native-action-button" onClick={() => exportImportSessionReport(importReportSession, 'csv', importReportItems)}>
-                  <Download size={17} />
-                  <span>CSV</span>
-                </NativeButton>
-                <NativeButton className="native-icon-action" title="关闭" onClick={() => setImportReportSession(null)}>
-                  <X size={20} />
-                </NativeButton>
-              </div>
-            </header>
-            <div className="import-report-stats">
-              <span>总数 {importReportSession.totalCount}</span>
-              <span>已暂存 {importReportSession.uploadedCount}</span>
-              <span>优先级 {importPriorityLabel(importReportSession.priority)}</span>
-              <span>重试 {importReportSession.retryCount}</span>
-              <span>预计 {formatFileSize(importReportSession.estimatedBytes)}</span>
-              <span>素材库 {importReportSession.targetGroupName ?? importReportSession.targetGroupId ?? '未指定'}</span>
-              {importReportOcrQuality.ocrItems ? <span>{documentOcrQualitySummaryText(importReportOcrQuality)}</span> : null}
-              {importReportSession.startedAt ? <span>开始 {importReportSession.startedAt}</span> : null}
-              {importReportSession.completedAt ? <span>完成 {importReportSession.completedAt}</span> : null}
-              {importReportSession.nextRetryAt ? <span>下次重试 {importReportSession.nextRetryAt}</span> : null}
-            </div>
-            {importReportSession.errorMessage ? <div className="notice compact" role="alert">{importReportSession.errorMessage}</div> : null}
-            <div className="import-report-tools">
-              <label className="search-box">
-                <Search size={17} />
-                <NativeTextField
-                  value={importReportSearch}
-                  onChange={(event) => setImportReportSearch(event.target.value)}
-                  placeholder="搜索来源、页码、错误或标题"
-                />
-              </label>
-              <NativeMenu
-                className="filter-select"
-                value={importReportFilter}
-                onChange={(event) => setImportReportFilter(event.target.value as ImportReportFilter)}
-              >
-                <option value="all">全部 {importReportSession.items.length}</option>
-                <option value="failed">失败 {importReportCounts.failed}</option>
-                <option value="pending">待处理 {importReportCounts.pending}</option>
-                <option value="saved">已保存 {importReportCounts.saved}</option>
-                <option value="skipped">已跳过 {importReportCounts.skipped}</option>
-                <option value="rolled_back">已撤回 {importReportCounts.rolled_back}</option>
-              </NativeMenu>
-              <small>
-                {importReportItems.length} 条明细
-                {importReportSession.lockedBy ? ` · ${importReportSession.lockedBy}` : ''}
-                {importReportSession.lockedAt ? ` · 锁定 ${importReportSession.lockedAt}` : ''}
-                {importReportSession.heartbeatAt ? ` · 心跳 ${importReportSession.heartbeatAt}` : ''}
-              </small>
-            </div>
-            <div
-              className={importReportVirtual.enabled ? 'import-report-list virtualized' : 'import-report-list'}
-              ref={importReportVirtual.containerRef}
-            >
-              {importReportVirtual.before ? <div className="import-report-spacer" style={{ height: importReportVirtual.before }} /> : null}
-              {importReportItems.length ? visibleImportReportItems.map((item) => (
-                <article className={`import-report-item ${item.status}`} key={item.id}>
-                  <div>
-                    <strong>{item.title || item.clientItemId}</strong>
-                    <small>
-                      {importItemStatusLabel(item.status)} · {item.itemType}
-                      {item.targetGroupId ? ` · 库 ${item.targetGroupId}` : ''}
-                      {item.materialItemId ? ` · 素材 ${item.materialItemId}` : ''}
-                      {typeof item.sourceMeta?.sourceLabel === 'string' ? ` · ${item.sourceMeta.sourceLabel}` : ''}
-                      {importItemPageNumber(item.sourceMeta) ? ` · 第 ${importItemPageNumber(item.sourceMeta)} 页` : ''}
-                      {importItemOcrLabel(item.sourceMeta) ? ` · ${importItemOcrLabel(item.sourceMeta)}` : ''}
-                      {item.retryCount ? ` · 重试 ${item.retryCount}` : ''}
-                    </small>
-                  </div>
-                  {item.status === 'failed' ? (
-                    <NativeButton className="native-action-button" onClick={() => retryImportItem(importReportSession, item)} disabled={busy}>
-                      <RefreshCw size={15} />
-                      <span>重试此项</span>
-                    </NativeButton>
-                  ) : null}
-                  {item.errorMessage ? <p role="alert">{item.errorMessage}</p> : item.textPreview ? <p>{item.textPreview}</p> : null}
-                </article>
-              )) : (
-                <NativeEmptyState
-                  className="native-empty-state"
-                  icon={<Search size={22} />}
-                  title="没有匹配的导入明细"
-                  description="可以清空搜索或切换为全部状态查看完整报告。"
-                  action={(
-                    <NativeButton
-                      className="native-action-button"
-                      type="button"
-                      onClick={() => {
-                        setImportReportSearch('')
-                        setImportReportFilter('all')
-                      }}
-                    >
-                      <RefreshCw size={16} />
-                      <span>重置筛选</span>
-                    </NativeButton>
-                  )}
-                />
-              )}
-              {importReportVirtual.after ? <div className="import-report-spacer" style={{ height: importReportVirtual.after }} /> : null}
-            </div>
-          </div>
-        </section>
+        <ImportReportDialog
+          busy={busy}
+          session={importReportSession}
+          filter={importReportFilter}
+          search={importReportSearch}
+          items={importReportItems}
+          visibleItems={visibleImportReportItems}
+          counts={importReportCounts}
+          ocrQualityText={importReportOcrQuality.ocrItems ? documentOcrQualitySummaryText(importReportOcrQuality) : ''}
+          virtualEnabled={importReportVirtual.enabled}
+          virtualBefore={importReportVirtual.before}
+          virtualAfter={importReportVirtual.after}
+          virtualContainerRef={importReportVirtual.containerRef}
+          onSearchChange={setImportReportSearch}
+          onFilterChange={setImportReportFilter}
+          onClose={() => setImportReportSession(null)}
+          onRetryFailed={retryFailedImportSession}
+          onRetryItem={retryImportItem}
+          onExportJson={(session) => exportImportSessionReport(session, 'json')}
+          onExportCsv={(session, items) => exportImportSessionReport(session, 'csv', items)}
+        />
       ) : null}
 
       {materialDetailViewer ? (
-        <section
-          className="material-detail-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="素材详情"
-          aria-busy={materialDetailViewer.loading}
-          data-dialog-busy={materialDetailViewer.loading ? 'true' : undefined}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeMaterialDetailViewer()
-          }}
-        >
-          <div
-            className="material-detail-dialog"
-            ref={materialDetailDialogRef}
-            tabIndex={-1}
-            onKeyDown={handleMaterialDetailKeyDown}
-          >
-            <header className="material-detail-header">
-              <div>
-                <span className="eyebrow">{materialTypeLabel(materialDetailViewer.item)}</span>
-                <strong>
-                  {materialDetailViewer.item.title?.trim() || materialValuePreview(materialDetailViewer.item.value)}
-                </strong>
-                <small>
-                  权重 {normalizedWeight(materialDetailViewer.item.weight)}
-                  {materialTags(materialDetailViewer.item).length
-                    ? ` · ${materialTags(materialDetailViewer.item).map((tag) => `#${tag}`).join(' ')}`
-                    : ''}
-                </small>
-              </div>
-              <div className="button-row">
-                <NativeButton className="native-action-button" type="button" onClick={editMaterialFromDetail}>
-                  <Pencil size={17} />
-                  <span>编辑</span>
-                </NativeButton>
-                <NativeButton
-                  className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
-                  type="button"
-                  onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
-                >
-                  <Settings size={17} />
-                  <span>诊断</span>
-                </NativeButton>
-                <NativeButton className="native-icon-action" title="关闭" onClick={() => closeMaterialDetailViewer()}>
-                  <X size={20} />
-                </NativeButton>
-              </div>
-            </header>
-
-            <div className="material-detail-body">
-              {materialDetailViewer.errorMessage ? (
-                <div className="material-detail-error" role="alert">
-                  <div>
-                    <strong>素材详情读取失败</strong>
-                    <span>{materialDetailViewer.errorMessage}</span>
-                  </div>
-                  <NativeButton className="native-action-button" type="button" onClick={retryMaterialDetailViewer}>
-                    <RefreshCw size={16} />
-                    <span>重试</span>
-                  </NativeButton>
-                </div>
-              ) : null}
-              {materialDetailViewer.loading ? (
-                <div className="native-empty-state" role="status" aria-live="polite">正在读取素材详情...</div>
-              ) : materialDetailPayload ? (
-                <MediaResultGrid
-                  payload={materialDetailPayload}
-                  assets={materialDetailViewer.assets}
-                  visibleLimit={1}
-                  density="standard"
-                  displayMode="auto"
-                  displayConfig={activeResultDisplayConfig}
-                  displayConfigs={groupDisplayConfigs}
-                  expandedKeys={materialDetailExpandedKeys}
-                  showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                  onCopyDisplay={copyDisplayItem}
-                  onToggleExpanded={toggleMaterialDetailExpanded}
-                  fullscreen
-                  onOpenImage={openImageViewer}
-                />
-              ) : null}
-            </div>
-          </div>
-        </section>
+        <MaterialDetailDialog
+          viewer={materialDetailViewer}
+          payload={materialDetailPayload}
+          dialogRef={materialDetailDialogRef}
+          displayDiagnosticsVisible={displayDiagnosticsVisible}
+          showDiagnostics={effectiveDisplayDiagnosticsVisible}
+          displayConfig={activeResultDisplayConfig}
+          displayConfigs={groupDisplayConfigs}
+          expandedKeys={materialDetailExpandedKeys}
+          onDialogKeyDown={handleMaterialDetailKeyDown}
+          onClose={closeMaterialDetailViewer}
+          onEdit={editMaterialFromDetail}
+          onRetry={retryMaterialDetailViewer}
+          onToggleDiagnostics={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+          onCopyDisplay={copyDisplayItem}
+          onToggleExpanded={toggleMaterialDetailExpanded}
+          onOpenImage={openImageViewer}
+        />
       ) : null}
 
       {complexEditorItem ? (
@@ -8797,190 +7722,47 @@ function App() {
       ) : null}
 
       {activeMemoryReview ? (
-        <section
-          className="memory-study-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="主动回忆"
-          aria-busy={busy}
-          data-dialog-busy={busy ? 'true' : undefined}
-        >
-          <div className="memory-study-panel">
-            <header className="memory-study-header">
-              <div>
-                <span className="eyebrow">主动回忆</span>
-                <strong>{memorySourceName(activeMemoryReview)}</strong>
-                <p>
-                  记忆概率 {Math.round(activeMemoryReview.retrievability)}% · 难度{' '}
-                  {activeMemoryReview.difficulty.toFixed(1)} · 已复习{' '}
-                  {activeMemoryReview.reviewCount} 次
-                </p>
-              </div>
-              <NativeButton
-                className="native-icon-action"
-                title="关闭复习"
-                aria-label="关闭复习"
-                onClick={closeMemoryReview}
-                disabled={busy}
-              >
-                <X size={20} />
-              </NativeButton>
-            </header>
-
-            {!memoryAnswerVisible ? (
-              <div className="memory-recall-prompt">
-                <Brain size={40} />
-                <strong>先不要看内容</strong>
-                <p>请回忆这次历史中包含的知识点。完成回忆后再显示答案。</p>
-                <NativeButton
-                  className="native-action-button primary"
-                  onClick={() => {
-                    setMemoryAnswerVisible(true)
-                    setMemoryStudyError('')
-                    setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
-                  }}
-                >
-                  <BookOpen size={18} />
-                  <span>显示内容</span>
-                </NativeButton>
-              </div>
-            ) : (
-              <>
-                {hasMemoryPayload && memoryReviewDetail?.payload ? (
-                  <div className="memory-answer-media">
-                    <MediaResultGrid
-                      payload={memoryReviewDetail.payload}
-                      assets={memoryReviewDetail.assets}
-                      visibleLimit={memoryReviewVisibleLimit}
-                      density={resultDensity}
-                      displayMode={resultDisplayMode}
-                      displayConfig={activeResultDisplayConfig}
-                      displayConfigs={groupDisplayConfigs}
-                      expandedKeys={expandedResultKeys}
-                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                      onFeedback={reportDisplayProblem}
-                      onCopyDisplay={copyDisplayItem}
-                      onToggleExpanded={toggleResultExpanded}
-                      fullscreen
-                      onOpenImage={openImageViewer}
-                    />
-                    {visibleMemoryPayloadCount < memoryPayloadTotal ? (
-                      <NativeButton
-                        className="memory-show-more"
-                        onClick={() =>
-                          setMemoryReviewVisibleLimit((limit) => limit + MEDIA_RESULT_PAGE_SIZE)
-                        }
-                      >
-                        继续显示{' '}
-                        {Math.min(MEDIA_RESULT_PAGE_SIZE, memoryPayloadTotal - visibleMemoryPayloadCount)}{' '}
-                        条，剩余 {memoryPayloadTotal - visibleMemoryPayloadCount} 条
-                      </NativeButton>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="memory-answer-grid">
-                    <TextResultPreview
-                      items={fallbackMemoryReviewItems}
-                      visibleLimit={memoryReviewVisibleLimit}
-                      density={resultDensity}
-                      displayMode={resultDisplayMode}
-                      displayConfig={activeResultDisplayConfig}
-                      expandedKeys={expandedResultKeys}
-                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                      onFeedback={reportDisplayProblem}
-                      onCopyDisplay={copyDisplayItem}
-                      onToggleExpanded={toggleResultExpanded}
-                      fullscreen
-                    />
-                    {hiddenMemoryReviewCount ? (
-                      <NativeButton
-                        className="memory-show-more"
-                        onClick={() =>
-                          setMemoryReviewVisibleLimit((limit) => limit + MEMORY_REVIEW_PAGE_SIZE)
-                        }
-                      >
-                        继续显示 {Math.min(MEMORY_REVIEW_PAGE_SIZE, hiddenMemoryReviewCount)} 条，
-                        剩余 {hiddenMemoryReviewCount} 条
-                      </NativeButton>
-                    ) : null}
-                  </div>
-                )}
-                <footer className="memory-rating-bar">
-                  <div>
-                    <span>根据刚才的真实回忆情况选择</span>
-                    <strong>反馈将决定下一次复习时间</strong>
-                    {hasMemoryPayload && memoryPayloadTotal > visibleMemoryPayloadCount ? (
-                      <small>已先显示 {visibleMemoryPayloadCount} / {memoryPayloadTotal} 条</small>
-                    ) : fallbackMemoryReviewItems.length > visibleMemoryReviewItems.length ? (
-                      <small>已先显示 {visibleMemoryReviewItems.length} / {fallbackMemoryReviewItems.length} 条</small>
-                    ) : null}
-                    {memoryStudyError ? <em role="alert">{memoryStudyError}</em> : null}
-                  </div>
-                  <div className="memory-rating-buttons">
-                    <NativeButton className="memory-rating again" onClick={() => rateMemoryReview('again')} disabled={busy}>
-                      <X size={17} />
-                      <span>忘记</span>
-                      <em>10 分钟</em>
-                    </NativeButton>
-                    <NativeButton className="memory-rating hard" onClick={() => rateMemoryReview('hard')} disabled={busy}>
-                      <Clock3 size={17} />
-                      <span>困难</span>
-                      <em>较快再练</em>
-                    </NativeButton>
-                    <NativeButton className="memory-rating good" onClick={() => rateMemoryReview('good')} disabled={busy}>
-                      <Check size={17} />
-                      <span>记得</span>
-                      <em>正常间隔</em>
-                    </NativeButton>
-                    <NativeButton className="memory-rating easy" onClick={() => rateMemoryReview('easy')} disabled={busy}>
-                      <Brain size={17} />
-                      <span>熟练</span>
-                      <em>延长间隔</em>
-                    </NativeButton>
-                  </div>
-                </footer>
-              </>
-            )}
-          </div>
-        </section>
+        <MemoryStudyDialog
+          review={activeMemoryReview}
+          detail={memoryReviewDetail}
+          busy={busy}
+          answerVisible={memoryAnswerVisible}
+          studyError={memoryStudyError}
+          visibleLimit={memoryReviewVisibleLimit}
+          mediaPageSize={MEDIA_RESULT_PAGE_SIZE}
+          textPageSize={MEMORY_REVIEW_PAGE_SIZE}
+          fallbackItems={fallbackMemoryReviewItems}
+          density={resultDensity}
+          displayMode={resultDisplayMode}
+          displayConfig={activeResultDisplayConfig}
+          displayConfigs={groupDisplayConfigs}
+          expandedKeys={expandedResultKeys}
+          showDiagnostics={effectiveDisplayDiagnosticsVisible}
+          onClose={closeMemoryReview}
+          onShowAnswer={() => {
+            setMemoryAnswerVisible(true)
+            setMemoryStudyError('')
+            setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
+          }}
+          onLoadMorePayload={() => setMemoryReviewVisibleLimit((limit) => limit + MEDIA_RESULT_PAGE_SIZE)}
+          onLoadMoreText={() => setMemoryReviewVisibleLimit((limit) => limit + MEMORY_REVIEW_PAGE_SIZE)}
+          onRate={rateMemoryReview}
+          onFeedback={reportDisplayProblem}
+          onCopyDisplay={copyDisplayItem}
+          onToggleExpanded={toggleResultExpanded}
+          onOpenImage={openImageViewer}
+        />
       ) : null}
 
       {memoryTimeline.length ? (
-        <section className="confirm-overlay" role="dialog" aria-modal="true" aria-label="完整复习时间轴">
-          <div className="confirm-dialog memory-timeline-dialog">
-            <div className="memory-section-head">
-              <div>
-                <span className="eyebrow">完整时间轴</span>
-                <strong>{memoryTimelineTitle}</strong>
-              </div>
-              <NativeButton
-                className="native-icon-action"
-                title="关闭时间轴"
-                aria-label="关闭时间轴"
-                onClick={() => {
-                  setMemoryTimeline([])
-                  setMemoryTimelineTitle('')
-                }}
-              >
-                <X size={17} />
-              </NativeButton>
-            </div>
-            <div className="memory-timeline">
-              {memoryTimeline.map((review) => (
-                <div className={`memory-timeline-node ${review.status}`} key={review.id}>
-                  <span>{review.stage}</span>
-                  <div>
-                    <strong>
-                      {review.rating ? `${memoryRatingLabel(review.rating)} · ` : ''}
-                      {review.intervalLabel}
-                    </strong>
-                    <em>{review.effectiveDueAt}</em>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+        <MemoryTimelineDialog
+          title={memoryTimelineTitle}
+          reviews={memoryTimeline}
+          onClose={() => {
+            setMemoryTimeline([])
+            setMemoryTimelineTitle('')
+          }}
+        />
       ) : null}
     </AppShell>
   )
