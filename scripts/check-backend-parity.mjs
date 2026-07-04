@@ -12,6 +12,8 @@ const serverRuntimeFiles = [
   'server/runtime/history-helpers.mjs',
   'server/runtime/tags.mjs',
   'server/runtime/memory-helpers.mjs',
+  'server/runtime/import-staging.mjs',
+  'server/runtime/import-queue.mjs',
   'server/runtime/http.mjs',
 ]
 const serverRuntimeSources = await Promise.all(serverRuntimeFiles.map(async (file) => ({
@@ -145,6 +147,8 @@ for (const path of [
   'server/runtime/history-helpers.mjs',
   'server/runtime/tags.mjs',
   'server/runtime/memory-helpers.mjs',
+  'server/runtime/import-staging.mjs',
+  'server/runtime/import-queue.mjs',
   'server/runtime/http.mjs',
   'server/media/assets.mjs',
   'server/media/backgrounds.mjs',
