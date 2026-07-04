@@ -4,6 +4,8 @@ const serverSource = await readFile(new URL('../server/lan-server.mjs', import.m
 const mediaAssetsSource = await readFile(new URL('../server/media/assets.mjs', import.meta.url), 'utf8')
 const serverRuntimeFiles = [
   'server/runtime/core.mjs',
+  'server/runtime/config.mjs',
+  'server/runtime/access.mjs',
   'server/runtime/http.mjs',
 ]
 const serverRuntimeSources = await Promise.all(serverRuntimeFiles.map(async (file) => ({
@@ -129,6 +131,8 @@ for (const path of [
   'scripts/check-backend-parity.mjs',
   'server/lan-server.mjs',
   'server/runtime/core.mjs',
+  'server/runtime/config.mjs',
+  'server/runtime/access.mjs',
   'server/runtime/http.mjs',
   'server/media/assets.mjs',
   'server/media/backgrounds.mjs',

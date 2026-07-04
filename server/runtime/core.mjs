@@ -1,10 +1,8 @@
 import { createReadStream } from 'node:fs'
 import { appendFile, mkdir, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises'
-import { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
-import http from 'node:http'
+import { randomBytes } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { mergeStoredPassword, readPublicDbConfig, writeDbConfig } from '../db/config.mjs'
 import { databaseHealth, testMysqlConnection } from '../db/connection.mjs'
@@ -23,7 +21,7 @@ import { generateRandomSelection } from '../random-engine.mjs'
 import { errorMessage, httpError } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { nonEmptyName, optionalLabel, parseLines, uniqueGroupName } from '../utils/names.mjs'
-import { boundedPositiveInteger, formatBytes, numberOrZero, pageLimit, pageOffset, readNumberEnv, safeNumber } from '../utils/numbers.mjs'
+import { boundedPositiveInteger, formatBytes, numberOrZero, pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
 import { isPathInside, safePathSegment, safeZipPath } from '../utils/paths.mjs'
 import { allowedValue, objectOrEmpty } from '../utils/validation.mjs'
 import {
@@ -53,6 +51,53 @@ import {
   normalizeBackgroundPalette,
 } from '../media/backgrounds.mjs'
 import { clearMediaRuntimeCaches } from '../media/cache.mjs'
+import {
+  HASHED_ASSET_PATH_PATTERN,
+  HOST,
+  IMPORT_DISK_WATERMARK_BYTES,
+  IMPORT_LIBRARY_QUOTA_BYTES,
+  IMPORT_STAGING_TTL_MS,
+  MAX_JSON_BODY_BYTES,
+  MAX_ZIP_RESTORE_BYTES,
+  OPS_ALERT_MIN_INTERVAL_MS,
+  OPS_ALERT_WEBHOOK_URL,
+  OPS_BACKUP_MAX_AGE_HOURS,
+  PORT,
+  SECURITY_HEADERS,
+  accessLogPath,
+  alertStatePath,
+  auditLogPath,
+  backupDir,
+  backupStatePath,
+  dataDir,
+  distDir,
+  errorLogPath,
+  importStagingDir,
+  logsDir,
+  mimeTypes,
+} from './config.mjs'
+import {
+  PUBLIC_COMMANDS,
+  accessClientKey,
+  appendJsonLog,
+  assertAccessNotLocked,
+  clearAccessFailures,
+  getAccessConfig,
+  initializeAccessConfig,
+  issueAccessToken,
+  logAccess,
+  logAudit,
+  logError,
+  recordAccessFailure,
+  requestAccessToken,
+  requestId,
+  requestIpAllowed,
+  requestOriginAllowed,
+  responseCorsOrigin,
+  setAccessCookie,
+  verifyAccessPassword,
+  verifyAccessToken,
+} from './access.mjs'
 
 const MAX_GENERATION_COUNT = 10000
 const MAX_RANDOM_WEIGHT = 1_000_000
@@ -61,24 +106,6 @@ const MAX_MATERIAL_PAGE_SIZE = 500
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
 const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
-const PORT = readNumberEnv('MOBILE_PORT', 4174, { integer: true, min: 1, max: 65535 })
-const HOST = '0.0.0.0'
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const distDir = path.join(projectRoot, 'dist')
-const dataDir = path.join(projectRoot, 'server-data')
-const accessPath = path.join(dataDir, 'access.json')
-const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
-const logsDir = path.join(dataDir, 'logs')
-const accessLogPath = path.join(logsDir, 'access.log')
-const errorLogPath = path.join(logsDir, 'error.log')
-const auditLogPath = path.join(logsDir, 'audit.log')
-const backupStatePath = path.join(dataDir, 'backup-status.json')
-const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
-const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
-const MAX_LOG_BYTES = 10 * 1024 * 1024
-const sessionTokens = new Map()
-const accessFailures = new Map()
-let accessConfig = null
 let importQueueRunning = false
 let importAssetRepairRunning = false
 const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
@@ -95,33 +122,6 @@ const MAX_MEMORY_INTERVAL_MINUTES = 365 * 24 * 60
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 30
 const IMPORT_TEXT_PREVIEW_CHARS = 1200
-const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
-const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
-const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
-const DEFAULT_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
-const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
-const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', MAX_BACKUP_ASSET_BYTES + 100 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
-const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 80 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
-const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
-const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
-const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
-  .split(',')
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  .map((value) => value.trim())
-  .filter(Boolean)
-const ACCESS_FAILURE_WINDOW_MS = readNumberEnv('ACCESS_FAILURE_WINDOW_MS', 10 * 60 * 1000, { min: 1000 })
-const ACCESS_MAX_FAILURES = readNumberEnv('ACCESS_MAX_FAILURES', 8, { integer: true, min: 1 })
-const ACCESS_TOKEN_TTL_MS = readNumberEnv('ACCESS_TOKEN_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
-const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
-const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })
-const OPS_BACKUP_MAX_AGE_HOURS = readNumberEnv('OPS_BACKUP_MAX_AGE_HOURS', 48, { min: 1 })
-const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
-const ACCESS_PASSWORD_ITERATIONS = 120000
-const SECURITY_HEADERS = {
-  'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-}
 const DISPLAY_CONFIG_VERSION = 4
 const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
 const DISPLAY_PRESET_IDS = new Set(['default', 'exam', 'workflow', 'knowledge', 'quote', 'longform', 'media', 'table', 'code'])
@@ -180,347 +180,6 @@ const EMPTY_MEMORY_DATA = {
   dueReviews: [],
   upcomingReviews: [],
   dayCounts: [],
-}
-
-const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
-const READ_COMMANDS = new Set([
-  'access_status',
-  'load_history',
-  'load_history_page',
-  'load_app_data',
-  'load_history_detail',
-  'load_history_result',
-  'load_material_page',
-  'load_material_versions',
-  'load_items_for_groups',
-  'list_background_assets',
-  'pick_background_asset',
-  'load_operation_journal',
-  'load_recycle_bin',
-  'generate_random_selection',
-  'load_random_stats',
-  'load_memory_timeline',
-  'test_connection',
-])
-
-const mimeTypes = new Map([
-  ['.html', 'text/html;charset=utf-8'],
-  ['.js', 'text/javascript;charset=utf-8'],
-  ['.mjs', 'text/javascript;charset=utf-8'],
-  ['.css', 'text/css;charset=utf-8'],
-  ['.svg', 'image/svg+xml'],
-  ['.png', 'image/png'],
-  ['.jpg', 'image/jpeg'],
-  ['.jpeg', 'image/jpeg'],
-  ['.webp', 'image/webp'],
-  ['.gif', 'image/gif'],
-  ['.ico', 'image/x-icon'],
-  ['.json', 'application/json;charset=utf-8'],
-  ['.wasm', 'application/wasm'],
-  ['.woff', 'font/woff'],
-  ['.woff2', 'font/woff2'],
-  ['.ttf', 'font/ttf'],
-  ['.otf', 'font/otf'],
-])
-const HASHED_ASSET_PATH_PATTERN = /^assets\/([^/]+-)[A-Za-z0-9_-]+\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|json|wasm|woff|woff2|ttf|otf)$/
-
-// 中文注释：是什么：legacyHashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 legacyHashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function legacyHashPassword(password, salt) {
-  return createHash('sha256').update(`${salt}:${password}`).digest('hex')
-}
-
-// 中文注释：是什么：hashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function hashPassword(password, salt, iterations = ACCESS_PASSWORD_ITERATIONS) {
-  return pbkdf2Sync(`${password}`, salt, iterations, 32, 'sha256').toString('hex')
-}
-
-// 中文注释：是什么：timingSafeCompare 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 timingSafeCompare 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function timingSafeCompare(left, right) {
-  const leftBuffer = Buffer.from(left)
-  const rightBuffer = Buffer.from(right)
-  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer)
-}
-
-// 中文注释：是什么：verifyPasswordHash 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyPasswordHash 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function verifyPasswordHash(password, config) {
-  if (config.algorithm === ACCESS_PASSWORD_ALGORITHM) {
-    const iterations = Number(config.iterations) || ACCESS_PASSWORD_ITERATIONS
-    return timingSafeCompare(hashPassword(password, config.salt, iterations), config.passwordHash)
-  }
-  return timingSafeCompare(legacyHashPassword(password, config.salt), config.passwordHash)
-}
-
-// 中文注释：是什么：createAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function createAccessConfig(password, source) {
-  const salt = randomBytes(16).toString('hex')
-  return {
-    required: true,
-    source,
-    salt,
-    algorithm: ACCESS_PASSWORD_ALGORITHM,
-    iterations: ACCESS_PASSWORD_ITERATIONS,
-    passwordHash: hashPassword(password, salt),
-    ...(source === 'generated' ? { createdAt: new Date().toISOString() } : {}),
-  }
-}
-
-// 中文注释：是什么：normalizeStoredAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeStoredAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeStoredAccessConfig(value) {
-  if (!value || typeof value !== 'object') return null
-  if (value.required === false) {
-    return {
-      required: false,
-      source: `${value.source ?? 'file'}`.slice(0, 40),
-    }
-  }
-  if (value.required !== true) return null
-
-  const salt = typeof value.salt === 'string' ? value.salt : ''
-  const passwordHash = typeof value.passwordHash === 'string' ? value.passwordHash : ''
-  if (!salt || !/^[a-f0-9]{32,}$/i.test(passwordHash)) return null
-
-  const algorithm = value.algorithm === ACCESS_PASSWORD_ALGORITHM ? ACCESS_PASSWORD_ALGORITHM : 'legacy-sha256'
-  const iterations = algorithm === ACCESS_PASSWORD_ALGORITHM
-    ? Math.max(1, Math.trunc(Number(value.iterations) || ACCESS_PASSWORD_ITERATIONS))
-    : undefined
-  return {
-    required: true,
-    source: `${value.source ?? 'file'}`.slice(0, 40),
-    salt,
-    algorithm,
-    ...(iterations ? { iterations } : {}),
-    passwordHash,
-    ...(value.createdAt ? { createdAt: `${value.createdAt}` } : {}),
-  }
-}
-
-// 中文注释：是什么：readAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function readAccessConfig() {
-  const envPassword = process.env.MOBILE_ACCESS_PASSWORD
-  if (envPassword) {
-    return createAccessConfig(envPassword, 'env')
-  }
-
-  try {
-    const content = await readFile(accessPath, 'utf8')
-    const normalized = normalizeStoredAccessConfig(JSON.parse(content))
-    if (normalized) return normalized
-    console.warn('[config] server-data/access.json 无效，已重新生成手机访问密码')
-  } catch (error) {
-    if (error?.code !== 'ENOENT') {
-      console.warn(`[config] 无法读取访问配置，已重新生成手机访问密码：${errorMessage(error)}`)
-    }
-  }
-
-  const password = randomBytes(4).toString('hex')
-  const config = createAccessConfig(password, 'generated')
-  await mkdir(dataDir, { recursive: true })
-  await writeFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
-  return {
-    ...config,
-    generatedPassword: password,
-  }
-}
-
-// 中文注释：是什么：verifyAccessPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccessPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function verifyAccessPassword(password) {
-  if (!accessConfig?.required) return true
-  return verifyPasswordHash(`${password ?? ''}`, accessConfig)
-}
-
-// 中文注释：是什么：issueAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 issueAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function issueAccessToken() {
-  const token = randomBytes(32).toString('hex')
-  sessionTokens.set(token, Date.now() + ACCESS_TOKEN_TTL_MS)
-  return token
-}
-
-// 中文注释：是什么：verifyAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function verifyAccessToken(token) {
-  const expiresAt = token ? sessionTokens.get(token) : null
-  if (!expiresAt) return false
-  if (expiresAt < Date.now()) {
-    sessionTokens.delete(token)
-    return false
-  }
-  return true
-}
-
-// 中文注释：是什么：trustedForwardedHeader 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trustedForwardedHeader 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function trustedForwardedHeader(req, name) {
-  if (!TRUST_PROXY_HEADERS) return ''
-  const header = req.headers[name]
-  return `${Array.isArray(header) ? header[0] : header ?? ''}`.split(',')[0].trim()
-}
-
-// 中文注释：是什么：accessClientKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 accessClientKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function accessClientKey(req) {
-  return trustedForwardedHeader(req, 'x-forwarded-for') || req.socket.remoteAddress || 'unknown'
-}
-
-// 中文注释：是什么：accessFailureInfo 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 accessFailureInfo 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function accessFailureInfo(req) {
-  const key = accessClientKey(req)
-  const now = Date.now()
-  const current = accessFailures.get(key)
-  if (!current || current.expiresAt <= now) {
-    return { key, count: 0, expiresAt: now + ACCESS_FAILURE_WINDOW_MS }
-  }
-  return { key, ...current }
-}
-
-// 中文注释：是什么：assertAccessNotLocked 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertAccessNotLocked 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function assertAccessNotLocked(req) {
-  const info = accessFailureInfo(req)
-  if (info.count < ACCESS_MAX_FAILURES) return
-  const retryAfterSeconds = Math.max(1, Math.ceil((info.expiresAt - Date.now()) / 1000))
-  const error = new Error(`访问密码错误次数过多，请 ${retryAfterSeconds} 秒后再试`)
-  error.statusCode = 429
-  throw error
-}
-
-// 中文注释：是什么：recordAccessFailure 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recordAccessFailure 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function recordAccessFailure(req) {
-  const info = accessFailureInfo(req)
-  accessFailures.set(info.key, {
-    count: info.count + 1,
-    expiresAt: info.expiresAt,
-  })
-}
-
-// 中文注释：是什么：clearAccessFailures 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearAccessFailures 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function clearAccessFailures(req) {
-  accessFailures.delete(accessClientKey(req))
-}
-
-// 中文注释：是什么：requestAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function requestAccessToken(req) {
-  const header = req.headers['x-access-token']
-  const headerToken = Array.isArray(header) ? header[0] : header
-  if (headerToken) return headerToken
-  const cookie = `${req.headers.cookie ?? ''}`
-    .split(';')
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    .map((part) => part.trim())
-    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    .find((part) => part.startsWith('rst_access='))
-  if (!cookie) return ''
-  try {
-    return decodeURIComponent(cookie.slice('rst_access='.length))
-  } catch {
-    return ''
-  }
-}
-
-// 中文注释：是什么：setAccessCookie 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setAccessCookie 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function setAccessCookie(res, token) {
-  res.extraHeaders = {
-    ...(res.extraHeaders ?? {}),
-    'set-cookie': `rst_access=${encodeURIComponent(token)}; Max-Age=${Math.floor(ACCESS_TOKEN_TTL_MS / 1000)}; Path=/; HttpOnly; SameSite=Lax`,
-  }
-}
-
-// 中文注释：是什么：requestId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function requestId(req) {
-  const header = req.headers['x-request-id']
-  const id = Array.isArray(header) ? header[0] : header
-  return id && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : randomBytes(8).toString('hex')
-}
-
-// 中文注释：是什么：appendJsonLog 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appendJsonLog 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function appendJsonLog(filePath, entry) {
-  try {
-    await mkdir(logsDir, { recursive: true })
-    await rotateLogIfNeeded(filePath)
-    await appendFile(filePath, `${JSON.stringify(entry)}\n`)
-  } catch {
-    // 日志失败不能影响主流程。
-  }
-}
-
-// 中文注释：是什么：rotateLogIfNeeded 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rotateLogIfNeeded 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function rotateLogIfNeeded(filePath) {
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  const fileStat = await stat(filePath).catch(() => null)
-  if (!fileStat || fileStat.size < MAX_LOG_BYTES) return
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  await rename(filePath, `${filePath}.${stamp}`).catch(() => undefined)
-}
-
-// 中文注释：是什么：logAccess 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logAccess 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function logAccess(req, res, requestIdValue, startedAtMs) {
-  // 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  res.on('finish', () => {
-    void appendJsonLog(accessLogPath, {
-      time: new Date().toISOString(),
-      requestId: requestIdValue,
-      method: req.method,
-      path: req.url?.split('?')[0] ?? '/',
-      statusCode: res.statusCode,
-      durationMs: Date.now() - startedAtMs,
-      ip: req.socket.remoteAddress ?? '',
-      userAgent: req.headers['user-agent'] ?? '',
-    })
-  })
-}
-
-// 中文注释：是什么：logError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function logError(error, req, requestIdValue) {
-  void appendJsonLog(errorLogPath, {
-    time: new Date().toISOString(),
-    requestId: requestIdValue,
-    method: req.method,
-    path: req.url?.split('?')[0] ?? '/',
-    message: errorMessage(error),
-    stack: error instanceof Error ? error.stack : '',
-  })
-}
-
-// 中文注释：是什么：logAudit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logAudit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function logAudit(req, command, requestIdValue) {
-  if (READ_COMMANDS.has(command)) return
-  void appendJsonLog(auditLogPath, {
-    time: new Date().toISOString(),
-    requestId: requestIdValue,
-    command,
-    ip: accessClientKey(req),
-    userAgent: req.headers['user-agent'] ?? '',
-  })
-}
-
-// 中文注释：是什么：requestOriginAllowed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestOriginAllowed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function requestOriginAllowed(req) {
-  const origin = req.headers.origin
-  if (!origin) return true
-  return Boolean(responseCorsOrigin(req))
-}
-
-// 中文注释：是什么：requestIpAllowed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestIpAllowed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function requestIpAllowed(req) {
-  if (!ACCESS_ALLOWED_IPS.length) return true
-  const ip = accessClientKey(req)
-  return ACCESS_ALLOWED_IPS.includes(ip)
-}
-
-// 中文注释：是什么：responseCorsOrigin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 responseCorsOrigin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function responseCorsOrigin(req) {
-  const origin = req.headers.origin
-  if (!origin) return ''
-  if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return '*'
-  const allowedOrigins =
-    ACCESS_CONTROL_ALLOW_ORIGIN === 'same-origin'
-      ? [requestHostOrigin(req)]
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      : ACCESS_CONTROL_ALLOW_ORIGIN.split(',').map((value) => value.trim()).filter(Boolean)
-  return allowedOrigins.includes(origin) ? origin : ''
-}
-
-// 中文注释：是什么：requestHostOrigin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestHostOrigin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function requestHostOrigin(req) {
-  const proto = trustedForwardedHeader(req, 'x-forwarded-proto') || 'http'
-  const host = trustedForwardedHeader(req, 'x-forwarded-host') || req.headers.host
-  return host ? `${proto}://${Array.isArray(host) ? host[0] : host}` : ''
 }
 
 // 中文注释：是什么：createSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -6364,14 +6023,6 @@ async function runImportQueueOnce(commands) {
   }
 }
 
-export async function initializeAccessConfig() {
-  accessConfig = await readAccessConfig()
-  return accessConfig
-}
-
-export function getAccessConfig() {
-  return accessConfig
-}
 
 export function createServerCommandContext() {
   return {
@@ -6382,7 +6033,7 @@ export function createServerCommandContext() {
   MAX_MYSQL_UNSIGNED_INT,
   MEMORY_ALGORITHM_VERSION,
   get accessConfig() {
-    return accessConfig
+    return getAccessConfig()
   },
   actorLabel,
   adaptiveMemoryOutcome,

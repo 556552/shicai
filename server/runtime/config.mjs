@@ -1,0 +1,71 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { readNumberEnv } from '../utils/numbers.mjs'
+
+export const PORT = readNumberEnv('MOBILE_PORT', 4174, { integer: true, min: 1, max: 65535 })
+export const HOST = '0.0.0.0'
+export const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+export const distDir = path.join(projectRoot, 'dist')
+export const dataDir = path.join(projectRoot, 'server-data')
+export const accessPath = path.join(dataDir, 'access.json')
+export const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
+export const logsDir = path.join(dataDir, 'logs')
+export const accessLogPath = path.join(logsDir, 'access.log')
+export const errorLogPath = path.join(logsDir, 'error.log')
+export const auditLogPath = path.join(logsDir, 'audit.log')
+export const backupStatePath = path.join(dataDir, 'backup-status.json')
+export const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
+export const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
+export const MAX_LOG_BYTES = 10 * 1024 * 1024
+
+export const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
+export const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
+export const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
+export const DEFAULT_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
+export const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
+export const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', MAX_BACKUP_ASSET_BYTES + 100 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
+export const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 80 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
+
+export const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
+export const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
+export const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
+  .split(',')
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .map((value) => value.trim())
+  .filter(Boolean)
+export const ACCESS_FAILURE_WINDOW_MS = readNumberEnv('ACCESS_FAILURE_WINDOW_MS', 10 * 60 * 1000, { min: 1000 })
+export const ACCESS_MAX_FAILURES = readNumberEnv('ACCESS_MAX_FAILURES', 8, { integer: true, min: 1 })
+export const ACCESS_TOKEN_TTL_MS = readNumberEnv('ACCESS_TOKEN_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
+export const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
+export const ACCESS_PASSWORD_ITERATIONS = 120000
+
+export const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
+export const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })
+export const OPS_BACKUP_MAX_AGE_HOURS = readNumberEnv('OPS_BACKUP_MAX_AGE_HOURS', 48, { min: 1 })
+
+export const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+}
+
+export const mimeTypes = new Map([
+  ['.html', 'text/html;charset=utf-8'],
+  ['.js', 'text/javascript;charset=utf-8'],
+  ['.mjs', 'text/javascript;charset=utf-8'],
+  ['.css', 'text/css;charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'],
+  ['.ico', 'image/x-icon'],
+  ['.json', 'application/json;charset=utf-8'],
+  ['.wasm', 'application/wasm'],
+  ['.woff', 'font/woff'],
+  ['.woff2', 'font/woff2'],
+  ['.ttf', 'font/ttf'],
+  ['.otf', 'font/otf'],
+])
+export const HASHED_ASSET_PATH_PATTERN = /^assets\/([^/]+-)[A-Za-z0-9_-]+\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|json|wasm|woff|woff2|ttf|otf)$/
