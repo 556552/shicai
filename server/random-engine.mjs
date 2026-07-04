@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto'
+import { safeOptionalNumber as safeNumber } from './utils/numbers.mjs'
+import { isPlainObject as isRecord } from './utils/validation.mjs'
 
 export const RANDOM_ENGINE_VERSION = 'weighted-v3'
 
@@ -491,16 +493,6 @@ function normalizedCandidateId(id) {
   return candidateText(id)
 }
 
-// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function safeNumber(value) {
-  try {
-    const number = Number(value)
-    return Number.isFinite(number) ? number : undefined
-  } catch {
-    return undefined
-  }
-}
-
 // 中文注释：是什么：normalizeSelectionCount 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSelectionCount 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSelectionCount(value) {
   const count = Math.floor(safeNumber(value) ?? 1)
@@ -513,11 +505,6 @@ function normalizeSnapshotLimit(value) {
   const count = Math.floor(safeNumber(value) ?? 200)
   if (!Number.isFinite(count)) return 200
   return Math.min(MAX_RANDOM_POOL_SNAPSHOT, Math.max(0, count))
-}
-
-// 中文注释：是什么：isRecord 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isRecord 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function isRecord(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 // 中文注释：是什么：clamp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clamp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

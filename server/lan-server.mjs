@@ -8,6 +8,12 @@ import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import mysql from 'mysql2/promise'
 import { generateRandomSelection } from './random-engine.mjs'
+import { errorMessage, httpError } from './utils/errors.mjs'
+import { jsonText, parseJsonObject, parseJsonStringArray } from './utils/json.mjs'
+import { nonEmptyName, optionalLabel, parseLines, uniqueGroupName } from './utils/names.mjs'
+import { boundedPositiveInteger, formatBytes, numberOrZero, pageLimit, pageOffset, readNumberEnv, safeNumber } from './utils/numbers.mjs'
+import { isPathInside, safePathSegment, safeZipPath } from './utils/paths.mjs'
+import { allowedValue, objectOrEmpty } from './utils/validation.mjs'
 
 const MAX_GENERATION_COUNT = 10000
 const MAX_RANDOM_WEIGHT = 1_000_000
@@ -228,22 +234,6 @@ const mimeTypes = new Map([
 ])
 const HASHED_ASSET_PATH_PATTERN = /^assets\/([^/]+-)[A-Za-z0-9_-]+\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|json|wasm|woff|woff2|ttf|otf)$/
 
-// 中文注释：是什么：readNumberEnv 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readNumberEnv 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function readNumberEnv(name, fallback, options = {}) {
-  const raw = process.env[name]
-  if (raw === undefined || raw === '') return fallback
-
-  const value = Number(raw)
-  const min = options.min ?? Number.NEGATIVE_INFINITY
-  const max = options.max ?? Number.POSITIVE_INFINITY
-  const normalized = options.integer ? Math.trunc(value) : value
-  if (!Number.isFinite(value) || normalized < min || normalized > max) {
-    console.warn(`[config] ${name}=${raw} 无效，已使用默认值 ${fallback}`)
-    return fallback
-  }
-  return normalized
-}
-
 // 中文注释：是什么：readDbEnvOverrides 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readDbEnvOverrides 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function readDbEnvOverrides() {
   const overrides = {}
@@ -267,12 +257,6 @@ function readDbEnvOverrides() {
 // 中文注释：是什么：defaultDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 defaultDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function defaultDbConfig(overrides = readDbEnvOverrides()) {
   return { ...DEFAULT_DB_CONFIG, ...overrides }
-}
-
-// 中文注释：是什么：isPathInside 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isPathInside 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function isPathInside(basePath, targetPath) {
-  const relativePath = path.relative(path.resolve(basePath), path.resolve(targetPath))
-  return !relativePath || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath))
 }
 
 // 中文注释：是什么：readDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -2048,29 +2032,6 @@ async function resolveActiveGroupId(conn, requestedGroupId, settings) {
   return rows[0]?.id ? Number(rows[0].id) : null
 }
 
-// 中文注释：是什么：pageLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pageLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function pageLimit(value, fallback, max) {
-  const limit = Math.trunc(safeNumber(value) ?? NaN)
-  if (!Number.isFinite(limit) || limit <= 0) return fallback
-  return Math.min(max, limit)
-}
-
-// 中文注释：是什么：pageOffset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pageOffset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function pageOffset(value) {
-  const offset = Math.trunc(safeNumber(value) ?? NaN)
-  return Number.isFinite(offset) && offset > 0 ? offset : 0
-}
-
-// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function safeNumber(value) {
-  try {
-    const number = Number(value)
-    return Number.isFinite(number) ? number : null
-  } catch {
-    return null
-  }
-}
-
 // 中文注释：是什么：pagedResult 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pagedResult 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pagedResult(items, total, limit, offset) {
   return {
@@ -2696,22 +2657,6 @@ async function appData(requestedGroupId, options = {}) {
   }
 }
 
-// 中文注释：是什么：nonEmptyName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 nonEmptyName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function nonEmptyName(value, field) {
-  const name = `${value ?? ''}`.trim()
-  if (!name) throw new Error(`${field}不能为空`)
-  return name
-}
-
-// 中文注释：是什么：parseLines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseLines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function parseLines(rawText) {
-  return `${rawText ?? ''}`
-    .split(/\r\n|\r|\n/)
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    .map((line) => line.trim())
-    .filter(Boolean)
-}
-
 // 中文注释：是什么：normalizedWeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizedWeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizedWeight(value) {
   const weight = safeNumber(value) ?? 0
@@ -2735,51 +2680,50 @@ function materialRandomCandidates(items) {
 
 // 中文注释：是什么：normalizeRandomRulePayload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomRulePayload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRandomRulePayload(rule = {}) {
-  if (!rule || typeof rule !== 'object') rule = {}
+  const source = objectOrEmpty(rule)
   const groupRatios = {}
-  if (rule.groupRatios && typeof rule.groupRatios === 'object' && !Array.isArray(rule.groupRatios)) {
-    for (const [groupId, ratio] of Object.entries(rule.groupRatios)) {
+  const ratioSource = objectOrEmpty(source.groupRatios)
+  if (Object.keys(ratioSource).length) {
+    for (const [groupId, ratio] of Object.entries(ratioSource)) {
       const id = Number(groupId)
       if (Number.isFinite(id) && id > 0) groupRatios[id] = normalizedWeight(ratio)
     }
   }
 
   return {
-    count: Math.min(MAX_GENERATION_COUNT, Math.max(1, Math.floor(safeNumber(rule.count) ?? 1))),
-    allowRepeat: Boolean(rule.allowRepeat),
-    seed: optionalLabel(rule.seed) ?? undefined,
-    weightMode: ['item', 'groupRatio', 'equal'].includes(rule.weightMode) ? rule.weightMode : 'item',
+    count: Math.min(MAX_GENERATION_COUNT, Math.max(1, Math.floor(safeNumber(source.count) ?? 1))),
+    allowRepeat: Boolean(source.allowRepeat),
+    seed: optionalLabel(source.seed) ?? undefined,
+    weightMode: allowedValue(source.weightMode, ['item', 'groupRatio', 'equal'], 'item'),
     groupRatios,
-    excludePrevious: Boolean(rule.excludePrevious),
-    excludeScope: ['itemId', 'uniqueKey', 'both'].includes(rule.excludeScope) ? rule.excludeScope : 'itemId',
-    fairness: normalizeRandomFairnessPayload(rule.fairness),
+    excludePrevious: Boolean(source.excludePrevious),
+    excludeScope: allowedValue(source.excludeScope, ['itemId', 'uniqueKey', 'both'], 'itemId'),
+    fairness: normalizeRandomFairnessPayload(source.fairness),
     engine: 'server',
   }
 }
 
 // 中文注释：是什么：normalizeRandomFairnessPayload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomFairnessPayload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRandomFairnessPayload(fairness = {}) {
-  if (!fairness || typeof fairness !== 'object') fairness = {}
-  const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(fairness.mode)
-    ? fairness.mode
-    : 'off'
+  const source = objectOrEmpty(fairness)
+  const mode = allowedValue(source.mode, ['off', 'cooldown', 'decay', 'pity', 'balanced'], 'off')
   return {
-    enabled: Boolean(fairness.enabled && mode !== 'off'),
+    enabled: Boolean(source.enabled && mode !== 'off'),
     mode,
-    cooldownRounds: Math.max(0, Math.floor(safeNumber(fairness.cooldownRounds) ?? 1)),
-    recentPenalty: Math.min(0.95, Math.max(0, safeNumber(fairness.recentPenalty) ?? 0.5)),
-    longMissedBoost: Math.max(0, safeNumber(fairness.longMissedBoost) ?? 0.2),
-    maxBoost: Math.min(MAX_RANDOM_WEIGHT, Math.max(1, safeNumber(fairness.maxBoost) ?? 3)),
-    pityAfterMisses: Math.max(1, Math.floor(safeNumber(fairness.pityAfterMisses) ?? 8)),
+    cooldownRounds: Math.max(0, Math.floor(safeNumber(source.cooldownRounds) ?? 1)),
+    recentPenalty: Math.min(0.95, Math.max(0, safeNumber(source.recentPenalty) ?? 0.5)),
+    longMissedBoost: Math.max(0, safeNumber(source.longMissedBoost) ?? 0.2),
+    maxBoost: Math.min(MAX_RANDOM_WEIGHT, Math.max(1, safeNumber(source.maxBoost) ?? 3)),
+    pityAfterMisses: Math.max(1, Math.floor(safeNumber(source.pityAfterMisses) ?? 8)),
   }
 }
 
 // 中文注释：是什么：normalizeRandomPreviousPayload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomPreviousPayload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRandomPreviousPayload(previous = {}) {
-  if (!previous || typeof previous !== 'object') previous = {}
+  const source = objectOrEmpty(previous)
   return {
-    selectedItemIds: Array.isArray(previous.selectedItemIds) ? previous.selectedItemIds : [],
-    selectedUniqueKeys: Array.isArray(previous.selectedUniqueKeys) ? previous.selectedUniqueKeys : [],
+    selectedItemIds: Array.isArray(source.selectedItemIds) ? source.selectedItemIds : [],
+    selectedUniqueKeys: Array.isArray(source.selectedUniqueKeys) ? source.selectedUniqueKeys : [],
   }
 }
 
@@ -3002,29 +2946,6 @@ async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot,
       [historyId, itemId],
     )
   }
-}
-
-// 中文注释：是什么：optionalLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 optionalLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function optionalLabel(value) {
-  const label = `${value ?? ''}`.trim().slice(0, 120)
-  return label || null
-}
-
-// 中文注释：是什么：parseJsonObject 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseJsonObject 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function parseJsonObject(value) {
-  if (!value) return null
-  try {
-    const parsed = JSON.parse(value)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
-  } catch {
-    return null
-  }
-}
-
-// 中文注释：是什么：jsonText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 jsonText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function jsonText(value) {
-  if (value === undefined || value === null) return null
-  return JSON.stringify(value)
 }
 
 // 中文注释：是什么：assetSourceMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetSourceMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -3570,23 +3491,9 @@ function normalizeImportItemType(value) {
   return itemType || 'text'
 }
 
-// 中文注释：是什么：numberOrZero 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 numberOrZero 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function numberOrZero(value) {
-  const number = safeNumber(value)
-  return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0
-}
-
 // 中文注释：是什么：importTextPreview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importTextPreview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importTextPreview(text) {
   return `${text ?? ''}`.trim().slice(0, IMPORT_TEXT_PREVIEW_CHARS)
-}
-
-// 中文注释：是什么：boundedPositiveInteger 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 boundedPositiveInteger 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function boundedPositiveInteger(value, fallback, max) {
-  const number = safeNumber(value)
-  const safeFallback = Math.min(max, Math.max(1, Math.floor(safeNumber(fallback) ?? 1)))
-  if (!Number.isFinite(number)) return safeFallback
-  return Math.min(max, Math.max(1, Math.floor(number)))
 }
 
 // 中文注释：是什么：importWorkerLockPid 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importWorkerLockPid 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -3780,20 +3687,6 @@ async function stagedAssetToMaterialImage(asset) {
           hash: '',
         }
       : null,
-  }
-}
-
-// 中文注释：是什么：parseJsonStringArray 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseJsonStringArray 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function parseJsonStringArray(value) {
-  if (!value) return []
-  try {
-    const parsed = JSON.parse(value)
-    return Array.isArray(parsed)
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      ? parsed.map((item) => `${item}`.trim().toLowerCase()).filter(Boolean)
-      : []
-  } catch {
-    return []
   }
 }
 
@@ -4946,8 +4839,8 @@ function resolveImportStagingPath(filePath) {
 
 // 中文注释：是什么：importStagingRelativePath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importStagingRelativePath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importStagingRelativePath(sessionKey, clientItemId, assetIndex, image, variant = '') {
-  const safeSession = `${sessionKey}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || 'session'
-  const safeItem = `${clientItemId}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120) || 'item'
+  const safeSession = safePathSegment(sessionKey, 'session', 80)
+  const safeItem = safePathSegment(clientItemId, 'item', 120)
   const suffix = variant ? `-${variant}` : ''
   const fileName = `${safeItem}-${assetIndex}-${image.hash.slice(0, 24)}${suffix}${imageExtension(image.mimeType)}`
   return path.posix.join('uploads', 'import-staging', safeSession, fileName)
@@ -5011,15 +4904,6 @@ async function directorySize(dir) {
     return total
   }
   return total
-}
-
-// 中文注释：是什么：formatBytes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 formatBytes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function formatBytes(bytes) {
-  const value = Number(bytes) || 0
-  if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(1)}GB`
-  if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toFixed(1)}MB`
-  if (value >= 1024) return `${(value / 1024).toFixed(1)}KB`
-  return `${value}B`
 }
 
 // 中文注释：是什么：importStorageStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importStorageStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -6102,24 +5986,6 @@ async function opsStatus() {
   }
 }
 
-// 中文注释：是什么：uniqueGroupName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 uniqueGroupName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function uniqueGroupName(name, usedNames) {
-  const baseName = nonEmptyName(name || '素材库', '素材库名称')
-  if (!usedNames.has(baseName)) {
-    usedNames.add(baseName)
-    return baseName
-  }
-
-  let index = 2
-  let nextName = `${baseName} ${index}`
-  while (usedNames.has(nextName)) {
-    index += 1
-    nextName = `${baseName} ${index}`
-  }
-  usedNames.add(nextName)
-  return nextName
-}
-
 // 中文注释：是什么：backupAssetArchivePath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupAssetArchivePath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backupAssetArchivePath(asset, content) {
   const hash = `${asset.content_hash ?? ''}`.trim() || sha256(content)
@@ -6150,20 +6016,6 @@ function zipDateTime(date = new Date()) {
   const time = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2)
   const day = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()
   return { time, day }
-}
-
-// 中文注释：是什么：safeZipPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeZipPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function safeZipPath(filePath) {
-  const normalized = `${filePath ?? ''}`.replace(/\\/g, '/').replace(/^\/+/, '')
-  if (
-    !normalized ||
-    normalized.includes('\0') ||
-    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    normalized.split('/').some((part) => part === '..')
-  ) {
-    throw new Error(`备份包路径不安全：${filePath}`)
-  }
-  return normalized
 }
 
 // 中文注释：是什么：createZipArchive 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createZipArchive 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -10681,18 +10533,6 @@ async function serveStatic(req, res) {
       res.end('dist not found. Run npm run build first.')
     }
   }
-}
-
-// 中文注释：是什么：errorMessage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 errorMessage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function errorMessage(error) {
-  return error instanceof Error ? error.message : '操作失败'
-}
-
-// 中文注释：是什么：httpError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 httpError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function httpError(message, statusCode = 400) {
-  const error = new Error(message)
-  error.statusCode = statusCode
-  return error
 }
 
 // 中文注释：是什么：lanUrls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lanUrls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
