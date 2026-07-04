@@ -5,10 +5,18 @@ on:
     paths:
       - 'src/App.tsx'
       - 'src/DocumentImportDialog.tsx'
+      - 'src/backend.ts'
+      - 'src/displayEngine.ts'
       - 'src/modules/appSupport.ts'
+      - 'src/modules/backendHooks.ts'
+      - 'src/randomEngine.ts'
       - 'server/lan-server.mjs'
+      - 'server/random-engine.mjs'
       - 'src-tauri/src/lib.rs'
+      - 'src-tauri/tauri.conf.json'
+      - 'scripts/check-backend-parity.mjs'
       - 'scripts/check-structure-governance.mjs'
+      - 'scripts/validate-ops.sh'
       - 'package.json'
       - 'package-lock.json'
       - 'README.md'
@@ -22,10 +30,18 @@ on:
     paths:
       - 'src/App.tsx'
       - 'src/DocumentImportDialog.tsx'
+      - 'src/backend.ts'
+      - 'src/displayEngine.ts'
       - 'src/modules/appSupport.ts'
+      - 'src/modules/backendHooks.ts'
+      - 'src/randomEngine.ts'
       - 'server/lan-server.mjs'
+      - 'server/random-engine.mjs'
       - 'src-tauri/src/lib.rs'
+      - 'src-tauri/tauri.conf.json'
+      - 'scripts/check-backend-parity.mjs'
       - 'scripts/check-structure-governance.mjs'
+      - 'scripts/validate-ops.sh'
       - 'package.json'
       - 'package-lock.json'
       - 'README.md'
@@ -45,3 +61,4 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run check:structure
+      - run: npm run check:backend-parity

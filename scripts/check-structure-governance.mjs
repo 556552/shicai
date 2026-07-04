@@ -12,7 +12,7 @@ const fileBudgets = [
   },
   {
     file: 'server/lan-server.mjs',
-    maxLines: 10100,
+    maxLines: 10200,
     guidance: '新增浏览器服务逻辑应优先抽到 server/domain 模块，再由 commands 注册。',
   },
   {

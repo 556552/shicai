@@ -50,7 +50,17 @@ npx playwright install chromium
 npm run check:backend-parity
 ```
 
-脚本会对比 `server/lan-server.mjs` 的 `commands` 和 `src-tauri/src/lib.rs` 的 `generate_handler`，并校验两端共享默认值、迁移版本和历史读取范围。其中 `access_status`、`verify_access` 属于浏览器服务；`import_text_file`、`export_text_file` 属于 Tauri 桌面端。
+脚本会对比 `server/lan-server.mjs` 的 domain commands 注册表和 `src-tauri/src/lib.rs` 的 `generate_handler`，并校验：
+
+- Browser command domain 必须全部合并进最终 `commands`，命令名不能重复。
+- 前端 `callBackend` 只能集中在 `src/modules/backendHooks.ts`，且必须使用静态字符串命令名。
+- 前端调用的共享命令必须同时存在于 Browser 服务和 Tauri 后端。
+- `access_status`、`verify_access` 等 Browser-only 命令只能在 Browser 服务注册；`import_text_file`、`export_text_file` 等 Tauri-only 命令只能在 Tauri 注册。
+- Browser 固定 API endpoint、`RETRYABLE_COMMANDS`、Tauri `#[tauri::command]` 与 `generate_handler` 必须保持一致。
+- Tauri `assetProtocol.scope`、CSP `img-src`、前端 `tauri-asset:` 转换和 Browser `/api/media/...` 路由必须同时覆盖素材、历史和背景资源。
+- 两端共享默认值、迁移版本、随机引擎契约和历史读取范围必须保持一致。
+
+`npm run build`、`scripts/validate-ops.sh` 和 CI 的 Structure Governance workflow 都会运行 `npm run check:backend-parity`。后续拆分 Browser 后端 domain 文件、改动 Tauri command、调整前端 `callBackend` 编排或修改资源路径时，必须先让该检查通过。
 
 ## 结构治理检查
 

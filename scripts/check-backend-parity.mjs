@@ -1,22 +1,139 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 
 const serverSource = await readFile(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
+const backendSource = await readFile(new URL('../src/backend.ts', import.meta.url), 'utf8')
+const backendHooksSource = await readFile(new URL('../src/modules/backendHooks.ts', import.meta.url), 'utf8')
+const frontendSources = await readSourceFiles(new URL('../src/', import.meta.url))
+const packageSource = await readFile(new URL('../package.json', import.meta.url), 'utf8')
+const workflowSource = await readFile(new URL('../.github/workflows/structure-governance.yml', import.meta.url), 'utf8')
+const pullRequestTemplate = await readFile(new URL('../.github/pull_request_template.md', import.meta.url), 'utf8')
+const validateOpsSource = await readFile(new URL('../scripts/validate-ops.sh', import.meta.url), 'utf8')
 const displaySource = await readFile(new URL('../src/displayEngine.ts', import.meta.url), 'utf8')
 const appSupportSource = await readFile(new URL('../src/modules/appSupport.ts', import.meta.url), 'utf8')
 const frontendRandomSource = await readFile(new URL('../src/randomEngine.ts', import.meta.url), 'utf8')
 const serverRandomSource = await readFile(new URL('../server/random-engine.mjs', import.meta.url), 'utf8')
 const operationsDoc = await readFile(new URL('../docs/operations.md', import.meta.url), 'utf8')
+const packageJson = JSON.parse(packageSource)
+const tauriConfig = JSON.parse(tauriConfigSource)
 
-const commandBlockStart = serverSource.indexOf('const commands = {')
-const commandBlockEnd = serverSource.indexOf('\n}\n\nfunction sendJson', commandBlockStart)
-if (commandBlockStart < 0 || commandBlockEnd < 0) {
-  throw new Error('无法定位浏览器服务 commands 对象')
+async function readSourceFiles(dirUrl, prefix = 'src') {
+  const entries = await readdir(dirUrl, { withFileTypes: true })
+  const sources = []
+  for (const entry of entries) {
+    const childPath = `${prefix}/${entry.name}`
+    const childUrl = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, dirUrl)
+    if (entry.isDirectory()) {
+      sources.push(...await readSourceFiles(childUrl, childPath))
+    } else if (/\.[jt]sx?$/.test(entry.name) && !entry.name.endsWith('.d.ts')) {
+      sources.push({ file: childPath, source: await readFile(childUrl, 'utf8') })
+    }
+  }
+  return sources
 }
 
-const serverCommandBlock = serverSource.slice(commandBlockStart, commandBlockEnd)
-const serverCommands = new Set(
-  [...serverCommandBlock.matchAll(/\n\s+async\s+([a-z_]+)\s*\(/g)].map((match) => match[1]),
+function duplicateValues(values) {
+  const seen = new Set()
+  const duplicates = new Set()
+  for (const value of values) {
+    if (seen.has(value)) duplicates.add(value)
+    seen.add(value)
+  }
+  return [...duplicates].sort()
+}
+
+function assertNoDuplicates(label, values) {
+  const duplicates = duplicateValues(values)
+  if (!duplicates.length) return
+  console.error(`${label} 重复：${duplicates.join(', ')}`)
+  process.exit(1)
+}
+
+function assertAllKnown(label, values, known, knownLabel) {
+  const unknown = [...values].filter((name) => !known.has(name)).sort()
+  if (!unknown.length) return
+  console.error(`${label} 未在 ${knownLabel} 注册：${unknown.join(', ')}`)
+  process.exit(1)
+}
+
+function assertSameList(label, left, right) {
+  if (left.join('\n') === right.join('\n')) return
+  console.error(`${label} 不一致：left=${left.join(', ')}, right=${right.join(', ')}`)
+  process.exit(1)
+}
+
+function assertIncludes(source, needle, label) {
+  if (source.includes(needle)) return
+  console.error(`${label} 缺少：${needle}`)
+  process.exit(1)
+}
+
+function assertScriptIncludes(name, needle) {
+  const script = packageJson.scripts?.[name]
+  if (typeof script === 'string' && script.includes(needle)) return
+  console.error(`package.json scripts.${name} 必须包含：${needle}`)
+  process.exit(1)
+}
+
+assertScriptIncludes('check:backend-parity', 'scripts/check-backend-parity.mjs')
+assertScriptIncludes('build', 'npm run check:backend-parity')
+assertIncludes(validateOpsSource, 'npm run check:backend-parity', 'scripts/validate-ops.sh')
+assertIncludes(workflowSource, 'npm run check:backend-parity', '.github/workflows/structure-governance.yml')
+for (const path of [
+  'scripts/check-backend-parity.mjs',
+  'server/lan-server.mjs',
+  'server/random-engine.mjs',
+  'src/backend.ts',
+  'src/modules/backendHooks.ts',
+  'src/randomEngine.ts',
+  'src/displayEngine.ts',
+  'src-tauri/src/lib.rs',
+  'src-tauri/tauri.conf.json',
+  'scripts/validate-ops.sh',
+  'docs/operations.md',
+]) {
+  assertIncludes(workflowSource, path, '.github/workflows/structure-governance.yml paths')
+}
+assertIncludes(pullRequestTemplate, 'npm run check:backend-parity', '.github/pull_request_template.md')
+for (const contractTopic of [
+  'domain commands',
+  'src/modules/backendHooks.ts',
+  'assetProtocol.scope',
+  'tauri-asset:',
+  'npm run build',
+  'Structure Governance workflow',
+]) {
+  assertIncludes(operationsDoc, contractTopic, 'docs/operations.md 后端一致性检查说明')
+}
+
+const commandDomainMatches = [...serverSource.matchAll(/^const ([a-zA-Z]+Commands) = \{/gm)]
+if (!commandDomainMatches.length) {
+  throw new Error('无法定位浏览器服务 command domain 对象')
+}
+const serverCommandNames = []
+const serverCommandDomainNames = commandDomainMatches.map((match) => match[1])
+for (const [index, match] of commandDomainMatches.entries()) {
+  const nextMatch = commandDomainMatches[index + 1]
+  const fallbackEnd = serverSource.indexOf('\nfunction mergeCommandDomains', match.index)
+  const blockEnd = nextMatch?.index ?? fallbackEnd
+  if (blockEnd < 0) throw new Error(`无法定位浏览器服务 command domain 结束位置：${match[1]}`)
+  const block = serverSource.slice(match.index, blockEnd)
+  const domainCommands = [...block.matchAll(/\n  async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
+  if (!domainCommands.length) throw new Error(`浏览器服务 command domain 为空：${match[1]}`)
+  serverCommandNames.push(...domainCommands)
+}
+assertNoDuplicates('浏览器服务 commands', serverCommandNames)
+const serverCommands = new Set(serverCommandNames)
+
+const registeredDomainBlock = serverSource.match(/const commands = mergeCommandDomains\(\{([\s\S]*?)\n\}\)/)?.[1]
+if (!registeredDomainBlock) throw new Error('无法定位浏览器服务 command domain 注册表')
+const registeredCommandDomainNames = [...registeredDomainBlock.matchAll(/:\s*([a-zA-Z]+Commands)\b/g)]
+  .map((match) => match[1])
+assertSameList(
+  '浏览器服务 command domain 注册',
+  serverCommandDomainNames.sort(),
+  registeredCommandDomainNames.sort(),
 )
 
 const handlerMatch = tauriSource.match(/tauri::generate_handler!\[([\s\S]*?)\]/)
@@ -24,12 +141,124 @@ if (!handlerMatch) {
   throw new Error('无法定位 Tauri generate_handler 列表')
 }
 
-const tauriCommands = new Set(
-  handlerMatch[1]
-    .split(',')
-    .map((name) => name.trim())
-    .filter(Boolean),
+const tauriCommandNames = handlerMatch[1]
+  .split(',')
+  .map((name) => name.trim())
+  .filter(Boolean)
+assertNoDuplicates('Tauri generate_handler', tauriCommandNames)
+const tauriCommands = new Set(tauriCommandNames)
+
+const tauriCommandDefinitions = new Set(
+  [...tauriSource.matchAll(/#\[tauri::command\]\s*(?:#\[[^\n]+\]\s*)*(?:async\s+)?fn\s+([a-z_]+)/g)]
+    .map((match) => match[1]),
 )
+assertSameList(
+  'Tauri command 定义与 handler',
+  [...tauriCommandDefinitions].sort(),
+  [...tauriCommands].sort(),
+)
+
+function backendCallCommands(source, label) {
+  const callPattern = /\bcallBackend(?:<[\s\S]*?>)?\s*\(/g
+  const commandPattern = /\bcallBackend(?:<[\s\S]*?>)?\s*\(\s*(['"])([a-z_]+)\1/g
+  const callCount = [...source.matchAll(callPattern)].length
+  const commands = [...source.matchAll(commandPattern)].map((match) => match[2])
+  if (callCount !== commands.length) {
+    console.error(`${label} 的 callBackend 必须使用静态字符串命令名`)
+    process.exit(1)
+  }
+  assertNoDuplicates(`${label} callBackend 命令`, commands)
+  return new Set(commands)
+}
+
+const frontendBackendCommands = backendCallCommands(backendHooksSource, 'src/modules/backendHooks.ts')
+// 前端后端调用集中在业务 hooks，避免 Browser/Tauri 某端漏注册。
+const directBackendImportPattern = /import\s+\{[^}]*\bcallBackend\b[^}]*\}\s+from\s+['"](?:\.\.?\/)+backend['"]/
+if (!directBackendImportPattern.test(backendHooksSource)) {
+  console.error('src/modules/backendHooks.ts 必须是前端唯一的 callBackend 编排入口')
+  process.exit(1)
+}
+const unexpectedBackendImports = frontendSources
+  .filter(({ file }) => file !== 'src/modules/backendHooks.ts')
+  .filter(({ source }) => directBackendImportPattern.test(source))
+  .map(({ file }) => file)
+if (unexpectedBackendImports.length) {
+  console.error(`callBackend 只能在 src/modules/backendHooks.ts 编排：${unexpectedBackendImports.join(', ')}`)
+  process.exit(1)
+}
+const unexpectedBackendCalls = frontendSources
+  .filter(({ file }) => !['src/backend.ts', 'src/modules/backendHooks.ts'].includes(file))
+  .filter(({ source }) => /\bcallBackend(?:<[\s\S]*?>)?\s*\(/.test(source))
+  .map(({ file }) => file)
+if (unexpectedBackendCalls.length) {
+  console.error(`callBackend 调用只能出现在 src/modules/backendHooks.ts：${unexpectedBackendCalls.join(', ')}`)
+  process.exit(1)
+}
+
+const browserFixedEndpoints = [...backendSource.matchAll(/fetch\(`\$\{API_BASE\}\/api\/([a-z_]+)`/g)]
+  .map((match) => match[1])
+assertNoDuplicates('浏览器固定 API endpoint', browserFixedEndpoints)
+for (const endpoint of browserFixedEndpoints) {
+  if (!serverSource.includes(`url.pathname === '/api/${endpoint}'`)) {
+    console.error(`浏览器固定 API endpoint 未在服务端注册：${endpoint}`)
+    process.exit(1)
+  }
+}
+
+const expectedTauriAssetScopes = [
+  '$APPCONFIG/uploads/materials/**',
+  '$APPCONFIG/uploads/backgrounds/**',
+]
+// Tauri 返回 tauri-asset: 本地资源时，scope、CSP 与前端转换必须同步维护。
+const assetProtocol = tauriConfig.app?.security?.assetProtocol
+if (!assetProtocol?.enable) {
+  console.error('Tauri assetProtocol 必须启用')
+  process.exit(1)
+}
+const tauriAssetScopes = new Set(Array.isArray(assetProtocol.scope) ? assetProtocol.scope : [])
+for (const scope of expectedTauriAssetScopes) {
+  if (!tauriAssetScopes.has(scope)) {
+    console.error(`Tauri assetProtocol scope 缺少：${scope}`)
+    process.exit(1)
+  }
+}
+const tauriCsp = `${tauriConfig.app?.security?.csp ?? ''}`
+if (!/\bimg-src\b[^;]*\basset:/.test(tauriCsp) || !/\bimg-src\b[^;]*http:\/\/asset\.localhost/.test(tauriCsp)) {
+  console.error('Tauri CSP img-src 必须允许 asset: 和 http://asset.localhost')
+  process.exit(1)
+}
+if (!backendSource.includes("const TAURI_ASSET_PREFIX = 'tauri-asset:'")) {
+  console.error('前端资源转换必须识别 tauri-asset: 前缀')
+  process.exit(1)
+}
+if (!backendSource.includes('convertFileSrc(filePath)')) {
+  console.error('前端 tauri-asset: 资源必须通过 convertFileSrc 转换')
+  process.exit(1)
+}
+if (!tauriSource.includes('format!("tauri-asset:{}"') || !tauriSource.includes('uploads/materials/') || !tauriSource.includes('uploads/backgrounds/')) {
+  console.error('Tauri 资源 URL 与上传目录契约不完整')
+  process.exit(1)
+}
+if (!serverSource.includes('/api/media/${scope}/') || !serverSource.includes('(material|history|background)')) {
+  console.error('浏览器服务媒体路由必须覆盖 material/history/background')
+  process.exit(1)
+}
+
+const knownRuntimeCommands = new Set([...serverCommands, ...tauriCommands])
+assertAllKnown('前端 callBackend 命令', frontendBackendCommands, knownRuntimeCommands, 'Browser/Tauri 后端')
+
+function assertRuntimeOnly(label, names, presentSet, absentSet, presentLabel, absentLabel) {
+  for (const name of names) {
+    if (!presentSet.has(name)) {
+      console.error(`${label} 命令未在 ${presentLabel} 注册：${name}`)
+      process.exit(1)
+    }
+    if (absentSet.has(name)) {
+      console.error(`${label} 命令不应同时出现在 ${absentLabel}：${name}`)
+      process.exit(1)
+    }
+  }
+}
 
 const browserOnly = new Set([
   'access_status',
@@ -42,6 +271,26 @@ const browserOnly = new Set([
   'undo_operation',
 ])
 const tauriOnly = new Set(['import_text_file', 'export_text_file'])
+
+assertRuntimeOnly('Browser-only', browserOnly, serverCommands, tauriCommands, '浏览器服务', 'Tauri')
+assertRuntimeOnly('Tauri-only', tauriOnly, tauriCommands, serverCommands, 'Tauri', '浏览器服务')
+
+for (const name of frontendBackendCommands) {
+  if (browserOnly.has(name) || tauriOnly.has(name)) continue
+  if (!serverCommands.has(name) || !tauriCommands.has(name)) {
+    console.error(`前端共用命令必须同时存在于 Browser 与 Tauri：${name}`)
+    process.exit(1)
+  }
+}
+
+const retryableBlock = backendSource.match(/const RETRYABLE_COMMANDS = new Set\(\[([\s\S]*?)\]\)/)?.[1]
+if (!retryableBlock) {
+  throw new Error('无法读取 RETRYABLE_COMMANDS')
+}
+const retryableCommands = new Set(
+  [...retryableBlock.matchAll(/['"]([a-z_]+)['"]/g)].map((match) => match[1]),
+)
+assertAllKnown('RETRYABLE_COMMANDS', retryableCommands, serverCommands, '浏览器服务 commands')
 
 const missingInTauri = [...serverCommands]
   .filter((name) => !browserOnly.has(name) && !tauriCommands.has(name))
@@ -160,12 +409,6 @@ function quotedValues(source, pattern, label) {
   const match = source.match(pattern)
   if (!match) throw new Error(`无法读取 ${label}`)
   return [...match[1].matchAll(/['"]([^'"]+)['"]/g)].map((entry) => entry[1]).sort()
-}
-
-function assertSameList(label, left, right) {
-  if (left.join('\n') === right.join('\n')) return
-  console.error(`${label} 不一致：left=${left.join(', ')}, right=${right.join(', ')}`)
-  process.exit(1)
 }
 
 const frontendRandomVersion = quotedValues(

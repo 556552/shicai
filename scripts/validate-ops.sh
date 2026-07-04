@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-node scripts/check-backend-parity.mjs
+npm run check:backend-parity
 node --check server/lan-server.mjs
 for script in scripts/*.sh; do
   bash -n "$script"

@@ -6741,7 +6741,7 @@ async function restoreBackupData(conn, backup, options = {}) {
   }
 }
 
-const commands = {
+const accessCommands = {
   async access_status(_payload, req) {
     return {
       required: Boolean(accessConfig?.required),
@@ -6766,14 +6766,18 @@ const commands = {
       message: '验证成功',
     }
   },
+}
 
+const appCommands = {
   async load_app_data(payload) {
     return appData(payload.groupId ?? null, {
       materialQuery: payload.materialQuery,
       historyQuery: payload.historyQuery,
     })
   },
+}
 
+const opsCommands = {
   async load_recycle_bin(payload) {
     return withConfiguredConn((conn) => loadRecycleBin(conn, payload.limit))
   },
@@ -6866,7 +6870,9 @@ const commands = {
       return report
     })
   },
+}
 
+const importCommands = {
   async check_import_capacity(payload) {
     return importStorageStatus(numberOrZero(payload.estimatedBytes ?? payload.requiredBytes))
   },
@@ -7784,7 +7790,9 @@ const commands = {
       }
     })
   },
+}
 
+const historyListCommands = {
   async load_history(payload) {
     return withConfiguredConn((conn) => loadHistory(conn, payload))
   },
@@ -7792,7 +7800,9 @@ const commands = {
   async load_history_page(payload) {
     return withConfiguredConn((conn) => loadHistoryPage(conn, payload))
   },
+}
 
+const appConfigCommands = {
   async initialize_database(payload) {
     const config = await mergeStoredPassword(payload.config)
     await ensureDatabase(config)
@@ -7818,7 +7828,9 @@ const commands = {
       return appData(settings.defaultGroupId)
     })
   },
+}
 
+const materialGroupCommands = {
   async create_group(payload) {
     const name = nonEmptyName(payload.name, '素材库名称')
     return withConfiguredConn(async (conn) => {
@@ -7936,7 +7948,9 @@ const commands = {
       }
     })
   },
+}
 
+const quoteCommands = {
   async create_quote_group(payload) {
     const name = nonEmptyName(payload.name, '语录库名称')
     return withConfiguredConn(async (conn) => {
@@ -8155,7 +8169,9 @@ const commands = {
       }
     })
   },
+}
 
+const materialCommands = {
   async add_items(payload, req) {
     const groupId = Number(payload.groupId)
     const lines = parseLines(payload.rawText)
@@ -8535,7 +8551,9 @@ const commands = {
   async load_material_page(payload) {
     return withConfiguredConn((conn) => loadMaterialPage(conn, payload))
   },
+}
 
+const backgroundCommands = {
   async list_background_assets(payload) {
     return withConfiguredConn(async (conn) => {
       const where = backgroundWhereClause(payload)
@@ -8738,7 +8756,9 @@ const commands = {
       return { deletedCount: 1, message: '已删除背景图片' }
     })
   },
+}
 
+const randomCommands = {
   async generate_random_selection(payload = {}) {
     if (!payload || typeof payload !== 'object') payload = {}
     const rule = normalizeRandomRulePayload(payload.rule)
@@ -8771,7 +8791,9 @@ const commands = {
   async clear_random_stats(payload) {
     return withConfiguredConn((conn) => clearRandomStatsRows(conn, payload))
   },
+}
 
+const materialMutationCommands = {
   async update_item(payload, req) {
     const id = Number(payload.id)
     const value = nonEmptyName(payload.value, '素材内容')
@@ -8947,7 +8969,9 @@ const commands = {
       }
     })
   },
+}
 
+const generationCommands = {
   async save_generation_history(payload) {
     const countRequested = Number(payload.countRequested)
     if (!`${payload.result ?? ''}`.trim()) throw new Error('生成结果为空，无法保存历史')
@@ -9064,7 +9088,9 @@ const commands = {
       }
     })
   },
+}
 
+const historyDetailCommands = {
   async load_history_result(payload) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
@@ -9122,7 +9148,9 @@ const commands = {
       }
     })
   },
+}
 
+const memoryCommands = {
   async backfill_memory_plans(payload) {
     return withConfiguredConn(async (conn) => {
       const count = await backfillMemoryPlans(conn)
@@ -9373,7 +9401,9 @@ const commands = {
       return rows.map(mapMemoryReview)
     })
   },
+}
 
+const historyMutationCommands = {
   async delete_history(payload, req) {
     const id = Number(payload.id)
     return withConfiguredConn(async (conn) => {
@@ -9437,7 +9467,9 @@ const commands = {
       return appData(payload.groupId ?? null)
     })
   },
+}
 
+const backupCommands = {
   async create_backup() {
     return withConfiguredConn(async (conn) => {
       const backup = await createBackupData(conn)
@@ -9467,6 +9499,38 @@ const commands = {
     })
   },
 }
+
+function mergeCommandDomains(domains) {
+  const merged = {}
+  for (const [domain, domainCommands] of Object.entries(domains)) {
+    for (const [name, handler] of Object.entries(domainCommands)) {
+      if (Object.hasOwn(merged, name)) throw new Error(`命令重复注册：${domain}.${name}`)
+      merged[name] = handler
+    }
+  }
+  return merged
+}
+
+// Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
+const commands = mergeCommandDomains({
+  access: accessCommands,
+  app: appCommands,
+  ops: opsCommands,
+  import: importCommands,
+  historyList: historyListCommands,
+  appConfig: appConfigCommands,
+  materialGroup: materialGroupCommands,
+  quote: quoteCommands,
+  material: materialCommands,
+  background: backgroundCommands,
+  random: randomCommands,
+  materialMutation: materialMutationCommands,
+  generation: generationCommands,
+  historyDetail: historyDetailCommands,
+  memory: memoryCommands,
+  historyMutation: historyMutationCommands,
+  backup: backupCommands,
+})
 
 async function claimQueuedImportSession() {
   return withConfiguredConn(async (conn) => {
