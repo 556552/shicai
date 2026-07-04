@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import app from './App.tsx?raw'
-import server from '../server/lan-server.mjs?raw'
+import browserImportStaging from '../server/runtime/import-staging.mjs?raw'
+import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
+import browserSchema from '../server/runtime/schema.mjs?raw'
 import tauri from '../src-tauri/src/lib.rs?raw'
 
-// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 describe('long import text contract', () => {
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps full complex material text separate from bounded list previews', () => {
     expect(app).toContain('text: draft.text')
     expect(app).toContain('textPreview: draft.text.slice(0, 1200)')
 
-    expect(server).toContain('value LONGTEXT NOT NULL')
-    expect(server).toContain('text_content LONGTEXT NULL')
-    expect(server).toContain("name: 'long_material_text_content'")
-    expect(server).toContain('const text = `${item.textContent ?? item.textPreview ?? \'\'}')
-    expect(server).toContain('text_content = VALUES(text_content)')
-    expect(server).toContain("COALESCE(ii.text_content, ii.text_preview, '')")
+    expect(browserSchema).toContain('value LONGTEXT NOT NULL')
+    expect(browserSchema).toContain('text_content LONGTEXT NULL')
+    expect(browserSchema).toContain("name: 'long_material_text_content'")
+    expect(browserImportStaging).toContain("item.textContent = row.text_content ?? row.text_preview ?? ''")
+    expect(browserImportsRepository).toContain('const text = `${item.textContent ?? item.textPreview ?? \'\'}')
+    expect(browserImportsRepository).toContain('text_content = VALUES(text_content)')
+    expect(browserImportsRepository).toContain("COALESCE(ii.text_content, ii.text_preview, '')")
 
     expect(tauri).toContain('value LONGTEXT NOT NULL')
     expect(tauri).toContain('text_content LONGTEXT NULL')

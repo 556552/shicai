@@ -4,7 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 npm run check:backend-parity
-node --check server/lan-server.mjs
+while IFS= read -r -d '' file; do
+  node --check "$file" >/dev/null
+done < <(find server scripts -name '*.mjs' -print0)
+echo "node mjs syntax ok"
 for script in scripts/*.sh; do
   bash -n "$script"
 done

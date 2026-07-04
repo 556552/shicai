@@ -140,6 +140,7 @@ assertIncludes(workflowSource, 'npm run check:backend-parity', '.github/workflow
 for (const path of [
   'scripts/check-backend-parity.mjs',
   'server/lan-server.mjs',
+  'server/db/**',
   'server/runtime/core.mjs',
   'server/runtime/config.mjs',
   'server/runtime/access.mjs',
@@ -154,10 +155,12 @@ for (const path of [
   'server/runtime/ops.mjs',
   'server/runtime/backup-zip.mjs',
   'server/runtime/http.mjs',
+  'server/media/**',
   'server/media/assets.mjs',
   'server/media/backgrounds.mjs',
   'server/media/cache.mjs',
   'server/random-engine.mjs',
+  'server/utils/**',
   'src/backend.ts',
   'src/modules/backendHooks.ts',
   'src/randomEngine.ts',
@@ -174,9 +177,13 @@ for (const path of serverDomainFiles) {
 }
 assertIncludes(workflowSource, 'server/domain/**', '.github/workflows/structure-governance.yml paths')
 assertIncludes(workflowSource, 'server/runtime/**', '.github/workflows/structure-governance.yml paths')
+assertIncludes(workflowSource, 'server/db/**', '.github/workflows/structure-governance.yml paths')
+assertIncludes(workflowSource, 'server/media/**', '.github/workflows/structure-governance.yml paths')
+assertIncludes(workflowSource, 'server/utils/**', '.github/workflows/structure-governance.yml paths')
 assertIncludes(pullRequestTemplate, 'npm run check:backend-parity', '.github/pull_request_template.md')
 for (const contractTopic of [
   'domain commands',
+  'server/runtime/schema.mjs',
   'src/modules/backendHooks.ts',
   'assetProtocol.scope',
   'tauri-asset:',
