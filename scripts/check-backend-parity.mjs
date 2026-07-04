@@ -2,6 +2,21 @@ import { readFile, readdir } from 'node:fs/promises'
 
 const serverSource = await readFile(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
 const mediaAssetsSource = await readFile(new URL('../server/media/assets.mjs', import.meta.url), 'utf8')
+const serverDomainFiles = [
+  'server/domain/access.mjs',
+  'server/domain/imports.mjs',
+  'server/domain/materials.mjs',
+  'server/domain/quotes.mjs',
+  'server/domain/backgrounds.mjs',
+  'server/domain/history.mjs',
+  'server/domain/random.mjs',
+  'server/domain/memory.mjs',
+  'server/domain/backup.mjs',
+]
+const serverDomainSources = await Promise.all(serverDomainFiles.map(async (file) => ({
+  file,
+  source: await readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
+})))
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
 const backendSource = await readFile(new URL('../src/backend.ts', import.meta.url), 'utf8')
@@ -107,6 +122,9 @@ for (const path of [
 ]) {
   assertIncludes(workflowSource, path, '.github/workflows/structure-governance.yml paths')
 }
+for (const path of serverDomainFiles) {
+  assertIncludes(workflowSource, path, '.github/workflows/structure-governance.yml paths')
+}
 assertIncludes(pullRequestTemplate, 'npm run check:backend-parity', '.github/pull_request_template.md')
 for (const contractTopic of [
   'domain commands',
@@ -119,22 +137,31 @@ for (const contractTopic of [
   assertIncludes(operationsDoc, contractTopic, 'docs/operations.md 后端一致性检查说明')
 }
 
-const commandDomainMatches = [...serverSource.matchAll(/^const ([a-zA-Z]+Commands) = \{/gm)]
-if (!commandDomainMatches.length) {
-  throw new Error('无法定位浏览器服务 command domain 对象')
+if (/^const [a-zA-Z]+Commands = \{/m.test(serverSource)) {
+  throw new Error('浏览器服务 commands 必须放在 server/domain/*.mjs 中')
 }
+const commandDomainFactories = new Map([
+  ['server/domain/access.mjs', 'createAccessCommands'],
+  ['server/domain/imports.mjs', 'createImportsCommands'],
+  ['server/domain/materials.mjs', 'createMaterialsCommands'],
+  ['server/domain/quotes.mjs', 'createQuotesCommands'],
+  ['server/domain/backgrounds.mjs', 'createBackgroundsCommands'],
+  ['server/domain/history.mjs', 'createHistoryCommands'],
+  ['server/domain/random.mjs', 'createRandomCommands'],
+  ['server/domain/memory.mjs', 'createMemoryCommands'],
+  ['server/domain/backup.mjs', 'createBackupCommands'],
+])
 const serverCommandNames = []
-// 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-const serverCommandDomainNames = commandDomainMatches.map((match) => match[1])
-for (const [index, match] of commandDomainMatches.entries()) {
-  const nextMatch = commandDomainMatches[index + 1]
-  const fallbackEnd = serverSource.indexOf('\nfunction mergeCommandDomains', match.index)
-  const blockEnd = nextMatch?.index ?? fallbackEnd
-  if (blockEnd < 0) throw new Error(`无法定位浏览器服务 command domain 结束位置：${match[1]}`)
-  const block = serverSource.slice(match.index, blockEnd)
+const serverCommandDomainNames = []
+for (const { file, source } of serverDomainSources) {
+  const factoryName = commandDomainFactories.get(file)
+  if (!factoryName) throw new Error(`未配置浏览器服务 command domain：${file}`)
+  serverCommandDomainNames.push(factoryName)
+  assertIncludes(source, `export function ${factoryName}(ctx)`, `${file} command factory`)
+  assertIncludes(serverSource, `import { ${factoryName} } from './domain/${file.slice('server/domain/'.length)}'`, 'server/lan-server.mjs command factory import')
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  const domainCommands = [...block.matchAll(/\n  async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
-  if (!domainCommands.length) throw new Error(`浏览器服务 command domain 为空：${match[1]}`)
+  const domainCommands = [...source.matchAll(/\n    async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
+  if (!domainCommands.length) throw new Error(`浏览器服务 command domain 为空：${file}`)
   serverCommandNames.push(...domainCommands)
 }
 assertNoDuplicates('浏览器服务 commands', serverCommandNames)
@@ -142,7 +169,7 @@ const serverCommands = new Set(serverCommandNames)
 
 const registeredDomainBlock = serverSource.match(/const commands = mergeCommandDomains\(\{([\s\S]*?)\n\}\)/)?.[1]
 if (!registeredDomainBlock) throw new Error('无法定位浏览器服务 command domain 注册表')
-const registeredCommandDomainNames = [...registeredDomainBlock.matchAll(/:\s*([a-zA-Z]+Commands)\b/g)]
+const registeredCommandDomainNames = [...registeredDomainBlock.matchAll(/:\s*(create[A-Za-z]+Commands)\(commandContext\)/g)]
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   .map((match) => match[1])
 assertSameList(
@@ -538,9 +565,12 @@ if (/LIMIT\s+50\b/.test(serverHistoryBlock)) {
   process.exit(1)
 }
 
-const serverClearHistoryBlock = serverSource.slice(
-  serverSource.indexOf('async clear_history'),
-  serverSource.indexOf('\n\n  async create_backup', serverSource.indexOf('async clear_history')),
+const serverHistoryDomainSource = serverDomainSources.find(({ file }) => file === 'server/domain/history.mjs')?.source ?? ''
+const serverClearHistoryStart = serverHistoryDomainSource.indexOf('async clear_history')
+if (serverClearHistoryStart < 0) throw new Error('无法定位浏览器服务 clear_history command')
+const serverClearHistoryBlock = serverHistoryDomainSource.slice(
+  serverClearHistoryStart,
+  serverHistoryDomainSource.indexOf('\n  }\n\n  return', serverClearHistoryStart),
 )
 if (!serverClearHistoryBlock.includes('historyWhereClause')) {
   console.error('浏览器服务清空历史必须复用历史筛选条件')
