@@ -24,6 +24,7 @@ const sources = {
   documentImport: file('src/DocumentImportDialog.tsx'),
   historyPanel: file('src/modules/historyPanel.tsx'),
   materialPanels: file('src/modules/materialPanels.tsx'),
+  systemSettingsDialog: optionalFile('src/modules/systemSettingsDialog.tsx'),
   nativeDialog: file('src/ui/NativeDialog.tsx'),
   nativeSheet: file('src/ui/NativeSheet.tsx'),
   tokens: file('src/styles/apple-tokens.css'),
@@ -106,7 +107,10 @@ for (const [module, pageClass, summaryLabel] of workspacePages) {
   check(`页面摘要 ${module}`, (sources.app + sources.historyPanel).includes(summaryLabel), `缺少 ${summaryLabel}`)
 }
 
-check('系统设置页面覆盖', includesAll(sources.app, ['system-settings-overlay', 'system-settings-summary', 'OpsGovernancePanel']))
+check(
+  '系统设置页面覆盖',
+  includesAll(sources.app + sources.systemSettingsDialog, ['system-settings-overlay', 'system-settings-summary', 'OpsGovernancePanel']),
+)
 check('Inspector 覆盖所有模块', sources.app.includes('module-inspector-${activeWorkspaceModule}'))
 check('左侧素材库重复列表清除', !sources.materialPanels.includes('group-list') && !sources.materialPanels.includes('group-create'))
 check('唯一样式入口', !sources.app.includes("import './App.css'") && sources.app.includes("import './styles/apple-system.css'"))

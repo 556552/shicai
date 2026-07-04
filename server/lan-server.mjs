@@ -97,7 +97,7 @@ const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60
 const DEFAULT_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', MAX_BACKUP_ASSET_BYTES + 100 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
-const MAX_JSON_BODY_BYTES = 80 * 1024 * 1024
+const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 80 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
 const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
 const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
 const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
@@ -7024,78 +7024,76 @@ const commands = {
           }, 'thumb')
         : null
       const absolutePath = resolveImportStagingPath(relativePath)
-      await mkdir(path.dirname(absolutePath), { recursive: true })
-      await writeFile(absolutePath, image.buffer)
-      if (image.thumbnail && thumbnailRelativePath) {
-        await writeFile(resolveImportStagingPath(thumbnailRelativePath), image.thumbnail.buffer)
-      }
-      const [oldRows] = await conn.execute(
-        'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ? AND client_item_id = ? AND asset_index = ?',
-        [sessionId, clientItemId, assetIndex],
-      )
-      await conn.execute(
-        `INSERT INTO import_item_assets
-          (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
-           content_hash, staging_file_path, thumbnail_staging_file_path, thumbnail_mime_type,
-           thumbnail_size, image_width, image_height)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           item_id = VALUES(item_id),
-           file_name = VALUES(file_name),
-           mime_type = VALUES(mime_type),
-           file_size = VALUES(file_size),
-           content_hash = VALUES(content_hash),
-           staging_file_path = VALUES(staging_file_path),
-           thumbnail_staging_file_path = VALUES(thumbnail_staging_file_path),
-           thumbnail_mime_type = VALUES(thumbnail_mime_type),
-           thumbnail_size = VALUES(thumbnail_size),
-           image_width = VALUES(image_width),
-           image_height = VALUES(image_height)`,
-        [
-          sessionId,
-          itemId,
-          clientItemId,
-          assetIndex,
-          image.fileName,
-          image.mimeType,
-          image.buffer.length,
-          image.hash,
-          relativePath,
-          thumbnailRelativePath,
-          image.thumbnail?.mimeType ?? null,
-          image.thumbnail?.buffer.length ?? 0,
-          numberOrZero(payload.imageWidth) || null,
-          numberOrZero(payload.imageHeight) || null,
-        ],
-      )
-      await conn.execute(
-        `UPDATE import_items
-         SET status = 'uploaded',
-             staging_file_path = COALESCE(staging_file_path, ?),
-             compressed_size = GREATEST(compressed_size, ?)
-         WHERE id = ?`,
-        [relativePath, image.buffer.length, itemId],
-      )
-      await removeImportStagingFiles(oldRows.map((row) => row.staging_file_path).filter((filePath) => filePath !== relativePath))
-      await removeImportStagingFiles(
-        oldRows
-          .map((row) => row.thumbnail_staging_file_path)
-          .filter((filePath) => filePath && filePath !== thumbnailRelativePath),
-      )
-      await writeImportAudit(conn, sessionId, 'stage_asset', null, 'uploaded', {
-        clientItemId,
-        assetIndex,
-        fileName: image.fileName,
-        fileSize: image.buffer.length,
-      }, itemId)
-      return {
-        clientItemId,
-        assetIndex,
-        fileName: image.fileName,
-        mimeType: image.mimeType,
-        fileSize: image.buffer.length,
-        contentHash: image.hash,
-        stagingFilePath: relativePath,
+      const writtenPaths = [relativePath, thumbnailRelativePath].filter(Boolean)
+      let committed = false
+      try {
+        await mkdir(path.dirname(absolutePath), { recursive: true })
+        await writeFile(absolutePath, image.buffer)
+        if (image.thumbnail && thumbnailRelativePath) {
+          await writeFile(resolveImportStagingPath(thumbnailRelativePath), image.thumbnail.buffer)
+        }
+        await conn.beginTransaction()
+        const [oldRows] = await conn.execute(
+          'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ? AND client_item_id = ? AND asset_index = ?',
+          [sessionId, clientItemId, assetIndex],
+        )
+        await conn.execute(
+          `INSERT INTO import_item_assets
+            (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
+             content_hash, staging_file_path, thumbnail_staging_file_path, thumbnail_mime_type,
+             thumbnail_size, image_width, image_height)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             item_id = VALUES(item_id),
+             file_name = VALUES(file_name),
+             mime_type = VALUES(mime_type),
+             file_size = VALUES(file_size),
+             content_hash = VALUES(content_hash),
+             staging_file_path = VALUES(staging_file_path),
+             thumbnail_staging_file_path = VALUES(thumbnail_staging_file_path),
+             thumbnail_mime_type = VALUES(thumbnail_mime_type),
+             thumbnail_size = VALUES(thumbnail_size),
+             image_width = VALUES(image_width),
+             image_height = VALUES(image_height)`,
+          [
+            sessionId,
+            itemId,
+            clientItemId,
+            assetIndex,
+            image.fileName,
+            image.mimeType,
+            image.buffer.length,
+            image.hash,
+            relativePath,
+            thumbnailRelativePath,
+            image.thumbnail?.mimeType ?? null,
+            image.thumbnail?.buffer.length ?? 0,
+            numberOrZero(payload.imageWidth) || null,
+            numberOrZero(payload.imageHeight) || null,
+          ],
+        )
+        await conn.execute(
+          `UPDATE import_items
+           SET status = 'uploaded',
+               staging_file_path = COALESCE(staging_file_path, ?),
+               compressed_size = GREATEST(compressed_size, ?)
+           WHERE id = ?`,
+          [relativePath, image.buffer.length, itemId],
+        )
+        await writeImportAudit(conn, sessionId, 'stage_asset', null, 'uploaded', {
+          clientItemId, assetIndex, fileName: image.fileName, fileSize: image.buffer.length,
+        }, itemId)
+        await conn.commit()
+        committed = true
+        await removeImportStagingFiles(
+          oldRows
+            .flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path])
+            .filter((filePath) => filePath && filePath !== relativePath && filePath !== thumbnailRelativePath),
+        )
+        return { clientItemId, assetIndex, fileName: image.fileName, mimeType: image.mimeType, fileSize: image.buffer.length, contentHash: image.hash, stagingFilePath: relativePath }
+      } catch (error) {
+        if (!committed) await Promise.allSettled([conn.rollback(), removeImportStagingFiles(writtenPaths)])
+        throw error
       }
     })
   },
@@ -7576,11 +7574,11 @@ const commands = {
             after: { itemIds: savedItems.map((item) => item.materialItemId).filter(Boolean) },
           })
         }
+        for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
         await conn.commit()
         committed = true
-        if (savedItems.length) clearMediaRuntimeCaches('material')
-        for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
-        if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId)
+        if (savedItems.length) await Promise.resolve().then(() => clearMediaRuntimeCaches('material')).catch((error) => console.warn(`[import-session] 素材缓存清理失败：${errorMessage(error)}`))
+        if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId).catch((error) => console.warn(`[import-session] 暂存清理失败：${errorMessage(error)}`))
         return {
           message: failedItems.length
             ? `已保存 ${savedItems.length} 条，跳过 ${skippedItems.length} 条，失败 ${failedItems.length} 条`
@@ -8328,6 +8326,7 @@ const commands = {
 
       await conn.beginTransaction()
       const writtenPaths = []
+      let committed = false
       try {
         const insertedIds = []
         for (const entry of normalizedEntries) {
@@ -8376,9 +8375,10 @@ const commands = {
           payload: { groupId, requestId: requestId || null },
           after: { itemIds: insertedIds },
         })
-        await conn.commit()
-        clearMediaRuntimeCaches('material')
         await syncMaterialGroupTags(conn, groupId)
+        await conn.commit()
+        committed = true
+        clearMediaRuntimeCaches('material')
         return {
           message: duplicateTitles.length
             ? `已新增 ${insertedIds.length} 条复杂素材，跳过重复 ${duplicateTitles.length} 条`
@@ -8386,8 +8386,10 @@ const commands = {
           data: await appData(groupId),
         }
       } catch (error) {
-        await conn.rollback()
-        await removeMaterialFiles(writtenPaths)
+        if (!committed) {
+          await conn.rollback().catch(() => {})
+          await removeMaterialFiles(writtenPaths)
+        }
         throw error
       }
     })

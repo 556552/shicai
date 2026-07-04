@@ -11,6 +11,7 @@ export type BrowserFileReadOptions = {
   maxBytes?: number
   maxTotalBytes?: number
   label?: string
+  validateFiles?: (files: File[]) => void
 }
 
 export type BinaryImportResult = {
@@ -21,10 +22,13 @@ export type BinaryImportResult = {
 
 const FILE_PICKER_CANCEL_DELAY_MS = 1200
 const DEFAULT_BACKUP_RESTORE_MAX_BYTES = 600 * 1024 * 1024
+const DEFAULT_JSON_BACKUP_RESTORE_MAX_BYTES = 80 * 1024 * 1024
 export const DEFAULT_TEXT_IMPORT_MAX_BYTES = 8 * 1024 * 1024
 export const DEFAULT_BINARY_IMPORT_MAX_BYTES = 128 * 1024 * 1024
 export const BROWSER_BACKUP_RESTORE_MAX_BYTES =
   normalizeFileSizeLimit(import.meta.env.VITE_MAX_ZIP_RESTORE_BYTES) ?? DEFAULT_BACKUP_RESTORE_MAX_BYTES
+export const BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES =
+  normalizeFileSizeLimit(import.meta.env.VITE_MAX_JSON_BODY_BYTES) ?? DEFAULT_JSON_BACKUP_RESTORE_MAX_BYTES
 
 declare global {
   interface Window {
@@ -448,6 +452,7 @@ function assertBrowserFileSizeLimits(files: File[], options: BrowserFileReadOpti
       throw new Error(`${label}总大小 ${formatBrowserFileSize(totalBytes)} 超过上限 ${formatBrowserFileSize(maxTotalBytes)}，请分批导入`)
     }
   }
+  options.validateFiles?.(files)
 }
 
 function normalizeFileSizeLimit(value: unknown) {
