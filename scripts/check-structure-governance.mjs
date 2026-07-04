@@ -12,8 +12,8 @@ const fileBudgets = [
   },
   {
     file: 'server/lan-server.mjs',
-    maxLines: 10200,
-    guidance: '新增浏览器服务逻辑应优先抽到 server/domain 模块，再由 commands 注册。',
+    maxLines: 2000,
+    guidance: '浏览器服务入口只保留启动、HTTP 路由和 commands 汇总，运行时逻辑应放到 server/runtime 或 server/domain。',
   },
   {
     file: 'src-tauri/src/lib.rs',

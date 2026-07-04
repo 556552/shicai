@@ -2,6 +2,19 @@ import { readFile, readdir } from 'node:fs/promises'
 
 const serverSource = await readFile(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
 const mediaAssetsSource = await readFile(new URL('../server/media/assets.mjs', import.meta.url), 'utf8')
+const serverRuntimeFiles = [
+  'server/runtime/core.mjs',
+  'server/runtime/http.mjs',
+]
+const serverRuntimeSources = await Promise.all(serverRuntimeFiles.map(async (file) => ({
+  file,
+  source: await readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
+})))
+const browserRuntimeSource = [
+  serverSource,
+  mediaAssetsSource,
+  ...serverRuntimeSources.map(({ source }) => source),
+].join('\n')
 const serverDomainFiles = [
   'server/domain/access.mjs',
   'server/domain/imports.mjs',
@@ -115,6 +128,8 @@ assertIncludes(workflowSource, 'npm run check:backend-parity', '.github/workflow
 for (const path of [
   'scripts/check-backend-parity.mjs',
   'server/lan-server.mjs',
+  'server/runtime/core.mjs',
+  'server/runtime/http.mjs',
   'server/media/assets.mjs',
   'server/media/backgrounds.mjs',
   'server/media/cache.mjs',
@@ -134,6 +149,7 @@ for (const path of serverDomainFiles) {
   assertIncludes(workflowSource, path, '.github/workflows/structure-governance.yml paths')
 }
 assertIncludes(workflowSource, 'server/domain/**', '.github/workflows/structure-governance.yml paths')
+assertIncludes(workflowSource, 'server/runtime/**', '.github/workflows/structure-governance.yml paths')
 assertIncludes(pullRequestTemplate, 'npm run check:backend-parity', '.github/pull_request_template.md')
 for (const contractTopic of [
   'domain commands',
@@ -326,7 +342,7 @@ if (!tauriSource.includes('format!("tauri-asset:{}"') || !tauriSource.includes('
   console.error('Tauri 资源 URL 与上传目录契约不完整')
   process.exit(1)
 }
-const browserMediaSource = `${serverSource}\n${mediaAssetsSource}`
+const browserMediaSource = browserRuntimeSource
 if (!browserMediaSource.includes('/api/media/${scope}/') || !browserMediaSource.includes('(material|history|background)')) {
   console.error('浏览器服务媒体路由必须覆盖 material/history/background')
   process.exit(1)
@@ -443,7 +459,7 @@ function quotedValue(source, pattern, label) {
 }
 
 const serverBackupLimitEnv = quotedValue(
-  serverSource,
+  browserRuntimeSource,
   /const MAX_BACKUP_ASSET_BYTES = readNumberEnv\((['"][^'"]+['"]), DEFAULT_BACKUP_ASSET_BYTES/,
   'browser backup asset limit env',
 )
@@ -464,7 +480,7 @@ function normalizedExpression(source, pattern, label) {
   return match[1].replaceAll('_', '').replace(/\s+/g, '')
 }
 
-const serverMaxMemoryCounter = normalizedExpression(serverSource, /const MAX_MEMORY_COUNTER = ([^\n]+)/, 'browser MAX_MEMORY_COUNTER')
+const serverMaxMemoryCounter = normalizedExpression(browserRuntimeSource, /const MAX_MEMORY_COUNTER = ([^\n]+)/, 'browser MAX_MEMORY_COUNTER')
 const tauriMaxMemoryCounter = normalizedExpression(tauriSource, /const MAX_MEMORY_COUNTER: u64 = ([^;]+);/, 'tauri MAX_MEMORY_COUNTER')
 if (serverMaxMemoryCounter !== tauriMaxMemoryCounter) {
   console.error(`MAX_MEMORY_COUNTER 不一致：browser=${serverMaxMemoryCounter}, tauri=${tauriMaxMemoryCounter}`)
@@ -473,7 +489,7 @@ if (serverMaxMemoryCounter !== tauriMaxMemoryCounter) {
 
 const frontendEngineMaxRandomWeight = normalizedNumber(frontendRandomSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'frontend random MAX_RANDOM_WEIGHT')
 const frontendMaxRandomWeight = normalizedNumber(appSupportSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'frontend MAX_RANDOM_WEIGHT')
-const serverMaxRandomWeight = normalizedNumber(serverSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'browser MAX_RANDOM_WEIGHT')
+const serverMaxRandomWeight = normalizedNumber(browserRuntimeSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'browser MAX_RANDOM_WEIGHT')
 const serverEngineMaxRandomWeight = normalizedNumber(serverRandomSource, /const MAX_RANDOM_WEIGHT = ([\d_]+)/, 'server random MAX_RANDOM_WEIGHT')
 if (
   frontendEngineMaxRandomWeight !== serverMaxRandomWeight ||
@@ -485,7 +501,7 @@ if (
 }
 
 const displayConfigVersion = normalizedNumber(displaySource, /export const DISPLAY_CONFIG_VERSION = (\d+)/, 'frontend DISPLAY_CONFIG_VERSION')
-const serverDisplayConfigVersion = normalizedNumber(serverSource, /const DISPLAY_CONFIG_VERSION = (\d+)/, 'browser DISPLAY_CONFIG_VERSION')
+const serverDisplayConfigVersion = normalizedNumber(browserRuntimeSource, /const DISPLAY_CONFIG_VERSION = (\d+)/, 'browser DISPLAY_CONFIG_VERSION')
 if (displayConfigVersion !== serverDisplayConfigVersion) {
   console.error(`DISPLAY_CONFIG_VERSION 前后端不一致：frontend=${displayConfigVersion}, backend=${serverDisplayConfigVersion}`)
   process.exit(1)
@@ -498,7 +514,7 @@ const memoryAlgorithmVersion = (source, label) => {
   return match[1]
 }
 
-if (memoryAlgorithmVersion(serverSource, 'browser') !== memoryAlgorithmVersion(tauriSource, 'tauri')) {
+if (memoryAlgorithmVersion(browserRuntimeSource, 'browser') !== memoryAlgorithmVersion(tauriSource, 'tauri')) {
   console.error('MEMORY_ALGORITHM_VERSION 不一致')
   process.exit(1)
 }
@@ -561,7 +577,7 @@ assertSameList(
   objectKeys(serverRandomSource, /const meta = \{([\s\S]*?)\n  \}/, 'server meta'),
 )
 
-const serverMigrations = [...serverSource.matchAll(/version:\s*(\d+),\s*\n\s*name:\s*'([^']+)'/g)]
+const serverMigrations = [...browserRuntimeSource.matchAll(/version:\s*(\d+),\s*\n\s*name:\s*'([^']+)'/g)]
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   .map((match) => ({ version: Number(match[1]), name: match[2] }))
   // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -586,9 +602,9 @@ for (const migration of serverMigrations) {
   }
 }
 
-const serverHistoryBlock = serverSource.slice(
-  serverSource.indexOf('async function loadHistory'),
-  serverSource.indexOf('\nasync function loadPresets', serverSource.indexOf('async function loadHistory')),
+const serverHistoryBlock = browserRuntimeSource.slice(
+  browserRuntimeSource.indexOf('async function loadHistory'),
+  browserRuntimeSource.indexOf('\nasync function loadPresets', browserRuntimeSource.indexOf('async function loadHistory')),
 )
 if (/WHERE\s+h\.group_id\s*=/.test(serverHistoryBlock)) {
   console.error('浏览器服务历史列表不应只返回当前素材库')
