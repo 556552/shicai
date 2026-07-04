@@ -6,6 +6,7 @@ const serverRuntimeFiles = [
   'server/runtime/core.mjs',
   'server/runtime/config.mjs',
   'server/runtime/access.mjs',
+  'server/runtime/schema.mjs',
   'server/runtime/http.mjs',
 ]
 const serverRuntimeSources = await Promise.all(serverRuntimeFiles.map(async (file) => ({
@@ -133,6 +134,7 @@ for (const path of [
   'server/runtime/core.mjs',
   'server/runtime/config.mjs',
   'server/runtime/access.mjs',
+  'server/runtime/schema.mjs',
   'server/runtime/http.mjs',
   'server/media/assets.mjs',
   'server/media/backgrounds.mjs',
