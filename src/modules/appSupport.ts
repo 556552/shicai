@@ -1,5 +1,5 @@
 import { readSheet } from 'read-excel-file/browser'
-import { backendResourceUrl, callBackend } from '../backend'
+import { backendResourceUrl } from '../backend'
 import {
   DEFAULT_SMART_SEPARATOR_OPTIONS,
   smartInsertSeparators,
@@ -1863,17 +1863,22 @@ export function estimateComplexDrafts(drafts: ComplexSaveDraft[]) {
   }
 }
 
-export async function importStorageWarning(drafts: ComplexSaveDraft[]) {
+export type ImportCapacityChecker = (estimatedBytes: number) => Promise<ImportCapacityResult>
+
+export async function importStorageWarning(
+  drafts: ComplexSaveDraft[],
+  checkCapacity?: ImportCapacityChecker,
+) {
   const estimate = estimateComplexDrafts(drafts)
-  try {
-    const status = await callBackend<ImportCapacityResult>('check_import_capacity', {
-      estimatedBytes: estimate.requestBytes,
-    })
-    if (status && status.ok === false) {
-      return status.warning || `后端可用空间不足，预计需要 ${formatFileSize(status.requiredBytes)}`
+  if (checkCapacity) {
+    try {
+      const status = await checkCapacity(estimate.requestBytes)
+      if (status && status.ok === false) {
+        return status.warning || `后端可用空间不足，预计需要 ${formatFileSize(status.requiredBytes)}`
+      }
+    } catch {
+      // 容量接口不可用时保留原有浏览器侧检查，避免阻断旧服务端。
     }
-  } catch {
-    // 容量接口不可用时保留原有浏览器侧检查，避免阻断旧服务端。
   }
   if (!estimate.imageBytes || !navigator.storage?.estimate) return ''
   try {

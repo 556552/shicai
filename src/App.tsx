@@ -47,8 +47,8 @@ import {
 } from 'react'
 import './styles/apple-system.css'
 import {
-  callBackend,
   BROWSER_BACKUP_RESTORE_MAX_BYTES,
+  BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES,
   clearAccessToken,
   downloadBackupZipFromBrowser,
   downloadTextFileFromBrowser,
@@ -218,9 +218,6 @@ import {
   MaterialLibraryDialog,
   materialPayloadFromItem,
   materialRandomCandidates,
-  generateServerRandomSelection,
-  loadHistoryPage,
-  loadMaterialPage,
   materialSourceSearchText,
   materialTags,
   MaterialToolsPanel,
@@ -271,6 +268,19 @@ import {
   timeValue,
   uniqueTags,
   upsertImportSession,
+  useAccessBackend,
+  useAppBackend,
+  useBackgroundBackend,
+  useDisplayBackend,
+  useFileBackend,
+  useGenerationBackend,
+  useHistoryBackend,
+  useImportBackend,
+  useMaterialBackend,
+  useMemoryBackend,
+  useOpsBackend,
+  useQuoteBackend,
+  useRandomSelectionBackend,
   validateDisplayConfigDraft,
   validateMaterialImages,
   writeSmartSeparatorSettings,
@@ -281,8 +291,6 @@ import { liveRegionRole } from './modules/a11yStatus'
 
 import type {
   AccessState,
-  AccessStatus,
-  AccessVerification,
   AppData,
   AppSettings,
   BackupData,
@@ -294,7 +302,6 @@ import type {
   ComplexMaterialDraft,
   ComplexSaveDraft,
   ConfirmAction,
-  ConnectionStatus,
   DbConfig,
   GenerationHistory,
   GenerationPreset,
@@ -304,7 +311,6 @@ import type {
   HistorySortMode,
   ImportCleanupScope,
   ImportReportFilter,
-  ImportResult,
   ImportSessionStatus,
   ImportTaskItem,
   ImportTaskSession,
@@ -330,13 +336,11 @@ import type {
   QuoteGroup,
   QuoteItem,
   RandomSimulationRow,
-  RandomStatsMutationResult,
   RandomStatsRow,
   RecycleEntry,
   QuoteSortMode,
   QuoteStatusFilter,
   ResultSource,
-  SaveGenerationHistoryResult,
   ServerOpsStatus,
   SmartSeparatorPreviewState,
   SmartSeparatorSettings,
@@ -344,6 +348,23 @@ import type {
 } from './modules'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
+
+function isJsonBackupFile(file: File) {
+  const name = file.name.toLowerCase()
+  if (name.endsWith('.zip')) return false
+  return name.endsWith('.json') || file.type.includes('json') || file.type === 'text/plain'
+}
+
+function validateBrowserBackupRestoreFiles(files: File[]) {
+  const oversizedJson = files.find((file) =>
+    isJsonBackupFile(file) && file.size > BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES,
+  )
+  if (oversizedJson) {
+    throw new Error(
+      `JSON 备份文件过大：${oversizedJson.name} ${formatFileSize(oversizedJson.size)}，浏览器 JSON 恢复上限 ${formatFileSize(BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES)}。请使用 ZIP 完整备份恢复。`,
+    )
+  }
+}
 
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
@@ -750,6 +771,19 @@ function App() {
   const complexDraftGroupRef = useRef<number | null>(null)
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
+  const accessBackend = useAccessBackend()
+  const appBackend = useAppBackend()
+  const backgroundBackend = useBackgroundBackend()
+  const displayBackend = useDisplayBackend()
+  const fileBackend = useFileBackend()
+  const generationBackend = useGenerationBackend()
+  const historyBackend = useHistoryBackend()
+  const importBackend = useImportBackend()
+  const materialBackend = useMaterialBackend()
+  const memoryBackend = useMemoryBackend()
+  const opsBackend = useOpsBackend()
+  const quoteBackend = useQuoteBackend()
+  const randomSelectionBackend = useRandomSelectionBackend()
 
   function updateActiveWorkspaceModule(module: WorkspaceModule) {
     activeWorkspaceModuleRef.current = module
@@ -882,14 +916,14 @@ function App() {
 
   const loadDataForGroup = useCallback(async (groupId: number | null) => {
     try {
-      const next = await callBackend<AppData>('load_app_data', { groupId })
+      const next = await appBackend.loadAppData(groupId)
       applyData(next)
       return true
     } catch (error) {
       setNotice(errorMessage(error))
       return false
     }
-  }, [applyData])
+  }, [appBackend, applyData])
 
   useEffect(() => {
     if (!browserMode) {
@@ -897,7 +931,7 @@ function App() {
     }
 
     let cancelled = false
-    callBackend<AccessStatus>('access_status')
+    accessBackend.loadAccessStatus()
       .then((status) => {
         if (cancelled) return
         setAccessState(!status.required || status.authenticated ? 'unlocked' : 'locked')
@@ -912,7 +946,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [browserMode])
+  }, [accessBackend, browserMode])
 
   useEffect(() => {
     if (accessState !== 'unlocked') return
@@ -1225,7 +1259,7 @@ function App() {
     let cancelled = false
     const timer = window.setTimeout(() => {
       if (cancelled || document.visibilityState === 'hidden') return
-      callBackend<HistoryResultDetail>('load_history_detail', { id: latestHistory.id })
+      historyBackend.loadHistoryDetail(latestHistory.id)
         .then((detail) => {
           if (cancelled) return
           applyHistoryDetail(latestHistory, detail)
@@ -1243,7 +1277,7 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [data?.activeGroupId, data?.history, data?.status.ok, selectedGroupId])
+  }, [data?.activeGroupId, data?.history, data?.status.ok, historyBackend, selectedGroupId])
 
   useEffect(() => {
     const summary = data?.memory.summary
@@ -1273,8 +1307,8 @@ function App() {
           setOpsStatus(status)
           if (!data?.status.ok) return
           const [recycleEntries, operations] = await Promise.all([
-            callBackend<RecycleEntry[]>('load_recycle_bin', { limit: 12 }),
-            callBackend<OperationJournalEntry[]>('load_operation_journal', { limit: 12 }),
+            opsBackend.loadRecycleBin(12),
+            opsBackend.loadOperationJournal(12),
           ])
           setRecycleBin(recycleEntries)
           setOperationJournal(operations)
@@ -1282,7 +1316,7 @@ function App() {
         .catch(() => undefined)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [accessState, browserMode, data?.status.ok])
+  }, [accessState, browserMode, data?.status.ok, opsBackend])
 
   useEffect(() => {
     const hasConfirmDialog = Boolean(
@@ -1817,10 +1851,10 @@ function App() {
       return
     }
     try {
-      const sessions = await callBackend<ImportTaskSession[]>('list_import_sessions', {
-        limit: importTaskSearch.trim() ? 100 : 30,
-        searchTerm: importTaskSearch,
-      })
+      const sessions = await importBackend.listImportSessions(
+        importTaskSearch.trim() ? 100 : 30,
+        importTaskSearch,
+      )
       importSessionFailureRef.current = { count: 0, lastAt: 0 }
       setImportSessions(sessions)
       setImportReportSession((current) =>
@@ -1833,13 +1867,11 @@ function App() {
       }
       if (!options.silent || failures.count === 0) setNotice(errorMessage(error))
     }
-  }, [importTaskSearch, statusOk])
+  }, [importBackend, importTaskSearch, statusOk])
 
   async function rollbackImportSession(session: ImportTaskSession) {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('rollback_import_session', {
-        sessionId: session.id,
-      })
+      const result = await importBackend.rollbackImportSession(session.id)
       applyData(result.data)
       setNotice(result.message)
       await refreshImportSessions()
@@ -1856,10 +1888,7 @@ function App() {
 
   async function enqueueImportSession(session: ImportTaskSession, priority = session.priority ?? 0) {
     await runAction(async () => {
-      const updated = await callBackend<ImportTaskSession>('enqueue_import_session', {
-        sessionId: session.id,
-        priority,
-      })
+      const updated = await importBackend.enqueueImportSession(session.id, priority)
       setImportReportSession((current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
       setNotice('导入任务已加入后台队列')
       await refreshImportSessions()
@@ -1868,10 +1897,7 @@ function App() {
 
   async function updateImportSessionPriority(session: ImportTaskSession, priority: number) {
     await runAction(async () => {
-      const updated = await callBackend<ImportTaskSession>('update_import_session_priority', {
-        sessionId: session.id,
-        priority,
-      })
+      const updated = await importBackend.updateImportSessionPriority(session.id, priority)
       setImportSessions((current) => upsertImportSession(current, updated))
       setImportReportSession((current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
       setNotice(`导入任务优先级已设为${importPriorityLabel(priority)}`)
@@ -1880,9 +1906,7 @@ function App() {
 
   async function pauseImportSession(session: ImportTaskSession) {
     await runAction(async () => {
-      await callBackend<ImportTaskSession>('pause_import_session', {
-        sessionId: session.id,
-      })
+      await importBackend.pauseImportSession(session.id)
       setNotice('导入任务已暂停')
       await refreshImportSessions()
     })
@@ -1890,9 +1914,7 @@ function App() {
 
   async function cancelImportSession(session: ImportTaskSession) {
     await runAction(async () => {
-      await callBackend<ImportTaskSession>('cancel_import_session', {
-        sessionId: session.id,
-      })
+      await importBackend.cancelImportSession(session.id)
       setNotice('导入任务已取消，已保存内容可撤回，未保存项仍保留记录')
       await refreshImportSessions()
     })
@@ -1900,9 +1922,7 @@ function App() {
 
   async function retryFailedImportSession(session: ImportTaskSession) {
     await runAction(async () => {
-      await callBackend<ImportTaskSession>('retry_failed_import_items', {
-        sessionId: session.id,
-      })
+      await importBackend.retryFailedImportItems(session.id)
       setNotice('失败项已重新加入后台队列')
       await refreshImportSessions()
     })
@@ -1910,10 +1930,7 @@ function App() {
 
   async function retryImportItem(session: ImportTaskSession, item: ImportTaskItem) {
     await runAction(async () => {
-      const updated = await callBackend<ImportTaskSession>('retry_import_item', {
-        sessionId: session.id,
-        itemId: item.id,
-      })
+      const updated = await importBackend.retryImportItem(session.id, item.id)
       setImportReportSession((current) => importSessionWithFallbackItems(updated, current))
       setNotice('该失败项已重新加入后台队列')
       await refreshImportSessions()
@@ -1930,10 +1947,7 @@ function App() {
       danger: importCleanupScope !== 'finished',
       onConfirm: async () => {
         await runAction(async () => {
-          const result = await callBackend<{ deletedCount: number; message: string }>('cleanup_import_sessions', {
-            statuses: config.statuses,
-            includeStaging: true,
-          })
+          const result = await importBackend.cleanupImportSessions(config.statuses, true)
           if (result.deletedCount && importReportSession && config.statuses.includes(importReportSession.status)) {
             setImportReportSession(null)
           }
@@ -1998,7 +2012,7 @@ function App() {
     const timer = window.setTimeout(() => {
       if (cancelled) return
       setMaterialPageLoading(true)
-      loadMaterialPage(materialQueryPayload)
+      materialBackend.loadMaterialPage(materialQueryPayload)
         .then((page) => {
           if (cancelled) return
           loadedMaterialQueryKeyRef.current = queryKey
@@ -2031,7 +2045,7 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [data?.activeGroupId, data?.materialPage, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
+  }, [data?.activeGroupId, data?.materialPage, materialBackend, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
 
   useEffect(() => {
     if (!statusOk || activeWorkspaceModule !== 'history') return
@@ -2043,7 +2057,7 @@ function App() {
     const timer = window.setTimeout(() => {
       if (cancelled) return
       setHistoryPageLoading(true)
-      const request = loadHistoryPage(historyQueryPayload)
+      const request = historyBackend.loadHistoryPage(historyQueryPayload)
       request
         .then((history) => {
           if (cancelled) return
@@ -2073,14 +2087,14 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [activeWorkspaceModule, data?.historyPage, historyQueryPayload, historyReloadKey, statusOk])
+  }, [activeWorkspaceModule, data?.historyPage, historyBackend, historyQueryPayload, historyReloadKey, statusOk])
 
   async function loadMoreMaterials() {
     if (!data?.materialPage || !data.materialPage.hasMore || selectedGroupId === null) return
     const nextOffset = currentItems.length
     setMaterialPageLoading(true)
     try {
-      const page = await loadMaterialPage({ ...materialQueryPayload, offset: nextOffset })
+      const page = await materialBackend.loadMaterialPage({ ...materialQueryPayload, offset: nextOffset })
       setData((current) => {
         if (!current || current.activeGroupId !== selectedGroupId) return current
         const existing = current.items.filter((item) => item.groupId === selectedGroupId)
@@ -2112,7 +2126,7 @@ function App() {
     const nextOffset = data.history.length
     setHistoryPageLoading(true)
     try {
-      const page = await loadHistoryPage({ ...historyQueryPayload, offset: nextOffset })
+      const page = await historyBackend.loadHistoryPage({ ...historyQueryPayload, offset: nextOffset })
       setData((current) => {
         if (!current) return current
         const seen = new Set(current.history.map((entry) => entry.id))
@@ -2281,7 +2295,7 @@ function App() {
     const offset = options.offset ?? (options.append ? backgroundAssets.length : 0)
     setBackgroundAssetsLoading(true)
     try {
-      const page = await callBackend<BackgroundAssetPage>('list_background_assets', {
+      const page = await backgroundBackend.listBackgroundAssets({
         ...query,
         limit: BACKGROUND_ASSET_PAGE_SIZE,
         offset,
@@ -2330,10 +2344,10 @@ function App() {
   async function pickFullscreenBackground(forceRandom = false) {
     if (!statusOk) return
     try {
-      const asset = await callBackend<BackgroundAsset | null>('pick_background_asset', {
-        seed: forceRandom ? `${fullscreenBackgroundSeed}:${randomId()}` : fullscreenBackgroundSeed,
-        previousId: fullscreenBackground?.id ?? null,
-      })
+      const asset = await backgroundBackend.pickBackgroundAsset(
+        forceRandom ? `${fullscreenBackgroundSeed}:${randomId()}` : fullscreenBackgroundSeed,
+        fullscreenBackground?.id ?? null,
+      )
       setFullscreenBackground(asset)
       if (asset) mergeBackgroundAsset(asset)
     } catch (error) {
@@ -2355,7 +2369,7 @@ function App() {
         const image = await optimizedImageUpload(file)
         const paletteSource = image.thumbnailDataBase64 || image.dataBase64
         const palette = await resolveAmbientImagePalette(paletteSource).catch(() => null)
-        const asset = await callBackend<BackgroundAsset>('upload_background_asset', {
+        const asset = await backgroundBackend.uploadBackgroundAsset({
           title: file.name.replace(/\.[^.]+$/, ''),
           image,
           palette,
@@ -2377,10 +2391,7 @@ function App() {
 
   async function updateBackgroundAsset(asset: BackgroundAsset, patch: BackgroundAssetPatch) {
     try {
-      const updated = await callBackend<BackgroundAsset>('update_background_asset', {
-        id: asset.id,
-        ...patch,
-      })
+      const updated = await backgroundBackend.updateBackgroundAsset(asset.id, patch)
       mergeBackgroundAsset(updated)
       void loadBackgroundAssets(true, { offset: 0 })
     } catch (error) {
@@ -2390,9 +2401,7 @@ function App() {
 
   async function deleteBackgroundAsset(asset: BackgroundAsset) {
     try {
-      const result = await callBackend<{ deletedCount: number; message: string }>('delete_background_asset', {
-        id: asset.id,
-      })
+      const result = await backgroundBackend.deleteBackgroundAsset(asset.id)
       setBackgroundAssets((current) => current.filter((item) => item.id !== asset.id))
       setFullscreenBackground((current) => (current?.id === asset.id ? null : current))
       setBackgroundDetailAsset((current) => (current?.id === asset.id ? null : current))
@@ -2482,7 +2491,7 @@ function App() {
 
   async function initializeDb() {
     await runAction(async () => {
-      const next = await callBackend<AppData>('initialize_database', { config: dbConfig })
+      const next = await appBackend.initializeDatabase(dbConfig)
       applyData(next)
       setNotice('MySQL 已准备好')
     })
@@ -2490,7 +2499,7 @@ function App() {
 
   async function testDb() {
     await runAction(async () => {
-      const status = await callBackend<ConnectionStatus>('test_connection', { config: dbConfig })
+      const status = await appBackend.testConnection(dbConfig)
       setNotice(status.message)
     })
   }
@@ -2511,8 +2520,8 @@ function App() {
   async function loadGovernanceData() {
     if (!browserMode || !statusOk) return
     const [recycleEntries, operations] = await Promise.all([
-      callBackend<RecycleEntry[]>('load_recycle_bin', { limit: 12 }),
-      callBackend<OperationJournalEntry[]>('load_operation_journal', { limit: 12 }),
+      opsBackend.loadRecycleBin(12),
+      opsBackend.loadOperationJournal(12),
     ])
     setRecycleBin(recycleEntries)
     setOperationJournal(operations)
@@ -2527,11 +2536,7 @@ function App() {
 
   async function restoreRecycleEntry(entry: RecycleEntry) {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('restore_recycle_entry', {
-        targetType: entry.targetType,
-        targetId: entry.targetId,
-        groupId: selectedGroupId,
-      })
+      const result = await opsBackend.restoreRecycleEntry(entry.targetType, entry.targetId, selectedGroupId)
       applyData(result.data)
       await loadGovernanceData()
       setNotice(result.message)
@@ -2540,10 +2545,7 @@ function App() {
 
   async function undoOperationEntry(entry: OperationJournalEntry) {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('undo_operation', {
-        operationId: entry.id,
-        groupId: selectedGroupId,
-      })
+      const result = await opsBackend.undoOperation(entry.id, selectedGroupId)
       applyData(result.data)
       await loadGovernanceData()
       setNotice(result.message)
@@ -2552,7 +2554,7 @@ function App() {
 
   async function runMediaConsistencyCheck() {
     await runAction(async () => {
-      const report = await callBackend<MediaConsistencyReport>('run_media_consistency_check')
+      const report = await opsBackend.runMediaConsistencyCheck()
       setMediaConsistencyReport(report)
       const status = await loadOpsStatusFromBrowser<ServerOpsStatus>()
       setOpsStatus(status)
@@ -2572,7 +2574,7 @@ function App() {
       ...partial,
     }
     try {
-      const next = await callBackend<AppData>('save_app_settings', { settings: nextSettings })
+      const next = await appBackend.saveAppSettings(nextSettings)
       applyData(next)
     } catch (error) {
       setNotice(errorMessage(error))
@@ -2625,7 +2627,7 @@ function App() {
       createdAt: new Date().toISOString(),
     }
     try {
-      await callBackend('record_display_observation', payload)
+      await displayBackend.recordDisplayObservation(payload)
     } catch {
       appendStoredDisplayFeedback(payload)
     }
@@ -2643,7 +2645,7 @@ function App() {
         includeIndex,
         defaultGroupId: groupId,
       }
-      const next = await callBackend<AppData>('save_app_settings', { settings })
+      const next = await appBackend.saveAppSettings(settings)
       applyData(next)
     })
   }
@@ -2668,7 +2670,7 @@ function App() {
   async function createGroup() {
     if (!newGroupName.trim()) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('create_group', { name: newGroupName })
+      const result = await materialBackend.createGroup(newGroupName)
       setNewGroupName('')
       applyData(result.data)
       setNotice(result.message)
@@ -2678,10 +2680,7 @@ function App() {
   async function renameGroup() {
     if (renamingGroupId === null || !renameValue.trim()) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('rename_group', {
-        id: renamingGroupId,
-        name: renameValue,
-      })
+      const result = await materialBackend.renameGroup(renamingGroupId, renameValue)
       setRenamingGroupId(null)
       setRenameValue('')
       applyData(result.data)
@@ -2693,10 +2692,7 @@ function App() {
     if (!selectedGroup || !activeGroupDisplayConfig) return
     await runAction(async () => {
       const displayConfig = editableDisplayConfig(activeGroupDisplayConfig)
-      const result = await callBackend<MutationResult>('save_group_display_config', {
-        id: selectedGroup.id,
-        displayConfig,
-      })
+      const result = await materialBackend.saveGroupDisplayConfig(selectedGroup.id, displayConfig)
       setGroupDisplayConfigDraft(null)
       applyData(result.data)
       setNotice(result.message)
@@ -2706,7 +2702,7 @@ function App() {
   async function confirmDeleteGroup() {
     if (!pendingDeleteGroup) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('delete_group', { id: pendingDeleteGroup.id })
+      const result = await materialBackend.deleteGroup(pendingDeleteGroup.id)
       setPendingDeleteGroup(null)
       applyData(result.data)
       setNotice(result.message)
@@ -2755,11 +2751,7 @@ function App() {
     const activeGroupId = selectedGroupId
 
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('add_items', {
-        groupId: activeGroupId,
-        rawText: valuesToSave.join('\n'),
-        autoDeduplicate: true,
-      })
+      const result = await materialBackend.addItems(activeGroupId, valuesToSave.join('\n'), true)
       const insertedItems = result.data.items.filter(
         (item) => item.groupId === activeGroupId && !previousItemIds.has(item.id),
       )
@@ -2868,7 +2860,7 @@ function App() {
     if (!loading) return
 
     try {
-      const detail = await callBackend<MaterialDetail>('get_material_detail', { id: item.id })
+      const detail = await materialBackend.getMaterialDetail(item.id)
       rememberMaterialDetail(materialDetailCacheRef.current, cacheKey, detail)
       setMaterialDetailViewer((current) =>
         current?.item.id === item.id ? { ...detail, loading: false, errorMessage: undefined } : current,
@@ -2942,7 +2934,7 @@ function App() {
     setComplexEditorWeight(normalizedWeight(item.weight))
     setComplexEditorLoading(true)
     try {
-      const detail = await callBackend<MaterialDetail>('get_material_detail', { id: item.id })
+      const detail = await materialBackend.getMaterialDetail(item.id)
       setComplexEditorItem(detail.item)
       setComplexEditorAssets(detail.assets)
       setComplexEditorTitle(detail.item.title ?? '')
@@ -3008,7 +3000,7 @@ function App() {
       const newImages = await materialImagePayloads(complexEditorNewImages, (done, total, label) =>
         setUploadProgress({ done, total, label }),
       )
-      const result = await callBackend<MutationResult>('update_complex_item', {
+      const result = await materialBackend.updateComplexItem({
         id: itemId,
         title: complexEditorTitle,
         text: complexEditorText,
@@ -3185,7 +3177,7 @@ function App() {
       undefined,
       { jobId: `${sessionKey}-ocr` },
     )
-    const session = await callBackend<ImportTaskSession>('create_import_session', {
+    const session = await importBackend.createImportSession({
       sessionKey,
       targetGroupId: activeGroupId,
       status: 'preparing',
@@ -3233,10 +3225,7 @@ function App() {
       compressedSize: draft.images.reduce((sum, file) => sum + file.size, 0),
       sortOrder: index,
     }))
-    await callBackend('upsert_import_items', {
-      sessionId: session.id,
-      items: await enrichImportItemsWithWorker(drafts, items),
-    })
+    await importBackend.upsertImportItems(session.id, await enrichImportItemsWithWorker(drafts, items))
     currentImportSessionRef.current = session
     setImportSessions((current) => upsertImportSession(current, session))
     return {
@@ -3251,10 +3240,7 @@ function App() {
   ) {
     if (!session) return
     try {
-      const updated = await callBackend<ImportTaskSession>('update_import_session', {
-        sessionId: session.id,
-        ...payload,
-      })
+      const updated = await importBackend.updateImportSession(session.id, payload)
       currentImportSessionRef.current = updated
       setImportSessions((current) => upsertImportSession(current, updated))
     } catch {
@@ -3278,7 +3264,7 @@ function App() {
     for (const [assetIndex, file] of draft.images.entries()) {
       if (saveCancelRequestedRef.current) break
       const image = await optimizedImageUpload(file)
-      await callBackend('stage_import_item_asset', {
+      await importBackend.stageImportItemAsset({
         sessionId: session.id,
         clientItemId,
         assetIndex,
@@ -3310,7 +3296,7 @@ function App() {
       setNotice(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
       return { ok: false, savedCount: 0, failedMessage: `一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材` }
     }
-    const storageWarning = await importStorageWarning(drafts)
+    const storageWarning = await importStorageWarning(drafts, importBackend.checkImportCapacity)
     if (storageWarning) {
       setNotice(storageWarning)
       return { ok: false, savedCount: 0, failedMessage: storageWarning }
@@ -3407,9 +3393,7 @@ function App() {
         return
       }
       if (!importTask) return
-      await callBackend<ImportTaskSession>('enqueue_import_session', {
-        sessionId: importTask.session.id,
-      })
+      await importBackend.enqueueImportSession(importTask.session.id)
       queued = true
       savedCount = drafts.length
       setNotice(successMessage ?? `已暂存 ${drafts.length} 条素材并提交后台导入队列`)
@@ -3536,10 +3520,7 @@ function App() {
   async function undoLastSave() {
     if (!lastSave?.itemIds.length) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('batch_delete_items', {
-        ids: lastSave.itemIds,
-        groupId: lastSave.groupId,
-      })
+      const result = await materialBackend.batchDeleteItems(lastSave.itemIds, lastSave.groupId)
       setLastSave(null)
       bulkInputSnapshotRef.current = bulkInput
       applyData(result.data)
@@ -3584,7 +3565,7 @@ function App() {
     const imported = await pickBinaryFileFromBrowser(IMPORT_FILE_ACCEPT)
     if (!imported) {
       if (browserMode) return null
-      const textImport = await callBackend<ImportResult | null>('import_text_file')
+      const textImport = await fileBackend.importTextFile()
       if (!textImport) return null
       return {
         fileName: textImport.fileName,
@@ -3635,25 +3616,16 @@ function App() {
           ) {
             continue
           }
-          result = await callBackend<MutationResult>('update_item', {
-            id: item.id,
-            value: nextValue,
-            enabled: nextEnabled,
-            weight: nextWeight,
-          })
+          result = await materialBackend.updateItem(item.id, nextValue, nextEnabled, nextWeight)
           updatedCount += 1
         }
         if (values.length) {
-          result = await callBackend<MutationResult>('add_items', {
-            groupId: selectedGroupId,
-            rawText: values.join('\n'),
-            autoDeduplicate: preview.strategy !== 'keep',
-          })
+          result = await materialBackend.addItems(selectedGroupId, values.join('\n'), preview.strategy !== 'keep')
         }
         if (!result) {
           result = {
             message: '没有内容需要更新',
-            data: await callBackend<AppData>('load_app_data', { groupId: selectedGroupId }),
+            data: await appBackend.loadAppData(selectedGroupId),
           }
         }
         applyData(result.data)
@@ -3675,28 +3647,16 @@ function App() {
           ) {
             continue
           }
-          result = await callBackend<MutationResult>('update_quote', {
-            id: quote.id,
-            value: nextValue,
-            enabled: nextEnabled,
-            weight: nextWeight,
-            pinned: quote.pinned,
-            materialGroupId: selectedGroupId,
-          })
+          result = await quoteBackend.updateQuote(quote.id, nextValue, nextEnabled, nextWeight, quote.pinned, selectedGroupId)
           updatedCount += 1
         }
         if (values.length) {
-          result = await callBackend<MutationResult>('add_quotes', {
-            groupId: selectedQuoteGroupId,
-            rawText: values.join('\n'),
-            autoDeduplicate: preview.strategy !== 'keep',
-            materialGroupId: selectedGroupId,
-          })
+          result = await quoteBackend.addQuotes(selectedQuoteGroupId, values.join('\n'), preview.strategy !== 'keep', selectedGroupId)
         }
         if (!result) {
           result = {
             message: '没有内容需要更新',
-            data: await callBackend<AppData>('load_app_data', { groupId: selectedGroupId }),
+            data: await appBackend.loadAppData(selectedGroupId),
           }
         }
         applyData(result.data)
@@ -3713,12 +3673,7 @@ function App() {
   async function saveItem(id: number, enabled: boolean) {
     if (!editingValue.trim()) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('update_item', {
-        id,
-        value: editingValue,
-        enabled,
-        weight: normalizedWeight(editingWeight),
-      })
+      const result = await materialBackend.updateItem(id, editingValue, enabled, normalizedWeight(editingWeight))
       setEditingItemId(null)
       setEditingValue('')
       setEditingWeight(1)
@@ -3729,12 +3684,7 @@ function App() {
 
   async function toggleItem(item: MaterialItem) {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('update_item', {
-        id: item.id,
-        value: item.value,
-        enabled: !item.enabled,
-        weight: item.weight,
-      })
+      const result = await materialBackend.updateItem(item.id, item.value, !item.enabled, item.weight)
       applyData(result.data)
       setNotice(result.message)
     })
@@ -3742,7 +3692,7 @@ function App() {
 
   async function deleteItem(item: MaterialItem) {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('delete_item', { id: item.id })
+      const result = await materialBackend.deleteItem(item.id)
       applyData(result.data)
       setNotice(result.message)
     })
@@ -3779,11 +3729,7 @@ function App() {
     const ids = [...selectedItemIds]
     if (!ids.length) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('batch_update_items', {
-        ids,
-        enabled,
-        groupId: selectedGroupId,
-      })
+      const result = await materialBackend.batchUpdateItems(ids, enabled, selectedGroupId)
       setSelectedItemIds(new Set())
       applyData(result.data)
       setNotice(result.message)
@@ -3800,10 +3746,7 @@ function App() {
     const ids = pendingBatchDeleteIds
     if (!ids.length) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('batch_delete_items', {
-        ids,
-        groupId: selectedGroupId,
-      })
+      const result = await materialBackend.batchDeleteItems(ids, selectedGroupId)
       setPendingBatchDeleteIds([])
       setSelectedItemIds(new Set())
       applyData(result.data)
@@ -3815,11 +3758,7 @@ function App() {
     const ids = [...selectedItemIds]
     if (!ids.length || moveTargetGroupId === null) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('move_items', {
-        ids,
-        targetGroupId: moveTargetGroupId,
-        groupId: selectedGroupId,
-      })
+      const result = await materialBackend.moveItems(ids, moveTargetGroupId, selectedGroupId)
       setSelectedItemIds(new Set())
       applyData(result.data)
       setNotice(result.message)
@@ -3841,12 +3780,7 @@ function App() {
       for (const item of textItems) {
         const nextValue = mergeTaggedText(item.value, `#${tag}`)
         if (nextValue.trim() === item.value.trim()) continue
-        result = await callBackend<MutationResult>('update_item', {
-          id: item.id,
-          value: nextValue,
-          enabled: item.enabled,
-          weight: item.weight,
-        })
+        result = await materialBackend.updateItem(item.id, nextValue, item.enabled, item.weight)
         updatedCount += 1
       }
       if (result) applyData(result.data)
@@ -3873,9 +3807,7 @@ function App() {
   async function confirmClearGroupItems() {
     if (!pendingClearGroup) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('clear_group_items', {
-        groupId: pendingClearGroup.id,
-      })
+      const result = await materialBackend.clearGroupItems(pendingClearGroup.id)
       setPendingClearGroup(null)
       applyData(result.data)
       setNotice(result.message)
@@ -3917,7 +3849,7 @@ function App() {
       let randomResult: RandomSelectionResult<MaterialItem> | null = null
       let randomError: unknown = null
       if (statusOk) {
-        randomResult = await generateServerRandomSelection({
+        randomResult = await randomSelectionBackend.generateServerRandomSelection({
           groupId: historyGroupId,
           groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
           rule: { ...randomRule, engine: 'server' },
@@ -3993,7 +3925,7 @@ function App() {
 
       if (statusOk) {
         try {
-          const saved = await callBackend<SaveGenerationHistoryResult>('save_generation_history', {
+          const saved = await generationBackend.saveGenerationHistory({
             groupId: historyGroupId,
             sourceLabel: useMixedGroups ? '混合素材库' : null,
             countRequested: count,
@@ -4015,9 +3947,7 @@ function App() {
             historyId: saved.historyId,
             label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
           })
-          const detail = await callBackend<HistoryResultDetail>('load_history_detail', {
-            id: saved.historyId,
-          })
+          const detail = await historyBackend.loadHistoryDetail(saved.historyId)
           setResultMediaPayload(detail.payload ?? generatedPayload)
           setResultMediaAssets(detail.assets)
           setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
@@ -4049,10 +3979,7 @@ function App() {
     }
 
     await runAction(async () => {
-      const exportedPath = await callBackend<string | null>('export_text_file', {
-        fileName,
-        content: text,
-      })
+      const exportedPath = await fileBackend.exportTextFile(fileName, text)
       if (exportedPath) {
         setNotice(`已导出：${exportedPath}`)
       }
@@ -4088,9 +4015,7 @@ function App() {
     }
     setRandomStatsLoading(true)
     try {
-      const rows = await callBackend<RandomStatsRow[]>('load_random_stats', {
-        groupId: selectedGroupId ?? undefined,
-      })
+      const rows = await generationBackend.loadRandomStats(selectedGroupId)
       setRandomStatsRows(rows)
       setNotice(`已刷新随机统计：${rows.length} 条`)
     } catch (error) {
@@ -4114,10 +4039,7 @@ function App() {
     }
 
     await runAction(async () => {
-      const exportedPath = await callBackend<string | null>('export_text_file', {
-        fileName,
-        content,
-      })
+      const exportedPath = await fileBackend.exportTextFile(fileName, content)
       if (exportedPath) setNotice(`已导出：${exportedPath}`)
     })
   }
@@ -4135,12 +4057,8 @@ function App() {
       danger: true,
       onConfirm: async () => {
         await runAction(async () => {
-          const result = await callBackend<RandomStatsMutationResult>('clear_random_stats', {
-            groupId: scope === 'current' ? selectedGroupId : undefined,
-          })
-          const rows = await callBackend<RandomStatsRow[]>('load_random_stats', {
-            groupId: selectedGroupId ?? undefined,
-          })
+          const result = await generationBackend.clearRandomStats(scope === 'current' ? selectedGroupId : undefined)
+          const rows = await generationBackend.loadRandomStats(selectedGroupId)
           setRandomStatsRows(rows)
           setNotice(`${result.message}：${result.deletedCount} 条`)
         })
@@ -4152,10 +4070,10 @@ function App() {
     if (useMixedGroups) {
       if (!statusOk) throw new Error('请先连接数据库')
       if (!activeMixedGroupIds.length) throw new Error('请至少设置一个素材库比例')
-      return callBackend<MaterialItem[]>('load_items_for_groups', { groupIds: activeMixedGroupIds })
+      return materialBackend.loadItemsForGroups(activeMixedGroupIds)
     }
     if (statusOk && selectedGroupId !== null) {
-      return callBackend<MaterialItem[]>('load_items_for_groups', { groupIds: [selectedGroupId] })
+      return materialBackend.loadItemsForGroups([selectedGroupId])
     }
     return enabledItems
   }
@@ -4181,9 +4099,7 @@ function App() {
         fairness: randomFairnessRule,
       }
       const statsRows = statusOk
-        ? await callBackend<RandomStatsRow[]>('load_random_stats', {
-            groupId: useMixedGroups ? undefined : selectedGroupId ?? undefined,
-          }).catch(() => randomStatsRows)
+        ? await generationBackend.loadRandomStats(useMixedGroups ? undefined : selectedGroupId).catch(() => randomStatsRows)
         : randomStatsRows
       const statsByItemId = Object.fromEntries(
         statsRows.map((row) => [
@@ -4252,7 +4168,7 @@ function App() {
 
   async function deleteHistory(id: number) {
     await runAction(async () => {
-      const next = await callBackend<AppData>('delete_history', { id, groupId: selectedGroupId })
+      const next = await historyBackend.deleteHistory(id, selectedGroupId)
       if (resultSource?.historyId === id) {
         autoLoadedHistoryGroupRef.current = null
       }
@@ -4278,7 +4194,7 @@ function App() {
 
   async function clearHistory() {
     await runAction(async () => {
-      const next = await callBackend<AppData>('clear_history', historyQueryPayload)
+      const next = await historyBackend.clearHistory(historyQueryPayload)
       applyData(next)
       clearResultMedia()
       setResultSource(null)
@@ -4318,9 +4234,7 @@ function App() {
       return
     }
     await runAction(async () => {
-      const result = await callBackend<AccessVerification>('verify_access', {
-        password: accessPassword,
-      })
+      const result = await accessBackend.verifyAccess(accessPassword)
       saveAccessToken(result.token)
       setAccessPassword('')
       setAccessState('unlocked')
@@ -4351,7 +4265,7 @@ function App() {
       return
     }
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('save_preset', {
+      const result = await generationBackend.savePreset({
         name,
         countRequested: generationCount,
         allowRepeat,
@@ -4373,10 +4287,7 @@ function App() {
       return
     }
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('delete_preset', {
-        id: selectedPreset.id,
-        groupId: selectedGroupId,
-      })
+      const result = await generationBackend.deletePreset(selectedPreset.id, selectedGroupId)
       setSelectedPresetId(null)
       setPresetName('')
       applyData(result.data)
@@ -4400,11 +4311,11 @@ function App() {
   }
 
   async function loadHistoryResult(entry: GenerationHistory) {
-    return callBackend<string>('load_history_result', { id: entry.id })
+    return historyBackend.loadHistoryResult(entry.id)
   }
 
   async function loadHistoryDetail(entry: GenerationHistory) {
-    return callBackend<HistoryResultDetail>('load_history_detail', { id: entry.id })
+    return historyBackend.loadHistoryDetail(entry.id)
   }
 
   async function copyHistory(entry: GenerationHistory) {
@@ -4424,11 +4335,7 @@ function App() {
   async function toggleHistoryFavorite(entry: GenerationHistory) {
     const nextFavorite = !historyFavorite(entry, favoriteHistoryIds)
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('toggle_history_favorite', {
-        id: entry.id,
-        favorite: nextFavorite,
-        groupId: selectedGroupId,
-      })
+      const result = await historyBackend.toggleHistoryFavorite(entry.id, nextFavorite, selectedGroupId)
       setFavoriteHistoryIds((current) => {
         const next = new Set(current)
         if (nextFavorite) next.add(entry.id)
@@ -4509,10 +4416,7 @@ function App() {
         setNotice(`已下载历史：${exportedName}`)
         return
       }
-      const exportedPath = await callBackend<string | null>('export_text_file', {
-        fileName,
-        content,
-      })
+      const exportedPath = await fileBackend.exportTextFile(fileName, content)
       if (exportedPath) setNotice(`已导出历史：${exportedPath}`)
     })
   }
@@ -4550,9 +4454,7 @@ function App() {
 
   async function beginMemoryReview(review: MemoryReview) {
     await runAction(async () => {
-      const detail = await callBackend<HistoryResultDetail>('load_history_detail', {
-        id: review.historyId,
-      })
+      const detail = await historyBackend.loadHistoryDetail(review.historyId)
       setActiveMemoryReview(review)
       setMemoryReviewText(detail.text)
       setMemoryReviewDetail(detail)
@@ -4577,12 +4479,7 @@ function App() {
     setBusy(true)
     setMemoryStudyError('')
     try {
-      const result = await callBackend<MutationResult>('rate_memory_review', {
-        id: activeMemoryReview.id,
-        rating,
-        requestId: randomId(),
-        groupId: selectedGroupId,
-      })
+      const result = await memoryBackend.rateMemoryReview(activeMemoryReview.id, rating, randomId(), selectedGroupId)
       applyData(result.data)
       closeMemoryReview()
       setMemoryActionNotice(result.message)
@@ -4598,9 +4495,7 @@ function App() {
 
   async function undoLastMemoryReview() {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('undo_last_memory_review', {
-        groupId: selectedGroupId,
-      })
+      const result = await memoryBackend.undoLastMemoryReview(selectedGroupId)
       applyData(result.data)
       setMemoryActionNotice(result.message)
       setNotice(result.message)
@@ -4611,12 +4506,7 @@ function App() {
     const postponedUntil =
       status === 'postponed' ? nextMemoryNotifyDateTime(data?.settings.memoryNotifyTime) : null
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('update_memory_review_status', {
-        id: review.id,
-        status,
-        postponedUntil,
-        groupId: selectedGroupId,
-      })
+      const result = await memoryBackend.updateMemoryReviewStatus(review.id, status, postponedUntil, selectedGroupId)
       applyData(result.data)
       const message =
         status === 'postponed' && postponedUntil
@@ -4629,9 +4519,7 @@ function App() {
 
   async function backfillMemory() {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('backfill_memory_plans', {
-        groupId: selectedGroupId,
-      })
+      const result = await memoryBackend.backfillMemoryPlans(selectedGroupId)
       applyData(result.data)
       setNotice(result.message)
     })
@@ -4639,9 +4527,7 @@ function App() {
 
   async function loadMemoryTimeline(review: MemoryReview) {
     await runAction(async () => {
-      const timeline = await callBackend<MemoryReview[]>('load_memory_timeline', {
-        historyId: review.historyId,
-      })
+      const timeline = await memoryBackend.loadMemoryTimeline(review.historyId)
       setMemoryTimeline(timeline)
       setMemoryTimelineTitle(`${memorySourceName(review)} · ${review.historyCreatedAt}`)
     })
@@ -4660,7 +4546,7 @@ function App() {
     }
 
     await runAction(async () => {
-      const backup = await callBackend<BackupData>('create_backup')
+      const backup = await opsBackend.createBackup()
       const content = JSON.stringify(backup)
       const fileName = `random-token-backup-${dateStamp()}.json`
       const backupSummary = `图片数据 ${formatFileSize(backup.assetBytes ?? 0)}`
@@ -4674,10 +4560,7 @@ function App() {
         return
       }
 
-      const exportedPath = await callBackend<string | null>('export_text_file', {
-        fileName,
-        content,
-      })
+      const exportedPath = await fileBackend.exportTextFile(fileName, content)
       if (exportedPath) {
         setNotice(`已导出备份：${exportedPath}；${backupSummary}${warningSummary}`)
       }
@@ -4699,7 +4582,11 @@ function App() {
     if (browserMode) {
       const imported = await pickBinaryFileFromBrowser(
         '.zip,.json,application/zip,application/json,text/plain',
-        { maxBytes: BROWSER_BACKUP_RESTORE_MAX_BYTES, label: '备份文件' },
+        {
+          maxBytes: BROWSER_BACKUP_RESTORE_MAX_BYTES,
+          label: '备份文件',
+          validateFiles: validateBrowserBackupRestoreFiles,
+        },
       )
       if (!imported) return
       await restoreBrowserBackupImport(imported)
@@ -4707,7 +4594,7 @@ function App() {
     }
 
     await runAction(async () => {
-      const imported = await callBackend<ImportResult | null>('import_text_file')
+      const imported = await fileBackend.importTextFile()
       if (!imported) return
 
       let backup: BackupData
@@ -4717,7 +4604,7 @@ function App() {
         throw new Error('备份文件格式不正确')
       }
 
-      const result = await callBackend<MutationResult>('restore_backup', { backup })
+      const result = await opsBackend.restoreBackup(backup)
       applyData(result.data)
       await refreshBackgroundAssetsAfterRestore()
       setNotice(result.message)
@@ -4740,7 +4627,7 @@ function App() {
       } catch {
         throw new Error('备份文件格式不正确')
       }
-      const result = await callBackend<MutationResult>('restore_backup', { backup })
+      const result = await opsBackend.restoreBackup(backup)
       applyData(result.data)
       await refreshBackgroundAssetsAfterRestore()
       setNotice(result.message)
@@ -4820,7 +4707,7 @@ function App() {
     setQuoteClickEffectKey((current) => current + 1)
     bumpQuoteClickState(id)
     try {
-      const result = await callBackend<QuoteClickResult>('record_quote_click', { id })
+      const result = await quoteBackend.recordQuoteClick(id)
       updateQuoteClickState(result)
     } catch (error) {
       rollbackQuoteClickState(id)
@@ -4832,10 +4719,7 @@ function App() {
     const name = newQuoteGroupName.trim()
     if (!name) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('create_quote_group', {
-        name,
-        materialGroupId: selectedGroupId,
-      })
+      const result = await quoteBackend.createQuoteGroup(name, selectedGroupId)
       setNewQuoteGroupName('')
       applyData(result.data)
       const nextGroup = result.data.quoteGroups.find((group) => group.name === name)
@@ -4847,11 +4731,7 @@ function App() {
   async function renameQuoteGroup() {
     if (renamingQuoteGroupId === null || !renameQuoteGroupValue.trim()) return
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('rename_quote_group', {
-        id: renamingQuoteGroupId,
-        name: renameQuoteGroupValue,
-        materialGroupId: selectedGroupId,
-      })
+      const result = await quoteBackend.renameQuoteGroup(renamingQuoteGroupId, renameQuoteGroupValue, selectedGroupId)
       setRenamingQuoteGroupId(null)
       setRenameQuoteGroupValue('')
       applyData(result.data)
@@ -4861,10 +4741,7 @@ function App() {
 
   async function deleteQuoteGroup(group: QuoteGroup) {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('delete_quote_group', {
-        id: group.id,
-        materialGroupId: selectedGroupId,
-      })
+      const result = await quoteBackend.deleteQuoteGroup(group.id, selectedGroupId)
       if (selectedQuoteGroupId === group.id) {
         const fallback = result.data.quoteGroups.find((item) => item.id !== group.id)
         setSelectedQuoteGroupId(fallback?.id ?? result.data.quoteGroups[0]?.id ?? null)
@@ -4920,12 +4797,7 @@ function App() {
     }
 
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('add_quotes', {
-        groupId: selectedQuoteGroupId,
-        rawText: valuesToSave.join('\n'),
-        autoDeduplicate: true,
-        materialGroupId: selectedGroupId,
-      })
+      const result = await quoteBackend.addQuotes(selectedQuoteGroupId, valuesToSave.join('\n'), true, selectedGroupId)
       setQuoteInput('')
       applyData(result.data)
       setNotice(formatQuoteSaveNotice(valuesToSave.length, duplicateValues))
@@ -4938,14 +4810,14 @@ function App() {
 
   async function updateQuoteItem(quote: QuoteItem, partial: Partial<QuoteItem>) {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('update_quote', {
-        id: quote.id,
-        value: partial.value ?? quote.value,
-        enabled: partial.enabled ?? quote.enabled,
-        weight: partial.weight ?? quote.weight,
-        pinned: partial.pinned ?? quote.pinned,
-        materialGroupId: selectedGroupId,
-      })
+      const result = await quoteBackend.updateQuote(
+        quote.id,
+        partial.value ?? quote.value,
+        partial.enabled ?? quote.enabled,
+        partial.weight ?? quote.weight,
+        partial.pinned ?? quote.pinned,
+        selectedGroupId,
+      )
       applyData(result.data)
       setNotice(result.message)
     })
@@ -4970,10 +4842,7 @@ function App() {
 
   async function deleteQuoteItem(quote: QuoteItem) {
     await runAction(async () => {
-      const result = await callBackend<MutationResult>('delete_quote', {
-        id: quote.id,
-        materialGroupId: selectedGroupId,
-      })
+      const result = await quoteBackend.deleteQuote(quote.id, selectedGroupId)
       if (currentQuoteId === quote.id) {
         setCurrentQuoteId(null)
       }
@@ -5011,10 +4880,7 @@ function App() {
     }
 
     await runAction(async () => {
-      const exportedPath = await callBackend<string | null>('export_text_file', {
-        fileName,
-        content,
-      })
+      const exportedPath = await fileBackend.exportTextFile(fileName, content)
       if (exportedPath) {
         setNotice(`已导出语录：${exportedPath}`)
       }
