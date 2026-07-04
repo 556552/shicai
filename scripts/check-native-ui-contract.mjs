@@ -44,8 +44,9 @@ const VISUAL_ALGORITHM_FILES = new Set([
 
 const violations = []
 
+// 中文注释：是什么：listFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 listFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function listFiles(dir) {
-  return readdirSync(dir).flatMap((entry) => {
+  return readdirSync(dir).flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => {
     const path = join(dir, entry)
     const stat = statSync(path)
     if (stat.isDirectory()) return listFiles(path)
@@ -53,6 +54,7 @@ function listFiles(dir) {
   })
 }
 
+// 中文注释：是什么：lineNumberAt 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lineNumberAt 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function lineNumberAt(source, index) {
   let line = 1
   for (let offset = 0; offset < index; offset += 1) {
@@ -61,18 +63,22 @@ function lineNumberAt(source, index) {
   return line
 }
 
+// 中文注释：是什么：addViolation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addViolation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function addViolation(kind, file, line, detail) {
   violations.push({ kind, file, line, detail })
 }
 
+// 中文注释：是什么：relativePath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 relativePath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function relativePath(file) {
   return relative(ROOT, file).replaceAll('\\', '/')
 }
 
+// 中文注释：是什么：isPrimitiveFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isPrimitiveFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isPrimitiveFile(file) {
   return relative(SRC_ROOT, file).split('/')[0] === 'ui'
 }
 
+// 中文注释：是什么：extractStringLiterals 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 extractStringLiterals 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function extractStringLiterals(source) {
   const literals = []
   const pattern = /(['"`])((?:\\.|(?!\1)[\s\S])*)\1/g
@@ -83,6 +89,7 @@ function extractStringLiterals(source) {
   return literals
 }
 
+// 中文注释：是什么：scanLegacyClassTokens 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanLegacyClassTokens 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scanLegacyClassTokens(file, source) {
   const classNamePattern = /className\s*=\s*(?:"([^"]*)"|'([^']*)'|{([^}]+)})/gs
   let classNameMatch
@@ -91,14 +98,14 @@ function scanLegacyClassTokens(file, source) {
     const directValue = classNameMatch[1] ?? classNameMatch[2]
     const candidates = directValue !== undefined
       ? [{ index: classNameMatch.index, value: directValue }]
-      : extractStringLiterals(classNameMatch[3] ?? '').map((literal) => ({
+      : extractStringLiterals(classNameMatch[3] ?? '').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (literal) => ({
           index: classNameMatch.index + literal.index,
           value: literal.value,
         }))
 
     for (const literal of candidates) {
       const tokens = literal.value.split(/\s+/).filter(Boolean)
-      const forbidden = tokens.filter((token) => LEGACY_CLASS_TOKENS.has(token))
+      const forbidden = tokens.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (token) => LEGACY_CLASS_TOKENS.has(token))
       if (forbidden.length) {
         addViolation('legacy-class', file, lineNumberAt(source, literal.index), `uses ${forbidden.join(', ')}`)
       }
@@ -106,6 +113,7 @@ function scanLegacyClassTokens(file, source) {
   }
 }
 
+// 中文注释：是什么：scanRawControls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanRawControls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scanRawControls(file, source) {
   if (isPrimitiveFile(join(ROOT, file))) return
   const pattern = /<\/?(button|input|select|textarea)\b/g
@@ -115,6 +123,7 @@ function scanRawControls(file, source) {
   }
 }
 
+// 中文注释：是什么：scanBusinessVisualHardcoding 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanBusinessVisualHardcoding 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scanBusinessVisualHardcoding(file, source) {
   if (isPrimitiveFile(join(ROOT, file)) || VISUAL_ALGORITHM_FILES.has(file)) return
   const rules = [
@@ -132,6 +141,7 @@ function scanBusinessVisualHardcoding(file, source) {
   }
 }
 
+// 中文注释：是什么：scanCssFileGovernance 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanCssFileGovernance 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scanCssFileGovernance(file, source) {
   if (!file.startsWith('src/styles/') && CSS_EXTENSIONS.has(extname(file)) && !ALLOWED_NON_APPLE_CSS.has(file)) {
     addViolation('css-location', file, 1, 'new UI CSS must live in src/styles/apple-*.css')
@@ -148,6 +158,7 @@ function scanCssFileGovernance(file, source) {
   }
 }
 
+// 中文注释：是什么：scanCssImports 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanCssImports 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scanCssImports(file, source) {
   const pattern = /import\s+['"]([^'"]+\.css)['"]/g
   let match
@@ -160,9 +171,10 @@ function scanCssImports(file, source) {
   }
 }
 
+// 中文注释：是什么：scanAppleSystemImports 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanAppleSystemImports 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scanAppleSystemImports() {
   const source = readFileSync(join(ROOT, 'src/styles/apple-system.css'), 'utf8')
-  const imports = [...source.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map((match) => match[1])
+  const imports = [...source.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => match[1])
   for (const importPath of imports) {
     if (!/^\.\/apple-[a-z0-9-]+\.css$/.test(importPath)) {
       addViolation('css-import', 'src/styles/apple-system.css', 1, `apple-system may only import apple-*.css, found ${importPath}`)
@@ -176,6 +188,7 @@ function scanAppleSystemImports() {
   }
 }
 
+// 中文注释：是什么：scanPrimitiveInventory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanPrimitiveInventory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scanPrimitiveInventory() {
   for (const name of REQUIRED_PRIMITIVES) {
     const file = join(ROOT, `src/ui/${name}.tsx`)

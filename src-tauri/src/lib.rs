@@ -55,6 +55,7 @@ struct DbConfig {
 }
 
 impl Default for DbConfig {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             host: "127.0.0.1".to_string(),
@@ -87,6 +88,7 @@ struct AppSettings {
 }
 
 impl Default for AppSettings {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             default_group_id: None,
@@ -162,6 +164,7 @@ struct DisplayFieldSourceConfig {
 }
 
 impl Default for DisplayFieldSourceConfig {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             source_type: "auto".to_string(),
@@ -192,6 +195,7 @@ struct DisplayReaderConfig {
 }
 
 impl Default for DisplayReaderConfig {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             font_scale: "standard".to_string(),
@@ -213,6 +217,7 @@ struct DisplayMarkdownConfig {
 }
 
 impl Default for DisplayMarkdownConfig {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             enabled: true,
@@ -234,6 +239,7 @@ struct DisplayFeatureFlags {
 }
 
 impl Default for DisplayFeatureFlags {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             diagnostics: false,
@@ -267,6 +273,7 @@ struct DisplayObservationPayload {
 }
 
 impl Default for MaterialGroupDisplayConfig {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             version: DISPLAY_CONFIG_VERSION,
@@ -489,6 +496,7 @@ struct MemoryData {
 }
 
 impl Default for MemoryData {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             summary: MemorySummary {
@@ -554,6 +562,7 @@ struct PagedResult<T> {
 }
 
 impl<T> PagedResult<T> {
+    // 中文注释：是什么：meta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 meta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn meta(&self) -> PageMeta {
         PageMeta {
             total: self.total,
@@ -896,6 +905,7 @@ struct RandomRulePayload {
 }
 
 impl Default for RandomRulePayload {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             count: Some(1),
@@ -924,6 +934,7 @@ struct RandomFairnessPayload {
 }
 
 impl Default for RandomFairnessPayload {
+    // 中文注释：是什么：default 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn default() -> Self {
         Self {
             enabled: false,
@@ -1278,6 +1289,7 @@ struct BackupData {
     memory_review_logs: Vec<BackupMemoryReviewLog>,
 }
 
+// 中文注释：是什么：app_config_dir 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 app_config_dir 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn app_config_dir(app: &AppHandle) -> AppResult<PathBuf> {
     let dir = app
         .path()
@@ -1287,10 +1299,12 @@ fn app_config_dir(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(dir)
 }
 
+// 中文注释：是什么：db_config_path 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 db_config_path 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn db_config_path(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(app_config_dir(app)?.join("mysql-config.json"))
 }
 
+// 中文注释：是什么：read_db_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 read_db_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn read_db_config(app: &AppHandle) -> DbConfig {
     db_config_path(app)
         .ok()
@@ -1299,18 +1313,21 @@ fn read_db_config(app: &AppHandle) -> DbConfig {
         .unwrap_or_default()
 }
 
+// 中文注释：是什么：write_db_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 write_db_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn write_db_config(app: &AppHandle, config: &DbConfig) -> AppResult<()> {
     let content = serde_json::to_string_pretty(config)
         .map_err(|err| format!("无法序列化 MySQL 配置：{err}"))?;
     fs::write(db_config_path(app)?, content).map_err(|err| format!("无法保存 MySQL 配置：{err}"))
 }
 
+// 中文注释：是什么：public_db_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 public_db_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn public_db_config(config: &DbConfig) -> DbConfig {
     let mut public_config = config.clone();
     public_config.password.clear();
     public_config
 }
 
+// 中文注释：是什么：same_connection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 same_connection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn same_connection(left: &DbConfig, right: &DbConfig) -> bool {
     left.host.trim() == right.host.trim()
         && left.port == right.port
@@ -1318,6 +1335,7 @@ fn same_connection(left: &DbConfig, right: &DbConfig) -> bool {
         && left.database.trim() == right.database.trim()
 }
 
+// 中文注释：是什么：merge_saved_password 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 merge_saved_password 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn merge_saved_password(app: &AppHandle, mut config: DbConfig) -> DbConfig {
     let saved = read_db_config(app);
     if config.password.is_empty() && !saved.password.is_empty() && same_connection(&config, &saved)
@@ -1327,6 +1345,7 @@ fn merge_saved_password(app: &AppHandle, mut config: DbConfig) -> DbConfig {
     config
 }
 
+// 中文注释：是什么：validate_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 validate_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn validate_config(config: &DbConfig) -> AppResult<()> {
     if config.host.trim().is_empty() {
         return Err("MySQL 主机不能为空".to_string());
@@ -1347,22 +1366,27 @@ fn validate_config(config: &DbConfig) -> AppResult<()> {
     Ok(())
 }
 
+// 中文注释：是什么：default_weight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default_weight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn default_weight() -> f64 {
     1.0
 }
 
+// 中文注释：是什么：default_enabled 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default_enabled 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn default_enabled() -> bool {
     true
 }
 
+// 中文注释：是什么：default_item_type 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default_item_type 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn default_item_type() -> String {
     "text".to_string()
 }
 
+// 中文注释：是什么：default_background_motion_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 default_background_motion_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn default_background_motion_preset() -> String {
     "soft".to_string()
 }
 
+// 中文注释：是什么：normalized_weight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalized_weight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalized_weight(value: f64) -> f64 {
     if !value.is_finite() || value < 0.0 {
         0.0
@@ -1371,6 +1395,7 @@ fn normalized_weight(value: f64) -> f64 {
     }
 }
 
+// 中文注释：是什么：optional_label 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 optional_label 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn optional_label(value: Option<String>) -> Option<String> {
     let label = value?.trim().chars().take(120).collect::<String>();
     if label.is_empty() {
@@ -1380,6 +1405,7 @@ fn optional_label(value: Option<String>) -> Option<String> {
     }
 }
 
+// 中文注释：是什么：optional_title 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 optional_title 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn optional_title(value: Option<String>) -> Option<String> {
     let title = value?.trim().chars().take(200).collect::<String>();
     if title.is_empty() {
@@ -1389,6 +1415,7 @@ fn optional_title(value: Option<String>) -> Option<String> {
     }
 }
 
+// 中文注释：是什么：parse_json_string_array 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parse_json_string_array 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn parse_json_string_array(value: Option<String>) -> Vec<String> {
     value
         .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
@@ -1399,20 +1426,24 @@ fn parse_json_string_array(value: Option<String>) -> Vec<String> {
         .collect()
 }
 
+// 中文注释：是什么：parse_json_object_value 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parse_json_object_value 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn parse_json_object_value(value: Option<String>) -> Option<serde_json::Value> {
     value
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
         .filter(|value| value.is_object())
 }
 
+// 中文注释：是什么：json_text 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 json_text 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn json_text(value: Option<serde_json::Value>) -> Option<String> {
     value.map(|value| value.to_string())
 }
 
+// 中文注释：是什么：operation_json 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 operation_json 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn operation_json(value: serde_json::Value) -> String {
     value.to_string()
 }
 
+// 中文注释：是什么：new_operation_key 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 new_operation_key 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn new_operation_key(action: &str) -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1421,6 +1452,7 @@ fn new_operation_key(action: &str) -> String {
     format!("tauri-{action}-{nanos}")
 }
 
+// 中文注释：是什么：write_operation_journal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 write_operation_journal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn write_operation_journal(
     conn: &mut PooledConn,
     action: &str,
@@ -1451,6 +1483,7 @@ fn write_operation_journal(
     .map_err(|err| format!("无法写入操作日志：{err}"))
 }
 
+// 中文注释：是什么：deleted_after_json 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleted_after_json 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn deleted_after_json() -> serde_json::Value {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1459,20 +1492,24 @@ fn deleted_after_json() -> serde_json::Value {
     serde_json::json!({ "deletedAt": format!("unix:{seconds}") })
 }
 
+// 中文注释：是什么：begin_transaction 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 begin_transaction 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn begin_transaction(conn: &mut PooledConn, message: &str) -> AppResult<()> {
     conn.query_drop("START TRANSACTION")
         .map_err(|err| format!("{message}：{err}"))
 }
 
+// 中文注释：是什么：commit_transaction 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commit_transaction 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn commit_transaction(conn: &mut PooledConn, message: &str) -> AppResult<()> {
     conn.query_drop("COMMIT")
         .map_err(|err| format!("{message}：{err}"))
 }
 
+// 中文注释：是什么：rollback_transaction 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rollback_transaction 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn rollback_transaction(conn: &mut PooledConn) {
     let _ = conn.query_drop("ROLLBACK");
 }
 
+// 中文注释：是什么：soft_delete_rows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 soft_delete_rows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn soft_delete_rows(conn: &mut PooledConn, table: &str, ids: &[u64]) -> AppResult<u64> {
     if ids.is_empty() {
         return Ok(0);
@@ -1492,6 +1529,7 @@ fn soft_delete_rows(conn: &mut PooledConn, table: &str, ids: &[u64]) -> AppResul
     Ok(conn.affected_rows())
 }
 
+// 中文注释：是什么：normalize_import_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_import_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_import_status(value: Option<String>, fallback: &str) -> String {
     let status = value.unwrap_or_default();
     match status.as_str() {
@@ -1501,6 +1539,7 @@ fn normalize_import_status(value: Option<String>, fallback: &str) -> String {
     }
 }
 
+// 中文注释：是什么：normalize_import_item_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_import_item_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_import_item_status(value: Option<String>, fallback: &str) -> String {
     let status = value.unwrap_or_default();
     match status.as_str() {
@@ -1510,6 +1549,7 @@ fn normalize_import_item_status(value: Option<String>, fallback: &str) -> String
     }
 }
 
+// 中文注释：是什么：normalize_import_cleanup_statuses 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_import_cleanup_statuses 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_import_cleanup_statuses(value: Option<Vec<String>>) -> Vec<String> {
     let allowed = ["completed", "cancelled", "failed", "rolled_back"];
     let mut statuses = value
@@ -1531,6 +1571,7 @@ fn normalize_import_cleanup_statuses(value: Option<Vec<String>>) -> Vec<String> 
     }
 }
 
+// 中文注释：是什么：normalize_session_key 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_session_key 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_session_key(value: &str) -> AppResult<String> {
     let key = value.trim().chars().take(80).collect::<String>();
     if key.len() < 8
@@ -1543,6 +1584,7 @@ fn normalize_session_key(value: &str) -> AppResult<String> {
     Ok(key)
 }
 
+// 中文注释：是什么：normalize_short_label 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_short_label 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_short_label(value: Option<String>, fallback: &str, limit: usize) -> String {
     let text = value
         .unwrap_or_else(|| fallback.to_string())
@@ -1557,10 +1599,12 @@ fn normalize_short_label(value: Option<String>, fallback: &str, limit: usize) ->
     }
 }
 
+// 中文注释：是什么：import_text_preview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_text_preview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_text_preview(text: &str) -> String {
     text.trim().chars().take(IMPORT_TEXT_PREVIEW_CHARS).collect()
 }
 
+// 中文注释：是什么：normalize_group_display_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_group_display_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> MaterialGroupDisplayConfig {
     MaterialGroupDisplayConfig {
         version: DISPLAY_CONFIG_VERSION,
@@ -1585,6 +1629,7 @@ fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> Materia
     }
 }
 
+// 中文注释：是什么：parse_group_display_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parse_group_display_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn parse_group_display_config(value: Option<String>) -> MaterialGroupDisplayConfig {
     value
         .and_then(|raw| serde_json::from_str::<MaterialGroupDisplayConfig>(&raw).ok())
@@ -1592,6 +1637,7 @@ fn parse_group_display_config(value: Option<String>) -> MaterialGroupDisplayConf
         .unwrap_or_default()
 }
 
+// 中文注释：是什么：normalize_string_list 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_string_list 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_string_list(values: Vec<String>, limit: usize) -> Vec<String> {
     values
         .into_iter()
@@ -1601,6 +1647,7 @@ fn normalize_string_list(values: Vec<String>, limit: usize) -> Vec<String> {
         .collect()
 }
 
+// 中文注释：是什么：normalize_display_preset_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_display_preset_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_display_preset_id(value: &str) -> String {
     match value {
         "exam" | "workflow" | "knowledge" | "quote" | "longform" | "media" | "table" | "code" => {
@@ -1610,6 +1657,7 @@ fn normalize_display_preset_id(value: &str) -> String {
     }
 }
 
+// 中文注释：是什么：normalize_field_mappings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_field_mappings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_field_mappings(values: Vec<DisplayFieldMapping>) -> Vec<DisplayFieldMapping> {
     values
         .into_iter()
@@ -1631,6 +1679,7 @@ fn normalize_field_mappings(values: Vec<DisplayFieldMapping>) -> Vec<DisplayFiel
         .collect()
 }
 
+// 中文注释：是什么：normalize_field_source 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_field_source 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_field_source(source: DisplayFieldSourceConfig) -> DisplayFieldSourceConfig {
     DisplayFieldSourceConfig {
         source_type: match source.source_type.as_str() {
@@ -1646,15 +1695,18 @@ fn normalize_field_source(source: DisplayFieldSourceConfig) -> DisplayFieldSourc
     }
 }
 
+// 中文注释：是什么：normalize_optional_string 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_optional_string 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_optional_string(value: Option<String>, limit: usize) -> Option<String> {
     let text = value.unwrap_or_default().trim().chars().take(limit).collect::<String>();
     if text.is_empty() { None } else { Some(text) }
 }
 
+// 中文注释：是什么：normalize_field_max_lines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_field_max_lines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_field_max_lines(value: Option<u64>) -> Option<u64> {
     value.filter(|lines| *lines > 0 && *lines <= 12)
 }
 
+// 中文注释：是什么：normalize_field_role 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_field_role 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_field_role(value: Option<String>) -> Option<String> {
     let role = value.unwrap_or_default();
     match role.as_str() {
@@ -1663,6 +1715,7 @@ fn normalize_field_role(value: Option<String>) -> Option<String> {
     }
 }
 
+// 中文注释：是什么：normalize_display_templates 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_display_templates 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_display_templates(templates: DisplayTemplateConfig) -> DisplayTemplateConfig {
     DisplayTemplateConfig {
         title: normalize_template_value(&templates.title),
@@ -1671,15 +1724,18 @@ fn normalize_display_templates(templates: DisplayTemplateConfig) -> DisplayTempl
     }
 }
 
+// 中文注释：是什么：normalize_template_value 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_template_value 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_template_value(value: &str) -> String {
     let text = value.split_whitespace().collect::<Vec<_>>().join(" ");
     text.chars().take(240).collect()
 }
 
+// 中文注释：是什么：trim_to_limit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trim_to_limit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn trim_to_limit(value: &str, limit: usize) -> String {
     value.trim().chars().take(limit).collect()
 }
 
+// 中文注释：是什么：normalize_reader_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_reader_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_reader_config(reader: DisplayReaderConfig) -> DisplayReaderConfig {
     DisplayReaderConfig {
         font_scale: match reader.font_scale.as_str() {
@@ -1695,6 +1751,7 @@ fn normalize_reader_config(reader: DisplayReaderConfig) -> DisplayReaderConfig {
     }
 }
 
+// 中文注释：是什么：normalize_markdown_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_markdown_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_markdown_config(markdown: DisplayMarkdownConfig) -> DisplayMarkdownConfig {
     DisplayMarkdownConfig {
         enabled: markdown.enabled,
@@ -1704,6 +1761,7 @@ fn normalize_markdown_config(markdown: DisplayMarkdownConfig) -> DisplayMarkdown
     }
 }
 
+// 中文注释：是什么：extract_tags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 extract_tags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn extract_tags(parts: &[&str]) -> Vec<String> {
     let mut tags = HashSet::new();
     for part in parts {
@@ -1740,10 +1798,12 @@ fn extract_tags(parts: &[&str]) -> Vec<String> {
     tags
 }
 
+// 中文注释：是什么：tags_json 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tags_json 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn tags_json(parts: &[&str]) -> String {
     serde_json::to_string(&extract_tags(parts)).unwrap_or_else(|_| "[]".to_string())
 }
 
+// 中文注释：是什么：normalize_backup_tags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_backup_tags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_backup_tags(tags: &[String], fallback_parts: &[&str]) -> Vec<String> {
     let mut values = tags
         .iter()
@@ -1759,11 +1819,13 @@ fn normalize_backup_tags(tags: &[String], fallback_parts: &[&str]) -> Vec<String
     values
 }
 
+// 中文注释：是什么：backup_tags_json 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backup_tags_json 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn backup_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
     serde_json::to_string(&normalize_backup_tags(tags, fallback_parts))
         .unwrap_or_else(|_| "[]".to_string())
 }
 
+// 中文注释：是什么：merged_tags_json 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 merged_tags_json 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn merged_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
     let mut values = normalize_backup_tags(tags, &[]);
     for tag in extract_tags(fallback_parts) {
@@ -1775,6 +1837,7 @@ fn merged_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
     serde_json::to_string(&values).unwrap_or_else(|_| "[]".to_string())
 }
 
+// 中文注释：是什么：create_formal_tag_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_formal_tag_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_formal_tag_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
@@ -1809,6 +1872,7 @@ fn create_formal_tag_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建标签关联表：{err}"))
 }
 
+// 中文注释：是什么：tag_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tag_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn tag_id(conn: &mut PooledConn, tag: &str) -> AppResult<u64> {
     conn.exec_drop(
         "INSERT IGNORE INTO tags (name) VALUES (:name)",
@@ -1823,6 +1887,7 @@ fn tag_id(conn: &mut PooledConn, tag: &str) -> AppResult<u64> {
     .ok_or_else(|| "标签不存在".to_string())
 }
 
+// 中文注释：是什么：sync_item_tags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sync_item_tags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn sync_item_tags(
     conn: &mut PooledConn,
     target_type: &str,
@@ -1845,6 +1910,7 @@ fn sync_item_tags(
     Ok(())
 }
 
+// 中文注释：是什么：rebuild_tag_index 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rebuild_tag_index 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn rebuild_tag_index(conn: &mut PooledConn) -> AppResult<()> {
     create_formal_tag_schema(conn)?;
     conn.query_drop("DELETE FROM item_tags")
@@ -1883,12 +1949,14 @@ fn rebuild_tag_index(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+// 中文注释：是什么：remap_snapshot_group_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 remap_snapshot_group_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn remap_snapshot_group_id(value: &serde_json::Value, group_key_to_id: &HashMap<String, u64>) -> Option<u64> {
     value
         .as_u64()
         .and_then(|id| group_key_to_id.get(&format!("group-{id}")).copied())
 }
 
+// 中文注释：是什么：remap_rule_snapshot_group_ids 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 remap_rule_snapshot_group_ids 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn remap_rule_snapshot_group_ids(
     mut snapshot: Option<serde_json::Value>,
     group_key_to_id: &HashMap<String, u64>,
@@ -1934,10 +2002,12 @@ fn remap_rule_snapshot_group_ids(
     snapshot
 }
 
+// 中文注释：是什么：sha256_hex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sha256_hex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+// 中文注释：是什么：normalize_client_request_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_client_request_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_client_request_id(value: Option<String>) -> AppResult<Option<String>> {
     let request_id = value.unwrap_or_default().trim().to_string();
     if request_id.is_empty() {
@@ -1954,6 +2024,7 @@ fn normalize_client_request_id(value: Option<String>) -> AppResult<Option<String
     Ok(Some(request_id))
 }
 
+// 中文注释：是什么：image_extension 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 image_extension 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn image_extension(mime_type: &str) -> AppResult<&'static str> {
     match mime_type {
         "image/jpeg" => Ok(".jpg"),
@@ -1964,6 +2035,7 @@ fn image_extension(mime_type: &str) -> AppResult<&'static str> {
     }
 }
 
+// 中文注释：是什么：sniff_image_mime_type 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sniff_image_mime_type 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn sniff_image_mime_type(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
         return Some("image/jpeg");
@@ -1980,6 +2052,7 @@ fn sniff_image_mime_type(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
+// 中文注释：是什么：assert_image_mime_matches 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assert_image_mime_matches 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn assert_image_mime_matches(bytes: &[u8], mime_type: &str, file_name: &str) -> AppResult<()> {
     match sniff_image_mime_type(bytes) {
         Some(actual_mime_type) if actual_mime_type == mime_type => Ok(()),
@@ -2000,6 +2073,7 @@ struct DecodedImageUpload {
     thumbnail: Option<DecodedThumbnailUpload>,
 }
 
+// 中文注释：是什么：decode_image_base64 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decode_image_base64 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn decode_image_base64(
     data_base64: &str,
     file_name: &str,
@@ -2021,6 +2095,7 @@ fn decode_image_base64(
     Ok(bytes)
 }
 
+// 中文注释：是什么：decode_image_upload_full 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decode_image_upload_full 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn decode_image_upload_full(image: &MaterialImageUpload) -> AppResult<DecodedImageUpload> {
     let file_name = image
         .file_name
@@ -2067,11 +2142,13 @@ fn decode_image_upload_full(image: &MaterialImageUpload) -> AppResult<DecodedIma
     })
 }
 
+// 中文注释：是什么：decode_image_upload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decode_image_upload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn decode_image_upload(image: &MaterialImageUpload) -> AppResult<(Vec<u8>, String, String)> {
     let decoded = decode_image_upload_full(image)?;
     Ok((decoded.bytes, decoded.mime_type, decoded.content_hash))
 }
 
+// 中文注释：是什么：decode_backup_image_upload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decode_backup_image_upload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn decode_backup_image_upload(asset: &BackupAsset) -> AppResult<DecodedImageUpload> {
     let image = MaterialImageUpload {
         file_name: asset.file_name.clone(),
@@ -2096,18 +2173,21 @@ fn decode_backup_image_upload(asset: &BackupAsset) -> AppResult<DecodedImageUplo
     Ok(decoded)
 }
 
+// 中文注释：是什么：material_upload_dir 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_upload_dir 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
     let dir = app_config_dir(app)?.join("uploads").join("materials");
     fs::create_dir_all(&dir).map_err(|err| format!("无法创建素材图片目录：{err}"))?;
     Ok(dir)
 }
 
+// 中文注释：是什么：import_staging_dir 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_staging_dir 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_staging_dir(app: &AppHandle) -> AppResult<PathBuf> {
     let dir = app_config_dir(app)?.join("uploads").join("import-staging");
     fs::create_dir_all(&dir).map_err(|err| format!("无法创建导入暂存目录：{err}"))?;
     Ok(dir)
 }
 
+// 中文注释：是什么：import_staging_asset_path 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_staging_asset_path 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_staging_asset_path(app: &AppHandle, file_path: &str) -> AppResult<PathBuf> {
     let base = app_config_dir(app)?;
     let normalized = file_path.replace('\\', "/");
@@ -2125,6 +2205,7 @@ fn import_staging_asset_path(app: &AppHandle, file_path: &str) -> AppResult<Path
     Ok(base.join(relative))
 }
 
+// 中文注释：是什么：safe_staging_name 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safe_staging_name 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn safe_staging_name(value: &str, fallback: &str, max_len: usize) -> String {
     let value = value
         .chars()
@@ -2138,6 +2219,7 @@ fn safe_staging_name(value: &str, fallback: &str, max_len: usize) -> String {
     }
 }
 
+// 中文注释：是什么：import_staging_relative_path 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_staging_relative_path 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_staging_relative_path(
     session_key: &str,
     client_item_id: &str,
@@ -2154,6 +2236,7 @@ fn import_staging_relative_path(
     ))
 }
 
+// 中文注释：是什么：remove_import_staging_files 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 remove_import_staging_files 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn remove_import_staging_files(app: &AppHandle, file_paths: &[String]) {
     for file_path in file_paths {
         if let Ok(path) = import_staging_asset_path(app, file_path) {
@@ -2162,6 +2245,7 @@ fn remove_import_staging_files(app: &AppHandle, file_paths: &[String]) {
     }
 }
 
+// 中文注释：是什么：remove_import_session_staging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 remove_import_session_staging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn remove_import_session_staging(
     conn: &mut PooledConn,
     app: &AppHandle,
@@ -2182,6 +2266,7 @@ fn remove_import_session_staging(
     .map_err(|err| format!("无法清理导入暂存记录：{err}"))
 }
 
+// 中文注释：是什么：cleanup_expired_import_staging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_expired_import_staging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn cleanup_expired_import_staging(app: &AppHandle) {
     let Ok(dir) = import_staging_dir(app) else {
         return;
@@ -2203,6 +2288,7 @@ fn cleanup_expired_import_staging(app: &AppHandle) {
     }
 }
 
+// 中文注释：是什么：directory_size 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 directory_size 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn directory_size(path: &Path) -> u64 {
     let Ok(entries) = fs::read_dir(path) else {
         return 0;
@@ -2220,6 +2306,7 @@ fn directory_size(path: &Path) -> u64 {
         .sum()
 }
 
+// 中文注释：是什么：disk_available_bytes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 disk_available_bytes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn disk_available_bytes(path: &Path) -> Option<u64> {
     let output = Command::new("df").arg("-Pk").arg(path).output().ok()?;
     if !output.status.success() {
@@ -2231,6 +2318,7 @@ fn disk_available_bytes(path: &Path) -> Option<u64> {
     Some(available_kb.saturating_mul(1024))
 }
 
+// 中文注释：是什么：format_bytes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 format_bytes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn format_bytes(bytes: u64) -> String {
     if bytes >= 1024 * 1024 * 1024 {
         format!("{:.1}GB", bytes as f64 / 1024.0 / 1024.0 / 1024.0)
@@ -2243,6 +2331,7 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
+// 中文注释：是什么：read_u64_env 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 read_u64_env 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn read_u64_env(name: &str, fallback: u64, min: u64) -> u64 {
     std::env::var(name)
         .ok()
@@ -2251,14 +2340,17 @@ fn read_u64_env(name: &str, fallback: u64, min: u64) -> u64 {
         .unwrap_or(fallback)
 }
 
+// 中文注释：是什么：import_library_quota_bytes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_library_quota_bytes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_library_quota_bytes() -> u64 {
     read_u64_env(IMPORT_LIBRARY_QUOTA_ENV, 0, 0)
 }
 
+// 中文注释：是什么：backup_asset_limit_bytes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backup_asset_limit_bytes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn backup_asset_limit_bytes() -> u64 {
     read_u64_env(BACKUP_ASSET_LIMIT_ENV, DEFAULT_BACKUP_ASSET_BYTES, 1024 * 1024)
 }
 
+// 中文注释：是什么：import_storage_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_storage_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_storage_status(app: &AppHandle, required_bytes: u64) -> AppResult<serde_json::Value> {
     let data_dir = app_config_dir(app)?;
     fs::create_dir_all(&data_dir).map_err(|err| format!("无法创建数据目录：{err}"))?;
@@ -2313,6 +2405,7 @@ struct StagedImportAsset {
     sort_order: u64,
 }
 
+// 中文注释：是什么：asset_source_meta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 asset_source_meta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn asset_source_meta(
     source_meta: &Option<serde_json::Value>,
     image_index: usize,
@@ -2342,6 +2435,7 @@ fn asset_source_meta(
     Some(serde_json::Value::Object(meta))
 }
 
+// 中文注释：是什么：import_source_tags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_source_tags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_source_tags(source_meta: &Option<serde_json::Value>) -> Vec<String> {
     let mut tags = vec!["导入".to_string()];
     let source_label = source_meta
@@ -2411,6 +2505,7 @@ struct StoredMaterialAsset {
     sort_order: u64,
 }
 
+// 中文注释：是什么：save_restored_material_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_restored_material_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn save_restored_material_asset(
     app: &AppHandle,
     asset: &BackupAsset,
@@ -2444,6 +2539,7 @@ fn save_restored_material_asset(
     })
 }
 
+// 中文注释：是什么：load_backup_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_backup_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_backup_asset(
     app: &AppHandle,
     file_name: String,
@@ -2482,6 +2578,7 @@ fn load_backup_asset(
     })
 }
 
+// 中文注释：是什么：material_item_type 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_item_type 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_item_type(text: &str, image_count: usize) -> &'static str {
     if image_count > 0 && !text.is_empty() {
         "mixed"
@@ -2494,6 +2591,7 @@ fn material_item_type(text: &str, image_count: usize) -> &'static str {
     }
 }
 
+// 中文注释：是什么：material_title 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_title 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_title(
     title: Option<String>,
     text: &str,
@@ -2514,6 +2612,7 @@ fn material_title(
     None
 }
 
+// 中文注释：是什么：material_title_from_names 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_title_from_names 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_title_from_names(
     title: Option<String>,
     text: &str,
@@ -2534,6 +2633,7 @@ fn material_title_from_names(
     None
 }
 
+// 中文注释：是什么：material_asset_path 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_asset_path 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_asset_path(app: &AppHandle, file_path: &str) -> AppResult<PathBuf> {
     let base = app_config_dir(app)?;
     let relative = PathBuf::from(file_path);
@@ -2547,17 +2647,20 @@ fn material_asset_path(app: &AppHandle, file_path: &str) -> AppResult<PathBuf> {
     Ok(base.join(relative))
 }
 
+// 中文注释：是什么：material_asset_url 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_asset_url 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_asset_url(app: &AppHandle, file_path: &str) -> Option<String> {
     let path = material_asset_path(app, file_path).ok()?;
     Some(format!("tauri-asset:{}", path.to_string_lossy()))
 }
 
+// 中文注释：是什么：background_upload_dir 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 background_upload_dir 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn background_upload_dir(app: &AppHandle) -> AppResult<PathBuf> {
     let dir = app_config_dir(app)?.join("uploads").join("backgrounds");
     fs::create_dir_all(&dir).map_err(|err| format!("无法创建背景图片目录：{err}"))?;
     Ok(dir)
 }
 
+// 中文注释：是什么：save_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn save_background_asset(app: &AppHandle, image: &DecodedImageUpload) -> AppResult<(String, Option<String>)> {
     let date = chrono_like_date_folder();
     let extension = image_extension(&image.mime_type)?;
@@ -2586,6 +2689,7 @@ fn save_background_asset(app: &AppHandle, image: &DecodedImageUpload) -> AppResu
     Ok((file_path, thumbnail_path))
 }
 
+// 中文注释：是什么：chrono_like_date_folder 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 chrono_like_date_folder 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn chrono_like_date_folder() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -2596,6 +2700,7 @@ fn chrono_like_date_folder() -> String {
     format!("day-{days}")
 }
 
+// 中文注释：是什么：remove_material_files 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 remove_material_files 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn remove_material_files(app: &AppHandle, file_paths: &[String]) {
     for file_path in file_paths {
         if let Ok(path) = material_asset_path(app, file_path) {
@@ -2604,6 +2709,7 @@ fn remove_material_files(app: &AppHandle, file_paths: &[String]) {
     }
 }
 
+// 中文注释：是什么：remove_unreferenced_material_files 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 remove_unreferenced_material_files 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn remove_unreferenced_material_files(
     conn: &mut PooledConn,
     app: &AppHandle,
@@ -2638,6 +2744,7 @@ fn remove_unreferenced_material_files(
     Ok(())
 }
 
+// 中文注释：是什么：create_history_media_snapshot 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_history_media_snapshot 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_history_media_snapshot(
     conn: &mut PooledConn,
     history_id: u64,
@@ -2723,6 +2830,7 @@ fn create_history_media_snapshot(
     .map_err(|err| format!("无法保存历史媒体快照：{err}"))
 }
 
+// 中文注释：是什么：random_stats_group_ids 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_stats_group_ids 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_stats_group_ids(
     group_id: Option<u64>,
     rule_snapshot: Option<&serde_json::Value>,
@@ -2748,6 +2856,7 @@ fn random_stats_group_ids(
     group_id.filter(|id| *id > 0).into_iter().collect()
 }
 
+// 中文注释：是什么：sync_random_item_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sync_random_item_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn sync_random_item_stats(
     conn: &mut PooledConn,
     history_id: u64,
@@ -2817,6 +2926,7 @@ fn sync_random_item_stats(
     Ok(())
 }
 
+// 中文注释：是什么：mysql_opts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mysql_opts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn mysql_opts(config: &DbConfig, include_database: bool) -> OptsBuilder {
     let mut builder = OptsBuilder::new()
         .ip_or_hostname(Some(config.host.trim().to_string()))
@@ -2832,6 +2942,7 @@ fn mysql_opts(config: &DbConfig, include_database: bool) -> OptsBuilder {
     builder
 }
 
+// 中文注释：是什么：mysql_conn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mysql_conn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn mysql_conn(config: &DbConfig) -> AppResult<PooledConn> {
     validate_config(config)?;
     let pool = Pool::new(mysql_opts(config, true))
@@ -2840,6 +2951,7 @@ fn mysql_conn(config: &DbConfig) -> AppResult<PooledConn> {
         .map_err(|err| format!("无法连接 MySQL 数据库：{err}"))
 }
 
+// 中文注释：是什么：mysql_server_conn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mysql_server_conn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn mysql_server_conn(config: &DbConfig) -> AppResult<PooledConn> {
     validate_config(config)?;
     let pool = Pool::new(mysql_opts(config, false))
@@ -2848,6 +2960,7 @@ fn mysql_server_conn(config: &DbConfig) -> AppResult<PooledConn> {
         .map_err(|err| format!("无法连接 MySQL 服务：{err}"))
 }
 
+// 中文注释：是什么：add_column_if_missing 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_column_if_missing 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_column_if_missing(conn: &mut PooledConn, table: &str, definition: &str) -> AppResult<()> {
     match conn.query_drop(format!("ALTER TABLE {table} ADD COLUMN {definition}")) {
         Ok(()) => Ok(()),
@@ -2856,6 +2969,7 @@ fn add_column_if_missing(conn: &mut PooledConn, table: &str, definition: &str) -
     }
 }
 
+// 中文注释：是什么：add_index_if_missing 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_index_if_missing 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_index_if_missing(conn: &mut PooledConn, table: &str, definition: &str) -> AppResult<()> {
     match conn.query_drop(format!("ALTER TABLE {table} ADD {definition}")) {
         Ok(()) => Ok(()),
@@ -2864,6 +2978,7 @@ fn add_index_if_missing(conn: &mut PooledConn, table: &str, definition: &str) ->
     }
 }
 
+// 中文注释：是什么：drop_index_if_exists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 drop_index_if_exists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn drop_index_if_exists(conn: &mut PooledConn, table: &str, index: &str) -> AppResult<()> {
     match conn.query_drop(format!("ALTER TABLE {table} DROP INDEX {index}")) {
         Ok(()) => Ok(()),
@@ -2872,6 +2987,7 @@ fn drop_index_if_exists(conn: &mut PooledConn, table: &str, index: &str) -> AppR
     }
 }
 
+// 中文注释：是什么：create_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
@@ -3574,6 +3690,7 @@ const QUOTE_CLICK_STATS_SCHEMA_NAME: &str = "quote_click_stats";
 const ACTIVE_GROUP_NAME_SCHEMA_VERSION: u64 = 18;
 const ACTIVE_GROUP_NAME_SCHEMA_NAME: &str = "active_group_name_indexes";
 
+// 中文注释：是什么：ensure_schema_migrations_table 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensure_schema_migrations_table 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
@@ -3588,6 +3705,7 @@ fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建数据库迁移记录表：{err}"))
 }
 
+// 中文注释：是什么：schema_migration_exists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 schema_migration_exists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn schema_migration_exists(conn: &mut PooledConn, version: u64) -> AppResult<bool> {
     conn.exec_first::<u64, _, _>(
         "SELECT version FROM schema_migrations WHERE version = :version",
@@ -3597,6 +3715,7 @@ fn schema_migration_exists(conn: &mut PooledConn, version: u64) -> AppResult<boo
     .map_err(|err| format!("无法读取数据库迁移记录：{err}"))
 }
 
+// 中文注释：是什么：record_schema_migration 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_schema_migration 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn record_schema_migration(conn: &mut PooledConn, version: u64, name: &str) -> AppResult<()> {
     conn.exec_drop(
         "INSERT INTO schema_migrations (version, name) VALUES (:version, :name) ON DUPLICATE KEY UPDATE name = VALUES(name)",
@@ -3605,6 +3724,7 @@ fn record_schema_migration(conn: &mut PooledConn, version: u64, name: &str) -> A
     .map_err(|err| format!("无法写入数据库迁移记录：{err}"))
 }
 
+// 中文注释：是什么：add_backup_metadata_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_backup_metadata_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_backup_metadata_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "material_items", "tags_json LONGTEXT NULL")?;
     add_column_if_missing(conn, "generation_history", "rule_snapshot LONGTEXT NULL")?;
@@ -3617,10 +3737,12 @@ fn add_backup_metadata_schema(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+// 中文注释：是什么：add_formal_tag_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_formal_tag_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_formal_tag_schema(conn: &mut PooledConn) -> AppResult<()> {
     rebuild_tag_index(conn)
 }
 
+// 中文注释：是什么：add_display_config_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_display_config_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_display_config_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(
         conn,
@@ -3629,6 +3751,7 @@ fn add_display_config_schema(conn: &mut PooledConn) -> AppResult<()> {
     )
 }
 
+// 中文注释：是什么：add_complex_request_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_complex_request_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_complex_request_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "material_items", "client_request_id VARCHAR(80) NULL")?;
     add_column_if_missing(conn, "material_items", "client_request_hash CHAR(64) NULL")?;
@@ -3647,6 +3770,7 @@ fn add_complex_request_schema(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+// 中文注释：是什么：add_display_observation_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_display_observation_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_display_observation_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
@@ -3671,10 +3795,12 @@ fn add_display_observation_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建展示观测表：{err}"))
 }
 
+// 中文注释：是什么：add_import_task_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_import_task_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_import_task_schema(conn: &mut PooledConn) -> AppResult<()> {
     create_schema(conn)
 }
 
+// 中文注释：是什么：add_import_staging_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_import_staging_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_import_staging_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "material_items", "source_meta_json LONGTEXT NULL")?;
     add_column_if_missing(conn, "material_items", "import_session_id BIGINT UNSIGNED NULL")?;
@@ -3688,11 +3814,13 @@ fn add_import_staging_schema(conn: &mut PooledConn) -> AppResult<()> {
     create_schema(conn)
 }
 
+// 中文注释：是什么：add_material_source_meta_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_material_source_meta_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_material_source_meta_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "material_items", "source_meta_json LONGTEXT NULL")?;
     add_column_if_missing(conn, "material_assets", "source_meta_json LONGTEXT NULL")
 }
 
+// 中文注释：是什么：add_long_material_text_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_long_material_text_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_long_material_text_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop("ALTER TABLE material_items MODIFY COLUMN value LONGTEXT NOT NULL")
         .map_err(|err| format!("无法升级素材正文字段：{err}"))?;
@@ -3703,6 +3831,7 @@ fn add_long_material_text_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法回填导入完整正文：{err}"))
 }
 
+// 中文注释：是什么：add_quote_click_stats_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_quote_click_stats_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_quote_click_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(
         conn,
@@ -3712,6 +3841,7 @@ fn add_quote_click_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "quote_items", "last_clicked_at TIMESTAMP NULL")
 }
 
+// 中文注释：是什么：add_import_queue_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_import_queue_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "import_sessions", "priority INT UNSIGNED NOT NULL DEFAULT 0")?;
     add_column_if_missing(conn, "import_sessions", "locked_by VARCHAR(80) NULL")?;
@@ -3731,6 +3861,7 @@ fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+// 中文注释：是什么：add_data_governance_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_data_governance_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_data_governance_schema(conn: &mut PooledConn) -> AppResult<()> {
     for table in [
         "material_groups",
@@ -3808,6 +3939,7 @@ fn add_data_governance_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建媒体一致性报告表：{err}"))
 }
 
+// 中文注释：是什么：add_active_group_name_indexes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_active_group_name_indexes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_active_group_name_indexes(conn: &mut PooledConn) -> AppResult<()> {
     for (table, old_index, active_index) in [
         (
@@ -3832,6 +3964,7 @@ fn add_active_group_name_indexes(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+// 中文注释：是什么：add_scale_performance_indexes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_scale_performance_indexes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_scale_performance_indexes(conn: &mut PooledConn) -> AppResult<()> {
     add_index_if_missing(
         conn,
@@ -3875,6 +4008,7 @@ fn add_scale_performance_indexes(conn: &mut PooledConn) -> AppResult<()> {
     )
 }
 
+// 中文注释：是什么：create_random_stats_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_random_stats_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_random_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
@@ -3905,6 +4039,7 @@ fn create_random_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建随机统计表：{err}"))
 }
 
+// 中文注释：是什么：add_thumbnail_cache_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_thumbnail_cache_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn add_thumbnail_cache_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "material_assets", "thumbnail_path VARCHAR(512) NULL")?;
     add_column_if_missing(conn, "material_assets", "source_meta_json LONGTEXT NULL")?;
@@ -3960,6 +4095,7 @@ fn add_thumbnail_cache_schema(conn: &mut PooledConn) -> AppResult<()> {
     )
 }
 
+// 中文注释：是什么：create_background_asset_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_background_asset_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
@@ -4030,6 +4166,7 @@ fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
     )
 }
 
+// 中文注释：是什么：run_schema_migrations 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 run_schema_migrations 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -4167,6 +4304,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     Ok(())
 }
 
+// 中文注释：是什么：ensure_database 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensure_database 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn ensure_database(config: &DbConfig) -> AppResult<()> {
     let mut server_conn = mysql_server_conn(config)?;
     let sql = format!(
@@ -4184,6 +4322,7 @@ fn ensure_database(config: &DbConfig) -> AppResult<()> {
     Ok(())
 }
 
+// 中文注释：是什么：test_mysql_connection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 test_mysql_connection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn test_mysql_connection(config: &DbConfig) -> AppResult<String> {
     let mut server_conn = mysql_server_conn(config)?;
     server_conn
@@ -4205,6 +4344,7 @@ fn test_mysql_connection(config: &DbConfig) -> AppResult<String> {
     }
 }
 
+// 中文注释：是什么：normalize_notify_time 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_notify_time 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_notify_time(value: &str) -> String {
     let text = value.trim();
     let bytes = text.as_bytes();
@@ -4221,6 +4361,7 @@ fn normalize_notify_time(value: &str) -> String {
     }
 }
 
+// 中文注释：是什么：normalize_result_display_mode 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_result_display_mode 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_result_display_mode(value: &str) -> String {
     match value.trim() {
         "auto" | "card" | "list" | "table" | "raw" => value.trim().to_string(),
@@ -4228,6 +4369,7 @@ fn normalize_result_display_mode(value: &str) -> String {
     }
 }
 
+// 中文注释：是什么：normalize_result_density 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_result_density 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_result_density(value: &str) -> String {
     match value.trim() {
         "comfortable" | "standard" | "compact" | "presentation" => value.trim().to_string(),
@@ -4235,14 +4377,17 @@ fn normalize_result_density(value: &str) -> String {
     }
 }
 
+// 中文注释：是什么：normalize_daily_review_limit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_daily_review_limit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_daily_review_limit(value: u64) -> u64 {
     value.clamp(10, 500)
 }
 
+// 中文注释：是什么：normalize_desired_retention 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_desired_retention 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_desired_retention(value: f64) -> f64 {
     (finite_memory_number(value, 0.9).clamp(0.8, 0.95) * 100.0).round() / 100.0
 }
 
+// 中文注释：是什么：normalize_memory_rating 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_memory_rating 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_memory_rating(rating: &str) -> AppResult<&str> {
     match rating.trim() {
         "again" | "hard" | "good" | "easy" => Ok(rating.trim()),
@@ -4260,12 +4405,14 @@ struct AdaptiveMemoryOutcome {
     lapse_count: u64,
 }
 
+// 中文注释：是什么：memory_retrievability 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memory_retrievability 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn memory_retrievability(elapsed_days: f64, stability_days: f64) -> f64 {
     let elapsed = normalize_memory_elapsed_days(elapsed_days);
     let stability = normalize_memory_stability_days(stability_days);
     (1.0 + MEMORY_FORGETTING_FACTOR * (elapsed / stability)).powf(-0.5)
 }
 
+// 中文注释：是什么：finite_memory_number 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 finite_memory_number 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn finite_memory_number(value: f64, fallback: f64) -> f64 {
     if value.is_finite() {
         value
@@ -4274,30 +4421,37 @@ fn finite_memory_number(value: f64, fallback: f64) -> f64 {
     }
 }
 
+// 中文注释：是什么：normalize_memory_difficulty 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_memory_difficulty 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_memory_difficulty(value: f64) -> f64 {
     finite_memory_number(value, 5.0).clamp(1.0, 10.0)
 }
 
+// 中文注释：是什么：normalize_memory_stability_days 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_memory_stability_days 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_memory_stability_days(value: f64) -> f64 {
     finite_memory_number(value, 1.0).clamp(0.05, MAX_MEMORY_STABILITY_DAYS)
 }
 
+// 中文注释：是什么：normalize_memory_elapsed_days 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_memory_elapsed_days 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_memory_elapsed_days(value: f64) -> f64 {
     finite_memory_number(value, 0.0).max(0.0)
 }
 
+// 中文注释：是什么：normalize_memory_counter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_memory_counter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_memory_counter(value: u64) -> u64 {
     value.min(MAX_MEMORY_COUNTER)
 }
 
+// 中文注释：是什么：increment_memory_counter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 increment_memory_counter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn increment_memory_counter(value: u64) -> u64 {
     normalize_memory_counter(value).saturating_add(1).min(MAX_MYSQL_UNSIGNED_INT)
 }
 
+// 中文注释：是什么：normalize_memory_interval_minutes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_memory_interval_minutes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_memory_interval_minutes(minutes: u64) -> u64 {
     minutes.clamp(1, MAX_MEMORY_INTERVAL_MINUTES)
 }
 
+// 中文注释：是什么：memory_interval_minutes_from_days 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memory_interval_minutes_from_days 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn memory_interval_minutes_from_days(target_days: f64, modifier: f64, minimum: u64) -> u64 {
     let minutes = target_days * modifier * 24.0 * 60.0;
     let rounded = if minutes.is_finite() && minutes > 0.0 {
@@ -4308,6 +4462,7 @@ fn memory_interval_minutes_from_days(target_days: f64, modifier: f64, minimum: u
     normalize_memory_interval_minutes(rounded).max(minimum)
 }
 
+// 中文注释：是什么：memory_interval_label 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memory_interval_label 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn memory_interval_label(minutes: u64) -> String {
     if minutes < 60 {
         format!("{minutes} 分钟")
@@ -4318,6 +4473,7 @@ fn memory_interval_label(minutes: u64) -> String {
     }
 }
 
+// 中文注释：是什么：memory_rating_label 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memory_rating_label 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn memory_rating_label(rating: &str) -> &str {
     match rating {
         "again" => "忘记",
@@ -4328,6 +4484,7 @@ fn memory_rating_label(rating: &str) -> &str {
     }
 }
 
+// 中文注释：是什么：adaptive_memory_outcome 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 adaptive_memory_outcome 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn adaptive_memory_outcome(
     difficulty: f64,
     stability_days: f64,
@@ -4411,6 +4568,7 @@ fn adaptive_memory_outcome(
     }
 }
 
+// 中文注释：是什么：normalize_memory_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_memory_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_memory_status(status: &str) -> AppResult<&str> {
     match status {
         "pending" | "reviewed" | "skipped" | "postponed" => Ok(status),
@@ -4418,6 +4576,7 @@ fn normalize_memory_status(status: &str) -> AppResult<&str> {
     }
 }
 
+// 中文注释：是什么：load_settings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_settings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_settings(conn: &mut PooledConn) -> AppResult<AppSettings> {
     let rows: Vec<(String, String)> = conn
         .query("SELECT setting_key, setting_value FROM app_settings")
@@ -4485,6 +4644,7 @@ fn load_settings(conn: &mut PooledConn) -> AppResult<AppSettings> {
     Ok(settings)
 }
 
+// 中文注释：是什么：save_settings_to_db 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_settings_to_db 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<()> {
     let pairs = vec![
         (
@@ -4550,6 +4710,7 @@ fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResu
     Ok(())
 }
 
+// 中文注释：是什么：load_groups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_groups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
     conn.query_map(
         r#"
@@ -4580,6 +4741,7 @@ fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
     .map_err(|err| format!("无法读取素材库：{err}"))
 }
 
+// 中文注释：是什么：group_exists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 group_exists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
     let count = conn
         .exec_first::<u64, _, _>(
@@ -4591,14 +4753,17 @@ fn group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
     Ok(count > 0)
 }
 
+// 中文注释：是什么：row_opt_string 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 row_opt_string 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn row_opt_string(row: &Row, key: &str) -> Option<String> {
     row.get::<Option<String>, _>(key).flatten()
 }
 
+// 中文注释：是什么：row_string 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 row_string 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn row_string(row: &Row, key: &str) -> String {
     row.get::<String, _>(key).unwrap_or_default()
 }
 
+// 中文注释：是什么：import_session_from_row 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_session_from_row 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_session_from_row(row: Row) -> ImportSession {
     ImportSession {
         id: row.get("id").unwrap_or_default(),
@@ -4635,6 +4800,7 @@ fn import_session_from_row(row: Row) -> ImportSession {
     }
 }
 
+// 中文注释：是什么：import_item_from_row 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_item_from_row 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn import_item_from_row(row: Row) -> ImportItem {
     ImportItem {
         id: row.get("id").unwrap_or_default(),
@@ -4665,6 +4831,7 @@ fn import_item_from_row(row: Row) -> ImportItem {
     }
 }
 
+// 中文注释：是什么：load_import_assets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_import_assets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_import_assets(
     conn: &mut PooledConn,
     session_id: u64,
@@ -4707,6 +4874,7 @@ fn load_import_assets(
     Ok(assets_by_client_id)
 }
 
+// 中文注释：是什么：load_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_import_session(conn: &mut PooledConn, session_id: u64) -> AppResult<ImportSession> {
     conn.exec_first::<Row, _, _>(
         r#"
@@ -4733,6 +4901,7 @@ fn load_import_session(conn: &mut PooledConn, session_id: u64) -> AppResult<Impo
     .ok_or_else(|| "导入任务不存在".to_string())
 }
 
+// 中文注释：是什么：write_import_audit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 write_import_audit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn write_import_audit(
     conn: &mut PooledConn,
     session_id: u64,
@@ -4761,6 +4930,7 @@ fn write_import_audit(
     .map_err(|err| format!("无法写入导入审计：{err}"))
 }
 
+// 中文注释：是什么：item_group_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 item_group_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn item_group_id(conn: &mut PooledConn, item_id: u64) -> AppResult<u64> {
     conn.exec_first::<u64, _, _>(
         r#"
@@ -4775,6 +4945,7 @@ fn item_group_id(conn: &mut PooledConn, item_id: u64) -> AppResult<u64> {
     .ok_or_else(|| "素材不存在".to_string())
 }
 
+// 中文注释：是什么：resolve_active_group_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolve_active_group_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn resolve_active_group_id(
     conn: &mut PooledConn,
     requested_group_id: Option<u64>,
@@ -4796,6 +4967,7 @@ fn resolve_active_group_id(
         .map_err(|err| format!("无法读取默认素材库：{err}"))
 }
 
+// 中文注释：是什么：load_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<MaterialItem>> {
     let Some(group_id) = group_id else {
         return Ok(Vec::new());
@@ -4828,6 +5000,7 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
     .map_err(|err| format!("无法读取素材：{err}"))
 }
 
+// 中文注释：是什么：load_items_for_group_ids 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_items_for_group_ids 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_items_for_group_ids(
     conn: &mut PooledConn,
     group_ids: impl IntoIterator<Item = u64>,
@@ -4877,6 +5050,7 @@ fn load_items_for_group_ids(
     .map_err(|err| format!("无法读取混合素材：{err}"))
 }
 
+// 中文注释：是什么：load_items_for_groups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_items_for_groups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<MaterialItem>> {
     let config = read_db_config(&app);
@@ -4884,6 +5058,7 @@ fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<M
     load_items_for_group_ids(&mut conn, group_ids)
 }
 
+// 中文注释：是什么：normalize_random_rule_payload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_random_rule_payload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_random_rule_payload(rule: RandomRulePayload) -> NormalizedRandomRule {
     let mode = match rule.weight_mode.as_str() {
         "groupRatio" | "equal" => rule.weight_mode,
@@ -4917,6 +5092,7 @@ fn normalize_random_rule_payload(rule: RandomRulePayload) -> NormalizedRandomRul
     }
 }
 
+// 中文注释：是什么：normalize_random_fairness_payload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_random_fairness_payload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_random_fairness_payload(fairness: RandomFairnessPayload) -> NormalizedRandomFairness {
     let mode = match fairness.mode.as_str() {
         "cooldown" | "decay" | "pity" | "balanced" => fairness.mode,
@@ -4933,6 +5109,7 @@ fn normalize_random_fairness_payload(fairness: RandomFairnessPayload) -> Normali
     }
 }
 
+// 中文注释：是什么：random_value_label 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_value_label 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_value_label(value: &serde_json::Value) -> Option<String> {
     match value {
         serde_json::Value::String(text) => {
@@ -4945,6 +5122,7 @@ fn random_value_label(value: &serde_json::Value) -> Option<String> {
     }
 }
 
+// 中文注释：是什么：random_previous_item_ids 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_previous_item_ids 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_previous_item_ids(previous: &RandomPreviousPayload) -> HashSet<String> {
     previous
         .selected_item_ids
@@ -4953,6 +5131,7 @@ fn random_previous_item_ids(previous: &RandomPreviousPayload) -> HashSet<String>
         .collect()
 }
 
+// 中文注释：是什么：random_previous_unique_keys 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_previous_unique_keys 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_previous_unique_keys(previous: &RandomPreviousPayload) -> HashSet<String> {
     previous
         .selected_unique_keys
@@ -4962,6 +5141,7 @@ fn random_previous_unique_keys(previous: &RandomPreviousPayload) -> HashSet<Stri
         .collect()
 }
 
+// 中文注释：是什么：random_item_unique_key 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_item_unique_key 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_item_unique_key(item: &MaterialItem) -> String {
     item.content_hash
         .as_deref()
@@ -4971,6 +5151,7 @@ fn random_item_unique_key(item: &MaterialItem) -> String {
         .unwrap_or_else(|| format!("{}:{}", item.item_type, item.value))
 }
 
+// 中文注释：是什么：random_group_weight_totals 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_group_weight_totals 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_group_weight_totals(items: &[MaterialItem], rule: &NormalizedRandomRule) -> HashMap<u64, f64> {
     let mut totals = HashMap::new();
     if rule.weight_mode != "groupRatio" {
@@ -4990,6 +5171,7 @@ fn random_group_weight_totals(items: &[MaterialItem], rule: &NormalizedRandomRul
     totals
 }
 
+// 中文注释：是什么：random_base_candidate_weight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_base_candidate_weight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_base_candidate_weight(
     item: &MaterialItem,
     rule: &NormalizedRandomRule,
@@ -5015,6 +5197,7 @@ fn random_base_candidate_weight(
     }
 }
 
+// 中文注释：是什么：random_fairness_multiplier 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_fairness_multiplier 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_fairness_multiplier(
     item: &MaterialItem,
     unique_key: &str,
@@ -5054,6 +5237,7 @@ fn random_fairness_multiplier(
     multiplier
 }
 
+// 中文注释：是什么：random_previous_excluded 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_previous_excluded 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_previous_excluded(
     candidate: &RandomSelectionItem,
     rule: &NormalizedRandomRule,
@@ -5071,6 +5255,7 @@ fn random_previous_excluded(
     }
 }
 
+// 中文注释：是什么：prepare_random_pool 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 prepare_random_pool 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn prepare_random_pool(
     rule: &NormalizedRandomRule,
     items: Vec<MaterialItem>,
@@ -5159,6 +5344,7 @@ fn prepare_random_pool(
     (pool, unique_pool, diagnostics)
 }
 
+// 中文注释：是什么：aggregate_random_unique_candidates 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 aggregate_random_unique_candidates 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn aggregate_random_unique_candidates(pool: &[RandomSelectionItem]) -> Vec<RandomSelectionItem> {
     let mut indexes: HashMap<String, usize> = HashMap::new();
     let mut values: Vec<RandomSelectionItem> = Vec::new();
@@ -5180,6 +5366,7 @@ enum RandomNumberSource {
 }
 
 impl RandomNumberSource {
+    // 中文注释：是什么：new 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 new 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn new(seed: Option<&str>) -> Self {
         match seed {
             Some(seed) => Self::Seeded {
@@ -5189,6 +5376,7 @@ impl RandomNumberSource {
         }
     }
 
+    // 中文注释：是什么：next_f64 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 next_f64 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     fn next_f64(&mut self) -> f64 {
         match self {
             Self::Seeded { state } => seeded_random_unit(state),
@@ -5197,6 +5385,7 @@ impl RandomNumberSource {
     }
 }
 
+// 中文注释：是什么：seeded_random_unit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 seeded_random_unit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn seeded_random_unit(state: &mut u32) -> f64 {
     *state = state.wrapping_add(0x6d2b79f5);
     let mut value = (*state ^ (*state >> 15)).wrapping_mul(1_u32 | *state);
@@ -5204,6 +5393,7 @@ fn seeded_random_unit(state: &mut u32) -> f64 {
     ((value ^ (value >> 14)) as f64) / 4_294_967_296.0
 }
 
+// 中文注释：是什么：hash_random_seed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hash_random_seed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn hash_random_seed(seed: &str) -> u32 {
     let mut hash = 0x811c9dc5_u32;
     for value in seed.encode_utf16() {
@@ -5217,6 +5407,7 @@ fn hash_random_seed(seed: &str) -> u32 {
     }
 }
 
+// 中文注释：是什么：system_random_seed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 system_random_seed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn system_random_seed() -> u32 {
     let mut bytes = [0_u8; 4];
     if getrandom::getrandom(&mut bytes).is_ok() {
@@ -5230,6 +5421,7 @@ fn system_random_seed() -> u32 {
     ((nanos >> 32) as u32) ^ (nanos as u32) ^ 0x9e3779b9
 }
 
+// 中文注释：是什么：system_random_unit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 system_random_unit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn system_random_unit() -> f64 {
     let mut bytes = [0_u8; 4];
     if getrandom::getrandom(&mut bytes).is_ok() {
@@ -5240,6 +5432,7 @@ fn system_random_unit() -> f64 {
     seeded_random_unit(&mut fallback_state)
 }
 
+// 中文注释：是什么：pick_random_with_repeat 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pick_random_with_repeat 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn pick_random_with_repeat(
     pool: &[RandomSelectionItem],
     count: usize,
@@ -5273,6 +5466,7 @@ fn pick_random_with_repeat(
     Ok(selections)
 }
 
+// 中文注释：是什么：weighted_random_sample_without_repeat 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 weighted_random_sample_without_repeat 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn weighted_random_sample_without_repeat(
     pool: &[RandomSelectionItem],
     count: usize,
@@ -5300,6 +5494,7 @@ fn weighted_random_sample_without_repeat(
         .collect()
 }
 
+// 中文注释：是什么：random_pool_hash 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_pool_hash 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_pool_hash(pool: &[RandomSelectionItem]) -> String {
     let mut hash = 0x811c9dc5_u32;
     for item in pool {
@@ -5318,10 +5513,12 @@ fn random_pool_hash(pool: &[RandomSelectionItem]) -> String {
     format!("{:08x}", hash)
 }
 
+// 中文注释：是什么：round_random_snapshot_number 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 round_random_snapshot_number 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn round_random_snapshot_number(value: f64) -> f64 {
     (value * 1_000_000.0).round() / 1_000_000.0
 }
 
+// 中文注释：是什么：random_pool_snapshot 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 random_pool_snapshot 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn random_pool_snapshot(pool: &[RandomSelectionItem]) -> RandomPoolSnapshot {
     let items = pool
         .iter()
@@ -5345,6 +5542,7 @@ fn random_pool_snapshot(pool: &[RandomSelectionItem]) -> RandomPoolSnapshot {
     }
 }
 
+// 中文注释：是什么：load_random_item_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_random_item_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_random_item_stats(
     conn: &mut PooledConn,
     item_ids: &[u64],
@@ -5386,6 +5584,7 @@ fn load_random_item_stats(
     Ok(stats)
 }
 
+// 中文注释：是什么：generate_random_selection_core 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generate_random_selection_core 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn generate_random_selection_core(
     conn: &mut PooledConn,
     rule: RandomRulePayload,
@@ -5463,6 +5662,7 @@ fn generate_random_selection_core(
     })
 }
 
+// 中文注释：是什么：generate_random_selection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generate_random_selection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn generate_random_selection(
     app: AppHandle,
@@ -5490,6 +5690,7 @@ fn generate_random_selection(
     )
 }
 
+// 中文注释：是什么：load_random_stats_rows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_random_stats_rows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_random_stats_rows(
     conn: &mut PooledConn,
     group_id: Option<u64>,
@@ -5551,6 +5752,7 @@ fn load_random_stats_rows(
         .collect())
 }
 
+// 中文注释：是什么：load_random_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_random_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_random_stats(app: AppHandle, group_id: Option<u64>) -> AppResult<Vec<RandomStatsRow>> {
     let config = read_db_config(&app);
@@ -5559,6 +5761,7 @@ fn load_random_stats(app: AppHandle, group_id: Option<u64>) -> AppResult<Vec<Ran
     load_random_stats_rows(&mut conn, group_id)
 }
 
+// 中文注释：是什么：clear_random_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_random_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn clear_random_stats(app: AppHandle, group_id: Option<u64>) -> AppResult<ClearRandomStatsResult> {
     let config = read_db_config(&app);
@@ -5588,6 +5791,7 @@ fn clear_random_stats(app: AppHandle, group_id: Option<u64>) -> AppResult<ClearR
     })
 }
 
+// 中文注释：是什么：page_limit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 page_limit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn page_limit(value: Option<u64>, fallback: u64, max: u64) -> u64 {
     match value {
         Some(limit) if limit > 0 => limit.min(max),
@@ -5595,10 +5799,12 @@ fn page_limit(value: Option<u64>, fallback: u64, max: u64) -> u64 {
     }
 }
 
+// 中文注释：是什么：page_offset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 page_offset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn page_offset(value: Option<u64>) -> u64 {
     value.unwrap_or_default()
 }
 
+// 中文注释：是什么：paged_result 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 paged_result 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn paged_result<T>(items: Vec<T>, total: u64, limit: u64, offset: u64) -> PagedResult<T> {
     let loaded = u64::try_from(items.len()).unwrap_or_default();
     PagedResult {
@@ -5610,6 +5816,7 @@ fn paged_result<T>(items: Vec<T>, total: u64, limit: u64, offset: u64) -> PagedR
     }
 }
 
+// 中文注释：是什么：material_item_from_row 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_item_from_row 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_item_from_row(mut row: Row) -> MaterialItem {
     MaterialItem {
         id: row.take("id").unwrap_or_default(),
@@ -5629,6 +5836,7 @@ fn material_item_from_row(mut row: Row) -> MaterialItem {
     }
 }
 
+// 中文注释：是什么：normalize_material_query 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_material_query 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_material_query(
     group_id: Option<u64>,
     search_term: Option<String>,
@@ -5697,6 +5905,7 @@ fn normalize_material_query(
     }
 }
 
+// 中文注释：是什么：material_order_by 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_order_by 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_order_by(sort_mode: &str) -> &'static str {
     match sort_mode {
         "created_desc" => "i.created_at DESC, i.id DESC",
@@ -5707,6 +5916,7 @@ fn material_order_by(sort_mode: &str) -> &'static str {
     }
 }
 
+// 中文注释：是什么：material_where_clause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_where_clause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
     let mut conditions = vec![
         "i.deleted_at IS NULL".to_string(),
@@ -5784,6 +5994,7 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
     (format!("WHERE {}", conditions.join(" AND ")), params)
 }
 
+// 中文注释：是什么：normalize_background_motion_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_background_motion_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_background_motion_preset(value: Option<String>) -> String {
     let value = value.unwrap_or_default();
     match value.as_str() {
@@ -5792,6 +6003,7 @@ fn normalize_background_motion_preset(value: Option<String>) -> String {
     }
 }
 
+// 中文注释：是什么：normalize_background_palette 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_background_palette 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_background_palette(value: Option<serde_json::Value>) -> Option<serde_json::Value> {
     let value = value?;
     let object = value.as_object()?;
@@ -5822,6 +6034,7 @@ fn normalize_background_palette(value: Option<serde_json::Value>) -> Option<serd
     Some(serde_json::Value::Object(normalized))
 }
 
+// 中文注释：是什么：normalize_background_query 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_background_query 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_background_query(
     search_term: Option<String>,
     status_filter: Option<String>,
@@ -5867,6 +6080,7 @@ fn normalize_background_query(
     }
 }
 
+// 中文注释：是什么：background_order_by 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 background_order_by 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn background_order_by(sort_mode: &str) -> &'static str {
     match sort_mode {
         "created_desc" => "created_at DESC, id DESC",
@@ -5877,6 +6091,7 @@ fn background_order_by(sort_mode: &str) -> &'static str {
     }
 }
 
+// 中文注释：是什么：background_where_clause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 background_where_clause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn background_where_clause(query: &BackgroundQuery) -> (String, Vec<Value>) {
     let mut conditions = Vec::new();
     let mut params = Vec::new();
@@ -5916,6 +6131,7 @@ fn background_where_clause(query: &BackgroundQuery) -> (String, Vec<Value>) {
     (sql, params)
 }
 
+// 中文注释：是什么：background_asset_from_row 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 background_asset_from_row 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn background_asset_from_row(app: &AppHandle, mut row: Row) -> BackgroundAsset {
     let file_path = row_string(&row, "file_path");
     let thumbnail_path = row_opt_string(&row, "thumbnail_path");
@@ -5941,6 +6157,7 @@ fn background_asset_from_row(app: &AppHandle, mut row: Row) -> BackgroundAsset {
     }
 }
 
+// 中文注释：是什么：background_asset_summary 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 background_asset_summary 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn background_asset_summary(conn: &mut PooledConn) -> AppResult<BackgroundAssetSummary> {
     let cache = BACKGROUND_SUMMARY_CACHE.get_or_init(|| Mutex::new(None));
     if let Some(summary) = cache
@@ -5976,6 +6193,7 @@ fn background_asset_summary(conn: &mut PooledConn) -> AppResult<BackgroundAssetS
     Ok(summary)
 }
 
+// 中文注释：是什么：clear_background_summary_cache 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_background_summary_cache 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn clear_background_summary_cache() {
     if let Some(cache) = BACKGROUND_SUMMARY_CACHE.get() {
         if let Ok(mut summary) = cache.lock() {
@@ -5984,6 +6202,7 @@ fn clear_background_summary_cache() {
     }
 }
 
+// 中文注释：是什么：load_background_page_rows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_background_page_rows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_background_page_rows(
     app: &AppHandle,
     conn: &mut PooledConn,
@@ -6034,6 +6253,7 @@ fn load_background_page_rows(
     })
 }
 
+// 中文注释：是什么：load_background_asset_by_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_background_asset_by_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_background_asset_by_id(
     app: &AppHandle,
     conn: &mut PooledConn,
@@ -6057,6 +6277,7 @@ fn load_background_asset_by_id(
     Ok(row.map(|row| background_asset_from_row(app, row)))
 }
 
+// 中文注释：是什么：load_material_page_rows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_page_rows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_material_page_rows(conn: &mut PooledConn, query: &MaterialQuery) -> AppResult<PagedResult<MaterialItem>> {
     let (where_sql, params) = material_where_clause(query);
     let total = conn
@@ -6106,6 +6327,7 @@ fn load_material_page_rows(conn: &mut PooledConn, query: &MaterialQuery) -> AppR
     ))
 }
 
+// 中文注释：是什么：normalize_history_query 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_history_query 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn normalize_history_query(
     group_filter: Option<String>,
     selected_group_id: Option<u64>,
@@ -6143,6 +6365,7 @@ fn normalize_history_query(
     }
 }
 
+// 中文注释：是什么：history_like_pattern 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 history_like_pattern 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn history_like_pattern(value: &str) -> String {
     let mut escaped = String::from("%");
     for ch in value.chars() {
@@ -6155,6 +6378,7 @@ fn history_like_pattern(value: &str) -> String {
     escaped
 }
 
+// 中文注释：是什么：history_where_clause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 history_where_clause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn history_where_clause(query: &HistoryQuery) -> (String, Vec<Value>) {
     let mut conditions = vec!["h.deleted_at IS NULL".to_string()];
     let mut params = Vec::new();
@@ -6195,6 +6419,7 @@ fn history_where_clause(query: &HistoryQuery) -> (String, Vec<Value>) {
     (format!("WHERE {}", conditions.join(" AND ")), params)
 }
 
+// 中文注释：是什么：history_order_by 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 history_order_by 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn history_order_by(sort_mode: &str) -> &'static str {
     match sort_mode {
         "oldest" => "h.created_at ASC, h.id ASC",
@@ -6204,6 +6429,7 @@ fn history_order_by(sort_mode: &str) -> &'static str {
     }
 }
 
+// 中文注释：是什么：load_history_rows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_rows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_history_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<Vec<GenerationHistory>> {
     let (where_sql, params) = history_where_clause(query);
     let sql = format!(
@@ -6264,6 +6490,7 @@ fn load_history_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<V
         .collect())
 }
 
+// 中文注释：是什么：load_history_page_rows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_page_rows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_history_page_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<PagedResult<GenerationHistory>> {
     let (where_sql, params) = history_where_clause(query);
     let total = conn
@@ -6343,6 +6570,7 @@ fn load_history_page_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppRes
     Ok(paged_result(items, total, query.limit, query.offset))
 }
 
+// 中文注释：是什么：load_presets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_presets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_presets(conn: &mut PooledConn) -> AppResult<Vec<GenerationPreset>> {
     conn.query_map(
         r#"
@@ -6384,6 +6612,7 @@ fn load_presets(conn: &mut PooledConn) -> AppResult<Vec<GenerationPreset>> {
     .map_err(|err| format!("无法读取规则预设：{err}"))
 }
 
+// 中文注释：是什么：load_quote_groups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_quote_groups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_quote_groups(conn: &mut PooledConn) -> AppResult<Vec<QuoteGroup>> {
     conn.query_map(
         r#"
@@ -6410,6 +6639,7 @@ fn load_quote_groups(conn: &mut PooledConn) -> AppResult<Vec<QuoteGroup>> {
     .map_err(|err| format!("无法读取语录库：{err}"))
 }
 
+// 中文注释：是什么：load_quote_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_quote_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
     conn.query_map(
         r#"
@@ -6459,6 +6689,7 @@ fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
     .map_err(|err| format!("无法读取语录：{err}"))
 }
 
+// 中文注释：是什么：load_tag_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_tag_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_tag_stats(conn: &mut PooledConn) -> AppResult<Vec<TagStat>> {
     conn.query_map(
         r#"
@@ -6488,6 +6719,7 @@ fn load_tag_stats(conn: &mut PooledConn) -> AppResult<Vec<TagStat>> {
     .map_err(|err| format!("无法读取标签统计：{err}"))
 }
 
+// 中文注释：是什么：quote_group_exists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 quote_group_exists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn quote_group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
     let count = conn
         .exec_first::<u64, _, _>(
@@ -6499,6 +6731,7 @@ fn quote_group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
     Ok(count > 0)
 }
 
+// 中文注释：是什么：quote_group_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 quote_group_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn quote_group_id(conn: &mut PooledConn, quote_id: u64) -> AppResult<u64> {
     conn.exec_first::<u64, _, _>(
         r#"
@@ -6513,6 +6746,7 @@ fn quote_group_id(conn: &mut PooledConn, quote_id: u64) -> AppResult<u64> {
     .ok_or_else(|| "语录不存在".to_string())
 }
 
+// 中文注释：是什么：memory_review_select_sql 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memory_review_select_sql 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn memory_review_select_sql(where_sql: &str, order_sql: &str, limit_sql: &str) -> String {
     format!(
         r#"
@@ -6569,6 +6803,7 @@ fn memory_review_select_sql(where_sql: &str, order_sql: &str, limit_sql: &str) -
     )
 }
 
+// 中文注释：是什么：memory_review_from_row 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memory_review_from_row 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn memory_review_from_row(mut row: Row) -> MemoryReview {
     MemoryReview {
         id: row.take("id").unwrap_or_default(),
@@ -6607,12 +6842,14 @@ fn memory_review_from_row(mut row: Row) -> MemoryReview {
     }
 }
 
+// 中文注释：是什么：load_memory_reviews 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_reviews 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_memory_reviews(conn: &mut PooledConn, sql: String) -> AppResult<Vec<MemoryReview>> {
     conn.query::<Row, _>(sql)
         .map(|rows| rows.into_iter().map(memory_review_from_row).collect())
         .map_err(|err| format!("无法读取记忆复习：{err}"))
 }
 
+// 中文注释：是什么：load_memory_reviews_with_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_reviews_with_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_memory_reviews_with_history(
     conn: &mut PooledConn,
     history_id: u64,
@@ -6624,6 +6861,7 @@ fn load_memory_reviews_with_history(
         .map_err(|err| format!("无法读取记忆时间轴：{err}"))
 }
 
+// 中文注释：是什么：create_memory_plan_for_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_memory_plan_for_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_memory_plan_for_history(
     conn: &mut PooledConn,
     history_id: u64,
@@ -6674,6 +6912,7 @@ fn create_memory_plan_for_history(
     Ok(())
 }
 
+// 中文注释：是什么：backfill_memory_plan_records 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfill_memory_plan_records 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn backfill_memory_plan_records(conn: &mut PooledConn) -> AppResult<u64> {
     let ids: Vec<u64> = conn
         .query(
@@ -6695,6 +6934,7 @@ fn backfill_memory_plan_records(conn: &mut PooledConn) -> AppResult<u64> {
     Ok(ids.len() as u64)
 }
 
+// 中文注释：是什么：load_memory_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<MemoryData> {
     if !settings.memory_enabled {
         return Ok(MemoryData::default());
@@ -6820,6 +7060,7 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
     })
 }
 
+// 中文注释：是什么：connected_app_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 connected_app_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppResult<AppData> {
     let mut conn = mysql_conn(&config)?;
     run_schema_migrations(&mut conn)?;
@@ -6882,6 +7123,7 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
     })
 }
 
+// 中文注释：是什么：app_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 app_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn app_data(app: &AppHandle, requested_group_id: Option<u64>) -> AppData {
     let config = read_db_config(app);
     match connected_app_data(config.clone(), requested_group_id) {
@@ -6908,6 +7150,7 @@ fn app_data(app: &AppHandle, requested_group_id: Option<u64>) -> AppData {
     }
 }
 
+// 中文注释：是什么：non_empty_name 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 non_empty_name 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn non_empty_name(value: &str, field: &str) -> AppResult<String> {
     let name = value.trim();
     if name.is_empty() {
@@ -6916,6 +7159,7 @@ fn non_empty_name(value: &str, field: &str) -> AppResult<String> {
     Ok(name.to_string())
 }
 
+// 中文注释：是什么：parse_lines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parse_lines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn parse_lines(raw_text: &str) -> Vec<String> {
     raw_text
         .lines()
@@ -6925,6 +7169,7 @@ fn parse_lines(raw_text: &str) -> Vec<String> {
         .collect()
 }
 
+// 中文注释：是什么：unique_group_name 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 unique_group_name 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn unique_group_name(name: &str, used_names: &mut HashSet<String>) -> AppResult<String> {
     let base_name = non_empty_name(name, "素材库名称")?;
     if used_names.insert(base_name.clone()) {
@@ -6941,6 +7186,7 @@ fn unique_group_name(name: &str, used_names: &mut HashSet<String>) -> AppResult<
     }
 }
 
+// 中文注释：是什么：create_backup_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_backup_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<BackupData> {
     let settings = load_settings(conn)?;
     let estimated_asset_bytes = conn
@@ -7348,6 +7594,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
     })
 }
 
+// 中文注释：是什么：restore_backup_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restore_backup_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn restore_backup_data(
     app: &AppHandle,
     conn: &mut PooledConn,
@@ -7893,16 +8140,19 @@ fn restore_backup_data(
     }
 }
 
+// 中文注释：是什么：load_app_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_app_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_app_data(app: AppHandle, group_id: Option<u64>) -> AppData {
     app_data(&app, group_id)
 }
 
+// 中文注释：是什么：check_import_capacity 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 check_import_capacity 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn check_import_capacity(app: AppHandle, estimated_bytes: Option<u64>, required_bytes: Option<u64>) -> AppResult<serde_json::Value> {
     import_storage_status(&app, estimated_bytes.or(required_bytes).unwrap_or_default())
 }
 
+// 中文注释：是什么：list_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 list_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn list_import_sessions(
     app: AppHandle,
@@ -8009,6 +8259,7 @@ fn list_import_sessions(
         .collect())
 }
 
+// 中文注释：是什么：create_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 fn create_import_session(
@@ -8092,6 +8343,7 @@ fn create_import_session(
     load_import_session(&mut conn, session_id)
 }
 
+// 中文注释：是什么：stage_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stage_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 fn stage_import_item_asset(
@@ -8232,6 +8484,7 @@ fn stage_import_item_asset(
     }))
 }
 
+// 中文注释：是什么：get_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn get_import_item_asset(app: AppHandle, session_id: u64, client_item_id: String) -> AppResult<serde_json::Value> {
     let client_item_id = client_item_id.trim().chars().take(120).collect::<String>();
@@ -8270,6 +8523,7 @@ fn get_import_item_asset(app: AppHandle, session_id: u64, client_item_id: String
     Ok(serde_json::json!({ "assets": assets }))
 }
 
+// 中文注释：是什么：cleanup_import_session_staging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_import_session_staging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn cleanup_import_session_staging(app: AppHandle, session_id: u64) -> AppResult<serde_json::Value> {
     let config = read_db_config(&app);
@@ -8281,6 +8535,7 @@ fn cleanup_import_session_staging(app: AppHandle, session_id: u64) -> AppResult<
     Ok(serde_json::json!({ "ok": true }))
 }
 
+// 中文注释：是什么：cleanup_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn cleanup_import_sessions(
     app: AppHandle,
@@ -8356,6 +8611,7 @@ fn cleanup_import_sessions(
     }))
 }
 
+// 中文注释：是什么：enqueue_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 enqueue_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn enqueue_import_session(app: AppHandle, session_id: u64, priority: Option<u64>) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -8390,6 +8646,7 @@ fn enqueue_import_session(app: AppHandle, session_id: u64, priority: Option<u64>
     load_import_session(&mut conn, session_id)
 }
 
+// 中文注释：是什么：update_import_session_priority 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session_priority 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn update_import_session_priority(app: AppHandle, session_id: u64, priority: Option<u64>) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -8413,6 +8670,7 @@ fn update_import_session_priority(app: AppHandle, session_id: u64, priority: Opt
     load_import_session(&mut conn, session_id)
 }
 
+// 中文注释：是什么：pause_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pause_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn pause_import_session(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -8435,6 +8693,7 @@ fn pause_import_session(app: AppHandle, session_id: u64) -> AppResult<ImportSess
     load_import_session(&mut conn, session_id)
 }
 
+// 中文注释：是什么：cancel_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cancel_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn cancel_import_session(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -8465,6 +8724,7 @@ fn cancel_import_session(app: AppHandle, session_id: u64) -> AppResult<ImportSes
     load_import_session(&mut conn, session_id)
 }
 
+// 中文注释：是什么：retry_failed_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retry_failed_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn retry_failed_import_items(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -8503,6 +8763,7 @@ fn retry_failed_import_items(app: AppHandle, session_id: u64) -> AppResult<Impor
     load_import_session(&mut conn, session_id)
 }
 
+// 中文注释：是什么：retry_import_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retry_import_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn retry_import_item(app: AppHandle, session_id: u64, item_id: u64) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -8561,6 +8822,7 @@ fn retry_import_item(app: AppHandle, session_id: u64, item_id: u64) -> AppResult
     load_import_session(&mut conn, session_id)
 }
 
+// 中文注释：是什么：commit_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commit_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn commit_import_session(
     app: AppHandle,
@@ -9000,6 +9262,7 @@ fn commit_import_session(
     }))
 }
 
+// 中文注释：是什么：recover_stale_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recover_stale_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
     conn.exec_drop(
         r#"
@@ -9024,6 +9287,7 @@ fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法恢复超时导入任务：{err}"))
 }
 
+// 中文注释：是什么：claim_queued_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 claim_queued_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn claim_queued_import_session(app: &AppHandle) -> AppResult<Option<ImportSession>> {
     let config = read_db_config(app);
     let mut conn = mysql_conn(&config)?;
@@ -9077,6 +9341,7 @@ fn claim_queued_import_session(app: &AppHandle) -> AppResult<Option<ImportSessio
     Ok(Some(session))
 }
 
+// 中文注释：是什么：next_queued_import_batch 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 next_queued_import_batch 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> AppResult<Option<(ImportSession, Vec<String>)>> {
     let config = read_db_config(app);
     let mut conn = mysql_conn(&config)?;
@@ -9137,6 +9402,7 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
     }
 }
 
+// 中文注释：是什么：commit_queued_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commit_queued_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn commit_queued_import_session(app: AppHandle, session: ImportSession) -> AppResult<()> {
     loop {
         let Some((latest, client_item_ids)) = next_queued_import_batch(&app, session.id, IMPORT_QUEUE_BATCH_LIMIT)? else {
@@ -9161,6 +9427,7 @@ fn commit_queued_import_session(app: AppHandle, session: ImportSession) -> AppRe
     }
 }
 
+// 中文注释：是什么：run_import_queue_once 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 run_import_queue_once 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
     let Some(session) = claim_queued_import_session(&app)? else {
         return Ok(());
@@ -9168,6 +9435,7 @@ fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
     commit_queued_import_session(app, session)
 }
 
+// 中文注释：是什么：start_import_queue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 start_import_queue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn start_import_queue(app: AppHandle) {
     std::thread::spawn(move || loop {
         if let Err(err) = run_import_queue_once(app.clone()) {
@@ -9177,6 +9445,7 @@ fn start_import_queue(app: AppHandle) {
     });
 }
 
+// 中文注释：是什么：upsert_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upsert_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn upsert_import_items(
     app: AppHandle,
@@ -9276,6 +9545,7 @@ fn upsert_import_items(
     })
 }
 
+// 中文注释：是什么：update_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 fn update_import_session(
@@ -9338,6 +9608,7 @@ fn update_import_session(
     load_import_session(&mut conn, session_id)
 }
 
+// 中文注释：是什么：update_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn update_import_items(
     app: AppHandle,
@@ -9388,6 +9659,7 @@ fn update_import_items(
     Ok(UpdatedCountResult { updated_count })
 }
 
+// 中文注释：是什么：rollback_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rollback_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn rollback_import_session(app: AppHandle, session_id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -9454,6 +9726,7 @@ fn rollback_import_session(app: AppHandle, session_id: u64) -> AppResult<Mutatio
     })
 }
 
+// 中文注释：是什么：load_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_history(
     app: AppHandle,
@@ -9479,6 +9752,7 @@ fn load_history(
     load_history_rows(&mut conn, &query)
 }
 
+// 中文注释：是什么：load_history_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_history_page(
     app: AppHandle,
@@ -9506,6 +9780,7 @@ fn load_history_page(
     load_history_page_rows(&mut conn, &query)
 }
 
+// 中文注释：是什么：load_material_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_material_page(
     app: AppHandle,
@@ -9535,6 +9810,7 @@ fn load_material_page(
     load_material_page_rows(&mut conn, &query)
 }
 
+// 中文注释：是什么：list_background_assets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 list_background_assets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn list_background_assets(
     app: AppHandle,
@@ -9559,6 +9835,7 @@ fn list_background_assets(
     load_background_page_rows(&app, &mut conn, &query)
 }
 
+// 中文注释：是什么：upload_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upload_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn upload_background_asset(
     app: AppHandle,
@@ -9626,6 +9903,7 @@ fn upload_background_asset(
     load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
 }
 
+// 中文注释：是什么：update_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn update_background_asset(
     app: AppHandle,
@@ -9680,6 +9958,7 @@ fn update_background_asset(
     load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
 }
 
+// 中文注释：是什么：delete_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn delete_background_asset(app: AppHandle, id: u64) -> AppResult<serde_json::Value> {
     let config = read_db_config(&app);
@@ -9707,6 +9986,7 @@ fn delete_background_asset(app: AppHandle, id: u64) -> AppResult<serde_json::Val
     Ok(serde_json::json!({ "deletedCount": 1, "message": "已删除背景图片" }))
 }
 
+// 中文注释：是什么：pick_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pick_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn pick_background_asset(
     app: AppHandle,
@@ -9755,6 +10035,7 @@ fn pick_background_asset(
     load_background_asset_by_id(&app, &mut conn, selected_id)
 }
 
+// 中文注释：是什么：initialize_database 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 initialize_database 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn initialize_database(app: AppHandle, config: DbConfig) -> AppResult<AppData> {
     let config = merge_saved_password(&app, config);
@@ -9763,6 +10044,7 @@ fn initialize_database(app: AppHandle, config: DbConfig) -> AppResult<AppData> {
     Ok(app_data(&app, None))
 }
 
+// 中文注释：是什么：test_connection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 test_connection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn test_connection(app: AppHandle, config: DbConfig) -> ConnectionStatus {
     let config = merge_saved_password(&app, config);
@@ -9775,6 +10057,7 @@ fn test_connection(app: AppHandle, config: DbConfig) -> ConnectionStatus {
     }
 }
 
+// 中文注释：是什么：save_app_settings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_app_settings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn save_app_settings(app: AppHandle, settings: AppSettings) -> AppResult<AppData> {
     let config = read_db_config(&app);
@@ -9788,6 +10071,7 @@ fn save_app_settings(app: AppHandle, settings: AppSettings) -> AppResult<AppData
     Ok(app_data(&app, settings.default_group_id))
 }
 
+// 中文注释：是什么：create_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn create_group(app: AppHandle, name: String) -> AppResult<MutationResult> {
     let name = non_empty_name(&name, "素材库名称")?;
@@ -9804,6 +10088,7 @@ fn create_group(app: AppHandle, name: String) -> AppResult<MutationResult> {
     })
 }
 
+// 中文注释：是什么：rename_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn rename_group(app: AppHandle, id: u64, name: String) -> AppResult<MutationResult> {
     let name = non_empty_name(&name, "素材库名称")?;
@@ -9823,6 +10108,7 @@ fn rename_group(app: AppHandle, id: u64, name: String) -> AppResult<MutationResu
     })
 }
 
+// 中文注释：是什么：save_group_display_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_group_display_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn save_group_display_config(
     app: AppHandle,
@@ -9848,6 +10134,7 @@ fn save_group_display_config(
     })
 }
 
+// 中文注释：是什么：record_display_observation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_display_observation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn record_display_observation(app: AppHandle, payload: DisplayObservationPayload) -> AppResult<bool> {
     let config = read_db_config(&app);
@@ -9881,6 +10168,7 @@ fn record_display_observation(app: AppHandle, payload: DisplayObservationPayload
     Ok(true)
 }
 
+// 中文注释：是什么：delete_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -9939,6 +10227,7 @@ fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     })
 }
 
+// 中文注释：是什么：create_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn create_quote_group(
     app: AppHandle,
@@ -9959,6 +10248,7 @@ fn create_quote_group(
     })
 }
 
+// 中文注释：是什么：rename_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn rename_quote_group(
     app: AppHandle,
@@ -9983,6 +10273,7 @@ fn rename_quote_group(
     })
 }
 
+// 中文注释：是什么：delete_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn delete_quote_group(
     app: AppHandle,
@@ -10034,6 +10325,7 @@ fn delete_quote_group(
     })
 }
 
+// 中文注释：是什么：add_quotes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_quotes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn add_quotes(
     app: AppHandle,
@@ -10122,6 +10414,7 @@ fn add_quotes(
     })
 }
 
+// 中文注释：是什么：update_quote 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_quote 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn update_quote(
     app: AppHandle,
@@ -10156,6 +10449,7 @@ fn update_quote(
     })
 }
 
+// 中文注释：是什么：record_quote_click 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_quote_click 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn record_quote_click(app: AppHandle, id: u64) -> AppResult<QuoteClickResult> {
     let config = read_db_config(&app);
@@ -10192,6 +10486,7 @@ fn record_quote_click(app: AppHandle, id: u64) -> AppResult<QuoteClickResult> {
     .ok_or_else(|| "语录不存在".to_string())
 }
 
+// 中文注释：是什么：delete_quote 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_quote 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn delete_quote(
     app: AppHandle,
@@ -10230,6 +10525,7 @@ fn delete_quote(
     })
 }
 
+// 中文注释：是什么：add_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn add_items(
     app: AppHandle,
@@ -10317,6 +10613,7 @@ fn add_items(
     })
 }
 
+// 中文注释：是什么：add_complex_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_complex_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn add_complex_items(
     app: AppHandle,
@@ -10545,6 +10842,7 @@ fn add_complex_items(
     }
 }
 
+// 中文注释：是什么：get_material_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_material_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     let config = read_db_config(&app);
@@ -10615,6 +10913,7 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     Ok(MaterialDetail { item, assets })
 }
 
+// 中文注释：是什么：update_complex_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_complex_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn update_complex_item(
     app: AppHandle,
@@ -10832,6 +11131,7 @@ fn update_complex_item(
     }
 }
 
+// 中文注释：是什么：update_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn update_item(
     app: AppHandle,
@@ -10863,6 +11163,7 @@ fn update_item(
     })
 }
 
+// 中文注释：是什么：delete_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -10897,6 +11198,7 @@ fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     })
 }
 
+// 中文注释：是什么：unique_ids 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 unique_ids 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn unique_ids(ids: Vec<u64>) -> Vec<u64> {
     let mut ids: Vec<u64> = ids
         .into_iter()
@@ -10908,10 +11210,12 @@ fn unique_ids(ids: Vec<u64>) -> Vec<u64> {
     ids
 }
 
+// 中文注释：是什么：id_list 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 id_list 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn id_list(ids: &[u64]) -> String {
     ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
 }
 
+// 中文注释：是什么：first_selected_group_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 first_selected_group_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn first_selected_group_id(conn: &mut PooledConn, ids: &[u64]) -> AppResult<Option<u64>> {
     if ids.is_empty() {
         return Ok(None);
@@ -10924,6 +11228,7 @@ fn first_selected_group_id(conn: &mut PooledConn, ids: &[u64]) -> AppResult<Opti
     .map_err(|err| format!("无法读取已选素材：{err}"))
 }
 
+// 中文注释：是什么：batch_update_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_update_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn batch_update_items(
     app: AppHandle,
@@ -10975,6 +11280,7 @@ fn batch_update_items(
     })
 }
 
+// 中文注释：是什么：batch_delete_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_delete_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn batch_delete_items(
     app: AppHandle,
@@ -11043,6 +11349,7 @@ fn batch_delete_items(
     })
 }
 
+// 中文注释：是什么：move_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 move_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn move_items(
     app: AppHandle,
@@ -11093,6 +11400,7 @@ fn move_items(
     })
 }
 
+// 中文注释：是什么：clear_group_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_group_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn clear_group_items(app: AppHandle, group_id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -11135,6 +11443,7 @@ fn clear_group_items(app: AppHandle, group_id: u64) -> AppResult<MutationResult>
     })
 }
 
+// 中文注释：是什么：save_generation_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_generation_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn save_generation_history(
     app: AppHandle,
@@ -11225,6 +11534,7 @@ fn save_generation_history(
     }
 }
 
+// 中文注释：是什么：save_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn save_preset(
     app: AppHandle,
@@ -11269,6 +11579,7 @@ fn save_preset(
     })
 }
 
+// 中文注释：是什么：delete_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn delete_preset(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -11287,6 +11598,7 @@ fn delete_preset(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<Mu
     })
 }
 
+// 中文注释：是什么：load_history_result 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_result 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_history_result(app: AppHandle, id: u64) -> AppResult<String> {
     let config = read_db_config(&app);
@@ -11299,6 +11611,7 @@ fn load_history_result(app: AppHandle, id: u64) -> AppResult<String> {
     .ok_or_else(|| "历史记录不存在".to_string())
 }
 
+// 中文注释：是什么：load_history_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail> {
     let config = read_db_config(&app);
@@ -11352,6 +11665,7 @@ fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail
     })
 }
 
+// 中文注释：是什么：toggle_history_favorite 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggle_history_favorite 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn toggle_history_favorite(
     app: AppHandle,
@@ -11379,6 +11693,7 @@ fn toggle_history_favorite(
     })
 }
 
+// 中文注释：是什么：backfill_memory_plans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfill_memory_plans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn backfill_memory_plans(app: AppHandle, group_id: Option<u64>) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -11394,6 +11709,7 @@ fn backfill_memory_plans(app: AppHandle, group_id: Option<u64>) -> AppResult<Mut
     })
 }
 
+// 中文注释：是什么：update_memory_review_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_memory_review_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn update_memory_review_status(
     app: AppHandle,
@@ -11437,6 +11753,7 @@ fn update_memory_review_status(
     })
 }
 
+// 中文注释：是什么：rate_memory_review 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rate_memory_review 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn rate_memory_review(
     app: AppHandle,
@@ -11639,6 +11956,7 @@ fn rate_memory_review(
     }
 }
 
+// 中文注释：是什么：undo_last_memory_review 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undo_last_memory_review 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn undo_last_memory_review(app: AppHandle, group_id: Option<u64>) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -11734,6 +12052,7 @@ fn undo_last_memory_review(app: AppHandle, group_id: Option<u64>) -> AppResult<M
     }
 }
 
+// 中文注释：是什么：load_memory_timeline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_timeline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_memory_timeline(app: AppHandle, history_id: u64) -> AppResult<Vec<MemoryReview>> {
     let config = read_db_config(&app);
@@ -11741,6 +12060,7 @@ fn load_memory_timeline(app: AppHandle, history_id: u64) -> AppResult<Vec<Memory
     load_memory_reviews_with_history(&mut conn, history_id)
 }
 
+// 中文注释：是什么：delete_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<AppData> {
     let config = read_db_config(&app);
@@ -11771,6 +12091,7 @@ fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<A
     Ok(app_data(&app, group_id))
 }
 
+// 中文注释：是什么：clear_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn clear_history(
     app: AppHandle,
@@ -11848,6 +12169,7 @@ fn clear_history(
     Ok(app_data(&app, group_id))
 }
 
+// 中文注释：是什么：create_backup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_backup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn create_backup(app: AppHandle) -> AppResult<BackupData> {
     let config = read_db_config(&app);
@@ -11855,6 +12177,7 @@ fn create_backup(app: AppHandle) -> AppResult<BackupData> {
     create_backup_data(&app, &mut conn)
 }
 
+// 中文注释：是什么：restore_backup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restore_backup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn restore_backup(app: AppHandle, backup: BackupData) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -11866,6 +12189,7 @@ fn restore_backup(app: AppHandle, backup: BackupData) -> AppResult<MutationResul
     })
 }
 
+// 中文注释：是什么：import_text_file 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_text_file 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn import_text_file() -> AppResult<Option<ImportResult>> {
     let Some(path) = rfd::FileDialog::new()
@@ -11885,6 +12209,7 @@ fn import_text_file() -> AppResult<Option<ImportResult>> {
     Ok(Some(ImportResult { file_name, content }))
 }
 
+// 中文注释：是什么：export_text_file 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 export_text_file 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn export_text_file(file_name: String, content: String) -> AppResult<Option<String>> {
     let name = if file_name.trim().is_empty() {
@@ -11900,6 +12225,7 @@ fn export_text_file(file_name: String, content: String) -> AppResult<Option<Stri
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// 中文注释：是什么：run 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 run 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {

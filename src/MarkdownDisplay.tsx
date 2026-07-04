@@ -27,20 +27,23 @@ const MERMAID_RENDER_CONFIG = {
 
 let mermaidRenderQueue = Promise.resolve()
 
+// 中文注释：是什么：MarkdownDisplay 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
-  const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
+  const markdownConfig = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(
-    () => markdownConfig.renderMermaid && isStandaloneMermaidSource(source)
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => markdownConfig.renderMermaid && isStandaloneMermaidSource(source)
       ? `\`\`\`mermaid\n${source.trim()}\n\`\`\``
       : source,
     [markdownConfig.renderMermaid, source],
   )
-  const components = useMemo<Components>(() => ({
+  const components = useMemo<Components>(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+    // 中文注释：是什么：a 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 a 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     a({ href, children }) {
       const safeHref = safeMarkdownUrl(href ?? '')
       if (!safeHref) return <span>{children}</span>
       return <a href={safeHref} target="_blank" rel="noreferrer">{children}</a>
     },
+    // 中文注释：是什么：code 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 code 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     code({ className, children }) {
       const language = markdownCodeLanguage(className)
       const code = markdownCodeText(children)
@@ -49,6 +52,7 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
       }
       return <code className={className}>{children}</code>
     },
+    // 中文注释：是什么：pre 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pre 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     pre({ children }) {
       const childArray = Children.toArray(children)
       const child = childArray.length === 1 ? childArray[0] : null
@@ -87,22 +91,24 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
   )
 }
 
+// 中文注释：是什么：MermaidDiagram 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 function MermaidDiagram({ source }: { source: string }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const reactId = useId()
-  const diagramId = useMemo(() => `display-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`, [reactId])
+  const diagramId = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => `display-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`, [reactId])
   const theme = useMermaidTheme()
-  const renderKey = useMemo(() => [diagramId, theme, source].join('\u0000'), [diagramId, source, theme])
+  const renderKey = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => [diagramId, theme, source].join('\u0000'), [diagramId, source, theme])
   const canRenderMermaid = typeof window !== 'undefined' && typeof document !== 'undefined'
   const [state, setState] = useState<MermaidState>({ key: '', status: 'rendering', svg: '', error: '' })
   const activeState: MermaidState = state.key === renderKey
     ? state
     : { key: renderKey, status: 'rendering', svg: '', error: '' }
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (!canRenderMermaid) return
     let cancelled = false
 
+    // 中文注释：是什么：renderDiagram 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderDiagram 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async function renderDiagram() {
       try {
         const svg = await enqueueMermaidRender(diagramId, source, theme)
@@ -120,7 +126,7 @@ function MermaidDiagram({ source }: { source: string }) {
     }
 
     renderDiagram()
-    return () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       cancelled = true
     }
   }, [canRenderMermaid, diagramId, renderKey, source, theme])
@@ -154,6 +160,7 @@ function MermaidDiagram({ source }: { source: string }) {
   )
 }
 
+// 中文注释：是什么：safeMarkdownUrl 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeMarkdownUrl 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeMarkdownUrl(value: string) {
   const transformed = defaultUrlTransform(value)
   if (!transformed) return ''
@@ -165,15 +172,18 @@ function safeMarkdownUrl(value: string) {
   }
 }
 
+// 中文注释：是什么：markdownCodeLanguage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 markdownCodeLanguage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function markdownCodeLanguage(className: string | undefined) {
   const match = /(?:^|\s)language-([^\s]+)/.exec(className ?? '')
   return match?.[1]?.toLowerCase() ?? ''
 }
 
+// 中文注释：是什么：markdownCodeText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 markdownCodeText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function markdownCodeText(children: unknown) {
-  return Children.toArray(children as ReactNode).map((child) => String(child)).join('').replace(/\n$/, '')
+  return Children.toArray(children as ReactNode).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (child) => String(child)).join('').replace(/\n$/, '')
 }
 
+// 中文注释：是什么：markdownPreCodeBlock 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 markdownPreCodeBlock 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function markdownPreCodeBlock(child: ReactNode) {
   if (!isValidElement<{ className?: string; children?: ReactNode }>(child)) return null
   return {
@@ -182,28 +192,33 @@ function markdownPreCodeBlock(child: ReactNode) {
   }
 }
 
+// 中文注释：是什么：useMermaidTheme 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMermaidTheme 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 function useMermaidTheme(): MermaidTheme {
-  const [theme, setTheme] = useState<MermaidTheme>(() => prefersDarkColorScheme() ? 'dark' : 'default')
+  const [theme, setTheme] = useState<MermaidTheme>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => prefersDarkColorScheme() ? 'dark' : 'default')
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
     const query = window.matchMedia('(prefers-color-scheme: dark)')
+    // 中文注释：是什么：updateTheme 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateTheme 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const updateTheme = () => setTheme(query.matches ? 'dark' : 'default')
     updateTheme()
     query.addEventListener('change', updateTheme)
-    return () => query.removeEventListener('change', updateTheme)
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => query.removeEventListener('change', updateTheme)
   }, [])
 
   return theme
 }
 
+// 中文注释：是什么：enqueueMermaidRender 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 enqueueMermaidRender 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function enqueueMermaidRender(id: string, source: string, theme: MermaidTheme) {
+  // 中文注释：是什么：task 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 task 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const task = () => renderMermaidSvg(id, source, theme)
   const next = mermaidRenderQueue.then(task, task)
-  mermaidRenderQueue = next.then(() => undefined, () => undefined)
+  mermaidRenderQueue = next.then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined, /* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined)
   return next
 }
 
+// 中文注释：是什么：renderMermaidSvg 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderMermaidSvg 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme) {
   const [{ default: mermaid }, { default: DOMPurify }] = await Promise.all([
     import('mermaid'),
@@ -218,6 +233,7 @@ async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme)
   })
 }
 
+// 中文注释：是什么：prefersDarkColorScheme 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 prefersDarkColorScheme 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function prefersDarkColorScheme() {
   return typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&

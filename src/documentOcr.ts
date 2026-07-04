@@ -118,12 +118,13 @@ export const DEFAULT_DOCUMENT_OCR_PROVIDERS: DocumentOcrProviderConfig[] = [
   },
 ]
 
+// 中文注释：是什么：normalizeOcrProviderConfigs 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeOcrProviderConfigs 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function normalizeOcrProviderConfigs(
   configs: DocumentOcrProviderConfigDraft[] = DEFAULT_DOCUMENT_OCR_PROVIDERS,
 ) {
   const values = Array.isArray(configs) ? configs : DEFAULT_DOCUMENT_OCR_PROVIDERS
   return values
-    .map((config, index): DocumentOcrProviderConfig => {
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (config, index): DocumentOcrProviderConfig => {
       const safeConfig: DocumentOcrProviderConfigDraft = isOcrProviderConfigDraft(config) ? config : {}
       const type = normalizeProviderType(safeConfig.type)
       return {
@@ -139,13 +140,15 @@ export function normalizeOcrProviderConfigs(
         endpoint: normalizeProviderEndpoint(safeConfig.endpoint, type),
       }
     })
-    .sort((left, right) => right.priority - left.priority || left.name.localeCompare(right.name, 'zh-Hans-CN'))
+    .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right.priority - left.priority || left.name.localeCompare(right.name, 'zh-Hans-CN'))
 }
 
+// 中文注释：是什么：selectOcrProvider 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 selectOcrProvider 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function selectOcrProvider(configs: DocumentOcrProviderConfigDraft[] = DEFAULT_DOCUMENT_OCR_PROVIDERS) {
-  return normalizeOcrProviderConfigs(configs).find((provider) => provider.enabled) ?? null
+  return normalizeOcrProviderConfigs(configs).find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (provider) => provider.enabled) ?? null
 }
 
+// 中文注释：是什么：createDocumentOcrJobPlan 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createDocumentOcrJobPlan 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function createDocumentOcrJobPlan(
   items: DocumentOcrItemLike[],
   configs: DocumentOcrProviderConfigDraft[] = DEFAULT_DOCUMENT_OCR_PROVIDERS,
@@ -155,8 +158,8 @@ export function createDocumentOcrJobPlan(
   const safeItems = Array.isArray(items) ? items : []
   const safeOptions = options && typeof options === 'object' ? options : {}
   const tasks = safeItems
-    .map((item, index) => documentOcrTaskForItem(item, index, provider))
-    .filter((task): task is DocumentOcrJobTask => Boolean(task))
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item, index) => documentOcrTaskForItem(item, index, provider))
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (task): task is DocumentOcrJobTask => Boolean(task))
   return {
     jobId: safeText(safeOptions.jobId) || `ocr-${Math.random().toString(36).slice(2, 10)}`,
     localOnly: true,
@@ -167,14 +170,15 @@ export function createDocumentOcrJobPlan(
     timeoutMs: provider.timeoutMs,
     maxRetries: provider.maxRetries,
     totalTasks: tasks.length,
-    queuedTasks: tasks.filter((task) => task.status === 'queued' || task.status === 'pending').length,
-    reviewTasks: tasks.filter((task) => task.needsReview).length,
-    retryableTasks: tasks.filter((task) => task.retryable).length,
+    queuedTasks: tasks.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (task) => task.status === 'queued' || task.status === 'pending').length,
+    reviewTasks: tasks.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (task) => task.needsReview).length,
+    retryableTasks: tasks.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (task) => task.retryable).length,
     tasks,
     createdAt: safeText(safeOptions.createdAt) || new Date().toISOString(),
   }
 }
 
+// 中文注释：是什么：normalizeLocalOcrEndpoint 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeLocalOcrEndpoint 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function normalizeLocalOcrEndpoint(value: unknown) {
   const endpoint = typeof value === 'string' ? value.trim() : ''
   if (!endpoint) return ''
@@ -188,6 +192,7 @@ export function normalizeLocalOcrEndpoint(value: unknown) {
   }
 }
 
+// 中文注释：是什么：isDocumentOcrReviewNeeded 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isDocumentOcrReviewNeeded 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function isDocumentOcrReviewNeeded(
   item: DocumentOcrItemLike,
   minConfidence = DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
@@ -201,6 +206,7 @@ export function isDocumentOcrReviewNeeded(
   return confidence !== null && confidence < threshold
 }
 
+// 中文注释：是什么：summarizeDocumentOcrQuality 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 summarizeDocumentOcrQuality 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function summarizeDocumentOcrQuality(
   items: DocumentOcrItemLike[],
   minConfidence = DEFAULT_DOCUMENT_OCR_MIN_CONFIDENCE,
@@ -242,12 +248,13 @@ export function summarizeDocumentOcrQuality(
     summary.providerCounts[engine] = (summary.providerCounts[engine] ?? 0) + 1
   }
   summary.averageConfidence = confidences.length
-    ? confidences.reduce((sum, value) => sum + value, 0) / confidences.length
+    ? confidences.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, value) => sum + value, 0) / confidences.length
     : null
   summary.recommendation = documentOcrRecommendation(summary)
   return summary
 }
 
+// 中文注释：是什么：documentOcrQualitySummaryText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 documentOcrQualitySummaryText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function documentOcrQualitySummaryText(summary: DocumentOcrQualitySummary) {
   if (!summary.ocrItems) return '未进入 OCR'
   const parts = [
@@ -261,6 +268,7 @@ export function documentOcrQualitySummaryText(summary: DocumentOcrQualitySummary
   return parts.join(' · ')
 }
 
+// 中文注释：是什么：documentOcrSourceMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 documentOcrSourceMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function documentOcrSourceMeta(item: DocumentOcrItemLike) {
   const safeItem = safeOcrItem(item)
   if (!safeItem.ocrStatus) return {}
@@ -285,6 +293,7 @@ export function documentOcrSourceMeta(item: DocumentOcrItemLike) {
   }
 }
 
+// 中文注释：是什么：assessPdfTextLayer 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assessPdfTextLayer 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function assessPdfTextLayer(input: {
   pageCount: number
   extractedTextPages: number
@@ -324,6 +333,7 @@ export function assessPdfTextLayer(input: {
   }
 }
 
+// 中文注释：是什么：documentOcrRecommendation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 documentOcrRecommendation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function documentOcrRecommendation(summary: DocumentOcrQualitySummary): DocumentOcrQualitySummary['recommendation'] {
   if (!summary.ocrItems) return 'ready'
   if (summary.unsupported) return 'configure-provider'
@@ -332,6 +342,7 @@ function documentOcrRecommendation(summary: DocumentOcrQualitySummary): Document
   return 'ready'
 }
 
+// 中文注释：是什么：documentOcrTaskForItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 documentOcrTaskForItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function documentOcrTaskForItem(
   item: DocumentOcrItemLike,
   index: number,
@@ -365,6 +376,7 @@ function documentOcrTaskForItem(
   }
 }
 
+// 中文注释：是什么：documentOcrItemLike 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 documentOcrItemLike 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function documentOcrItemLike(item: DocumentOcrItemLike): DocumentOcrItemLike {
   const safeItem = safeOcrItem(item)
   const ocr = sourceMetaOcr(safeItem.sourceMeta)
@@ -383,12 +395,14 @@ function documentOcrItemLike(item: DocumentOcrItemLike): DocumentOcrItemLike {
   }
 }
 
+// 中文注释：是什么：isManualReviewed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isManualReviewed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isManualReviewed(item: DocumentOcrItemLike) {
   const engine = safeText(item.ocrEngine)
   const message = safeText(item.ocrMessage)
   return item.ocrStatus === 'reviewed' || engine === 'manual-review' || engine === 'manual-correction' || /人工/.test(message)
 }
 
+// 中文注释：是什么：normalizeOcrStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeOcrStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeOcrStatus(status: string): DocumentOcrStatus {
   if (status === 'pending' || status === 'recognized' || status === 'failed' || status === 'unsupported' || status === 'reviewed') {
     return status
@@ -396,19 +410,23 @@ function normalizeOcrStatus(status: string): DocumentOcrStatus {
   return 'pending'
 }
 
+// 中文注释：是什么：normalizeOcrConfidence 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeOcrConfidence 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeOcrConfidence(value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null
   return clampNumber(value > 1 ? value / 100 : value, 0, 1)
 }
 
+// 中文注释：是什么：isOcrProviderConfigDraft 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isOcrProviderConfigDraft 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isOcrProviderConfigDraft(value: unknown): value is DocumentOcrProviderConfigDraft {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+// 中文注释：是什么：normalizeProviderId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeProviderId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeProviderId(id: unknown, index: number) {
   return (safeText(id) || `ocr-provider-${index + 1}`).trim().replace(/[^\w-]+/g, '-').slice(0, 80) || `ocr-provider-${index + 1}`
 }
 
+// 中文注释：是什么：normalizeProviderType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeProviderType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeProviderType(type: unknown): DocumentOcrProviderType {
   if (type === 'external') return 'runtime'
   if (type === 'http') return 'lan-http'
@@ -418,12 +436,14 @@ function normalizeProviderType(type: unknown): DocumentOcrProviderType {
     : 'runtime'
 }
 
+// 中文注释：是什么：normalizeProviderEndpoint 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeProviderEndpoint 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeProviderEndpoint(endpoint: unknown, type: DocumentOcrProviderType) {
   if (type !== 'lan-http') return undefined
   const normalized = normalizeLocalOcrEndpoint(endpoint)
   return normalized || undefined
 }
 
+// 中文注释：是什么：providerTypeFromEngine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 providerTypeFromEngine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function providerTypeFromEngine(engine: string | undefined): DocumentOcrProviderType {
   const value = safeText(engine).toLowerCase()
   if (value.includes('text-detector') || value.includes('browser')) return 'browser'
@@ -432,28 +452,32 @@ function providerTypeFromEngine(engine: string | undefined): DocumentOcrProvider
   return 'runtime'
 }
 
+// 中文注释：是什么：isLocalOcrHost 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isLocalOcrHost 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isLocalOcrHost(hostname: string) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
   if (host === 'localhost' || host === '::1') return true
   if (host.endsWith('.local')) return true
   if (/^127(?:\.\d{1,3}){3}$/.test(host)) return true
-  const parts = host.split('.').map((part) => Number(part))
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
+  const parts = host.split('.').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => Number(part))
+  if (parts.length !== 4 || parts.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
   const [first, second] = parts
   return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168)
 }
 
+// 中文注释：是什么：normalizeLanguages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeLanguages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeLanguages(languages: unknown) {
   const values = Array.isArray(languages) ? languages : ['zh-Hans', 'en']
-  const normalized = values.map((value) => safeText(value).trim()).filter(Boolean)
+  const normalized = values.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => safeText(value).trim()).filter(Boolean)
   return normalized.length ? [...new Set(normalized)] : ['zh-Hans', 'en']
 }
 
+// 中文注释：是什么：clampNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clampNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clampNumber(value: number, min: number, max: number) {
   if (!Number.isFinite(value)) return min
   return Math.min(max, Math.max(min, value))
 }
 
+// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeNumber(value: unknown) {
   try {
     const number = Number(value)
@@ -463,6 +487,7 @@ function safeNumber(value: unknown) {
   }
 }
 
+// 中文注释：是什么：safeText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeText(value: unknown) {
   if (value === null || value === undefined) return ''
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
@@ -471,16 +496,19 @@ function safeText(value: unknown) {
   return ''
 }
 
+// 中文注释：是什么：safeOcrItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeOcrItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeOcrItem(item: unknown): DocumentOcrItemLike {
   return item && typeof item === 'object' && !Array.isArray(item) ? item as DocumentOcrItemLike : {}
 }
 
+// 中文注释：是什么：sourceMetaOcr 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sourceMetaOcr 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sourceMetaOcr(sourceMeta: unknown) {
   return sourceMeta && typeof sourceMeta === 'object' && !Array.isArray(sourceMeta)
     ? (sourceMeta as Record<string, unknown>).ocr
     : undefined
 }
 
+// 中文注释：是什么：clampInteger 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clampInteger 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clampInteger(value: number, min: number, max: number, fallback: number) {
   if (!Number.isFinite(value)) return fallback
   return Math.min(max, Math.max(min, Math.round(value)))

@@ -102,7 +102,7 @@ const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? '
 const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
 const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
   .split(',')
-  .map((value) => value.trim())
+  .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value.trim())
   .filter(Boolean)
 const ACCESS_FAILURE_WINDOW_MS = readNumberEnv('ACCESS_FAILURE_WINDOW_MS', 10 * 60 * 1000, { min: 1000 })
 const ACCESS_MAX_FAILURES = readNumberEnv('ACCESS_MAX_FAILURES', 8, { integer: true, min: 1 })
@@ -227,6 +227,7 @@ const mimeTypes = new Map([
 ])
 const HASHED_ASSET_PATH_PATTERN = /^assets\/([^/]+-)[A-Za-z0-9_-]+\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|json|wasm|woff|woff2|ttf|otf)$/
 
+// 中文注释：是什么：readNumberEnv 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readNumberEnv 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function readNumberEnv(name, fallback, options = {}) {
   const raw = process.env[name]
   if (raw === undefined || raw === '') return fallback
@@ -242,10 +243,11 @@ function readNumberEnv(name, fallback, options = {}) {
   return normalized
 }
 
+// 中文注释：是什么：readDbEnvOverrides 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readDbEnvOverrides 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function readDbEnvOverrides() {
   const overrides = {}
   const dbEnvNames = ['DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME']
-  const hasDbEnv = dbEnvNames.some((name) => process.env[name] !== undefined && process.env[name] !== '')
+  const hasDbEnv = dbEnvNames.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (name) => process.env[name] !== undefined && process.env[name] !== '')
   if (process.env.DB_HOST?.trim()) overrides.host = process.env.DB_HOST.trim()
   if (process.env.DB_PORT) {
     overrides.port = readNumberEnv('DB_PORT', DEFAULT_DB_CONFIG.port, { integer: true, min: 1, max: 65535 })
@@ -260,15 +262,18 @@ function readDbEnvOverrides() {
   return overrides
 }
 
+// 中文注释：是什么：defaultDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 defaultDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function defaultDbConfig(overrides = readDbEnvOverrides()) {
   return { ...DEFAULT_DB_CONFIG, ...overrides }
 }
 
+// 中文注释：是什么：isPathInside 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isPathInside 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isPathInside(basePath, targetPath) {
   const relativePath = path.relative(path.resolve(basePath), path.resolve(targetPath))
   return !relativePath || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath))
 }
 
+// 中文注释：是什么：readDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readDbConfig() {
   const envOverrides = readDbEnvOverrides()
   const envDefaults = defaultDbConfig(envOverrides)
@@ -280,25 +285,30 @@ async function readDbConfig() {
   }
 }
 
+// 中文注释：是什么：writeDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeDbConfig(config) {
   await mkdir(dataDir, { recursive: true })
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`)
 }
 
+// 中文注释：是什么：legacyHashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 legacyHashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function legacyHashPassword(password, salt) {
   return createHash('sha256').update(`${salt}:${password}`).digest('hex')
 }
 
+// 中文注释：是什么：hashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hashPassword(password, salt, iterations = ACCESS_PASSWORD_ITERATIONS) {
   return pbkdf2Sync(`${password}`, salt, iterations, 32, 'sha256').toString('hex')
 }
 
+// 中文注释：是什么：timingSafeCompare 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 timingSafeCompare 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function timingSafeCompare(left, right) {
   const leftBuffer = Buffer.from(left)
   const rightBuffer = Buffer.from(right)
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer)
 }
 
+// 中文注释：是什么：verifyPasswordHash 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyPasswordHash 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function verifyPasswordHash(password, config) {
   if (config.algorithm === ACCESS_PASSWORD_ALGORITHM) {
     const iterations = Number(config.iterations) || ACCESS_PASSWORD_ITERATIONS
@@ -307,6 +317,7 @@ function verifyPasswordHash(password, config) {
   return timingSafeCompare(legacyHashPassword(password, config.salt), config.passwordHash)
 }
 
+// 中文注释：是什么：createAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createAccessConfig(password, source) {
   const salt = randomBytes(16).toString('hex')
   return {
@@ -320,6 +331,7 @@ function createAccessConfig(password, source) {
   }
 }
 
+// 中文注释：是什么：normalizeStoredAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeStoredAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeStoredAccessConfig(value) {
   if (!value || typeof value !== 'object') return null
   if (value.required === false) {
@@ -349,6 +361,7 @@ function normalizeStoredAccessConfig(value) {
   }
 }
 
+// 中文注释：是什么：readAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readAccessConfig() {
   const envPassword = process.env.MOBILE_ACCESS_PASSWORD
   if (envPassword) {
@@ -376,17 +389,20 @@ async function readAccessConfig() {
   }
 }
 
+// 中文注释：是什么：verifyAccessPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccessPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function verifyAccessPassword(password) {
   if (!accessConfig?.required) return true
   return verifyPasswordHash(`${password ?? ''}`, accessConfig)
 }
 
+// 中文注释：是什么：issueAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 issueAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function issueAccessToken() {
   const token = randomBytes(32).toString('hex')
   sessionTokens.set(token, Date.now() + ACCESS_TOKEN_TTL_MS)
   return token
 }
 
+// 中文注释：是什么：verifyAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function verifyAccessToken(token) {
   const expiresAt = token ? sessionTokens.get(token) : null
   if (!expiresAt) return false
@@ -397,16 +413,19 @@ function verifyAccessToken(token) {
   return true
 }
 
+// 中文注释：是什么：trustedForwardedHeader 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trustedForwardedHeader 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function trustedForwardedHeader(req, name) {
   if (!TRUST_PROXY_HEADERS) return ''
   const header = req.headers[name]
   return `${Array.isArray(header) ? header[0] : header ?? ''}`.split(',')[0].trim()
 }
 
+// 中文注释：是什么：accessClientKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 accessClientKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function accessClientKey(req) {
   return trustedForwardedHeader(req, 'x-forwarded-for') || req.socket.remoteAddress || 'unknown'
 }
 
+// 中文注释：是什么：accessFailureInfo 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 accessFailureInfo 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function accessFailureInfo(req) {
   const key = accessClientKey(req)
   const now = Date.now()
@@ -417,6 +436,7 @@ function accessFailureInfo(req) {
   return { key, ...current }
 }
 
+// 中文注释：是什么：assertAccessNotLocked 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertAccessNotLocked 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assertAccessNotLocked(req) {
   const info = accessFailureInfo(req)
   if (info.count < ACCESS_MAX_FAILURES) return
@@ -426,6 +446,7 @@ function assertAccessNotLocked(req) {
   throw error
 }
 
+// 中文注释：是什么：recordAccessFailure 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recordAccessFailure 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function recordAccessFailure(req) {
   const info = accessFailureInfo(req)
   accessFailures.set(info.key, {
@@ -434,18 +455,20 @@ function recordAccessFailure(req) {
   })
 }
 
+// 中文注释：是什么：clearAccessFailures 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearAccessFailures 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clearAccessFailures(req) {
   accessFailures.delete(accessClientKey(req))
 }
 
+// 中文注释：是什么：requestAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestAccessToken(req) {
   const header = req.headers['x-access-token']
   const headerToken = Array.isArray(header) ? header[0] : header
   if (headerToken) return headerToken
   const cookie = `${req.headers.cookie ?? ''}`
     .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith('rst_access='))
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => part.trim())
+    .find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => part.startsWith('rst_access='))
   if (!cookie) return ''
   try {
     return decodeURIComponent(cookie.slice('rst_access='.length))
@@ -454,6 +477,7 @@ function requestAccessToken(req) {
   }
 }
 
+// 中文注释：是什么：setAccessCookie 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setAccessCookie 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function setAccessCookie(res, token) {
   res.extraHeaders = {
     ...(res.extraHeaders ?? {}),
@@ -461,12 +485,14 @@ function setAccessCookie(res, token) {
   }
 }
 
+// 中文注释：是什么：requestId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestId(req) {
   const header = req.headers['x-request-id']
   const id = Array.isArray(header) ? header[0] : header
   return id && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : randomBytes(8).toString('hex')
 }
 
+// 中文注释：是什么：appendJsonLog 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appendJsonLog 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function appendJsonLog(filePath, entry) {
   try {
     await mkdir(logsDir, { recursive: true })
@@ -477,15 +503,17 @@ async function appendJsonLog(filePath, entry) {
   }
 }
 
+// 中文注释：是什么：rotateLogIfNeeded 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rotateLogIfNeeded 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function rotateLogIfNeeded(filePath) {
-  const fileStat = await stat(filePath).catch(() => null)
+  const fileStat = await stat(filePath).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
   if (!fileStat || fileStat.size < MAX_LOG_BYTES) return
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  await rename(filePath, `${filePath}.${stamp}`).catch(() => undefined)
+  await rename(filePath, `${filePath}.${stamp}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined)
 }
 
+// 中文注释：是什么：logAccess 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logAccess 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function logAccess(req, res, requestIdValue, startedAtMs) {
-  res.on('finish', () => {
+  res.on('finish', /* 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
     void appendJsonLog(accessLogPath, {
       time: new Date().toISOString(),
       requestId: requestIdValue,
@@ -499,6 +527,7 @@ function logAccess(req, res, requestIdValue, startedAtMs) {
   })
 }
 
+// 中文注释：是什么：logError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function logError(error, req, requestIdValue) {
   void appendJsonLog(errorLogPath, {
     time: new Date().toISOString(),
@@ -510,6 +539,7 @@ function logError(error, req, requestIdValue) {
   })
 }
 
+// 中文注释：是什么：logAudit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logAudit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function logAudit(req, command, requestIdValue) {
   if (READ_COMMANDS.has(command)) return
   void appendJsonLog(auditLogPath, {
@@ -521,18 +551,21 @@ function logAudit(req, command, requestIdValue) {
   })
 }
 
+// 中文注释：是什么：requestOriginAllowed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestOriginAllowed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestOriginAllowed(req) {
   const origin = req.headers.origin
   if (!origin) return true
   return Boolean(responseCorsOrigin(req))
 }
 
+// 中文注释：是什么：requestIpAllowed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestIpAllowed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestIpAllowed(req) {
   if (!ACCESS_ALLOWED_IPS.length) return true
   const ip = accessClientKey(req)
   return ACCESS_ALLOWED_IPS.includes(ip)
 }
 
+// 中文注释：是什么：responseCorsOrigin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 responseCorsOrigin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function responseCorsOrigin(req) {
   const origin = req.headers.origin
   if (!origin) return ''
@@ -540,16 +573,18 @@ function responseCorsOrigin(req) {
   const allowedOrigins =
     ACCESS_CONTROL_ALLOW_ORIGIN === 'same-origin'
       ? [requestHostOrigin(req)]
-      : ACCESS_CONTROL_ALLOW_ORIGIN.split(',').map((value) => value.trim()).filter(Boolean)
+      : ACCESS_CONTROL_ALLOW_ORIGIN.split(',').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value.trim()).filter(Boolean)
   return allowedOrigins.includes(origin) ? origin : ''
 }
 
+// 中文注释：是什么：requestHostOrigin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestHostOrigin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestHostOrigin(req) {
   const proto = trustedForwardedHeader(req, 'x-forwarded-proto') || 'http'
   const host = trustedForwardedHeader(req, 'x-forwarded-host') || req.headers.host
   return host ? `${proto}://${Array.isArray(host) ? host[0] : host}` : ''
 }
 
+// 中文注释：是什么：publicDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 publicDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function publicDbConfig(config) {
   return {
     ...config,
@@ -557,6 +592,7 @@ function publicDbConfig(config) {
   }
 }
 
+// 中文注释：是什么：sameConnection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sameConnection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sameConnection(left, right) {
   return (
     left.host?.trim() === right.host?.trim() &&
@@ -566,6 +602,7 @@ function sameConnection(left, right) {
   )
 }
 
+// 中文注释：是什么：mergeStoredPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeStoredPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function mergeStoredPassword(config) {
   const saved = await readDbConfig()
   if (!config.password && saved.password && sameConnection(config, saved)) {
@@ -577,6 +614,7 @@ async function mergeStoredPassword(config) {
   return config
 }
 
+// 中文注释：是什么：validateConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 validateConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function validateConfig(config) {
   if (!config?.host?.trim()) throw new Error('MySQL 主机不能为空')
   if (!config?.user?.trim()) throw new Error('MySQL 用户名不能为空')
@@ -586,6 +624,7 @@ function validateConfig(config) {
   }
 }
 
+// 中文注释：是什么：mysqlConn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mysqlConn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function mysqlConn(config, includeDatabase = true) {
   validateConfig(config)
   return mysql.createConnection({
@@ -599,6 +638,7 @@ async function mysqlConn(config, includeDatabase = true) {
   })
 }
 
+// 中文注释：是什么：createSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS material_groups (
@@ -614,7 +654,7 @@ async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE material_groups ADD COLUMN display_config_json LONGTEXT NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
@@ -670,72 +710,72 @@ async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE material_items ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query("ALTER TABLE material_items ADD COLUMN item_type VARCHAR(20) NOT NULL DEFAULT 'text'")
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN title VARCHAR(200) NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN content_hash CHAR(64) NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN source_meta_json LONGTEXT NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN import_session_id BIGINT UNSIGNED NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN client_request_id VARCHAR(80) NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN client_request_hash CHAR(64) NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN client_request_index INT UNSIGNED NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN tags_json LONGTEXT NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_content_hash (content_hash)')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
 
@@ -970,23 +1010,23 @@ async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN source_label VARCHAR(120) NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN result_payload LONGTEXT NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN rule_snapshot LONGTEXT NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN favorite TINYINT(1) NOT NULL DEFAULT 0')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
@@ -1044,7 +1084,7 @@ async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE generation_presets ADD COLUMN output_template TEXT NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
@@ -1083,28 +1123,28 @@ async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN pinned TINYINT(1) NOT NULL DEFAULT 0')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN tags_json LONGTEXT NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN click_count BIGINT UNSIGNED NOT NULL DEFAULT 0')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN last_clicked_at TIMESTAMP NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
@@ -1155,8 +1195,9 @@ async function createSchema(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
+  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (table, definition) => {
-    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
+    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
@@ -1206,7 +1247,7 @@ async function createSchema(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
-  await conn.query('ALTER TABLE memory_review_logs DROP INDEX uniq_memory_review_log_review').catch((error) => {
+  await conn.query('ALTER TABLE memory_review_logs DROP INDEX uniq_memory_review_log_review').catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
     if (error?.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw error
   })
 
@@ -1244,9 +1285,11 @@ async function createSchema(conn) {
   await conn.execute('INSERT IGNORE INTO quote_groups (name) VALUES (?)', ['默认语录库'])
 }
 
+// 中文注释：是什么：addBackupMetadataSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addBackupMetadataSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addBackupMetadataSchema(conn) {
+  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (table, definition) => {
-    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
+    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
@@ -1257,19 +1300,22 @@ async function addBackupMetadataSchema(conn) {
   await addColumn('quote_items', 'tags_json LONGTEXT NULL')
 }
 
+// 中文注释：是什么：addFormalTagSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addFormalTagSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addFormalTagSchema(conn) {
   await createFormalTagSchema(conn)
   await rebuildTagIndex(conn)
 }
 
+// 中文注释：是什么：addDisplayConfigSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addDisplayConfigSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addDisplayConfigSchema(conn) {
   await conn
     .query('ALTER TABLE material_groups ADD COLUMN display_config_json LONGTEXT NULL')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 }
 
+// 中文注释：是什么：addDisplayObservationSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addDisplayObservationSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addDisplayObservationSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS display_observations (
@@ -1291,9 +1337,11 @@ async function addDisplayObservationSchema(conn) {
   `)
 }
 
+// 中文注释：是什么：addComplexRequestSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addComplexRequestSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addComplexRequestSchema(conn) {
+  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (definition) => {
-    await conn.query(`ALTER TABLE material_items ADD COLUMN ${definition}`).catch((error) => {
+    await conn.query(`ALTER TABLE material_items ADD COLUMN ${definition}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
@@ -1303,18 +1351,21 @@ async function addComplexRequestSchema(conn) {
   await addColumn('client_request_index INT UNSIGNED NULL')
   await conn
     .query('ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
 }
 
+// 中文注释：是什么：addImportTaskSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addImportTaskSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addImportTaskSchema(conn) {
   await createSchema(conn)
 }
 
+// 中文注释：是什么：addImportStagingSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addImportStagingSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addImportStagingSchema(conn) {
+  // 中文注释：是什么：addMaterialColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addMaterialColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addMaterialColumn = async (definition) => {
-    await conn.query(`ALTER TABLE material_items ADD COLUMN ${definition}`).catch((error) => {
+    await conn.query(`ALTER TABLE material_items ADD COLUMN ${definition}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
@@ -1323,15 +1374,17 @@ async function addImportStagingSchema(conn) {
   await addMaterialColumn('import_session_id BIGINT UNSIGNED NULL')
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   await createSchema(conn)
 }
 
+// 中文注释：是什么：addImportQueueSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addImportQueueSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addImportQueueSchema(conn) {
+  // 中文注释：是什么：addSessionColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addSessionColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addSessionColumn = async (definition) => {
-    await conn.query(`ALTER TABLE import_sessions ADD COLUMN ${definition}`).catch((error) => {
+    await conn.query(`ALTER TABLE import_sessions ADD COLUMN ${definition}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
@@ -1345,19 +1398,22 @@ async function addImportQueueSchema(conn) {
   await addSessionColumn('retry_count INT UNSIGNED NOT NULL DEFAULT 0')
   await conn
     .query('ALTER TABLE import_sessions ADD KEY idx_import_sessions_queue (status, priority, updated_at)')
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
 }
 
+// 中文注释：是什么：addDataGovernanceSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addDataGovernanceSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addDataGovernanceSchema(conn) {
+  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (table, definition) => {
-    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
+    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
+  // 中文注释：是什么：addIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addIndex = async (table, definition) => {
-    await conn.query(`ALTER TABLE ${table} ADD ${definition}`).catch((error) => {
+    await conn.query(`ALTER TABLE ${table} ADD ${definition}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   }
@@ -1423,21 +1479,25 @@ async function addDataGovernanceSchema(conn) {
   `)
 }
 
+// 中文注释：是什么：addActiveGroupNameIndexes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addActiveGroupNameIndexes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addActiveGroupNameIndexes(conn) {
+  // 中文注释：是什么：addGeneratedNameColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addGeneratedNameColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addGeneratedNameColumn = async (table) => {
     await conn
       .query(`ALTER TABLE ${table} ADD COLUMN active_name VARCHAR(120) GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL THEN name ELSE NULL END) STORED`)
-      .catch((error) => {
+      .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
         if (error?.code !== 'ER_DUP_FIELDNAME') throw error
       })
   }
+  // 中文注释：是什么：dropIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 dropIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const dropIndex = async (table, indexName) => {
-    await conn.query(`ALTER TABLE ${table} DROP INDEX ${indexName}`).catch((error) => {
+    await conn.query(`ALTER TABLE ${table} DROP INDEX ${indexName}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw error
     })
   }
+  // 中文注释：是什么：addUniqueIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addUniqueIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addUniqueIndex = async (table, indexName) => {
-    await conn.query(`ALTER TABLE ${table} ADD UNIQUE KEY ${indexName} (active_name)`).catch((error) => {
+    await conn.query(`ALTER TABLE ${table} ADD UNIQUE KEY ${indexName} (active_name)`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   }
@@ -1450,9 +1510,11 @@ async function addActiveGroupNameIndexes(conn) {
   await addUniqueIndex('quote_groups', 'uniq_quote_group_active_name')
 }
 
+// 中文注释：是什么：addScalePerformanceIndexes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addScalePerformanceIndexes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addScalePerformanceIndexes(conn) {
+  // 中文注释：是什么：addIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addIndex = async (sql) => {
-    await conn.query(sql).catch((error) => {
+    await conn.query(sql).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   }
@@ -1467,6 +1529,7 @@ async function addScalePerformanceIndexes(conn) {
   await addIndex('ALTER TABLE item_tags ADD KEY idx_item_tags_type_tag_item (target_type, tag_id, item_id)')
 }
 
+// 中文注释：是什么：createRandomStatsSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createRandomStatsSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createRandomStatsSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS random_item_stats (
@@ -1494,6 +1557,7 @@ async function createRandomStatsSchema(conn) {
   `)
 }
 
+// 中文注释：是什么：createBackgroundAssetSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createBackgroundAssetSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createBackgroundAssetSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS background_assets (
@@ -1521,13 +1585,15 @@ async function createBackgroundAssetSchema(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
+  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (sql) => {
-    await conn.query(sql).catch((error) => {
+    await conn.query(sql).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
+  // 中文注释：是什么：addIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addIndex = async (sql) => {
-    await conn.query(sql).catch((error) => {
+    await conn.query(sql).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   }
@@ -1545,14 +1611,17 @@ async function createBackgroundAssetSchema(conn) {
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_thumbnail_path (thumbnail_path(191))')
 }
 
+// 中文注释：是什么：addThumbnailCacheSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addThumbnailCacheSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addThumbnailCacheSchema(conn) {
+  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (sql) => {
-    await conn.query(sql).catch((error) => {
+    await conn.query(sql).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
+  // 中文注释：是什么：addIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addIndex = async (sql) => {
-    await conn.query(sql).catch((error) => {
+    await conn.query(sql).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   }
@@ -1571,9 +1640,11 @@ async function addThumbnailCacheSchema(conn) {
   await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
 }
 
+// 中文注释：是什么：addMaterialSourceMetaSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addMaterialSourceMetaSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addMaterialSourceMetaSchema(conn) {
+  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (sql) => {
-    await conn.query(sql).catch((error) => {
+    await conn.query(sql).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
@@ -1582,9 +1653,10 @@ async function addMaterialSourceMetaSchema(conn) {
   await addColumn('ALTER TABLE material_assets ADD COLUMN source_meta_json LONGTEXT NULL')
 }
 
+// 中文注释：是什么：addLongMaterialTextSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addLongMaterialTextSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addLongMaterialTextSchema(conn) {
   await conn.query('ALTER TABLE material_items MODIFY COLUMN value LONGTEXT NOT NULL')
-  await conn.query('ALTER TABLE import_items ADD COLUMN text_content LONGTEXT NULL').catch((error) => {
+  await conn.query('ALTER TABLE import_items ADD COLUMN text_content LONGTEXT NULL').catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
     if (error?.code !== 'ER_DUP_FIELDNAME') throw error
   })
   await conn.query(`
@@ -1595,9 +1667,11 @@ async function addLongMaterialTextSchema(conn) {
   `)
 }
 
+// 中文注释：是什么：addQuoteClickStatsSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addQuoteClickStatsSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addQuoteClickStatsSchema(conn) {
+  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (definition) => {
-    await conn.query(`ALTER TABLE quote_items ADD COLUMN ${definition}`).catch((error) => {
+    await conn.query(`ALTER TABLE quote_items ADD COLUMN ${definition}`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
@@ -1699,6 +1773,7 @@ const SCHEMA_MIGRATIONS = [
   },
 ]
 
+// 中文注释：是什么：ensureSchemaMigrationsTable 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensureSchemaMigrationsTable 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function ensureSchemaMigrationsTable(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -1710,10 +1785,11 @@ async function ensureSchemaMigrationsTable(conn) {
   `)
 }
 
+// 中文注释：是什么：runSchemaMigrations 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 runSchemaMigrations 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function runSchemaMigrations(conn) {
   await ensureSchemaMigrationsTable(conn)
   const [rows] = await conn.query('SELECT version FROM schema_migrations')
-  const appliedVersions = new Set(rows.map((row) => Number(row.version)))
+  const appliedVersions = new Set(rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => Number(row.version)))
 
   for (const migration of SCHEMA_MIGRATIONS) {
     if (appliedVersions.has(migration.version)) continue
@@ -1725,6 +1801,7 @@ async function runSchemaMigrations(conn) {
   }
 }
 
+// 中文注释：是什么：ensureDatabase 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensureDatabase 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function ensureDatabase(config) {
   let serverConn
   let conn
@@ -1736,7 +1813,7 @@ async function ensureDatabase(config) {
 
     conn = await mysqlConn(config)
     await runSchemaMigrations(conn)
-    const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
+    const settings = await loadSettings(conn).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => DEFAULT_SETTINGS)
     await saveSettingsToDb(conn, settings)
   } finally {
     await serverConn?.end()
@@ -1744,6 +1821,7 @@ async function ensureDatabase(config) {
   }
 }
 
+// 中文注释：是什么：testMysqlConnection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 testMysqlConnection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function testMysqlConnection(config) {
   let conn
   try {
@@ -1759,9 +1837,10 @@ async function testMysqlConnection(config) {
   }
 }
 
+// 中文注释：是什么：loadSettings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadSettings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadSettings(conn) {
   const [rows] = await conn.query('SELECT setting_key, setting_value FROM app_settings')
-  const values = new Map(rows.map((row) => [row.setting_key, row.setting_value]))
+  const values = new Map(rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => [row.setting_key, row.setting_value]))
   const settings = { ...DEFAULT_SETTINGS }
 
   const defaultGroupId = values.get('default_group_id')
@@ -1814,6 +1893,7 @@ async function loadSettings(conn) {
   return settings
 }
 
+// 中文注释：是什么：saveSettingsToDb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveSettingsToDb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function saveSettingsToDb(conn, settings) {
   const pairs = [
     ['default_group_id', settings.defaultGroupId?.toString() ?? ''],
@@ -1847,6 +1927,7 @@ async function saveSettingsToDb(conn, settings) {
   }
 }
 
+// 中文注释：是什么：loadGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadGroups(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -1864,7 +1945,7 @@ async function loadGroups(conn) {
     ORDER BY g.id ASC
   `)
 
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     id: Number(row.id),
     name: row.name,
     displayConfig: normalizeGroupDisplayConfig(parseJsonObject(row.display_config_json)),
@@ -1875,6 +1956,7 @@ async function loadGroups(conn) {
   }))
 }
 
+// 中文注释：是什么：groupExists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 groupExists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function groupExists(conn, groupId) {
   const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ? AND deleted_at IS NULL', [
     groupId,
@@ -1882,6 +1964,7 @@ async function groupExists(conn, groupId) {
   return Number(rows[0]?.count ?? 0) > 0
 }
 
+// 中文注释：是什么：itemGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 itemGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function itemGroupId(conn, itemId) {
   const [rows] = await conn.execute(
     `SELECT i.group_id
@@ -1894,6 +1977,7 @@ async function itemGroupId(conn, itemId) {
   return Number(rows[0].group_id)
 }
 
+// 中文注释：是什么：resolveActiveGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveActiveGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function resolveActiveGroupId(conn, requestedGroupId, settings) {
   if (requestedGroupId && (await groupExists(conn, requestedGroupId))) return requestedGroupId
   if (settings.defaultGroupId && (await groupExists(conn, settings.defaultGroupId))) {
@@ -1904,17 +1988,20 @@ async function resolveActiveGroupId(conn, requestedGroupId, settings) {
   return rows[0]?.id ? Number(rows[0].id) : null
 }
 
+// 中文注释：是什么：pageLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pageLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pageLimit(value, fallback, max) {
   const limit = Math.trunc(safeNumber(value) ?? NaN)
   if (!Number.isFinite(limit) || limit <= 0) return fallback
   return Math.min(max, limit)
 }
 
+// 中文注释：是什么：pageOffset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pageOffset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pageOffset(value) {
   const offset = Math.trunc(safeNumber(value) ?? NaN)
   return Number.isFinite(offset) && offset > 0 ? offset : 0
 }
 
+// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeNumber(value) {
   try {
     const number = Number(value)
@@ -1924,6 +2011,7 @@ function safeNumber(value) {
   }
 }
 
+// 中文注释：是什么：pagedResult 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pagedResult 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pagedResult(items, total, limit, offset) {
   return {
     items,
@@ -1934,6 +2022,7 @@ function pagedResult(items, total, limit, offset) {
   }
 }
 
+// 中文注释：是什么：mapMaterialItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mapMaterialItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mapMaterialItem(row) {
   return {
     id: Number(row.id),
@@ -1953,6 +2042,7 @@ function mapMaterialItem(row) {
   }
 }
 
+// 中文注释：是什么：loadItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadItems(conn, groupId) {
   if (!groupId) return []
   const [rows] = await conn.execute(
@@ -1982,10 +2072,11 @@ async function loadItems(conn, groupId) {
   return rows.map(mapMaterialItem)
 }
 
+// 中文注释：是什么：loadItemsForGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItemsForGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadItemsForGroups(conn, groupIds) {
-  const ids = [...new Set((groupIds ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+  const ids = [...new Set((groupIds ?? []).map(Number).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => Number.isFinite(id) && id > 0))]
   if (!ids.length) return []
-  const placeholders = ids.map(() => '?').join(',')
+  const placeholders = ids.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
   const [rows] = await conn.query(
     `
     SELECT
@@ -2013,6 +2104,7 @@ async function loadItemsForGroups(conn, groupIds) {
   return rows.map(mapMaterialItem)
 }
 
+// 中文注释：是什么：normalizeMaterialQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMaterialQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMaterialQuery(payload = {}) {
   const groupId = safeNumber(payload.groupId)
   return {
@@ -2030,6 +2122,7 @@ function normalizeMaterialQuery(payload = {}) {
   }
 }
 
+// 中文注释：是什么：materialOrderBy 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialOrderBy 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialOrderBy(sortMode) {
   if (sortMode === 'created_desc') return 'i.created_at DESC, i.id DESC'
   if (sortMode === 'weight_desc') return 'i.weight DESC, i.updated_at DESC, i.id DESC'
@@ -2038,6 +2131,7 @@ function materialOrderBy(sortMode) {
   return 'i.updated_at DESC, i.id DESC'
 }
 
+// 中文注释：是什么：materialWhereClause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialWhereClause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialWhereClause(filters = {}) {
   const query = normalizeMaterialQuery(filters)
   const conditions = [
@@ -2100,6 +2194,7 @@ function materialWhereClause(filters = {}) {
   }
 }
 
+// 中文注释：是什么：loadMaterialPage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMaterialPage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadMaterialPage(conn, filters = {}) {
   const where = materialWhereClause(filters)
   const limit = where.limit
@@ -2136,6 +2231,7 @@ async function loadMaterialPage(conn, filters = {}) {
   return pagedResult(rows.map(mapMaterialItem), total, limit, offset)
 }
 
+// 中文注释：是什么：loadMaterialItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMaterialItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadMaterialItem(conn, id) {
   const [rows] = await conn.execute(
     `
@@ -2164,6 +2260,7 @@ async function loadMaterialItem(conn, id) {
   return rows[0] ? mapMaterialItem(rows[0]) : null
 }
 
+// 中文注释：是什么：normalizeHistoryQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeHistoryQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeHistoryQuery(payload = {}) {
   const groupFilter = `${payload.groupFilter ?? 'all'}`.trim() || 'all'
   const selectedGroupId = payload.selectedGroupId === null || payload.selectedGroupId === undefined
@@ -2182,10 +2279,12 @@ function normalizeHistoryQuery(payload = {}) {
   }
 }
 
+// 中文注释：是什么：historyLikePattern 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 historyLikePattern 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function historyLikePattern(value) {
-  return `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`
+  return `%${value.replace(/[\\%_]/g, /* 中文注释：是什么：replace 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 replace 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => `\\${part}`)}%`
 }
 
+// 中文注释：是什么：historyWhereClause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 historyWhereClause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function historyWhereClause(filters = {}) {
   const query = normalizeHistoryQuery(filters)
   const conditions = ['h.deleted_at IS NULL']
@@ -2231,6 +2330,7 @@ function historyWhereClause(filters = {}) {
   }
 }
 
+// 中文注释：是什么：historyOrderBy 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 historyOrderBy 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function historyOrderBy(sortMode) {
   if (sortMode === 'oldest') return 'h.created_at ASC, h.id ASC'
   if (sortMode === 'count_desc') return 'h.count_requested DESC, h.created_at DESC, h.id DESC'
@@ -2238,6 +2338,7 @@ function historyOrderBy(sortMode) {
   return 'h.created_at DESC, h.id DESC'
 }
 
+// 中文注释：是什么：mapHistoryRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mapHistoryRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mapHistoryRow(row) {
   return {
     id: Number(row.id),
@@ -2257,6 +2358,7 @@ function mapHistoryRow(row) {
   }
 }
 
+// 中文注释：是什么：loadHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadHistory(conn, filters = {}) {
   const where = historyWhereClause(filters)
   const [rows] = await conn.query(`
@@ -2289,6 +2391,7 @@ async function loadHistory(conn, filters = {}) {
   return rows.map(mapHistoryRow)
 }
 
+// 中文注释：是什么：loadHistoryPage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadHistoryPage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadHistoryPage(conn, filters = {}) {
   const where = historyWhereClause(filters)
   const limit = where.limit
@@ -2332,6 +2435,7 @@ async function loadHistoryPage(conn, filters = {}) {
   return pagedResult(rows.map(mapHistoryRow), total, limit, offset)
 }
 
+// 中文注释：是什么：loadPresets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPresets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadPresets(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -2348,7 +2452,7 @@ async function loadPresets(conn) {
     ORDER BY updated_at DESC, id DESC
   `)
 
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     id: Number(row.id),
     name: row.name,
     countRequested: Number(row.count_requested),
@@ -2361,6 +2465,7 @@ async function loadPresets(conn) {
   }))
 }
 
+// 中文注释：是什么：loadQuoteGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadQuoteGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadQuoteGroups(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -2376,7 +2481,7 @@ async function loadQuoteGroups(conn) {
     ORDER BY g.id ASC
   `)
 
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     id: Number(row.id),
     name: row.name,
     createdAt: row.created_at,
@@ -2385,6 +2490,7 @@ async function loadQuoteGroups(conn) {
   }))
 }
 
+// 中文注释：是什么：loadQuoteItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadQuoteItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadQuoteItems(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -2405,7 +2511,7 @@ async function loadQuoteItems(conn) {
     ORDER BY q.group_id ASC, q.id DESC
   `)
 
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     id: Number(row.id),
     groupId: Number(row.group_id),
     value: row.value,
@@ -2420,6 +2526,7 @@ async function loadQuoteItems(conn) {
   }))
 }
 
+// 中文注释：是什么：quoteGroupExists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 quoteGroupExists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function quoteGroupExists(conn, groupId) {
   const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM quote_groups WHERE id = ? AND deleted_at IS NULL', [
     groupId,
@@ -2427,6 +2534,7 @@ async function quoteGroupExists(conn, groupId) {
   return Number(rows[0]?.count ?? 0) > 0
 }
 
+// 中文注释：是什么：quoteGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 quoteGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function quoteGroupId(conn, quoteId) {
   const [rows] = await conn.execute(
     `SELECT q.group_id
@@ -2439,6 +2547,7 @@ async function quoteGroupId(conn, quoteId) {
   return Number(rows[0].group_id)
 }
 
+// 中文注释：是什么：connectedAppData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 connectedAppData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function connectedAppData(config, requestedGroupId, options = {}) {
   let conn
   try {
@@ -2495,6 +2604,7 @@ async function connectedAppData(config, requestedGroupId, options = {}) {
   }
 }
 
+// 中文注释：是什么：appData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function appData(requestedGroupId, options = {}) {
   const config = await readDbConfig()
   try {
@@ -2519,27 +2629,31 @@ async function appData(requestedGroupId, options = {}) {
   }
 }
 
+// 中文注释：是什么：nonEmptyName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 nonEmptyName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function nonEmptyName(value, field) {
   const name = `${value ?? ''}`.trim()
   if (!name) throw new Error(`${field}不能为空`)
   return name
 }
 
+// 中文注释：是什么：parseLines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseLines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function parseLines(rawText) {
   return `${rawText ?? ''}`
     .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim())
     .filter(Boolean)
 }
 
+// 中文注释：是什么：normalizedWeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizedWeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizedWeight(value) {
   const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight < 0) return 0
   return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
+// 中文注释：是什么：materialRandomCandidates 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialRandomCandidates 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialRandomCandidates(items) {
-  return items.map((item) => ({
+  return items.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({
     id: item.id,
     groupId: item.groupId,
     value: item.value,
@@ -2550,6 +2664,7 @@ function materialRandomCandidates(items) {
   }))
 }
 
+// 中文注释：是什么：normalizeRandomRulePayload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomRulePayload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRandomRulePayload(rule = {}) {
   if (!rule || typeof rule !== 'object') rule = {}
   const groupRatios = {}
@@ -2573,6 +2688,7 @@ function normalizeRandomRulePayload(rule = {}) {
   }
 }
 
+// 中文注释：是什么：normalizeRandomFairnessPayload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomFairnessPayload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRandomFairnessPayload(fairness = {}) {
   if (!fairness || typeof fairness !== 'object') fairness = {}
   const mode = ['off', 'cooldown', 'decay', 'pity', 'balanced'].includes(fairness.mode)
@@ -2589,6 +2705,7 @@ function normalizeRandomFairnessPayload(fairness = {}) {
   }
 }
 
+// 中文注释：是什么：normalizeRandomPreviousPayload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomPreviousPayload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRandomPreviousPayload(previous = {}) {
   if (!previous || typeof previous !== 'object') previous = {}
   return {
@@ -2597,9 +2714,10 @@ function normalizeRandomPreviousPayload(previous = {}) {
   }
 }
 
+// 中文注释：是什么：loadRandomItemStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadRandomItemStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadRandomItemStats(conn, itemIds) {
   const stats = {}
-  const trackedIds = new Set(itemIds.map((id) => String(id)))
+  const trackedIds = new Set(itemIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => String(id)))
   if (!trackedIds.size) return stats
 
   for (const id of trackedIds) {
@@ -2607,7 +2725,7 @@ async function loadRandomItemStats(conn, itemIds) {
   }
 
   try {
-    const placeholders = [...trackedIds].map(() => '?').join(',')
+    const placeholders = [...trackedIds].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
     const [rows] = await conn.query(
       `SELECT item_id, hit_count, miss_rounds, last_hit_history_id,
         DATE_FORMAT(last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at
@@ -2635,9 +2753,10 @@ async function loadRandomItemStats(conn, itemIds) {
   return stats
 }
 
+// 中文注释：是什么：loadRecentRandomItemStatsFromHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadRecentRandomItemStatsFromHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadRecentRandomItemStatsFromHistory(conn, itemIds) {
   const stats = {}
-  const trackedIds = new Set(itemIds.map((id) => String(id)))
+  const trackedIds = new Set(itemIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => String(id)))
   if (!trackedIds.size) return stats
 
   const [rows] = await conn.query(`
@@ -2652,10 +2771,10 @@ async function loadRecentRandomItemStatsFromHistory(conn, itemIds) {
     stats[id] = { hitCount: 0, missRounds: rows.length }
   }
 
-  rows.forEach((row, round) => {
+  rows.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row, round) => {
     const payload = parseJsonObject(row.result_payload)
-    const sequence = Array.isArray(payload?.sequence) ? [...new Set(payload.sequence.map((id) => String(id)))] : []
-    sequence.forEach((id) => {
+    const sequence = Array.isArray(payload?.sequence) ? [...new Set(payload.sequence.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => String(id)))] : []
+    sequence.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => {
       if (!trackedIds.has(id)) return
       const current = stats[id]
       current.hitCount += 1
@@ -2670,6 +2789,7 @@ async function loadRecentRandomItemStatsFromHistory(conn, itemIds) {
   return stats
 }
 
+// 中文注释：是什么：loadRandomStatsRows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadRandomStatsRows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadRandomStatsRows(conn, payload = {}) {
   const groupId = Number(payload.groupId)
   const params = []
@@ -2699,7 +2819,7 @@ async function loadRandomStatsRows(conn, payload = {}) {
     `,
     params,
   )
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     itemId: Number(row.item_id),
     groupId: Number(row.group_id),
     itemType: row.item_type || 'text',
@@ -2716,6 +2836,7 @@ async function loadRandomStatsRows(conn, payload = {}) {
   }))
 }
 
+// 中文注释：是什么：clearRandomStatsRows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearRandomStatsRows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function clearRandomStatsRows(conn, payload = {}) {
   const groupId = Number(payload.groupId)
   if (Number.isFinite(groupId) && groupId > 0) {
@@ -2737,33 +2858,35 @@ async function clearRandomStatsRows(conn, payload = {}) {
   }
 }
 
+// 中文注释：是什么：randomStatsGroupIds 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 randomStatsGroupIds 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function randomStatsGroupIds(groupId, ruleSnapshot) {
   if (ruleSnapshot?.useMixedGroups && Array.isArray(ruleSnapshot.activeMixedGroupIds)) {
-    return [...new Set(ruleSnapshot.activeMixedGroupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+    return [...new Set(ruleSnapshot.activeMixedGroupIds.map(Number).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => Number.isFinite(id) && id > 0))]
   }
   const id = Number(groupId)
   return Number.isFinite(id) && id > 0 ? [id] : []
 }
 
+// 中文注释：是什么：syncRandomItemStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 syncRandomItemStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot, groupId) {
-  const selectedIds = resultItemIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+  const selectedIds = resultItemIds.map(Number).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => Number.isFinite(id) && id > 0)
   const selectedSet = new Set(selectedIds)
   const groupIds = randomStatsGroupIds(groupId, ruleSnapshot)
   let candidateIds = [...selectedSet]
 
   if (groupIds.length) {
-    const placeholders = groupIds.map(() => '?').join(',')
+    const placeholders = groupIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
     const [rows] = await conn.query(
       `SELECT id FROM material_items
        WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL`,
       groupIds,
     )
-    candidateIds = [...new Set([...candidateIds, ...rows.map((row) => Number(row.id)).filter((id) => Number.isFinite(id))])]
+    candidateIds = [...new Set([...candidateIds, ...rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => Number(row.id)).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => Number.isFinite(id))])]
   }
 
-  const missedIds = candidateIds.filter((id) => !selectedSet.has(id))
+  const missedIds = candidateIds.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => !selectedSet.has(id))
   if (missedIds.length) {
-    const placeholders = missedIds.map(() => '?').join(',')
+    const placeholders = missedIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
     await conn.query(
       `INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds)
        SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 0, 1
@@ -2798,11 +2921,13 @@ async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot,
   }
 }
 
+// 中文注释：是什么：optionalLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 optionalLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function optionalLabel(value) {
   const label = `${value ?? ''}`.trim().slice(0, 120)
   return label || null
 }
 
+// 中文注释：是什么：parseJsonObject 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseJsonObject 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function parseJsonObject(value) {
   if (!value) return null
   try {
@@ -2813,11 +2938,13 @@ function parseJsonObject(value) {
   }
 }
 
+// 中文注释：是什么：jsonText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 jsonText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function jsonText(value) {
   if (value === undefined || value === null) return null
   return JSON.stringify(value)
 }
 
+// 中文注释：是什么：assetSourceMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetSourceMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assetSourceMeta(sourceMeta, index) {
   if (!sourceMeta || typeof sourceMeta !== 'object' || Array.isArray(sourceMeta)) return null
   const sources = Array.isArray(sourceMeta.sources) ? sourceMeta.sources : []
@@ -2837,6 +2964,7 @@ function assetSourceMeta(sourceMeta, index) {
   }
 }
 
+// 中文注释：是什么：withAssetSourceMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 withAssetSourceMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function withAssetSourceMeta(asset, sourceMeta, index) {
   return {
     ...asset,
@@ -2844,6 +2972,7 @@ function withAssetSourceMeta(asset, sourceMeta, index) {
   }
 }
 
+// 中文注释：是什么：actorLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 actorLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function actorLabel(req, payload = {}) {
   const explicit = optionalLabel(payload.actorLabel)
   if (explicit) return explicit
@@ -2851,10 +2980,12 @@ function actorLabel(req, payload = {}) {
   return `browser:${accessClientKey(req)}`.slice(0, 120)
 }
 
+// 中文注释：是什么：newOperationKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 newOperationKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function newOperationKey(action) {
   return `${action}-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}`.slice(0, 80)
 }
 
+// 中文注释：是什么：writeOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeOperationJournal(conn, entry) {
   const operationKey = entry.operationKey ?? newOperationKey(entry.action ?? 'operation')
   await conn.execute(
@@ -2877,12 +3008,13 @@ async function writeOperationJournal(conn, entry) {
   return operationKey
 }
 
+// 中文注释：是什么：backupManifestStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupManifestStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backupManifestStats(backup) {
   const groups = Array.isArray(backup?.groups) ? backup.groups : []
   return {
     version: backup?.version ?? null,
     groups: groups.length,
-    items: groups.reduce((count, group) => count + (Array.isArray(group?.items) ? group.items.length : 0), 0),
+    items: groups.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (count, group) => count + (Array.isArray(group?.items) ? group.items.length : 0), 0),
     history: Array.isArray(backup?.history) ? backup.history.length : 0,
     quoteGroups: Array.isArray(backup?.quoteGroups) ? backup.quoteGroups.length : 0,
     backgroundAssets: Array.isArray(backup?.backgroundAssets) ? backup.backgroundAssets.length : 0,
@@ -2890,6 +3022,7 @@ function backupManifestStats(backup) {
   }
 }
 
+// 中文注释：是什么：writeRestoreOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeRestoreOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeRestoreOperationJournal(conn, { actorLabel, backup, source }) {
   try {
     await writeOperationJournal(conn, {
@@ -2906,6 +3039,7 @@ async function writeRestoreOperationJournal(conn, { actorLabel, backup, source }
   }
 }
 
+// 中文注释：是什么：writeDataVersion 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeDataVersion 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeDataVersion(conn, targetType, targetId, action, before, after, operationKey, actor) {
   await conn.execute(
     `INSERT INTO data_versions
@@ -2923,19 +3057,22 @@ async function writeDataVersion(conn, targetType, targetId, action, before, afte
   )
 }
 
+// 中文注释：是什么：deletedAtSelect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deletedAtSelect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function deletedAtSelect(alias = '') {
   const prefix = alias ? `${alias}.` : ''
   return `DATE_FORMAT(${prefix}deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at`
 }
 
+// 中文注释：是什么：uniquePositiveIds 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 uniquePositiveIds 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function uniquePositiveIds(ids) {
-  return [...new Set((ids ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+  return [...new Set((ids ?? []).map(Number).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => Number.isFinite(id) && id > 0))]
 }
 
+// 中文注释：是什么：loadMaterialSnapshots 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMaterialSnapshots 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadMaterialSnapshots(conn, ids) {
   const itemIds = uniquePositiveIds(ids)
   if (!itemIds.length) return []
-  const placeholders = itemIds.map(() => '?').join(',')
+  const placeholders = itemIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
   const [itemRows] = await conn.query(
     `SELECT
        i.id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.tags_json,
@@ -2981,7 +3118,7 @@ async function loadMaterialSnapshots(conn, ids) {
     })
     assetsByItem.set(itemId, current)
   }
-  return itemRows.map((row) => ({
+  return itemRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     id: Number(row.id),
     groupId: Number(row.group_id),
     groupName: row.group_name,
@@ -3004,6 +3141,7 @@ async function loadMaterialSnapshots(conn, ids) {
   }))
 }
 
+// 中文注释：是什么：loadQuoteSnapshots 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadQuoteSnapshots 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadQuoteSnapshots(conn, ids) {
   const quoteIds = uniquePositiveIds(ids)
   if (!quoteIds.length) return []
@@ -3014,11 +3152,11 @@ async function loadQuoteSnapshots(conn, ids) {
        DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
      FROM quote_items q
      LEFT JOIN quote_groups g ON g.id = q.group_id
-     WHERE q.id IN (${quoteIds.map(() => '?').join(',')})
+     WHERE q.id IN (${quoteIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})
      ORDER BY q.id ASC`,
     quoteIds,
   )
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     id: Number(row.id),
     groupId: Number(row.group_id),
     groupName: row.group_name,
@@ -3033,6 +3171,7 @@ async function loadQuoteSnapshots(conn, ids) {
   }))
 }
 
+// 中文注释：是什么：loadHistorySnapshots 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadHistorySnapshots 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadHistorySnapshots(conn, ids) {
   const historyIds = uniquePositiveIds(ids)
   if (!historyIds.length) return []
@@ -3043,11 +3182,11 @@ async function loadHistorySnapshots(conn, ids) {
        DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
      FROM generation_history h
      LEFT JOIN material_groups g ON g.id = h.group_id
-     WHERE h.id IN (${historyIds.map(() => '?').join(',')})
+     WHERE h.id IN (${historyIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})
      ORDER BY h.id ASC`,
     historyIds,
   )
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     id: Number(row.id),
     groupId: row.group_id === null ? null : Number(row.group_id),
     groupName: row.group_name,
@@ -3065,10 +3204,11 @@ async function loadHistorySnapshots(conn, ids) {
   }))
 }
 
+// 中文注释：是什么：softDeleteRows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 softDeleteRows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function softDeleteRows(conn, table, ids, actor, extraWhere = '', extraParams = []) {
   const rowIds = uniquePositiveIds(ids)
   if (!rowIds.length) return 0
-  const placeholders = rowIds.map(() => '?').join(',')
+  const placeholders = rowIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
   const [result] = await conn.query(
     `UPDATE ${table}
      SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?
@@ -3078,18 +3218,20 @@ async function softDeleteRows(conn, table, ids, actor, extraWhere = '', extraPar
   return Number(result.affectedRows ?? 0)
 }
 
+// 中文注释：是什么：restoreRows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreRows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function restoreRows(conn, table, ids) {
   const rowIds = uniquePositiveIds(ids)
   if (!rowIds.length) return 0
   const [result] = await conn.query(
     `UPDATE ${table}
      SET deleted_at = NULL, deleted_by = NULL
-     WHERE id IN (${rowIds.map(() => '?').join(',')})`,
+     WHERE id IN (${rowIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})`,
     rowIds,
   )
   return Number(result.affectedRows ?? 0)
 }
 
+// 中文注释：是什么：loadRecycleBin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadRecycleBin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadRecycleBin(conn, limit = 80) {
   const safeLimit = boundedPositiveInteger(limit, 80, 200)
   const [rows] = await conn.query(
@@ -3139,7 +3281,7 @@ async function loadRecycleBin(conn, limit = 80) {
     LIMIT ${safeLimit}
     `,
   )
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     targetType: row.target_type,
     targetId: Number(row.target_id),
     label: row.label ?? '',
@@ -3149,6 +3291,7 @@ async function loadRecycleBin(conn, limit = 80) {
   }))
 }
 
+// 中文注释：是什么：restoreRecycleEntry 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreRecycleEntry 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function restoreRecycleEntry(conn, targetType, targetId) {
   const id = Number(targetId)
   if (!id) throw new Error('回收站条目不存在')
@@ -3168,6 +3311,7 @@ async function restoreRecycleEntry(conn, targetType, targetId) {
   throw new Error('不支持的回收站类型')
 }
 
+// 中文注释：是什么：loadOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadOperationJournal(conn, limit = 30) {
   const safeLimit = boundedPositiveInteger(limit, 30, 100)
   const [rows] = await conn.query(
@@ -3178,7 +3322,7 @@ async function loadOperationJournal(conn, limit = 30) {
      ORDER BY created_at DESC, id DESC
      LIMIT ${safeLimit}`,
   )
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     id: Number(row.id),
     operationKey: row.operation_key,
     action: row.action,
@@ -3192,6 +3336,7 @@ async function loadOperationJournal(conn, limit = 30) {
   }))
 }
 
+// 中文注释：是什么：undoOperation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undoOperation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function undoOperation(conn, operationId, actor) {
   const [rows] = await conn.execute('SELECT * FROM operation_journal WHERE id = ? LIMIT 1', [operationId])
   const operation = rows[0]
@@ -3266,6 +3411,7 @@ async function undoOperation(conn, operationId, actor) {
   }
 }
 
+// 中文注释：是什么：normalizeImportStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportStatus(value, fallback = 'pending') {
   const status = `${value ?? ''}`.trim()
   return [
@@ -3281,6 +3427,7 @@ function normalizeImportStatus(value, fallback = 'pending') {
   ].includes(status) ? status : fallback
 }
 
+// 中文注释：是什么：normalizeImportItemStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportItemStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportItemStatus(value, fallback = 'draft') {
   const status = `${value ?? ''}`.trim()
   return [
@@ -3295,39 +3442,46 @@ function normalizeImportItemStatus(value, fallback = 'draft') {
   ].includes(status) ? status : fallback
 }
 
+// 中文注释：是什么：normalizeImportCleanupStatuses 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportCleanupStatuses 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportCleanupStatuses(value) {
   const allowed = new Set(['completed', 'cancelled', 'failed', 'rolled_back'])
   const statuses = Array.isArray(value)
-    ? value.map((item) => `${item ?? ''}`.trim()).filter((item) => allowed.has(item))
+    ? value.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => `${item ?? ''}`.trim()).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => allowed.has(item))
     : []
   return statuses.length ? [...new Set(statuses)] : ['completed', 'cancelled', 'rolled_back']
 }
 
+// 中文注释：是什么：normalizeSessionKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSessionKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSessionKey(value) {
   const key = `${value ?? ''}`.trim().slice(0, 80)
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(key)) throw new Error('导入任务编号无效')
   return key
 }
 
+// 中文注释：是什么：normalizeImportSourceType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportSourceType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportSourceType(value) {
   const sourceType = `${value ?? 'document'}`.trim().slice(0, 24)
   return sourceType || 'document'
 }
 
+// 中文注释：是什么：normalizeImportItemType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportItemType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportItemType(value) {
   const itemType = `${value ?? 'text'}`.trim().slice(0, 24)
   return itemType || 'text'
 }
 
+// 中文注释：是什么：numberOrZero 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 numberOrZero 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function numberOrZero(value) {
   const number = safeNumber(value)
   return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0
 }
 
+// 中文注释：是什么：importTextPreview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importTextPreview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importTextPreview(text) {
   return `${text ?? ''}`.trim().slice(0, IMPORT_TEXT_PREVIEW_CHARS)
 }
 
+// 中文注释：是什么：boundedPositiveInteger 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 boundedPositiveInteger 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function boundedPositiveInteger(value, fallback, max) {
   const number = safeNumber(value)
   const safeFallback = Math.min(max, Math.max(1, Math.floor(safeNumber(fallback) ?? 1)))
@@ -3335,6 +3489,7 @@ function boundedPositiveInteger(value, fallback, max) {
   return Math.min(max, Math.max(1, Math.floor(number)))
 }
 
+// 中文注释：是什么：importWorkerLockPid 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importWorkerLockPid 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importWorkerLockPid(lockLabel) {
   const label = `${lockLabel ?? ''}`.trim()
   const legacyMatch = /^lan-(\d+)$/.exec(label)
@@ -3344,6 +3499,7 @@ function importWorkerLockPid(lockLabel) {
   return Number(hostMatch[2])
 }
 
+// 中文注释：是什么：processIsRunning 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 processIsRunning 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function processIsRunning(pid) {
   try {
     process.kill(pid, 0)
@@ -3353,11 +3509,13 @@ function processIsRunning(pid) {
   }
 }
 
+// 中文注释：是什么：isDeadLocalImportWorker 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isDeadLocalImportWorker 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isDeadLocalImportWorker(lockLabel) {
   const pid = importWorkerLockPid(lockLabel)
   return Boolean(pid && pid !== process.pid && !processIsRunning(pid))
 }
 
+// 中文注释：是什么：importSessionFromRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importSessionFromRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importSessionFromRow(row) {
   return {
     id: Number(row.id),
@@ -3394,6 +3552,7 @@ function importSessionFromRow(row) {
   }
 }
 
+// 中文注释：是什么：importItemFromRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importItemFromRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importItemFromRow(row, options = {}) {
   const item = {
     id: Number(row.id),
@@ -3426,6 +3585,7 @@ function importItemFromRow(row, options = {}) {
   return item
 }
 
+// 中文注释：是什么：loadImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadImportSession(conn, sessionId) {
   const [rows] = await conn.execute(
     `SELECT
@@ -3449,6 +3609,7 @@ async function loadImportSession(conn, sessionId) {
   return importSessionFromRow(rows[0])
 }
 
+// 中文注释：是什么：writeImportAudit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeImportAudit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeImportAudit(conn, sessionId, action, fromStatus, toStatus, payload = null, itemId = null) {
   await conn.execute(
     `INSERT INTO import_audit_logs
@@ -3466,10 +3627,11 @@ async function writeImportAudit(conn, sessionId, action, fromStatus, toStatus, p
   )
 }
 
+// 中文注释：是什么：loadImportAssets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadImportAssets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadImportAssets(conn, sessionId, clientItemIds = []) {
-  const ids = clientItemIds.map((id) => `${id}`.trim()).filter(Boolean)
+  const ids = clientItemIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => `${id}`.trim()).filter(Boolean)
   const params = [sessionId]
-  const filter = ids.length ? ` AND client_item_id IN (${ids.map(() => '?').join(',')})` : ''
+  const filter = ids.length ? ` AND client_item_id IN (${ids.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})` : ''
   params.push(...ids)
   const [rows] = await conn.query(
     `SELECT *
@@ -3498,6 +3660,7 @@ async function loadImportAssets(conn, sessionId, clientItemIds = []) {
   return assetsByClientId
 }
 
+// 中文注释：是什么：stagedAssetToMaterialImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stagedAssetToMaterialImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function stagedAssetToMaterialImage(asset) {
   const buffer = await readFile(resolveImportStagingPath(asset.stagingFilePath))
   if (!buffer.length) throw new Error(`暂存图片为空：${asset.fileName}`)
@@ -3517,18 +3680,20 @@ async function stagedAssetToMaterialImage(asset) {
   }
 }
 
+// 中文注释：是什么：parseJsonStringArray 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseJsonStringArray 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function parseJsonStringArray(value) {
   if (!value) return []
   try {
     const parsed = JSON.parse(value)
     return Array.isArray(parsed)
-      ? parsed.map((item) => `${item}`.trim().toLowerCase()).filter(Boolean)
+      ? parsed.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => `${item}`.trim().toLowerCase()).filter(Boolean)
       : []
   } catch {
     return []
   }
 }
 
+// 中文注释：是什么：normalizeGroupDisplayConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeGroupDisplayConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeGroupDisplayConfig(config = null) {
   const source = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
   return {
@@ -3550,14 +3715,16 @@ function normalizeGroupDisplayConfig(config = null) {
   }
 }
 
+// 中文注释：是什么：normalizeStringList 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeStringList 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeStringList(value, limit) {
   if (!Array.isArray(value)) return []
   return value
-    .map((item) => `${item ?? ''}`.trim())
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => `${item ?? ''}`.trim())
     .filter(Boolean)
     .slice(0, limit)
 }
 
+// 中文注释：是什么：normalizeFieldMappings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFieldMappings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFieldMappings(value) {
   if (!Array.isArray(value)) return []
   const mappings = []
@@ -3579,6 +3746,7 @@ function normalizeFieldMappings(value) {
   return mappings
 }
 
+// 中文注释：是什么：normalizeFieldSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFieldSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFieldSource(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
@@ -3589,15 +3757,18 @@ function normalizeFieldSource(value) {
   }
 }
 
+// 中文注释：是什么：normalizeFieldMaxLines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFieldMaxLines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFieldMaxLines(value) {
   const lines = safeNumber(value)
   return Number.isInteger(lines) && lines > 0 && lines <= 12 ? lines : undefined
 }
 
+// 中文注释：是什么：normalizeFieldRole 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFieldRole 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFieldRole(value) {
   return ['id', 'title', 'module', 'action', 'object', 'result', 'note'].includes(value) ? value : undefined
 }
 
+// 中文注释：是什么：normalizeDisplayTemplates 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDisplayTemplates 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeDisplayTemplates(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
@@ -3607,11 +3778,13 @@ function normalizeDisplayTemplates(value) {
   }
 }
 
+// 中文注释：是什么：normalizeTemplateValue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeTemplateValue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeTemplateValue(value) {
   const text = `${value ?? ''}`.replace(/\s+/g, ' ').trim()
   return text.length > 240 ? text.slice(0, 240) : text
 }
 
+// 中文注释：是什么：normalizeReaderConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeReaderConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeReaderConfig(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
@@ -3622,6 +3795,7 @@ function normalizeReaderConfig(value) {
   }
 }
 
+// 中文注释：是什么：normalizeMarkdownConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMarkdownConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMarkdownConfig(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   const maxRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
@@ -3633,6 +3807,7 @@ function normalizeMarkdownConfig(value) {
   }
 }
 
+// 中文注释：是什么：normalizeDisplayFeatureFlags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDisplayFeatureFlags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeDisplayFeatureFlags(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
@@ -3643,6 +3818,7 @@ function normalizeDisplayFeatureFlags(value) {
   }
 }
 
+// 中文注释：是什么：extractTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 extractTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function extractTags(...parts) {
   const tags = new Set()
   const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
@@ -3655,24 +3831,28 @@ function extractTags(...parts) {
     }
     pattern.lastIndex = 0
   }
-  return [...tags].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
+  return [...tags].sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left.localeCompare(right, 'zh-Hans-CN'))
 }
 
+// 中文注释：是什么：normalizeTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeTags(tags, ...fallbackParts) {
   const values = Array.isArray(tags)
-    ? tags.map((tag) => `${tag}`.trim().toLowerCase()).filter(Boolean)
+    ? tags.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => `${tag}`.trim().toLowerCase()).filter(Boolean)
     : []
-  return values.length ? [...new Set(values)].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN')) : extractTags(...fallbackParts)
+  return values.length ? [...new Set(values)].sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left.localeCompare(right, 'zh-Hans-CN')) : extractTags(...fallbackParts)
 }
 
+// 中文注释：是什么：tagsJsonFromBackup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tagsJsonFromBackup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function tagsJsonFromBackup(tags, ...fallbackParts) {
   return JSON.stringify(normalizeTags(tags, ...fallbackParts))
 }
 
+// 中文注释：是什么：mergedTagsJson 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergedTagsJson 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mergedTagsJson(tags, ...fallbackParts) {
   return JSON.stringify(normalizeTags([...normalizeTags(tags), ...extractTags(...fallbackParts)]))
 }
 
+// 中文注释：是什么：importSourceTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importSourceTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importSourceTags(sourceMeta) {
   const tags = ['导入']
   const sourceLabel = `${sourceMeta?.sourceLabel ?? ''}`.toLowerCase()
@@ -3694,6 +3874,7 @@ function importSourceTags(sourceMeta) {
   return tags
 }
 
+// 中文注释：是什么：createFormalTagSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createFormalTagSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createFormalTagSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS tags (
@@ -3722,12 +3903,14 @@ async function createFormalTagSchema(conn) {
   `)
 }
 
+// 中文注释：是什么：tagId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tagId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function tagId(conn, tag) {
   await conn.execute('INSERT IGNORE INTO tags (name) VALUES (?)', [tag])
   const [rows] = await conn.execute('SELECT id FROM tags WHERE name = ? LIMIT 1', [tag])
   return Number(rows[0]?.id)
 }
 
+// 中文注释：是什么：syncItemTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 syncItemTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function syncItemTags(conn, targetType, itemId, tags) {
   const normalized = normalizeTags(tags)
   await conn.execute('DELETE FROM item_tags WHERE target_type = ? AND item_id = ?', [
@@ -3744,6 +3927,7 @@ async function syncItemTags(conn, targetType, itemId, tags) {
   }
 }
 
+// 中文注释：是什么：syncMaterialGroupTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 syncMaterialGroupTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function syncMaterialGroupTags(conn, groupId) {
   await conn.execute(
     `DELETE FROM item_tags
@@ -3765,6 +3949,7 @@ async function syncMaterialGroupTags(conn, groupId) {
   }
 }
 
+// 中文注释：是什么：syncQuoteGroupTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 syncQuoteGroupTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function syncQuoteGroupTags(conn, groupId) {
   await conn.execute(
     `DELETE FROM item_tags
@@ -3786,6 +3971,7 @@ async function syncQuoteGroupTags(conn, groupId) {
   }
 }
 
+// 中文注释：是什么：rebuildTagIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rebuildTagIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function rebuildTagIndex(conn) {
   await conn.query('DELETE FROM item_tags')
   const [materialRows] = await conn.query(`
@@ -3808,6 +3994,7 @@ async function rebuildTagIndex(conn) {
   }
 }
 
+// 中文注释：是什么：loadTagStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadTagStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadTagStats(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -3827,20 +4014,23 @@ async function loadTagStats(conn) {
     ORDER BY material_count + quote_count DESC, t.name ASC
     LIMIT 200
   `)
-  return rows.map((row) => ({
+  return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
     name: row.name,
     materialCount: Number(row.material_count ?? 0),
     quoteCount: Number(row.quote_count ?? 0),
   }))
 }
 
+// 中文注释：是什么：optionalTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 optionalTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function optionalTitle(value) {
   const title = `${value ?? ''}`.trim().slice(0, 200)
   return title || null
 }
 
+// 中文注释：是什么：remapRuleSnapshotGroupIds 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 remapRuleSnapshotGroupIds 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
   if (!ruleSnapshot || typeof ruleSnapshot !== 'object' || Array.isArray(ruleSnapshot)) return null
+  // 中文注释：是什么：remapGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 remapGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const remapGroupId = (id) => groupIdByBackupKey.get(`group-${Number(id)}`) ?? null
   const next = { ...ruleSnapshot }
 
@@ -3851,7 +4041,7 @@ function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
   if (Array.isArray(next.activeMixedGroupIds)) {
     next.activeMixedGroupIds = next.activeMixedGroupIds
       .map(remapGroupId)
-      .filter((id) => Number.isFinite(id) && id > 0)
+      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => Number.isFinite(id) && id > 0)
   }
 
   if (next.groupRatios && typeof next.groupRatios === 'object' && !Array.isArray(next.groupRatios)) {
@@ -3866,10 +4056,12 @@ function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
   return next
 }
 
+// 中文注释：是什么：sha256 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sha256 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex')
 }
 
+// 中文注释：是什么：normalizeClientRequestId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeClientRequestId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeClientRequestId(value) {
   const requestId = `${value ?? ''}`.trim()
   if (!requestId) return ''
@@ -3879,6 +4071,7 @@ function normalizeClientRequestId(value) {
   return requestId
 }
 
+// 中文注释：是什么：imageExtension 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageExtension 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function imageExtension(mimeType) {
   if (mimeType === 'image/jpeg') return '.jpg'
   if (mimeType === 'image/png') return '.png'
@@ -3887,6 +4080,7 @@ function imageExtension(mimeType) {
   return '.img'
 }
 
+// 中文注释：是什么：sniffImageMimeType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sniffImageMimeType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sniffImageMimeType(buffer) {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg'
   if (
@@ -3919,12 +4113,14 @@ function sniffImageMimeType(buffer) {
   return null
 }
 
+// 中文注释：是什么：assertImageMimeMatches 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertImageMimeMatches 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assertImageMimeMatches(buffer, mimeType, fileName) {
   if (sniffImageMimeType(buffer) !== mimeType) {
     throw new Error(`图片内容与格式不一致：${fileName}`)
   }
 }
 
+// 中文注释：是什么：decodeImageBase64 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decodeImageBase64 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function decodeImageBase64(dataBase64, fileName, mimeType, maxBytes) {
   const rawBase64 = `${dataBase64 ?? ''}`.replace(/^data:[^;]+;base64,/, '')
   const buffer = Buffer.from(rawBase64, 'base64')
@@ -3934,6 +4130,7 @@ function decodeImageBase64(dataBase64, fileName, mimeType, maxBytes) {
   return buffer
 }
 
+// 中文注释：是什么：decodeImageUpload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decodeImageUpload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function decodeImageUpload(image) {
   const fileName = `${image?.fileName ?? 'image'}`.trim().slice(0, 255) || 'image'
   const mimeType = `${image?.mimeType ?? ''}`.trim().toLowerCase()
@@ -3969,6 +4166,7 @@ function decodeImageUpload(image) {
   }
 }
 
+// 中文注释：是什么：decodeBackupImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decodeBackupImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function decodeBackupImage(asset, dataBase64) {
   const image = decodeImageUpload({
     fileName: asset.fileName,
@@ -3986,6 +4184,7 @@ function decodeBackupImage(asset, dataBase64) {
   return image
 }
 
+// 中文注释：是什么：materialItemType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialItemType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialItemType(text, imageCount) {
   if (imageCount && text) return 'mixed'
   if (imageCount > 1) return 'gallery'
@@ -3993,17 +4192,19 @@ function materialItemType(text, imageCount) {
   return 'text'
 }
 
+// 中文注释：是什么：materialValue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialValue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialValue(text, images) {
   if (text) return text
-  return images.map((image) => image.fileName).join('\n')
+  return images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.fileName).join('\n')
 }
 
+// 中文注释：是什么：materialTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialTitle(title, text, images) {
   const explicitTitle = optionalTitle(title)
   if (explicitTitle) return explicitTitle
   const firstLine = text
     .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim())
     .find(Boolean)
   if (firstLine) return firstLine.slice(0, 80)
   if (images.length === 1) return images[0].fileName
@@ -4011,8 +4212,10 @@ function materialTitle(title, text, images) {
   return null
 }
 
+// 中文注释：是什么：saveMaterialAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveMaterialAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function saveMaterialAsset(itemId, image, sortOrder) {
   const date = new Date()
+  // 中文注释：是什么：pad 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pad 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const pad = (value) => value.toString().padStart(2, '0')
   const dateFolder = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
   const fileName = `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${imageExtension(
@@ -4049,8 +4252,10 @@ async function saveMaterialAsset(itemId, image, sortOrder) {
   }
 }
 
+// 中文注释：是什么：saveBackgroundAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveBackgroundAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function saveBackgroundAsset(image) {
   const date = new Date()
+  // 中文注释：是什么：pad 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pad 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const pad = (value) => value.toString().padStart(2, '0')
   const dateFolder = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
   const fileName = `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${imageExtension(
@@ -4083,6 +4288,7 @@ async function saveBackgroundAsset(image) {
   }
 }
 
+// 中文注释：是什么：materialAssetInsertValues 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialAssetInsertValues 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialAssetInsertValues(asset) {
   return [
     asset.itemId,
@@ -4100,6 +4306,7 @@ function materialAssetInsertValues(asset) {
   ]
 }
 
+// 中文注释：是什么：insertMaterialAssetsFromImages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 insertMaterialAssetsFromImages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta) {
   const assets = []
   const writtenPaths = []
@@ -4125,6 +4332,7 @@ async function insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta) 
 }
 
 // Repair interrupted imports that created material rows before asset rows were committed.
+// 中文注释：是什么：restoreMissingImportMaterialAssets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreMissingImportMaterialAssets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function restoreMissingImportMaterialAssets(conn, limit = 50) {
   const [rows] = await conn.query(
     `SELECT
@@ -4173,7 +4381,7 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
     const stagedAssets = assetsByClientId.get(clientItemId) ?? []
     if (!stagedAssets.length && row.import_staging_file_path) {
       const fallbackFileName =
-        `${row.material_value ?? ''}`.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ||
+        `${row.material_value ?? ''}`.split(/\r?\n/).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).find(Boolean) ||
         path.basename(row.import_staging_file_path)
       stagedAssets.push({
         fileName: fallbackFileName,
@@ -4212,7 +4420,7 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
     repaired.push({ sessionId, clientItemId, materialItemId, assetCount: assets.length })
   }
   if (!repaired.length) return repaired
-  const sessionIds = [...new Set(repaired.map((item) => item.sessionId))]
+  const sessionIds = [...new Set(repaired.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.sessionId))]
   for (const sessionId of sessionIds) {
     const [countRows] = await conn.execute(
       `SELECT
@@ -4244,27 +4452,28 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
         savedCount,
         skippedCount,
         failedCount,
-        jsonText({ savedCount, skippedCount, failedCount, remainingCount, repairedAssetCount: repaired.filter((item) => item.sessionId === sessionId).length }),
+        jsonText({ savedCount, skippedCount, failedCount, remainingCount, repairedAssetCount: repaired.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.sessionId === sessionId).length }),
         failedCount,
         status,
         sessionId,
       ],
     )
     await writeImportAudit(conn, sessionId, 'repair_assets', null, status, {
-      repaired: repaired.filter((item) => item.sessionId === sessionId),
+      repaired: repaired.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.sessionId === sessionId),
     })
   }
   return repaired
 }
 
+// 中文注释：是什么：repairMissingImportMaterialAssetsOnce 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 repairMissingImportMaterialAssetsOnce 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function repairMissingImportMaterialAssetsOnce() {
   if (importAssetRepairRunning) return
   importAssetRepairRunning = true
   try {
-    await withConfiguredConn(async (conn) => {
+    await withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const repaired = await restoreMissingImportMaterialAssets(conn)
       if (repaired.length) {
-        console.log(`[import-repair] restored ${repaired.reduce((sum, item) => sum + item.assetCount, 0)} asset(s) for ${repaired.length} material item(s)`)
+        console.log(`[import-repair] restored ${repaired.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + item.assetCount, 0)} asset(s) for ${repaired.length} material item(s)`)
       }
     })
   } catch (error) {
@@ -4274,6 +4483,7 @@ async function repairMissingImportMaterialAssetsOnce() {
   }
 }
 
+// 中文注释：是什么：historyAssetInsertValues 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 historyAssetInsertValues 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function historyAssetInsertValues(historyId, sourceItemId, asset) {
   return [
     historyId,
@@ -4289,12 +4499,13 @@ function historyAssetInsertValues(historyId, sourceItemId, asset) {
   ]
 }
 
+// 中文注释：是什么：materialTitleFromNames 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialTitleFromNames 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialTitleFromNames(title, text, imageNames) {
   const explicitTitle = optionalTitle(title)
   if (explicitTitle) return explicitTitle
   const firstLine = text
     .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim())
     .find(Boolean)
   if (firstLine) return firstLine.slice(0, 80)
   if (imageNames.length === 1) return imageNames[0].slice(0, 200)
@@ -4302,6 +4513,7 @@ function materialTitleFromNames(title, text, imageNames) {
   return null
 }
 
+// 中文注释：是什么：resolveMaterialAssetPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveMaterialAssetPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveMaterialAssetPath(filePath) {
   const base = path.resolve(dataDir)
   const resolved = path.resolve(base, filePath)
@@ -4311,6 +4523,7 @@ function resolveMaterialAssetPath(filePath) {
   return resolved
 }
 
+// 中文注释：是什么：materialAssetDataUrl 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialAssetDataUrl 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function materialAssetDataUrl(filePath, mimeType) {
   const cacheKey = `${mimeType}:${filePath}`
   const cached = assetDataUrlCache.get(cacheKey)
@@ -4337,6 +4550,7 @@ async function materialAssetDataUrl(filePath, mimeType) {
   }
 }
 
+// 中文注释：是什么：assetMediaVersion 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetMediaVersion 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assetMediaVersion(row, variant) {
   if (variant === 'thumbnail' && row.thumbnail_path) {
     return `${row.thumbnail_size ?? 0}`
@@ -4344,15 +4558,18 @@ function assetMediaVersion(row, variant) {
   return `${row.content_hash ?? row.file_size ?? 0}`
 }
 
+// 中文注释：是什么：assetMediaPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetMediaPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assetMediaPath(scope, row, variant) {
   const version = encodeURIComponent(assetMediaVersion(row, variant))
   return `/api/media/${scope}/${Number(row.id)}/${variant}?v=${version}`
 }
 
+// 中文注释：是什么：mediaMissingCacheKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mediaMissingCacheKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mediaMissingCacheKey(scope, id, variant) {
   return `${scope}:${Number(id)}:${variant}`
 }
 
+// 中文注释：是什么：hasCachedMissingMedia 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hasCachedMissingMedia 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hasCachedMissingMedia(cacheKey) {
   const expiresAt = missingMediaCache.get(cacheKey)
   if (!expiresAt) return false
@@ -4361,6 +4578,7 @@ function hasCachedMissingMedia(cacheKey) {
   return false
 }
 
+// 中文注释：是什么：rememberMissingMedia 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rememberMissingMedia 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function rememberMissingMedia(cacheKey) {
   missingMediaCache.set(cacheKey, Date.now() + MEDIA_MISSING_CACHE_SECONDS * 1000)
   while (missingMediaCache.size > MEDIA_MISSING_CACHE_LIMIT) {
@@ -4368,6 +4586,7 @@ function rememberMissingMedia(cacheKey) {
   }
 }
 
+// 中文注释：是什么：clearMediaRuntimeCaches 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearMediaRuntimeCaches 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clearMediaRuntimeCaches(scope = '') {
   const prefix = scope ? `${scope}:` : ''
   for (const key of mediaAssetRowCache.keys()) {
@@ -4381,6 +4600,7 @@ function clearMediaRuntimeCaches(scope = '') {
   if (!scope || scope === 'background') backgroundSummaryCache = null
 }
 
+// 中文注释：是什么：mediaAssetFromRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mediaAssetFromRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mediaAssetFromRow(row, scope) {
   const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
   return {
@@ -4397,13 +4617,16 @@ function mediaAssetFromRow(row, scope) {
   }
 }
 
+// 中文注释：是什么：normalizeBackgroundMotionPreset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeBackgroundMotionPreset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeBackgroundMotionPreset(value) {
   return ['still', 'slow', 'soft'].includes(value) ? value : 'soft'
 }
 
+// 中文注释：是什么：normalizeBackgroundPalette 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeBackgroundPalette 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeBackgroundPalette(value) {
   const source = typeof value === 'string' ? parseJsonObject(value) : value
   if (!source || typeof source !== 'object' || Array.isArray(source)) return null
+  // 中文注释：是什么：color 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 color 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const color = (key) => {
     const text = `${source[key] ?? ''}`.trim()
     if (!text || text.length > 96) return ''
@@ -4422,6 +4645,7 @@ function normalizeBackgroundPalette(value) {
   return Object.values(palette).every(Boolean) ? palette : null
 }
 
+// 中文注释：是什么：backgroundAssetFromRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundAssetFromRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backgroundAssetFromRow(row) {
   const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
   return {
@@ -4443,6 +4667,7 @@ function backgroundAssetFromRow(row) {
   }
 }
 
+// 中文注释：是什么：normalizeBackgroundQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeBackgroundQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeBackgroundQuery(payload = {}) {
   return {
     searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
@@ -4456,6 +4681,7 @@ function normalizeBackgroundQuery(payload = {}) {
   }
 }
 
+// 中文注释：是什么：backgroundWhereClause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundWhereClause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backgroundWhereClause(filters = {}) {
   const query = normalizeBackgroundQuery(filters)
   const conditions = []
@@ -4488,6 +4714,7 @@ function backgroundWhereClause(filters = {}) {
   }
 }
 
+// 中文注释：是什么：backgroundOrderBy 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundOrderBy 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backgroundOrderBy(sortMode) {
   if (sortMode === 'created_desc') return 'created_at DESC, id DESC'
   if (sortMode === 'weight_desc') return 'weight DESC, updated_at DESC, id DESC'
@@ -4496,6 +4723,7 @@ function backgroundOrderBy(sortMode) {
   return 'updated_at DESC, id DESC'
 }
 
+// 中文注释：是什么：backgroundAssetSummary 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundAssetSummary 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function backgroundAssetSummary(conn) {
   if (backgroundSummaryCache) return backgroundSummaryCache
   const [rows] = await conn.query(`
@@ -4516,8 +4744,9 @@ async function backgroundAssetSummary(conn) {
   return backgroundSummaryCache
 }
 
+// 中文注释：是什么：backgroundRandomCandidates 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundRandomCandidates 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backgroundRandomCandidates(assets) {
-  return assets.map((asset) => ({
+  return assets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => ({
     id: asset.id,
     groupId: null,
     value: asset.title || asset.fileName || `background-${asset.id}`,
@@ -4528,6 +4757,7 @@ function backgroundRandomCandidates(assets) {
   }))
 }
 
+// 中文注释：是什么：mediaAssetRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mediaAssetRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function mediaAssetRow(conn, scope, id) {
   if (scope === 'material') {
     const [rows] = await conn.execute(
@@ -4565,6 +4795,7 @@ async function mediaAssetRow(conn, scope, id) {
   return null
 }
 
+// 中文注释：是什么：cachedMediaAssetRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cachedMediaAssetRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function cachedMediaAssetRow(conn, scope, id) {
   const cacheKey = `${scope}:${Number(id)}`
   const cached = mediaAssetRowCache.get(cacheKey)
@@ -4582,6 +4813,7 @@ async function cachedMediaAssetRow(conn, scope, id) {
   return row
 }
 
+// 中文注释：是什么：resolveImportStagingPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveImportStagingPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveImportStagingPath(filePath) {
   const base = path.resolve(importStagingDir)
   const resolved = path.resolve(dataDir, filePath)
@@ -4591,6 +4823,7 @@ function resolveImportStagingPath(filePath) {
   return resolved
 }
 
+// 中文注释：是什么：importStagingRelativePath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importStagingRelativePath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importStagingRelativePath(sessionKey, clientItemId, assetIndex, image, variant = '') {
   const safeSession = `${sessionKey}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || 'session'
   const safeItem = `${clientItemId}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 120) || 'item'
@@ -4599,21 +4832,24 @@ function importStagingRelativePath(sessionKey, clientItemId, assetIndex, image, 
   return path.posix.join('uploads', 'import-staging', safeSession, fileName)
 }
 
+// 中文注释：是什么：removeImportStagingFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeImportStagingFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function removeImportStagingFiles(filePaths) {
   await Promise.allSettled(
-    [...new Set(filePaths.filter(Boolean))].map((filePath) => unlink(resolveImportStagingPath(filePath))),
+    [...new Set(filePaths.filter(Boolean))].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (filePath) => unlink(resolveImportStagingPath(filePath))),
   )
 }
 
+// 中文注释：是什么：removeImportSessionStaging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeImportSessionStaging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function removeImportSessionStaging(conn, sessionId) {
   const [rows] = await conn.execute(
     'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ?',
     [sessionId],
   )
-  await removeImportStagingFiles(rows.flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path]))
+  await removeImportStagingFiles(rows.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => [row.staging_file_path, row.thumbnail_staging_file_path]))
   await conn.execute('DELETE FROM import_item_assets WHERE session_id = ?', [sessionId])
 }
 
+// 中文注释：是什么：cleanupExpiredImportStaging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanupExpiredImportStaging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function cleanupExpiredImportStaging() {
   try {
     await mkdir(importStagingDir, { recursive: true })
@@ -4621,8 +4857,8 @@ async function cleanupExpiredImportStaging() {
     const deadline = Date.now() - IMPORT_STAGING_TTL_MS
     await Promise.allSettled(
       entries
-        .filter((entry) => entry.isDirectory())
-        .map(async (entry) => {
+        .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.isDirectory())
+        .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (entry) => {
           const fullPath = path.join(importStagingDir, entry.name)
           const info = await stat(fullPath)
           if (info.mtimeMs < deadline) await rm(fullPath, { recursive: true, force: true })
@@ -4633,6 +4869,7 @@ async function cleanupExpiredImportStaging() {
   }
 }
 
+// 中文注释：是什么：directorySize 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 directorySize 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function directorySize(dir) {
   let total = 0
   try {
@@ -4651,6 +4888,7 @@ async function directorySize(dir) {
   return total
 }
 
+// 中文注释：是什么：formatBytes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 formatBytes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function formatBytes(bytes) {
   const value = Number(bytes) || 0
   if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(1)}GB`
@@ -4659,6 +4897,7 @@ function formatBytes(bytes) {
   return `${value}B`
 }
 
+// 中文注释：是什么：importStorageStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importStorageStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function importStorageStatus(requiredBytes = 0) {
   await mkdir(dataDir, { recursive: true })
   const stats = await statfs(dataDir)
@@ -4688,6 +4927,7 @@ async function importStorageStatus(requiredBytes = 0) {
   }
 }
 
+// 中文注释：是什么：assetStoredPaths 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetStoredPaths 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assetStoredPaths(asset) {
   return [
     asset?.filePath ?? asset?.file_path,
@@ -4695,12 +4935,14 @@ function assetStoredPaths(asset) {
   ].filter(Boolean)
 }
 
+// 中文注释：是什么：removeMaterialFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeMaterialFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function removeMaterialFiles(filePaths) {
   await Promise.allSettled(
-    filePaths.map((filePath) => unlink(resolveMaterialAssetPath(filePath))),
+    filePaths.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (filePath) => unlink(resolveMaterialAssetPath(filePath))),
   )
 }
 
+// 中文注释：是什么：removeUnreferencedMaterialFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeUnreferencedMaterialFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function removeUnreferencedMaterialFiles(conn, filePaths) {
   const uniquePaths = [...new Set(filePaths.filter(Boolean))]
   const removable = []
@@ -4717,6 +4959,7 @@ async function removeUnreferencedMaterialFiles(conn, filePaths) {
   await removeMaterialFiles(removable)
 }
 
+// 中文注释：是什么：normalizeResultMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeResultMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeResultMeta(meta) {
   if (!meta || typeof meta !== 'object') return undefined
   const diagnostics = {}
@@ -4747,17 +4990,18 @@ function normalizeResultMeta(meta) {
   }
 }
 
+// 中文注释：是什么：normalizeRandomPoolSnapshot 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomPoolSnapshot 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRandomPoolSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object') return undefined
   const items = Array.isArray(snapshot.items)
-    ? snapshot.items.slice(0, 200).map((item) => ({
+    ? snapshot.items.slice(0, 200).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({
         id: typeof item?.id === 'number' ? item.id : optionalLabel(item?.id) ?? '',
         groupId: Number.isFinite(Number(item?.groupId)) ? Number(item.groupId) : null,
         uniqueKey: optionalLabel(item?.uniqueKey) ?? '',
         baseWeight: Number.isFinite(Number(item?.baseWeight)) ? Number(item.baseWeight) : 0,
         effectiveWeight: Number.isFinite(Number(item?.effectiveWeight)) ? Number(item.effectiveWeight) : 0,
         fairnessMultiplier: Number.isFinite(Number(item?.fairnessMultiplier)) ? Number(item.fairnessMultiplier) : 1,
-      })).filter((item) => item.uniqueKey)
+      })).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.uniqueKey)
     : []
   if (!items.length) return undefined
   return {
@@ -4765,16 +5009,17 @@ function normalizeRandomPoolSnapshot(snapshot) {
     truncatedCount: Number.isFinite(Number(snapshot.truncatedCount)) ? Number(snapshot.truncatedCount) : 0,
     totalEffectiveWeight: Number.isFinite(Number(snapshot.totalEffectiveWeight))
       ? Number(snapshot.totalEffectiveWeight)
-      : items.reduce((sum, item) => sum + item.effectiveWeight, 0),
+      : items.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + item.effectiveWeight, 0),
     items,
   }
 }
 
+// 中文注释：是什么：createHistoryMediaSnapshot 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createHistoryMediaSnapshot 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, resultMeta) {
-  const sequence = resultItemIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+  const sequence = resultItemIds.map(Number).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => Number.isFinite(id) && id > 0)
   if (!sequence.length) return null
   const uniqueIds = [...new Set(sequence)]
-  const placeholders = uniqueIds.map(() => '?').join(',')
+  const placeholders = uniqueIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
   const [itemRows] = await conn.query(
     `SELECT id, group_id, item_type, title, value
      FROM material_items
@@ -4824,44 +5069,52 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
   return JSON.stringify({ version: 2, sequence, items, ...(meta ? { meta } : {}) })
 }
 
+// 中文注释：是什么：normalizeNotifyTime 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeNotifyTime 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeNotifyTime(value) {
   const text = `${value ?? ''}`.trim()
   return /^\d{2}:\d{2}$/.test(text) ? text : '19:00'
 }
 
+// 中文注释：是什么：normalizeResultDisplayMode 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeResultDisplayMode 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeResultDisplayMode(value) {
   const text = `${value ?? ''}`.trim()
   return RESULT_DISPLAY_MODES.has(text) ? text : DEFAULT_SETTINGS.resultDisplayMode
 }
 
+// 中文注释：是什么：normalizeResultDensity 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeResultDensity 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeResultDensity(value) {
   const text = `${value ?? ''}`.trim()
   return RESULT_DENSITIES.has(text) ? text : DEFAULT_SETTINGS.resultDensity
 }
 
+// 中文注释：是什么：normalizeDailyReviewLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDailyReviewLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeDailyReviewLimit(value) {
   const limit = Math.floor(safeNumber(value) ?? NaN)
   if (!Number.isFinite(limit)) return 50
   return Math.min(500, Math.max(10, limit))
 }
 
+// 中文注释：是什么：normalizeDesiredRetention 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDesiredRetention 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeDesiredRetention(value) {
   const retention = finiteMemoryNumber(value, 0.9)
   return Math.min(0.95, Math.max(0.8, Math.round(retention * 100) / 100))
 }
 
+// 中文注释：是什么：normalizeMemoryRating 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryRating 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryRating(value) {
   const rating = `${value ?? ''}`.trim()
   if (['again', 'hard', 'good', 'easy'].includes(rating)) return rating
   throw new Error('记忆反馈不正确')
 }
 
+// 中文注释：是什么：memoryRetrievability 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryRetrievability 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryRetrievability(elapsedDays, stabilityDays) {
   const elapsed = normalizeMemoryElapsedDays(elapsedDays)
   const stability = normalizeMemoryStabilityDays(stabilityDays)
   return Math.pow(1 + MEMORY_FORGETTING_FACTOR * (elapsed / stability), -0.5)
 }
 
+// 中文注释：是什么：adaptiveMemoryOutcome 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 adaptiveMemoryOutcome 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function adaptiveMemoryOutcome(plan, rating) {
   const previousDifficulty = normalizeMemoryDifficulty(plan.difficulty)
   const previousStability = normalizeMemoryStabilityDays(plan.stability_days)
@@ -4920,6 +5173,7 @@ function adaptiveMemoryOutcome(plan, rating) {
   }
 }
 
+// 中文注释：是什么：finiteMemoryNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 finiteMemoryNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function finiteMemoryNumber(value, fallback) {
   try {
     const number = Number(value)
@@ -4929,38 +5183,46 @@ function finiteMemoryNumber(value, fallback) {
   }
 }
 
+// 中文注释：是什么：normalizeMemoryDifficulty 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryDifficulty 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryDifficulty(value) {
   return Math.min(10, Math.max(1, finiteMemoryNumber(value, 5)))
 }
 
+// 中文注释：是什么：normalizeMemoryStabilityDays 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryStabilityDays 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryStabilityDays(value) {
   return Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(0.05, finiteMemoryNumber(value, 1)))
 }
 
+// 中文注释：是什么：normalizeMemoryElapsedDays 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryElapsedDays 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryElapsedDays(value) {
   return Math.max(0, finiteMemoryNumber(value, 0))
 }
 
+// 中文注释：是什么：normalizeMemoryCounter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryCounter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryCounter(value) {
   const count = Math.floor(finiteMemoryNumber(value, 0))
   return Math.min(MAX_MEMORY_COUNTER, Math.max(0, count))
 }
 
+// 中文注释：是什么：incrementMemoryCounter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 incrementMemoryCounter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function incrementMemoryCounter(value) {
   return Math.min(MAX_MYSQL_UNSIGNED_INT, normalizeMemoryCounter(value) + 1)
 }
 
+// 中文注释：是什么：normalizeMemoryIntervalMinutes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryIntervalMinutes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryIntervalMinutes(value) {
   const minutes = Math.round(finiteMemoryNumber(value, 24 * 60))
   return Math.min(MAX_MEMORY_INTERVAL_MINUTES, Math.max(1, minutes))
 }
 
+// 中文注释：是什么：memoryIntervalLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryIntervalLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryIntervalLabel(minutes) {
   if (minutes < 60) return `${minutes} 分钟`
   if (minutes < 24 * 60) return `${Math.round(minutes / 60)} 小时`
   return `${Math.round(minutes / (24 * 60))} 天`
 }
 
+// 中文注释：是什么：memoryRatingLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryRatingLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryRatingLabel(rating) {
   return {
     again: '忘记',
@@ -4970,12 +5232,14 @@ function memoryRatingLabel(rating) {
   }[rating] ?? rating
 }
 
+// 中文注释：是什么：normalizeMemoryStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryStatus(status) {
   const value = `${status ?? ''}`.trim()
   if (['pending', 'reviewed', 'skipped', 'postponed'].includes(value)) return value
   throw new Error('复习状态不正确')
 }
 
+// 中文注释：是什么：memoryReviewSelectSql 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryReviewSelectSql 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
   return `
     SELECT
@@ -5027,6 +5291,7 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
   `
 }
 
+// 中文注释：是什么：mapMemoryReview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mapMemoryReview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mapMemoryReview(row) {
   return {
     id: Number(row.id),
@@ -5061,6 +5326,7 @@ function mapMemoryReview(row) {
   }
 }
 
+// 中文注释：是什么：createMemoryPlanForHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createMemoryPlanForHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createMemoryPlanForHistory(conn, historyId, desiredRetention = 0.9) {
   const [insertResult] = await conn.execute(
     `INSERT IGNORE INTO memory_plans
@@ -5086,6 +5352,7 @@ async function createMemoryPlanForHistory(conn, historyId, desiredRetention = 0.
   }
 }
 
+// 中文注释：是什么：backfillMemoryPlans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfillMemoryPlans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function backfillMemoryPlans(conn) {
   const [rows] = await conn.query(`
     SELECT h.id
@@ -5103,6 +5370,7 @@ async function backfillMemoryPlans(conn) {
   return rows.length
 }
 
+// 中文注释：是什么：loadMemoryData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMemoryData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadMemoryData(conn, settings) {
   if (!settings.memoryEnabled) return EMPTY_MEMORY_DATA
   const limit = normalizeDailyReviewLimit(settings.memoryMaxDailyReviews)
@@ -5195,13 +5463,14 @@ async function loadMemoryData(conn, settings) {
     },
     dueReviews: dueRows.map(mapMemoryReview),
     upcomingReviews: upcomingRows.map(mapMemoryReview),
-    dayCounts: dayRows.map((row) => ({
+    dayCounts: dayRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
       date: row.date,
       count: Number(row.count),
     })),
   }
 }
 
+// 中文注释：是什么：withConfiguredConn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 withConfiguredConn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function withConfiguredConn(handler) {
   const config = await readDbConfig()
   let conn
@@ -5214,6 +5483,7 @@ async function withConfiguredConn(handler) {
   }
 }
 
+// 中文注释：是什么：diskHealth 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 diskHealth 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function diskHealth() {
   await mkdir(dataDir, { recursive: true })
   const stats = await statfs(dataDir)
@@ -5227,6 +5497,7 @@ async function diskHealth() {
   }
 }
 
+// 中文注释：是什么：databaseHealth 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 databaseHealth 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function databaseHealth() {
   const config = await readDbConfig()
   let conn
@@ -5252,6 +5523,7 @@ async function databaseHealth() {
   }
 }
 
+// 中文注释：是什么：readBackupStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readBackupStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readBackupStatus() {
   try {
     return JSON.parse(await readFile(backupStatePath, 'utf8'))
@@ -5260,13 +5532,14 @@ async function readBackupStatus() {
   }
 }
 
+// 中文注释：是什么：readBackupFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readBackupFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readBackupFiles() {
   try {
     const names = await readdir(backupDir)
     const archives = await Promise.all(
       names
-        .filter((name) => /^random_token_studio_full-.*\.tar\.gz$/.test(name))
-        .map(async (name) => {
+        .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (name) => /^random_token_studio_full-.*\.tar\.gz$/.test(name))
+        .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (name) => {
           const filePath = path.join(backupDir, name)
           const fileStat = await stat(filePath)
           return {
@@ -5279,13 +5552,14 @@ async function readBackupFiles() {
         }),
     )
     return archives
-      .sort((left, right) => Date.parse(right.modifiedAt) - Date.parse(left.modifiedAt))
+      .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => Date.parse(right.modifiedAt) - Date.parse(left.modifiedAt))
       .slice(0, 20)
   } catch {
     return []
   }
 }
 
+// 中文注释：是什么：readRestoreDrills 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readRestoreDrills 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readRestoreDrills() {
   try {
     const content = await readFile(path.join(backupDir, 'restore-drills.log'), 'utf8')
@@ -5300,6 +5574,7 @@ async function readRestoreDrills() {
   }
 }
 
+// 中文注释：是什么：readAlertHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAlertHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readAlertHistory() {
   try {
     const content = await readFile(path.join(logsDir, 'ops-alert-history.log'), 'utf8')
@@ -5309,12 +5584,13 @@ async function readAlertHistory() {
       .filter(Boolean)
       .slice(-20)
       .reverse()
-      .map((line) => JSON.parse(line))
+      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => JSON.parse(line))
   } catch {
     return []
   }
 }
 
+// 中文注释：是什么：imageStorageStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageStorageStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function imageStorageStatus() {
   let conn
   try {
@@ -5350,16 +5626,18 @@ async function imageStorageStatus() {
   }
 }
 
+// 中文注释：是什么：scanDiskFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanDiskFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function scanDiskFiles(rootDir) {
   const files = []
+  // 中文注释：是什么：walk 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 walk 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function walk(dir) {
-    const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+    const entries = await readdir(dir, { withFileTypes: true }).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => [])
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name)
       if (entry.isDirectory()) {
         await walk(fullPath)
       } else if (entry.isFile()) {
-        const fileStat = await stat(fullPath).catch(() => null)
+        const fileStat = await stat(fullPath).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
         if (!fileStat) continue
         files.push({
           path: path.relative(dataDir, fullPath).split(path.sep).join(path.posix.sep),
@@ -5373,6 +5651,7 @@ async function scanDiskFiles(rootDir) {
   return files
 }
 
+// 中文注释：是什么：runMediaConsistencyCheck 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 runMediaConsistencyCheck 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function runMediaConsistencyCheck(conn) {
   const [referenceRows] = await conn.query(`
     SELECT file_path, MAX(file_size) AS file_size, COUNT(*) AS reference_count
@@ -5392,7 +5671,7 @@ async function runMediaConsistencyCheck(conn) {
     GROUP BY file_path
   `)
   const references = new Map(
-    referenceRows.map((row) => [
+    referenceRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => [
       row.file_path,
       {
         filePath: row.file_path,
@@ -5405,7 +5684,7 @@ async function runMediaConsistencyCheck(conn) {
     ...(await scanDiskFiles(materialUploadDir)),
     ...(await scanDiskFiles(backgroundUploadDir)),
   ]
-  const diskByPath = new Map(diskFiles.map((file) => [file.path, file]))
+  const diskByPath = new Map(diskFiles.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => [file.path, file]))
   const missingFiles = []
   const sizeMismatches = []
   for (const reference of references.values()) {
@@ -5422,8 +5701,8 @@ async function runMediaConsistencyCheck(conn) {
     }
   }
   const orphanFiles = diskFiles
-    .filter((file) => !references.has(file.path))
-    .map((file) => ({
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => !references.has(file.path))
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => ({
       filePath: file.path,
       fileSize: file.sizeBytes,
       modifiedAt: file.modifiedAt,
@@ -5457,6 +5736,7 @@ async function runMediaConsistencyCheck(conn) {
   return report
 }
 
+// 中文注释：是什么：latestMediaConsistencyReport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 latestMediaConsistencyReport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function latestMediaConsistencyReport() {
   let conn
   try {
@@ -5501,6 +5781,7 @@ async function latestMediaConsistencyReport() {
   }
 }
 
+// 中文注释：是什么：displayObservationStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 displayObservationStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function displayObservationStatus() {
   let conn
   try {
@@ -5544,10 +5825,10 @@ async function displayObservationStatus() {
       lowQualityCount: Number(summary.low_quality_count ?? 0),
       averageScore: Number(summary.average_score ?? 0),
       topRiskFlags: [...riskCounts.entries()]
-        .sort((left, right) => right[1] - left[1])
+        .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right[1] - left[1])
         .slice(0, 6)
-        .map(([flag, count]) => ({ flag, count })),
-      recent: recentRows.map((row) => ({
+        .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([flag, count]) => ({ flag, count })),
+      recent: recentRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
         eventType: row.event_type,
         itemKey: row.item_key,
         kind: row.kind,
@@ -5564,11 +5845,13 @@ async function displayObservationStatus() {
   }
 }
 
+// 中文注释：是什么：writeBackupStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeBackupStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeBackupStatus(status) {
   await mkdir(dataDir, { recursive: true })
   await writeFile(backupStatePath, `${JSON.stringify(status, null, 2)}\n`)
 }
 
+// 中文注释：是什么：buildOpsAlerts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 buildOpsAlerts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function buildOpsAlerts(status) {
   const alerts = []
   if (!status.database.ok) {
@@ -5595,13 +5878,14 @@ function buildOpsAlerts(status) {
   return alerts
 }
 
+// 中文注释：是什么：notifyOpsAlerts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 notifyOpsAlerts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function notifyOpsAlerts(status) {
   if (!OPS_ALERT_WEBHOOK_URL || !status.alerts.length) return
-  const key = status.alerts.map((alert) => alert.code).sort().join('|')
+  const key = status.alerts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (alert) => alert.code).sort().join('|')
   const now = Date.now()
   const previous = await readFile(alertStatePath, 'utf8')
-    .then((content) => JSON.parse(content))
-    .catch(() => null)
+    .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (content) => JSON.parse(content))
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
   if (previous?.key === key && now - Number(previous.sentAtMs ?? 0) < OPS_ALERT_MIN_INTERVAL_MS) {
     return
   }
@@ -5614,22 +5898,23 @@ async function notifyOpsAlerts(status) {
       time: status.time,
       alerts: status.alerts,
     }),
-  }).catch(() => undefined)
+  }).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined)
   await mkdir(dataDir, { recursive: true })
   await appendJsonLog(path.join(logsDir, 'ops-alert-history.log'), {
     time: new Date().toISOString(),
     ok: Boolean(response?.ok),
     statusCode: response?.status ?? 0,
-    alerts: status.alerts.map((alert) => alert.code),
+    alerts: status.alerts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (alert) => alert.code),
   })
   if (!response?.ok) return
-  await writeFile(alertStatePath, `${JSON.stringify({ key, sentAtMs: now }, null, 2)}\n`).catch(() => undefined)
+  await writeFile(alertStatePath, `${JSON.stringify({ key, sentAtMs: now }, null, 2)}\n`).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined)
 }
 
+// 中文注释：是什么：opsStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 opsStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function opsStatus() {
   const [database, disk, backup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations] = await Promise.all([
     databaseHealth(),
-    diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
+    diskHealth().catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
     readBackupFiles(),
     readRestoreDrills(),
@@ -5665,6 +5950,7 @@ async function opsStatus() {
   }
 }
 
+// 中文注释：是什么：uniqueGroupName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 uniqueGroupName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function uniqueGroupName(name, usedNames) {
   const baseName = nonEmptyName(name || '素材库', '素材库名称')
   if (!usedNames.has(baseName)) {
@@ -5682,6 +5968,7 @@ function uniqueGroupName(name, usedNames) {
   return nextName
 }
 
+// 中文注释：是什么：backupAssetArchivePath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupAssetArchivePath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backupAssetArchivePath(asset, content) {
   const hash = `${asset.content_hash ?? ''}`.trim() || sha256(content)
   return `assets/${hash}${imageExtension(asset.mime_type)}`
@@ -5696,6 +5983,7 @@ for (let index = 0; index < 256; index += 1) {
   crcTable[index] = value >>> 0
 }
 
+// 中文注释：是什么：crc32 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 crc32 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function crc32(buffer) {
   let crc = 0xffffffff
   for (const byte of buffer) {
@@ -5704,6 +5992,7 @@ function crc32(buffer) {
   return (crc ^ 0xffffffff) >>> 0
 }
 
+// 中文注释：是什么：zipDateTime 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 zipDateTime 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function zipDateTime(date = new Date()) {
   const year = Math.max(1980, date.getFullYear())
   const time = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2)
@@ -5711,18 +6000,20 @@ function zipDateTime(date = new Date()) {
   return { time, day }
 }
 
+// 中文注释：是什么：safeZipPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeZipPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeZipPath(filePath) {
   const normalized = `${filePath ?? ''}`.replace(/\\/g, '/').replace(/^\/+/, '')
   if (
     !normalized ||
     normalized.includes('\0') ||
-    normalized.split('/').some((part) => part === '..')
+    normalized.split('/').some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => part === '..')
   ) {
     throw new Error(`备份包路径不安全：${filePath}`)
   }
   return normalized
 }
 
+// 中文注释：是什么：createZipArchive 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createZipArchive 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createZipArchive(entries) {
   const fileParts = []
   const centralParts = []
@@ -5785,6 +6076,7 @@ function createZipArchive(entries) {
   return Buffer.concat([...fileParts, centralDirectory, end])
 }
 
+// 中文注释：是什么：assertZipRange 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertZipRange 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assertZipRange(buffer, offset, length, message) {
   if (
     !Number.isInteger(offset) ||
@@ -5797,6 +6089,7 @@ function assertZipRange(buffer, offset, length, message) {
   }
 }
 
+// 中文注释：是什么：parseZipArchive 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseZipArchive 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function parseZipArchive(buffer) {
   let eocdOffset = -1
   for (let offset = buffer.length - 22; offset >= 0; offset -= 1) {
@@ -5865,6 +6158,7 @@ function parseZipArchive(buffer) {
   return files
 }
 
+// 中文注释：是什么：createBackupZip 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createBackupZip 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createBackupZip(conn) {
   const assetFiles = new Map()
   const backup = await createBackupData(conn, { assetMode: 'path', zipFiles: assetFiles })
@@ -5878,6 +6172,7 @@ async function createBackupZip(conn) {
   }
 }
 
+// 中文注释：是什么：restoreBackupZip 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreBackupZip 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function restoreBackupZip(conn, buffer) {
   const files = parseZipArchive(buffer)
   const manifest = files.get('manifest.json')
@@ -5892,6 +6187,7 @@ async function restoreBackupZip(conn, buffer) {
     throw new Error('备份 ZIP manifest.json 内容不正确')
   }
   const defaultGroupId = await restoreBackupData(conn, backup, {
+    // 中文注释：是什么：readAssetBase64 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAssetBase64 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     readAssetBase64: async (asset) => {
       const assetPath = safeZipPath(asset.assetPath)
       const content = files.get(assetPath)
@@ -5902,6 +6198,7 @@ async function restoreBackupZip(conn, buffer) {
   return { defaultGroupId, backup }
 }
 
+// 中文注释：是什么：createBackupData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createBackupData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createBackupData(conn, options = {}) {
   const assetMode = options.assetMode ?? 'base64'
   const zipFiles = options.zipFiles
@@ -6042,7 +6339,7 @@ async function createBackupData(conn, options = {}) {
   const presets = await loadPresets(conn)
 
   const groupsById = new Map(
-    groupRows.map((group) => [
+    groupRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => [
       Number(group.id),
       {
         backupId: `group-${group.id}`,
@@ -6058,16 +6355,17 @@ async function createBackupData(conn, options = {}) {
   const fileCache = new Map()
   let assetBytes = 0
 
+  // 中文注释：是什么：readBackupFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readBackupFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const readBackupFile = async (filePath, label) => {
     if (!fileCache.has(filePath)) {
       fileCache.set(
         filePath,
         readFile(resolveMaterialAssetPath(filePath))
-          .then((content) => {
+          .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (content) => {
             assetBytes += content.length
             return content
           })
-          .catch(() => {
+          .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
             warnings.push(`图片文件缺失：${label}`)
             return null
           }),
@@ -6076,6 +6374,7 @@ async function createBackupData(conn, options = {}) {
     return fileCache.get(filePath)
   }
 
+  // 中文注释：是什么：backupAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const backupAsset = async (asset) => {
     const content = await readBackupFile(asset.file_path, asset.file_name)
     if (!content) return null
@@ -6140,7 +6439,7 @@ async function createBackupData(conn, options = {}) {
   }
 
   const defaultGroupName =
-    groupRows.find((group) => Number(group.id) === Number(settings.defaultGroupId))?.name ?? null
+    groupRows.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => Number(group.id) === Number(settings.defaultGroupId))?.name ?? null
 
   const quoteItemsByGroupId = new Map()
   for (const item of quoteItemRows) {
@@ -6157,13 +6456,13 @@ async function createBackupData(conn, options = {}) {
     })
     quoteItemsByGroupId.set(groupId, current)
   }
-  const quoteGroups = quoteGroupRows.map((group) => ({
+  const quoteGroups = quoteGroupRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => ({
     name: group.name,
     items: quoteItemsByGroupId.get(Number(group.id)) ?? [],
   }))
 
   const historyAssetsById = new Map(
-    historyAssetRows.map((asset) => [Number(asset.id), asset]),
+    historyAssetRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => [Number(asset.id), asset]),
   )
   const historyIdToBackupId = new Map()
   const history = []
@@ -6178,7 +6477,7 @@ async function createBackupData(conn, options = {}) {
         const payload = JSON.parse(row.result_payload)
         resultItemKeys = Array.isArray(payload?.sequence)
           ? payload.sequence
-              .map((itemId) => itemIdToBackupId.get(Number(itemId)))
+              .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (itemId) => itemIdToBackupId.get(Number(itemId)))
               .filter(Boolean)
           : []
         if (Array.isArray(payload?.sequence) && payload?.items) {
@@ -6206,7 +6505,7 @@ async function createBackupData(conn, options = {}) {
           }
           media = {
             sequence: payload.sequence
-              .map((itemId) => sourceKeyByItemId.get(Number(itemId)))
+              .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (itemId) => sourceKeyByItemId.get(Number(itemId)))
               .filter(Boolean),
             items: mediaItems,
           }
@@ -6233,13 +6532,13 @@ async function createBackupData(conn, options = {}) {
   }
 
   const planIdToBackupId = new Map(
-    memoryPlanRows.map((plan) => [Number(plan.id), `memory-plan-${plan.id}`]),
+    memoryPlanRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (plan) => [Number(plan.id), `memory-plan-${plan.id}`]),
   )
   const reviewIdToBackupId = new Map(
-    memoryReviewRows.map((review) => [Number(review.id), `memory-review-${review.id}`]),
+    memoryReviewRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (review) => [Number(review.id), `memory-review-${review.id}`]),
   )
   const memoryPlans = memoryPlanRows
-    .map((plan) => ({
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (plan) => ({
       backupId: planIdToBackupId.get(Number(plan.id)),
       historyBackupId: historyIdToBackupId.get(Number(plan.history_id)),
       enabled: Number(plan.enabled) !== 0,
@@ -6255,9 +6554,9 @@ async function createBackupData(conn, options = {}) {
       createdAt: plan.created_at,
       updatedAt: plan.updated_at,
     }))
-    .filter((plan) => plan.historyBackupId)
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (plan) => plan.historyBackupId)
   const memoryReviews = memoryReviewRows
-    .map((review) => ({
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (review) => ({
       backupId: reviewIdToBackupId.get(Number(review.id)),
       planBackupId: planIdToBackupId.get(Number(review.plan_id)),
       historyBackupId: historyIdToBackupId.get(Number(review.history_id)),
@@ -6271,9 +6570,9 @@ async function createBackupData(conn, options = {}) {
       createdAt: review.created_at,
       updatedAt: review.updated_at,
     }))
-    .filter((review) => review.planBackupId && review.historyBackupId)
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (review) => review.planBackupId && review.historyBackupId)
   const memoryReviewLogs = memoryLogRows
-    .map((log) => ({
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (log) => ({
       requestId: log.request_id,
       planBackupId: planIdToBackupId.get(Number(log.plan_id)),
       reviewBackupId: log.review_id === null ? null : reviewIdToBackupId.get(Number(log.review_id)),
@@ -6295,7 +6594,7 @@ async function createBackupData(conn, options = {}) {
       undone: Number(log.undone) !== 0,
       reviewedAt: log.reviewed_at,
     }))
-    .filter((log) => log.planBackupId && log.historyBackupId)
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (log) => log.planBackupId && log.historyBackupId)
 
   return {
     version: assetMode === 'path' ? 5 : 4,
@@ -6315,6 +6614,7 @@ async function createBackupData(conn, options = {}) {
   }
 }
 
+// 中文注释：是什么：restoreBackupData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreBackupData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function restoreBackupData(conn, backup, options = {}) {
   if (!backup || !Array.isArray(backup.groups)) {
     throw new Error('备份文件格式不正确')
@@ -6333,9 +6633,10 @@ async function restoreBackupData(conn, backup, options = {}) {
     UNION
     SELECT thumbnail_path AS file_path FROM background_assets WHERE thumbnail_path IS NOT NULL
   `)
-  const oldFilePaths = oldAssetRows.map((row) => row.file_path)
+  const oldFilePaths = oldAssetRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.file_path)
   const writtenPaths = []
-  const readAssetBase64 = options.readAssetBase64 ?? (async () => null)
+  const readAssetBase64 = options.readAssetBase64 ?? (/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => null)
+  // 中文注释：是什么：backupAssetDataBase64 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupAssetDataBase64 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const backupAssetDataBase64 = async (asset) => {
     if (asset?.dataBase64) return asset.dataBase64
     if (asset?.assetPath) return readAssetBase64(asset)
@@ -6378,7 +6679,7 @@ async function restoreBackupData(conn, backup, options = {}) {
         const value =
           `${item.value ?? ''}`.trim() ||
           backupAssets
-            .map((asset) => `${asset?.fileName ?? ''}`.trim())
+            .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => `${asset?.fileName ?? ''}`.trim())
             .filter(Boolean)
             .join('\n')
         if (!value && !backupAssets.length) continue
@@ -6568,14 +6869,14 @@ async function restoreBackupData(conn, backup, options = {}) {
         resultPayload = JSON.stringify({
           version: 2,
           sequence: entry.media.sequence
-            .map((sourceKey) => sourceIdByKey.get(`${sourceKey ?? ''}`.trim()))
+            .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sourceKey) => sourceIdByKey.get(`${sourceKey ?? ''}`.trim()))
             .filter(Boolean),
           items: payloadItems,
         })
       } else {
         const resultItemKeys = Array.isArray(entry.resultItemKeys) ? entry.resultItemKeys : []
         const resultItemIds = resultItemKeys
-          .map((key) => itemKeyToId.get(`${key ?? ''}`.trim()))
+          .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (key) => itemKeyToId.get(`${key ?? ''}`.trim()))
           .filter(Boolean)
         if (resultItemIds.length && resultItemIds.length === resultItemKeys.length) {
           resultPayload = await createHistoryMediaSnapshot(conn, historyId, resultItemIds)
@@ -6742,6 +7043,7 @@ async function restoreBackupData(conn, backup, options = {}) {
 }
 
 const accessCommands = {
+  // 中文注释：是什么：access_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 access_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async access_status(_payload, req) {
     return {
       required: Boolean(accessConfig?.required),
@@ -6749,6 +7051,7 @@ const accessCommands = {
     }
   },
 
+  // 中文注释：是什么：verify_access 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verify_access 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async verify_access(payload, req) {
     assertAccessNotLocked(req)
     if (!accessConfig?.required) {
@@ -6769,6 +7072,7 @@ const accessCommands = {
 }
 
 const appCommands = {
+  // 中文注释：是什么：load_app_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_app_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_app_data(payload) {
     return appData(payload.groupId ?? null, {
       materialQuery: payload.materialQuery,
@@ -6778,14 +7082,16 @@ const appCommands = {
 }
 
 const opsCommands = {
+  // 中文注释：是什么：load_recycle_bin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_recycle_bin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_recycle_bin(payload) {
-    return withConfiguredConn((conn) => loadRecycleBin(conn, payload.limit))
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => loadRecycleBin(conn, payload.limit))
   },
 
+  // 中文注释：是什么：restore_recycle_entry 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restore_recycle_entry 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async restore_recycle_entry(payload, req) {
     const targetType = `${payload.targetType ?? ''}`.trim()
     const targetId = Number(payload.targetId)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       await conn.beginTransaction()
       try {
@@ -6811,14 +7117,16 @@ const opsCommands = {
     })
   },
 
+  // 中文注释：是什么：load_operation_journal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_operation_journal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_operation_journal(payload) {
-    return withConfiguredConn((conn) => loadOperationJournal(conn, payload.limit))
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => loadOperationJournal(conn, payload.limit))
   },
 
+  // 中文注释：是什么：undo_operation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undo_operation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async undo_operation(payload, req) {
     const operationId = Number(payload.operationId)
     if (!operationId) throw new Error('操作记录不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const result = await undoOperation(conn, operationId, actorLabel(req, payload))
       return {
         message: result.message,
@@ -6827,12 +7135,13 @@ const opsCommands = {
     })
   },
 
+  // 中文注释：是什么：load_material_versions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_versions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_material_versions(payload) {
     const targetType = `${payload.targetType ?? 'material_item'}`.trim().slice(0, 40)
     const targetId = Number(payload.targetId)
     const limit = boundedPositiveInteger(payload.limit, 30, 80)
     if (!targetId) throw new Error('版本记录目标不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [rows] = await conn.execute(
         `SELECT id, target_type, target_id, action, operation_key, actor_label, before_json, after_json,
            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
@@ -6842,7 +7151,7 @@ const opsCommands = {
          LIMIT ${limit}`,
         [targetType, targetId],
       )
-      return rows.map((row) => ({
+      return rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => ({
         id: Number(row.id),
         targetType: row.target_type,
         targetId: Number(row.target_id),
@@ -6856,8 +7165,9 @@ const opsCommands = {
     })
   },
 
+  // 中文注释：是什么：run_media_consistency_check 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 run_media_consistency_check 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async run_media_consistency_check(payload, req) {
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const report = await runMediaConsistencyCheck(conn)
       await writeOperationJournal(conn, {
         action: 'run_media_consistency_check',
@@ -6873,14 +7183,16 @@ const opsCommands = {
 }
 
 const importCommands = {
+  // 中文注释：是什么：check_import_capacity 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 check_import_capacity 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async check_import_capacity(payload) {
     return importStorageStatus(numberOrZero(payload.estimatedBytes ?? payload.requiredBytes))
   },
 
+  // 中文注释：是什么：list_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 list_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async list_import_sessions(payload) {
     const limit = boundedPositiveInteger(payload.limit, 30, 100)
     const searchTerm = `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const params = []
       let searchSql = ''
       if (searchTerm) {
@@ -6930,14 +7242,14 @@ const importCommands = {
       )
       const sessions = sessionRows.map(importSessionFromRow)
       if (!sessions.length) return []
-      const ids = sessions.map((session) => session.id)
+      const ids = sessions.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) => session.id)
       const [itemRows] = await conn.query(
         `SELECT
            *,
            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
            DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
          FROM import_items
-         WHERE session_id IN (${ids.map(() => '?').join(',')})
+         WHERE session_id IN (${ids.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})
          ORDER BY session_id ASC, sort_order ASC, id ASC`,
         ids,
       )
@@ -6947,18 +7259,19 @@ const importCommands = {
         list.push(item)
         itemsBySession.set(item.sessionId, list)
       }
-      return sessions.map((session) => ({
+      return sessions.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) => ({
         ...session,
         items: itemsBySession.get(session.id) ?? [],
       }))
     })
   },
 
+  // 中文注释：是什么：create_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async create_import_session(payload) {
     const sessionKey = normalizeSessionKey(payload.sessionKey)
     const targetGroupId = Number(payload.targetGroupId)
     const sourceFileName = `${payload.sourceFileName ?? ''}`.trim().slice(0, 255) || null
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       if (targetGroupId && !(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
       await conn.execute(
         `INSERT INTO import_sessions
@@ -7000,6 +7313,7 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：stage_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stage_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async stage_import_item_asset(payload) {
     const sessionId = Number(payload.sessionId)
     const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
@@ -7014,7 +7328,7 @@ const importCommands = {
     })
     const capacity = await importStorageStatus(image.buffer.length + (image.thumbnail?.buffer.length ?? 0))
     if (!capacity.ok) throw new Error(capacity.warning)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const session = await loadImportSession(conn, sessionId)
       const [itemRows] = await conn.execute(
         'SELECT id FROM import_items WHERE session_id = ? AND client_item_id = ? LIMIT 1',
@@ -7093,8 +7407,8 @@ const importCommands = {
         committed = true
         await removeImportStagingFiles(
           oldRows
-            .flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path])
-            .filter((filePath) => filePath && filePath !== relativePath && filePath !== thumbnailRelativePath),
+            .flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => [row.staging_file_path, row.thumbnail_staging_file_path])
+            .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (filePath) => filePath && filePath !== relativePath && filePath !== thumbnailRelativePath),
         )
         return { clientItemId, assetIndex, fileName: image.fileName, mimeType: image.mimeType, fileSize: image.buffer.length, contentHash: image.hash, stagingFilePath: relativePath }
       } catch (error) {
@@ -7104,11 +7418,12 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：get_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async get_import_item_asset(payload) {
     const sessionId = Number(payload.sessionId)
     const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
     if (!sessionId || !clientItemId) throw new Error('导入明细不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await loadImportSession(conn, sessionId)
       const [rows] = await conn.execute(
         `SELECT file_name, mime_type, file_size, content_hash, staging_file_path, asset_index
@@ -7118,7 +7433,7 @@ const importCommands = {
         [sessionId, clientItemId],
       )
       return {
-        assets: await Promise.all(rows.map(async (row) => ({
+        assets: await Promise.all(rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (row) => ({
           fileName: row.file_name,
           mimeType: row.mime_type,
           fileSize: Number(row.file_size ?? 0),
@@ -7130,10 +7445,11 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：cleanup_import_session_staging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_import_session_staging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async cleanup_import_session_staging(payload) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await loadImportSession(conn, sessionId)
       await removeImportSessionStaging(conn, sessionId)
       await cleanupExpiredImportStaging()
@@ -7142,15 +7458,16 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：cleanup_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async cleanup_import_sessions(payload) {
     const statuses = normalizeImportCleanupStatuses(payload.statuses)
     const olderThanDays = numberOrZero(payload.olderThanDays)
     const includeStaging = payload.includeStaging !== false
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const params = [...statuses]
       const where = [
         'deleted_at IS NULL',
-        `status IN (${statuses.map(() => '?').join(',')})`,
+        `status IN (${statuses.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})`,
       ]
       if (olderThanDays) {
         where.push('updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)')
@@ -7160,7 +7477,7 @@ const importCommands = {
         `SELECT id FROM import_sessions WHERE ${where.join(' AND ')} ORDER BY updated_at ASC, id ASC`,
         params,
       )
-      const sessionIds = rows.map((row) => Number(row.id)).filter(Boolean)
+      const sessionIds = rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => Number(row.id)).filter(Boolean)
       if (!sessionIds.length) {
         return { deletedCount: 0, message: '没有可清理的导入任务' }
       }
@@ -7173,7 +7490,7 @@ const importCommands = {
              locked_by = NULL,
              locked_at = NULL,
              heartbeat_at = NULL
-         WHERE id IN (${sessionIds.map(() => '?').join(',')})`,
+         WHERE id IN (${sessionIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})`,
         sessionIds,
       )
       for (const sessionId of sessionIds) {
@@ -7190,10 +7507,11 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：enqueue_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 enqueue_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async enqueue_import_session(payload) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const current = await loadImportSession(conn, sessionId)
       await conn.execute(
         `UPDATE import_sessions
@@ -7214,10 +7532,11 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：update_import_session_priority 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session_priority 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async update_import_session_priority(payload) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const current = await loadImportSession(conn, sessionId)
       const priority = numberOrZero(payload.priority)
       await conn.execute(
@@ -7229,10 +7548,11 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：pause_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pause_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async pause_import_session(payload) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const current = await loadImportSession(conn, sessionId)
       await conn.execute(
         "UPDATE import_sessions SET status = 'paused', pause_requested = 1, locked_by = NULL, locked_at = NULL WHERE id = ? AND status NOT IN ('completed', 'rolled_back')",
@@ -7243,10 +7563,11 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：cancel_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cancel_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async cancel_import_session(payload) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const current = await loadImportSession(conn, sessionId)
       await conn.execute(
         `UPDATE import_sessions
@@ -7263,10 +7584,11 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：retry_failed_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retry_failed_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async retry_failed_import_items(payload) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const current = await loadImportSession(conn, sessionId)
       await conn.execute(
         "UPDATE import_items SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END, error_message = NULL WHERE session_id = ? AND status = 'failed'",
@@ -7290,11 +7612,12 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：retry_import_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retry_import_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async retry_import_item(payload) {
     const sessionId = Number(payload.sessionId)
     const itemId = Number(payload.itemId)
     if (!sessionId || !itemId) throw new Error('导入明细不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const current = await loadImportSession(conn, sessionId)
       const [result] = await conn.execute(
         `UPDATE import_items
@@ -7330,13 +7653,14 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：commit_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commit_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async commit_import_session(payload, req) {
     const sessionId = Number(payload.sessionId)
     const requestedClientIds = Array.isArray(payload.clientItemIds)
-      ? payload.clientItemIds.map((id) => `${id}`.trim().slice(0, 120)).filter(Boolean)
+      ? payload.clientItemIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => `${id}`.trim().slice(0, 120)).filter(Boolean)
       : []
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const session = await loadImportSession(conn, sessionId)
       const requestId = normalizeClientRequestId(
@@ -7345,7 +7669,7 @@ const importCommands = {
       const defaultGroupId = Number(payload.defaultGroupId) || session.targetGroupId || null
       const params = [sessionId]
       const filter = requestedClientIds.length
-        ? ` AND client_item_id IN (${requestedClientIds.map(() => '?').join(',')})`
+        ? ` AND client_item_id IN (${requestedClientIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})`
         : ''
       params.push(...requestedClientIds)
       const [rows] = await conn.query(
@@ -7370,14 +7694,14 @@ const importCommands = {
         }
       }
 
-      const items = rows.map((row) => importItemFromRow(row, { includeTextContent: true }))
+      const items = rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => importItemFromRow(row, { includeTextContent: true }))
       const assetsByClientId = await loadImportAssets(
         conn,
         sessionId,
-        requestedClientIds.length ? requestedClientIds : items.map((item) => item.clientItemId),
+        requestedClientIds.length ? requestedClientIds : items.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.clientItemId),
       )
       const targetGroupIds = [
-        ...new Set(items.map((item) => item.targetGroupId || defaultGroupId).filter(Boolean)),
+        ...new Set(items.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.targetGroupId || defaultGroupId).filter(Boolean)),
       ]
       for (const groupId of targetGroupIds) {
         if (!(await groupExists(conn, groupId))) throw new Error(`目标素材库不存在：${groupId}`)
@@ -7389,7 +7713,7 @@ const importCommands = {
           'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
           [groupId],
         )
-        seenByGroup.set(groupId, new Set(hashRows.map((row) => row.content_hash)))
+        seenByGroup.set(groupId, new Set(hashRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.content_hash)))
       }
 
       const savedItems = []
@@ -7428,7 +7752,7 @@ const importCommands = {
               continue
             }
 
-            const imageHashes = images.map((image) => image.hash)
+            const imageHashes = images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.hash)
             const itemType = materialItemType(text, images.length)
             const title = materialTitle(item.title, text, images)
             const value = materialValue(text, images)
@@ -7577,14 +7901,14 @@ const importCommands = {
             actorLabel: actor,
             summary: `导入保存 ${savedItems.length} 条素材`,
             payload: { sessionId, sessionKey: session.sessionKey },
-            after: { itemIds: savedItems.map((item) => item.materialItemId).filter(Boolean) },
+            after: { itemIds: savedItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.materialItemId).filter(Boolean) },
           })
         }
         for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
         await conn.commit()
         committed = true
-        if (savedItems.length) await Promise.resolve().then(() => clearMediaRuntimeCaches('material')).catch((error) => console.warn(`[import-session] 素材缓存清理失败：${errorMessage(error)}`))
-        if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId).catch((error) => console.warn(`[import-session] 暂存清理失败：${errorMessage(error)}`))
+        if (savedItems.length) await Promise.resolve().then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => clearMediaRuntimeCaches('material')).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => console.warn(`[import-session] 素材缓存清理失败：${errorMessage(error)}`))
+        if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => console.warn(`[import-session] 暂存清理失败：${errorMessage(error)}`))
         return {
           message: failedItems.length
             ? `已保存 ${savedItems.length} 条，跳过 ${skippedItems.length} 条，失败 ${failedItems.length} 条`
@@ -7607,14 +7931,15 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：upsert_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upsert_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async upsert_import_items(payload) {
     const sessionId = Number(payload.sessionId)
     const items = Array.isArray(payload.items) ? payload.items : []
     if (!sessionId) throw new Error('导入任务不存在')
     if (!items.length) return { savedCount: 0 }
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await loadImportSession(conn, sessionId)
-      const values = items.map((item, index) => {
+      const values = items.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item, index) => {
         const textContent = `${item.text ?? item.textPreview ?? ''}`.trim()
         const textPreview = importTextPreview(item.textPreview || textContent)
         return [
@@ -7674,10 +7999,11 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：update_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async update_import_session(payload) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const current = await loadImportSession(conn, sessionId)
       const nextStatus = normalizeImportStatus(payload.status, current.status)
       await conn.execute(
@@ -7712,12 +8038,13 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：update_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async update_import_items(payload) {
     const sessionId = Number(payload.sessionId)
     const items = Array.isArray(payload.items) ? payload.items : []
     if (!sessionId) throw new Error('导入任务不存在')
     if (!items.length) return { updatedCount: 0 }
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await loadImportSession(conn, sessionId)
       let updatedCount = 0
       for (const item of items) {
@@ -7749,17 +8076,18 @@ const importCommands = {
     })
   },
 
+  // 中文注释：是什么：rollback_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rollback_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async rollback_import_session(payload, req) {
     const sessionId = Number(payload.sessionId)
     if (!sessionId) throw new Error('导入任务不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const session = await loadImportSession(conn, sessionId)
       const [itemRows] = await conn.execute(
         'SELECT material_item_id FROM import_items WHERE session_id = ? AND material_item_id IS NOT NULL',
         [sessionId],
       )
-      const ids = [...new Set(itemRows.map((row) => Number(row.material_item_id)).filter(Boolean))]
+      const ids = [...new Set(itemRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => Number(row.material_item_id)).filter(Boolean))]
       let deletedCount = 0
       if (ids.length) {
         const before = await loadMaterialSnapshots(conn, ids)
@@ -7793,16 +8121,19 @@ const importCommands = {
 }
 
 const historyListCommands = {
+  // 中文注释：是什么：load_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_history(payload) {
-    return withConfiguredConn((conn) => loadHistory(conn, payload))
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => loadHistory(conn, payload))
   },
 
+  // 中文注释：是什么：load_history_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_history_page(payload) {
-    return withConfiguredConn((conn) => loadHistoryPage(conn, payload))
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => loadHistoryPage(conn, payload))
   },
 }
 
 const appConfigCommands = {
+  // 中文注释：是什么：initialize_database 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 initialize_database 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async initialize_database(payload) {
     const config = await mergeStoredPassword(payload.config)
     await ensureDatabase(config)
@@ -7810,6 +8141,7 @@ const appConfigCommands = {
     return appData(null)
   },
 
+  // 中文注释：是什么：test_connection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 test_connection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async test_connection(payload) {
     try {
       return { ok: true, message: await testMysqlConnection(await mergeStoredPassword(payload.config)) }
@@ -7818,9 +8150,10 @@ const appConfigCommands = {
     }
   },
 
+  // 中文注释：是什么：save_app_settings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_app_settings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async save_app_settings(payload) {
     const settings = { ...DEFAULT_SETTINGS, ...payload.settings }
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await saveSettingsToDb(conn, settings)
       await conn.execute('UPDATE memory_plans SET desired_retention = ? WHERE enabled = 1', [
         normalizeDesiredRetention(settings.memoryDesiredRetention),
@@ -7831,9 +8164,10 @@ const appConfigCommands = {
 }
 
 const materialGroupCommands = {
+  // 中文注释：是什么：create_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async create_group(payload) {
     const name = nonEmptyName(payload.name, '素材库名称')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [result] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', [name])
       return {
         message: `已创建素材库：${name}`,
@@ -7842,10 +8176,11 @@ const materialGroupCommands = {
     })
   },
 
+  // 中文注释：是什么：rename_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async rename_group(payload) {
     const id = Number(payload.id)
     const name = nonEmptyName(payload.name, '素材库名称')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
       await conn.execute('UPDATE material_groups SET name = ? WHERE id = ?', [name, id])
       return {
@@ -7855,10 +8190,11 @@ const materialGroupCommands = {
     })
   },
 
+  // 中文注释：是什么：save_group_display_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_group_display_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async save_group_display_config(payload) {
     const id = Number(payload.id)
     const displayConfig = normalizeGroupDisplayConfig(payload.displayConfig)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
       await conn.execute('UPDATE material_groups SET display_config_json = ? WHERE id = ?', [
         JSON.stringify(displayConfig),
@@ -7871,6 +8207,7 @@ const materialGroupCommands = {
     })
   },
 
+  // 中文注释：是什么：record_display_observation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_display_observation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async record_display_observation(payload) {
     const eventType = `${payload.eventType ?? ''}`.trim().slice(0, 40) || 'unknown'
     const itemKey = `${payload.itemKey ?? ''}`.trim().slice(0, 160) || null
@@ -7878,7 +8215,7 @@ const materialGroupCommands = {
     const preferredMode = `${payload.preferredMode ?? ''}`.trim().slice(0, 40) || null
     const layoutHint = `${payload.layoutHint ?? ''}`.trim().slice(0, 40) || null
     const qualityScore = Number.isFinite(Number(payload.qualityScore)) ? Math.round(Number(payload.qualityScore)) : null
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await conn.execute(
         `INSERT INTO display_observations
           (event_type, item_key, kind, preferred_mode, layout_hint, quality_score, risk_flags_json, rules_json, diagnostics_json)
@@ -7899,9 +8236,10 @@ const materialGroupCommands = {
     })
   },
 
+  // 中文注释：是什么：delete_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async delete_group(payload, req) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL')
       if (Number(countRows[0]?.count ?? 0) <= 1) throw new Error('至少需要保留一个素材库')
@@ -7922,7 +8260,7 @@ const materialGroupCommands = {
           [actor, id],
         )
         if (result.affectedRows === 0) throw new Error('素材库不存在')
-        const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
+        const settings = await loadSettings(conn).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => DEFAULT_SETTINGS)
         if (Number(settings.defaultGroupId) === id) {
           await saveSettingsToDb(conn, {
             ...settings,
@@ -7951,9 +8289,10 @@ const materialGroupCommands = {
 }
 
 const quoteCommands = {
+  // 中文注释：是什么：create_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async create_quote_group(payload) {
     const name = nonEmptyName(payload.name, '语录库名称')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await conn.execute('INSERT INTO quote_groups (name) VALUES (?)', [name])
       return {
         message: `已创建语录库：${name}`,
@@ -7962,10 +8301,11 @@ const quoteCommands = {
     })
   },
 
+  // 中文注释：是什么：rename_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async rename_quote_group(payload) {
     const id = Number(payload.id)
     const name = nonEmptyName(payload.name, '语录库名称')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       if (!(await quoteGroupExists(conn, id))) throw new Error('语录库不存在')
       await conn.execute('UPDATE quote_groups SET name = ? WHERE id = ?', [name, id])
       return {
@@ -7975,9 +8315,10 @@ const quoteCommands = {
     })
   },
 
+  // 中文注释：是什么：delete_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async delete_quote_group(payload, req) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM quote_groups WHERE deleted_at IS NULL')
       if (Number(countRows[0]?.count ?? 0) <= 1) throw new Error('至少需要保留一个语录库')
@@ -8013,12 +8354,13 @@ const quoteCommands = {
     })
   },
 
+  // 中文注释：是什么：add_quotes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_quotes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async add_quotes(payload, req) {
     const groupId = Number(payload.groupId)
     const lines = parseLines(payload.rawText)
     if (!lines.length) throw new Error('没有可保存的语录')
 
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
 
@@ -8028,9 +8370,9 @@ const quoteCommands = {
           'SELECT value FROM quote_items WHERE group_id = ? AND deleted_at IS NULL',
           [groupId],
         )
-        const seen = new Set(existingRows.map((row) => row.value))
+        const seen = new Set(existingRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.value))
         const seenInInput = new Set()
-        values = lines.filter((line) => {
+        values = lines.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => {
           if (seen.has(line) || seenInInput.has(line)) return false
           seen.add(line)
           seenInInput.add(line)
@@ -8049,11 +8391,11 @@ const quoteCommands = {
       await conn.beginTransaction()
       try {
         const [result] = await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
-          values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
+          values.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => [groupId, value, JSON.stringify(extractTags(value))]),
         ])
         const firstId = Number(result.insertId ?? 0)
         insertedIds = firstId
-          ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
+          ? Array.from({ length: Number(result.affectedRows ?? values.length) }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_item, index) => firstId + index)
           : []
         await syncQuoteGroupTags(conn, groupId)
         await writeOperationJournal(conn, {
@@ -8077,13 +8419,14 @@ const quoteCommands = {
     })
   },
 
+  // 中文注释：是什么：update_quote 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_quote 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async update_quote(payload, req) {
     const id = Number(payload.id)
     const value = nonEmptyName(payload.value, '语录内容')
     const enabled = payload.enabled ? 1 : 0
     const weight = normalizedWeight(payload.weight ?? 1)
     const pinned = payload.pinned ? 1 : 0
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       await quoteGroupId(conn, id)
       const before = await loadQuoteSnapshots(conn, [id])
@@ -8108,11 +8451,12 @@ const quoteCommands = {
     })
   },
 
+  // 中文注释：是什么：record_quote_click 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_quote_click 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async record_quote_click(payload) {
     const id = Number(payload.id)
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error('语录不存在')
 
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await quoteGroupId(conn, id)
       await conn.execute(
         `UPDATE quote_items
@@ -8140,9 +8484,10 @@ const quoteCommands = {
     })
   },
 
+  // 中文注释：是什么：delete_quote 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_quote 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async delete_quote(payload, req) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       await quoteGroupId(conn, id)
       const before = await loadQuoteSnapshots(conn, [id])
@@ -8172,12 +8517,13 @@ const quoteCommands = {
 }
 
 const materialCommands = {
+  // 中文注释：是什么：add_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async add_items(payload, req) {
     const groupId = Number(payload.groupId)
     const lines = parseLines(payload.rawText)
     if (!lines.length) throw new Error('没有可保存的素材')
 
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
 
@@ -8187,9 +8533,9 @@ const materialCommands = {
           "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL",
           [groupId],
         )
-        const seen = new Set(existingRows.map((row) => row.value))
+        const seen = new Set(existingRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.value))
         const seenInInput = new Set()
-        values = lines.filter((line) => {
+        values = lines.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => {
           if (seen.has(line) || seenInInput.has(line)) return false
           seen.add(line)
           seenInInput.add(line)
@@ -8209,11 +8555,11 @@ const materialCommands = {
       try {
         const [result] = await conn.query(
           "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
-          [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
+          [values.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
         )
         const firstId = Number(result.insertId ?? 0)
         insertedIds = firstId
-          ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
+          ? Array.from({ length: Number(result.affectedRows ?? values.length) }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_item, index) => firstId + index)
           : []
         await conn.query(
           "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL AND (content_hash IS NULL OR content_hash = '')",
@@ -8241,6 +8587,7 @@ const materialCommands = {
     })
   },
 
+  // 中文注释：是什么：add_complex_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_complex_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async add_complex_items(payload, req) {
     const groupId = Number(payload.groupId)
     const entries = Array.isArray(payload.entries) ? payload.entries : []
@@ -8250,14 +8597,14 @@ const materialCommands = {
       throw new Error(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
     }
 
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
       const [existingRows] = await conn.execute(
         'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
         [groupId],
       )
-      const seen = new Set(existingRows.map((row) => row.content_hash))
+      const seen = new Set(existingRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.content_hash))
       const normalizedEntries = []
       const requestEntries = []
       const duplicateTitles = []
@@ -8270,7 +8617,7 @@ const materialCommands = {
           throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
         }
 
-        const imageHashes = images.map((image) => image.hash)
+        const imageHashes = images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.hash)
         const itemType = materialItemType(text, images.length)
         const title = materialTitle(entry?.title, text, images)
         const value = materialValue(text, images)
@@ -8323,7 +8670,7 @@ const materialCommands = {
           [groupId, requestId],
         )
         if (requestRows.length) {
-          if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
+          if (requestRows.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.client_request_hash !== requestHash)) {
             throw new Error('保存请求编号已被不同内容使用')
           }
           return {
@@ -8403,7 +8750,7 @@ const materialCommands = {
         }
       } catch (error) {
         if (!committed) {
-          await conn.rollback().catch(() => {})
+          await conn.rollback().catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {})
           await removeMaterialFiles(writtenPaths)
         }
         throw error
@@ -8411,9 +8758,10 @@ const materialCommands = {
     })
   },
 
+  // 中文注释：是什么：get_material_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_material_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async get_material_detail(payload) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const item = await loadMaterialItem(conn, id)
       if (!item) throw new Error('素材不存在')
       const [rows] = await conn.execute(
@@ -8424,22 +8772,23 @@ const materialCommands = {
          ORDER BY sort_order ASC, id ASC`,
         [id],
       )
-      const assets = rows.map((row) => mediaAssetFromRow(row, 'material'))
+      const assets = rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => mediaAssetFromRow(row, 'material'))
       return { item, assets }
     })
   },
 
+  // 中文注释：是什么：update_complex_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_complex_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async update_complex_item(payload, req) {
     const id = Number(payload.id)
     const text = `${payload.text ?? ''}`.trim()
     const enabled = payload.enabled ? 1 : 0
     const weight = normalizedWeight(payload.weight ?? 1)
-    const keepAssetIds = [...new Set((payload.keepAssetIds ?? []).map(Number).filter((value) => value > 0))]
+    const keepAssetIds = [...new Set((payload.keepAssetIds ?? []).map(Number).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value > 0))]
     const newImages = Array.isArray(payload.newImages)
       ? payload.newImages.map(decodeImageUpload)
       : []
 
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const groupId = await itemGroupId(conn, id)
       const before = await loadMaterialSnapshots(conn, [id])
@@ -8451,11 +8800,11 @@ const materialCommands = {
          ORDER BY sort_order ASC, id ASC`,
         [id],
       )
-      const existingById = new Map(existingAssets.map((asset) => [Number(asset.id), asset]))
-      if (keepAssetIds.some((assetId) => !existingById.has(assetId))) {
+      const existingById = new Map(existingAssets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => [Number(asset.id), asset]))
+      if (keepAssetIds.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (assetId) => !existingById.has(assetId))) {
         throw new Error('素材图片已发生变化，请重新打开后再保存')
       }
-      const keptAssets = keepAssetIds.map((assetId) => existingById.get(assetId))
+      const keptAssets = keepAssetIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (assetId) => existingById.get(assetId))
       if (keptAssets.length + newImages.length > MAX_IMAGES_PER_MATERIAL) {
         throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
       }
@@ -8464,12 +8813,12 @@ const materialCommands = {
       }
 
       const imageNames = [
-        ...keptAssets.map((asset) => asset.file_name),
-        ...newImages.map((image) => image.fileName),
+        ...keptAssets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => asset.file_name),
+        ...newImages.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.fileName),
       ]
       const imageHashes = [
-        ...keptAssets.map((asset) => asset.content_hash).filter(Boolean),
-        ...newImages.map((image) => image.hash),
+        ...keptAssets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => asset.content_hash).filter(Boolean),
+        ...newImages.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.hash),
       ]
       const contentHash = sha256(JSON.stringify({ text, imageHashes }))
       if (payload.autoDeduplicate !== false) {
@@ -8484,7 +8833,7 @@ const materialCommands = {
       const title = materialTitleFromNames(payload.title, text, imageNames)
       const value = text || imageNames.join('\n')
       const removedAssets = existingAssets.filter(
-        (asset) => !keepAssetIds.includes(Number(asset.id)),
+        /* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => !keepAssetIds.includes(Number(asset.id)),
       )
       const writtenPaths = []
 
@@ -8513,10 +8862,10 @@ const materialCommands = {
         }
 
         if (removedAssets.length) {
-          const placeholders = removedAssets.map(() => '?').join(',')
+          const placeholders = removedAssets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
           await conn.query(
             `DELETE FROM material_assets WHERE item_id = ? AND id IN (${placeholders})`,
-            [id, ...removedAssets.map((asset) => Number(asset.id))],
+            [id, ...removedAssets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => Number(asset.id))],
           )
         }
         await conn.execute(
@@ -8544,18 +8893,21 @@ const materialCommands = {
     })
   },
 
+  // 中文注释：是什么：load_items_for_groups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_items_for_groups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_items_for_groups(payload) {
-    return withConfiguredConn((conn) => loadItemsForGroups(conn, payload.groupIds))
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => loadItemsForGroups(conn, payload.groupIds))
   },
 
+  // 中文注释：是什么：load_material_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_material_page(payload) {
-    return withConfiguredConn((conn) => loadMaterialPage(conn, payload))
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => loadMaterialPage(conn, payload))
   },
 }
 
 const backgroundCommands = {
+  // 中文注释：是什么：list_background_assets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 list_background_assets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async list_background_assets(payload) {
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const where = backgroundWhereClause(payload)
       const [countRows] = await conn.query(
         `SELECT COUNT(*) AS count FROM background_assets ${where.sql}`,
@@ -8580,10 +8932,11 @@ const backgroundCommands = {
     })
   },
 
+  // 中文注释：是什么：pick_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pick_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async pick_background_asset(payload) {
     const previousId = Number(payload.previousId)
     const seed = `${payload.seed ?? ''}`.trim()
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [rows] = await conn.query(`
         SELECT id, title, file_name, content_hash, weight, enabled
         FROM background_assets
@@ -8591,7 +8944,7 @@ const backgroundCommands = {
         ORDER BY id ASC
       `)
       if (!rows.length) return null
-      const candidates = rows.map((asset) => ({
+      const candidates = rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => ({
         id: Number(asset.id),
         groupId: null,
         value: asset.title || asset.file_name || `background-${asset.id}`,
@@ -8637,13 +8990,14 @@ const backgroundCommands = {
     })
   },
 
+  // 中文注释：是什么：upload_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upload_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async upload_background_asset(payload) {
     const image = decodeImageUpload(payload.image)
     const title = optionalTitle(payload.title) ?? image.fileName.replace(/\.[^.]+$/, '').slice(0, 200)
     const savedAsset = await saveBackgroundAsset(image)
     const writtenPaths = assetStoredPaths(savedAsset)
     try {
-      const uploaded = await withConfiguredConn(async (conn) => {
+      const uploaded = await withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
         const [result] = await conn.execute(
           `INSERT INTO background_assets
             (title, file_name, file_path, mime_type, file_size, content_hash,
@@ -8688,10 +9042,11 @@ const backgroundCommands = {
     }
   },
 
+  // 中文注释：是什么：update_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async update_background_asset(payload) {
     const id = Number(payload.id)
     if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const fields = []
       const values = []
       if (Object.hasOwn(payload, 'title')) {
@@ -8741,10 +9096,11 @@ const backgroundCommands = {
     })
   },
 
+  // 中文注释：是什么：delete_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async delete_background_asset(payload) {
     const id = Number(payload.id)
     if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [rows] = await conn.execute(
         'SELECT file_path, thumbnail_path FROM background_assets WHERE id = ? LIMIT 1',
         [id],
@@ -8759,15 +9115,16 @@ const backgroundCommands = {
 }
 
 const randomCommands = {
+  // 中文注释：是什么：generate_random_selection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generate_random_selection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async generate_random_selection(payload = {}) {
     if (!payload || typeof payload !== 'object') payload = {}
     const rule = normalizeRandomRulePayload(payload.rule)
     const requestedGroupIds = Array.isArray(payload.groupIds)
-      ? [...new Set(payload.groupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+      ? [...new Set(payload.groupIds.map(Number).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => Number.isFinite(id) && id > 0))]
       : []
     const requestedGroupId = Number(payload.groupId)
 
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       let items
       if (requestedGroupIds.length) {
         items = await loadItemsForGroups(conn, requestedGroupIds)
@@ -8779,27 +9136,30 @@ const randomCommands = {
         items = await loadItems(conn, groupId)
       }
       const previous = normalizeRandomPreviousPayload(payload.previous)
-      previous.statsByItemId = await loadRandomItemStats(conn, items.map((item) => item.id))
+      previous.statsByItemId = await loadRandomItemStats(conn, items.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id))
       return generateRandomSelection(rule, materialRandomCandidates(items), previous)
     })
   },
 
+  // 中文注释：是什么：load_random_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_random_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_random_stats(payload) {
-    return withConfiguredConn((conn) => loadRandomStatsRows(conn, payload))
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => loadRandomStatsRows(conn, payload))
   },
 
+  // 中文注释：是什么：clear_random_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_random_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async clear_random_stats(payload) {
-    return withConfiguredConn((conn) => clearRandomStatsRows(conn, payload))
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => clearRandomStatsRows(conn, payload))
   },
 }
 
 const materialMutationCommands = {
+  // 中文注释：是什么：update_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async update_item(payload, req) {
     const id = Number(payload.id)
     const value = nonEmptyName(payload.value, '素材内容')
     const enabled = payload.enabled ? 1 : 0
     const weight = normalizedWeight(payload.weight ?? 1)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const groupId = await itemGroupId(conn, id)
       const before = await loadMaterialSnapshots(conn, [id])
@@ -8824,9 +9184,10 @@ const materialMutationCommands = {
     })
   },
 
+  // 中文注释：是什么：delete_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async delete_item(payload, req) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const groupId = await itemGroupId(conn, id)
       const before = await loadMaterialSnapshots(conn, [id])
@@ -8855,11 +9216,12 @@ const materialMutationCommands = {
     })
   },
 
+  // 中文注释：是什么：batch_update_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_update_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async batch_update_items(payload) {
-    const ids = [...new Set((payload.ids ?? []).map(Number).filter((id) => id > 0))]
+    const ids = [...new Set((payload.ids ?? []).map(Number).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => id > 0))]
     if (!ids.length) throw new Error('请先选择素材')
-    return withConfiguredConn(async (conn) => {
-      const placeholders = ids.map(() => '?').join(',')
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
+      const placeholders = ids.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
       const groupId = Number(payload.groupId)
       const hasGroupId = Number.isFinite(groupId) && groupId > 0
       const [result] = await conn.query(
@@ -8875,12 +9237,13 @@ const materialMutationCommands = {
     })
   },
 
+  // 中文注释：是什么：batch_delete_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_delete_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async batch_delete_items(payload, req) {
     const ids = uniquePositiveIds(payload.ids)
     if (!ids.length) throw new Error('请先选择素材')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
-      const placeholders = ids.map(() => '?').join(',')
+      const placeholders = ids.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
       const groupId = Number(payload.groupId)
       const hasGroupId = Number.isFinite(groupId) && groupId > 0
       const before = await loadMaterialSnapshots(conn, ids)
@@ -8893,8 +9256,8 @@ const materialMutationCommands = {
           hasGroupId ? [actor, ...ids, groupId] : [actor, ...ids],
         )
         const deletedIds = before
-          .filter((item) => ids.includes(item.id) && (!hasGroupId || item.groupId === groupId))
-          .map((item) => item.id)
+          .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ids.includes(item.id) && (!hasGroupId || item.groupId === groupId))
+          .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id)
         await writeOperationJournal(conn, {
           action: 'batch_delete_items',
           targetType: 'material_item',
@@ -8915,13 +9278,14 @@ const materialMutationCommands = {
     })
   },
 
+  // 中文注释：是什么：move_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 move_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async move_items(payload) {
     const ids = uniquePositiveIds(payload.ids)
     const targetGroupId = Number(payload.targetGroupId)
     if (!ids.length) throw new Error('请先选择素材')
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       if (!(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
-      const placeholders = ids.map(() => '?').join(',')
+      const placeholders = ids.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')
       const groupId = Number(payload.groupId)
       const hasGroupId = Number.isFinite(groupId) && groupId > 0
       const [result] = await conn.query(
@@ -8935,16 +9299,17 @@ const materialMutationCommands = {
     })
   },
 
+  // 中文注释：是什么：clear_group_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_group_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async clear_group_items(payload, req) {
     const groupId = Number(payload.groupId)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
       const [itemRows] = await conn.execute(
         'SELECT id FROM material_items WHERE group_id = ? AND deleted_at IS NULL ORDER BY id ASC',
         [groupId],
       )
-      const itemIds = itemRows.map((row) => Number(row.id)).filter(Boolean)
+      const itemIds = itemRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => Number(row.id)).filter(Boolean)
       const before = await loadMaterialSnapshots(conn, itemIds)
       await conn.beginTransaction()
       try {
@@ -8972,6 +9337,7 @@ const materialMutationCommands = {
 }
 
 const generationCommands = {
+  // 中文注释：是什么：save_generation_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_generation_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async save_generation_history(payload) {
     const countRequested = Number(payload.countRequested)
     if (!`${payload.result ?? ''}`.trim()) throw new Error('生成结果为空，无法保存历史')
@@ -8979,7 +9345,7 @@ const generationCommands = {
       throw new Error(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
     }
 
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await conn.beginTransaction()
       try {
         const [insertResult] = await conn.execute(
@@ -9041,13 +9407,14 @@ const generationCommands = {
     })
   },
 
+  // 中文注释：是什么：save_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async save_preset(payload) {
     const name = nonEmptyName(payload.name, '预设名称')
     const countRequested = Math.min(
       MAX_GENERATION_COUNT,
       Math.max(1, Number(payload.countRequested) || 1),
     )
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await conn.execute(
         `
         INSERT INTO generation_presets
@@ -9077,9 +9444,10 @@ const generationCommands = {
     })
   },
 
+  // 中文注释：是什么：delete_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async delete_preset(payload) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [result] = await conn.execute('DELETE FROM generation_presets WHERE id = ?', [id])
       if (result.affectedRows === 0) throw new Error('规则预设不存在')
       return {
@@ -9091,18 +9459,20 @@ const generationCommands = {
 }
 
 const historyDetailCommands = {
+  // 中文注释：是什么：load_history_result 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_result 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_history_result(payload) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [rows] = await conn.execute('SELECT result FROM generation_history WHERE id = ? AND deleted_at IS NULL', [id])
       if (!rows.length) throw new Error('历史记录不存在')
       return rows[0].result
     })
   },
 
+  // 中文注释：是什么：load_history_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_history_detail(payload) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [rows] = await conn.execute(
         'SELECT result, result_payload FROM generation_history WHERE id = ? AND deleted_at IS NULL',
         [id],
@@ -9124,7 +9494,7 @@ const historyDetailCommands = {
          ORDER BY source_item_id ASC, sort_order ASC, id ASC`,
         [id],
       )
-      const assets = assetRows.map((row) => mediaAssetFromRow(row, 'history'))
+      const assets = assetRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => mediaAssetFromRow(row, 'history'))
       return {
         text: rows[0].result,
         payload: resultPayload,
@@ -9133,10 +9503,11 @@ const historyDetailCommands = {
     })
   },
 
+  // 中文注释：是什么：toggle_history_favorite 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggle_history_favorite 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async toggle_history_favorite(payload) {
     const id = Number(payload.id)
     const favorite = payload.favorite ? 1 : 0
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [result] = await conn.execute(
         'UPDATE generation_history SET favorite = ? WHERE id = ? AND deleted_at IS NULL',
         [favorite, id],
@@ -9151,8 +9522,9 @@ const historyDetailCommands = {
 }
 
 const memoryCommands = {
+  // 中文注释：是什么：backfill_memory_plans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfill_memory_plans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async backfill_memory_plans(payload) {
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const count = await backfillMemoryPlans(conn)
       return {
         message: count ? `已将 ${count} 条旧历史加入记忆计划` : '没有需要补建的旧历史',
@@ -9161,11 +9533,12 @@ const memoryCommands = {
     })
   },
 
+  // 中文注释：是什么：update_memory_review_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_memory_review_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async update_memory_review_status(payload) {
     const id = Number(payload.id)
     const status = normalizeMemoryStatus(payload.status)
     const postponedUntil = `${payload.postponedUntil ?? ''}`.trim() || null
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       if (status === 'reviewed') {
         await conn.execute(
           "UPDATE memory_reviews SET status = 'reviewed', reviewed_at = NOW(), postponed_until = NULL WHERE id = ?",
@@ -9202,13 +9575,14 @@ const memoryCommands = {
     })
   },
 
+  // 中文注释：是什么：rate_memory_review 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rate_memory_review 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async rate_memory_review(payload) {
     const id = Number(payload.id)
     const rating = normalizeMemoryRating(payload.rating)
     const requestId = `${payload.requestId ?? ''}`.trim()
     if (!requestId || requestId.length > 64) throw new Error('复习请求编号不正确')
 
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await conn.beginTransaction()
       try {
         const [existingLogs] = await conn.execute(
@@ -9331,8 +9705,9 @@ const memoryCommands = {
     })
   },
 
+  // 中文注释：是什么：undo_last_memory_review 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undo_last_memory_review 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async undo_last_memory_review(payload) {
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       await conn.beginTransaction()
       try {
         const [rows] = await conn.query(`
@@ -9388,9 +9763,10 @@ const memoryCommands = {
     })
   },
 
+  // 中文注释：是什么：load_memory_timeline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_timeline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async load_memory_timeline(payload) {
     const historyId = Number(payload.historyId)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const [rows] = await conn.query(
         memoryReviewSelectSql(
           'AND r.history_id = ?',
@@ -9404,9 +9780,10 @@ const memoryCommands = {
 }
 
 const historyMutationCommands = {
+  // 中文注释：是什么：delete_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async delete_history(payload, req) {
     const id = Number(payload.id)
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const before = await loadHistorySnapshots(conn, [id])
       await conn.beginTransaction()
@@ -9430,8 +9807,9 @@ const historyMutationCommands = {
     })
   },
 
+  // 中文注释：是什么：clear_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async clear_history(payload, req) {
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const where = historyWhereClause(payload)
       const [historyRows] = await conn.query(`
@@ -9440,7 +9818,7 @@ const historyMutationCommands = {
         LEFT JOIN material_groups g ON g.id = h.group_id
         ${where.sql}
       `, where.params)
-      const historyIds = historyRows.map((row) => Number(row.id)).filter(Boolean)
+      const historyIds = historyRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => Number(row.id)).filter(Boolean)
       const before = await loadHistorySnapshots(conn, historyIds)
       await conn.beginTransaction()
       try {
@@ -9470,8 +9848,9 @@ const historyMutationCommands = {
 }
 
 const backupCommands = {
+  // 中文注释：是什么：create_backup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_backup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async create_backup() {
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const backup = await createBackupData(conn)
       await writeBackupStatus({
         kind: 'json',
@@ -9483,8 +9862,9 @@ const backupCommands = {
     })
   },
 
+  // 中文注释：是什么：restore_backup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restore_backup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async restore_backup(payload, req) {
-    return withConfiguredConn(async (conn) => {
+    return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
       const actor = actorLabel(req, payload)
       const backup = payload?.backup
       if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
@@ -9500,6 +9880,7 @@ const backupCommands = {
   },
 }
 
+// 中文注释：是什么：mergeCommandDomains 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeCommandDomains 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mergeCommandDomains(domains) {
   const merged = {}
   for (const [domain, domainCommands] of Object.entries(domains)) {
@@ -9532,8 +9913,9 @@ const commands = mergeCommandDomains({
   backup: backupCommands,
 })
 
+// 中文注释：是什么：claimQueuedImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 claimQueuedImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function claimQueuedImportSession() {
-  return withConfiguredConn(async (conn) => {
+  return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
     const workerId = importQueueWorkerId
     await recoverStaleImportSessions(conn)
     const [rows] = await conn.execute(
@@ -9567,6 +9949,7 @@ async function claimQueuedImportSession() {
   })
 }
 
+// 中文注释：是什么：recoverStaleImportSessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recoverStaleImportSessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function recoverStaleImportSessions(conn) {
   await conn.execute(
     `UPDATE import_sessions
@@ -9592,8 +9975,8 @@ async function recoverStaleImportSessions(conn) {
        AND cancel_requested = 0`,
   )
   const staleLocalIds = rows
-    .filter((row) => isDeadLocalImportWorker(row.locked_by))
-    .map((row) => Number(row.id))
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => isDeadLocalImportWorker(row.locked_by))
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => Number(row.id))
     .filter(Boolean)
   if (!staleLocalIds.length) return
   await conn.query(
@@ -9604,14 +9987,15 @@ async function recoverStaleImportSessions(conn) {
          heartbeat_at = NULL,
          error_message = '导入队列进程已重启，已自动恢复排队',
          retry_count = retry_count + 1
-     WHERE id IN (${staleLocalIds.map(() => '?').join(',')})
+     WHERE id IN (${staleLocalIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => '?').join(',')})
        AND status = 'running'`,
     staleLocalIds,
   )
 }
 
+// 中文注释：是什么：nextQueuedImportBatch 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 nextQueuedImportBatch 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function nextQueuedImportBatch(sessionId, limit = 80) {
-  return withConfiguredConn(async (conn) => {
+  return withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
     const batchLimit = boundedPositiveInteger(limit, IMPORT_QUEUE_BATCH_LIMIT, 200)
     const session = await loadImportSession(conn, sessionId)
     const [controlRows] = await conn.execute(
@@ -9645,11 +10029,12 @@ async function nextQueuedImportBatch(sessionId, limit = 80) {
     )
     return {
       session,
-      clientItemIds: rows.map((row) => row.client_item_id),
+      clientItemIds: rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.client_item_id),
     }
   })
 }
 
+// 中文注释：是什么：commitQueuedImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commitQueuedImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function commitQueuedImportSession(session) {
   while (true) {
     const batch = await nextQueuedImportBatch(session.id, IMPORT_QUEUE_BATCH_LIMIT)
@@ -9665,6 +10050,7 @@ async function commitQueuedImportSession(session) {
   }
 }
 
+// 中文注释：是什么：runImportQueueOnce 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 runImportQueueOnce 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function runImportQueueOnce() {
   if (importQueueRunning) return
   importQueueRunning = true
@@ -9679,6 +10065,7 @@ async function runImportQueueOnce() {
   }
 }
 
+// 中文注释：是什么：sendJson 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sendJson 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sendJson(res, statusCode, body) {
   if (res.destroyed || res.writableEnded) return
   if (res.headersSent) {
@@ -9708,6 +10095,7 @@ function sendJson(res, statusCode, body) {
   }
 }
 
+// 中文注释：是什么：sendBinary 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sendBinary 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sendBinary(res, statusCode, body, headers = {}) {
   if (res.destroyed || res.writableEnded) return
   if (res.headersSent) {
@@ -9730,13 +10118,15 @@ function sendBinary(res, statusCode, body, headers = {}) {
   }
 }
 
+// 中文注释：是什么：pipeFileResponse 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pipeFileResponse 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pipeFileResponse(filePath, res) {
   const stream = createReadStream(filePath)
+  // 中文注释：是什么：closeStream 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 closeStream 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const closeStream = () => {
     if (!res.writableEnded && !stream.destroyed) stream.destroy()
   }
   res.once('close', closeStream)
-  stream.on('error', () => {
+  stream.on('error', /* 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
     res.off('close', closeStream)
     if (res.destroyed || res.writableEnded) return
     if (!res.headersSent) {
@@ -9750,10 +10140,11 @@ function pipeFileResponse(filePath, res) {
     }
     res.destroy()
   })
-  stream.on('end', () => res.off('close', closeStream))
+  stream.on('end', /* 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => res.off('close', closeStream))
   stream.pipe(res)
 }
 
+// 中文注释：是什么：sendMissingMedia 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sendMissingMedia 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sendMissingMedia(res, message) {
   res.extraHeaders = {
     ...(res.extraHeaders ?? {}),
@@ -9762,6 +10153,7 @@ function sendMissingMedia(res, message) {
   sendJson(res, 404, { error: message })
 }
 
+// 中文注释：是什么：serveMediaAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 serveMediaAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function serveMediaAsset(req, res, url) {
   const match = url.pathname.match(/^\/api\/media\/(material|history|background)\/(\d+)\/(original|thumbnail)$/)
   if (!match) return false
@@ -9778,7 +10170,7 @@ async function serveMediaAsset(req, res, url) {
     return true
   }
 
-  const row = await withConfiguredConn((conn) => cachedMediaAssetRow(conn, scope, id))
+  const row = await withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => cachedMediaAssetRow(conn, scope, id))
   if (!row) {
     rememberMissingMedia(cacheKey)
     sendMissingMedia(res, '图片不存在')
@@ -9824,6 +10216,7 @@ async function serveMediaAsset(req, res, url) {
   return true
 }
 
+// 中文注释：是什么：readLimitedBody 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readLimitedBody 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readLimitedBody(req, limitBytes) {
   const header = req.headers['content-length']
   const contentLength = Number(Array.isArray(header) ? header[0] : header ?? 0)
@@ -9842,6 +10235,7 @@ async function readLimitedBody(req, limitBytes) {
   return Buffer.concat(chunks)
 }
 
+// 中文注释：是什么：readJsonBody 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readJsonBody 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readJsonBody(req) {
   const body = await readLimitedBody(req, MAX_JSON_BODY_BYTES)
   if (!body.length) return {}
@@ -9852,10 +10246,12 @@ async function readJsonBody(req) {
   }
 }
 
+// 中文注释：是什么：readRawBody 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readRawBody 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readRawBody(req, limitBytes) {
   return readLimitedBody(req, limitBytes)
 }
 
+// 中文注释：是什么：resolveHashedAssetFallback 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveHashedAssetFallback 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function resolveHashedAssetFallback(normalized) {
   const match = normalized.match(HASHED_ASSET_PATH_PATTERN)
   if (!match) return null
@@ -9883,10 +10279,11 @@ async function resolveHashedAssetFallback(normalized) {
     }
   }
 
-  candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)
+  candidates.sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right.mtimeMs - left.mtimeMs)
   return candidates[0]?.filePath ?? null
 }
 
+// 中文注释：是什么：serveStatic 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 serveStatic 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function serveStatic(req, res) {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   const requestedPath = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)
@@ -9964,16 +10361,19 @@ async function serveStatic(req, res) {
   }
 }
 
+// 中文注释：是什么：errorMessage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 errorMessage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function errorMessage(error) {
   return error instanceof Error ? error.message : '操作失败'
 }
 
+// 中文注释：是什么：httpError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 httpError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function httpError(message, statusCode = 400) {
   const error = new Error(message)
   error.statusCode = statusCode
   return error
 }
 
+// 中文注释：是什么：lanUrls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lanUrls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function lanUrls(port) {
   const urls = [`http://127.0.0.1:${port}`]
   for (const entries of Object.values(os.networkInterfaces())) {
@@ -9986,7 +10386,7 @@ function lanUrls(port) {
   return urls
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer(/* 中文注释：是什么：createServer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 createServer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (req, res) => {
   const requestIdValue = requestId(req)
   const startedAtMs = Date.now()
   res.requestId = requestIdValue
@@ -10019,7 +10419,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
       const status = await opsStatus()
-      runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
+      runBackgroundTask('ops-alert', /* 中文注释：是什么：runBackgroundTask 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runBackgroundTask 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => notifyOpsAlerts(status))
       sendJson(res, 200, {
         ok: status.ok,
         service: 'random-token-studio',
@@ -10034,7 +10434,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const status = await opsStatus()
-      runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
+      runBackgroundTask('ops-alert', /* 中文注释：是什么：runBackgroundTask 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runBackgroundTask 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => notifyOpsAlerts(status))
       sendJson(res, 200, status)
       return
     }
@@ -10044,7 +10444,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
-      const backup = await withConfiguredConn((conn) => createBackupZip(conn))
+      const backup = await withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (conn) => createBackupZip(conn))
       await writeBackupStatus({
         kind: 'zip',
         successfulAt: new Date().toISOString(),
@@ -10068,7 +10468,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const body = await readRawBody(req, MAX_ZIP_RESTORE_BYTES)
-      const result = await withConfiguredConn(async (conn) => {
+      const result = await withConfiguredConn(/* 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (conn) => {
         const restored = await restoreBackupZip(conn, body)
         await writeRestoreOperationJournal(conn, { actorLabel: actorLabel(req), backup: restored.backup, source: 'zip' })
         return {
@@ -10118,20 +10518,21 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
+// 中文注释：是什么：runBackgroundTask 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 runBackgroundTask 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function runBackgroundTask(label, task) {
   Promise.resolve()
     .then(task)
-    .catch((error) => {
+    .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
       console.error(`[${label}] ${errorMessage(error)}`)
     })
 }
 
-server.on('clientError', (_error, socket) => {
+server.on('clientError', /* 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_error, socket) => {
   if (!socket.writable) return
   socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
 })
 
-server.on('error', (error) => {
+server.on('error', /* 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
   console.error(`[server] ${errorMessage(error)}`)
   process.exit(1)
 })
@@ -10140,10 +10541,10 @@ accessConfig = await readAccessConfig()
 runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
 runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
 runBackgroundTask('import-queue', runImportQueueOnce)
-setInterval(() => runBackgroundTask('import-queue', runImportQueueOnce), 3000)
-setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
+setInterval(/* 中文注释：是什么：setInterval 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setInterval 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => runBackgroundTask('import-queue', runImportQueueOnce), 3000)
+setInterval(/* 中文注释：是什么：setInterval 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setInterval 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, /* 中文注释：是什么：listen 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 listen 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
   console.log('蓍蔡手机服务已启动')
   if (accessConfig.required) {
     if (accessConfig.generatedPassword) {

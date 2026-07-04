@@ -59,10 +59,11 @@ const DISPLAY_WORKER_BATCH_SIZE = 80
 const DISPLAY_WORKER_TIMEOUT_MS = 4000
 const FAILED_IMAGE_SRC_CACHE_LIMIT = 300
 const failedImageSrcCache = new Set<string>()
-const LazyMarkdownDisplay = lazy(() =>
-  import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
+const LazyMarkdownDisplay = lazy(/* 中文注释：是什么：lazy 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 lazy 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () =>
+  import('./MarkdownDisplay').then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (module) => ({ default: module.MarkdownDisplay })),
 )
 
+// 中文注释：是什么：ResultDensityToggle 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function ResultDensityToggle({
   density,
   onChange,
@@ -86,6 +87,7 @@ export function ResultDensityToggle({
   )
 }
 
+// 中文注释：是什么：ResultDisplayModeToggle 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function ResultDisplayModeToggle({
   label = '展示方式',
   mode,
@@ -101,7 +103,7 @@ export function ResultDisplayModeToggle({
       className="result-display-mode"
       label={label}
       onChange={onChange}
-      options={(['auto', 'card', 'list', 'table', 'raw'] as const).map((value) => ({
+      options={(['auto', 'card', 'list', 'table', 'raw'] as const).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => ({
         value,
         label: displayModeLabel(value),
       }))}
@@ -111,6 +113,7 @@ export function ResultDisplayModeToggle({
   )
 }
 
+// 中文注释：是什么：LoadMoreButton 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function LoadMoreButton({
   hiddenCount,
   pageSize,
@@ -124,7 +127,7 @@ export function LoadMoreButton({
   const nextCount = Math.min(pageSize, hiddenCount)
   const lastAutoLoadKeyRef = useRef('')
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (hiddenCount <= 0) {
       lastAutoLoadKeyRef.current = ''
       return
@@ -134,20 +137,21 @@ export function LoadMoreButton({
     if (!node || typeof IntersectionObserver === 'undefined') return
 
     const autoLoadKey = `${hiddenCount}:${nextCount}`
+    // 中文注释：是什么：loadNextPage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadNextPage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const loadNextPage = () => {
       if (lastAutoLoadKeyRef.current === autoLoadKey) return
       lastAutoLoadKeyRef.current = autoLoadKey
       onLoad()
     }
     const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadNextPage()
+      /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (entries) => {
+        if (entries.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.isIntersecting)) loadNextPage()
       },
       { root: null, rootMargin: '360px 0px', threshold: 0 },
     )
 
     observer.observe(node)
-    return () => observer.disconnect()
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => observer.disconnect()
   }, [hiddenCount, nextCount, onLoad])
 
   if (hiddenCount <= 0) return null
@@ -159,6 +163,7 @@ export function LoadMoreButton({
   )
 }
 
+// 中文注释：是什么：MediaResultGrid 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MediaResultGrid({
   payload,
   assets,
@@ -190,16 +195,16 @@ export function MediaResultGrid({
   onToggleExpanded?: (key: string, display?: DisplayItem) => void
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
-  const entrySources = useMemo(() => {
-    const assetMap = new Map(assets.map((asset) => [asset.id, asset]))
+  const entrySources = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    const assetMap = new Map(assets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => [asset.id, asset]))
     const assetsByItemId = new Map<number, MaterialAsset[]>()
-    assets.forEach((asset) => {
+    assets.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => {
       const current = assetsByItemId.get(asset.itemId) ?? []
       current.push(asset)
       assetsByItemId.set(asset.itemId, current)
     })
 
-    return payload.sequence.slice(0, visibleLimit).map((itemId, index) => {
+    return payload.sequence.slice(0, visibleLimit).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (itemId, index) => {
       const item = payload.items[String(itemId)] ?? null
       if (!item) {
         return {
@@ -218,14 +223,14 @@ export function MediaResultGrid({
         }
       }
 
-      const payloadAssetSlots = item.assetIds.map((assetId) => assetMap.get(assetId) ?? null)
+      const payloadAssetSlots = item.assetIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (assetId) => assetMap.get(assetId) ?? null)
       const fallbackAssetSlots = assetsByItemId.get(itemId) ?? []
       const assetSlots =
-        payloadAssetSlots.length && payloadAssetSlots.some((asset) => materialAssetImageSrc(asset))
+        payloadAssetSlots.length && payloadAssetSlots.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => materialAssetImageSrc(asset))
           ? payloadAssetSlots
           : fallbackAssetSlots
-      const itemAssets = assetSlots.filter((asset): asset is MaterialAsset => Boolean(asset))
-      const availableImageCount = assetSlots.filter((asset) => materialAssetImageSrc(asset)).length
+      const itemAssets = assetSlots.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset): asset is MaterialAsset => Boolean(asset))
+      const availableImageCount = assetSlots.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => materialAssetImageSrc(asset)).length
 
       return {
         itemId,
@@ -246,13 +251,13 @@ export function MediaResultGrid({
       }
     })
   }, [assets, displayConfig, displayConfigs, payload.items, payload.sequence, visibleLimit])
-  const displayInputs = useMemo(() => entrySources.map((source) => source.displayInput), [entrySources])
+  const displayInputs = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => entrySources.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => source.displayInput), [entrySources])
   const displayItems = useDisplayItems(displayInputs)
   const resultImages: PreviewImage[] = []
-  const entryModels = entrySources.map((source, sourceIndex) => {
+  const entryModels = entrySources.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source, sourceIndex) => {
     const display = displayItems[sourceIndex] ?? buildPendingDisplayItem(source.displayInput)
     let itemImageIndex = 0
-    const imageIndexes = source.assetSlots.map((asset) => {
+    const imageIndexes = source.assetSlots.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => {
       if (!asset) return -1
       const src = materialAssetImageSrc(asset, 'full')
       if (!src) return -1
@@ -280,7 +285,7 @@ export function MediaResultGrid({
   })
   const resolvedMode = resolveResultDisplayMode(
     displayMode,
-    entryModels.map((model) => model.display),
+    entryModels.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (model) => model.display),
     payload.sequence.length,
   )
   const [
@@ -304,14 +309,14 @@ export function MediaResultGrid({
       ref={setVirtualContainer}
     >
       {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
-      {visibleModels.map((model) => {
+      {visibleModels.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (model) => {
         const cardKey = `media-${model.index}`
         const isExpanded = expandedKeys.has(cardKey)
         const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, model.display)
 
         return (
           <ResultDisplayCard
-            key={`${model.index}-${model.itemId}-${model.assetSlots.map((asset) => asset?.id ?? 'missing').join('-')}`}
+            key={`${model.index}-${model.itemId}-${model.assetSlots.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => asset?.id ?? 'missing').join('-')}`}
             display={model.display}
             mode={itemMode}
             isExpanded={isExpanded}
@@ -319,14 +324,14 @@ export function MediaResultGrid({
             markdownConfig={normalizeDisplayConfig(model.displayInput.config).markdown}
             safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
             showDiagnostics={showDiagnostics}
-            onFeedback={() => onFeedback?.(model.display)}
-            onCopyDisplay={() => onCopyDisplay?.(model.display)}
+            onFeedback={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onFeedback?.(model.display)}
+            onCopyDisplay={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onCopyDisplay?.(model.display)}
             assetSlots={model.assetSlots}
             imageIndexes={model.imageIndexes}
             resultImages={resultImages}
-            onToggleExpanded={() => onToggleExpanded?.(cardKey, model.display)}
+            onToggleExpanded={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onToggleExpanded?.(cardKey, model.display)}
             onOpenImage={onOpenImage}
-            measureRef={virtualEnabled ? (element) => measureVirtualItem(model.index, element) : undefined}
+            measureRef={virtualEnabled ? /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (element) => measureVirtualItem(model.index, element) : undefined}
           />
         )
       })}
@@ -335,6 +340,7 @@ export function MediaResultGrid({
   )
 }
 
+// 中文注释：是什么：TextResultPreview 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function TextResultPreview({
   items,
   visibleLimit,
@@ -364,8 +370,8 @@ export function TextResultPreview({
   onCopyDisplay?: (display: DisplayItem) => void
   onToggleExpanded?: (key: string, display?: DisplayItem) => void
 }) {
-  const visibleRawItems = useMemo(() => items.slice(0, visibleLimit ?? items.length), [items, visibleLimit])
-  const displayInputs = useMemo(() => visibleRawItems.map((item, index) => ({
+  const visibleRawItems = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => items.slice(0, visibleLimit ?? items.length), [items, visibleLimit])
+  const displayInputs = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => visibleRawItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item, index) => ({
       id: `text-${index}`,
       index,
       text: item,
@@ -374,7 +380,7 @@ export function TextResultPreview({
     }),
   ), [displayConfig, visibleRawItems])
   const displayItems = useDisplayItems(displayInputs)
-  const markdownConfig = useMemo(() => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
+  const markdownConfig = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
   const [
     setVirtualContainer,
@@ -399,7 +405,7 @@ export function TextResultPreview({
       {displayItems.length ? (
         <div className="text-result-list">
           {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
-          {visibleDisplayItems.map((display) => {
+          {visibleDisplayItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (display) => {
             const cardKey = `text-${display.index}`
             const isExpanded = expandedKeys.has(cardKey)
             const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, display)
@@ -412,11 +418,11 @@ export function TextResultPreview({
                 markdownConfig={markdownConfig}
                 safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
                 showDiagnostics={showDiagnostics}
-                onFeedback={() => onFeedback?.(display)}
-                onCopyDisplay={() => onCopyDisplay?.(display)}
+                onFeedback={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onFeedback?.(display)}
+                onCopyDisplay={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onCopyDisplay?.(display)}
                 key={`${display.index}-${display.rawText}`}
-                onToggleExpanded={() => onToggleExpanded?.(cardKey, display)}
-                measureRef={virtualEnabled ? (element) => measureVirtualItem(display.index, element) : undefined}
+                onToggleExpanded={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onToggleExpanded?.(cardKey, display)}
+                measureRef={virtualEnabled ? /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (element) => measureVirtualItem(display.index, element) : undefined}
               />
             )
           })}
@@ -437,21 +443,22 @@ type DisplayWorkerResponse = {
   error?: string
 }
 
+// 中文注释：是什么：useDisplayItems 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useDisplayItems 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 function useDisplayItems(inputs: DisplayInput[]) {
-  const [displayCache] = useState(() => new Map<string, DisplayItem>())
+  const [displayCache] = useState(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Map<string, DisplayItem>())
   const inputKey = displayInputsKey(inputs)
   const workerEnabled = shouldUseDisplayWorker(inputs)
   const [workerItems, setWorkerItems] = useState<{ inputKey: string; items: DisplayItem[] } | null>(null)
-  const initialWorkerItems = useMemo(() => {
+  const initialWorkerItems = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (!workerEnabled) return null
-    return inputs.map((input, index) =>
+    return inputs.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (input, index) =>
       index < DISPLAY_WORKER_FIRST_BATCH ? cachedDisplayItem(displayCache, input) : buildPendingDisplayItem(input),
     )
   }, [displayCache, inputs, workerEnabled])
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (!workerEnabled) {
-      window.setTimeout(() => setWorkerItems(null), 0)
+      window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setWorkerItems(null), 0)
       return
     }
 
@@ -463,24 +470,25 @@ function useDisplayItems(inputs: DisplayInput[]) {
     try {
       worker = new Worker(new URL('./displayWorker.ts', import.meta.url), { type: 'module' })
     } catch {
-      window.setTimeout(() => setWorkerItems(null), 0)
+      window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setWorkerItems(null), 0)
       return
     }
 
+    // 中文注释：是什么：clearWorkerTimeout 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearWorkerTimeout 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const clearWorkerTimeout = () => {
       if (workerTimeoutId === null) return
       window.clearTimeout(workerTimeoutId)
       workerTimeoutId = null
     }
 
-    workerTimeoutId = window.setTimeout(() => {
+    workerTimeoutId = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
       if (cancelled) return
       cancelled = true
       worker.terminate()
       setWorkerItems(null)
     }, DISPLAY_WORKER_TIMEOUT_MS)
 
-    worker.onmessage = (event: MessageEvent<DisplayWorkerResponse>) => {
+    worker.onmessage = /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (event: MessageEvent<DisplayWorkerResponse>) => {
       const message = event.data
       if (cancelled || message.jobId !== jobId) return
       if (message.error) {
@@ -488,12 +496,12 @@ function useDisplayItems(inputs: DisplayInput[]) {
         setWorkerItems(null)
         return
       }
-      setWorkerItems((current) => {
+      setWorkerItems(/* 中文注释：是什么：setWorkerItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setWorkerItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
         const next =
           current?.inputKey === inputKey && current.items.length === inputs.length
             ? [...current.items]
             : [...(initialWorkerItems ?? [])]
-        message.items.forEach((item, offset) => {
+        message.items.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item, offset) => {
           next[message.start + offset] = item
           const sourceInput = inputs[message.start + offset]
           if (sourceInput) displayCache.set(displayCacheKey(sourceInput), item)
@@ -503,44 +511,47 @@ function useDisplayItems(inputs: DisplayInput[]) {
       })
       if (message.done) clearWorkerTimeout()
     }
-    worker.onerror = () => {
+    worker.onerror = /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       clearWorkerTimeout()
       if (!cancelled) setWorkerItems(null)
     }
     worker.postMessage({ jobId, inputs, batchSize: DISPLAY_WORKER_BATCH_SIZE })
 
-    return () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       cancelled = true
       clearWorkerTimeout()
       worker.terminate()
     }
   }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled])
 
-  return useMemo(() => {
+  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (workerEnabled && workerItems?.inputKey === inputKey && workerItems.items.length === inputs.length) {
       return workerItems.items
     }
     if (workerEnabled) return initialWorkerItems ?? []
-    return inputs.map((input) => cachedDisplayItem(displayCache, input))
+    return inputs.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (input) => cachedDisplayItem(displayCache, input))
   }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled, workerItems])
 }
 
+// 中文注释：是什么：shouldUseDisplayWorker 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 shouldUseDisplayWorker 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function shouldUseDisplayWorker(inputs: DisplayInput[]) {
   if (inputs.length <= DISPLAY_WORKER_THRESHOLD) return false
   if (typeof window === 'undefined' || typeof Worker === 'undefined') return false
-  return inputs.some((input) => normalizeDisplayConfig(input.config).featureFlags.worker)
+  return inputs.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (input) => normalizeDisplayConfig(input.config).featureFlags.worker)
 }
 
+// 中文注释：是什么：displayInputsKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 displayInputsKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function displayInputsKey(inputs: DisplayInput[]) {
   return inputs.map(displayCacheKey).join('\n')
 }
 
+// 中文注释：是什么：useVirtualResultWindow 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useVirtualResultWindow 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabled: boolean) {
   const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null)
-  const [measuredHeights, setMeasuredHeights] = useState(() => new Map<number, number>())
+  const [measuredHeights, setMeasuredHeights] = useState(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Map<number, number>())
   const measuredHeightsRef = useRef(measuredHeights)
   const observers = useRef(new Map<number, ResizeObserver>())
-  const setVirtualContainer = useCallback((element: HTMLDivElement | null) => {
+  const setVirtualContainer = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (element: HTMLDivElement | null) => {
     setContainerElement(element)
   }, [])
   const [range, setRange] = useState({
@@ -550,15 +561,15 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     after: 0,
   })
   const offsets = useMemo(
-    () => buildVirtualOffsets(total, estimatedRowHeight, measuredHeights),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => buildVirtualOffsets(total, estimatedRowHeight, measuredHeights),
     [estimatedRowHeight, measuredHeights, total],
   )
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     measuredHeightsRef.current = measuredHeights
   }, [measuredHeights])
 
-  const measureVirtualItem = useCallback((index: number, element: HTMLElement | null) => {
+  const measureVirtualItem = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (index: number, element: HTMLElement | null) => {
     const existingObserver = observers.current.get(index)
     if (existingObserver) {
       existingObserver.disconnect()
@@ -566,6 +577,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     }
     if (!element || !enabled) return
 
+    // 中文注释：是什么：updateHeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateHeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const updateHeight = () => {
       const nextHeight = Math.ceil(element.getBoundingClientRect().height)
       const currentHeight = measuredHeightsRef.current.get(index)
@@ -587,17 +599,18 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     }
   }, [enabled])
 
-  useEffect(() => () => {
-    observers.current.forEach((observer) => observer.disconnect())
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    observers.current.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (observer) => observer.disconnect())
     observers.current.clear()
   }, [])
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     const container = containerElement
     if (!container || !enabled) return
 
     const scroller = nearestScrollableParent(container)
     let frame = 0
+    // 中文注释：是什么：update 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const update = () => {
       frame = 0
       const containerTop = container.getBoundingClientRect().top
@@ -614,7 +627,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
         before: offsets[start] ?? 0,
         after: Math.max(0, (offsets[total] ?? 0) - (offsets[end] ?? 0)),
       }
-      setRange((current) => {
+      setRange(/* 中文注释：是什么：setRange 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setRange 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
         if (
           current.start === nextRange.start &&
           current.end === nextRange.end &&
@@ -626,6 +639,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
         return nextRange
       })
     }
+    // 中文注释：是什么：scheduleUpdate 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scheduleUpdate 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const scheduleUpdate = () => {
       if (frame) return
       frame = window.requestAnimationFrame(update)
@@ -634,7 +648,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     scheduleUpdate()
     scroller.addEventListener('scroll', scheduleUpdate, { passive: true })
     window.addEventListener('resize', scheduleUpdate)
-    return () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       if (frame) window.cancelAnimationFrame(frame)
       scroller.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
@@ -656,6 +670,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
   ] as const
 }
 
+// 中文注释：是什么：buildVirtualOffsets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 buildVirtualOffsets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function buildVirtualOffsets(total: number, estimatedRowHeight: number, measuredHeights: Map<number, number>) {
   const offsets = new Array<number>(total + 1)
   offsets[0] = 0
@@ -665,6 +680,7 @@ function buildVirtualOffsets(total: number, estimatedRowHeight: number, measured
   return offsets
 }
 
+// 中文注释：是什么：findVirtualIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 findVirtualIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function findVirtualIndex(offsets: number[], position: number) {
   let low = 0
   let high = Math.max(0, offsets.length - 1)
@@ -679,6 +695,7 @@ function findVirtualIndex(offsets: number[], position: number) {
   return Math.max(0, low - 1)
 }
 
+// 中文注释：是什么：nearestScrollableParent 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 nearestScrollableParent 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function nearestScrollableParent(element: HTMLElement) {
   let current: HTMLElement | null = element.parentElement
   while (current) {
@@ -689,12 +706,14 @@ function nearestScrollableParent(element: HTMLElement) {
   return document.documentElement
 }
 
+// 中文注释：是什么：virtualRowHeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 virtualRowHeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function virtualRowHeight(mode: Exclude<ResultDisplayMode, 'auto'>, density: ResultDensity) {
   const densityOffset = density === 'compact' ? -18 : density === 'presentation' ? 48 : density === 'comfortable' ? 18 : 0
   const base = mode === 'raw' ? 190 : mode === 'table' ? 150 : 104
   return Math.max(72, base + densityOffset)
 }
 
+// 中文注释：是什么：cachedDisplayItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cachedDisplayItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function cachedDisplayItem(cache: Map<string, DisplayItem>, input: DisplayInput) {
   const key = displayCacheKey(input)
   const cached = cache.get(key)
@@ -705,6 +724,7 @@ function cachedDisplayItem(cache: Map<string, DisplayItem>, input: DisplayInput)
   return item
 }
 
+// 中文注释：是什么：trimDisplayCache 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trimDisplayCache 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function trimDisplayCache(cache: Map<string, DisplayItem>) {
   while (cache.size > DISPLAY_CACHE_LIMIT) {
     const firstKey = cache.keys().next().value
@@ -713,6 +733,7 @@ function trimDisplayCache(cache: Map<string, DisplayItem>) {
   }
 }
 
+// 中文注释：是什么：displayCacheKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 displayCacheKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function displayCacheKey(input: DisplayInput) {
   return JSON.stringify({
     algorithmVersion: DISPLAY_ALGORITHM_VERSION,
@@ -727,6 +748,7 @@ function displayCacheKey(input: DisplayInput) {
   })
 }
 
+// 中文注释：是什么：resolveItemDisplayMode 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveItemDisplayMode 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveItemDisplayMode(
   requestedMode: ResultDisplayMode,
   resolvedMode: Exclude<ResultDisplayMode, 'auto'>,
@@ -738,6 +760,7 @@ function resolveItemDisplayMode(
   return display.preferredMode
 }
 
+// 中文注释：是什么：ResultDisplayCard 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 function ResultDisplayCard({
   display,
   mode,
@@ -832,7 +855,7 @@ function ResultDisplayCard({
 
           {showFieldTable ? (
             <div className="display-field-table">
-              {display.fields.map((field, index) => (
+              {display.fields.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field, index) => (
                 <div key={`${field.label}-${index}`}>
                   <span>{field.label}</span>
                   <strong>{field.value}</strong>
@@ -841,7 +864,7 @@ function ResultDisplayCard({
             </div>
           ) : showFields ? (
             <div className="display-field-list">
-              {display.fields.map((field, index) => (
+              {display.fields.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field, index) => (
                 <span key={`${field.label}-${index}`}>
                   <em>{field.label}</em>
                   {field.value}
@@ -889,21 +912,24 @@ function ResultDisplayCard({
   return safeRenderer ? <DisplayCardBoundary display={display}>{card}</DisplayCardBoundary> : card
 }
 
+// 中文注释：是什么：highlightReaderText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 highlightReaderText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function highlightReaderText(text: string, readerConfig?: DisplayReaderConfig) {
   const keywords = readerConfig?.highlightKeywords?.filter(Boolean).slice(0, 8) ?? []
   if (!keywords.length) return text
   const pattern = new RegExp(`(${keywords.map(escapeRegExp).join('|')})`, 'gi')
-  return text.split(pattern).map((part, index) =>
-    keywords.some((keyword) => part.toLowerCase() === keyword.toLowerCase())
+  return text.split(pattern).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part, index) =>
+    keywords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (keyword) => part.toLowerCase() === keyword.toLowerCase())
       ? <mark key={`${part}-${index}`}>{part}</mark>
       : part,
   )
 }
 
+// 中文注释：是什么：escapeRegExp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 escapeRegExp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+// 中文注释：是什么：DisplayDiagnosticsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 function DisplayDiagnosticsPanel({ display }: { display: DisplayItem }) {
   return (
     <details className="display-diagnostics">
@@ -916,7 +942,7 @@ function DisplayDiagnosticsPanel({ display }: { display: DisplayItem }) {
         <div><dt>algo</dt><dd>{display.diagnostics.algorithmVersion}</dd></div>
       </dl>
       <ul>
-        {display.rules.map((rule) => (
+        {display.rules.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (rule) => (
           <li key={rule.id}>
             <strong>{rule.label}</strong>
             <span>{rule.reason}</span>
@@ -933,10 +959,12 @@ class DisplayCardBoundary extends Component<
 > {
   state = { failed: false }
 
+  // 中文注释：是什么：getDerivedStateFromError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 getDerivedStateFromError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   static getDerivedStateFromError() {
     return { failed: true }
   }
 
+  // 中文注释：是什么：render 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 render 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   render() {
     if (this.state.failed) {
       const rawText = visibleRawText(this.props.display)
@@ -959,6 +987,7 @@ class DisplayCardBoundary extends Component<
   }
 }
 
+// 中文注释：是什么：ResultImageThumb 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 function ResultImageThumb({
   asset,
   imageIndex,
@@ -972,11 +1001,11 @@ function ResultImageThumb({
   src: string
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
-  const [failedSrc, setFailedSrc] = useState(() => (failedImageSrcCache.has(src) ? src : ''))
+  const [failedSrc, setFailedSrc] = useState(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => (failedImageSrcCache.has(src) ? src : ''))
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setFailedSrc(failedImageSrcCache.has(src) ? src : ''), 0)
-    return () => window.clearTimeout(timer)
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setFailedSrc(failedImageSrcCache.has(src) ? src : ''), 0)
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
   }, [src])
 
   if (failedSrc === src) {
@@ -990,7 +1019,7 @@ function ResultImageThumb({
   return (
     <div
       className="media-result-image-frame"
-      onWheel={(event) => {
+      onWheel={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
         // Keep large image scrolling inside the preview viewport.
         event.stopPropagation()
       }}
@@ -999,7 +1028,7 @@ function ResultImageThumb({
         className="media-result-image-button"
         type="button"
         title={asset.fileName}
-        onClick={() => {
+        onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
           if (imageIndex >= 0) onOpenImage?.(resultImages, imageIndex)
         }}
         disabled={imageIndex < 0}
@@ -1009,7 +1038,7 @@ function ResultImageThumb({
           alt={asset.fileName}
           loading="lazy"
           decoding="async"
-          onError={() => {
+          onError={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
             rememberFailedImageSrc(src)
             setFailedSrc(src)
           }}
@@ -1020,6 +1049,7 @@ function ResultImageThumb({
   )
 }
 
+// 中文注释：是什么：rememberFailedImageSrc 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rememberFailedImageSrc 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function rememberFailedImageSrc(src: string) {
   failedImageSrcCache.add(src)
   while (failedImageSrcCache.size > FAILED_IMAGE_SRC_CACHE_LIMIT) {
@@ -1029,6 +1059,7 @@ function rememberFailedImageSrc(src: string) {
   }
 }
 
+// 中文注释：是什么：ResultImages 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 function ResultImages({
   assetSlots,
   imageIndexes,
@@ -1043,7 +1074,7 @@ function ResultImages({
   return (
     <div className={`media-result-images count-${Math.min(assetSlots.length, 4)}`}>
       {assetSlots.length ? (
-        assetSlots.map((asset, assetIndex) => {
+        assetSlots.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset, assetIndex) => {
           const src = materialAssetImageSrc(asset, 'thumbnail')
           return src && asset ? (
             <ResultImageThumb
@@ -1067,11 +1098,12 @@ function ResultImages({
   )
 }
 
+// 中文注释：是什么：LocalImagePreview 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function LocalImagePreview({ file, onOpen }: { file: File; onOpen?: (source: string) => void }) {
-  const source = useMemo(() => URL.createObjectURL(file), [file])
+  const source = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => URL.createObjectURL(file), [file])
 
-  useEffect(() => {
-    return () => URL.revokeObjectURL(source)
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => URL.revokeObjectURL(source)
   }, [source])
 
   return (
@@ -1080,11 +1112,12 @@ export function LocalImagePreview({ file, onOpen }: { file: File; onOpen?: (sour
       alt={file.name}
       loading="lazy"
       decoding="async"
-      onClick={() => onOpen?.(source)}
+      onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onOpen?.(source)}
     />
   )
 }
 
+// 中文注释：是什么：ImagePreviewViewer 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function ImagePreviewViewer({
   viewer,
   onClose,
@@ -1102,19 +1135,20 @@ export function ImagePreviewViewer({
   const previousResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, -1)
   const nextResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, 1)
   const thumbIndexes = useMemo(
-    () => previewThumbIndexes(viewer.images.length, viewer.index),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => previewThumbIndexes(viewer.images.length, viewer.index),
     [viewer.images.length, viewer.index],
   )
 
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    const frame = window.requestAnimationFrame(/* 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
       setScale(1)
       setOffset({ x: 0, y: 0 })
     })
-    return () => window.cancelAnimationFrame(frame)
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.cancelAnimationFrame(frame)
   }, [image?.src])
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：handleKeyDown 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleKeyDown 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -1133,7 +1167,7 @@ export function ImagePreviewViewer({
       }
     }
     window.addEventListener('keydown', handleKeyDown, { capture: true })
-    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [
     nextResultImageIndex,
     onClose,
@@ -1145,23 +1179,27 @@ export function ImagePreviewViewer({
 
   if (!image) return null
 
+  // 中文注释：是什么：moveTo 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moveTo 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const moveTo = (nextIndex: number) => {
     if (nextIndex < 0 || nextIndex >= viewer.images.length) return
     onMove(nextIndex)
   }
 
+  // 中文注释：是什么：updateScale 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateScale 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const updateScale = (nextScale: number) => {
     const clamped = Math.min(5, Math.max(1, nextScale))
     setScale(clamped)
     if (clamped === 1) setOffset({ x: 0, y: 0 })
   }
 
+  // 中文注释：是什么：handleWheel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleWheel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handleWheel = (event: ReactWheelEvent) => {
     if (!event.ctrlKey && !event.metaKey && !event.altKey) return
     event.preventDefault()
     updateScale(scale + (event.deltaY > 0 ? -0.2 : 0.2))
   }
 
+  // 中文注释：是什么：handlePointerDown 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handlePointerDown 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handlePointerDown = (event: ReactPointerEvent<HTMLImageElement>) => {
     if (scale <= 1) return
     movedRef.current = false
@@ -1174,6 +1212,7 @@ export function ImagePreviewViewer({
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
+  // 中文注释：是什么：handlePointerMove 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handlePointerMove 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handlePointerMove = (event: ReactPointerEvent<HTMLImageElement>) => {
     const start = dragStartRef.current
     if (!start) return
@@ -1183,6 +1222,7 @@ export function ImagePreviewViewer({
     setOffset({ x: start.offsetX + dx, y: start.offsetY + dy })
   }
 
+  // 中文注释：是什么：handlePointerUp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handlePointerUp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handlePointerUp = () => {
     dragStartRef.current = null
   }
@@ -1193,7 +1233,7 @@ export function ImagePreviewViewer({
       role="dialog"
       aria-modal="true"
       aria-label="图片预览"
-      onClick={(event) => {
+      onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
@@ -1217,7 +1257,7 @@ export function ImagePreviewViewer({
           <NativeButton
             className="image-viewer-group-button"
             title="上一条素材"
-            onClick={() => moveTo(previousResultImageIndex)}
+            onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveTo(previousResultImageIndex)}
             disabled={previousResultImageIndex < 0}
           >
             <ChevronLeft size={16} />
@@ -1226,19 +1266,19 @@ export function ImagePreviewViewer({
           <NativeButton
             className="image-viewer-group-button"
             title="下一条素材"
-            onClick={() => moveTo(nextResultImageIndex)}
+            onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveTo(nextResultImageIndex)}
             disabled={nextResultImageIndex < 0}
           >
             <span>下一条素材</span>
             <ChevronRight size={16} />
           </NativeButton>
-          <NativeButton className="native-icon-action" title="缩小" onClick={() => updateScale(scale - 0.25)}>
+          <NativeButton className="native-icon-action" title="缩小" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateScale(scale - 0.25)}>
             -
           </NativeButton>
-          <NativeButton className="native-icon-action" title="重置" onClick={() => updateScale(1)}>
+          <NativeButton className="native-icon-action" title="重置" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateScale(1)}>
             {Math.round(scale * 100)}%
           </NativeButton>
-          <NativeButton className="native-icon-action" title="放大" onClick={() => updateScale(scale + 0.25)}>
+          <NativeButton className="native-icon-action" title="放大" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateScale(scale + 0.25)}>
             +
           </NativeButton>
           <NativeButton className="native-icon-action" title="关闭" onClick={onClose}>
@@ -1248,14 +1288,14 @@ export function ImagePreviewViewer({
       </div>
       <NativeButton
         className="image-viewer-nav previous"
-        onClick={() => moveTo(viewer.index - 1)}
+        onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveTo(viewer.index - 1)}
         disabled={viewer.index === 0}
       >
         ‹
       </NativeButton>
       <div
         className="image-viewer-stage"
-        onClick={(event) => {
+        onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
           if (event.target === event.currentTarget) onClose()
         }}
         onWheel={handleWheel}
@@ -1269,10 +1309,10 @@ export function ImagePreviewViewer({
             transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
             cursor: scale > 1 ? 'grab' : 'zoom-in',
           }}
-          onClick={(event) => {
+          onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
             event.stopPropagation()
           }}
-          onDoubleClick={(event) => {
+          onDoubleClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
             event.stopPropagation()
             updateScale(scale > 1 ? 1 : 2)
           }}
@@ -1284,7 +1324,7 @@ export function ImagePreviewViewer({
       </div>
       {viewer.images.length > 1 ? (
         <div className="image-viewer-strip">
-          {thumbIndexes.map((thumbIndex, itemIndex) =>
+          {thumbIndexes.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (thumbIndex, itemIndex) =>
             thumbIndex < 0 ? (
               <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span>
             ) : (
@@ -1292,7 +1332,7 @@ export function ImagePreviewViewer({
                 className={thumbIndex === viewer.index ? 'image-viewer-thumb active' : 'image-viewer-thumb'}
                 type="button"
                 title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName}
-                onClick={() => moveTo(thumbIndex)}
+                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveTo(thumbIndex)}
                 key={thumbIndex}
               >
                 <img
@@ -1309,7 +1349,7 @@ export function ImagePreviewViewer({
       ) : null}
       <NativeButton
         className="image-viewer-nav next"
-        onClick={() => moveTo(viewer.index + 1)}
+        onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveTo(viewer.index + 1)}
         disabled={viewer.index >= viewer.images.length - 1}
       >
         ›
@@ -1318,15 +1358,16 @@ export function ImagePreviewViewer({
   )
 }
 
+// 中文注释：是什么：previewThumbIndexes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 previewThumbIndexes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function previewThumbIndexes(total: number, current: number) {
-  if (total <= 18) return Array.from({ length: total }, (_, index) => index)
+  if (total <= 18) return Array.from({ length: total }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => index)
 
   const indexes = new Set([0, total - 1])
   for (let index = current - 6; index <= current + 6; index += 1) {
     if (index >= 0 && index < total) indexes.add(index)
   }
 
-  const sorted = [...indexes].sort((left, right) => left - right)
+  const sorted = [...indexes].sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left - right)
   const result: number[] = []
   for (const index of sorted) {
     const previous = result[result.length - 1]
@@ -1340,6 +1381,7 @@ function previewThumbIndexes(total: number, current: number) {
   return result
 }
 
+// 中文注释：是什么：imageResultJumpIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageResultJumpIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function imageResultJumpIndex(images: PreviewImage[], current: number, direction: -1 | 1) {
   const currentResultIndex = images[current]?.resultIndex
   if (currentResultIndex === undefined) return -1
@@ -1357,9 +1399,10 @@ function imageResultJumpIndex(images: PreviewImage[], current: number, direction
     }
   }
   if (targetResultIndex === undefined) return -1
-  return images.findIndex((image) => image.resultIndex === targetResultIndex)
+  return images.findIndex(/* 中文注释：是什么：findIndex 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 findIndex 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.resultIndex === targetResultIndex)
 }
 
+// 中文注释：是什么：formatFileSize 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 formatFileSize 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`

@@ -74,12 +74,14 @@ export const DEFAULT_BACKGROUND_ASSET_SUMMARY: BackgroundAssetSummary = {
   totalWeight: 0,
 }
 
+// 中文注释：是什么：backgroundAssetImageSrc 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundAssetImageSrc 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 // eslint-disable-next-line react-refresh/only-export-components
 export function backgroundAssetImageSrc(asset: BackgroundAsset | null | undefined, size: 'full' | 'thumbnail' = 'full') {
   if (!asset) return ''
   return backendResourceUrl(size === 'thumbnail' ? asset.thumbnailUrl || asset.url : asset.url || asset.thumbnailUrl)
 }
 
+// 中文注释：是什么：backgroundPaletteStyle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundPaletteStyle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 // eslint-disable-next-line react-refresh/only-export-components
 export function backgroundPaletteStyle(palette: AmbientPalette | null | undefined): CSSProperties {
   const resolved = palette ?? DEFAULT_AMBIENT_VISUAL.palette
@@ -95,28 +97,33 @@ export function backgroundPaletteStyle(palette: AmbientPalette | null | undefine
   } as CSSProperties
 }
 
+// 中文注释：是什么：backgroundAssetDisplayTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundAssetDisplayTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backgroundAssetDisplayTitle(asset: BackgroundAsset) {
   return asset.title || asset.fileName || `背景 ${asset.id}`
 }
 
+// 中文注释：是什么：backgroundMotionLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundMotionLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backgroundMotionLabel(preset: BackgroundMotionPreset) {
   if (preset === 'slow') return '缓慢'
   if (preset === 'still') return '静态'
   return '柔和'
 }
 
+// 中文注释：是什么：backgroundAssetUpdatedText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundAssetUpdatedText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backgroundAssetUpdatedText(asset: BackgroundAsset) {
   return asset.updatedAt || asset.createdAt || '未记录时间'
 }
 
 // Clipboard implementations may expose the same image through both files and
 // items with different metadata. Prefer files and only fall back to items.
+// 中文注释：是什么：clipboardBackgroundImageFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clipboardBackgroundImageFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 // eslint-disable-next-line react-refresh/only-export-components
 export function clipboardBackgroundImageFiles(event: Pick<ClipboardEvent, 'clipboardData'>) {
   const clipboardData = event.clipboardData
   const files: File[] = []
   const seen = new Set<string>()
 
+  // 中文注释：是什么：appendFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appendFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const appendFile = (file: File | null) => {
     if (!file || !file.type.startsWith('image/')) return
     const key = `${file.name}:${file.type}:${file.size}:${file.lastModified}`
@@ -126,11 +133,11 @@ export function clipboardBackgroundImageFiles(event: Pick<ClipboardEvent, 'clipb
     files.push(new File([file], fileName, { type: file.type, lastModified: Date.now() }))
   }
 
-  const clipboardFiles = Array.from(clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+  const clipboardFiles = Array.from(clipboardData?.files ?? []).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => file.type.startsWith('image/'))
   if (clipboardFiles.length) {
     clipboardFiles.forEach(appendFile)
   } else {
-    Array.from(clipboardData?.items ?? []).forEach((item) => {
+    Array.from(clipboardData?.items ?? []).forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
       if (item.kind === 'file' && item.type.startsWith('image/')) appendFile(item.getAsFile())
     })
   }
@@ -138,6 +145,7 @@ export function clipboardBackgroundImageFiles(event: Pick<ClipboardEvent, 'clipb
   return files
 }
 
+// 中文注释：是什么：shouldHandleBackgroundPaste 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 shouldHandleBackgroundPaste 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function shouldHandleBackgroundPaste(root: HTMLElement | null, event: ClipboardEvent) {
   if (!root) return false
   if (event.target instanceof Node && root.contains(event.target)) return true
@@ -146,6 +154,7 @@ function shouldHandleBackgroundPaste(root: HTMLElement | null, event: ClipboardE
   return activeElement === document.body || activeElement === document.documentElement
 }
 
+// 中文注释：是什么：useBackgroundGridWindow 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useBackgroundGridWindow 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 function useBackgroundGridWindow(
   total: number,
 ): {
@@ -160,15 +169,16 @@ function useBackgroundGridWindow(
   const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
   const enabled = total > 60
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     const grid = gridRef.current
     if (!grid || !enabled) {
-      const timer = window.setTimeout(() => {
+      const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
         setRange({ start: 0, end: total, before: 0, after: 0 })
       }, 0)
-      return () => window.clearTimeout(timer)
+      return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
     }
     let frame = 0
+    // 中文注释：是什么：update 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const update = () => {
       frame = 0
       const columnWidth = 420
@@ -185,7 +195,7 @@ function useBackgroundGridWindow(
         before: startRow * rowHeight,
         after: Math.max(0, (totalRows - endRow) * rowHeight),
       }
-      setRange((current) =>
+      setRange(/* 中文注释：是什么：setRange 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setRange 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
         current.start === next.start &&
         current.end === next.end &&
         current.before === next.before &&
@@ -194,6 +204,7 @@ function useBackgroundGridWindow(
           : next,
       )
     }
+    // 中文注释：是什么：scheduleUpdate 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scheduleUpdate 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const scheduleUpdate = () => {
       if (frame) return
       frame = window.requestAnimationFrame(update)
@@ -201,7 +212,7 @@ function useBackgroundGridWindow(
     scheduleUpdate()
     grid.addEventListener('scroll', scheduleUpdate, { passive: true })
     window.addEventListener('resize', scheduleUpdate)
-    return () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       if (frame) window.cancelAnimationFrame(frame)
       grid.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
@@ -211,6 +222,7 @@ function useBackgroundGridWindow(
   return { gridRef, ...range, enabled }
 }
 
+// 中文注释：是什么：BackgroundPaletteSwatches 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 function BackgroundPaletteSwatches({ palette }: { palette: AmbientPalette | null }) {
   const colors = palette
     ? [palette.primary, palette.secondary, palette.accent, palette.surface]
@@ -218,13 +230,14 @@ function BackgroundPaletteSwatches({ palette }: { palette: AmbientPalette | null
 
   return (
     <div className="background-library-palette" aria-label="图片取色">
-      {colors.map((color, index) => (
+      {colors.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (color, index) => (
         <span key={`${color}-${index}`} style={{ backgroundColor: color }} />
       ))}
     </div>
   )
 }
 
+// 中文注释：是什么：FullscreenBackground 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function FullscreenBackground({
   asset,
   motionEnabled,
@@ -248,6 +261,7 @@ export function FullscreenBackground({
   )
 }
 
+// 中文注释：是什么：BackgroundAssetDetailDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function BackgroundAssetDetailDialog({
   asset,
   selected,
@@ -280,7 +294,7 @@ export function BackgroundAssetDetailDialog({
       aria-modal="true"
       aria-labelledby="background-detail-title"
       aria-describedby="background-detail-description"
-      onMouseDown={(event) => {
+      onMouseDown={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
@@ -311,7 +325,7 @@ export function BackgroundAssetDetailDialog({
           </section>
 
           <dl className="background-detail-meta">
-            {metadata.map(([label, value]) => (
+            {metadata.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
                 <dd>{value}</dd>
@@ -324,7 +338,7 @@ export function BackgroundAssetDetailDialog({
           <NativeButton
             className={selected ? 'native-action-button primary' : 'native-action-button'}
             type="button"
-            onClick={() => onSelect(asset)}
+            onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onSelect(asset)}
           >
             <CheckCircle2 size={16} />
             <span>{selected ? '当前使用中' : '设为当前'}</span>
@@ -338,6 +352,7 @@ export function BackgroundAssetDetailDialog({
   )
 }
 
+// 中文注释：是什么：BackgroundLibraryPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function BackgroundLibraryPanel({
   assets,
   page,
@@ -391,24 +406,24 @@ export function BackgroundLibraryPanel({
     query.statusFilter !== 'all' ||
     query.motionFilter !== 'all'
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDraftQuery(query.searchTerm), 0)
-    return () => window.clearTimeout(timer)
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setDraftQuery(query.searchTerm), 0)
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
   }, [query.searchTerm])
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
       if (draftQuery !== query.searchTerm) onQueryChange({ searchTerm: draftQuery, offset: 0 })
     }, 250)
-    return () => window.clearTimeout(timer)
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
   }, [draftQuery, onQueryChange, query.searchTerm])
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDraftTitles((current) => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+      setDraftTitles(/* 中文注释：是什么：setDraftTitles 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDraftTitles 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
         let changed = false
         const next: Record<number, string> = {}
-        assets.forEach((asset) => {
+        assets.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => {
           next[asset.id] = current[asset.id] ?? backgroundAssetDisplayTitle(asset)
           if (!(asset.id in current)) changed = true
         })
@@ -416,10 +431,11 @@ export function BackgroundLibraryPanel({
         return changed ? next : current
       })
     }, 0)
-    return () => window.clearTimeout(timer)
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
   }, [assets])
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：handlePaste 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handlePaste 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const handlePaste = (event: ClipboardEvent) => {
       if (uploading || !shouldHandleBackgroundPaste(backdropRef.current, event)) return
       const files = clipboardBackgroundImageFiles(event)
@@ -430,57 +446,64 @@ export function BackgroundLibraryPanel({
     }
 
     document.addEventListener('paste', handlePaste, true)
-    return () => document.removeEventListener('paste', handlePaste, true)
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => document.removeEventListener('paste', handlePaste, true)
   }, [onUpload, uploading])
 
   const enabledCount = summary.enabledCount
   const disabledCount = summary.disabledCount
-  const selectedAsset = useMemo(() => assets.find((asset) => asset.id === selectedId) ?? null, [assets, selectedId])
+  const selectedAsset = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => assets.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => asset.id === selectedId) ?? null, [assets, selectedId])
   const totalWeight = summary.totalWeight
 
+  // 中文注释：是什么：handleUpload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleUpload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handleUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ''
     if (files.length) onUpload(files)
   }
 
+  // 中文注释：是什么：uploadImageFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 uploadImageFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const uploadImageFiles = (files: File[]) => {
-    const imageFiles = files.filter((file) => file.type.startsWith('image/'))
+    const imageFiles = files.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => file.type.startsWith('image/'))
     if (imageFiles.length) onUpload(imageFiles)
   }
 
+  // 中文注释：是什么：handleDrop 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleDrop 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handleDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault()
     setIsDragging(false)
     uploadImageFiles(Array.from(event.dataTransfer.files ?? []))
   }
 
+  // 中文注释：是什么：handleDragOver 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleDragOver 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handleDragOver = (event: DragEvent<HTMLElement>) => {
     event.preventDefault()
     if (!isDragging) setIsDragging(true)
   }
 
+  // 中文注释：是什么：handleDragLeave 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleDragLeave 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handleDragLeave = (event: DragEvent<HTMLElement>) => {
     if (event.currentTarget === event.target) setIsDragging(false)
   }
 
+  // 中文注释：是什么：commitTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commitTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const commitTitle = (asset: BackgroundAsset) => {
     const nextTitle = (draftTitles[asset.id] ?? '').trim()
     const currentTitle = backgroundAssetDisplayTitle(asset)
     if (!nextTitle) {
-      setDraftTitles((current) => ({ ...current, [asset.id]: currentTitle }))
+      setDraftTitles(/* 中文注释：是什么：setDraftTitles 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDraftTitles 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({ ...current, [asset.id]: currentTitle }))
       return
     }
     if (nextTitle !== currentTitle) onUpdate(asset, { title: nextTitle })
   }
 
+  // 中文注释：是什么：handleTitleKeyDown 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleTitleKeyDown 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>, asset: BackgroundAsset) => {
     if (event.key === 'Enter') {
       event.currentTarget.blur()
       return
     }
     if (event.key === 'Escape') {
-      setDraftTitles((current) => ({ ...current, [asset.id]: backgroundAssetDisplayTitle(asset) }))
+      setDraftTitles(/* 中文注释：是什么：setDraftTitles 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDraftTitles 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({ ...current, [asset.id]: backgroundAssetDisplayTitle(asset) }))
       event.currentTarget.blur()
     }
   }
@@ -496,7 +519,7 @@ export function BackgroundLibraryPanel({
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
-      onMouseDown={(event) => {
+      onMouseDown={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
@@ -544,13 +567,13 @@ export function BackgroundLibraryPanel({
             <Search size={17} />
             <NativeTextField
               value={draftQuery}
-              onChange={(event) => setDraftQuery(event.target.value)}
+              onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setDraftQuery(event.target.value)}
               placeholder="搜索名称、文件、标签"
             />
           </label>
           <NativeMenu
             value={query.statusFilter}
-            onChange={(event) => onQueryChange({ statusFilter: event.target.value as BackgroundAssetStatusFilter, offset: 0 })}
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onQueryChange({ statusFilter: event.target.value as BackgroundAssetStatusFilter, offset: 0 })}
             title="背景状态"
           >
             <option value="all">全部状态</option>
@@ -559,7 +582,7 @@ export function BackgroundLibraryPanel({
           </NativeMenu>
           <NativeMenu
             value={query.motionFilter}
-            onChange={(event) => onQueryChange({ motionFilter: event.target.value as BackgroundAssetMotionFilter, offset: 0 })}
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onQueryChange({ motionFilter: event.target.value as BackgroundAssetMotionFilter, offset: 0 })}
             title="动态方式"
           >
             <option value="all">全部动态</option>
@@ -569,7 +592,7 @@ export function BackgroundLibraryPanel({
           </NativeMenu>
           <NativeMenu
             value={query.sortMode}
-            onChange={(event) => onQueryChange({ sortMode: event.target.value as BackgroundAssetSortMode, offset: 0 })}
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onQueryChange({ sortMode: event.target.value as BackgroundAssetSortMode, offset: 0 })}
             title="排序"
           >
             <option value="updated_desc">最近更新</option>
@@ -588,7 +611,7 @@ export function BackgroundLibraryPanel({
 
         <div className="background-library-grid" ref={gridRef}>
           {gridBefore ? <div className="background-library-virtual-spacer" style={{ height: gridBefore }} /> : null}
-          {assets.length ? visibleAssets.map((asset) => (
+          {assets.length ? visibleAssets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => (
             <article
               className={asset.id === selectedId ? 'background-library-card selected' : 'background-library-card'}
               key={asset.id}
@@ -599,7 +622,7 @@ export function BackgroundLibraryPanel({
                 type="button"
                 aria-label={`查看背景详情：${backgroundAssetDisplayTitle(asset)}`}
                 title="查看详情"
-                onClick={() => onViewDetail(asset)}
+                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onViewDetail(asset)}
               >
                 <img
                   src={backgroundAssetImageSrc(asset, 'thumbnail')}
@@ -622,9 +645,9 @@ export function BackgroundLibraryPanel({
                   <span>名称</span>
                   <NativeTextField
                     value={draftTitles[asset.id] ?? backgroundAssetDisplayTitle(asset)}
-                    onChange={(event) => setDraftTitles((current) => ({ ...current, [asset.id]: event.target.value }))}
-                    onBlur={() => commitTitle(asset)}
-                    onKeyDown={(event) => handleTitleKeyDown(event, asset)}
+                    onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setDraftTitles(/* 中文注释：是什么：setDraftTitles 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDraftTitles 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({ ...current, [asset.id]: event.target.value }))}
+                    onBlur={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => commitTitle(asset)}
+                    onKeyDown={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => handleTitleKeyDown(event, asset)}
                     maxLength={200}
                   />
                 </label>
@@ -637,7 +660,7 @@ export function BackgroundLibraryPanel({
                   <NativeTextField
                     type="checkbox"
                     checked={asset.enabled}
-                    onChange={(event) => onUpdate(asset, { enabled: event.target.checked })}
+                    onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onUpdate(asset, { enabled: event.target.checked })}
                   />
                 </label>
                 <label>
@@ -647,14 +670,14 @@ export function BackgroundLibraryPanel({
                     min={0}
                     step={0.1}
                     value={asset.weight}
-                    onChange={(event) => onUpdate(asset, { weight: Number(event.target.value) })}
+                    onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onUpdate(asset, { weight: Number(event.target.value) })}
                   />
                 </label>
                 <label>
                   <span>动态</span>
                   <NativeMenu
                     value={asset.motionPreset}
-                    onChange={(event) => onUpdate(asset, { motionPreset: event.target.value as BackgroundMotionPreset })}
+                    onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onUpdate(asset, { motionPreset: event.target.value as BackgroundMotionPreset })}
                   >
                     <option value="soft">柔和</option>
                     <option value="slow">缓慢</option>
@@ -664,11 +687,11 @@ export function BackgroundLibraryPanel({
                 <NativeButton
                   className={asset.id === selectedId ? 'native-action-button primary' : 'native-action-button'}
                   type="button"
-                  onClick={() => onSelect(asset)}
+                  onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onSelect(asset)}
                 >
                   {asset.id === selectedId ? '使用中' : '设为当前'}
                 </NativeButton>
-                <NativeButton className="native-icon-action danger" type="button" title="删除" onClick={() => onDelete(asset)}>
+                <NativeButton className="native-icon-action danger" type="button" title="删除" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onDelete(asset)}>
                   <Trash2 size={15} />
                 </NativeButton>
               </div>

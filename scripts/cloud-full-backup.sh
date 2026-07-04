@@ -10,6 +10,7 @@ TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 WORK_DIR="${BACKUP_DIR}/full-${TIMESTAMP}"
 ARCHIVE_PATH="${BACKUP_DIR}/random_token_studio_full-${TIMESTAMP}.tar.gz"
 
+# 中文注释：是什么：Docker Compose 兼容调用函数；为什么：生产环境可能使用新版 docker compose 或旧版 docker-compose；用处：统一执行数据库容器查询等备份命令；目的：让完整备份脚本适配不同服务器 Compose 安装方式。
 compose() {
   if command -v docker-compose >/dev/null 2>&1; then
     docker-compose "$@"
@@ -18,6 +19,7 @@ compose() {
   fi
 }
 
+# 中文注释：是什么：跨平台文件大小读取函数；为什么：Linux 和 macOS 的 stat 参数不同，备份清单需要稳定记录产物大小；用处：返回指定文件的字节数；目的：让 manifest 在不同运维环境下都能生成可核对的容量信息。
 file_size() {
   if stat -c%s "$1" >/dev/null 2>&1; then
     stat -c%s "$1"
@@ -26,6 +28,7 @@ file_size() {
   fi
 }
 
+# 中文注释：是什么：跨平台 SHA256 计算函数；为什么：不同系统可能提供 sha256sum 或 shasum；用处：为完整备份归档生成校验值；目的：支持后续校验和恢复演练确认归档未损坏。
 sha256_file() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$1"
@@ -34,6 +37,7 @@ sha256_file() {
   fi
 }
 
+# 中文注释：是什么：完整备份工作目录清理函数；为什么：备份过程中会生成 SQL、资源包和清单临时文件；用处：脚本退出时删除本次备份的工作目录；目的：只保留最终归档和校验文件，避免临时文件占用磁盘。
 cleanup() {
   rm -rf "${WORK_DIR}"
 }

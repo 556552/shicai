@@ -74,11 +74,12 @@ void main() {
 }
 `
 
+// 中文注释：是什么：AmbientShaderBackdrop 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdropProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [ready, setReady] = useState(false)
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     const canvas = canvasRef.current
     if (!canvas) return
 
@@ -142,6 +143,7 @@ export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdr
       gl.STATIC_DRAW,
     )
 
+    // 中文注释：是什么：resize 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resize 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
       const scale = Math.min(window.devicePixelRatio || 1, 1.6)
@@ -155,6 +157,7 @@ export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdr
       return { width, height }
     }
 
+    // 中文注释：是什么：render 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 render 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const render = (time: number) => {
       if (disposed) return
       const { width, height } = resize()
@@ -178,11 +181,11 @@ export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdr
       if (!reduceMotion) frame = window.requestAnimationFrame(render)
     }
 
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => resize())
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => resize())
     observer?.observe(canvas)
     render(0)
 
-    return () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       disposed = true
       if (frame) window.cancelAnimationFrame(frame)
       observer?.disconnect()
@@ -205,6 +208,7 @@ export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdr
   )
 }
 
+// 中文注释：是什么：createProgram 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createProgram 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createProgram(gl: WebGLRenderingContext, vertexSource: string, fragmentSource: string) {
   const vertexShader = createShader(gl, gl.VERTEX_SHADER, vertexSource)
   const fragmentShader = createShader(gl, gl.FRAGMENT_SHADER, fragmentSource)
@@ -230,6 +234,7 @@ function createProgram(gl: WebGLRenderingContext, vertexSource: string, fragment
   return null
 }
 
+// 中文注释：是什么：createShader 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createShader 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createShader(gl: WebGLRenderingContext, type: number, source: string) {
   const shader = gl.createShader(type)
   if (!shader) return null
@@ -240,6 +245,7 @@ function createShader(gl: WebGLRenderingContext, type: number, source: string) {
   return null
 }
 
+// 中文注释：是什么：cssColorToRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cssColorToRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function cssColorToRgb(value: string, fallback: [number, number, number]) {
   if (typeof window === 'undefined') return fallback
   const probe = document.createElement('span')
@@ -259,10 +265,12 @@ function cssColorToRgb(value: string, fallback: [number, number, number]) {
   ] as [number, number, number]
 }
 
+// 中文注释：是什么：clamp01 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clamp01 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clamp01(value: number) {
   return Math.min(1, Math.max(0, value))
 }
 
+// 中文注释：是什么：hashString 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hashString 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hashString(value: string) {
   let hash = 2166136261
   for (let index = 0; index < value.length; index += 1) {

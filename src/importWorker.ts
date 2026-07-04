@@ -46,12 +46,14 @@ type AnalyzeImageRectRequest = {
 
 type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequest | AnalyzeImageRectRequest
 
+// 中文注释：是什么：sha256Hex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sha256Hex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function sha256Hex(value: string | ArrayBuffer) {
   const input = typeof value === 'string' ? new TextEncoder().encode(value) : value
   const digest = await crypto.subtle.digest('SHA-256', input)
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return [...new Uint8Array(digest)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+// 中文注释：是什么：imageSignature 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageSignature 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function imageSignature(file: File) {
   const buffer = await file.arrayBuffer()
   const hash = await sha256Hex(buffer)
@@ -62,10 +64,11 @@ async function imageSignature(file: File) {
   }
 }
 
-self.addEventListener('message', (event: MessageEvent<ImportWorkerRequest>) => {
+self.addEventListener('message', /* 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event: MessageEvent<ImportWorkerRequest>) => {
   void handleRequest(event.data)
 })
 
+// 中文注释：是什么：handleRequest 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleRequest 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function handleRequest(request: unknown) {
   try {
     if (!isRecord(request)) throw new Error('导入 Worker 请求无效')
@@ -95,6 +98,7 @@ async function handleRequest(request: unknown) {
   }
 }
 
+// 中文注释：是什么：analyzeDrafts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 analyzeDrafts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function analyzeDrafts(drafts: unknown) {
   const items = []
   const sourceDrafts = Array.isArray(drafts) ? drafts : []
@@ -109,15 +113,16 @@ async function analyzeDrafts(drafts: unknown) {
     items.push({
       contentHash: await sha256Hex(JSON.stringify({
         text: safeText(safeGet(source, 'text')),
-        imageHashes: images.map((image) => image.hash),
+        imageHashes: images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.hash),
       })),
-      originalSize: images.reduce((sum, image) => sum + image.size, 0),
-      imageTypes: [...new Set(images.map((image) => image.type).filter(Boolean))],
+      originalSize: images.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, image) => sum + image.size, 0),
+      imageTypes: [...new Set(images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.type).filter(Boolean))],
     })
   }
   self.postMessage({ type: 'analyzedDrafts', items })
 }
 
+// 中文注释：是什么：optimizeImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 optimizeImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function optimizeImage(request: OptimizeImageRequest) {
   const file = safeGet(request, 'file')
   if (!isFile(file)) throw new Error('图片文件无效')
@@ -166,6 +171,7 @@ async function optimizeImage(request: OptimizeImageRequest) {
   }
 }
 
+// 中文注释：是什么：cropImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function cropImage(request: CropImageRequest) {
   const file = safeGet(request, 'file')
   if (!isFile(file)) throw new Error('图片文件无效')
@@ -200,6 +206,7 @@ async function cropImage(request: CropImageRequest) {
   }
 }
 
+// 中文注释：是什么：analyzeImageRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 analyzeImageRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function analyzeImageRect(request: AnalyzeImageRectRequest) {
   const file = safeGet(request, 'file')
   if (!isFile(file)) throw new Error('图片文件无效')
@@ -247,6 +254,7 @@ async function analyzeImageRect(request: AnalyzeImageRectRequest) {
   }
 }
 
+// 中文注释：是什么：canvasHasTransparency 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 canvasHasTransparency 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function canvasHasTransparency(canvas: OffscreenCanvas) {
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) return false
@@ -257,6 +265,7 @@ function canvasHasTransparency(canvas: OffscreenCanvas) {
   return false
 }
 
+// 中文注释：是什么：normalizeCropRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeCropRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeCropRect(
   rect: unknown,
   imageWidth: number,
@@ -272,6 +281,7 @@ function normalizeCropRect(
   return { x, y, width, height }
 }
 
+// 中文注释：是什么：scaledTrimRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scaledTrimRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scaledTrimRect(
   rect: ReturnType<typeof normalizeCropRect>,
   sampleWidth: number,
@@ -296,11 +306,13 @@ function scaledTrimRect(
   }
 }
 
+// 中文注释：是什么：clampNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clampNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clampNumber(value: number, min: number, max: number) {
   const safeValue = Number.isFinite(value) ? value : min
   return Math.min(max, Math.max(min, safeValue))
 }
 
+// 中文注释：是什么：replaceImageExtension 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 replaceImageExtension 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function replaceImageExtension(fileName: unknown, mimeType: unknown) {
   const safeMimeType = normalizeImageMimeType(mimeType)
   const extension = safeMimeType === 'image/png' ? 'png' : safeMimeType === 'image/jpeg' ? 'jpg' : 'webp'
@@ -308,12 +320,14 @@ function replaceImageExtension(fileName: unknown, mimeType: unknown) {
   return `${baseName || 'image'}.${extension}`
 }
 
+// 中文注释：是什么：normalizeImageMimeType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImageMimeType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImageMimeType(value: unknown, fallback = 'image/png') {
   const mimeType = safeText(value).toLowerCase()
   if (mimeType === 'image/png' || mimeType === 'image/jpeg' || mimeType === 'image/webp') return mimeType
   return fallback === 'image/jpeg' || fallback === 'image/webp' ? fallback : 'image/png'
 }
 
+// 中文注释：是什么：safeGet 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeGet 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeGet(value: unknown, key: PropertyKey) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || typeof key === 'symbol') return undefined
   const safeKey = typeof key === 'number' ? key : String(key)
@@ -324,14 +338,17 @@ function safeGet(value: unknown, key: PropertyKey) {
   }
 }
 
+// 中文注释：是什么：isRecord 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isRecord 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+// 中文注释：是什么：isFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isFile(value: unknown): value is File {
   return typeof File !== 'undefined' && value instanceof File
 }
 
+// 中文注释：是什么：safeText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeText(value: unknown) {
   if (value === null || value === undefined) return ''
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
@@ -340,6 +357,7 @@ function safeText(value: unknown) {
   return ''
 }
 
+// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeNumber(value: unknown) {
   try {
     const number = Number(value)

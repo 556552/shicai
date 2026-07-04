@@ -4,29 +4,33 @@ import './index.css'
 import App from './App.tsx'
 import { NativeButton } from './ui/native'
 
+// 中文注释：是什么：reportRuntimeError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 reportRuntimeError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function reportRuntimeError(label: string, error: unknown) {
   console.error(`[runtime] ${label}`, error)
 }
 
-window.addEventListener('error', (event) => {
+window.addEventListener('error', /* 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
   if (event instanceof ErrorEvent) reportRuntimeError('window-error', event.error ?? event.message)
 })
 
-window.addEventListener('unhandledrejection', (event) => {
+window.addEventListener('unhandledrejection', /* 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
   reportRuntimeError('unhandled-rejection', event.reason)
 })
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null }
 
+  // 中文注释：是什么：getDerivedStateFromError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 getDerivedStateFromError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   static getDerivedStateFromError(error: Error) {
     return { error }
   }
 
+  // 中文注释：是什么：componentDidCatch 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 componentDidCatch 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Application render error', error, info)
   }
 
+  // 中文注释：是什么：render 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 render 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   render() {
     if (!this.state.error) return this.props.children
     return (
@@ -39,7 +43,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
           <NativeButton
             className="native-action-button primary"
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => window.location.reload()}
           >
             刷新页面
           </NativeButton>
@@ -64,21 +68,21 @@ if ('serviceWorker' in navigator) {
   if ('__TAURI_INTERNALS__' in window) {
     navigator.serviceWorker
       .getRegistrations()
-      .then((registrations) => {
-        registrations.forEach((registration) => {
+      .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (registrations) => {
+        registrations.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (registration) => {
           void registration.unregister()
         })
       })
-      .catch((error) => reportRuntimeError('service-worker-cleanup', error))
+      .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => reportRuntimeError('service-worker-cleanup', error))
   } else {
-    window.addEventListener('load', () => {
+    window.addEventListener('load', /* 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
       const baseUrl = new URL(import.meta.env.BASE_URL, window.location.href)
       navigator.serviceWorker
         .register(new URL('sw.js', baseUrl).toString(), {
           scope: baseUrl.pathname,
           updateViaCache: 'none',
         })
-        .catch(() => undefined)
+        .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined)
     })
   }
 }

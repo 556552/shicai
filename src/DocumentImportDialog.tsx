@@ -207,6 +207,7 @@ const VIRTUAL_PREVIEW_THRESHOLD = 350
 const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
 const VIRTUAL_PREVIEW_OVERSCAN = 8
 
+// 中文注释：是什么：DocumentImportDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function DocumentImportDialog({
   disabled,
   groups,
@@ -222,7 +223,7 @@ export function DocumentImportDialog({
   const [textContent, setTextContent] = useState('')
   const [splitOptions, setSplitOptions] = useState<DocumentSplitOptions>(DEFAULT_DOCUMENT_SPLIT_OPTIONS)
   const [items, setItems] = useState<DocumentPreviewItem[]>([])
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Set())
   const [shuffleSeed, setShuffleSeed] = useState('')
   const [shuffleRound, setShuffleRound] = useState(0)
   const [pdfSources, setPdfSources] = useState<PdfSource[]>([])
@@ -243,7 +244,7 @@ export function DocumentImportDialog({
   const [titleTemplate, setTitleTemplate] = useState('{文件名}-第{页码}页-{类型}{序号}')
   const [presetName, setPresetName] = useState('')
   const [selectedPreset, setSelectedPreset] = useState('')
-  const [importPresets, setImportPresets] = useState<DocumentImportPreset[]>(() => readImportPresets())
+  const [importPresets, setImportPresets] = useState<DocumentImportPreset[]>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => readImportPresets())
   const [lastReport, setLastReport] = useState<ImportReport | null>(null)
   const [defaultTargetGroupId, setDefaultTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
   const [rangeStart, setRangeStart] = useState(1)
@@ -265,46 +266,46 @@ export function DocumentImportDialog({
   const orderCounterRef = useRef(0)
 
   const selectedItems = useMemo(
-    () => items.filter((item) => item.selected),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.selected),
     [items],
   )
-  const targetGroups = useMemo(() => {
+  const targetGroups = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (groups.length) return groups
     return selectedGroupId ? [{ id: selectedGroupId, name: groupName ?? `素材库 ${selectedGroupId}` }] : []
   }, [groupName, groups, selectedGroupId])
   const targetGroupNames = useMemo(
-    () => new Map(targetGroups.map((group) => [group.id, group.name])),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Map(targetGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => [group.id, group.name])),
     [targetGroups],
   )
   const resolvedDefaultTargetGroupId = resolveTargetGroupId(defaultTargetGroupId, selectedGroupId, targetGroups)
-  const selectedImageItems = selectedItems.filter((item) => item.images.length > 0)
-  const activePdfGalleryItem = items.find((item) => item.id === activePdfGalleryItemId && item.images.length > 0) ?? null
+  const selectedImageItems = selectedItems.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.images.length > 0)
+  const activePdfGalleryItem = items.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === activePdfGalleryItemId && item.images.length > 0) ?? null
   const pdfGalleryTarget = activePdfGalleryItem
-  const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
-  const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
+  const duplicateKeys = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => duplicatePreviewKeys(items), [items])
+  const importEstimate = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => estimateImportItems(selectedItems), [selectedItems])
   const filteredItems = useMemo(
-    () => items
-      .map((item, index) => ({ item, index }))
-      .filter(({ item }) => matchesPreviewFilter(item, previewFilter, previewSearch, duplicateKeys)),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => items
+      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item, index) => ({ item, index }))
+      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ item }) => matchesPreviewFilter(item, previewFilter, previewSearch, duplicateKeys)),
     [duplicateKeys, items, previewFilter, previewSearch],
   )
   const { containerRef: virtualPreviewContainerRef, ...virtualPreview } = useVirtualPreviewWindow(filteredItems.length)
   const visibleFilteredItems = filteredItems.slice(virtualPreview.start, virtualPreview.end)
   const activePdfSource = useMemo(
-    () => pdfSources.find((source) => source.id === activePdfSourceId) ?? pdfSources[0] ?? null,
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => pdfSources.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => source.id === activePdfSourceId) ?? pdfSources[0] ?? null,
     [activePdfSourceId, pdfSources],
   )
   const primaryPdfSource = useMemo(
-    () => pdfSources.find((source) => source.id === primaryPdfSourceId) ?? activePdfSource ?? pdfSources[0] ?? null,
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => pdfSources.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => source.id === primaryPdfSourceId) ?? activePdfSource ?? pdfSources[0] ?? null,
     [activePdfSource, pdfSources, primaryPdfSourceId],
   )
-  const comparisonPdfSource = useMemo(() => {
+  const comparisonPdfSource = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (!primaryPdfSource) return null
-    const selected = pdfSources.find((source) => source.id === comparisonPdfSourceId && source.id !== primaryPdfSource.id)
-    return selected ?? pdfSources.find((source) => source.id !== primaryPdfSource.id) ?? null
+    const selected = pdfSources.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => source.id === comparisonPdfSourceId && source.id !== primaryPdfSource.id)
+    return selected ?? pdfSources.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => source.id !== primaryPdfSource.id) ?? null
   }, [comparisonPdfSourceId, pdfSources, primaryPdfSource])
   const totalRenderedPdfPages = useMemo(
-    () => pdfSources.reduce((sum, source) => sum + source.pages.length, 0),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => pdfSources.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, source) => sum + source.pages.length, 0),
     [pdfSources],
   )
   const pdfState = activePdfSource
@@ -314,13 +315,13 @@ export function DocumentImportDialog({
         pageCount: activePdfSource.pageCount,
       }
     : null
-  const pdfPages = useMemo(() => activePdfSource?.pages ?? [], [activePdfSource])
+  const pdfPages = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => activePdfSource?.pages ?? [], [activePdfSource])
   const pageStart = activePdfSource?.pageStart ?? 1
   const pageEnd = activePdfSource?.pageEnd ?? 1
   const activePageId = activePdfSource?.activePageId ?? ''
   const cropRect = activePdfSource?.cropRect ?? null
   const activePage = useMemo(
-    () => pdfPages.find((page) => page.id === activePageId) ?? pdfPages[0] ?? null,
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => pdfPages.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (page) => page.id === activePageId) ?? pdfPages[0] ?? null,
     [activePageId, pdfPages],
   )
   const cropPreviewFrameStyle = cropPreviewFrameStyleFor(activePage, cropRect)
@@ -330,8 +331,9 @@ export function DocumentImportDialog({
     : '未指定素材库'
   const isPdfImportMode = Boolean(pdfState)
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (!pdfFullscreen) return
+    // 中文注释：是什么：handleKeyDown 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleKeyDown 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
@@ -339,25 +341,25 @@ export function DocumentImportDialog({
       setPdfFullscreen(false)
     }
     window.addEventListener('keydown', handleKeyDown, { capture: true })
-    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [pdfFullscreen])
   const selectedTargetSummary = selectedItems.length
     ? summarizeSelectedTargets(selectedItems, targetGroupNames, resolvedDefaultTargetGroupId)
     : `新加入图片默认保存到 ${cropTargetGroupName}`
-  const selectedImageCount = selectedItems.reduce((sum, item) => sum + item.images.length, 0)
+  const selectedImageCount = selectedItems.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + item.images.length, 0)
   const hasValidCropRect = Boolean(activePage && cropRect && cropRect.width >= MIN_CROP_SIZE && cropRect.height >= MIN_CROP_SIZE)
   const cropSelectionSummary = activePage && cropRect
     ? `第 ${activePage.pageNumber} 页 · ${Math.round(cropRect.width)} x ${Math.round(cropRect.height)} px${hasValidCropRect ? '' : ' · 区域太小'}`
     : ''
   const pdfViewScaleLabel = `${Math.round(pdfViewScale * 100)}%`
-  const pdfTotalFileSize = pdfSources.reduce((sum, source) => sum + source.fileSize, 0)
+  const pdfTotalFileSize = pdfSources.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, source) => sum + source.fileSize, 0)
   const importDisplayName = pdfSources.length > 1
     ? `${pdfSources.length} 个 PDF 来源`
     : fileName || pdfState?.fileName || 'Markdown / PDF / 图片拆分成素材'
   const importDisplaySize = pdfSources.length ? pdfTotalFileSize : fileSize
   const pdfRenderLimit = isSmallScreen() ? MAX_RENDER_PAGES_MOBILE : MAX_RENDER_PAGES_DESKTOP
   const estimatedRenderedSlices = pdfPages.reduce(
-    (sum, page) => sum + Math.ceil(page.height / Math.max(MIN_CROP_SIZE, autoSliceHeight || DEFAULT_AUTO_SLICE_HEIGHT)),
+    /* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, page) => sum + Math.ceil(page.height / Math.max(MIN_CROP_SIZE, autoSliceHeight || DEFAULT_AUTO_SLICE_HEIGHT)),
     0,
   )
   const storedPresetCount = importPresets.length
@@ -366,10 +368,10 @@ export function DocumentImportDialog({
     : null
   const smartSplitPreviewBlocks = activeSmartSplitPreview?.blockDetails.slice(0, 12) ?? []
   useEffect(
-    () => () => {
-      pageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-      itemUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-      pdfDocumentsRef.current.forEach((pdf) => {
+    /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+      pageUrlsRef.current.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => URL.revokeObjectURL(url))
+      itemUrlsRef.current.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => URL.revokeObjectURL(url))
+      pdfDocumentsRef.current.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (pdf) => {
         void pdf.destroy?.()
       })
       pdfDocumentsRef.current.clear()
@@ -377,54 +379,62 @@ export function DocumentImportDialog({
     [],
   )
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     const fallback = selectedGroupId ?? targetGroups[0]?.id ?? ''
     if (!fallback) return
-    const timer = window.setTimeout(() => {
-      setDefaultTargetGroupId((current) => current || fallback)
-      setRangeTargetGroupId((current) => current || fallback)
-      setKeywordTargetGroupId((current) => current || fallback)
-      setSelectedTargetGroupId((current) => current || fallback)
+    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+      setDefaultTargetGroupId(/* 中文注释：是什么：setDefaultTargetGroupId 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDefaultTargetGroupId 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current || fallback)
+      setRangeTargetGroupId(/* 中文注释：是什么：setRangeTargetGroupId 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setRangeTargetGroupId 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current || fallback)
+      setKeywordTargetGroupId(/* 中文注释：是什么：setKeywordTargetGroupId 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setKeywordTargetGroupId 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current || fallback)
+      setSelectedTargetGroupId(/* 中文注释：是什么：setSelectedTargetGroupId 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedTargetGroupId 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current || fallback)
     }, 0)
-    return () => window.clearTimeout(timer)
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
   }, [selectedGroupId, targetGroups])
 
+  // 中文注释：是什么：updatePdfSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updatePdfSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updatePdfSource(sourceId: string, updater: (source: PdfSource) => PdfSource) {
-    setPdfSources((current) => current.map((source) => (
+    setPdfSources(/* 中文注释：是什么：setPdfSources 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setPdfSources 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => (
       source.id === sourceId ? updater(source) : source
     )))
   }
 
+  // 中文注释：是什么：updateActivePdfSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateActivePdfSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updateActivePdfSource(updater: (source: PdfSource) => PdfSource) {
     const sourceId = activePdfSource?.id
     if (!sourceId) return
     updatePdfSource(sourceId, updater)
   }
 
+  // 中文注释：是什么：setPageStart 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setPageStart 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function setPageStart(value: number) {
-    updateActivePdfSource((source) => ({ ...source, pageStart: value }))
+    updateActivePdfSource(/* 中文注释：是什么：updateActivePdfSource 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 updateActivePdfSource 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => ({ ...source, pageStart: value }))
   }
 
+  // 中文注释：是什么：setPageEnd 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setPageEnd 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function setPageEnd(value: number) {
-    updateActivePdfSource((source) => ({ ...source, pageEnd: value }))
+    updateActivePdfSource(/* 中文注释：是什么：updateActivePdfSource 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 updateActivePdfSource 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => ({ ...source, pageEnd: value }))
   }
 
+  // 中文注释：是什么：setActivePageIdForSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setActivePageIdForSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function setActivePageIdForSource(sourceId: string, value: string) {
-    updatePdfSource(sourceId, (source) => ({ ...source, activePageId: value }))
+    updatePdfSource(sourceId, /* 中文注释：是什么：updatePdfSource 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 updatePdfSource 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => ({ ...source, activePageId: value }))
   }
 
+  // 中文注释：是什么：setCropRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setCropRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function setCropRect(value: CropRect | null) {
-    updateActivePdfSource((source) => ({ ...source, cropRect: value }))
+    updateActivePdfSource(/* 中文注释：是什么：updateActivePdfSource 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 updateActivePdfSource 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => ({ ...source, cropRect: value }))
   }
 
+  // 中文注释：是什么：setCropRectForSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setCropRectForSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function setCropRectForSource(sourceId: string, value: CropRect | null) {
-    updatePdfSource(sourceId, (source) => ({ ...source, cropRect: value }))
+    updatePdfSource(sourceId, /* 中文注释：是什么：updatePdfSource 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 updatePdfSource 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => ({ ...source, cropRect: value }))
   }
 
+  // 中文注释：是什么：selectPdfPageForSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 selectPdfPageForSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function selectPdfPageForSource(sourceId: string, pageNumber: number) {
-    const source = pdfSources.find((entry) => entry.id === sourceId)
+    const source = pdfSources.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id === sourceId)
     if (!source) return
-    const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
+    const renderedPage = source.pages.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (page) => page.pageNumber === pageNumber)
     setActivePdfSourceId(sourceId)
     setCropRectForSource(sourceId, null)
     setDragStart(null)
@@ -438,16 +448,16 @@ export function DocumentImportDialog({
     setLoading(true)
     setStatusText(`正在渲染 ${source.fileName} 第 ${pageNumber}/${source.pageCount} 页`)
     try {
-      const pages = await renderPdfPages(pdf, sourceId, source.fileName, pageNumber, pageNumber, () => isCurrentDocumentJob(jobId))
+      const pages = await renderPdfPages(pdf, sourceId, source.fileName, pageNumber, pageNumber, /* 中文注释：是什么：renderPdfPages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 renderPdfPages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => isCurrentDocumentJob(jobId))
       const page = pages[0]
       if (!isCurrentDocumentJob(jobId) || !page) {
         revokePdfPages(pages)
         return
       }
-      setPdfSources((current) => current.map((entry) => {
+      setPdfSources(/* 中文注释：是什么：setPdfSources 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setPdfSources 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => {
         if (entry.id !== sourceId) return entry
-        const nextPages = [...entry.pages.filter((candidate) => candidate.pageNumber !== pageNumber), page]
-          .sort((left, right) => left.pageNumber - right.pageNumber)
+        const nextPages = [...entry.pages.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (candidate) => candidate.pageNumber !== pageNumber), page]
+          .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left.pageNumber - right.pageNumber)
         return {
           ...entry,
           pages: nextPages,
@@ -464,6 +474,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：handlePdfPageThumbClick 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handlePdfPageThumbClick 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function handlePdfPageThumbClick(event: ReactMouseEvent<HTMLButtonElement>) {
     const sourceId = event.currentTarget.dataset.sourceId ?? ''
     const pageNumber = Number(event.currentTarget.dataset.pageNumber ?? 0)
@@ -471,24 +482,26 @@ export function DocumentImportDialog({
     void selectPdfPageForSource(sourceId, pageNumber)
   }
 
+  // 中文注释：是什么：removePdfSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removePdfSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function removePdfSource(sourceId: string) {
-    const source = pdfSources.find((entry) => entry.id === sourceId)
+    const source = pdfSources.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id === sourceId)
     if (!source) return
     revokePdfPages(source.pages)
     const pdf = pdfDocumentsRef.current.get(sourceId)
     pdfDocumentsRef.current.delete(sourceId)
     void pdf?.destroy?.()
-    const nextSources = pdfSources.filter((entry) => entry.id !== sourceId)
+    const nextSources = pdfSources.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id !== sourceId)
     const nextPrimarySourceId = primaryPdfSourceId === sourceId ? nextSources[0]?.id ?? '' : primaryPdfSourceId
     setPdfSources(nextSources)
     if (activePdfSourceId === sourceId) setActivePdfSourceId(nextSources[0]?.id ?? '')
     if (primaryPdfSourceId === sourceId) setPrimaryPdfSourceId(nextPrimarySourceId)
-    if (comparisonPdfSourceId === sourceId) setComparisonPdfSourceId(nextSources.find((entry) => entry.id !== nextPrimarySourceId)?.id ?? '')
+    if (comparisonPdfSourceId === sourceId) setComparisonPdfSourceId(nextSources.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id !== nextPrimarySourceId)?.id ?? '')
     if (!nextSources.length) setPdfFullscreen(false)
     setDragStart(null)
     setStatusText(nextSources.length ? `已移除 PDF 来源：${source.fileName}` : '已移除所有 PDF 来源，可继续选择文档')
   }
 
+  // 中文注释：是什么：loadDocumentFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadDocumentFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function loadDocumentFile() {
     setLoading(true)
     let jobId = 0
@@ -541,6 +554,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：loadImageFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadImageFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function loadImageFile(name: string, content: ArrayBuffer, mimeType: string, documentJobId: number) {
     const file = new File([content], name, {
       type: normalizedImageMimeType(name, mimeType),
@@ -551,6 +565,7 @@ export function DocumentImportDialog({
     setStatusText(`已读取图片 ${name}，可直接保存或继续调整分发规则`)
   }
 
+  // 中文注释：是什么：appendPdfSourceFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appendPdfSourceFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function appendPdfSourceFile() {
     setLoading(true)
     const jobId = startDocumentJob()
@@ -574,6 +589,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：loadPdfFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPdfFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function loadPdfFiles(files: Array<{ fileName: string; content: ArrayBuffer; type: string }>, jobId: number, append: boolean) {
     let loaded = 0
     for (const [index, file] of files.entries()) {
@@ -585,6 +601,7 @@ export function DocumentImportDialog({
     if (loaded > 1) setStatusText(`已导入 ${loaded} 个 PDF 来源，可双栏对照裁剪并合成为同一条多图素材`)
   }
 
+  // 中文注释：是什么：loadPdfFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPdfFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number, append = false) {
     const pdfFileSize = content.byteLength
     const pdf = await loadPdfDocument(content)
@@ -615,13 +632,13 @@ export function DocumentImportDialog({
       setActivePdfSourceId(sourceId)
       setPrimaryPdfSourceId(sourceId)
     } else {
-      setActivePdfSourceId((current) => current || sourceId)
-      setPrimaryPdfSourceId((current) => current || sourceId)
+      setActivePdfSourceId(/* 中文注释：是什么：setActivePdfSourceId 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setActivePdfSourceId 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current || sourceId)
+      setPrimaryPdfSourceId(/* 中文注释：是什么：setPrimaryPdfSourceId 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setPrimaryPdfSourceId 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current || sourceId)
     }
-    setPdfSources((current) => append ? [...current, source] : [source])
+    setPdfSources(/* 中文注释：是什么：setPdfSources 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setPdfSources 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => append ? [...current, source] : [source])
     setStatusText(`正在渲染 ${name} 前 ${initialLimit} 页`)
 
-    const pages = await renderPdfPages(pdf, sourceId, name, 1, initialLimit, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+    const pages = await renderPdfPages(pdf, sourceId, name, 1, initialLimit, /* 中文注释：是什么：renderPdfPages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 renderPdfPages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => isCurrentDocumentJob(jobId), /* 中文注释：是什么：renderPdfPages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 renderPdfPages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (pageNumber) => {
       setStatusText(`正在渲染 ${name} 第 ${pageNumber}/${initialLimit} 页`)
     })
     if (!isCurrentDocumentJob(jobId)) {
@@ -634,6 +651,7 @@ export function DocumentImportDialog({
     setStatusText(`${append ? '已追加' : '已导入'} ${name}，已渲染前 ${pages.length} 页，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
   }
 
+  // 中文注释：是什么：rebuildTextPreview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rebuildTextPreview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function rebuildTextPreview() {
     if (!textContent.trim()) {
       setStatusText('当前没有可拆分的文本内容')
@@ -647,6 +665,7 @@ export function DocumentImportDialog({
       : `已按当前规则拆分为 ${blocks.length} 块`)
   }
 
+  // 中文注释：是什么：previewTextSplit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 previewTextSplit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function previewTextSplit(content: string, name: string, options: DocumentSplitOptions) {
     if (options.mode === 'smart') {
       const preview = previewSmartDocumentText(content, name, options)
@@ -667,6 +686,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：renderCurrentPdfRange 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderCurrentPdfRange 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function renderCurrentPdfRange() {
     const source = activePdfSource
     const pdf = source ? pdfDocumentsRef.current.get(source.id) : null
@@ -684,7 +704,7 @@ export function DocumentImportDialog({
     setLoading(true)
     try {
       replacePdfPages([], source.id)
-      const pages = await renderPdfPages(pdf, source.id, state.fileName, from, to, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+      const pages = await renderPdfPages(pdf, source.id, state.fileName, from, to, /* 中文注释：是什么：renderPdfPages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 renderPdfPages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => isCurrentDocumentJob(jobId), /* 中文注释：是什么：renderPdfPages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 renderPdfPages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (pageNumber) => {
         setStatusText(`正在渲染 ${state.fileName} 第 ${pageNumber}/${to} 页`)
       })
       if (!isCurrentDocumentJob(jobId)) {
@@ -701,15 +721,17 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：addRenderedPagesToPreview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addRenderedPagesToPreview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function addRenderedPagesToPreview() {
     if (!pdfPages.length) {
       setStatusText('请先渲染 PDF 页面')
       return
     }
-    const next = pdfPages.map((page) => pageToPreviewItem(page))
+    const next = pdfPages.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (page) => pageToPreviewItem(page))
     appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
   }
 
+  // 中文注释：是什么：addCurrentCrop 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addCurrentCrop 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function addCurrentCrop() {
     if (!activePage || !cropRect) {
       setStatusText('请先在页面上拖拽框选区域')
@@ -737,6 +759,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：appendCurrentCropToSelectedImageItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appendCurrentCropToSelectedImageItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function appendCurrentCropToSelectedImageItem() {
     const targetItem = selectedImageItems.length === 1 ? selectedImageItems[0] : null
     if (!targetItem) {
@@ -777,6 +800,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：applyCurrentCropToRenderedPages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyCurrentCropToRenderedPages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function applyCurrentCropToRenderedPages() {
     if (!activePage || !cropRect) {
       setStatusText('请先框选一个裁剪区域')
@@ -802,12 +826,13 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：applyCurrentCropToAllPdfSources 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyCurrentCropToAllPdfSources 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function applyCurrentCropToAllPdfSources() {
     if (!activePage || !cropRect) {
       setStatusText('请先框选一个裁剪区域')
       return
     }
-    const targets = pdfSources.flatMap((source) => source.pages)
+    const targets = pdfSources.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => source.pages)
     if (!targets.length) {
       setStatusText('请先渲染 PDF 页面')
       return
@@ -829,6 +854,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：autoSliceActivePage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 autoSliceActivePage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function autoSliceActivePage() {
     const targets = activePage ? [activePage] : pdfPages
     if (!targets.length) {
@@ -850,6 +876,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：autoSliceRenderedPages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 autoSliceRenderedPages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function autoSliceRenderedPages() {
     if (!pdfPages.length) {
       setStatusText('请先渲染 PDF 页面')
@@ -870,6 +897,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：smartSliceActivePage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartSliceActivePage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function smartSliceActivePage() {
     const targets = activePage ? [activePage] : pdfPages
     if (!targets.length) {
@@ -888,6 +916,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：smartSliceRenderedPages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartSliceRenderedPages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function smartSliceRenderedPages() {
     if (!pdfPages.length) {
       setStatusText('请先渲染 PDF 页面')
@@ -905,6 +934,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：smartSlicePages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartSlicePages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function smartSlicePages(pages: PdfPageImage[]) {
     const next: DocumentPreviewItem[] = []
     for (const [pageIndex, page] of pages.entries()) {
@@ -920,12 +950,13 @@ export function DocumentImportDialog({
     return next
   }
 
+  // 中文注释：是什么：addPreviewItemsToCurrentGallery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addPreviewItemsToCurrentGallery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function addPreviewItemsToCurrentGallery(sourceItems: DocumentPreviewItem[], message: string) {
     if (!sourceItems.length) {
       setStatusText('没有可加入的裁剪图')
       return false
     }
-    const incomingImages = sourceItems.flatMap((item) => item.images)
+    const incomingImages = sourceItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.images)
     if (!incomingImages.length) {
       revokePreviewItems(sourceItems)
       setStatusText('没有可加入的图片')
@@ -937,16 +968,16 @@ export function DocumentImportDialog({
       setStatusText(`单条素材最多 ${MAX_IMAGES_PER_MATERIAL} 张图片，请先保存当前素材或新建下一条`)
       return false
     }
-    const incomingBytes = incomingImages.reduce((sum, file) => sum + file.size, 0)
+    const incomingBytes = incomingImages.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, file) => sum + file.size, 0)
     if (estimateImportItems(items).imageBytes + incomingBytes > MAX_PREVIEW_IMAGE_BYTES) {
       revokePreviewItems(sourceItems)
       setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
       return false
     }
 
-    const incomingSources = sourceItems.flatMap((item) => itemImageSources(item))
-    const incomingPreviewUrls = sourceItems.flatMap((item) => itemPreviewUrls(item))
-    const incomingSourceLabel = uniqueSourceLabels(sourceItems.map((item) => item.sourceLabel)).join(' / ')
+    const incomingSources = sourceItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => itemImageSources(item))
+    const incomingPreviewUrls = sourceItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => itemPreviewUrls(item))
+    const incomingSourceLabel = uniqueSourceLabels(sourceItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.sourceLabel)).join(' / ')
 
     if (target) {
       appendImagesToItem(target.id, incomingImages, incomingSources, incomingSourceLabel, incomingPreviewUrls)
@@ -968,15 +999,16 @@ export function DocumentImportDialog({
     return false
   }
 
+  // 中文注释：是什么：previewItemsToGalleryItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 previewItemsToGalleryItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function previewItemsToGalleryItem(sourceItems: DocumentPreviewItem[]) {
     const first = sourceItems[0]
     if (!first) return null
-    const images = sourceItems.flatMap((item) => item.images)
+    const images = sourceItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.images)
     const firstImage = images[0]
     if (!firstImage) return null
-    const sources = sourceItems.flatMap((item) => itemImageSources(item))
-    const previewUrls = sourceItems.flatMap((item) => itemPreviewUrls(item))
-    const sourceLabel = uniqueSourceLabels(sourceItems.map((item) => item.sourceLabel)).join(' / ') || first.sourceLabel
+    const sources = sourceItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => itemImageSources(item))
+    const previewUrls = sourceItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => itemPreviewUrls(item))
+    const sourceLabel = uniqueSourceLabels(sourceItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.sourceLabel)).join(' / ') || first.sourceLabel
     return {
       id: randomId(),
       order: nextOrder(),
@@ -994,11 +1026,13 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：startNextPdfGalleryItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 startNextPdfGalleryItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function startNextPdfGalleryItem() {
     setActivePdfGalleryItemId('')
     setStatusText('已准备创建下一条多图素材，下次裁切会生成新的素材')
   }
 
+  // 中文注释：是什么：setPdfGalleryTarget 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setPdfGalleryTarget 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function setPdfGalleryTarget(item: DocumentPreviewItem) {
     if (!item.images.length) return
     setActivePdfGalleryItemId(item.id)
@@ -1006,6 +1040,7 @@ export function DocumentImportDialog({
     setStatusText(`当前裁切会继续加入「${item.title}」`)
   }
 
+  // 中文注释：是什么：previewCurrentPdfGallery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 previewCurrentPdfGallery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function previewCurrentPdfGallery() {
     if (!pdfGalleryTarget) {
       setStatusText('当前还没有多图素材，请先裁切一张图片')
@@ -1014,22 +1049,24 @@ export function DocumentImportDialog({
     openPreviewItem(pdfGalleryTarget)
   }
 
+  // 中文注释：是什么：updatePdfViewScale 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updatePdfViewScale 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updatePdfViewScale(nextScale: number) {
     setPdfViewScale(clampNumber(Number(nextScale.toFixed(2)), PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE))
   }
 
+  // 中文注释：是什么：mergeSelectedImages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeSelectedImages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function mergeSelectedImages() {
     if (selectedImageItems.length < 2) {
       setStatusText('至少选择 2 个图片块才能合并')
       return
     }
-    const mergedImages = selectedImageItems.flatMap((item) => item.images)
+    const mergedImages = selectedImageItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.images)
     const first = selectedImageItems[0]
     const firstImage = mergedImages[0]
     if (!first || !firstImage) return
-    const sources = selectedImageItems.flatMap((item) => itemImageSources(item))
-    const existingPreviewUrls = selectedImageItems.flatMap((item) => itemPreviewUrls(item))
-    const mergedPreviewUrls = mergedImages.map((image, index) => existingPreviewUrls[index] ?? previewUrlForFile(image))
+    const sources = selectedImageItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => itemImageSources(item))
+    const existingPreviewUrls = selectedImageItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => itemPreviewUrls(item))
+    const mergedPreviewUrls = mergedImages.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image, index) => existingPreviewUrls[index] ?? previewUrlForFile(image))
     const previewUrl = mergedPreviewUrls[0] ?? previewUrlForFile(firstImage)
     const mergedItem: DocumentPreviewItem = {
       id: randomId(),
@@ -1039,19 +1076,20 @@ export function DocumentImportDialog({
       text: '',
       images: mergedImages,
       selected: true,
-      sourceLabel: selectedImageItems.map((item) => item.sourceLabel).join(' / '),
+      sourceLabel: selectedImageItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.sourceLabel).join(' / '),
       pageNumber: first.pageNumber,
       targetGroupId: itemTargetGroupId(first),
       previewUrl,
       previewUrls: mergedPreviewUrls,
-      sourceMeta: gallerySourceMeta(sources, selectedImageItems.map((item) => item.sourceLabel).join(' / ')),
+      sourceMeta: gallerySourceMeta(sources, selectedImageItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.sourceLabel).join(' / ')),
     }
-    const selectedIds = new Set(selectedImageItems.map((item) => item.id))
-    setItems((current) => [...current.filter((item) => !selectedIds.has(item.id)), mergedItem])
+    const selectedIds = new Set(selectedImageItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id))
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => [...current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => !selectedIds.has(item.id)), mergedItem])
     setActivePdfGalleryItemId(mergedItem.id)
     setStatusText(`已合并 ${selectedImageItems.length} 个图片块`)
   }
 
+  // 中文注释：是什么：appendImagesToItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appendImagesToItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function appendImagesToItem(
     itemId: string,
     images: File[],
@@ -1060,14 +1098,14 @@ export function DocumentImportDialog({
     previewUrls: string[] = [],
   ) {
     if (!images.length) return
-    setItems((current) => current.map((item) => {
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
       if (item.id !== itemId) return item
       const nextImages = [...item.images, ...images]
       const nextSources = [...itemImageSources(item), ...sources]
       const existingPreviewUrls = itemPreviewUrls(item)
       const nextPreviewUrls = [
         ...existingPreviewUrls,
-        ...images.map((image, index) => previewUrls[index] ?? previewUrlForFile(image)),
+        ...images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image, index) => previewUrls[index] ?? previewUrlForFile(image)),
       ]
       const nextSourceLabel = uniqueSourceLabels([item.sourceLabel, sourceLabel]).join(' / ') || item.sourceLabel
       return {
@@ -1084,13 +1122,15 @@ export function DocumentImportDialog({
     setPreviewFilter('all')
   }
 
+  // 中文注释：是什么：moveItemImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moveItemImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function moveItemImage(itemId: string, imageIndex: number, direction: -1 | 1) {
     moveItemImageTo(itemId, imageIndex, imageIndex + direction)
   }
 
+  // 中文注释：是什么：moveItemImageTo 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moveItemImageTo 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function moveItemImageTo(itemId: string, imageIndex: number, targetIndex: number) {
     setImageViewer(null)
-    setItems((current) => current.map((item) => {
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
       if (item.id !== itemId) return item
       if (imageIndex === targetIndex || targetIndex < 0 || targetIndex >= item.images.length) return item
       const nextImages = [...item.images]
@@ -1103,7 +1143,7 @@ export function DocumentImportDialog({
       const nextPreviewUrls = itemPreviewUrls(item)
       const [previewUrl] = nextPreviewUrls.splice(imageIndex, 1)
       if (previewUrl) nextPreviewUrls.splice(targetIndex, 0, previewUrl)
-      const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) => `${source['fileName'] ?? source['sourceLabel'] ?? ''}`)).join(' / ') || item.sourceLabel
+      const nextSourceLabel = uniqueSourceLabels(nextSources.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => `${source['fileName'] ?? source['sourceLabel'] ?? ''}`)).join(' / ') || item.sourceLabel
       return {
         ...item,
         images: nextImages,
@@ -1115,12 +1155,14 @@ export function DocumentImportDialog({
     }))
   }
 
+  // 中文注释：是什么：handleItemImageDragStart 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleItemImageDragStart 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function handleItemImageDragStart(event: ReactDragEvent<HTMLElement>, itemId: string, imageIndex: number) {
     setDraggedItemImage({ itemId, imageIndex })
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData('text/plain', `${itemId}:${imageIndex}`)
   }
 
+  // 中文注释：是什么：handleItemImageDrop 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleItemImageDrop 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function handleItemImageDrop(event: ReactDragEvent<HTMLElement>, itemId: string, imageIndex: number) {
     event.preventDefault()
     const dragged = draggedItemImage
@@ -1129,26 +1171,27 @@ export function DocumentImportDialog({
     moveItemImageTo(itemId, dragged.imageIndex, imageIndex)
   }
 
+  // 中文注释：是什么：removeItemImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeItemImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function removeItemImage(itemId: string, imageIndex: number) {
-    const target = items.find((item) => item.id === itemId)
+    const target = items.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === itemId)
     if (target && target.id === activePdfGalleryItemId && target.images.length <= 1) setActivePdfGalleryItemId('')
     setImageViewer(null)
-    setItems((current) => current.flatMap((item) => {
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
       if (item.id !== itemId) return [item]
       if (imageIndex < 0 || imageIndex >= item.images.length) return [item]
-      const nextImages = item.images.filter((_, index) => index !== imageIndex)
-      const nextSources = itemImageSources(item).filter((_, index) => index !== imageIndex)
+      const nextImages = item.images.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => index !== imageIndex)
+      const nextSources = itemImageSources(item).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => index !== imageIndex)
       const removedPreviewUrl = itemPreviewUrls(item)[imageIndex]
       if (removedPreviewUrl) {
         URL.revokeObjectURL(removedPreviewUrl)
-        itemUrlsRef.current = itemUrlsRef.current.filter((url) => url !== removedPreviewUrl)
+        itemUrlsRef.current = itemUrlsRef.current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => url !== removedPreviewUrl)
       }
-      const nextPreviewUrls = itemPreviewUrls(item).filter((_, index) => index !== imageIndex)
+      const nextPreviewUrls = itemPreviewUrls(item).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => index !== imageIndex)
       if (!nextImages.length) {
         revokePreviewItems([item])
         return []
       }
-      const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) => `${source['fileName'] ?? source['sourceLabel'] ?? ''}`)).join(' / ') || item.sourceLabel
+      const nextSourceLabel = uniqueSourceLabels(nextSources.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => `${source['fileName'] ?? source['sourceLabel'] ?? ''}`)).join(' / ') || item.sourceLabel
       return [{
         ...item,
         kind: nextImages.length > 1 ? 'gallery' : 'image',
@@ -1161,60 +1204,68 @@ export function DocumentImportDialog({
     }))
   }
 
+  // 中文注释：是什么：shuffleItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 shuffleItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function shuffleItems(refresh = false) {
     if (items.length < 2) return
     const nextRound = refresh ? shuffleRound + 1 : shuffleRound
     const seed = shuffleSeed.trim() || randomId()
     const effectiveSeed = refresh ? `${seed}:${nextRound}` : seed
-    setItems((current) => shuffleDocumentItems(current, effectiveSeed))
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => shuffleDocumentItems(current, effectiveSeed))
     setShuffleRound(nextRound)
     setStatusText(shuffleSeed.trim() ? `已按种子 ${effectiveSeed} 重排` : '已随机打乱预览顺序')
   }
 
+  // 中文注释：是什么：restoreOriginalOrder 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreOriginalOrder 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function restoreOriginalOrder() {
-    setItems((current) => [...current].sort((left, right) => left.order - right.order))
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => [...current].sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left.order - right.order))
     setStatusText('已恢复原始顺序')
   }
 
+  // 中文注释：是什么：toggleItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function toggleItem(itemId: string) {
-    setItems((current) =>
-      current.map((item) =>
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
+      current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) =>
         item.id === itemId ? { ...item, selected: !item.selected } : item,
       ),
     )
   }
 
+  // 中文注释：是什么：toggleAll 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleAll 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function toggleAll(checked: boolean) {
-    setItems((current) => current.map((item) => ({ ...item, selected: checked })))
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({ ...item, selected: checked })))
   }
 
+  // 中文注释：是什么：toggleFiltered 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleFiltered 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function toggleFiltered(checked: boolean) {
-    const visibleIds = new Set(filteredItems.map(({ item }) => item.id))
-    setItems((current) => current.map((item) => (
+    const visibleIds = new Set(filteredItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ item }) => item.id))
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => (
       visibleIds.has(item.id) ? { ...item, selected: checked } : item
     )))
   }
 
+  // 中文注释：是什么：removeSelectedItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeSelectedItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function removeSelectedItems() {
-    const selectedIds = new Set(selectedItems.map((item) => item.id))
+    const selectedIds = new Set(selectedItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id))
     setImageViewer(null)
     revokePreviewItems(selectedItems)
-    setItems((current) => current.filter((item) => !selectedIds.has(item.id)))
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => !selectedIds.has(item.id)))
     if (activePdfGalleryItemId && selectedIds.has(activePdfGalleryItemId)) setActivePdfGalleryItemId('')
     setStatusText(`已删除 ${selectedIds.size} 个预览块`)
   }
 
+  // 中文注释：是什么：removeItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function removeItem(itemId: string) {
-    const removed = items.find((item) => item.id === itemId)
+    const removed = items.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === itemId)
     setImageViewer(null)
     if (removed) revokePreviewItems([removed])
-    setItems((current) => current.filter((item) => item.id !== itemId))
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id !== itemId))
     if (activePdfGalleryItemId === itemId) setActivePdfGalleryItemId('')
   }
 
+  // 中文注释：是什么：moveItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moveItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function moveItem(itemId: string, direction: -1 | 1) {
-    setItems((current) => {
-      const index = current.findIndex((item) => item.id === itemId)
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+      const index = current.findIndex(/* 中文注释：是什么：findIndex 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 findIndex 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === itemId)
       const target = index + direction
       if (index < 0 || target < 0 || target >= current.length) return current
       const next = [...current]
@@ -1224,8 +1275,9 @@ export function DocumentImportDialog({
     })
   }
 
+  // 中文注释：是什么：toggleExpanded 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleExpanded 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function toggleExpanded(itemId: string) {
-    setExpandedIds((current) => {
+    setExpandedIds(/* 中文注释：是什么：setExpandedIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setExpandedIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
       const next = new Set(current)
       if (next.has(itemId)) next.delete(itemId)
       else next.add(itemId)
@@ -1233,8 +1285,9 @@ export function DocumentImportDialog({
     })
   }
 
+  // 中文注释：是什么：selectedDrafts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 selectedDrafts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function selectedDrafts() {
-    return selectedItems.map((item) => ({
+    return selectedItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({
       title: withSourceTags(item.title, sourceTags(item)),
       text: item.text,
       images: item.images,
@@ -1246,6 +1299,7 @@ export function DocumentImportDialog({
     }))
   }
 
+  // 中文注释：是什么：sourceMetaForItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sourceMetaForItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function sourceMetaForItem(item: DocumentPreviewItem) {
     const sources = itemImageSources(item)
     return {
@@ -1259,29 +1313,32 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：itemTargetGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 itemTargetGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function itemTargetGroupId(item: DocumentPreviewItem) {
     return item.targetGroupId ?? resolvedDefaultTargetGroupId ?? undefined
   }
 
+  // 中文注释：是什么：itemTargetGroupName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 itemTargetGroupName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function itemTargetGroupName(item: DocumentPreviewItem) {
     const targetId = itemTargetGroupId(item)
     if (!targetId) return '未指定素材库'
     return targetGroupNames.get(targetId) ?? `素材库 ${targetId}`
   }
 
+  // 中文注释：是什么：openPreviewItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openPreviewItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function openPreviewItem(item: DocumentPreviewItem, imageIndex = 0) {
     if (!item.images.length) {
       toggleExpanded(item.id)
       return
     }
 
-    const imageItems = filteredItems.map((entry) => entry.item).filter((entry) => entry.images.length)
-    const sourceItems = imageItems.some((entry) => entry.id === item.id) ? imageItems : [item]
+    const imageItems = filteredItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.item).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.images.length)
+    const sourceItems = imageItems.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id === item.id) ? imageItems : [item]
     const images: PreviewImage[] = []
     let targetIndex = 0
 
-    sourceItems.forEach((sourceItem, itemIndex) => {
-      sourceItem.images.forEach((file, fileIndex) => {
+    sourceItems.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sourceItem, itemIndex) => {
+      sourceItem.images.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file, fileIndex) => {
         const src = itemPreviewUrls(sourceItem)[fileIndex] ?? (fileIndex === 0 && sourceItem.previewUrl ? sourceItem.previewUrl : previewUrlForFile(file))
         if (sourceItem.id === item.id && fileIndex === imageIndex) targetIndex = images.length
         images.push({
@@ -1300,38 +1357,42 @@ export function DocumentImportDialog({
     if (images.length) setImageViewer({ images, index: targetIndex })
   }
 
+  // 中文注释：是什么：moveImageViewer 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moveImageViewer 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function moveImageViewer(index: number) {
-    setImageViewer((current) => (current ? { ...current, index } : current))
+    setImageViewer(/* 中文注释：是什么：setImageViewer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImageViewer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current ? { ...current, index } : current))
   }
 
+  // 中文注释：是什么：updateItemTarget 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateItemTarget 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updateItemTarget(itemId: string, targetGroupId: number | '') {
-    setItems((current) =>
-      current.map((item) =>
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
+      current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) =>
         item.id === itemId ? { ...item, targetGroupId: targetGroupId || undefined } : item,
       ),
     )
   }
 
+  // 中文注释：是什么：applyTargetToSelected 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyTargetToSelected 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function applyTargetToSelected() {
     const targetGroupId = numberOrEmpty(selectedTargetGroupId)
     if (!selectedItems.length || !targetGroupId) return
-    const selectedIds = new Set(selectedItems.map((item) => item.id))
-    setItems((current) =>
-      current.map((item) =>
+    const selectedIds = new Set(selectedItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id))
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
+      current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) =>
         selectedIds.has(item.id) ? { ...item, targetGroupId } : item,
       ),
     )
     setStatusText(`已将 ${selectedIds.size} 个选中块分发到 ${targetGroupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}`}`)
   }
 
+  // 中文注释：是什么：applyTargetToPageRange 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyTargetToPageRange 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function applyTargetToPageRange() {
     const targetGroupId = numberOrEmpty(rangeTargetGroupId)
     if (!targetGroupId) return
     const from = Math.max(1, Math.min(rangeStart, rangeEnd))
     const to = Math.max(from, Math.max(rangeStart, rangeEnd))
-    const changed = items.filter((item) => item.pageNumber && item.pageNumber >= from && item.pageNumber <= to).length
-    setItems((current) =>
-      current.map((item) => {
+    const changed = items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.pageNumber && item.pageNumber >= from && item.pageNumber <= to).length
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
+      current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
         if (!item.pageNumber || item.pageNumber < from || item.pageNumber > to) return item
         return { ...item, targetGroupId }
       }),
@@ -1339,15 +1400,16 @@ export function DocumentImportDialog({
     setStatusText(`已将第 ${from}-${to} 页的 ${changed} 个块分发到 ${targetGroupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}`}`)
   }
 
+  // 中文注释：是什么：applyTargetByKeyword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyTargetByKeyword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function applyTargetByKeyword() {
     const keyword = keywordRule.trim().toLowerCase()
     const targetGroupId = numberOrEmpty(keywordTargetGroupId)
     if (!keyword || !targetGroupId) return
-    const changed = items.filter((item) =>
+    const changed = items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) =>
       `${item.title}\n${item.text}\n${item.sourceLabel}`.toLowerCase().includes(keyword),
     ).length
-    setItems((current) =>
-      current.map((item) => {
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
+      current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
         const haystack = `${item.title}\n${item.text}\n${item.sourceLabel}`.toLowerCase()
         if (!haystack.includes(keyword)) return item
         return { ...item, targetGroupId }
@@ -1356,6 +1418,7 @@ export function DocumentImportDialog({
     setStatusText(`已按关键词分发 ${changed} 个块到 ${targetGroupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}`}`)
   }
 
+  // 中文注释：是什么：addSelectedToDrafts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addSelectedToDrafts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function addSelectedToDrafts() {
     const drafts = selectedDrafts()
     if (!drafts.length) {
@@ -1365,6 +1428,7 @@ export function DocumentImportDialog({
     if (onAddDrafts(drafts)) closeDialog()
   }
 
+  // 中文注释：是什么：saveSelectedDirectly 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveSelectedDirectly 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function saveSelectedDirectly() {
     const drafts = selectedDrafts()
     if (!drafts.length) {
@@ -1398,9 +1462,9 @@ export function DocumentImportDialog({
     setLastReport(report)
     if (acceptedCount > 0) {
       const savedItems = selectedItems.slice(0, acceptedCount)
-      const savedIds = new Set(savedItems.map((item) => item.id))
+      const savedIds = new Set(savedItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id))
       revokePreviewItems(savedItems)
-      setItems((current) => current.filter((item) => !savedIds.has(item.id)))
+      setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => !savedIds.has(item.id)))
       if (activePdfGalleryItemId && savedIds.has(activePdfGalleryItemId)) setActivePdfGalleryItemId('')
     }
     if (result.ok) {
@@ -1414,6 +1478,7 @@ export function DocumentImportDialog({
       : `保存中断，已处理 ${acceptedCount} 条，剩余内容保留在预览中`)
   }
 
+  // 中文注释：是什么：saveCurrentPreset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveCurrentPreset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function saveCurrentPreset() {
     const name = presetName.trim() || selectedPresetName(importPresets, selectedPreset) || '文档拆分预设'
     const preset: DocumentImportPreset = {
@@ -1429,7 +1494,7 @@ export function DocumentImportDialog({
       titleTemplate,
       version: 1,
     }
-    const next = [preset, ...importPresets.filter((entry) => entry.id !== preset.id)].slice(0, 20)
+    const next = [preset, ...importPresets.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id !== preset.id)].slice(0, 20)
     setImportPresets(next)
     writeImportPresets(next)
     setSelectedPreset(preset.id)
@@ -1437,8 +1502,9 @@ export function DocumentImportDialog({
     setStatusText(`已保存预设：${preset.name}`)
   }
 
+  // 中文注释：是什么：applyImportPreset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyImportPreset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function applyImportPreset(presetId: string) {
-    const preset = importPresets.find((entry) => entry.id === presetId)
+    const preset = importPresets.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id === presetId)
     if (!preset) return
     setSmartSplitPreview(null)
     setSplitOptions(preset.splitOptions)
@@ -1453,6 +1519,7 @@ export function DocumentImportDialog({
     setStatusText(`已套用预设：${preset.name}`)
   }
 
+  // 中文注释：是什么：exportLastReport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 exportLastReport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function exportLastReport() {
     if (!lastReport) return
     downloadJson(
@@ -1461,6 +1528,7 @@ export function DocumentImportDialog({
     )
   }
 
+  // 中文注释：是什么：handleCropPointerDown 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleCropPointerDown 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function handleCropPointerDown(event: ReactPointerEvent<HTMLDivElement>, page: PdfPageImage) {
     const image = event.currentTarget.querySelector('img')
     if (!image) return
@@ -1472,6 +1540,7 @@ export function DocumentImportDialog({
     setCropRectForSource(page.sourceId, { x: point.x, y: point.y, width: 1, height: 1 })
   }
 
+  // 中文注释：是什么：handleCropPointerMove 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleCropPointerMove 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function handleCropPointerMove(event: ReactPointerEvent<HTMLDivElement>, page: PdfPageImage) {
     if (!dragStart || dragStart.sourceId !== page.sourceId) return
     const image = event.currentTarget.querySelector('img')
@@ -1480,20 +1549,23 @@ export function DocumentImportDialog({
     setCropRectForSource(page.sourceId, normalizeCropRect(dragStart, point, page))
   }
 
+  // 中文注释：是什么：handleCropPointerUp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleCropPointerUp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function handleCropPointerUp() {
     setDragStart(null)
   }
 
+  // 中文注释：是什么：closeDialog 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 closeDialog 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function closeDialog() {
     resetImportState()
     onClose()
   }
 
+  // 中文注释：是什么：resetImportState 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resetImportState 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function resetImportState() {
     startDocumentJob()
     setImageViewer(null)
     resetTrackedUrls()
-    pdfDocumentsRef.current.forEach((pdf) => {
+    pdfDocumentsRef.current.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (pdf) => {
       void pdf.destroy?.()
     })
     pdfDocumentsRef.current.clear()
@@ -1518,6 +1590,7 @@ export function DocumentImportDialog({
     setStatusText('请选择 Markdown、文本、PDF 或图片文件')
   }
 
+  // 中文注释：是什么：replaceItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 replaceItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function replaceItems(nextItems: DocumentPreviewItem[]) {
     retainPreviewItemUrls(nextItems)
     setItems(nextItems)
@@ -1525,12 +1598,13 @@ export function DocumentImportDialog({
     setActivePdfGalleryItemId('')
   }
 
+  // 中文注释：是什么：appendPreviewItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appendPreviewItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function appendPreviewItems(nextItems: DocumentPreviewItem[], message: string) {
     if (!nextItems.length) {
       setStatusText('没有可加入的切片')
       return false
     }
-    const nextBytes = nextItems.reduce((sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0), 0)
+    const nextBytes = nextItems.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + item.images.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (total, file) => total + file.size, 0), 0)
     const currentBytes = estimateImportItems(items).imageBytes
     if (items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS) {
       revokePreviewItems(nextItems)
@@ -1542,9 +1616,9 @@ export function DocumentImportDialog({
       setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
       return false
     }
-    setItems((current) => [...current, ...nextItems])
+    setItems(/* 中文注释：是什么：setItems 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setItems 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => [...current, ...nextItems])
     setPreviewFilter('all')
-    window.setTimeout(() => {
+    window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
       const container = virtualPreviewContainerRef.current
       if (container) container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
     }, 0)
@@ -1552,9 +1626,10 @@ export function DocumentImportDialog({
     return true
   }
 
+  // 中文注释：是什么：replacePdfPages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 replacePdfPages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function replacePdfPages(nextPages: PdfPageImage[], sourceId = activePdfSource?.id ?? '') {
     if (!sourceId) return
-    setPdfSources((current) => current.map((source) => {
+    setPdfSources(/* 中文注释：是什么：setPdfSources 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setPdfSources 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => {
       if (source.id !== sourceId) return source
       revokePdfPages(source.pages)
       return {
@@ -1566,9 +1641,10 @@ export function DocumentImportDialog({
     }))
   }
 
+  // 中文注释：是什么：textBlocksToItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 textBlocksToItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function textBlocksToItems(blocks: DocumentTextBlock[]) {
     orderCounterRef.current = 0
-    return blocks.map((block) => ({
+    return blocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => ({
       id: block.id,
       order: nextOrder(),
       kind: 'text' as const,
@@ -1582,6 +1658,7 @@ export function DocumentImportDialog({
     }))
   }
 
+  // 中文注释：是什么：pageToPreviewItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pageToPreviewItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function pageToPreviewItem(page: PdfPageImage): DocumentPreviewItem {
     const pageSource = pdfPageSourceMeta(page, 'page')
     const previewUrl = previewUrlForFile(page.file)
@@ -1605,6 +1682,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：imageFileToPreviewItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageFileToPreviewItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function imageFileToPreviewItem(file: File, name: string): DocumentPreviewItem {
     const previewUrl = previewUrlForFile(file)
     return {
@@ -1627,6 +1705,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：cropPageToPreviewItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropPageToPreviewItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function cropPageToPreviewItem(
     page: PdfPageImage,
     rect: CropRect,
@@ -1671,6 +1750,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：pdfPageSourceMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pdfPageSourceMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function pdfPageSourceMeta(page: PdfPageImage, sliceMode: string) {
     return {
       sourceType: 'pdf',
@@ -1682,6 +1762,7 @@ export function DocumentImportDialog({
     }
   }
 
+  // 中文注释：是什么：slicePageByHeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 slicePageByHeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function slicePageByHeight(page: PdfPageImage, heightValue: number) {
     const sliceHeight = Math.max(MIN_CROP_SIZE, Math.round(heightValue || DEFAULT_AUTO_SLICE_HEIGHT))
     const next: DocumentPreviewItem[] = []
@@ -1710,6 +1791,7 @@ export function DocumentImportDialog({
     return next
   }
 
+  // 中文注释：是什么：slicePageByWhitespace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 slicePageByWhitespace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function slicePageByWhitespace(page: PdfPageImage) {
     const rects = await detectWhitespaceSliceRects(page)
     const next: DocumentPreviewItem[] = []
@@ -1733,6 +1815,7 @@ export function DocumentImportDialog({
     return next
   }
 
+  // 中文注释：是什么：detectWhitespaceSliceRects 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 detectWhitespaceSliceRects 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function detectWhitespaceSliceRects(page: PdfPageImage) {
     const bandHeight = Math.max(10, Math.min(SMART_SLICE_BAND_HEIGHT, Math.round(page.height / 100) || SMART_SLICE_BAND_HEIGHT))
     const ranges: Array<{ start: number; end: number }> = []
@@ -1763,7 +1846,7 @@ export function DocumentImportDialog({
       ranges.push({ start: contentStart, end: lastContentEnd })
     }
 
-    return mergeNearbySliceRects(ranges.map((range) => {
+    return mergeNearbySliceRects(ranges.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (range) => {
       const y = clampNumber(range.start - SMART_SLICE_PADDING, 0, page.height)
       const bottom = clampNumber(range.end + SMART_SLICE_PADDING, y + MIN_CROP_SIZE, page.height)
       return {
@@ -1775,82 +1858,94 @@ export function DocumentImportDialog({
     }), page.height)
   }
 
+  // 中文注释：是什么：previewUrlForFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 previewUrlForFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function previewUrlForFile(file: File) {
     const url = URL.createObjectURL(file)
     itemUrlsRef.current.push(url)
     return url
   }
 
+  // 中文注释：是什么：trackPageUrl 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trackPageUrl 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function trackPageUrl(url: string) {
     pageUrlsRef.current.push(url)
     return url
   }
 
+  // 中文注释：是什么：resetTrackedUrls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resetTrackedUrls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function resetTrackedUrls() {
     resetPageUrls()
     resetItemUrls()
   }
 
+  // 中文注释：是什么：resetPageUrls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resetPageUrls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function resetPageUrls() {
-    pageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+    pageUrlsRef.current.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => URL.revokeObjectURL(url))
     pageUrlsRef.current = []
   }
 
+  // 中文注释：是什么：revokePdfPages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 revokePdfPages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function revokePdfPages(pages: PdfPageImage[]) {
-    const urls = new Set(pages.map((page) => page.previewUrl))
-    urls.forEach((url) => URL.revokeObjectURL(url))
-    pageUrlsRef.current = pageUrlsRef.current.filter((url) => !urls.has(url))
+    const urls = new Set(pages.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (page) => page.previewUrl))
+    urls.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => URL.revokeObjectURL(url))
+    pageUrlsRef.current = pageUrlsRef.current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => !urls.has(url))
   }
 
+  // 中文注释：是什么：resetItemUrls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resetItemUrls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function resetItemUrls() {
-    itemUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+    itemUrlsRef.current.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => URL.revokeObjectURL(url))
     itemUrlsRef.current = []
   }
 
+  // 中文注释：是什么：retainPreviewItemUrls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retainPreviewItemUrls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function retainPreviewItemUrls(nextItems: DocumentPreviewItem[]) {
-    const nextUrls = new Set(nextItems.flatMap((item) => itemPreviewUrls(item)).filter(Boolean))
-    itemUrlsRef.current.forEach((url) => {
+    const nextUrls = new Set(nextItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => itemPreviewUrls(item)).filter(Boolean))
+    itemUrlsRef.current.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => {
       if (!nextUrls.has(url)) URL.revokeObjectURL(url)
     })
-    const retainedUrls = itemUrlsRef.current.filter((url) => nextUrls.has(url))
+    const retainedUrls = itemUrlsRef.current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => nextUrls.has(url))
     const retainedUrlSet = new Set(retainedUrls)
     itemUrlsRef.current = [
       ...retainedUrls,
-      ...[...nextUrls].filter((url) => !retainedUrlSet.has(url)),
+      ...[...nextUrls].filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => !retainedUrlSet.has(url)),
     ]
   }
 
+  // 中文注释：是什么：revokePreviewItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 revokePreviewItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function revokePreviewItems(targetItems: DocumentPreviewItem[]) {
-    const urls = new Set(targetItems.flatMap((item) => itemPreviewUrls(item)).filter(Boolean))
-    urls.forEach((url) => URL.revokeObjectURL(url))
-    itemUrlsRef.current = itemUrlsRef.current.filter((url) => !urls.has(url))
+    const urls = new Set(targetItems.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => itemPreviewUrls(item)).filter(Boolean))
+    urls.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => URL.revokeObjectURL(url))
+    itemUrlsRef.current = itemUrlsRef.current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (url) => !urls.has(url))
   }
 
+  // 中文注释：是什么：startDocumentJob 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 startDocumentJob 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function startDocumentJob() {
     documentJobRef.current += 1
     return documentJobRef.current
   }
 
+  // 中文注释：是什么：isCurrentDocumentJob 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isCurrentDocumentJob 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function isCurrentDocumentJob(jobId: number) {
     return documentJobRef.current === jobId
   }
 
+  // 中文注释：是什么：nextOrder 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 nextOrder 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function nextOrder() {
     const order = orderCounterRef.current
     orderCounterRef.current += 1
     return order
   }
 
+  // 中文注释：是什么：renderPdfSourcePane 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderPdfSourcePane 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function renderPdfSourcePane(source: PdfSource) {
-    const sourcePage = source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
+    const sourcePage = source.pages.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (page) => page.id === source.activePageId) ?? source.pages[0] ?? null
     const sourceCropRect = source.cropRect
-    const sourcePageNumbers = Array.from({ length: source.pageCount }, (_, index) => index + 1)
+    const sourcePageNumbers = Array.from({ length: source.pageCount }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => index + 1)
     const sourceZoomWidth = `${Math.round(pdfViewScale * 100)}%`
     return (
       <div className={source.id === activePdfSource?.id ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
         <div className="pdf-page-strip compact" aria-label={`${source.fileName} 页码缩略图`}>
-          {sourcePageNumbers.map((pageNumber) => {
-            const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
+          {sourcePageNumbers.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (pageNumber) => {
+            const renderedPage = source.pages.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (page) => page.pageNumber === pageNumber)
             const isActivePage = renderedPage?.id === sourcePage?.id
             return (
               <NativeButton
@@ -1885,8 +1980,8 @@ export function DocumentImportDialog({
             <div className="pdf-crop-zoom-shell" style={{ width: sourceZoomWidth, minWidth: sourceZoomWidth }}>
               <div
                 className="pdf-crop-frame"
-                onPointerDown={(event) => handleCropPointerDown(event, sourcePage)}
-                onPointerMove={(event) => handleCropPointerMove(event, sourcePage)}
+                onPointerDown={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => handleCropPointerDown(event, sourcePage)}
+                onPointerMove={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => handleCropPointerMove(event, sourcePage)}
                 onPointerUp={handleCropPointerUp}
                 onPointerCancel={handleCropPointerUp}
               >
@@ -1962,7 +2057,7 @@ export function DocumentImportDialog({
                 <NativeTextField
                   type="checkbox"
                   checked={items.length > 0 && selectedItems.length === items.length}
-                  onChange={(event) => toggleAll(event.target.checked)}
+                  onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => toggleAll(event.target.checked)}
                 />
                 <span>全选</span>
               </label>
@@ -1971,13 +2066,13 @@ export function DocumentImportDialog({
 	            <div className="document-random-row">
 	              <NativeTextField
 	                value={previewSearch}
-	                onChange={(event) => setPreviewSearch(event.target.value)}
+	                onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setPreviewSearch(event.target.value)}
 	                placeholder="搜索标题、正文或来源"
 	                disabled={loading}
 	              />
 	              <NativeMenu
 	                value={previewFilter}
-	                onChange={(event) => setPreviewFilter(event.target.value as PreviewFilter)}
+	                onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setPreviewFilter(event.target.value as PreviewFilter)}
 	                disabled={loading}
 	              >
 	                <option value="all">全部</option>
@@ -1990,16 +2085,16 @@ export function DocumentImportDialog({
 	              </NativeMenu>
 	              <NativeTextField
 	                value={shuffleSeed}
-	                onChange={(event) => setShuffleSeed(event.target.value)}
+	                onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setShuffleSeed(event.target.value)}
 	                placeholder="固定随机种子，可留空"
                 disabled={loading}
               />
-              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<Shuffle size={17} />} onClick={() => shuffleItems(false)} title="一键打乱" />
-	              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<RefreshCw size={17} />} onClick={() => shuffleItems(true)} title="刷新重排" />
+              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<Shuffle size={17} />} onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => shuffleItems(false)} title="一键打乱" />
+	              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<RefreshCw size={17} />} onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => shuffleItems(true)} title="刷新重排" />
               <NativeButton
                 className="native-action-button"
                 disabled={loading || !filteredItems.length}
-                onClick={() => toggleFiltered(!filteredItems.every(({ item }) => item.selected))}
+                onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => toggleFiltered(!filteredItems.every(/* 中文注释：是什么：every 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 every 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ item }) => item.selected))}
               >
                 筛选全选
               </NativeButton>
@@ -2028,7 +2123,7 @@ export function DocumentImportDialog({
                   </div>
                   {activeSmartSplitPreview.warning ? <p>{activeSmartSplitPreview.warning}</p> : null}
                   <div className="document-smart-split-list">
-                    {smartSplitPreviewBlocks.map((block, index) => (
+                    {smartSplitPreviewBlocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block, index) => (
                       <article key={`${block.lineNumber}-${index}-${block.text.slice(0, 16)}`}>
                         <span>{index + 1}</span>
                         <div>
@@ -2057,10 +2152,10 @@ export function DocumentImportDialog({
                 ref={virtualPreviewContainerRef}
               >
 	              {virtualPreview.before ? <div className="document-virtual-spacer" style={{ height: virtualPreview.before }} /> : null}
-	              {filteredItems.length ? visibleFilteredItems.map(({ item, index }) => {
+	              {filteredItems.length ? visibleFilteredItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ item, index }) => {
                   const expanded = expandedIds.has(item.id)
                   const duplicate = duplicateKeys.has(previewDuplicateKey(item))
-                  const warning = item.images.some((file) => file.size > 2 * 1024 * 1024) ||
+                  const warning = item.images.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => file.size > 2 * 1024 * 1024) ||
                     item.text.length > 4000
 	                return (
                   <article
@@ -2075,14 +2170,14 @@ export function DocumentImportDialog({
                       <NativeTextField
                         type="checkbox"
                         checked={item.selected}
-                        onChange={() => toggleItem(item.id)}
+                        onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => toggleItem(item.id)}
                       />
                       <span>{index + 1}</span>
                     </label>
 	                    {item.previewUrl ? (
                       <NativeButton
                         className="document-preview-thumb-button"
-                        onClick={() => openPreviewItem(item)}
+                        onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => openPreviewItem(item)}
                         title="预览图片"
                       >
                         <img
@@ -2098,7 +2193,7 @@ export function DocumentImportDialog({
                     <div className="document-preview-main">
                       <NativeButton
                         type="button"
-                        onClick={() => openPreviewItem(item)}
+                        onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => openPreviewItem(item)}
                         title={item.images.length ? '预览图片' : '展开详情'}
                       >
                         {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
@@ -2117,11 +2212,11 @@ export function DocumentImportDialog({
                         className="document-preview-target"
                         title="目标素材库"
                         value={item.targetGroupId ?? ''}
-                        onChange={(event) => updateItemTarget(item.id, selectNumberValue(event.target.value))}
+                        onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => updateItemTarget(item.id, selectNumberValue(event.target.value))}
                         disabled={loading || !targetGroups.length}
                       >
                         <option value="">默认：{resolvedDefaultTargetGroupId ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}` : '未指定'}</option>
-                        {targetGroups.map((group) => (
+                        {targetGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
                           <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
                       </NativeMenu>
@@ -2129,49 +2224,49 @@ export function DocumentImportDialog({
                         <NativeButton
                           className={item.id === pdfGalleryTarget?.id ? 'native-icon-action compact primary' : 'native-icon-action compact'}
                           title="继续裁切到这条多图素材"
-                          onClick={() => setPdfGalleryTarget(item)}
+                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setPdfGalleryTarget(item)}
                         >
                           <ImagePlus size={14} />
                         </NativeButton>
                       ) : null}
-                      <NativeButton className="native-icon-action compact" title="上移" onClick={() => moveItem(item.id, -1)} disabled={index === 0}>
+                      <NativeButton className="native-icon-action compact" title="上移" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveItem(item.id, -1)} disabled={index === 0}>
                         <ArrowUp size={14} />
                       </NativeButton>
-                      <NativeButton className="native-icon-action compact" title="下移" onClick={() => moveItem(item.id, 1)} disabled={index === items.length - 1}>
+                      <NativeButton className="native-icon-action compact" title="下移" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveItem(item.id, 1)} disabled={index === items.length - 1}>
                         <ArrowDown size={14} />
                       </NativeButton>
-                      <NativeButton className="native-icon-action compact danger" title="删除" onClick={() => removeItem(item.id)}>
+                      <NativeButton className="native-icon-action compact danger" title="删除" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => removeItem(item.id)}>
                         <Trash2 size={14} />
                       </NativeButton>
                     </div>
                     {item.images.length > 1 ? (
                       <div className="document-gallery-editor">
-                        {item.images.map((image, imageIndex) => (
+                        {item.images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image, imageIndex) => (
                           <div
                             className={draggedItemImage?.itemId === item.id && draggedItemImage.imageIndex === imageIndex ? 'document-gallery-editor-item dragging' : 'document-gallery-editor-item'}
                             draggable
                             key={`${item.id}-${image.name}-${imageIndex}`}
-                            onDragStart={(event) => handleItemImageDragStart(event, item.id, imageIndex)}
-                            onDragOver={(event) => event.preventDefault()}
-                            onDrop={(event) => handleItemImageDrop(event, item.id, imageIndex)}
-                            onDragEnd={() => setDraggedItemImage(null)}
+                            onDragStart={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => handleItemImageDragStart(event, item.id, imageIndex)}
+                            onDragOver={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => event.preventDefault()}
+                            onDrop={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => handleItemImageDrop(event, item.id, imageIndex)}
+                            onDragEnd={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setDraggedItemImage(null)}
                           >
                             <NativeButton
                               className="document-gallery-thumb"
-                              onClick={() => openPreviewItem(item, imageIndex)}
+                              onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => openPreviewItem(item, imageIndex)}
                               title={`预览第 ${imageIndex + 1} 张图`}
                             >
                               <img src={itemPreviewUrls(item)[imageIndex] ?? item.previewUrl ?? ''} alt={`${item.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
                             </NativeButton>
                             <span>{imageIndex + 1}</span>
                             <div className="button-row">
-                              <NativeButton className="native-icon-action compact" title="图片前移" disabled={imageIndex === 0} onClick={() => moveItemImage(item.id, imageIndex, -1)}>
+                              <NativeButton className="native-icon-action compact" title="图片前移" disabled={imageIndex === 0} onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveItemImage(item.id, imageIndex, -1)}>
                                 <ArrowUp size={13} />
                               </NativeButton>
-                              <NativeButton className="native-icon-action compact" title="图片后移" disabled={imageIndex === item.images.length - 1} onClick={() => moveItemImage(item.id, imageIndex, 1)}>
+                              <NativeButton className="native-icon-action compact" title="图片后移" disabled={imageIndex === item.images.length - 1} onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveItemImage(item.id, imageIndex, 1)}>
                                 <ArrowDown size={13} />
                               </NativeButton>
-                              <NativeButton className="native-icon-action compact danger" title="删除这张图" onClick={() => removeItemImage(item.id, imageIndex)}>
+                              <NativeButton className="native-icon-action compact danger" title="删除这张图" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => removeItemImage(item.id, imageIndex)}>
                                 <Trash2 size={13} />
                               </NativeButton>
                             </div>
@@ -2221,7 +2316,7 @@ export function DocumentImportDialog({
                   <NativeButton
                     className={pdfFullscreen ? 'native-action-button active' : 'native-action-button'}
                     leadingIcon={pdfFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-                    onClick={() => setPdfFullscreen((current) => !current)}
+                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setPdfFullscreen(/* 中文注释：是什么：setPdfFullscreen 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setPdfFullscreen 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => !current)}
                     aria-pressed={pdfFullscreen}
                   >
                     {pdfFullscreen ? '退出全屏' : '全屏编辑'}
@@ -2235,9 +2330,9 @@ export function DocumentImportDialog({
 
             {pdfSources.length ? (
               <div className="pdf-source-tabs">
-                {pdfSources.map((source) => (
+                {pdfSources.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => (
                   <div className={source.id === primaryPdfSource?.id ? 'pdf-source-tab active' : 'pdf-source-tab'} key={source.id}>
-                    <NativeButton type="button" onClick={() => {
+                    <NativeButton type="button" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
                       setActivePdfSourceId(source.id)
                       setPrimaryPdfSourceId(source.id)
                       setDragStart(null)
@@ -2245,7 +2340,7 @@ export function DocumentImportDialog({
                       <strong>{source.fileName}</strong>
                       <span>{source.pageCount} 页 · 已渲染 {source.pages.length}</span>
                     </NativeButton>
-                    <NativeButton className="native-icon-action compact danger" title="移除 PDF 来源" disabled={loading} onClick={() => removePdfSource(source.id)}>
+                    <NativeButton className="native-icon-action compact danger" title="移除 PDF 来源" disabled={loading} onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => removePdfSource(source.id)}>
                       <X size={13} />
                     </NativeButton>
                   </div>
@@ -2255,10 +2350,10 @@ export function DocumentImportDialog({
                     <span>对照</span>
                     <NativeMenu
                       value={comparisonPdfSource?.id ?? ''}
-                      onChange={(event) => setComparisonPdfSourceId(event.target.value)}
+                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setComparisonPdfSourceId(event.target.value)}
                       disabled={loading}
                     >
-                      {pdfSources.filter((source) => source.id !== primaryPdfSource?.id).map((source) => (
+                      {pdfSources.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => source.id !== primaryPdfSource?.id).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => (
                         <option key={source.id} value={source.id}>{source.fileName}</option>
                       ))}
                     </NativeMenu>
@@ -2275,7 +2370,7 @@ export function DocumentImportDialog({
                   min={1}
                   max={pdfState?.pageCount ?? 1}
                   value={pageStart}
-                  onChange={(event) => setPageStart(Number(event.target.value))}
+                  onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setPageStart(Number(event.target.value))}
                   disabled={!pdfState || loading}
                 />
               </label>
@@ -2286,7 +2381,7 @@ export function DocumentImportDialog({
                   min={1}
                   max={pdfState?.pageCount ?? 1}
                   value={pageEnd}
-                  onChange={(event) => setPageEnd(Number(event.target.value))}
+                  onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setPageEnd(Number(event.target.value))}
                   disabled={!pdfState || loading}
                 />
               </label>
@@ -2294,27 +2389,27 @@ export function DocumentImportDialog({
                 渲染页码
               </NativeButton>
               <div className="pdf-zoom-controls" aria-label="PDF 显示缩放">
-                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale <= PDF_MIN_VIEW_SCALE} title="缩小 PDF" onClick={() => updatePdfViewScale(pdfViewScale - PDF_VIEW_SCALE_STEP)}>
+                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale <= PDF_MIN_VIEW_SCALE} title="缩小 PDF" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updatePdfViewScale(pdfViewScale - PDF_VIEW_SCALE_STEP)}>
                   <ZoomOut size={15} />
                 </NativeButton>
                 <span>{pdfViewScaleLabel}</span>
-                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale >= PDF_MAX_VIEW_SCALE} title="放大 PDF" onClick={() => updatePdfViewScale(pdfViewScale + PDF_VIEW_SCALE_STEP)}>
+                <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale >= PDF_MAX_VIEW_SCALE} title="放大 PDF" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updatePdfViewScale(pdfViewScale + PDF_VIEW_SCALE_STEP)}>
                   <ZoomIn size={15} />
                 </NativeButton>
                 <div className="pdf-zoom-presets" aria-label="PDF 缩放预设">
-                  {PDF_VIEW_SCALE_PRESETS.map((scale) => (
+                  {PDF_VIEW_SCALE_PRESETS.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (scale) => (
                     <NativeButton
                       className={Math.abs(pdfViewScale - scale) < 0.001 ? 'native-action-button compact active' : 'native-action-button compact'}
                       disabled={!pdfPages.length}
                       key={scale}
-                      onClick={() => updatePdfViewScale(scale)}
+                      onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updatePdfViewScale(scale)}
                       type="button"
                     >
                       {Math.round(scale * 100)}%
                     </NativeButton>
                   ))}
                 </div>
-                <NativeButton className="native-action-button" disabled={!pdfPages.length} onClick={() => updatePdfViewScale(1)}>
+                <NativeButton className="native-action-button" disabled={!pdfPages.length} onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updatePdfViewScale(1)}>
                   适宽
                 </NativeButton>
               </div>
@@ -2333,12 +2428,12 @@ export function DocumentImportDialog({
                   </div>
                   {pdfGalleryTarget ? (
                     <div className="pdf-gallery-session-thumbs">
-                      {pdfGalleryTarget.images.map((image, imageIndex) => (
+                      {pdfGalleryTarget.images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image, imageIndex) => (
                         <div className="pdf-gallery-session-thumb-wrap" key={`${pdfGalleryTarget.id}-${image.name}-${imageIndex}`}>
                           <NativeButton
                             className="pdf-gallery-session-thumb"
                             title={`预览第 ${imageIndex + 1} 张图`}
-                            onClick={() => openPreviewItem(pdfGalleryTarget, imageIndex)}
+                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => openPreviewItem(pdfGalleryTarget, imageIndex)}
                           >
                             <img src={itemPreviewUrls(pdfGalleryTarget)[imageIndex] ?? pdfGalleryTarget.previewUrl ?? ''} alt={`${pdfGalleryTarget.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
                             <span>{imageIndex + 1}</span>
@@ -2346,7 +2441,7 @@ export function DocumentImportDialog({
                           <NativeButton
                             aria-label={`删除第 ${imageIndex + 1} 张图`}
                             className="pdf-gallery-session-thumb-remove native-icon-action compact danger"
-                            onClick={(event) => {
+                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
                               event.stopPropagation()
                               removeItemImage(pdfGalleryTarget.id, imageIndex)
                             }}
@@ -2457,7 +2552,7 @@ export function DocumentImportDialog({
                       type="number"
                       min={MIN_CROP_SIZE}
                       value={autoSliceHeight}
-                      onChange={(event) => setAutoSliceHeight(Number(event.target.value))}
+                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setAutoSliceHeight(Number(event.target.value))}
                       disabled={loading}
                     />
                   </label>
@@ -2505,8 +2600,8 @@ export function DocumentImportDialog({
                     <span>拆分方式</span>
                     <NativeMenu
                       value={splitOptions.mode}
-                      onChange={(event) =>
-                        setSplitOptions((current) => ({
+                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+                        setSplitOptions(/* 中文注释：是什么：setSplitOptions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSplitOptions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                           ...current,
                           mode: event.target.value as DocumentSplitMode,
                           minChars: event.target.value === 'smart' && current.mode !== 'smart' && current.minChars === DEFAULT_DOCUMENT_SPLIT_OPTIONS.minChars
@@ -2529,8 +2624,8 @@ export function DocumentImportDialog({
                     <span>智能模式</span>
                     <NativeMenu
                       value={splitOptions.smartMode ?? 'balanced'}
-                      onChange={(event) =>
-                        setSplitOptions((current) => ({
+                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+                        setSplitOptions(/* 中文注释：是什么：setSplitOptions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSplitOptions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                           ...current,
                           smartMode: event.target.value as SmartSeparatorMode,
                         }))
@@ -2546,8 +2641,8 @@ export function DocumentImportDialog({
                     <span>分隔符</span>
                     <NativeTextField
                       value={splitOptions.separator}
-                      onChange={(event) =>
-                        setSplitOptions((current) => ({ ...current, separator: event.target.value }))
+                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+                        setSplitOptions(/* 中文注释：是什么：setSplitOptions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSplitOptions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({ ...current, separator: event.target.value }))
                       }
                       disabled={loading}
                     />
@@ -2558,8 +2653,8 @@ export function DocumentImportDialog({
                       type="number"
                       min={0}
                       value={splitOptions.minChars}
-                      onChange={(event) =>
-                        setSplitOptions((current) => ({ ...current, minChars: Number(event.target.value) }))
+                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+                        setSplitOptions(/* 中文注释：是什么：setSplitOptions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSplitOptions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({ ...current, minChars: Number(event.target.value) }))
                       }
                       disabled={loading}
                     />
@@ -2570,8 +2665,8 @@ export function DocumentImportDialog({
                       type="number"
                       min={80}
                       value={splitOptions.maxChars}
-                      onChange={(event) =>
-                        setSplitOptions((current) => ({ ...current, maxChars: Number(event.target.value) }))
+                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+                        setSplitOptions(/* 中文注释：是什么：setSplitOptions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSplitOptions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({ ...current, maxChars: Number(event.target.value) }))
                       }
                       disabled={loading}
                     />
@@ -2602,10 +2697,10 @@ export function DocumentImportDialog({
                   <span>默认目标库</span>
                   <NativeMenu
                     value={defaultTargetGroupId}
-                    onChange={(event) => setDefaultTargetGroupId(selectNumberValue(event.target.value))}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setDefaultTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
                   >
-                    {targetGroups.map((group) => (
+                    {targetGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
                   </NativeMenu>
@@ -2616,7 +2711,7 @@ export function DocumentImportDialog({
                     type="number"
                     min={1}
                     value={rangeStart}
-                    onChange={(event) => setRangeStart(Number(event.target.value))}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setRangeStart(Number(event.target.value))}
                     disabled={loading}
                   />
                 </label>
@@ -2626,7 +2721,7 @@ export function DocumentImportDialog({
                     type="number"
                     min={1}
                     value={rangeEnd}
-                    onChange={(event) => setRangeEnd(Number(event.target.value))}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setRangeEnd(Number(event.target.value))}
                     disabled={loading}
                   />
                 </label>
@@ -2634,10 +2729,10 @@ export function DocumentImportDialog({
                   <span>分发到</span>
                   <NativeMenu
                     value={rangeTargetGroupId}
-                    onChange={(event) => setRangeTargetGroupId(selectNumberValue(event.target.value))}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setRangeTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
                   >
-                    {targetGroups.map((group) => (
+                    {targetGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
                   </NativeMenu>
@@ -2651,7 +2746,7 @@ export function DocumentImportDialog({
                       <span>标题/正文关键词</span>
                       <NativeTextField
                         value={keywordRule}
-                        onChange={(event) => setKeywordRule(event.target.value)}
+                        onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setKeywordRule(event.target.value)}
                         placeholder="例如：核心方法"
                         disabled={loading}
                       />
@@ -2660,10 +2755,10 @@ export function DocumentImportDialog({
                       <span>分发到</span>
                       <NativeMenu
                         value={keywordTargetGroupId}
-                        onChange={(event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
+                        onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
                         disabled={loading || !targetGroups.length}
                       >
-                        {targetGroups.map((group) => (
+                        {targetGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
                           <option key={group.id} value={group.id}>{group.name}</option>
                         ))}
                       </NativeMenu>
@@ -2677,10 +2772,10 @@ export function DocumentImportDialog({
                   <span>选中分发到</span>
                   <NativeMenu
                     value={selectedTargetGroupId}
-                    onChange={(event) => setSelectedTargetGroupId(selectNumberValue(event.target.value))}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setSelectedTargetGroupId(selectNumberValue(event.target.value))}
                     disabled={loading || !targetGroups.length}
                   >
-                    {targetGroups.map((group) => (
+                    {targetGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
                   </NativeMenu>
@@ -2694,7 +2789,7 @@ export function DocumentImportDialog({
             <section className="document-inspector-section">
               <div className="document-inspector-title">
                 <strong>PDF 输出</strong>
-                <small>当前预设 {selectedPreset ? importPresets.find((preset) => preset.id === selectedPreset)?.name ?? '已选择' : '未选择'}</small>
+                <small>当前预设 {selectedPreset ? importPresets.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (preset) => preset.id === selectedPreset)?.name ?? '已选择' : '未选择'}</small>
               </div>
               <div className="pdf-slice-actions document-inspector-grid">
                 <label>
@@ -2705,7 +2800,7 @@ export function DocumentImportDialog({
                     max={3}
                     step={0.05}
                     value={renderScale}
-                    onChange={(event) => setRenderScale(Number(event.target.value))}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setRenderScale(Number(event.target.value))}
                     disabled={loading}
                   />
                 </label>
@@ -2713,7 +2808,7 @@ export function DocumentImportDialog({
                   <span>图片格式</span>
                   <NativeMenu
                     value={imageOutputFormat}
-                    onChange={(event) => setImageOutputFormat(event.target.value as ImageOutputFormat)}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setImageOutputFormat(event.target.value as ImageOutputFormat)}
                     disabled={loading}
                   >
                     <option value="image/webp">WebP</option>
@@ -2729,7 +2824,7 @@ export function DocumentImportDialog({
                     max={1}
                     step={0.05}
                     value={imageQuality}
-                    onChange={(event) => setImageQuality(Number(event.target.value))}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setImageQuality(Number(event.target.value))}
                     disabled={loading}
                   />
                 </label>
@@ -2737,7 +2832,7 @@ export function DocumentImportDialog({
                   <span>标题模板</span>
                   <NativeTextField
                     value={titleTemplate}
-                    onChange={(event) => setTitleTemplate(event.target.value)}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setTitleTemplate(event.target.value)}
                     disabled={loading}
                   />
                 </label>
@@ -2745,7 +2840,7 @@ export function DocumentImportDialog({
                   <span>预设名</span>
                   <NativeTextField
                     value={presetName}
-                    onChange={(event) => setPresetName(event.target.value)}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setPresetName(event.target.value)}
                     placeholder="保存导入参数"
                     disabled={loading}
                   />
@@ -2754,14 +2849,14 @@ export function DocumentImportDialog({
                   <span>当前预设</span>
                   <NativeMenu
                     value={selectedPreset}
-                    onChange={(event) => {
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
                       setSelectedPreset(event.target.value)
                       applyImportPreset(event.target.value)
                     }}
                     disabled={loading}
                   >
                     <option value="">未选择</option>
-                    {importPresets.map((preset) => (
+                    {importPresets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (preset) => (
                       <option key={preset.id} value={preset.id}>{preset.name}</option>
                     ))}
                   </NativeMenu>
@@ -2770,7 +2865,7 @@ export function DocumentImportDialog({
                   <NativeTextField
                     type="checkbox"
                     checked={skipBlankSlices}
-                    onChange={(event) => setSkipBlankSlices(event.target.checked)}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setSkipBlankSlices(event.target.checked)}
                     disabled={loading}
                   />
                   <span>跳过空白</span>
@@ -2779,7 +2874,7 @@ export function DocumentImportDialog({
                   <NativeTextField
                     type="checkbox"
                     checked={trimBlankMargins}
-                    onChange={(event) => setTrimBlankMargins(event.target.checked)}
+                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setTrimBlankMargins(event.target.checked)}
                     disabled={loading}
                   />
                   <span>裁掉空边</span>
@@ -2818,20 +2913,21 @@ export function DocumentImportDialog({
       {imageViewer ? (
         <ImagePreviewViewer
           viewer={imageViewer}
-          onClose={() => setImageViewer(null)}
+          onClose={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setImageViewer(null)}
           onMove={moveImageViewer}
         />
       ) : null}
     </section>
   )
 
+  // 中文注释：是什么：renderPdfPages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderPdfPages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function renderPdfPages(
     pdf: PdfDocumentLike,
     sourceId: string,
     name: string,
     fromPage: number,
     toPage: number,
-    shouldContinue: () => boolean = () => true,
+    shouldContinue: () => boolean = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => true,
     onProgress?: (pageNumber: number) => void,
   ) {
     const pages: PdfPageImage[] = []
@@ -2845,6 +2941,7 @@ export function DocumentImportDialog({
     return pages
   }
 
+  // 中文注释：是什么：renderPdfPageImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderPdfPageImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function renderPdfPageImage(pdf: PdfDocumentLike, sourceId: string, name: string, pageNumber: number) {
     const page = await pdf.getPage(pageNumber)
     const viewport = page.getViewport({ scale: renderScale })
@@ -2871,6 +2968,7 @@ export function DocumentImportDialog({
   }
 }
 
+// 中文注释：是什么：loadPdfDocument 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPdfDocument 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadPdfDocument(content: ArrayBuffer) {
   const pdfjs = await import('pdfjs-dist')
   const workerUrl = new URL(
@@ -2883,10 +2981,12 @@ async function loadPdfDocument(content: ArrayBuffer) {
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
 }
 
+// 中文注释：是什么：yieldToBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 yieldToBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function yieldToBrowser() {
-  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+  return new Promise<void>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve) => window.setTimeout(resolve, 0))
 }
 
+// 中文注释：是什么：imagePoint 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imagePoint 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function imagePoint(
   event: ReactPointerEvent<HTMLDivElement>,
   image: HTMLImageElement,
@@ -2901,6 +3001,7 @@ function imagePoint(
   }
 }
 
+// 中文注释：是什么：cropOverlayStyleFor 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropOverlayStyleFor 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function cropOverlayStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
   if (!page || !rect) return null
   return {
@@ -2911,11 +3012,13 @@ function cropOverlayStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
   }
 }
 
+// 中文注释：是什么：cropPreviewFrameStyleFor 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropPreviewFrameStyleFor 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function cropPreviewFrameStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
   if (!page || !rect) return undefined
   return { aspectRatio: `${Math.max(1, Math.round(rect.width))} / ${Math.max(1, Math.round(rect.height))}` }
 }
 
+// 中文注释：是什么：cropPreviewImageStyleFor 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropPreviewImageStyleFor 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function cropPreviewImageStyleFor(page: PdfPageImage | null, rect: CropRect | null) {
   if (!page || !rect) return undefined
   return {
@@ -2926,6 +3029,7 @@ function cropPreviewImageStyleFor(page: PdfPageImage | null, rect: CropRect | nu
   }
 }
 
+// 中文注释：是什么：normalizeCropRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeCropRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeCropRect(
   start: { x: number; y: number },
   end: { x: number; y: number },
@@ -2943,6 +3047,7 @@ function normalizeCropRect(
   }
 }
 
+// 中文注释：是什么：scaleCropRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scaleCropRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scaleCropRect(rect: CropRect, sourcePage: PdfPageImage, targetPage: PdfPageImage): CropRect {
   const scaleX = targetPage.width / Math.max(1, sourcePage.width)
   const scaleY = targetPage.height / Math.max(1, sourcePage.height)
@@ -2954,6 +3059,7 @@ function scaleCropRect(rect: CropRect, sourcePage: PdfPageImage, targetPage: Pdf
   }
 }
 
+// 中文注释：是什么：roundCropRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 roundCropRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function roundCropRect(rect: CropRect): CropRect {
   return {
     x: Math.round(rect.x),
@@ -2963,10 +3069,11 @@ function roundCropRect(rect: CropRect): CropRect {
   }
 }
 
+// 中文注释：是什么：mergeNearbySliceRects 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeNearbySliceRects 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mergeNearbySliceRects(rects: CropRect[], pageHeight: number) {
   const sorted = rects
-    .filter((rect) => rect.height >= MIN_CROP_SIZE)
-    .sort((left, right) => left.y - right.y)
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (rect) => rect.height >= MIN_CROP_SIZE)
+    .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left.y - right.y)
   const merged: CropRect[] = []
   for (const rect of sorted) {
     const last = merged.at(-1)
@@ -2980,6 +3087,7 @@ function mergeNearbySliceRects(rects: CropRect[], pageHeight: number) {
   return merged
 }
 
+// 中文注释：是什么：cropImageFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropImageFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function cropImageFile(
   sourceUrl: string,
   rect: CropRect,
@@ -3008,6 +3116,7 @@ async function cropImageFile(
   return new File([blob], withImageExtension(fileName, blob.type), { type: blob.type })
 }
 
+// 中文注释：是什么：cropImageFileFromPage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropImageFileFromPage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function cropImageFileFromPage(
   sourceFile: File,
   fallbackUrl: string,
@@ -3021,6 +3130,7 @@ async function cropImageFileFromPage(
   return cropImageFile(fallbackUrl, rect, fileName, mimeType, quality)
 }
 
+// 中文注释：是什么：cropImageFileWithWorker 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropImageFileWithWorker 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function cropImageFileWithWorker(
   file: File,
   rect: CropRect,
@@ -3033,12 +3143,12 @@ async function cropImageFileWithWorker(
   }
   try {
     const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
-    const result = await new Promise<{ blob: Blob; fileName: string; mimeType: string }>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
+    const result = await new Promise<{ blob: Blob; fileName: string; mimeType: string }>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
+      const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
         worker.terminate()
         reject(new Error('图片裁剪超时'))
       }, 45_000)
-      worker.onmessage = (event: MessageEvent<{ type: string; blob?: Blob; fileName?: string; mimeType?: string; message?: string }>) => {
+      worker.onmessage = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event: MessageEvent<{ type: string; blob?: Blob; fileName?: string; mimeType?: string; message?: string }>) => {
         window.clearTimeout(timer)
         worker.terminate()
         if (event.data.type === 'error') {
@@ -3055,7 +3165,7 @@ async function cropImageFileWithWorker(
           mimeType: event.data.mimeType ?? event.data.blob.type,
         })
       }
-      worker.onerror = (event) => {
+      worker.onerror = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
         window.clearTimeout(timer)
         worker.terminate()
         reject(event.error ?? new Error(event.message))
@@ -3077,33 +3187,37 @@ async function cropImageFileWithWorker(
   }
 }
 
+// 中文注释：是什么：trimImageFileRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trimImageFileRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function trimImageFileRect(file: File, fallbackUrl: string, rect: CropRect) {
   const workerResult = await analyzeImageRectWithWorker(file, rect, true)
   return workerResult?.trimRect ?? trimImageRect(fallbackUrl, rect)
 }
 
+// 中文注释：是什么：isBlankImageFileRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isBlankImageFileRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function isBlankImageFileRect(file: File, fallbackUrl: string, rect: CropRect) {
   const stats = await imageRectAnalysis(file, fallbackUrl, rect, false)
   return stats.darkRatio < 0.006
 }
 
+// 中文注释：是什么：imageRectAnalysis 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageRectAnalysis 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function imageRectAnalysis(file: File, fallbackUrl: string, rect: CropRect, trim: boolean) {
   const workerResult = await analyzeImageRectWithWorker(file, rect, trim)
   return workerResult ?? await imageRectStats(fallbackUrl, rect)
 }
 
+// 中文注释：是什么：analyzeImageRectWithWorker 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 analyzeImageRectWithWorker 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function analyzeImageRectWithWorker(file: File, rect: CropRect, trim: boolean) {
   if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
     return null
   }
   try {
     const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
-    return await new Promise<{ darkRatio: number; trimRect: CropRect }>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
+    return await new Promise<{ darkRatio: number; trimRect: CropRect }>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
+      const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
         worker.terminate()
         reject(new Error('图片采样超时'))
       }, 30_000)
-      worker.onmessage = (event: MessageEvent<{ type: string; darkRatio?: number; trimRect?: CropRect; message?: string }>) => {
+      worker.onmessage = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event: MessageEvent<{ type: string; darkRatio?: number; trimRect?: CropRect; message?: string }>) => {
         window.clearTimeout(timer)
         worker.terminate()
         if (event.data.type === 'error') {
@@ -3119,7 +3233,7 @@ async function analyzeImageRectWithWorker(file: File, rect: CropRect, trim: bool
           trimRect: event.data.trimRect,
         })
       }
-      worker.onerror = (event) => {
+      worker.onerror = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
         window.clearTimeout(timer)
         worker.terminate()
         reject(event.error ?? new Error(event.message))
@@ -3136,15 +3250,17 @@ async function analyzeImageRectWithWorker(file: File, rect: CropRect, trim: bool
   }
 }
 
+// 中文注释：是什么：loadImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function loadImage(sourceUrl: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+  return new Promise<HTMLImageElement>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
     const image = new Image()
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('无法读取裁剪图片'))
+    image.onload = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => resolve(image)
+    image.onerror = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => reject(new Error('无法读取裁剪图片'))
     image.src = sourceUrl
   })
 }
 
+// 中文注释：是什么：trimImageRect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trimImageRect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function trimImageRect(sourceUrl: string, rect: CropRect) {
   const image = await loadImage(sourceUrl)
   const sampleWidth = Math.min(260, Math.max(1, Math.round(rect.width)))
@@ -3184,6 +3300,7 @@ async function trimImageRect(sourceUrl: string, rect: CropRect) {
   }
 }
 
+// 中文注释：是什么：imageRectStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageRectStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function imageRectStats(sourceUrl: string, rect: CropRect) {
   const image = await loadImage(sourceUrl)
   const sampleWidth = Math.min(120, Math.max(1, Math.round(rect.width)))
@@ -3203,16 +3320,17 @@ async function imageRectStats(sourceUrl: string, rect: CropRect) {
   return { darkRatio: dark / Math.max(1, pixels.length / 4) }
 }
 
+// 中文注释：是什么：canvasToImageBlob 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 canvasToImageBlob 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function canvasToImageBlob(canvas: HTMLCanvasElement, mimeType: ImageOutputFormat = 'image/webp', quality = 0.9) {
-  return new Promise<Blob>((resolve, reject) => {
+  return new Promise<Blob>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
     canvas.toBlob(
-      (blob) => {
+      /* 中文注释：是什么：toBlob 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 toBlob 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (blob) => {
         if (blob) {
           resolve(blob)
           return
         }
         canvas.toBlob(
-          (fallback) => {
+          /* 中文注释：是什么：toBlob 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 toBlob 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (fallback) => {
             if (fallback) resolve(fallback)
             else reject(new Error('无法生成图片切片'))
           },
@@ -3225,30 +3343,36 @@ function canvasToImageBlob(canvas: HTMLCanvasElement, mimeType: ImageOutputForma
   })
 }
 
+// 中文注释：是什么：clampPage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clampPage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clampPage(value: number, pageCount: number) {
   return Math.min(pageCount, Math.max(1, Math.round(value || 1)))
 }
 
+// 中文注释：是什么：clampNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clampNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clampNumber(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
+// 中文注释：是什么：formatTextStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 formatTextStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function formatTextStats(text: string) {
   const normalized = text.replace(/\r\n|\r/g, '\n').trim()
   const lineCount = normalized ? normalized.split('\n').length : 0
   return `${lineCount} 行 / ${normalized.length} 字符`
 }
 
+// 中文注释：是什么：smartConfidenceLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartConfidenceLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function smartConfidenceLabel(confidence: 'high' | 'medium' | 'low') {
   if (confidence === 'high') return '高'
   if (confidence === 'medium') return '中'
   return '低'
 }
 
+// 中文注释：是什么：smartImportStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartImportStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function smartImportStatus(blockCount: number, result: SmartSeparatorResult) {
   return `已智能分隔为 ${blockCount} 块，置信度 ${smartConfidenceLabel(result.confidence)}${result.warning ? `；${result.warning}` : ''}`
 }
 
+// 中文注释：是什么：smartSplitSignature 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartSplitSignature 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function smartSplitSignature(text: string, options: DocumentSplitOptions) {
   if (options.mode !== 'smart') return ''
   return JSON.stringify([
@@ -3263,40 +3387,45 @@ function smartSplitSignature(text: string, options: DocumentSplitOptions) {
   ])
 }
 
+// 中文注释：是什么：formatFileSize 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 formatFileSize 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function formatFileSize(size: number) {
   if (size < 1024) return `${size} B`
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
   return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
+// 中文注释：是什么：estimateImportItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 estimateImportItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function estimateImportItems(items: DocumentPreviewItem[]) {
   const imageBytes = items.reduce(
-    (sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0),
+    /* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + item.images.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (total, file) => total + file.size, 0),
     0,
   )
-  const imageCount = items.reduce((sum, item) => sum + item.images.length, 0)
-  const imageItemCount = items.filter((item) => item.images.length).length
+  const imageCount = items.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + item.images.length, 0)
+  const imageItemCount = items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.images.length).length
   const textCount = items.length - imageItemCount
   const estimatedRequestBytes = Math.round(imageBytes * 1.35)
   const estimatedBatches = Math.max(1, Math.ceil(estimatedRequestBytes / (48 * 1024 * 1024)))
   return { imageBytes, imageCount, imageItemCount, textCount, estimatedRequestBytes, estimatedBatches }
 }
 
+// 中文注释：是什么：duplicatePreviewKeys 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 duplicatePreviewKeys 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function duplicatePreviewKeys(items: DocumentPreviewItem[]) {
   const counts = new Map<string, number>()
   for (const item of items) {
     const key = previewDuplicateKey(item)
     if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([key]) => key))
+  return new Set([...counts.entries()].filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([, count]) => count > 1).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([key]) => key))
 }
 
+// 中文注释：是什么：previewDuplicateKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 previewDuplicateKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function previewDuplicateKey(item: DocumentPreviewItem) {
   if (item.text.trim()) return `text:${item.text.replace(/\s+/g, ' ').trim().toLowerCase()}`
-  if (item.images.length) return `image:${item.images.map((file) => `${file.type}:${file.size}`).join('|')}`
+  if (item.images.length) return `image:${item.images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => `${file.type}:${file.size}`).join('|')}`
   return ''
 }
 
+// 中文注释：是什么：matchesPreviewFilter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 matchesPreviewFilter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function matchesPreviewFilter(
   item: DocumentPreviewItem,
   filter: PreviewFilter,
@@ -3314,22 +3443,24 @@ function matchesPreviewFilter(
   if (filter === 'image') return item.images.length > 0
   if (filter === 'duplicate') return duplicateKeys.has(previewDuplicateKey(item))
   if (filter === 'warning') {
-    return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
+    return item.images.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
   }
   return true
 }
 
+// 中文注释：是什么：useVirtualPreviewWindow 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useVirtualPreviewWindow 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 function useVirtualPreviewWindow(total: number) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
   const enabled = total > VIRTUAL_PREVIEW_THRESHOLD
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     const container = containerRef.current
     if (!container || !enabled) {
       setRange({ start: 0, end: total, before: 0, after: 0 })
       return
     }
+    // 中文注释：是什么：update 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const update = () => {
       const start = Math.max(0, Math.floor(container.scrollTop / VIRTUAL_PREVIEW_ROW_HEIGHT) - VIRTUAL_PREVIEW_OVERSCAN)
       const visible = Math.ceil(container.clientHeight / VIRTUAL_PREVIEW_ROW_HEIGHT) + VIRTUAL_PREVIEW_OVERSCAN * 2
@@ -3344,7 +3475,7 @@ function useVirtualPreviewWindow(total: number) {
     update()
     container.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)
-    return () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       container.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }
@@ -3353,6 +3484,7 @@ function useVirtualPreviewWindow(total: number) {
   return { enabled, containerRef, ...range }
 }
 
+// 中文注释：是什么：renderImportTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderImportTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function renderImportTitle(template: string, sourceFileName: string, pageNumber: number, type: string, index: number) {
   const baseName = sourceFileName.replace(/\.[^.]+$/, '') || '导入文档'
   const value = (template.trim() || '{文件名}-第{页码}页-{类型}{序号}')
@@ -3364,27 +3496,33 @@ function renderImportTitle(template: string, sourceFileName: string, pageNumber:
   return value.slice(0, 180)
 }
 
+// 中文注释：是什么：nextOrderPreviewNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 nextOrderPreviewNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function nextOrderPreviewNumber(currentLength: number) {
   return currentLength + 1
 }
 
+// 中文注释：是什么：isSmallScreen 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isSmallScreen 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isSmallScreen() {
   return typeof window !== 'undefined' && window.matchMedia('(max-width: 780px)').matches
 }
 
+// 中文注释：是什么：imageItemStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageItemStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function imageItemStats(item: DocumentPreviewItem) {
   const textStats = item.text.trim() ? ` · ${formatTextStats(item.text)}` : ''
   return `${item.images.length} 张图片${textStats}`
 }
 
+// 中文注释：是什么：isSupportedImageImport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isSupportedImageImport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isSupportedImageImport(fileName: string, mimeType: string) {
   return isImageMimeType(mimeType) || /\.(?:png|jpe?g|webp)$/i.test(fileName)
 }
 
+// 中文注释：是什么：isPdfImportFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isPdfImportFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isPdfImportFile(file: { fileName: string; type: string }) {
   return /\.pdf$/i.test(file.fileName) || file.type === 'application/pdf'
 }
 
+// 中文注释：是什么：normalizedImageMimeType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizedImageMimeType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizedImageMimeType(fileName: string, mimeType: string) {
   if (isImageMimeType(mimeType)) return mimeType
   if (/\.png$/i.test(fileName)) return 'image/png'
@@ -3392,10 +3530,12 @@ function normalizedImageMimeType(fileName: string, mimeType: string) {
   return 'image/jpeg'
 }
 
+// 中文注释：是什么：isImageMimeType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isImageMimeType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isImageMimeType(value: string) {
   return value === 'image/png' || value === 'image/jpeg' || value === 'image/webp'
 }
 
+// 中文注释：是什么：resolveTargetGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveTargetGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveTargetGroupId(
   value: number | '',
   selectedGroupId: number | null,
@@ -3405,19 +3545,23 @@ function resolveTargetGroupId(
   return selectedGroupId ?? groups[0]?.id ?? null
 }
 
+// 中文注释：是什么：selectNumberValue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 selectNumberValue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function selectNumberValue(value: string): number | '' {
   const parsed = Number(value)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : ''
 }
 
+// 中文注释：是什么：numberOrEmpty 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 numberOrEmpty 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function numberOrEmpty(value: number | '') {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+// 中文注释：是什么：safeBaseName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeBaseName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeBaseName(fileName: string) {
   return safeFileName((fileName || 'document').replace(/\.[^.]+$/, ''))
 }
 
+// 中文注释：是什么：safeFileName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeFileName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeFileName(value: string) {
   return value
     .trim()
@@ -3427,11 +3571,13 @@ function safeFileName(value: string) {
     .slice(0, 80) || 'slice'
 }
 
+// 中文注释：是什么：withImageExtension 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 withImageExtension 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function withImageExtension(fileName: string, mimeType: string) {
   const extension = mimeType === 'image/png' ? '.png' : mimeType === 'image/jpeg' ? '.jpg' : '.webp'
   return `${fileName.replace(/\.[^.]+$/, '')}${extension}`
 }
 
+// 中文注释：是什么：sourceTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sourceTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sourceTags(item: DocumentPreviewItem) {
   const tags = item.kind === 'text' ? ['来源_文档'] : item.pageNumber ? ['来源_pdf'] : ['来源_图片']
   if (item.images.length > 1) tags.push('多图素材')
@@ -3439,18 +3585,19 @@ function sourceTags(item: DocumentPreviewItem) {
   return tags
 }
 
+// 中文注释：是什么：itemImageSources 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 itemImageSources 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function itemImageSources(item: DocumentPreviewItem): Record<string, unknown>[] {
   const sourceMeta = item.sourceMeta ?? {}
   const sources = Array.isArray(sourceMeta.sources)
-    ? sourceMeta.sources.filter((source): source is Record<string, unknown> => Boolean(source) && typeof source === 'object')
+    ? sourceMeta.sources.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source): source is Record<string, unknown> => Boolean(source) && typeof source === 'object')
     : []
   if (sources.length) {
-    return item.images.map((_, index) => ({
+    return item.images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => ({
       ...sources[Math.min(index, sources.length - 1)],
       imageIndex: index,
     }))
   }
-  return item.images.map((_, index) => ({
+  return item.images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => ({
     ...sourceMeta,
     sourceLabel: item.sourceLabel,
     pageNumber: item.pageNumber ?? null,
@@ -3458,17 +3605,19 @@ function itemImageSources(item: DocumentPreviewItem): Record<string, unknown>[] 
   }))
 }
 
+// 中文注释：是什么：itemPreviewUrls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 itemPreviewUrls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function itemPreviewUrls(item: DocumentPreviewItem) {
   if (item.previewUrls?.length) return item.previewUrls
   return item.previewUrl ? [item.previewUrl] : []
 }
 
+// 中文注释：是什么：gallerySourceMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 gallerySourceMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function gallerySourceMeta(sources: Record<string, unknown>[], sourceLabel: string) {
-  const normalizedSources: Record<string, unknown>[] = sources.map((source, index) => ({
+  const normalizedSources: Record<string, unknown>[] = sources.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source, index) => ({
     ...source,
     imageIndex: index,
   }))
-  const fileNames = uniqueSourceLabels(normalizedSources.map((source) => `${source['fileName'] ?? ''}`).filter(Boolean))
+  const fileNames = uniqueSourceLabels(normalizedSources.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) => `${source['fileName'] ?? ''}`).filter(Boolean))
   return {
     sourceType: 'pdf-gallery',
     sourceLabel,
@@ -3478,47 +3627,53 @@ function gallerySourceMeta(sources: Record<string, unknown>[], sourceLabel: stri
   }
 }
 
+// 中文注释：是什么：uniqueSourceLabels 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 uniqueSourceLabels 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function uniqueSourceLabels(values: string[]) {
-  return [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+  return [...new Set(values.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value.trim()).filter(Boolean))]
 }
 
+// 中文注释：是什么：summarizeSelectedTargets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 summarizeSelectedTargets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function summarizeSelectedTargets(
   items: DocumentPreviewItem[],
   groupNames: Map<number, string>,
   fallbackGroupId: number | null,
 ) {
   const counts = new Map<string, number>()
-  items.forEach((item) => {
+  items.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
     const targetGroupId = item.targetGroupId ?? fallbackGroupId
     const targetName = targetGroupId ? groupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}` : '未指定素材库'
     counts.set(targetName, (counts.get(targetName) ?? 0) + 1)
   })
   const parts = [...counts.entries()]
-    .sort((left, right) => right[1] - left[1])
+    .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right[1] - left[1])
     .slice(0, 2)
-    .map(([name, count]) => `${name} ${count} 块`)
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([name, count]) => `${name} ${count} 块`)
   return counts.size > 2 ? `${parts.join('，')}，另 ${counts.size - 2} 个素材库` : parts.join('，')
 }
 
+// 中文注释：是什么：withSourceTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 withSourceTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function withSourceTags(title: string, tags: string[]) {
-  const suffix = tags.map((tag) => `#${tag}`).join(' ')
+  const suffix = tags.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => `#${tag}`).join(' ')
   return suffix ? `${title} ${suffix}`.trim() : title
 }
 
+// 中文注释：是什么：selectedPresetName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 selectedPresetName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function selectedPresetName(presets: DocumentImportPreset[], presetId: string) {
-  return presets.find((preset) => preset.id === presetId)?.name ?? ''
+  return presets.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (preset) => preset.id === presetId)?.name ?? ''
 }
 
+// 中文注释：是什么：readImportPresets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readImportPresets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function readImportPresets(): DocumentImportPreset[] {
   try {
     const parsed = JSON.parse(window.localStorage.getItem(IMPORT_PRESETS_KEY) ?? '[]')
     if (!Array.isArray(parsed)) return []
-    return parsed.map(normalizeImportPreset).filter((preset): preset is DocumentImportPreset => Boolean(preset))
+    return parsed.map(normalizeImportPreset).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (preset): preset is DocumentImportPreset => Boolean(preset))
   } catch {
     return []
   }
 }
 
+// 中文注释：是什么：writeLocalStorageItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeLocalStorageItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeLocalStorageItem(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value)
@@ -3527,6 +3682,7 @@ function writeLocalStorageItem(key: string, value: string) {
   }
 }
 
+// 中文注释：是什么：normalizeImportPreset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportPreset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportPreset(value: unknown): DocumentImportPreset | null {
   if (!value || typeof value !== 'object') return null
   const source = value as Partial<DocumentImportPreset>
@@ -3548,14 +3704,17 @@ function normalizeImportPreset(value: unknown): DocumentImportPreset | null {
   }
 }
 
+// 中文注释：是什么：isImageOutputFormat 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isImageOutputFormat 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isImageOutputFormat(value: unknown): value is ImageOutputFormat {
   return value === 'image/webp' || value === 'image/jpeg' || value === 'image/png'
 }
 
+// 中文注释：是什么：writeImportPresets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeImportPresets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeImportPresets(presets: DocumentImportPreset[]) {
   writeLocalStorageItem(IMPORT_PRESETS_KEY, JSON.stringify(presets))
 }
 
+// 中文注释：是什么：writeImportReport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeImportReport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeImportReport(report: ImportReport) {
   try {
     const current = JSON.parse(window.localStorage.getItem(IMPORT_REPORTS_KEY) ?? '[]')
@@ -3566,6 +3725,7 @@ function writeImportReport(report: ImportReport) {
   }
 }
 
+// 中文注释：是什么：downloadJson 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 downloadJson 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function downloadJson(value: unknown, fileName: string) {
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -3576,15 +3736,18 @@ function downloadJson(value: unknown, fileName: string) {
   URL.revokeObjectURL(url)
 }
 
+// 中文注释：是什么：padNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 padNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function padNumber(value: number) {
   return String(value).padStart(3, '0')
 }
 
+// 中文注释：是什么：randomId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 randomId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function randomId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 }
 
+// 中文注释：是什么：errorMessage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 errorMessage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }

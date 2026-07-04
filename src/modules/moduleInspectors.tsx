@@ -42,6 +42,7 @@ export type DisplayConfigInspectorPanelProps = {
   onUpdateConfig: (updater: (config: MaterialGroupDisplayConfig) => MaterialGroupDisplayConfig) => void
 }
 
+// 中文注释：是什么：DisplayConfigInspectorPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function DisplayConfigInspectorPanel({
   groupName,
   config,
@@ -83,14 +84,14 @@ export function DisplayConfigInspectorPanel({
           <span>展示预设</span>
           <NativeMenu
             value={config.presetId ?? 'default'}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 presetId: event.target.value as MaterialGroupDisplayConfig['presetId'],
               }))
             }
           >
-            {DISPLAY_PRESETS.map((preset) => (
+            {DISPLAY_PRESETS.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (preset) => (
               <option value={preset.id} key={preset.id}>
                 {preset.label}
               </option>
@@ -101,14 +102,14 @@ export function DisplayConfigInspectorPanel({
           <span>默认模式</span>
           <NativeMenu
             value={config.defaultMode ?? 'auto'}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 defaultMode: event.target.value as ResultDisplayMode,
               }))
             }
           >
-            {(['auto', 'card', 'list', 'table', 'raw'] as const).map((mode) => (
+            {(['auto', 'card', 'list', 'table', 'raw'] as const).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (mode) => (
               <option value={mode} key={mode}>
                 {displayModeLabel(mode)}
               </option>
@@ -119,8 +120,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.preferReaderForLongText !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 preferReaderForLongText: event.target.checked,
               }))
@@ -132,8 +133,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={Boolean(config.forceRawWhenLowConfidence)}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 forceRawWhenLowConfidence: event.target.checked,
               }))
@@ -145,8 +146,8 @@ export function DisplayConfigInspectorPanel({
           <span>字段标签</span>
           <NativeTextField
             value={(config.fieldLabels ?? []).join('，')}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 fieldLabels: splitDisplayConfigList(event.target.value),
               }))
@@ -158,8 +159,8 @@ export function DisplayConfigInspectorPanel({
           <span>字段映射</span>
           <NativeTextField
             value={formatFieldMappings(config.fieldMappings)}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 fieldMappings: parseFieldMappings(event.target.value),
               }))
@@ -171,8 +172,8 @@ export function DisplayConfigInspectorPanel({
           <span>字段来源</span>
           <NativeMenu
             value={config.fieldSource?.type ?? 'auto'}
-            onChange={(event) =>
-              onUpdateConfig((current) => {
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
                 const editable = editableDisplayConfig(current)
                 return {
                   ...editable,
@@ -195,8 +196,8 @@ export function DisplayConfigInspectorPanel({
           <span>分隔符</span>
           <NativeMenu
             value={config.fieldSource?.separator ?? 'auto'}
-            onChange={(event) =>
-              onUpdateConfig((current) => {
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
                 const editable = editableDisplayConfig(current)
                 return {
                   ...editable,
@@ -221,8 +222,8 @@ export function DisplayConfigInspectorPanel({
           <span>自定义分隔/正则</span>
           <NativeTextField
             value={displayFieldSourceDetail(config)}
-            onChange={(event) =>
-              onUpdateConfig((current) => updateDisplayFieldSourceDetail(current, event.target.value))
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => updateDisplayFieldSourceDetail(current, event.target.value))
             }
             placeholder="自定义分隔符，或正则捕获表达式"
           />
@@ -231,8 +232,8 @@ export function DisplayConfigInspectorPanel({
           <span>动作词</span>
           <NativeTextField
             value={(config.actionWords ?? []).join('，')}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 actionWords: splitDisplayConfigList(event.target.value),
               }))
@@ -244,8 +245,8 @@ export function DisplayConfigInspectorPanel({
           <span>结果词</span>
           <NativeTextField
             value={(config.resultWords ?? []).join('，')}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 resultWords: splitDisplayConfigList(event.target.value),
               }))
@@ -257,8 +258,8 @@ export function DisplayConfigInspectorPanel({
           <span>标题模板</span>
           <NativeTextField
             value={config.templates?.title ?? ''}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 templates: {
                   ...editableDisplayConfig(current).templates,
@@ -273,8 +274,8 @@ export function DisplayConfigInspectorPanel({
           <span>摘要模板</span>
           <NativeTextField
             value={config.templates?.summary ?? ''}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 templates: {
                   ...editableDisplayConfig(current).templates,
@@ -289,8 +290,8 @@ export function DisplayConfigInspectorPanel({
           <span>复制模板</span>
           <NativeTextField
             value={config.templates?.copy ?? ''}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 templates: {
                   ...editableDisplayConfig(current).templates,
@@ -305,8 +306,8 @@ export function DisplayConfigInspectorPanel({
           <span>阅读行距</span>
           <NativeMenu
             value={config.reader?.lineHeight ?? 'standard'}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 reader: {
                   ...editableDisplayConfig(current).reader,
@@ -324,8 +325,8 @@ export function DisplayConfigInspectorPanel({
           <span>阅读字号</span>
           <NativeMenu
             value={config.reader?.fontScale ?? 'standard'}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 reader: {
                   ...editableDisplayConfig(current).reader,
@@ -343,8 +344,8 @@ export function DisplayConfigInspectorPanel({
           <span>高亮词</span>
           <NativeTextField
             value={(config.reader?.highlightKeywords ?? []).join('，')}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 reader: {
                   ...editableDisplayConfig(current).reader,
@@ -359,8 +360,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.markdown?.enabled !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 markdown: {
                   ...editableDisplayConfig(current).markdown,
@@ -375,8 +376,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.markdown?.autoDetect !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 markdown: {
                   ...editableDisplayConfig(current).markdown,
@@ -391,8 +392,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.markdown?.renderMermaid !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 markdown: {
                   ...editableDisplayConfig(current).markdown,
@@ -407,8 +408,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.markdown?.highlightCode !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 markdown: {
                   ...editableDisplayConfig(current).markdown,
@@ -423,8 +424,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.markdown?.showLineNumbers !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 markdown: {
                   ...editableDisplayConfig(current).markdown,
@@ -439,8 +440,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.markdown?.showCodeHeader !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 markdown: {
                   ...editableDisplayConfig(current).markdown,
@@ -459,8 +460,8 @@ export function DisplayConfigInspectorPanel({
             max={100000}
             step={500}
             value={config.markdown?.maxHighlightChars ?? 20000}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 markdown: {
                   ...editableDisplayConfig(current).markdown,
@@ -478,8 +479,8 @@ export function DisplayConfigInspectorPanel({
             max={100000}
             step={1000}
             value={config.markdown?.maxRenderChars ?? 30000}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 markdown: {
                   ...editableDisplayConfig(current).markdown,
@@ -493,8 +494,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={Boolean(config.featureFlags?.diagnostics)}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 featureFlags: {
                   ...editableDisplayConfig(current).featureFlags,
@@ -509,8 +510,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.featureFlags?.visualScoring !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 featureFlags: {
                   ...editableDisplayConfig(current).featureFlags,
@@ -525,8 +526,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.featureFlags?.worker !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 featureFlags: {
                   ...editableDisplayConfig(current).featureFlags,
@@ -541,8 +542,8 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="checkbox"
             checked={config.featureFlags?.safeRenderer !== false}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 featureFlags: {
                   ...editableDisplayConfig(current).featureFlags,
@@ -557,8 +558,8 @@ export function DisplayConfigInspectorPanel({
           <span>算法版本</span>
           <NativeMenu
             value={config.algorithmVariant ?? 'stable'}
-            onChange={(event) =>
-              onUpdateConfig((current) => ({
+            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+              onUpdateConfig(/* 中文注释：是什么：onUpdateConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 onUpdateConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
                 ...editableDisplayConfig(current),
                 algorithmVariant: event.target.value as MaterialGroupDisplayConfig['algorithmVariant'],
               }))
@@ -571,7 +572,7 @@ export function DisplayConfigInspectorPanel({
       </div>
       {issues.length ? (
         <div className="display-config-issues">
-          {issues.map((issue) => (
+          {issues.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (issue) => (
             <span className={issue.level} key={issue.message}>
               {issue.message}
             </span>
@@ -599,6 +600,7 @@ export type MaterialsInspectorProps = {
   onUseComplexInput: () => void
 }
 
+// 中文注释：是什么：MaterialsInspector 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MaterialsInspector({
   selectedGroup,
   materialLibraryGroupCount,
@@ -693,6 +695,7 @@ export type BackgroundsInspectorProps = {
   onToggleMotion: (enabled: boolean) => void
 }
 
+// 中文注释：是什么：BackgroundsInspector 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function BackgroundsInspector({
   backgroundAssetTotalCount,
   enabledBackgroundAssetCount,
@@ -749,7 +752,7 @@ export function BackgroundsInspector({
           <NativeButton
             className={motionActive ? 'native-action-button active' : 'native-action-button'}
             type="button"
-            onClick={() => onToggleMotion(!motionEnabled)}
+            onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onToggleMotion(!motionEnabled)}
             disabled={motionViewportFallback}
             aria-pressed={motionActive}
           >
@@ -775,6 +778,7 @@ export type ImportsInspectorProps = {
   onCleanup: () => void | Promise<void>
 }
 
+// 中文注释：是什么：ImportsInspector 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function ImportsInspector({
   runningCount,
   recentCount,
@@ -840,6 +844,7 @@ export type HistoryInspectorProps = {
   onRefresh: () => void | Promise<void>
 }
 
+// 中文注释：是什么：HistoryInspector 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function HistoryInspector({
   totalCount,
   selectedCount,
@@ -913,6 +918,7 @@ export type MemoryInspectorProps = {
   onRefresh: () => void | Promise<void>
 }
 
+// 中文注释：是什么：MemoryInspector 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemoryInspector({
   memorySummary,
   dueCount,

@@ -355,6 +355,7 @@ const DEFAULT_APPLE_AMBIENT_PALETTE: AppleAmbientPalette = {
 
 const appleAmbientPaletteCache = new Map<string, AppleAmbientPalette>()
 
+// 中文注释：是什么：FullscreenDynamicBackground 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function FullscreenDynamicBackground({
   asset,
   motionEnabled,
@@ -374,25 +375,25 @@ export function FullscreenDynamicBackground({
   const src = backgroundAssetImageSrc(asset, 'full')
   const thumbnailSrc = backgroundAssetImageSrc(asset, 'thumbnail')
   const resolvedMotionPreset = useMemo(
-    () => resolveFullscreenMotionPreset(asset?.motionPreset, motionEnabled),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => resolveFullscreenMotionPreset(asset?.motionPreset, motionEnabled),
     [asset?.motionPreset, motionEnabled],
   )
   const renderSettings = useMemo(
-    () => resolveDynamicRenderSettings(quality, resolvedMotionPreset),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => resolveDynamicRenderSettings(quality, resolvedMotionPreset),
     [quality, resolvedMotionPreset],
   )
   const renderProfile = useMemo(
-    () => profile ?? createBackgroundRenderProfile(asset?.palette),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => profile ?? createBackgroundRenderProfile(asset?.palette),
     [asset?.palette, profile],
   )
   const appleAmbientAssetKey = useMemo(
-    () => (src ? appleAmbientCacheKey(asset, src) : ''),
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => (src ? appleAmbientCacheKey(asset, src) : ''),
     [asset, src],
   )
   const effectiveAppleAmbientPalette = src ? appleAmbientPalette : DEFAULT_APPLE_AMBIENT_PALETTE
   const resolvedRenderStyle = renderStyle ?? renderProfile.renderStyle
   const style = useMemo(
-    () => ({
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
       ...backgroundPaletteStyle(asset?.palette),
       ...appleAmbientPaletteStyle(effectiveAppleAmbientPalette),
       ...backgroundRenderProfileStyle(renderProfile),
@@ -400,7 +401,7 @@ export function FullscreenDynamicBackground({
     [asset?.palette, effectiveAppleAmbientPalette, renderProfile],
   )
   const fallbackImageStyle = useMemo(
-    () => (quality === 'static' || renderProfile.reducedMotion
+    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => (quality === 'static' || renderProfile.reducedMotion
       ? { opacity: resolvedRenderStyle === 'appleAmbient' ? 0.06 : 0.84 } as CSSProperties
       : undefined),
     [quality, renderProfile.reducedMotion, resolvedRenderStyle],
@@ -419,31 +420,31 @@ export function FullscreenDynamicBackground({
     ready ? 'webgl-ready' : 'webgl-fallback',
   ].join(' ')
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     if (!src) return undefined
     const cacheKey = appleAmbientAssetKey
     const cached = appleAmbientPaletteCache.get(cacheKey)
     if (cached) {
-      const timer = window.setTimeout(() => setAppleAmbientPalette(cached), 0)
-      return () => window.clearTimeout(timer)
+      const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setAppleAmbientPalette(cached), 0)
+      return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
     }
     let disposed = false
     void loadDynamicImage([src, thumbnailSrc].filter(Boolean))
-      .then((image) => analyzeAppleAmbientPalette(image, renderProfile.colorSpace))
-      .then((palette) => {
+      .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => analyzeAppleAmbientPalette(image, renderProfile.colorSpace))
+      .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (palette) => {
         if (disposed) return
         cacheAppleAmbientPalette(cacheKey, palette)
         setAppleAmbientPalette(palette)
       })
-      .catch(() => {
+      .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
         if (!disposed) setAppleAmbientPalette(DEFAULT_APPLE_AMBIENT_PALETTE)
       })
-    return () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       disposed = true
     }
   }, [appleAmbientAssetKey, renderProfile.colorSpace, src, thumbnailSrc])
 
-  useEffect(() => {
+  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
     const canvas = canvasRef.current
     if (!canvas || !src || !motionEnabled || !renderSettings.animate) {
       setReady(false)
@@ -467,6 +468,7 @@ export function FullscreenDynamicBackground({
     }
     configureDrawingBufferColorSpace(gl, renderProfile.colorSpace)
 
+    // 中文注释：是什么：handleContextLost 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleContextLost 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const handleContextLost = (event: Event) => {
       event.preventDefault()
       disposed = true
@@ -474,8 +476,9 @@ export function FullscreenDynamicBackground({
     }
     canvas.addEventListener('webglcontextlost', handleContextLost)
 
+    // 中文注释：是什么：run 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 run 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const run = async () => {
-      const image = await loadDynamicImage([src, thumbnailSrc].filter(Boolean)).catch(() => null)
+      const image = await loadDynamicImage([src, thumbnailSrc].filter(Boolean)).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
       if (!image || disposed) {
         setReady(false)
         return
@@ -544,6 +547,7 @@ export function FullscreenDynamicBackground({
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
 
+      // 中文注释：是什么：resize 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resize 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       const resize = () => {
         const rect = canvas.getBoundingClientRect()
         const scale = canvasScale(rect.width, rect.height, renderSettings)
@@ -557,11 +561,13 @@ export function FullscreenDynamicBackground({
         return { width, height }
       }
 
+      // 中文注释：是什么：scheduleNextFrame 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scheduleNextFrame 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       const scheduleNextFrame = () => {
         if (!animate || disposed || paused) return
         frame = window.requestAnimationFrame(render)
       }
 
+      // 中文注释：是什么：render 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 render 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       const render = (time: number) => {
         frame = 0
         if (disposed) return
@@ -618,7 +624,8 @@ export function FullscreenDynamicBackground({
         scheduleNextFrame()
       }
 
-      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => resize())
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => resize())
+      // 中文注释：是什么：handleVisibilityChange 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleVisibilityChange 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       const handleVisibilityChange = () => {
         paused = document.visibilityState === 'hidden'
         if (paused && frame) {
@@ -632,7 +639,7 @@ export function FullscreenDynamicBackground({
       document.addEventListener('visibilitychange', handleVisibilityChange)
       render(0)
 
-      return () => {
+      return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
         document.removeEventListener('visibilitychange', handleVisibilityChange)
         observer?.disconnect()
         if (frame) window.cancelAnimationFrame(frame)
@@ -646,13 +653,13 @@ export function FullscreenDynamicBackground({
     let cleanup: (() => void) | undefined
     let cleanedUp = false
     void run()
-      .then((nextCleanup) => {
+      .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (nextCleanup) => {
         if (cleanedUp) nextCleanup?.()
         else cleanup = nextCleanup
       })
-      .catch(() => setReady(false))
+      .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setReady(false))
 
-    return () => {
+    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
       cleanedUp = true
       disposed = true
       if (frame) window.cancelAnimationFrame(frame)
@@ -701,6 +708,7 @@ export function FullscreenDynamicBackground({
   )
 }
 
+// 中文注释：是什么：appleAmbientPaletteStyle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appleAmbientPaletteStyle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function appleAmbientPaletteStyle(palette: AppleAmbientPalette): CSSProperties {
   return {
     '--apple-ambient-average': rgbUnitCss(palette.average),
@@ -715,10 +723,12 @@ function appleAmbientPaletteStyle(palette: AppleAmbientPalette): CSSProperties {
   } as CSSProperties
 }
 
+// 中文注释：是什么：appleAmbientCacheKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appleAmbientCacheKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function appleAmbientCacheKey(asset: BackgroundAsset | null, source: string) {
   return `${asset?.id ?? 'source'}:${asset?.contentHash ?? source}`
 }
 
+// 中文注释：是什么：cacheAppleAmbientPalette 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cacheAppleAmbientPalette 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function cacheAppleAmbientPalette(key: string, palette: AppleAmbientPalette) {
   if (appleAmbientPaletteCache.size > 80) {
     const oldest = appleAmbientPaletteCache.keys().next().value
@@ -727,6 +737,7 @@ function cacheAppleAmbientPalette(key: string, palette: AppleAmbientPalette) {
   appleAmbientPaletteCache.set(key, palette)
 }
 
+// 中文注释：是什么：analyzeAppleAmbientPalette 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 analyzeAppleAmbientPalette 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function analyzeAppleAmbientPalette(
   image: HTMLImageElement,
   colorSpace: BackgroundRenderProfile['colorSpace'],
@@ -843,10 +854,12 @@ function analyzeAppleAmbientPalette(
 
 type ColorAccumulator = { r: number; g: number; b: number; weight: number }
 
+// 中文注释：是什么：createAccumulator 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createAccumulator 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createAccumulator(): ColorAccumulator {
   return { r: 0, g: 0, b: 0, weight: 0 }
 }
 
+// 中文注释：是什么：addColor 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColor 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function addColor(accumulator: ColorAccumulator, color: RgbUnit, weight: number) {
   if (weight <= 0) return
   accumulator.r += color[0] * weight
@@ -855,6 +868,7 @@ function addColor(accumulator: ColorAccumulator, color: RgbUnit, weight: number)
   accumulator.weight += weight
 }
 
+// 中文注释：是什么：resolveAccumulator 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveAccumulator 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveAccumulator(accumulator: ColorAccumulator, fallback: RgbUnit): RgbUnit {
   if (accumulator.weight <= 0.0001) return fallback
   return [
@@ -864,6 +878,7 @@ function resolveAccumulator(accumulator: ColorAccumulator, fallback: RgbUnit): R
   ]
 }
 
+// 中文注释：是什么：softenRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 softenRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function softenRgb(color: RgbUnit, saturation: number, brightnessShift: number): RgbUnit {
   const gray = unitLuma(color)
   const softened: RgbUnit = [
@@ -871,11 +886,12 @@ function softenRgb(color: RgbUnit, saturation: number, brightnessShift: number):
     gray + (color[1] - gray) * saturation,
     gray + (color[2] - gray) * saturation,
   ]
-  if (!brightnessShift) return softened.map((channel) => clamp(channel, 0, 1)) as RgbUnit
+  if (!brightnessShift) return softened.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (channel) => clamp(channel, 0, 1)) as RgbUnit
   const target: RgbUnit = brightnessShift > 0 ? [1, 1, 1] : [0, 0, 0]
   return mixRgb(softened, target, Math.abs(brightnessShift))
 }
 
+// 中文注释：是什么：mixRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mixRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mixRgb(left: RgbUnit, right: RgbUnit, amount: number): RgbUnit {
   const t = clamp(amount, 0, 1)
   return [
@@ -885,6 +901,7 @@ function mixRgb(left: RgbUnit, right: RgbUnit, amount: number): RgbUnit {
   ]
 }
 
+// 中文注释：是什么：separateRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 separateRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function separateRgb(color: RgbUnit, anchor: RgbUnit, amount: number): RgbUnit {
   const t = clamp(amount, 0, 1)
   return [
@@ -894,14 +911,17 @@ function separateRgb(color: RgbUnit, anchor: RgbUnit, amount: number): RgbUnit {
   ]
 }
 
+// 中文注释：是什么：unitLuma 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 unitLuma 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function unitLuma(color: RgbUnit) {
   return color[0] * 0.2126 + color[1] * 0.7152 + color[2] * 0.0722
 }
 
+// 中文注释：是什么：unitChroma 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 unitChroma 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function unitChroma(color: RgbUnit) {
   return Math.max(...color) - Math.min(...color)
 }
 
+// 中文注释：是什么：hueUnit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hueUnit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hueUnit(red: number, green: number, blue: number) {
   const max = Math.max(red, green, blue)
   const min = Math.min(red, green, blue)
@@ -912,6 +932,7 @@ function hueUnit(red: number, green: number, blue: number) {
   return ((red - green) / delta + 4) / 6
 }
 
+// 中文注释：是什么：hueDelta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hueDelta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hueDelta(right: number, left: number) {
   const delta = right - left
   if (delta > 0.5) return delta - 1
@@ -919,21 +940,25 @@ function hueDelta(right: number, left: number) {
   return delta
 }
 
+// 中文注释：是什么：smoothstep 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smoothstep 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function smoothstep(edge0: number, edge1: number, value: number) {
   const x = clamp((value - edge0) / Math.max(edge1 - edge0, 0.0001), 0, 1)
   return x * x * (3 - 2 * x)
 }
 
+// 中文注释：是什么：rgbUnitCss 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rgbUnitCss 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function rgbUnitCss(color: RgbUnit) {
   return `rgb(${Math.round(color[0] * 255)} ${Math.round(color[1] * 255)} ${Math.round(color[2] * 255)})`
 }
 
+// 中文注释：是什么：clamp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clamp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
+// 中文注释：是什么：loadDynamicImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadDynamicImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function loadDynamicImage(sources: string[]) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+  return new Promise<HTMLImageElement>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
     const [source, ...rest] = sources
     if (!source) {
       reject(new Error('missing source'))
@@ -941,13 +966,14 @@ function loadDynamicImage(sources: string[]) {
     }
     void loadDynamicImageSource(source)
       .then(resolve)
-      .catch(() => {
+      .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
         if (rest.length) void loadDynamicImage(rest).then(resolve, reject)
         else reject(new Error('image load failed'))
       })
   })
 }
 
+// 中文注释：是什么：loadDynamicImageSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadDynamicImageSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadDynamicImageSource(source: string) {
   if (shouldFetchDynamicImage(source)) {
     const headers: Record<string, string> = {}
@@ -969,20 +995,22 @@ async function loadDynamicImageSource(source: string) {
   return decodeDynamicImage(source, shouldUseAnonymousImage(source), null)
 }
 
+// 中文注释：是什么：decodeDynamicImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decodeDynamicImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function decodeDynamicImage(source: string, anonymous: boolean, objectUrl: string | null) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+  return new Promise<HTMLImageElement>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
     const image = new Image()
     if (anonymous) image.crossOrigin = 'anonymous'
     image.decoding = 'async'
-    image.onload = () => {
-      if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0)
+    image.onload = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+      if (objectUrl) window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => URL.revokeObjectURL(objectUrl), 0)
       resolve(image)
     }
-    image.onerror = () => reject(new Error('image decode failed'))
+    image.onerror = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => reject(new Error('image decode failed'))
     image.src = source
   })
 }
 
+// 中文注释：是什么：shouldFetchDynamicImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 shouldFetchDynamicImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function shouldFetchDynamicImage(source: string) {
   if (typeof window === 'undefined' || !/^https?:/i.test(source)) return false
   try {
@@ -992,6 +1020,7 @@ function shouldFetchDynamicImage(source: string) {
   }
 }
 
+// 中文注释：是什么：shouldUseAnonymousImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 shouldUseAnonymousImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function shouldUseAnonymousImage(source: string) {
   if (typeof window === 'undefined' || !/^https?:/i.test(source)) return false
   try {
@@ -1001,6 +1030,7 @@ function shouldUseAnonymousImage(source: string) {
   }
 }
 
+// 中文注释：是什么：createImageTexture 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createImageTexture 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createImageTexture(gl: WebGLRenderingContext, image: HTMLImageElement) {
   const texture = gl.createTexture()
   if (!texture) throw new Error('texture unavailable')
@@ -1018,6 +1048,7 @@ function createImageTexture(gl: WebGLRenderingContext, image: HTMLImageElement) 
 
 type ManagedCanvasColorSpace = 'srgb' | 'display-p3'
 
+// 中文注释：是什么：createFlowTexture 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createFlowTexture 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createFlowTexture(
   gl: WebGLRenderingContext,
   image: HTMLImageElement,
@@ -1037,6 +1068,7 @@ function createFlowTexture(
   return { texture, hasFlow: flow.hasFlow }
 }
 
+// 中文注释：是什么：flowPixelsFromImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 flowPixelsFromImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function flowPixelsFromImage(
   image: HTMLImageElement,
   flowSize: number,
@@ -1101,6 +1133,7 @@ function flowPixelsFromImage(
   }
 }
 
+// 中文注释：是什么：managed2dContext 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 managed2dContext 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function managed2dContext(canvas: HTMLCanvasElement, colorSpace: BackgroundRenderProfile['colorSpace']) {
   const settings = {
     willReadFrequently: true,
@@ -1109,6 +1142,7 @@ function managed2dContext(canvas: HTMLCanvasElement, colorSpace: BackgroundRende
   return canvas.getContext('2d', settings) ?? canvas.getContext('2d', { willReadFrequently: true })
 }
 
+// 中文注释：是什么：configureDrawingBufferColorSpace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 configureDrawingBufferColorSpace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function configureDrawingBufferColorSpace(
   gl: WebGLRenderingContext,
   colorSpace: BackgroundRenderProfile['colorSpace'],
@@ -1122,16 +1156,19 @@ function configureDrawingBufferColorSpace(
   }
 }
 
+// 中文注释：是什么：managedCanvasColorSpace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 managedCanvasColorSpace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function managedCanvasColorSpace(colorSpace: BackgroundRenderProfile['colorSpace']): ManagedCanvasColorSpace {
   return colorSpace === 'p3' ? 'display-p3' : 'srgb'
 }
 
+// 中文注释：是什么：canvasScale 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 canvasScale 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function canvasScale(width: number, height: number, settings: DynamicRenderSettings) {
   const dpr = Math.min(window.devicePixelRatio || 1, settings.maxDpr)
   const pixels = Math.max(1, width * height * dpr * dpr)
   return pixels > settings.maxPixels ? dpr * Math.sqrt(settings.maxPixels / pixels) : dpr
 }
 
+// 中文注释：是什么：resolveDynamicRenderSettings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveDynamicRenderSettings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveDynamicRenderSettings(
   quality: FullscreenDynamicBackgroundQuality,
   motionPreset: BackgroundMotionPreset,
@@ -1160,6 +1197,7 @@ function resolveDynamicRenderSettings(
   }
 }
 
+// 中文注释：是什么：resolveFullscreenMotionPreset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveFullscreenMotionPreset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveFullscreenMotionPreset(
   motionPreset: BackgroundAsset['motionPreset'] | undefined,
   motionEnabled: boolean,
@@ -1168,6 +1206,7 @@ function resolveFullscreenMotionPreset(
   return motionPreset === 'slow' ? 'slow' : 'soft'
 }
 
+// 中文注释：是什么：createProgram 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createProgram 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createProgram(gl: WebGLRenderingContext, vertexSource: string, fragmentSource: string) {
   const vertexShader = createShader(gl, gl.VERTEX_SHADER, vertexSource)
   const fragmentShader = createShader(gl, gl.FRAGMENT_SHADER, fragmentSource)
@@ -1192,6 +1231,7 @@ function createProgram(gl: WebGLRenderingContext, vertexSource: string, fragment
   return null
 }
 
+// 中文注释：是什么：createShader 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createShader 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createShader(gl: WebGLRenderingContext, type: number, source: string) {
   const shader = gl.createShader(type)
   if (!shader) return null

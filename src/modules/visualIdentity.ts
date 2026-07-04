@@ -37,6 +37,7 @@ export const DEFAULT_AMBIENT_VISUAL: AmbientVisual = {
   intensity: 'quiet',
 }
 
+// 中文注释：是什么：buildGroupAmbientVisual 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 buildGroupAmbientVisual 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function buildGroupAmbientVisual(
   group: MaterialGroup | null,
   options: { itemCount?: number; enabledCount?: number } = {},
@@ -60,6 +61,7 @@ export function buildGroupAmbientVisual(
   }
 }
 
+// 中文注释：是什么：buildResultAmbientVisual 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 buildResultAmbientVisual 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function buildResultAmbientVisual(input: {
   groupName?: string | null
   resultText: string
@@ -98,6 +100,7 @@ export function buildResultAmbientVisual(input: {
   }
 }
 
+// 中文注释：是什么：withAmbientPalette 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 withAmbientPalette 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function withAmbientPalette(visual: AmbientVisual, palette: AmbientPalette): AmbientVisual {
   const source = normalizeAmbientVisual(visual)
   return {
@@ -107,6 +110,7 @@ export function withAmbientPalette(visual: AmbientVisual, palette: AmbientPalett
   }
 }
 
+// 中文注释：是什么：ambientVisualStyle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ambientVisualStyle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function ambientVisualStyle(visual: AmbientVisual): CSSProperties {
   const palette = normalizeAmbientPalette(safeGet(visual, 'palette'))
   return {
@@ -121,10 +125,11 @@ export function ambientVisualStyle(visual: AmbientVisual): CSSProperties {
   } as CSSProperties
 }
 
+// 中文注释：是什么：resolveAmbientImagePalette 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveAmbientImagePalette 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function resolveAmbientImagePalette(source: string): Promise<AmbientPalette | null> {
   if (typeof window === 'undefined' || typeof Image === 'undefined') return null
 
-  const image = await loadPaletteImage(source).catch(() => null)
+  const image = await loadPaletteImage(source).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
   if (!image) return null
 
   const canvas = document.createElement('canvas')
@@ -170,48 +175,51 @@ export async function resolveAmbientImagePalette(source: string): Promise<Ambien
   }
 
   const ranked = [...buckets.values()]
-    .filter((bucket) => bucket.weight > 0)
-    .map((bucket) => ({
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (bucket) => bucket.weight > 0)
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (bucket) => ({
       r: Math.round(bucket.r / bucket.weight),
       g: Math.round(bucket.g / bucket.weight),
       b: Math.round(bucket.b / bucket.weight),
       weight: bucket.weight * Math.log(bucket.count + 1),
     }))
-    .sort((left, right) => right.weight - left.weight)
+    .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right.weight - left.weight)
 
   if (!ranked.length) return null
   const primary = ranked[0]
-  const secondary = ranked.find((color) => hueDistance(rgbToHsl(primary.r, primary.g, primary.b).h, rgbToHsl(color.r, color.g, color.b).h) > 42)
+  const secondary = ranked.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (color) => hueDistance(rgbToHsl(primary.r, primary.g, primary.b).h, rgbToHsl(color.r, color.g, color.b).h) > 42)
     ?? shiftRgbHue(primary, 74)
-  const accent = ranked.find((color) => hueDistance(rgbToHsl(primary.r, primary.g, primary.b).h, rgbToHsl(color.r, color.g, color.b).h) > 108)
+  const accent = ranked.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (color) => hueDistance(rgbToHsl(primary.r, primary.g, primary.b).h, rgbToHsl(color.r, color.g, color.b).h) > 108)
     ?? shiftRgbHue(primary, 152)
   return paletteFromRgb(primary, secondary, accent)
 }
 
+// 中文注释：是什么：resultArtworkUrl 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resultArtworkUrl 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resultArtworkUrl(payload: MediaHistoryPayload | null, assets: MaterialAsset[]) {
   const safeAssets = normalizeMaterialAssets(assets)
   if (!safeAssets.length) return undefined
   const assetEntries = safeAssets
-    .map((asset): [string, MaterialAsset] => [materialAssetKey(asset), asset])
-    .filter(([key]) => Boolean(key))
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset): [string, MaterialAsset] => [materialAssetKey(asset), asset])
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([key]) => Boolean(key))
   const assetMap = new Map(assetEntries)
-  const orderedAssets = (payload?.sequence ?? []).flatMap((itemId) => {
+  const orderedAssets = (payload?.sequence ?? []).flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (itemId) => {
     const item = safeGet(safeGet(payload, 'items'), safeText(itemId))
     const assetIds = Array.isArray(safeGet(item, 'assetIds')) ? safeGet(item, 'assetIds') as unknown[] : []
-    return assetIds.map((assetId) => assetMap.get(safeText(assetId))).filter((asset): asset is MaterialAsset => Boolean(asset))
+    return assetIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (assetId) => assetMap.get(safeText(assetId))).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset): asset is MaterialAsset => Boolean(asset))
   }) ?? []
-  const candidate = [...orderedAssets, ...safeAssets].find((asset) => materialAssetImageSrc(asset, 'thumbnail'))
+  const candidate = [...orderedAssets, ...safeAssets].find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => materialAssetImageSrc(asset, 'thumbnail'))
   return candidate ? materialAssetImageSrc(candidate, 'thumbnail') : undefined
 }
 
+// 中文注释：是什么：firstResultTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 firstResultTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function firstResultTitle(payload: MediaHistoryPayload | null, resultText: string) {
   const firstId = payload?.sequence[0]
   const firstItem = firstId === undefined ? null : safeGet(safeGet(payload, 'items'), safeText(firstId))
   const title = safeText(safeGet(firstItem, 'title')).trim() || safeText(safeGet(firstItem, 'text')).trim()
   if (title) return title.slice(0, 80)
-  return resultText.split(/\r\n|\r|\n/).map((line) => line.trim()).find(Boolean)?.slice(0, 80) ?? ''
+  return resultText.split(/\r\n|\r|\n/).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).find(Boolean)?.slice(0, 80) ?? ''
 }
 
+// 中文注释：是什么：paletteFromSeed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 paletteFromSeed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function paletteFromSeed(seed: string): AmbientPalette {
   const hash = hashString(safeText(seed))
   const primaryHue = hash % 360
@@ -232,6 +240,7 @@ function paletteFromSeed(seed: string): AmbientPalette {
   }
 }
 
+// 中文注释：是什么：paletteFromRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 paletteFromRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function paletteFromRgb(
   primary: { r: number; g: number; b: number },
   secondary: { r: number; g: number; b: number },
@@ -250,8 +259,9 @@ function paletteFromRgb(
   }
 }
 
+// 中文注释：是什么：loadPaletteImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPaletteImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function loadPaletteImage(source: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+  return new Promise<HTMLImageElement>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
     const safeSource = safeText(source)
     if (!safeSource) {
       reject(new Error('empty image source'))
@@ -260,12 +270,13 @@ function loadPaletteImage(source: string) {
     const image = new Image()
     image.crossOrigin = 'anonymous'
     image.decoding = 'async'
-    image.onload = () => resolve(image)
+    image.onload = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => resolve(image)
     image.onerror = reject
     image.src = safeSource
   })
 }
 
+// 中文注释：是什么：hashString 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hashString 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hashString(value: string) {
   const source = safeText(value)
   let hash = 2166136261
@@ -276,25 +287,28 @@ function hashString(value: string) {
   return hash >>> 0
 }
 
+// 中文注释：是什么：safeMediaPayload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeMediaPayload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeMediaPayload(value: unknown): MediaHistoryPayload | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const source = value as Partial<MediaHistoryPayload>
   return {
     version: Math.max(1, Math.floor(safeNumber(safeGet(source, 'version')) ?? 1)),
     sequence: Array.isArray(safeGet(source, 'sequence'))
-      ? (safeGet(source, 'sequence') as unknown[]).map(safeNumber).filter((item): item is number => item !== null)
+      ? (safeGet(source, 'sequence') as unknown[]).map(safeNumber).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item): item is number => item !== null)
       : [],
     items: safeGet(source, 'items') && typeof safeGet(source, 'items') === 'object' && !Array.isArray(safeGet(source, 'items')) ? safeGet(source, 'items') as MediaHistoryPayload['items'] : {},
     meta: safeGet(source, 'meta') && typeof safeGet(source, 'meta') === 'object' ? safeGet(source, 'meta') as MediaHistoryPayload['meta'] : undefined,
   }
 }
 
+// 中文注释：是什么：normalizeMaterialAssets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMaterialAssets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMaterialAssets(value: unknown): MaterialAsset[] {
   return Array.isArray(value)
-    ? value.filter((asset): asset is MaterialAsset => Boolean(asset) && typeof asset === 'object' && !Array.isArray(asset))
+    ? value.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset): asset is MaterialAsset => Boolean(asset) && typeof asset === 'object' && !Array.isArray(asset))
     : []
 }
 
+// 中文注释：是什么：materialAssetKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialAssetKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 const materialAssetKey = (asset: MaterialAsset) => {
   return safeText(safeGet(asset, 'id')) ||
     safeText(safeGet(asset, 'url')) ||
@@ -302,6 +316,7 @@ const materialAssetKey = (asset: MaterialAsset) => {
     safeText(safeGet(asset, 'thumbnailUrl'))
 }
 
+// 中文注释：是什么：normalizeAmbientPalette 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeAmbientPalette 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeAmbientPalette(value: unknown): AmbientPalette {
   const source = value && typeof value === 'object' ? value as Partial<AmbientPalette> : {}
   const fallback = DEFAULT_AMBIENT_VISUAL.palette
@@ -317,6 +332,7 @@ function normalizeAmbientPalette(value: unknown): AmbientPalette {
   }
 }
 
+// 中文注释：是什么：normalizeAmbientVisual 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeAmbientVisual 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeAmbientVisual(value: unknown): AmbientVisual {
   const source = value && typeof value === 'object' ? value as Partial<AmbientVisual> : {}
   const sourceTypeValue = safeGet(source, 'sourceType')
@@ -341,6 +357,7 @@ function normalizeAmbientVisual(value: unknown): AmbientVisual {
   }
 }
 
+// 中文注释：是什么：safeGet 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeGet 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 const safeGet = (value: unknown, key: PropertyKey) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
   try {
@@ -350,6 +367,7 @@ const safeGet = (value: unknown, key: PropertyKey) => {
   }
 }
 
+// 中文注释：是什么：safeText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeText(value: unknown) {
   if (value === null || value === undefined) return ''
   try {
@@ -359,6 +377,7 @@ function safeText(value: unknown) {
   }
 }
 
+// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeNumber(value: unknown) {
   try {
     const number = Number(value)
@@ -368,14 +387,17 @@ function safeNumber(value: unknown) {
   }
 }
 
+// 中文注释：是什么：rgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function rgb(color: { r: number; g: number; b: number }) {
   return `rgb(${color.r} ${color.g} ${color.b})`
 }
 
+// 中文注释：是什么：rgba 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rgba 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function rgba(color: { r: number; g: number; b: number }, alpha: number) {
   return `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha})`
 }
 
+// 中文注释：是什么：rgbToHsl 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rgbToHsl 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function rgbToHsl(r: number, g: number, b: number) {
   const red = r / 255
   const green = g / 255
@@ -395,16 +417,19 @@ function rgbToHsl(r: number, g: number, b: number) {
   return { h: (hue + 360) % 360, s: saturation, l: lightness }
 }
 
+// 中文注释：是什么：hueDistance 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hueDistance 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hueDistance(left: number, right: number) {
   const distance = Math.abs(left - right) % 360
   return Math.min(distance, 360 - distance)
 }
 
+// 中文注释：是什么：shiftRgbHue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 shiftRgbHue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function shiftRgbHue(color: { r: number; g: number; b: number }, shift: number) {
   const hsl = rgbToHsl(color.r, color.g, color.b)
   return hslToRgb((hsl.h + shift) % 360, Math.min(0.86, hsl.s + 0.08), Math.min(0.66, Math.max(0.42, hsl.l + 0.04)))
 }
 
+// 中文注释：是什么：hslToRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hslToRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hslToRgb(hue: number, saturation: number, lightness: number) {
   const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation
   const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1))

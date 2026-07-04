@@ -152,16 +152,19 @@ type NormalizedRandomSelectionRule = {
   engine: RandomEngineMode
 }
 
+// 中文注释：是什么：normalizeRandomWeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomWeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function normalizeRandomWeight(value: unknown) {
   const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight < 0) return 0
   return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
+// 中文注释：是什么：seededShuffle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 seededShuffle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function seededShuffle<T>(items: T[], seed: string) {
   return shuffleWithRandom(items, createSeededRandom(seed))
 }
 
+// 中文注释：是什么：shuffleWithRandom 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 shuffleWithRandom 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function shuffleWithRandom<T>(items: T[], random: RandomSource = randomFloat) {
   const next = Array.isArray(items) ? [...items] : []
   for (let index = next.length - 1; index > 0; index -= 1) {
@@ -173,6 +176,7 @@ export function shuffleWithRandom<T>(items: T[], random: RandomSource = randomFl
   return next
 }
 
+// 中文注释：是什么：inspectRandomSelectionPool 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 inspectRandomSelectionPool 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function inspectRandomSelectionPool<T>(
   rule: RandomSelectionRule = DEFAULT_RANDOM_RULE,
   candidates: RandomCandidate<T>[] = [],
@@ -192,6 +196,7 @@ export function inspectRandomSelectionPool<T>(
   }
 }
 
+// 中文注释：是什么：generateRandomSelection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generateRandomSelection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function generateRandomSelection<T>(
   rule: RandomSelectionRule = DEFAULT_RANDOM_RULE,
   candidates: RandomCandidate<T>[] = [],
@@ -213,7 +218,7 @@ export function generateRandomSelection<T>(
     ? pickWithRepeat(pool, count, random)
     : weightedSampleWithoutRepeat(pool, count, random)
   const diagnostics = prepared.diagnostics
-  const sourceGroups = new Set(prepared.pool.map((item) => item.groupId).filter((id) => id !== null))
+  const sourceGroups = new Set(prepared.pool.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => id !== null))
   const meta: RandomSelectionMeta = {
     algorithm: RANDOM_ENGINE_VERSION,
     generatedAt: new Date().toISOString(),
@@ -237,13 +242,14 @@ export function generateRandomSelection<T>(
 
   return {
     selections,
-    values: selections.map((selection) => selection.value),
-    itemIds: selections.map((selection) => selection.id),
+    values: selections.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (selection) => selection.value),
+    itemIds: selections.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (selection) => selection.id),
     meta,
     diagnostics,
   }
 }
 
+// 中文注释：是什么：normalizeRule 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRule 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRule(rule: RandomSelectionRule = DEFAULT_RANDOM_RULE): NormalizedRandomSelectionRule {
   const safeRule = isRecord(rule) ? rule : DEFAULT_RANDOM_RULE
   const fairness = normalizeFairness(safeRule.fairness as RandomFairnessRule)
@@ -266,6 +272,7 @@ function normalizeRule(rule: RandomSelectionRule = DEFAULT_RANDOM_RULE): Normali
   }
 }
 
+// 中文注释：是什么：normalizeFairness 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFairness 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFairness(fairness?: RandomFairnessRule): Required<RandomFairnessRule> {
   const safeFairness = isRecord(fairness) ? fairness : {}
   const mode = RANDOM_FAIRNESS_MODES.has(safeFairness.mode as RandomFairnessMode)
@@ -282,6 +289,7 @@ function normalizeFairness(fairness?: RandomFairnessRule): Required<RandomFairne
   }
 }
 
+// 中文注释：是什么：prepareRandomPool 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 prepareRandomPool 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function prepareRandomPool<T>(
   rule: RandomSelectionRule,
   candidates: RandomCandidate<T>[],
@@ -306,8 +314,8 @@ function prepareRandomPool<T>(
   }
 
   const pool = safeCandidates
-    .map((candidate, order) => ({ candidate, order }))
-    .filter(({ candidate }) => {
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (candidate, order) => ({ candidate, order }))
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ candidate }) => {
       if (!isRecord(candidate)) {
         diagnostics.emptyValueCount += 1
         return false
@@ -322,7 +330,7 @@ function prepareRandomPool<T>(
       }
       return true
     })
-    .map(({ candidate, order }) => {
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ candidate, order }) => {
       const value = candidateText(candidate.value)
       const baseWeight = baseCandidateWeight(candidate, normalizedRule, groupTotals)
       const groupRatio = groupRatioFor(normalizedRule, candidate.groupId)
@@ -353,7 +361,7 @@ function prepareRandomPool<T>(
         groupRatio,
       }
     })
-    .filter((candidate) => {
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (candidate) => {
       if (candidate.groupRatio <= 0) {
         diagnostics.groupRatioExcludedCount += 1
         return false
@@ -372,7 +380,7 @@ function prepareRandomPool<T>(
       }
       return true
     })
-    .sort((left, right) => stableCandidateSort(left, right))
+    .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => stableCandidateSort(left, right))
     .map(stripGroupRatio)
 
   const uniquePool = aggregateUniqueCandidates(pool)
@@ -381,6 +389,7 @@ function prepareRandomPool<T>(
   return { pool, uniquePool, diagnostics }
 }
 
+// 中文注释：是什么：groupWeightTotals 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 groupWeightTotals 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function groupWeightTotals<T>(candidates: RandomCandidate<T>[], rule: NormalizedRandomSelectionRule) {
   const totals = new Map<number | null, number>()
   if (rule.weightMode !== 'groupRatio') return totals
@@ -397,6 +406,7 @@ function groupWeightTotals<T>(candidates: RandomCandidate<T>[], rule: Normalized
   return totals
 }
 
+// 中文注释：是什么：baseCandidateWeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 baseCandidateWeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function baseCandidateWeight<T>(
   candidate: RandomCandidate<T>,
   rule: NormalizedRandomSelectionRule,
@@ -411,6 +421,7 @@ function baseCandidateWeight<T>(
   return groupTotal > 0 ? (weight / groupTotal) * groupRatio : 0
 }
 
+// 中文注释：是什么：fairnessMultiplierFor 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 fairnessMultiplierFor 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function fairnessMultiplierFor<T>(
   candidate: RandomCandidate<T>,
   uniqueKey: string,
@@ -444,6 +455,7 @@ function fairnessMultiplierFor<T>(
   return multiplier
 }
 
+// 中文注释：是什么：isPreviousExcluded 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isPreviousExcluded 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isPreviousExcluded<T>(
   candidate: PreparedCandidate<T>,
   rule: NormalizedRandomSelectionRule,
@@ -457,6 +469,7 @@ function isPreviousExcluded<T>(
   return previousItemIds.has(itemId) || previousUniqueKeys.has(candidate.uniqueKey)
 }
 
+// 中文注释：是什么：aggregateUniqueCandidates 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 aggregateUniqueCandidates 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function aggregateUniqueCandidates<T>(pool: PreparedCandidate<T>[]) {
   const values = new Map<string, PreparedCandidate<T>>()
   for (const item of pool) {
@@ -471,6 +484,7 @@ function aggregateUniqueCandidates<T>(pool: PreparedCandidate<T>[]) {
   return [...values.values()]
 }
 
+// 中文注释：是什么：stripGroupRatio 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stripGroupRatio 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function stripGroupRatio<T>(candidate: PreparedCandidate<T> & { groupRatio: number }) {
   return {
     id: candidate.id,
@@ -486,11 +500,13 @@ function stripGroupRatio<T>(candidate: PreparedCandidate<T> & { groupRatio: numb
   }
 }
 
+// 中文注释：是什么：pickWithRepeat 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pickWithRepeat 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pickWithRepeat<T>(pool: PreparedCandidate<T>[], count: number, random: RandomSource) {
   const sampler = createWeightedSampler(pool, random)
-  return Array.from({ length: count }, () => sampler.pick())
+  return Array.from({ length: count }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => sampler.pick())
 }
 
+// 中文注释：是什么：stableCandidateSort 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stableCandidateSort 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function stableCandidateSort<T>(left: PreparedCandidate<T>, right: PreparedCandidate<T>) {
   return (
     (safeNumber(left.groupId) ?? 0) - (safeNumber(right.groupId) ?? 0) ||
@@ -500,6 +516,7 @@ function stableCandidateSort<T>(left: PreparedCandidate<T>, right: PreparedCandi
   )
 }
 
+// 中文注释：是什么：fingerprintPool 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 fingerprintPool 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function fingerprintPool<T>(pool: PreparedCandidate<T>[]) {
   let hash = 0x811c9dc5
   for (const item of pool) {
@@ -512,9 +529,10 @@ function fingerprintPool<T>(pool: PreparedCandidate<T>[]) {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
+// 中文注释：是什么：snapshotPool 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 snapshotPool 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function snapshotPool<T>(pool: PreparedCandidate<T>[], limit = 200): RandomPoolSnapshot {
   const snapshotLimit = normalizeSnapshotLimit(limit)
-  const items = pool.slice(0, snapshotLimit).map((item) => ({
+  const items = pool.slice(0, snapshotLimit).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({
     id: item.id,
     groupId: item.groupId,
     uniqueKey: item.uniqueKey,
@@ -525,11 +543,12 @@ function snapshotPool<T>(pool: PreparedCandidate<T>[], limit = 200): RandomPoolS
   return {
     sampleSize: items.length,
     truncatedCount: Math.max(0, pool.length - items.length),
-    totalEffectiveWeight: roundSnapshotNumber(pool.reduce((sum, item) => sum + item.effectiveWeight, 0)),
+    totalEffectiveWeight: roundSnapshotNumber(pool.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + item.effectiveWeight, 0)),
     items,
   }
 }
 
+// 中文注释：是什么：toStringSet 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toStringSet 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function toStringSet(values: unknown) {
   if (Array.isArray(values) || values instanceof Set) {
     return new Set([...values].map(candidateText))
@@ -537,6 +556,7 @@ function toStringSet(values: unknown) {
   return new Set<string>()
 }
 
+// 中文注释：是什么：candidateText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 candidateText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function candidateText(value: unknown) {
   if (value === null || value === undefined) return ''
   try {
@@ -546,36 +566,42 @@ function candidateText(value: unknown) {
   }
 }
 
+// 中文注释：是什么：normalizeGroupRatios 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeGroupRatios 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeGroupRatios(value: unknown) {
   if (!isRecord(value)) return undefined
   const ratios: Record<number, number> = {}
-  Object.entries(value).forEach(([key, ratio]) => {
+  Object.entries(value).forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([key, ratio]) => {
     const groupId = Number(key)
     if (Number.isFinite(groupId)) ratios[groupId] = normalizeRandomWeight(ratio)
   })
   return Object.keys(ratios).length ? ratios : undefined
 }
 
+// 中文注释：是什么：recordValue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recordValue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function recordValue<T>(record: unknown, key: string): T | undefined {
   if (!isRecord(record)) return undefined
   return record[key] as T | undefined
 }
 
+// 中文注释：是什么：groupRatioFor 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 groupRatioFor 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function groupRatioFor(rule: NormalizedRandomSelectionRule, groupId: unknown) {
   const key = safeNumber(groupId)
   return normalizeRandomWeight(key === undefined ? 1 : rule.groupRatios?.[key] ?? 1)
 }
 
+// 中文注释：是什么：normalizedGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizedGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizedGroupId(groupId: unknown) {
   return safeNumber(groupId) ?? null
 }
 
+// 中文注释：是什么：normalizedCandidateId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizedCandidateId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizedCandidateId(id: unknown): number | string {
   if (typeof id === 'string') return id
   if (typeof id === 'number' && Number.isFinite(id)) return id
   return candidateText(id)
 }
 
+// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeNumber(value: unknown) {
   try {
     const number = Number(value)
@@ -585,27 +611,32 @@ function safeNumber(value: unknown) {
   }
 }
 
+// 中文注释：是什么：normalizeSelectionCount 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSelectionCount 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSelectionCount(value: unknown) {
   const count = Math.floor(safeNumber(value) ?? 1)
   if (!Number.isFinite(count)) return 1
   return Math.min(MAX_RANDOM_SELECTION_COUNT, Math.max(1, count))
 }
 
+// 中文注释：是什么：normalizeSnapshotLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSnapshotLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSnapshotLimit(value: unknown) {
   const count = Math.floor(safeNumber(value) ?? 200)
   if (!Number.isFinite(count)) return 200
   return Math.min(MAX_RANDOM_POOL_SNAPSHOT, Math.max(0, count))
 }
 
+// 中文注释：是什么：isRecord 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isRecord 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+// 中文注释：是什么：clamp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clamp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clamp(value: number, min: number, max: number) {
   if (!Number.isFinite(value)) return min
   return Math.min(max, Math.max(min, value))
 }
 
+// 中文注释：是什么：roundSnapshotNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 roundSnapshotNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function roundSnapshotNumber(value: number) {
   return Math.round(value * 1_000_000) / 1_000_000
 }

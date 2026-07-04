@@ -35,6 +35,7 @@ export type MemoryStudyDialogProps = {
   onOpenImage: MediaResultGridProps['onOpenImage']
 }
 
+// 中文注释：是什么：MemoryStudyDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemoryStudyDialog({
   review,
   detail,
@@ -177,22 +178,22 @@ export function MemoryStudyDialog({
                 {studyError ? <em role="alert">{studyError}</em> : null}
               </div>
               <div className="memory-rating-buttons">
-                <NativeButton className="memory-rating again" onClick={() => onRate('again')} disabled={busy}>
+                <NativeButton className="memory-rating again" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onRate('again')} disabled={busy}>
                   <X size={17} />
                   <span>忘记</span>
                   <em>10 分钟</em>
                 </NativeButton>
-                <NativeButton className="memory-rating hard" onClick={() => onRate('hard')} disabled={busy}>
+                <NativeButton className="memory-rating hard" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onRate('hard')} disabled={busy}>
                   <Clock3 size={17} />
                   <span>困难</span>
                   <em>较快再练</em>
                 </NativeButton>
-                <NativeButton className="memory-rating good" onClick={() => onRate('good')} disabled={busy}>
+                <NativeButton className="memory-rating good" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onRate('good')} disabled={busy}>
                   <Check size={17} />
                   <span>记得</span>
                   <em>正常间隔</em>
                 </NativeButton>
-                <NativeButton className="memory-rating easy" onClick={() => onRate('easy')} disabled={busy}>
+                <NativeButton className="memory-rating easy" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onRate('easy')} disabled={busy}>
                   <Brain size={17} />
                   <span>熟练</span>
                   <em>延长间隔</em>
@@ -212,6 +213,7 @@ export type MemoryTimelineDialogProps = {
   onClose: () => void
 }
 
+// 中文注释：是什么：MemoryTimelineDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemoryTimelineDialog({
   title,
   reviews,
@@ -235,7 +237,7 @@ export function MemoryTimelineDialog({
           </NativeButton>
         </div>
         <div className="memory-timeline">
-          {reviews.map((review) => (
+          {reviews.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (review) => (
             <div className={`memory-timeline-node ${review.status}`} key={review.id}>
               <span>{review.stage}</span>
               <div>

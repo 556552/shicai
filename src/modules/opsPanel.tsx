@@ -27,6 +27,7 @@ export type OpsGovernancePanelProps = {
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
 }
 
+// 中文注释：是什么：recycleTypeLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recycleTypeLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function recycleTypeLabel(targetType: string) {
   if (targetType === 'material_group') return '素材库'
   if (targetType === 'material_item') return '素材'
@@ -36,6 +37,7 @@ function recycleTypeLabel(targetType: string) {
   return targetType
 }
 
+// 中文注释：是什么：OpsGovernancePanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function OpsGovernancePanel({
   statusOk,
   busy,
@@ -99,7 +101,7 @@ export function OpsGovernancePanel({
           <>
             {opsStatus.alerts?.length ? (
               <div className="ops-alert-list">
-                {opsStatus.alerts.map((alert) => (
+                {opsStatus.alerts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (alert) => (
                   <span key={alert.code}>{alert.message}</span>
                 ))}
               </div>
@@ -190,17 +192,17 @@ export function OpsGovernancePanel({
                   {mediaConsistencyReport.orphanCount} · 尺寸异常 {mediaConsistencyReport.sizeMismatchCount}
                 </span>
               ) : null}
-              {recycleBin.slice(0, 3).map((entry) => (
+              {recycleBin.slice(0, 3).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                 <span key={`${entry.targetType}:${entry.targetId}`}>
                   回收：{entry.label} · {entry.deletedAt.slice(0, 16)}
-                  <NativeButton className="native-action-button inline" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>恢复</NativeButton>
+                  <NativeButton className="native-action-button inline" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onRestoreRecycleEntry(entry)} disabled={busy}>恢复</NativeButton>
                 </span>
               ))}
-              {operationJournal.slice(0, 3).map((entry) => (
+              {operationJournal.slice(0, 3).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                 <span key={entry.id}>
                   操作：{entry.action} · {entry.summary ?? entry.targetType} · {entry.createdAt.slice(0, 16)}
                   {entry.reversible && entry.status === 'active' ? (
-                    <NativeButton className="native-action-button inline" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>撤销</NativeButton>
+                    <NativeButton className="native-action-button inline" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onUndoOperationEntry(entry)} disabled={busy}>撤销</NativeButton>
                   ) : null}
                 </span>
               ))}
@@ -216,10 +218,10 @@ export function OpsGovernancePanel({
                 {displayRiskFlags.length ? (
                   <span>
                     风险原因：
-                    {displayRiskFlags.map((item) => `${item.flag} ×${item.count}`).join('，')}
+                    {displayRiskFlags.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => `${item.flag} ×${item.count}`).join('，')}
                   </span>
                 ) : null}
-                {recentDisplayObservations.slice(0, 3).map((entry) => (
+                {recentDisplayObservations.slice(0, 3).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                   <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
                     {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} ·{' '}
                     {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
@@ -248,13 +250,13 @@ export function OpsGovernancePanel({
                   </span>
                 ) : null}
                 {operationJournal.length ? (
-                  operationJournal.slice(0, 5).map((entry) => (
+                  operationJournal.slice(0, 5).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                     <span key={entry.id}>
                       {entry.createdAt.slice(0, 16)} · {entry.summary ?? entry.action} ·{' '}
                       {entry.status === 'active' && entry.reversible ? (
                         <NativeButton
                           className="native-action-button compact"
-                          onClick={() => void onUndoOperationEntry(entry)}
+                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onUndoOperationEntry(entry)}
                           disabled={busy}
                         >
                           <Undo2 size={14} />
@@ -267,13 +269,13 @@ export function OpsGovernancePanel({
                   <span>暂无操作记录</span>
                 )}
                 {recycleBin.length ? (
-                  recycleBin.slice(0, 5).map((entry) => (
+                  recycleBin.slice(0, 5).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                     <span key={`${entry.targetType}:${entry.targetId}`}>
                       {entry.deletedAt.slice(0, 16)} · {recycleTypeLabel(entry.targetType)} ·{' '}
                       {entry.label || `#${entry.targetId}`} · {entry.summary}
                       <NativeButton
                         className="native-action-button compact"
-                        onClick={() => void onRestoreRecycleEntry(entry)}
+                        onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onRestoreRecycleEntry(entry)}
                         disabled={busy}
                       >
                         <Undo2 size={14} />
@@ -290,7 +292,7 @@ export function OpsGovernancePanel({
             {opsStatus.backupFiles?.length ? (
               <div className="ops-list">
                 <strong>最近备份文件</strong>
-                {opsStatus.backupFiles.slice(0, 5).map((file) => (
+                {opsStatus.backupFiles.slice(0, 5).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => (
                   <span key={file.path}>
                     {file.name} · {formatFileSize(file.sizeBytes)} ·{' '}
                     {file.hasChecksum ? '已校验' : '缺少校验'} · {file.modifiedAt.slice(0, 16)}
@@ -302,7 +304,7 @@ export function OpsGovernancePanel({
             {opsStatus.restoreDrills?.length ? (
               <div className="ops-list">
                 <strong>恢复预检查记录</strong>
-                {opsStatus.restoreDrills.slice(0, 5).map((entry) => (
+                {opsStatus.restoreDrills.slice(0, 5).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                   <span key={entry}>{entry}</span>
                 ))}
               </div>
@@ -311,7 +313,7 @@ export function OpsGovernancePanel({
             {opsStatus.alertHistory?.length ? (
               <div className="ops-list">
                 <strong>告警发送记录</strong>
-                {opsStatus.alertHistory.slice(0, 5).map((entry) => (
+                {opsStatus.alertHistory.slice(0, 5).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                   <span key={`${entry.time}:${entry.alerts.join(',')}`}>
                     {entry.time.slice(0, 16)} · {entry.ok ? '发送成功' : '发送失败'} ·{' '}
                     {entry.alerts.join(', ') || '无告警'}
@@ -335,10 +337,10 @@ export function OpsGovernancePanel({
             {recycleBin.length ? (
               <div className="ops-list">
                 <strong>最近回收站</strong>
-                {recycleBin.slice(0, 5).map((entry) => (
+                {recycleBin.slice(0, 5).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                   <span key={`${entry.targetType}:${entry.targetId}`}>
                     {entry.deletedAt.slice(0, 16)} · {entry.label} · {entry.summary}
-                    <NativeButton className="native-action-button compact" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>
+                    <NativeButton className="native-action-button compact" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onRestoreRecycleEntry(entry)} disabled={busy}>
                       恢复
                     </NativeButton>
                   </span>
@@ -349,11 +351,11 @@ export function OpsGovernancePanel({
             {operationJournal.length ? (
               <div className="ops-list">
                 <strong>最近操作审计</strong>
-                {operationJournal.slice(0, 5).map((entry) => (
+                {operationJournal.slice(0, 5).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => (
                   <span key={entry.id}>
                     {entry.createdAt.slice(0, 16)} · {entry.action} · {entry.summary ?? entry.operationKey}
                     {entry.reversible && entry.status === 'active' ? (
-                      <NativeButton className="native-action-button compact" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>
+                      <NativeButton className="native-action-button compact" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onUndoOperationEntry(entry)} disabled={busy}>
                         撤销
                       </NativeButton>
                     ) : null}

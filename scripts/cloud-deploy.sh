@@ -29,10 +29,12 @@ fi
 
 SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no)
 
+# 中文注释：是什么：远程 SSH 执行封装函数；为什么：部署脚本需要频繁在目标服务器执行命令，统一入口可复用连接参数；用处：用固定密钥、用户和主机执行传入的远程命令；目的：减少重复 SSH 参数并降低部署命令写错风险。
 remote() {
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "$@"
 }
 
+# 中文注释：是什么：远程 Docker 镜像清理函数；为什么：持续部署会产生构建残留和历史回滚镜像，需要按配置保留有限数量；用处：清理 dangling 镜像并删除超出保留数量的 rollback 镜像；目的：控制服务器磁盘占用且保留必要回滚能力。
 cleanup_remote_images() {
   if [[ "${CLEANUP_DOCKER_IMAGES}" != "1" ]]; then
     echo "跳过 Docker 镜像清理"
@@ -45,6 +47,7 @@ cleanup_remote_images() {
   fi
 }
 
+# 中文注释：是什么：部署失败回滚函数；为什么：正式目录切换或服务重启后失败会让线上处于不完整状态；用处：在 ERR trap 中恢复上一个代码目录和回滚镜像；目的：保证失败部署尽量自动恢复到可运行版本。
 rollback() {
   status=$?
   if [[ "${SWITCHED}" == "1" ]]; then

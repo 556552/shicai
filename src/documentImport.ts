@@ -116,6 +116,7 @@ export const DEFAULT_SMART_SEPARATOR_OPTIONS = {
   smartMode: DEFAULT_SMART_SEPARATOR_MODE,
 }
 
+// 中文注释：是什么：splitDocumentText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitDocumentText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function splitDocumentText(
   content: string,
   fileName: string,
@@ -133,13 +134,14 @@ export function splitDocumentText(
   const rawBlocks = splitRawBlocks(normalized, sourceLabel, sourceType, mode, splitOptions)
   const sizedBlocks = mode === 'smart' ? rawBlocks : applyBlockSizeRules(rawBlocks, splitOptions)
 
-  return sizedBlocks.map((block, index) => ({
+  return sizedBlocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block, index) => ({
     ...block,
     id: `doc-block-${index + 1}`,
     order: index,
   }))
 }
 
+// 中文注释：是什么：smartInsertSeparators 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartInsertSeparators 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function smartInsertSeparators(
   content: string,
   options: SmartSeparatorOptions = {},
@@ -177,7 +179,7 @@ export function smartInsertSeparators(
     score: 100,
     lineNumber: 1,
   }], minChars, maxChars)
-  const blocks = blockDetails.map((block) => block.text)
+  const blocks = blockDetails.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.text)
   const separatorCount = Math.max(0, blocks.length - 1)
   const insertedCount = Math.max(0, separatorCount - countExistingSeparatorLines(normalized, separator))
   const analysis = analyzeSmartSeparatorResult(blockDetails, smartMode, insertedCount)
@@ -194,6 +196,7 @@ export function smartInsertSeparators(
   }
 }
 
+// 中文注释：是什么：previewSmartDocumentText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 previewSmartDocumentText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function previewSmartDocumentText(
   content: string,
   fileName: string,
@@ -205,7 +208,7 @@ export function previewSmartDocumentText(
   const sourceType = normalizeDocumentSourceType(safeOptions.sourceType) ?? documentSourceType(fileName)
   return {
     result,
-    blocks: result.blockDetails.map((block, index) => ({
+    blocks: result.blockDetails.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block, index) => ({
       id: `doc-block-${index + 1}`,
       order: index,
       title: firstMeaningfulLine(block.text) || `${sourceLabel} #${index + 1}`,
@@ -216,11 +219,13 @@ export function previewSmartDocumentText(
   }
 }
 
+// 中文注释：是什么：shuffleDocumentItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 shuffleDocumentItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function shuffleDocumentItems<T>(items: T[], seed: string) {
   const sourceItems = Array.isArray(items) ? items : []
   return seededShuffle(sourceItems, safeText(seed) || `${Date.now()}`)
 }
 
+// 中文注释：是什么：documentSourceType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 documentSourceType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function documentSourceType(fileName: string): DocumentSourceType {
   const name = safeText(fileName)
   if (/\.md(?:own)?$/i.test(name) || /\.markdown$/i.test(name)) return 'markdown'
@@ -229,6 +234,7 @@ export function documentSourceType(fileName: string): DocumentSourceType {
   return 'text'
 }
 
+// 中文注释：是什么：normalizeDocumentText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDocumentText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function normalizeDocumentText(content: string) {
   return safeText(content)
     .replace(/^\uFEFF/, '')
@@ -238,6 +244,7 @@ export function normalizeDocumentText(content: string) {
     .trim()
 }
 
+// 中文注释：是什么：normalizeSplitOptions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSplitOptions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSplitOptions(options: DocumentSplitOptions) {
   const source = options && typeof options === 'object' ? options : DEFAULT_DOCUMENT_SPLIT_OPTIONS
   const minChars = clampInteger(safeNumber(source.minChars) ?? DEFAULT_MIN_CHARS, 0, 10000, DEFAULT_MIN_CHARS)
@@ -254,10 +261,12 @@ function normalizeSplitOptions(options: DocumentSplitOptions) {
   }
 }
 
+// 中文注释：是什么：normalizeSeparator 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSeparator 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSeparator(separator: unknown) {
   return safeText(separator).trim() || DEFAULT_DOCUMENT_SPLIT_OPTIONS.separator
 }
 
+// 中文注释：是什么：normalizeSplitMode 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSplitMode 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSplitMode(mode: unknown): DocumentSplitMode {
   return mode === 'auto' ||
     mode === 'heading' ||
@@ -270,6 +279,7 @@ function normalizeSplitMode(mode: unknown): DocumentSplitMode {
     : DEFAULT_DOCUMENT_SPLIT_OPTIONS.mode
 }
 
+// 中文注释：是什么：normalizeDocumentSourceType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDocumentSourceType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeDocumentSourceType(sourceType: unknown): DocumentSourceType | undefined {
   return sourceType === 'text' ||
     sourceType === 'markdown' ||
@@ -280,12 +290,14 @@ function normalizeDocumentSourceType(sourceType: unknown): DocumentSourceType | 
     : undefined
 }
 
+// 中文注释：是什么：normalizeSmartMode 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSmartMode 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSmartMode(mode: unknown): SmartSeparatorMode {
   return mode === 'conservative' || mode === 'balanced' || mode === 'aggressive'
     ? mode
     : DEFAULT_SMART_SEPARATOR_MODE
 }
 
+// 中文注释：是什么：splitRawBlocks 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitRawBlocks 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitRawBlocks(
   text: string,
   sourceLabel: string,
@@ -303,6 +315,7 @@ function splitRawBlocks(
   return splitByBlankLines(text, sourceLabel, sourceType)
 }
 
+// 中文注释：是什么：detectSplitMode 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 detectSplitMode 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function detectSplitMode(text: string, fileName: string, sourceType: DocumentSourceType): DocumentSplitMode {
   if (sourceType === 'pdf-text' && text.includes('\f')) return 'page'
   if (sourceType === 'markdown' && markdownHeadingCount(text) >= 2) return 'heading'
@@ -311,6 +324,7 @@ function detectSplitMode(text: string, fileName: string, sourceType: DocumentSou
   return 'fixed'
 }
 
+// 中文注释：是什么：splitByPages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitByPages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitByPages(
   text: string,
   sourceLabel: string,
@@ -318,16 +332,17 @@ function splitByPages(
 ): RawDocumentBlock[] {
   return text
     .split(/\n*\f+\n*/)
-    .map((pageText, index) => ({
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (pageText, index) => ({
       title: `${sourceLabel} 第 ${index + 1} 页`,
       text: pageText.trim(),
       sourceLabel: `${sourceLabel} · 第 ${index + 1} 页`,
       sourceType,
       pageNumber: index + 1,
     }))
-    .filter((block) => block.text)
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.text)
 }
 
+// 中文注释：是什么：splitByMarkdownHeadings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitByMarkdownHeadings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitByMarkdownHeadings(
   text: string,
   sourceLabel: string,
@@ -351,7 +366,7 @@ function splitByMarkdownHeadings(
   if (current?.lines.join('\n').trim()) blocks.push(current)
 
   return blocks.length
-    ? blocks.map((block) => ({
+    ? blocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => ({
         title: block.title || sourceLabel,
         text: block.lines.join('\n').trim(),
         sourceLabel,
@@ -360,6 +375,7 @@ function splitByMarkdownHeadings(
     : splitByBlankLines(text, sourceLabel, sourceType)
 }
 
+// 中文注释：是什么：splitBySeparator 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitBySeparator 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitBySeparator(
   text: string,
   sourceLabel: string,
@@ -371,6 +387,7 @@ function splitBySeparator(
   return buildRawBlocks(text.split(delimiter), sourceLabel, sourceType)
 }
 
+// 中文注释：是什么：splitByBlankLines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitByBlankLines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitByBlankLines(
   text: string,
   sourceLabel: string,
@@ -379,13 +396,14 @@ function splitByBlankLines(
   return buildRawBlocks(text.split(/\n\s*\n+/), sourceLabel, sourceType)
 }
 
+// 中文注释：是什么：splitBySmartText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitBySmartText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitBySmartText(
   text: string,
   sourceLabel: string,
   sourceType: DocumentSourceType,
   options: DocumentSplitOptions,
 ): RawDocumentBlock[] {
-  return previewSmartDocumentText(text, sourceLabel, { ...options, sourceType }).blocks.map((block) => ({
+  return previewSmartDocumentText(text, sourceLabel, { ...options, sourceType }).blocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => ({
     title: block.title,
     text: block.text,
     sourceLabel,
@@ -393,6 +411,7 @@ function splitBySmartText(
   }))
 }
 
+// 中文注释：是什么：splitSmartTextParts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitSmartTextParts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitSmartTextParts(text: string, separator: string, mode: SmartSeparatorMode): SmartTextPart[] {
   const lines = text.split('\n')
   const blocks: SmartTextPart[] = []
@@ -402,6 +421,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
   let currentReason: SmartSeparatorBoundaryReason = 'start'
   let currentScore = 100
 
+  // 中文注释：是什么：flushCurrent 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 flushCurrent 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const flushCurrent = () => {
     const value = trimBlockLines(current)
     if (value) {
@@ -415,6 +435,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
     current = []
   }
 
+  // 中文注释：是什么：startNextBlock 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 startNextBlock 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const startNextBlock = (candidate: SmartBoundaryCandidate, lineNumber: number) => {
     flushCurrent()
     currentReason = candidate.reason
@@ -467,6 +488,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
   return blocks
 }
 
+// 中文注释：是什么：blankBoundaryCandidate 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 blankBoundaryCandidate 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function blankBoundaryCandidate(
   currentLines: string[],
   nextLine: string,
@@ -492,6 +514,7 @@ function blankBoundaryCandidate(
   return null
 }
 
+// 中文注释：是什么：lineBoundaryCandidate 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lineBoundaryCandidate 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function lineBoundaryCandidate(
   trimmedLine: string,
   lineNumber: number,
@@ -507,6 +530,7 @@ function lineBoundaryCandidate(
   return candidate
 }
 
+// 中文注释：是什么：baseLineBoundaryCandidate 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 baseLineBoundaryCandidate 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function baseLineBoundaryCandidate(
   trimmedLine: string,
   lineNumber: number,
@@ -539,27 +563,33 @@ function baseLineBoundaryCandidate(
   return null
 }
 
+// 中文注释：是什么：isSeparatorLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isSeparatorLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isSeparatorLine(trimmedLine: string, separator: string) {
   if (trimmedLine === separator) return true
   return /^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmedLine)
 }
 
+// 中文注释：是什么：countExistingSeparatorLines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 countExistingSeparatorLines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function countExistingSeparatorLines(text: string, separator: string) {
-  return text.split('\n').filter((line) => isSeparatorLine(line.trim(), separator)).length
+  return text.split('\n').filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => isSeparatorLine(line.trim(), separator)).length
 }
 
+// 中文注释：是什么：isFenceLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isFenceLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isFenceLine(trimmedLine: string) {
   return /^(```|~~~)/.test(trimmedLine)
 }
 
+// 中文注释：是什么：isMarkdownHeadingLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isMarkdownHeadingLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isMarkdownHeadingLine(trimmedLine: string) {
   return /^#{1,6}\s+\S/.test(trimmedLine)
 }
 
+// 中文注释：是什么：isArabicNumberedLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isArabicNumberedLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isArabicNumberedLine(trimmedLine: string) {
   return /^(?:\d{1,3}[.]\s+|\d{1,3}．\s*|\d{1,3}[、)]\s*|[（(]\d{1,3}[）)]\s*)\S/.test(trimmedLine)
 }
 
+// 中文注释：是什么：isHierarchicalNumberedLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isHierarchicalNumberedLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isHierarchicalNumberedLine(trimmedLine: string) {
   const match = trimmedLine.match(/^(\d{1,2}(?:[.．]\d{1,2}){1,3})(?:[.．、)]?)\s+(.+)$/)
   if (!match) return false
@@ -570,18 +600,22 @@ function isHierarchicalNumberedLine(trimmedLine: string) {
   return title.length <= 80
 }
 
+// 中文注释：是什么：isRomanNumberedLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isRomanNumberedLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isRomanNumberedLine(trimmedLine: string) {
   return /^(?:[IVXLCDM]{1,8}[.．、)]\s+|[（(][IVXLCDM]{1,8}[）)]\s*)\S/i.test(trimmedLine)
 }
 
+// 中文注释：是什么：isChineseSectionLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isChineseSectionLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isChineseSectionLine(trimmedLine: string) {
   return /^(?:[（(][零〇一二三四五六七八九十百千万两]+[）)]\s*|第\s*(?:\d{1,3}|[零〇一二三四五六七八九十百千万两]+)\s*(?:题|问|条|节|章)|[零〇一二三四五六七八九十百千万两]+[、.．]\s*)\S/.test(trimmedLine)
 }
 
+// 中文注释：是什么：isCircledNumberedLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isCircledNumberedLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isCircledNumberedLine(trimmedLine: string) {
   return /^[①②③④⑤⑥⑦⑧⑨⑩]\s*\S/.test(trimmedLine)
 }
 
+// 中文注释：是什么：isLikelyOrderedListItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isLikelyOrderedListItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
   const structuredNumber = isHierarchicalNumberedLine(trimmedLine) || isRomanNumberedLine(trimmedLine)
   const content = stripLeadingEnumerator(trimmedLine)
@@ -595,10 +629,11 @@ function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
   if (isNumberedListLikeLine(previous) && !/[？?]$/.test(previous)) return true
   if (/[:：]$/.test(previous)) return true
   if (structuredNumber) return false
-  if (isLikelyStandaloneTitle(previous) && currentLines.filter((line) => line.trim()).length <= 2) return true
+  if (isLikelyStandaloneTitle(previous) && currentLines.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).length <= 2) return true
   return content.length <= 36 && !/[。！？!?]$/.test(content)
 }
 
+// 中文注释：是什么：isNumberedListLikeLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isNumberedListLikeLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isNumberedListLikeLine(trimmedLine: string) {
   return isArabicNumberedLine(trimmedLine) ||
     isHierarchicalNumberedLine(trimmedLine) ||
@@ -607,6 +642,7 @@ function isNumberedListLikeLine(trimmedLine: string) {
     isCircledNumberedLine(trimmedLine)
 }
 
+// 中文注释：是什么：isLikelyChineseOrderedListItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isLikelyChineseOrderedListItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isLikelyChineseOrderedListItem(trimmedLine: string, currentLines: string[]) {
   const content = stripLeadingEnumerator(trimmedLine)
   if (!content || isQuestionStartLine(content)) return false
@@ -620,29 +656,35 @@ function isLikelyChineseOrderedListItem(trimmedLine: string, currentLines: strin
   return false
 }
 
+// 中文注释：是什么：stripLeadingEnumerator 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stripLeadingEnumerator 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function stripLeadingEnumerator(line: string) {
   return line
     .replace(/^(?:\d{1,3}(?:[.．]\d{1,3}){0,3}[.．、)]?|[（(]\d{1,3}[）)]|[IVXLCDM]{1,8}[.．、)]|[（(][IVXLCDM]{1,8}[）)]|[①②③④⑤⑥⑦⑧⑨⑩]|[（(][零〇一二三四五六七八九十百千万两]+[）)]|[零〇一二三四五六七八九十百千万两]+[、.．])\s*/i, '')
     .trim()
 }
 
+// 中文注释：是什么：isOperationListHeading 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isOperationListHeading 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isOperationListHeading(line: string) {
   const text = stripLeadingEnumerator(line).replace(/[:：]$/, '').trim()
   return /(?:步骤|流程|操作|清单|列表|事项|注意点|检查项)$/.test(text)
 }
 
+// 中文注释：是什么：isActionStepContent 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isActionStepContent 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isActionStepContent(content: string) {
   return /^(?:打开|点击|选择|输入|填写|检查|保存|提交|确认|返回|进入|关闭|下载|上传|删除|刷新|查看|复制|粘贴|导入|导出|安装|启动|停止|运行|创建|新增|编辑|勾选|取消|切换|登录|退出)/.test(content)
 }
 
+// 中文注释：是什么：isQuestionStartLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isQuestionStartLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isQuestionStartLine(trimmedLine: string) {
   return /^(?:Q\d*|问题[一二三四五六七八九十百\d]*|题目[一二三四五六七八九十百\d]*|案例[一二三四五六七八九十百\d]*|示例[一二三四五六七八九十百\d]*|素材[一二三四五六七八九十百\d]*|场景[一二三四五六七八九十百\d]*|业务场景|任务[一二三四五六七八九十百\d]*|材料[一二三四五六七八九十百\d]+|资料[一二三四五六七八九十百\d]+)\s*(?:[:：]|\s|$)/i.test(trimmedLine)
 }
 
+// 中文注释：是什么：isContinuationLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isContinuationLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isContinuationLine(trimmedLine: string) {
   return /^(?:答案|参考答案|正确答案|解析|说明|选项|提示|要求|作答要求|答[:：]|[A-D][.、．]\s*|[（(][A-D][）)]\s*|[A-D][）)]\s*|[A-D]\s+)/i.test(trimmedLine)
 }
 
+// 中文注释：是什么：isProtectedInlineLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isProtectedInlineLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isProtectedInlineLine(trimmedLine: string) {
   return /^(?:https?:\/\/|www\.)/i.test(trimmedLine) ||
     /\bhttps?:\/\//i.test(trimmedLine) ||
@@ -650,10 +692,12 @@ function isProtectedInlineLine(trimmedLine: string) {
     /^\d{4}[./-]\d{1,2}[./-]\d{1,2}\b/.test(trimmedLine)
 }
 
+// 中文注释：是什么：isMarkdownTableLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isMarkdownTableLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isMarkdownTableLine(trimmedLine: string) {
   return /^\|.+\|$/.test(trimmedLine) || /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(trimmedLine)
 }
 
+// 中文注释：是什么：isLikelyStandaloneTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isLikelyStandaloneTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isLikelyStandaloneTitle(trimmedLine: string) {
   const plain = trimmedLine.replace(/^#{1,6}\s+/, '').trim()
   return plain.length >= 2 &&
@@ -665,10 +709,12 @@ function isLikelyStandaloneTitle(trimmedLine: string) {
     !isMarkdownTableLine(plain)
 }
 
+// 中文注释：是什么：hasEnoughContentForBlankSplit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hasEnoughContentForBlankSplit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hasEnoughContentForBlankSplit(lines: string[]) {
   return trimBlockLines(lines).replace(/\s/g, '').length >= 24
 }
 
+// 中文注释：是什么：analyzeSmartSeparatorResult 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 analyzeSmartSeparatorResult 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function analyzeSmartSeparatorResult(
   blocks: SmartSeparatorBlock[],
   mode: SmartSeparatorMode,
@@ -679,9 +725,9 @@ function analyzeSmartSeparatorResult(
     return { confidence: 'low', warning: '未识别到清晰分隔点，建议手动检查', shortBlockCount: 0 }
   }
 
-  const shortBlockCount = blocks.filter((block) => block.text.replace(/\s/g, '').length < 12).length
+  const shortBlockCount = blocks.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.text.replace(/\s/g, '').length < 12).length
   const shortRatio = shortBlockCount / blocks.length
-  const weakBoundaryCount = blocks.slice(1).filter((block) => block.score < SMART_MODE_THRESHOLDS.balanced).length
+  const weakBoundaryCount = blocks.slice(1).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.score < SMART_MODE_THRESHOLDS.balanced).length
   if (shortRatio >= 0.35 || (mode === 'aggressive' && blocks.length >= 12 && shortRatio >= 0.25)) {
     return { confidence: 'low', warning: '拆分结果可能过碎，建议检查预览后再应用', shortBlockCount }
   }
@@ -697,15 +743,17 @@ function analyzeSmartSeparatorResult(
   return { confidence: 'high', warning: '', shortBlockCount }
 }
 
+// 中文注释：是什么：applySmartBlockSizeRules 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applySmartBlockSizeRules 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function applySmartBlockSizeRules(parts: SmartTextPart[], minChars: number, maxChars: number) {
   const merged = mergeShortSmartParts(parts, minChars)
-  return merged.flatMap((part) => splitSmartPartToLimit(part, maxChars)).map((part) => ({
+  return merged.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => splitSmartPartToLimit(part, maxChars)).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => ({
     ...part,
     reasonLabel: smartBoundaryReasonLabel(part.reason),
     confidence: smartBlockConfidence(part.score),
   }))
 }
 
+// 中文注释：是什么：mergeShortSmartParts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeShortSmartParts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mergeShortSmartParts(parts: SmartTextPart[], minChars: number) {
   if (minChars <= 0 || parts.length < 2) return parts
   const merged: SmartTextPart[] = []
@@ -731,9 +779,10 @@ function mergeShortSmartParts(parts: SmartTextPart[], minChars: number) {
   return merged
 }
 
+// 中文注释：是什么：splitSmartPartToLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitSmartPartToLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitSmartPartToLimit(part: SmartTextPart, maxChars: number): SmartTextPart[] {
   if (part.text.length <= maxChars) return [part]
-  return splitTextToLimit(part.text, maxChars).map((text, index) => ({
+  return splitTextToLimit(part.text, maxChars).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (text, index) => ({
     ...part,
     text,
     reason: index === 0 ? part.reason : 'length-limit',
@@ -741,12 +790,14 @@ function splitSmartPartToLimit(part: SmartTextPart, maxChars: number): SmartText
   }))
 }
 
+// 中文注释：是什么：smartBlockConfidence 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartBlockConfidence 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function smartBlockConfidence(score: number): SmartSeparatorConfidence {
   if (score >= 82) return 'high'
   if (score >= 62) return 'medium'
   return 'low'
 }
 
+// 中文注释：是什么：smartBoundaryReasonLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 smartBoundaryReasonLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function smartBoundaryReasonLabel(reason: SmartSeparatorBoundaryReason) {
   if (reason === 'existing-separator') return '已有分隔符'
   if (reason === 'markdown-heading') return 'Markdown 标题'
@@ -758,6 +809,7 @@ function smartBoundaryReasonLabel(reason: SmartSeparatorBoundaryReason) {
   return '文本开始'
 }
 
+// 中文注释：是什么：nextMeaningfulLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 nextMeaningfulLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function nextMeaningfulLine(lines: string[], startIndex: number) {
   for (let index = startIndex; index < lines.length; index += 1) {
     if (lines[index].trim()) return { index, line: lines[index] }
@@ -765,10 +817,12 @@ function nextMeaningfulLine(lines: string[], startIndex: number) {
   return null
 }
 
+// 中文注释：是什么：hasMeaningfulLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hasMeaningfulLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hasMeaningfulLine(lines: string[]) {
-  return lines.some((line) => line.trim())
+  return lines.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim())
 }
 
+// 中文注释：是什么：lastMeaningfulLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lastMeaningfulLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function lastMeaningfulLine(lines: string[]) {
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const line = lines[index].trim()
@@ -777,6 +831,7 @@ function lastMeaningfulLine(lines: string[]) {
   return ''
 }
 
+// 中文注释：是什么：trimBlockLines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trimBlockLines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function trimBlockLines(lines: string[]) {
   let start = 0
   let end = lines.length
@@ -785,15 +840,16 @@ function trimBlockLines(lines: string[]) {
   return lines.slice(start, end).join('\n').trim()
 }
 
+// 中文注释：是什么：buildRawBlocks 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 buildRawBlocks 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function buildRawBlocks(
   values: string[],
   sourceLabel: string,
   sourceType: DocumentSourceType,
 ): RawDocumentBlock[] {
   return values
-    .map((value) => value.trim())
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value.trim())
     .filter(Boolean)
-    .map((value, index) => ({
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value, index) => ({
       title: firstMeaningfulLine(value) || `${sourceLabel} #${index + 1}`,
       text: value,
       sourceLabel,
@@ -801,11 +857,13 @@ function buildRawBlocks(
     }))
 }
 
+// 中文注释：是什么：applyBlockSizeRules 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyBlockSizeRules 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function applyBlockSizeRules(blocks: RawDocumentBlock[], options: DocumentSplitOptions) {
   const merged = mergeShortBlocks(blocks, options.minChars)
-  return merged.flatMap((block) => splitLongBlock(block, options.maxChars))
+  return merged.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => splitLongBlock(block, options.maxChars))
 }
 
+// 中文注释：是什么：mergeShortBlocks 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeShortBlocks 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mergeShortBlocks(blocks: RawDocumentBlock[], minChars: number) {
   if (minChars <= 0 || blocks.length < 2) return blocks
   const merged: RawDocumentBlock[] = []
@@ -831,15 +889,17 @@ function mergeShortBlocks(blocks: RawDocumentBlock[], minChars: number) {
   return merged
 }
 
+// 中文注释：是什么：splitLongBlock 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitLongBlock 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitLongBlock(block: RawDocumentBlock, maxChars: number) {
   if (block.text.length <= maxChars) return [block]
-  return splitTextToLimit(block.text, maxChars).map((text, index, parts) => ({
+  return splitTextToLimit(block.text, maxChars).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (text, index, parts) => ({
     ...block,
     title: parts.length > 1 ? `${block.title} (${index + 1}/${parts.length})` : block.title,
     text,
   }))
 }
 
+// 中文注释：是什么：splitTextToLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitTextToLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitTextToLimit(text: string, maxChars: number) {
   const parts: string[] = []
   let rest = text.trim()
@@ -852,47 +912,54 @@ function splitTextToLimit(text: string, maxChars: number) {
   return parts
 }
 
+// 中文注释：是什么：bestCutIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 bestCutIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function bestCutIndex(text: string, maxChars: number) {
   const minCut = Math.floor(maxChars * 0.45)
   const search = text.slice(0, maxChars + 1)
   const candidates = ['\n\n', '\n', '。', '！', '？', '；', ';', '.', ',', '，']
-    .map((mark) => {
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (mark) => {
       const index = search.lastIndexOf(mark)
       return index >= minCut ? index + mark.length : -1
     })
-    .filter((index) => index > 0)
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (index) => index > 0)
   return candidates.length ? Math.max(...candidates) : maxChars
 }
 
+// 中文注释：是什么：markdownHeadingCount 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 markdownHeadingCount 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function markdownHeadingCount(text: string) {
   return text
     .split('\n')
-    .filter((line) => /^#{1,6}\s+\S/.test(line))
+    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => /^#{1,6}\s+\S/.test(line))
     .length
 }
 
+// 中文注释：是什么：firstMeaningfulLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 firstMeaningfulLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function firstMeaningfulLine(text: string) {
   return text
     .split('\n')
-    .map((line) => line.replace(/^#{1,6}\s+/, '').trim())
+    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.replace(/^#{1,6}\s+/, '').trim())
     .find(Boolean)
     ?.slice(0, 120) ?? ''
 }
 
+// 中文注释：是什么：mergeSourceLabels 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeSourceLabels 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mergeSourceLabels(left: string, right: string) {
   if (left === right) return left
   return `${left} / ${right}`
 }
 
+// 中文注释：是什么：trimmedFileName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trimmedFileName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function trimmedFileName(fileName: string) {
   return safeText(fileName).trim() || '导入文档'
 }
 
+// 中文注释：是什么：clampInteger 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clampInteger 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clampInteger(value: number, min: number, max: number, fallback: number) {
   if (!Number.isFinite(value)) return fallback
   return Math.min(max, Math.max(min, Math.round(value)))
 }
 
+// 中文注释：是什么：safeText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeText(value: unknown) {
   if (value === null || value === undefined) return ''
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
@@ -901,6 +968,7 @@ function safeText(value: unknown) {
   return ''
 }
 
+// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeNumber(value: unknown) {
   try {
     const number = Number(value)
