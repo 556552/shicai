@@ -1,0 +1,414 @@
+import { loadSettings, normalizeDailyReviewLimit, normalizeDesiredRetention, normalizeNotifyTime } from '../db/settings.mjs'
+import { MEMORY_ALGORITHM_VERSION } from './schema.mjs'
+
+const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
+const MEMORY_FORGETTING_FACTOR = 0.2345679012
+const MAX_MEMORY_COUNTER = MAX_MYSQL_UNSIGNED_INT - 1
+const MAX_MEMORY_STABILITY_DAYS = 365
+const MAX_MEMORY_INTERVAL_MINUTES = 365 * 24 * 60
+const EMPTY_MEMORY_DATA = {
+  summary: {
+    totalPlans: 0,
+    totalReviews: 0,
+    reviewedCount: 0,
+    pendingCount: 0,
+    dueCount: 0,
+    overdueCount: 0,
+    todayDueCount: 0,
+    completionRate: 0,
+    shouldNotify: false,
+    notificationDate: '',
+    notificationText: '',
+  },
+  dueReviews: [],
+  upcomingReviews: [],
+  dayCounts: [],
+}
+// 中文注释：是什么：normalizeMemoryRating 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryRating 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function normalizeMemoryRating(value) {
+  const rating = `${value ?? ''}`.trim()
+  if (['again', 'hard', 'good', 'easy'].includes(rating)) return rating
+  throw new Error('记忆反馈不正确')
+}
+
+// 中文注释：是什么：memoryRetrievability 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryRetrievability 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function memoryRetrievability(elapsedDays, stabilityDays) {
+  const elapsed = normalizeMemoryElapsedDays(elapsedDays)
+  const stability = normalizeMemoryStabilityDays(stabilityDays)
+  return Math.pow(1 + MEMORY_FORGETTING_FACTOR * (elapsed / stability), -0.5)
+}
+
+// 中文注释：是什么：adaptiveMemoryOutcome 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 adaptiveMemoryOutcome 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function adaptiveMemoryOutcome(plan, rating) {
+  const previousDifficulty = normalizeMemoryDifficulty(plan.difficulty)
+  const previousStability = normalizeMemoryStabilityDays(plan.stability_days)
+  const reviewCount = normalizeMemoryCounter(plan.review_count)
+  const lapseCount = normalizeMemoryCounter(plan.lapse_count)
+  const retrievability = memoryRetrievability(plan.elapsed_days, previousStability)
+  const desiredRetention = normalizeDesiredRetention(plan.desired_retention)
+
+  let difficulty = previousDifficulty
+  let stability = previousStability
+  let intervalMinutes
+
+  if (reviewCount === 0) {
+    const initial = {
+      again: { difficulty: 6, stability: 0.15, minutes: 10 },
+      hard: { difficulty: 5.5, stability: 0.5, minutes: 30 },
+      good: { difficulty: 5, stability: 1, minutes: 24 * 60 },
+      easy: { difficulty: 4, stability: 3, minutes: 3 * 24 * 60 },
+    }[rating]
+    difficulty = initial.difficulty
+    stability = initial.stability
+    intervalMinutes = initial.minutes
+  } else if (rating === 'again') {
+    difficulty = Math.min(10, previousDifficulty + 0.8)
+    stability = Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(0.15, previousStability * 0.45))
+    intervalMinutes = 10
+  } else {
+    const difficultyChange = rating === 'hard' ? 0.3 : rating === 'good' ? -0.15 : -0.45
+    difficulty = Math.min(10, Math.max(1, previousDifficulty + difficultyChange))
+    const recallGap = Math.max(0, 1 - retrievability)
+    const ease = Math.max(0.1, (11 - difficulty) / 10)
+    const growth =
+      rating === 'hard'
+        ? 1.15 + 0.25 * recallGap
+        : rating === 'good'
+          ? 1.7 + 1.5 * recallGap * ease
+          : 2.6 + 2 * recallGap * ease
+    stability = Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(previousStability, previousStability * growth))
+    const targetDays =
+      (stability / MEMORY_FORGETTING_FACTOR) * (Math.pow(desiredRetention, -2) - 1)
+    const modifier = rating === 'hard' ? 0.7 : rating === 'easy' ? 1.2 : 1
+    intervalMinutes = Math.round(targetDays * modifier * 24 * 60)
+    intervalMinutes = Math.min(MAX_MEMORY_INTERVAL_MINUTES, Math.max(rating === 'hard' ? 30 : 24 * 60, intervalMinutes))
+  }
+
+  intervalMinutes = normalizeMemoryIntervalMinutes(intervalMinutes)
+  return {
+    difficulty: Math.round(difficulty * 1000) / 1000,
+    stabilityDays: Math.round(stability * 1000) / 1000,
+    intervalMinutes,
+    intervalLabel: memoryIntervalLabel(intervalMinutes),
+    state: rating === 'again' ? 'relearning' : 'review',
+    reviewCount: incrementMemoryCounter(reviewCount),
+    lapseCount: rating === 'again' ? incrementMemoryCounter(lapseCount) : lapseCount,
+    retrievability,
+  }
+}
+
+// 中文注释：是什么：finiteMemoryNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 finiteMemoryNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function finiteMemoryNumber(value, fallback) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : fallback
+  } catch {
+    return fallback
+  }
+}
+
+// 中文注释：是什么：normalizeMemoryDifficulty 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryDifficulty 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function normalizeMemoryDifficulty(value) {
+  return Math.min(10, Math.max(1, finiteMemoryNumber(value, 5)))
+}
+
+// 中文注释：是什么：normalizeMemoryStabilityDays 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryStabilityDays 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function normalizeMemoryStabilityDays(value) {
+  return Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(0.05, finiteMemoryNumber(value, 1)))
+}
+
+// 中文注释：是什么：normalizeMemoryElapsedDays 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryElapsedDays 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function normalizeMemoryElapsedDays(value) {
+  return Math.max(0, finiteMemoryNumber(value, 0))
+}
+
+// 中文注释：是什么：normalizeMemoryCounter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryCounter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function normalizeMemoryCounter(value) {
+  const count = Math.floor(finiteMemoryNumber(value, 0))
+  return Math.min(MAX_MEMORY_COUNTER, Math.max(0, count))
+}
+
+// 中文注释：是什么：incrementMemoryCounter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 incrementMemoryCounter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function incrementMemoryCounter(value) {
+  return Math.min(MAX_MYSQL_UNSIGNED_INT, normalizeMemoryCounter(value) + 1)
+}
+
+// 中文注释：是什么：normalizeMemoryIntervalMinutes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryIntervalMinutes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function normalizeMemoryIntervalMinutes(value) {
+  const minutes = Math.round(finiteMemoryNumber(value, 24 * 60))
+  return Math.min(MAX_MEMORY_INTERVAL_MINUTES, Math.max(1, minutes))
+}
+
+// 中文注释：是什么：memoryIntervalLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryIntervalLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function memoryIntervalLabel(minutes) {
+  if (minutes < 60) return `${minutes} 分钟`
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} 小时`
+  return `${Math.round(minutes / (24 * 60))} 天`
+}
+
+// 中文注释：是什么：memoryRatingLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryRatingLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function memoryRatingLabel(rating) {
+  return {
+    again: '忘记',
+    hard: '困难',
+    good: '记得',
+    easy: '熟练',
+  }[rating] ?? rating
+}
+
+// 中文注释：是什么：normalizeMemoryStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function normalizeMemoryStatus(status) {
+  const value = `${status ?? ''}`.trim()
+  if (['pending', 'reviewed', 'skipped', 'postponed'].includes(value)) return value
+  throw new Error('复习状态不正确')
+}
+
+// 中文注释：是什么：memoryReviewSelectSql 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryReviewSelectSql 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
+  return `
+    SELECT
+      r.id,
+      r.plan_id,
+      r.history_id,
+      r.stage,
+      r.interval_minutes,
+      r.interval_label,
+      DATE_FORMAT(r.due_at, '%Y-%m-%d %H:%i:%s') AS due_at,
+      r.status,
+      DATE_FORMAT(r.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at,
+      DATE_FORMAT(r.postponed_until, '%Y-%m-%d %H:%i:%s') AS postponed_until,
+      DATE_FORMAT(COALESCE(r.postponed_until, r.due_at), '%Y-%m-%d %H:%i:%s') AS effective_due_at,
+      h.group_id,
+      g.name AS group_name,
+      h.source_label,
+      h.count_requested,
+      h.output_format,
+      h.include_index,
+      p.state AS memory_state,
+      p.difficulty,
+      p.stability_days,
+      p.desired_retention,
+      p.review_count,
+      p.lapse_count,
+      p.algorithm_version,
+      ROUND(
+        100 * POW(
+          1 + ${MEMORY_FORGETTING_FACTOR} * (
+            GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400
+          ) / LEAST(${MAX_MEMORY_STABILITY_DAYS}, GREATEST(0.05, p.stability_days)),
+          -0.5
+        ),
+        1
+      ) AS retrievability,
+      l.rating,
+      h.result AS result_preview,
+      CHAR_LENGTH(h.result) AS result_length,
+      DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS history_created_at
+    FROM memory_reviews r
+    INNER JOIN memory_plans p ON p.id = r.plan_id
+    INNER JOIN generation_history h ON h.id = r.history_id
+    LEFT JOIN material_groups g ON g.id = h.group_id
+    LEFT JOIN memory_review_logs l ON l.review_id = r.id AND l.undone = 0
+    WHERE p.enabled = 1 AND h.deleted_at IS NULL ${whereSql}
+    ${orderSql}
+    ${limitSql}
+  `
+}
+
+// 中文注释：是什么：mapMemoryReview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mapMemoryReview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function mapMemoryReview(row) {
+  return {
+    id: Number(row.id),
+    planId: Number(row.plan_id),
+    historyId: Number(row.history_id),
+    stage: Number(row.stage),
+    intervalMinutes: Number(row.interval_minutes),
+    intervalLabel: row.interval_label,
+    dueAt: row.due_at,
+    status: row.status,
+    reviewedAt: row.reviewed_at,
+    postponedUntil: row.postponed_until,
+    effectiveDueAt: row.effective_due_at,
+    groupId: row.group_id === null ? null : Number(row.group_id),
+    groupName: row.group_name,
+    sourceLabel: row.source_label,
+    countRequested: Number(row.count_requested),
+    outputFormat: row.output_format,
+    includeIndex: Number(row.include_index) !== 0,
+    memoryState: row.memory_state,
+    difficulty: Number(row.difficulty),
+    stabilityDays: Number(row.stability_days),
+    desiredRetention: Number(row.desired_retention),
+    reviewCount: Number(row.review_count),
+    lapseCount: Number(row.lapse_count),
+    algorithmVersion: row.algorithm_version,
+    retrievability: Number(row.retrievability),
+    rating: row.rating,
+    resultPreview: row.result_preview,
+    resultLength: Number(row.result_length),
+    historyCreatedAt: row.history_created_at,
+  }
+}
+
+// 中文注释：是什么：createMemoryPlanForHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createMemoryPlanForHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function createMemoryPlanForHistory(conn, historyId, desiredRetention = 0.9) {
+  const [insertResult] = await conn.execute(
+    `INSERT IGNORE INTO memory_plans
+      (history_id, desired_retention, due_at, algorithm_version)
+     SELECT ?, ?, DATE_ADD(created_at, INTERVAL 10 MINUTE), ?
+     FROM generation_history WHERE id = ? AND deleted_at IS NULL`,
+    [historyId, normalizeDesiredRetention(desiredRetention), MEMORY_ALGORITHM_VERSION, historyId],
+  )
+  const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE history_id = ?', [
+    historyId,
+  ])
+  const planId = Number(planRows[0]?.id)
+  if (!planId) throw new Error('无法创建记忆计划')
+
+  if (insertResult.affectedRows) {
+    await conn.execute(
+      `INSERT INTO memory_reviews
+        (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
+       SELECT ?, ?, 1, 10, '10 分钟', DATE_ADD(created_at, INTERVAL 10 MINUTE)
+       FROM generation_history WHERE id = ?`,
+      [planId, historyId, historyId],
+    )
+  }
+}
+
+// 中文注释：是什么：backfillMemoryPlans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfillMemoryPlans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function backfillMemoryPlans(conn) {
+  const [rows] = await conn.query(`
+    SELECT h.id
+    FROM generation_history h
+    LEFT JOIN memory_plans p ON p.history_id = h.id
+    WHERE p.id IS NULL AND h.deleted_at IS NULL
+    ORDER BY h.created_at ASC, h.id ASC
+  `)
+
+  const settings = await loadSettings(conn)
+  for (const row of rows) {
+    await createMemoryPlanForHistory(conn, Number(row.id), settings.memoryDesiredRetention)
+  }
+
+  return rows.length
+}
+
+// 中文注释：是什么：loadMemoryData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMemoryData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function loadMemoryData(conn, settings) {
+  if (!settings.memoryEnabled) return EMPTY_MEMORY_DATA
+  const limit = normalizeDailyReviewLimit(settings.memoryMaxDailyReviews)
+  const notifyTime = normalizeNotifyTime(settings.memoryNotifyTime)
+
+  const [dueRows] = await conn.query(
+    memoryReviewSelectSql(
+      `AND r.status IN ('pending', 'postponed')
+       AND COALESCE(r.postponed_until, r.due_at) <= NOW()
+       AND r.id = (
+         SELECT r2.id FROM memory_reviews r2
+         WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
+         ORDER BY COALESCE(r2.postponed_until, r2.due_at) ASC, r2.id ASC LIMIT 1
+       )`,
+      'ORDER BY p.lapse_count DESC, COALESCE(r.postponed_until, r.due_at) ASC',
+      `LIMIT ${limit}`,
+    ),
+  )
+  const [upcomingRows] = await conn.query(
+    memoryReviewSelectSql(
+      `AND r.status IN ('pending', 'postponed')
+       AND COALESCE(r.postponed_until, r.due_at) > NOW()
+       AND r.id = (
+         SELECT r2.id FROM memory_reviews r2
+         WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
+         ORDER BY COALESCE(r2.postponed_until, r2.due_at) ASC, r2.id ASC LIMIT 1
+       )`,
+      'ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC',
+      'LIMIT 20',
+    ),
+  )
+
+  const [[totals]] = await conn.query(`
+    SELECT
+      (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL) AS total_plans,
+      (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS total_reviews,
+      (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS reviewed_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed')) AS pending_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()) AS due_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE()) AS overdue_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE()) AS today_due_count,
+      (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND p.lapse_count >= 5) AS leech_count,
+      (SELECT COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS recall_rate,
+      DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS notification_date,
+      NOW() >= STR_TO_DATE(CONCAT(CURDATE(), ' ', ?), '%Y-%m-%d %H:%i') AS after_notify_time
+  `, [notifyTime])
+
+  const [dayRows] = await conn.query(`
+    SELECT
+      DATE_FORMAT(day_date, '%Y-%m-%d') AS date,
+      COUNT(DISTINCT plan_id) AS count
+    FROM (
+      SELECT r.plan_id, DATE(COALESCE(r.postponed_until, r.due_at)) AS day_date
+      FROM memory_reviews r
+      INNER JOIN memory_plans p ON p.id = r.plan_id
+      INNER JOIN generation_history h ON h.id = r.history_id
+      WHERE p.enabled = 1
+        AND h.deleted_at IS NULL
+        AND r.status IN ('pending', 'postponed')
+        AND DATE(COALESCE(r.postponed_until, r.due_at)) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 29 DAY)
+    ) AS due_days
+    GROUP BY day_date
+    ORDER BY day_date ASC
+  `)
+
+  const totalReviews = Number(totals.total_reviews ?? 0)
+  const reviewedCount = Number(totals.reviewed_count ?? 0)
+  const dueCount = Number(totals.due_count ?? 0)
+  const overdueCount = Number(totals.overdue_count ?? 0)
+  const shouldNotify = Boolean(Number(totals.after_notify_time)) && dueCount > 0
+  const notificationText = shouldNotify
+    ? `记忆提醒：今天有 ${dueCount} 条历史记录需要复习，其中 ${overdueCount} 条已逾期`
+    : ''
+
+  return {
+    summary: {
+      totalPlans: Number(totals.total_plans ?? 0),
+      totalReviews,
+      reviewedCount,
+      pendingCount: Number(totals.pending_count ?? 0),
+      dueCount,
+      overdueCount,
+      todayDueCount: Number(totals.today_due_count ?? 0),
+      leechCount: Number(totals.leech_count ?? 0),
+      recallRate: Number(totals.recall_rate ?? 0),
+      completionRate: totalReviews ? Math.round((reviewedCount / totalReviews) * 100) : 0,
+      shouldNotify,
+      notificationDate: totals.notification_date ?? '',
+      notificationText,
+    },
+    dueReviews: dueRows.map(mapMemoryReview),
+    upcomingReviews: upcomingRows.map(mapMemoryReview),
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    dayCounts: dayRows.map((row) => ({
+      date: row.date,
+      count: Number(row.count),
+    })),
+  }
+}
+
+export {
+  EMPTY_MEMORY_DATA,
+  adaptiveMemoryOutcome,
+  backfillMemoryPlans,
+  createMemoryPlanForHistory,
+  incrementMemoryCounter,
+  loadMemoryData,
+  mapMemoryReview,
+  memoryRatingLabel,
+  memoryReviewSelectSql,
+  normalizeMemoryCounter,
+  normalizeMemoryDifficulty,
+  normalizeMemoryElapsedDays,
+  normalizeMemoryRating,
+  normalizeMemoryStabilityDays,
+  normalizeMemoryStatus,
+}

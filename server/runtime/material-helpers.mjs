@@ -1,0 +1,553 @@
+import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
+import { pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
+import { assetStoredPaths, removeMaterialFiles, saveMaterialAsset } from '../media/assets.mjs'
+
+const DEFAULT_MATERIAL_PAGE_SIZE = 200
+const MAX_MATERIAL_PAGE_SIZE = 500
+// 中文注释：是什么：素材查询 LIKE 模式转义；为什么：素材查询已从 history helper 拆出，需要避免模块间反向依赖；用处：materialWhereClause；目的：保持查询转义行为一致。
+function materialLikePattern(value) {
+  return `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`
+}
+// 中文注释：是什么：groupExists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 groupExists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function groupExists(conn, groupId) {
+  const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ? AND deleted_at IS NULL', [
+    groupId,
+  ])
+  return Number(rows[0]?.count ?? 0) > 0
+}
+
+// 中文注释：是什么：itemGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 itemGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function itemGroupId(conn, itemId) {
+  const [rows] = await conn.execute(
+    `SELECT i.group_id
+     FROM material_items i
+     INNER JOIN material_groups g ON g.id = i.group_id
+     WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL`,
+    [itemId],
+  )
+  if (!rows.length) throw new Error('素材不存在')
+  return Number(rows[0].group_id)
+}
+
+// 中文注释：是什么：resolveActiveGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveActiveGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function resolveActiveGroupId(conn, requestedGroupId, settings) {
+  if (requestedGroupId && (await groupExists(conn, requestedGroupId))) return requestedGroupId
+  if (settings.defaultGroupId && (await groupExists(conn, settings.defaultGroupId))) {
+    return settings.defaultGroupId
+  }
+
+  const [rows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL ORDER BY id LIMIT 1')
+  return rows[0]?.id ? Number(rows[0].id) : null
+}
+
+// 中文注释：是什么：pagedResult 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pagedResult 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function pagedResult(items, total, limit, offset) {
+  return {
+    items,
+    total,
+    limit,
+    offset,
+    hasMore: offset + items.length < total,
+  }
+}
+
+// 中文注释：是什么：mapMaterialItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mapMaterialItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function mapMaterialItem(row) {
+  return {
+    id: Number(row.id),
+    groupId: Number(row.group_id),
+    itemType: row.item_type || 'text',
+    title: row.title,
+    value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
+    enabled: Number(row.enabled) !== 0,
+    weight: Number(row.weight ?? 1),
+    contentHash: row.content_hash,
+    sourceMeta: parseJsonObject(row.source_meta_json),
+    importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
+    assetCount: Number(row.asset_count ?? 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+// 中文注释：是什么：loadItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function loadItems(conn, groupId) {
+  if (!groupId) return []
+  const [rows] = await conn.execute(
+    `
+    SELECT
+      id,
+      group_id,
+      item_type,
+      title,
+      value,
+      tags_json,
+      enabled,
+      weight,
+      content_hash,
+      source_meta_json,
+      import_session_id,
+      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM material_items
+    WHERE group_id = ? AND deleted_at IS NULL
+    ORDER BY id DESC
+    `,
+    [groupId],
+  )
+
+  return rows.map(mapMaterialItem)
+}
+
+// 中文注释：是什么：loadItemsForGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItemsForGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function loadItemsForGroups(conn, groupIds) {
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const ids = [...new Set((groupIds ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+  if (!ids.length) return []
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const placeholders = ids.map(() => '?').join(',')
+  const [rows] = await conn.query(
+    `
+    SELECT
+      id,
+      group_id,
+      item_type,
+      title,
+      value,
+      tags_json,
+      enabled,
+      weight,
+      content_hash,
+      source_meta_json,
+      import_session_id,
+      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM material_items
+    WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL
+    ORDER BY group_id ASC, id DESC
+    `,
+    ids,
+  )
+
+  return rows.map(mapMaterialItem)
+}
+
+// 中文注释：是什么：normalizeMaterialQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMaterialQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function normalizeMaterialQuery(payload = {}) {
+  const groupId = safeNumber(payload.groupId)
+  return {
+    groupId: Number.isFinite(groupId) && groupId > 0 ? groupId : null,
+    searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
+    statusFilter: ['enabled', 'disabled'].includes(payload.statusFilter) ? payload.statusFilter : 'all',
+    typeFilter: ['text', 'multiline', 'image', 'gallery', 'mixed'].includes(payload.typeFilter) ? payload.typeFilter : 'all',
+    weightFilter: ['zero', 'positive', 'heavy'].includes(payload.weightFilter) ? payload.weightFilter : 'all',
+    tagFilter: `${payload.tagFilter ?? ''}`.trim().replace(/^#+/, '').toLowerCase().slice(0, 64),
+    sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'type_asc'].includes(payload.sortMode)
+      ? payload.sortMode
+      : 'updated_desc',
+    limit: pageLimit(payload.limit, DEFAULT_MATERIAL_PAGE_SIZE, MAX_MATERIAL_PAGE_SIZE),
+    offset: pageOffset(payload.offset),
+  }
+}
+
+// 中文注释：是什么：materialOrderBy 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialOrderBy 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function materialOrderBy(sortMode) {
+  if (sortMode === 'created_desc') return 'i.created_at DESC, i.id DESC'
+  if (sortMode === 'weight_desc') return 'i.weight DESC, i.updated_at DESC, i.id DESC'
+  if (sortMode === 'weight_asc') return 'i.weight ASC, i.updated_at DESC, i.id DESC'
+  if (sortMode === 'type_asc') return 'i.item_type ASC, i.updated_at DESC, i.id DESC'
+  return 'i.updated_at DESC, i.id DESC'
+}
+
+// 中文注释：是什么：materialWhereClause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialWhereClause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function materialWhereClause(filters = {}) {
+  const query = normalizeMaterialQuery(filters)
+  const conditions = [
+    'i.deleted_at IS NULL',
+    'EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL)',
+  ]
+  const params = []
+
+  if (!query.groupId) conditions.push('1 = 0')
+  else {
+    conditions.push('i.group_id = ?')
+    params.push(query.groupId)
+  }
+  if (query.statusFilter === 'enabled') conditions.push('i.enabled = 1')
+  if (query.statusFilter === 'disabled') conditions.push('i.enabled = 0')
+  if (query.typeFilter === 'multiline') {
+    conditions.push("(i.item_type = 'text' AND (i.value LIKE ? OR i.value LIKE ?))")
+    params.push('%\n%', '%\r%')
+  } else if (query.typeFilter !== 'all') {
+    conditions.push('i.item_type = ?')
+    params.push(query.typeFilter)
+  }
+  if (query.weightFilter === 'zero') conditions.push('i.weight = 0')
+  if (query.weightFilter === 'positive') conditions.push('i.weight > 0')
+  if (query.weightFilter === 'heavy') conditions.push('i.weight >= 2')
+  if (query.tagFilter) {
+    conditions.push(`EXISTS (
+      SELECT 1
+      FROM item_tags it
+      INNER JOIN tags t ON t.id = it.tag_id
+      WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name = ?
+    )`)
+    params.push(query.tagFilter)
+  }
+  if (query.searchTerm) {
+    const keyword = materialLikePattern(query.searchTerm)
+    const tagKeyword = materialLikePattern(query.searchTerm.replace(/^#/, ''))
+    conditions.push(`(
+      LOWER(i.value) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(i.title, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(i.item_type) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+      OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
+      OR EXISTS (
+        SELECT 1
+        FROM item_tags it
+        INNER JOIN tags t ON t.id = it.tag_id
+        WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\\\'
+      )
+    )`)
+    params.push(keyword, keyword, keyword, keyword, keyword, tagKeyword)
+  }
+
+  return {
+    sql: `WHERE ${conditions.join(' AND ')}`,
+    params,
+    limit: query.limit,
+    offset: query.offset,
+    sortMode: query.sortMode,
+  }
+}
+
+// 中文注释：是什么：loadMaterialPage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMaterialPage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function loadMaterialPage(conn, filters = {}) {
+  const where = materialWhereClause(filters)
+  const limit = where.limit
+  const offset = where.offset
+  const [countRows] = await conn.query(
+    `SELECT COUNT(*) AS count FROM material_items i ${where.sql}`,
+    where.params,
+  )
+  const total = Number(countRows[0]?.count ?? 0)
+  const [rows] = await conn.query(
+    `
+    SELECT
+      i.id,
+      i.group_id,
+      i.item_type,
+      i.title,
+      i.value,
+      i.tags_json,
+      i.enabled,
+      i.weight,
+      i.content_hash,
+      i.source_meta_json,
+      i.import_session_id,
+      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+      DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM material_items i
+    ${where.sql}
+    ORDER BY ${materialOrderBy(where.sortMode)}
+    LIMIT ${limit} OFFSET ${offset}
+    `,
+    where.params,
+  )
+  return pagedResult(rows.map(mapMaterialItem), total, limit, offset)
+}
+
+// 中文注释：是什么：loadMaterialItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMaterialItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function loadMaterialItem(conn, id) {
+  const [rows] = await conn.execute(
+    `
+    SELECT
+      i.id,
+      i.group_id,
+      i.item_type,
+      i.title,
+      i.value,
+      i.tags_json,
+      i.enabled,
+      i.weight,
+      i.content_hash,
+      i.source_meta_json,
+      i.import_session_id,
+      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+      DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM material_items i
+    INNER JOIN material_groups g ON g.id = i.group_id
+    WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+    LIMIT 1
+    `,
+    [id],
+  )
+  return rows[0] ? mapMaterialItem(rows[0]) : null
+}
+// 中文注释：是什么：assetSourceMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetSourceMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function assetSourceMeta(sourceMeta, index) {
+  if (!sourceMeta || typeof sourceMeta !== 'object' || Array.isArray(sourceMeta)) return null
+  const sources = Array.isArray(sourceMeta.sources) ? sourceMeta.sources : []
+  const source = sources[index] && typeof sources[index] === 'object' && !Array.isArray(sources[index])
+    ? sources[index]
+    : null
+  if (source) {
+    return {
+      ...source,
+      imageIndex: index,
+      sourceLabel: source.sourceLabel ?? sourceMeta.sourceLabel ?? null,
+    }
+  }
+  return {
+    ...sourceMeta,
+    imageIndex: index,
+  }
+}
+
+// 中文注释：是什么：withAssetSourceMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 withAssetSourceMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function withAssetSourceMeta(asset, sourceMeta, index) {
+  return {
+    ...asset,
+    sourceMeta: assetSourceMeta(sourceMeta, index),
+  }
+}
+// 中文注释：是什么：deletedAtSelect 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deletedAtSelect 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function deletedAtSelect(alias = '') {
+  const prefix = alias ? `${alias}.` : ''
+  return `DATE_FORMAT(${prefix}deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at`
+}
+
+// 中文注释：是什么：uniquePositiveIds 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 uniquePositiveIds 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function uniquePositiveIds(ids) {
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return [...new Set((ids ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+}
+
+// 中文注释：是什么：loadMaterialSnapshots 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMaterialSnapshots 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function loadMaterialSnapshots(conn, ids) {
+  const itemIds = uniquePositiveIds(ids)
+  if (!itemIds.length) return []
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const placeholders = itemIds.map(() => '?').join(',')
+  const [itemRows] = await conn.query(
+    `SELECT
+       i.id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.tags_json,
+       i.enabled, i.weight, i.content_hash, i.source_meta_json, i.import_session_id,
+       i.client_request_id, i.client_request_hash, i.client_request_index,
+       ${deletedAtSelect('i')},
+       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM material_items i
+     LEFT JOIN material_groups g ON g.id = i.group_id
+     WHERE i.id IN (${placeholders})
+     ORDER BY i.id ASC`,
+    itemIds,
+  )
+  const [assetRows] = await conn.query(
+    `SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json,
+       thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order,
+       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+     FROM material_assets
+     WHERE item_id IN (${placeholders})
+     ORDER BY item_id ASC, sort_order ASC, id ASC`,
+    itemIds,
+  )
+  const assetsByItem = new Map()
+  for (const row of assetRows) {
+    const itemId = Number(row.item_id)
+    const current = assetsByItem.get(itemId) ?? []
+    current.push({
+      id: Number(row.id),
+      itemId,
+      assetType: row.asset_type,
+      fileName: row.file_name,
+      filePath: row.file_path,
+      mimeType: row.mime_type,
+      fileSize: Number(row.file_size ?? 0),
+      contentHash: row.content_hash,
+      sourceMeta: parseJsonObject(row.source_meta_json),
+      thumbnailPath: row.thumbnail_path ?? null,
+      thumbnailMimeType: row.thumbnail_mime_type ?? null,
+      thumbnailSize: Number(row.thumbnail_size ?? 0),
+      sortOrder: Number(row.sort_order ?? 0),
+      createdAt: row.created_at,
+    })
+    assetsByItem.set(itemId, current)
+  }
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return itemRows.map((row) => ({
+    id: Number(row.id),
+    groupId: Number(row.group_id),
+    groupName: row.group_name,
+    itemType: row.item_type || 'text',
+    title: row.title,
+    value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
+    enabled: Number(row.enabled) !== 0,
+    weight: Number(row.weight ?? 1),
+    contentHash: row.content_hash,
+    sourceMeta: parseJsonObject(row.source_meta_json),
+    importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
+    clientRequestId: row.client_request_id,
+    clientRequestHash: row.client_request_hash,
+    clientRequestIndex: row.client_request_index === null ? null : Number(row.client_request_index),
+    deletedAt: row.deleted_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    assets: assetsByItem.get(Number(row.id)) ?? [],
+  }))
+}
+
+// 中文注释：是什么：loadQuoteSnapshots 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadQuoteSnapshots 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function loadQuoteSnapshots(conn, ids) {
+  const quoteIds = uniquePositiveIds(ids)
+  if (!quoteIds.length) return []
+  const [rows] = await conn.query(
+    `SELECT q.id, q.group_id, g.name AS group_name, q.value, q.tags_json, q.enabled, q.weight, q.pinned,
+       ${deletedAtSelect('q')},
+       DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM quote_items q
+     LEFT JOIN quote_groups g ON g.id = q.group_id
+     WHERE q.id IN (${quoteIds.map(
+       /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+       () => '?').join(',')})
+     ORDER BY q.id ASC`,
+    quoteIds,
+  )
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return rows.map((row) => ({
+    id: Number(row.id),
+    groupId: Number(row.group_id),
+    groupName: row.group_name,
+    value: row.value,
+    tags: parseJsonStringArray(row.tags_json),
+    enabled: Number(row.enabled) !== 0,
+    weight: Number(row.weight ?? 1),
+    pinned: Number(row.pinned ?? 0) !== 0,
+    deletedAt: row.deleted_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }))
+}
+// 中文注释：是什么：optionalTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 optionalTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function optionalTitle(value) {
+  const title = `${value ?? ''}`.trim().slice(0, 200)
+  return title || null
+}
+// 中文注释：是什么：materialItemType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialItemType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function materialItemType(text, imageCount) {
+  if (imageCount && text) return 'mixed'
+  if (imageCount > 1) return 'gallery'
+  if (imageCount === 1) return 'image'
+  return 'text'
+}
+
+// 中文注释：是什么：materialValue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialValue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function materialValue(text, images) {
+  if (text) return text
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return images.map((image) => image.fileName).join('\n')
+}
+
+// 中文注释：是什么：materialTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function materialTitle(title, text, images) {
+  const explicitTitle = optionalTitle(title)
+  if (explicitTitle) return explicitTitle
+  const firstLine = text
+    .split(/\r\n|\r|\n/)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((line) => line.trim())
+    .find(Boolean)
+  if (firstLine) return firstLine.slice(0, 80)
+  if (images.length === 1) return images[0].fileName
+  if (images.length > 1) return `图片组 ${images.length} 张`
+  return null
+}
+
+// 中文注释：是什么：materialAssetInsertValues 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialAssetInsertValues 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function materialAssetInsertValues(asset) {
+  return [
+    asset.itemId,
+    asset.assetType,
+    asset.fileName,
+    asset.filePath,
+    asset.mimeType,
+    asset.fileSize,
+    asset.contentHash,
+    jsonText(asset.sourceMeta),
+    asset.thumbnailPath,
+    asset.thumbnailMimeType,
+    asset.thumbnailSize,
+    asset.sortOrder,
+  ]
+}
+
+// 中文注释：是什么：insertMaterialAssetsFromImages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 insertMaterialAssetsFromImages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta) {
+  const assets = []
+  const writtenPaths = []
+  for (const [index, image] of images.entries()) {
+    const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), sourceMeta, index)
+    writtenPaths.push(...assetStoredPaths(asset))
+    assets.push(asset)
+  }
+  if (!assets.length) return { assets, writtenPaths }
+  try {
+    await conn.query(
+      `INSERT INTO material_assets
+        (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+         source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+       VALUES ?`,
+      [assets.map(materialAssetInsertValues)],
+    )
+  } catch (error) {
+    await removeMaterialFiles(writtenPaths)
+    throw error
+  }
+  return { assets, writtenPaths }
+}
+// 中文注释：是什么：materialTitleFromNames 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialTitleFromNames 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+function materialTitleFromNames(title, text, imageNames) {
+  const explicitTitle = optionalTitle(title)
+  if (explicitTitle) return explicitTitle
+  const firstLine = text
+    .split(/\r\n|\r|\n/)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((line) => line.trim())
+    .find(Boolean)
+  if (firstLine) return firstLine.slice(0, 80)
+  if (imageNames.length === 1) return imageNames[0].slice(0, 200)
+  if (imageNames.length > 1) return `图片组 ${imageNames.length} 张`
+  return null
+}
+
+export {
+  DEFAULT_MATERIAL_PAGE_SIZE,
+  deletedAtSelect,
+  groupExists,
+  insertMaterialAssetsFromImages,
+  itemGroupId,
+  loadItems,
+  loadItemsForGroups,
+  loadMaterialItem,
+  loadMaterialPage,
+  loadMaterialSnapshots,
+  loadQuoteSnapshots,
+  materialAssetInsertValues,
+  materialItemType,
+  materialTitle,
+  materialTitleFromNames,
+  materialValue,
+  optionalTitle,
+  pagedResult,
+  resolveActiveGroupId,
+  uniquePositiveIds,
+  withAssetSourceMeta,
+}
