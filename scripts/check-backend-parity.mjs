@@ -13,7 +13,15 @@ const serverDomainFiles = [
   'server/domain/memory.mjs',
   'server/domain/backup.mjs',
 ]
+const serverDomainLayerFiles = serverDomainFiles.flatMap((file) => [
+  file.replace(/\.mjs$/, '.service.mjs'),
+  file.replace(/\.mjs$/, '.repository.mjs'),
+])
 const serverDomainSources = await Promise.all(serverDomainFiles.map(async (file) => ({
+  file,
+  source: await readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
+})))
+const serverDomainLayerSources = await Promise.all(serverDomainLayerFiles.map(async (file) => ({
   file,
   source: await readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
 })))
@@ -125,6 +133,7 @@ for (const path of [
 for (const path of serverDomainFiles) {
   assertIncludes(workflowSource, path, '.github/workflows/structure-governance.yml paths')
 }
+assertIncludes(workflowSource, 'server/domain/**', '.github/workflows/structure-governance.yml paths')
 assertIncludes(pullRequestTemplate, 'npm run check:backend-parity', '.github/pull_request_template.md')
 for (const contractTopic of [
   'domain commands',
@@ -153,15 +162,40 @@ const commandDomainFactories = new Map([
 ])
 const serverCommandNames = []
 const serverCommandDomainNames = []
+const serverDomainLayerSourceByFile = new Map(serverDomainLayerSources.map(({ file, source }) => [file, source]))
 for (const { file, source } of serverDomainSources) {
   const factoryName = commandDomainFactories.get(file)
   if (!factoryName) throw new Error(`未配置浏览器服务 command domain：${file}`)
+  const domainBase = file.slice('server/domain/'.length).replace(/\.mjs$/, '')
+  const factorySuffix = factoryName.match(/^create([A-Za-z]+)Commands$/)?.[1]
+  if (!factorySuffix) throw new Error(`无法识别浏览器服务 command factory：${factoryName}`)
+  const serviceFile = `server/domain/${domainBase}.service.mjs`
+  const repositoryFile = `server/domain/${domainBase}.repository.mjs`
+  const serviceFactory = `create${factorySuffix}Service`
+  const repositoryFactory = `create${factorySuffix}Repository`
+  const serviceSource = serverDomainLayerSourceByFile.get(serviceFile)
+  const repositorySource = serverDomainLayerSourceByFile.get(repositoryFile)
+  if (!serviceSource) throw new Error(`缺少浏览器服务 domain service：${serviceFile}`)
+  if (!repositorySource) throw new Error(`缺少浏览器服务 domain repository：${repositoryFile}`)
   serverCommandDomainNames.push(factoryName)
   assertIncludes(source, `export function ${factoryName}(ctx)`, `${file} command factory`)
   assertIncludes(serverSource, `import { ${factoryName} } from './domain/${file.slice('server/domain/'.length)}'`, 'server/lan-server.mjs command factory import')
+  assertIncludes(source, `import { ${serviceFactory} } from './${domainBase}.service.mjs'`, `${file} service import`)
+  assertIncludes(source, `const service = ${serviceFactory}(ctx)`, `${file} service wiring`)
+  assertIncludes(serviceSource, `import { ${repositoryFactory} } from './${domainBase}.repository.mjs'`, `${serviceFile} repository import`)
+  assertIncludes(serviceSource, `const repository = ${repositoryFactory}(ctx)`, `${serviceFile} repository wiring`)
+  assertIncludes(repositorySource, `export function ${repositoryFactory}(ctx)`, `${repositoryFile} repository factory`)
+  if (/\bwithConfiguredConn\b|\bconn\.(?:execute|query|beginTransaction|commit|rollback)\b/.test(source)) {
+    console.error(`command 文件不能包含数据库或事务调用：${file}`)
+    process.exit(1)
+  }
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const domainCommands = [...source.matchAll(/\n    async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
   if (!domainCommands.length) throw new Error(`浏览器服务 command domain 为空：${file}`)
+  const serviceCommands = [...serviceSource.matchAll(/\n    async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
+  const repositoryCommands = [...repositorySource.matchAll(/\n    async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
+  assertSameList(`${file} commands/service`, domainCommands.sort(), serviceCommands.sort())
+  assertSameList(`${file} service/repository`, serviceCommands.sort(), repositoryCommands.sort())
   serverCommandNames.push(...domainCommands)
 }
 assertNoDuplicates('浏览器服务 commands', serverCommandNames)
@@ -565,7 +599,7 @@ if (/LIMIT\s+50\b/.test(serverHistoryBlock)) {
   process.exit(1)
 }
 
-const serverHistoryDomainSource = serverDomainSources.find(({ file }) => file === 'server/domain/history.mjs')?.source ?? ''
+const serverHistoryDomainSource = serverDomainLayerSourceByFile.get('server/domain/history.repository.mjs') ?? ''
 const serverClearHistoryStart = serverHistoryDomainSource.indexOf('async clear_history')
 if (serverClearHistoryStart < 0) throw new Error('无法定位浏览器服务 clear_history command')
 const serverClearHistoryBlock = serverHistoryDomainSource.slice(
