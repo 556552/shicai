@@ -6,7 +6,19 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
-import mysql from 'mysql2/promise'
+import { mergeStoredPassword, readPublicDbConfig, writeDbConfig } from './db/config.mjs'
+import { databaseHealth, testMysqlConnection } from './db/connection.mjs'
+import { ensureDatabase as ensureDbSchema, withMigratedConnection } from './db/migrations.mjs'
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  normalizeDailyReviewLimit,
+  normalizeDesiredRetention,
+  normalizeNotifyTime,
+  normalizeResultDensity,
+  normalizeResultDisplayMode,
+  saveSettingsToDb,
+} from './db/settings.mjs'
 import { generateRandomSelection } from './random-engine.mjs'
 import { errorMessage, httpError } from './utils/errors.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from './utils/json.mjs'
@@ -36,7 +48,6 @@ const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(projectRoot, 'dist')
 const dataDir = path.join(projectRoot, 'server-data')
-const configPath = path.join(dataDir, 'mysql-config.json')
 const accessPath = path.join(dataDir, 'access.json')
 const materialUploadDir = path.join(dataDir, 'uploads', 'materials')
 const backgroundUploadDir = path.join(dataDir, 'uploads', 'backgrounds')
@@ -64,30 +75,6 @@ const startedAt = new Date().toISOString()
 const importQueueWorkerHost = os.hostname().replace(/[^A-Za-z0-9_.-]/g, '_')
 const importQueueWorkerId = `lan-${importQueueWorkerHost}-${process.pid}`.slice(0, 80)
 
-const DEFAULT_DB_CONFIG = {
-  host: '127.0.0.1',
-  port: 3306,
-  user: 'root',
-  password: '',
-  database: 'random_token_studio',
-}
-
-const DEFAULT_SETTINGS = {
-  defaultGroupId: null,
-  defaultAllowRepeat: true,
-  defaultOutputFormat: 'lines',
-  autoDeduplicate: true,
-  includeIndex: false,
-  resultDisplayMode: 'auto',
-  resultDensity: 'standard',
-  theme: 'system',
-  language: 'zh-CN',
-  memoryEnabled: true,
-  memoryAutoAddHistory: true,
-  memoryNotifyTime: '19:00',
-  memoryMaxDailyReviews: 50,
-  memoryDesiredRetention: 0.9,
-}
 const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 const MEMORY_FORGETTING_FACTOR = 0.2345679012
 const MAX_MEMORY_COUNTER = MAX_MYSQL_UNSIGNED_INT - 1
@@ -130,8 +117,6 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/webp',
   'image/gif',
 ])
-const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
-const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
 const DISPLAY_CONFIG_VERSION = 4
 const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
 const DISPLAY_PRESET_IDS = new Set(['default', 'exam', 'workflow', 'knowledge', 'quote', 'longform', 'media', 'table', 'code'])
@@ -233,49 +218,6 @@ const mimeTypes = new Map([
   ['.otf', 'font/otf'],
 ])
 const HASHED_ASSET_PATH_PATTERN = /^assets\/([^/]+-)[A-Za-z0-9_-]+\.(js|mjs|css|png|jpg|jpeg|webp|gif|svg|ico|json|wasm|woff|woff2|ttf|otf)$/
-
-// 中文注释：是什么：readDbEnvOverrides 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readDbEnvOverrides 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function readDbEnvOverrides() {
-  const overrides = {}
-  const dbEnvNames = ['DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME']
-  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  const hasDbEnv = dbEnvNames.some((name) => process.env[name] !== undefined && process.env[name] !== '')
-  if (process.env.DB_HOST?.trim()) overrides.host = process.env.DB_HOST.trim()
-  if (process.env.DB_PORT) {
-    overrides.port = readNumberEnv('DB_PORT', DEFAULT_DB_CONFIG.port, { integer: true, min: 1, max: 65535 })
-  }
-  if (process.env.DB_USER?.trim()) overrides.user = process.env.DB_USER.trim()
-  if (process.env.DB_PASSWORD !== undefined && process.env.DB_PASSWORD !== '') {
-    overrides.password = process.env.DB_PASSWORD
-  } else if (hasDbEnv && process.env.MYSQL_ROOT_PASSWORD) {
-    overrides.password = process.env.MYSQL_ROOT_PASSWORD
-  }
-  if (process.env.DB_NAME?.trim()) overrides.database = process.env.DB_NAME.trim()
-  return overrides
-}
-
-// 中文注释：是什么：defaultDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 defaultDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function defaultDbConfig(overrides = readDbEnvOverrides()) {
-  return { ...DEFAULT_DB_CONFIG, ...overrides }
-}
-
-// 中文注释：是什么：readDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function readDbConfig() {
-  const envOverrides = readDbEnvOverrides()
-  const envDefaults = defaultDbConfig(envOverrides)
-  try {
-    const content = await readFile(configPath, 'utf8')
-    return { ...envDefaults, ...JSON.parse(content), ...envOverrides }
-  } catch {
-    return envDefaults
-  }
-}
-
-// 中文注释：是什么：writeDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function writeDbConfig(config) {
-  await mkdir(dataDir, { recursive: true })
-  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`)
-}
 
 // 中文注释：是什么：legacyHashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 legacyHashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function legacyHashPassword(password, salt) {
@@ -574,60 +516,6 @@ function requestHostOrigin(req) {
   const proto = trustedForwardedHeader(req, 'x-forwarded-proto') || 'http'
   const host = trustedForwardedHeader(req, 'x-forwarded-host') || req.headers.host
   return host ? `${proto}://${Array.isArray(host) ? host[0] : host}` : ''
-}
-
-// 中文注释：是什么：publicDbConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 publicDbConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function publicDbConfig(config) {
-  return {
-    ...config,
-    password: '',
-  }
-}
-
-// 中文注释：是什么：sameConnection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sameConnection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function sameConnection(left, right) {
-  return (
-    left.host?.trim() === right.host?.trim() &&
-    Number(left.port) === Number(right.port) &&
-    left.user?.trim() === right.user?.trim() &&
-    left.database?.trim() === right.database?.trim()
-  )
-}
-
-// 中文注释：是什么：mergeStoredPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeStoredPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function mergeStoredPassword(config) {
-  const saved = await readDbConfig()
-  if (!config.password && saved.password && sameConnection(config, saved)) {
-    return {
-      ...config,
-      password: saved.password,
-    }
-  }
-  return config
-}
-
-// 中文注释：是什么：validateConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 validateConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function validateConfig(config) {
-  if (!config?.host?.trim()) throw new Error('MySQL 主机不能为空')
-  if (!config?.user?.trim()) throw new Error('MySQL 用户名不能为空')
-  if (!config?.database?.trim()) throw new Error('数据库名称不能为空')
-  if (!/^[A-Za-z0-9_]+$/.test(config.database)) {
-    throw new Error('数据库名称只能包含英文字母、数字和下划线')
-  }
-}
-
-// 中文注释：是什么：mysqlConn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mysqlConn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function mysqlConn(config, includeDatabase = true) {
-  validateConfig(config)
-  return mysql.createConnection({
-    host: config.host.trim(),
-    port: Number(config.port),
-    user: config.user.trim(),
-    password: config.password || undefined,
-    database: includeDatabase ? config.database.trim() : undefined,
-    charset: 'utf8mb4',
-    dateStrings: true,
-  })
 }
 
 // 中文注释：是什么：createSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1813,161 +1701,14 @@ const SCHEMA_MIGRATIONS = [
   },
 ]
 
-// 中文注释：是什么：ensureSchemaMigrationsTable 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensureSchemaMigrationsTable 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function ensureSchemaMigrationsTable(conn) {
-  await conn.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version INT UNSIGNED NOT NULL,
-      name VARCHAR(120) NOT NULL,
-      applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (version)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  `)
-}
-
-// 中文注释：是什么：runSchemaMigrations 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 runSchemaMigrations 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function runSchemaMigrations(conn) {
-  await ensureSchemaMigrationsTable(conn)
-  const [rows] = await conn.query('SELECT version FROM schema_migrations')
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  const appliedVersions = new Set(rows.map((row) => Number(row.version)))
-
-  for (const migration of SCHEMA_MIGRATIONS) {
-    if (appliedVersions.has(migration.version)) continue
-    await migration.up(conn)
-    await conn.execute(
-      'INSERT INTO schema_migrations (version, name) VALUES (?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name)',
-      [migration.version, migration.name],
-    )
-  }
-}
-
-// 中文注释：是什么：ensureDatabase 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensureDatabase 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+// 中文注释：是什么：按当前 domain 迁移初始化数据库；为什么：建表定义留在 domain，配置、建库和迁移调度交给 db 基础层；用处：initialize_database 命令；目的：让业务入口不直接关心数据库初始化细节。
 async function ensureDatabase(config) {
-  let serverConn
-  let conn
-  try {
-    serverConn = await mysqlConn(config, false)
-    await serverConn.query(
-      `CREATE DATABASE IF NOT EXISTS \`${config.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
-    )
-
-    conn = await mysqlConn(config)
-    await runSchemaMigrations(conn)
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
-    await saveSettingsToDb(conn, settings)
-  } finally {
-    await serverConn?.end()
-    await conn?.end()
-  }
+  return ensureDbSchema(config, SCHEMA_MIGRATIONS)
 }
 
-// 中文注释：是什么：testMysqlConnection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 testMysqlConnection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function testMysqlConnection(config) {
-  let conn
-  try {
-    conn = await mysqlConn(config, false)
-    await conn.query('SELECT 1')
-    const [rows] = await conn.execute(
-      'SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ?',
-      [config.database.trim()],
-    )
-    return rows.length ? '连接成功，数据库已存在' : '连接成功，数据库尚未初始化'
-  } finally {
-    await conn?.end()
-  }
-}
-
-// 中文注释：是什么：loadSettings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadSettings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function loadSettings(conn) {
-  const [rows] = await conn.query('SELECT setting_key, setting_value FROM app_settings')
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  const values = new Map(rows.map((row) => [row.setting_key, row.setting_value]))
-  const settings = { ...DEFAULT_SETTINGS }
-
-  const defaultGroupId = values.get('default_group_id')
-  settings.defaultGroupId = defaultGroupId ? Number(defaultGroupId) : null
-  settings.defaultAllowRepeat =
-    values.get('default_allow_repeat') === undefined
-      ? settings.defaultAllowRepeat
-      : values.get('default_allow_repeat') === 'true'
-  settings.defaultOutputFormat =
-    values.get('default_output_format') ?? settings.defaultOutputFormat
-  settings.autoDeduplicate =
-    values.get('auto_deduplicate') === undefined
-      ? settings.autoDeduplicate
-      : values.get('auto_deduplicate') === 'true'
-  settings.includeIndex =
-    values.get('include_index') === undefined
-      ? settings.includeIndex
-      : values.get('include_index') === 'true'
-  settings.resultDisplayMode = normalizeResultDisplayMode(
-    values.get('result_display_mode') ?? settings.resultDisplayMode,
-  )
-  settings.resultDensity = normalizeResultDensity(
-    values.get('result_density') ?? settings.resultDensity,
-  )
-  settings.theme = values.get('theme') ?? settings.theme
-  settings.language = values.get('language') ?? settings.language
-  settings.memoryEnabled =
-    values.get('memory_enabled') === undefined
-      ? settings.memoryEnabled
-      : values.get('memory_enabled') === 'true'
-  settings.memoryAutoAddHistory =
-    values.get('memory_auto_add_history') === undefined
-      ? settings.memoryAutoAddHistory
-      : values.get('memory_auto_add_history') === 'true'
-  settings.memoryNotifyTime = normalizeNotifyTime(
-    values.get('memory_notify_time') ?? settings.memoryNotifyTime,
-  )
-  settings.memoryMaxDailyReviews = normalizeDailyReviewLimit(
-    values.get('memory_max_daily_reviews') ?? settings.memoryMaxDailyReviews,
-  )
-  settings.memoryDesiredRetention = normalizeDesiredRetention(
-    values.get('memory_desired_retention') ?? settings.memoryDesiredRetention,
-  )
-
-  if (settings.defaultGroupId === null) {
-    const [groupRows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL ORDER BY id LIMIT 1')
-    settings.defaultGroupId = groupRows[0]?.id ? Number(groupRows[0].id) : null
-  }
-
-  return settings
-}
-
-// 中文注释：是什么：saveSettingsToDb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveSettingsToDb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function saveSettingsToDb(conn, settings) {
-  const pairs = [
-    ['default_group_id', settings.defaultGroupId?.toString() ?? ''],
-    ['default_allow_repeat', Boolean(settings.defaultAllowRepeat).toString()],
-    ['default_output_format', settings.defaultOutputFormat ?? 'lines'],
-    ['auto_deduplicate', Boolean(settings.autoDeduplicate).toString()],
-    ['include_index', Boolean(settings.includeIndex).toString()],
-    ['result_display_mode', normalizeResultDisplayMode(settings.resultDisplayMode)],
-    ['result_density', normalizeResultDensity(settings.resultDensity)],
-    ['theme', settings.theme ?? 'system'],
-    ['language', settings.language ?? 'zh-CN'],
-    ['memory_enabled', Boolean(settings.memoryEnabled).toString()],
-    ['memory_auto_add_history', Boolean(settings.memoryAutoAddHistory).toString()],
-    ['memory_notify_time', normalizeNotifyTime(settings.memoryNotifyTime)],
-    [
-      'memory_max_daily_reviews',
-      normalizeDailyReviewLimit(settings.memoryMaxDailyReviews).toString(),
-    ],
-    ['memory_desired_retention', normalizeDesiredRetention(settings.memoryDesiredRetention).toString()],
-  ]
-
-  for (const [key, value] of pairs) {
-    await conn.execute(
-      `
-      INSERT INTO app_settings (setting_key, setting_value)
-      VALUES (?, ?)
-      ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)
-      `,
-      [key, value],
-    )
-  }
+// 中文注释：是什么：打开已迁移连接的业务包装；为什么：命令只传入回调，连接配置和迁移交给 db 基础层；用处：所有数据库命令；目的：减少 domain 与数据库基础设施的耦合。
+async function withConfiguredConn(handler) {
+  return withMigratedConnection(SCHEMA_MIGRATIONS, handler)
 }
 
 // 中文注释：是什么：loadGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -2576,70 +2317,64 @@ async function quoteGroupId(conn, quoteId) {
 }
 
 // 中文注释：是什么：connectedAppData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 connectedAppData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function connectedAppData(config, requestedGroupId, options = {}) {
-  let conn
-  try {
-    conn = await mysqlConn(config)
-    await runSchemaMigrations(conn)
-    const settings = await loadSettings(conn)
-    const activeGroupId = await resolveActiveGroupId(conn, requestedGroupId, settings)
-    const groups = await loadGroups(conn)
-    const materialPage = await loadMaterialPage(conn, {
-      ...(options.materialQuery ?? {}),
-      groupId: activeGroupId,
-      offset: options.materialQuery?.offset ?? 0,
-    })
-    const historyPage = await loadHistoryPage(conn, {
-      groupFilter: 'current',
-      selectedGroupId: activeGroupId,
-      ...(options.historyQuery ?? {}),
-      offset: options.historyQuery?.offset ?? 0,
-    })
-    const presets = await loadPresets(conn)
-    const quoteGroups = await loadQuoteGroups(conn)
-    const quoteItems = await loadQuoteItems(conn)
-    const tagStats = await loadTagStats(conn)
-    const memory = await loadMemoryData(conn, settings)
+async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) {
+  const settings = await loadSettings(conn)
+  const activeGroupId = await resolveActiveGroupId(conn, requestedGroupId, settings)
+  const groups = await loadGroups(conn)
+  const materialPage = await loadMaterialPage(conn, {
+    ...(options.materialQuery ?? {}),
+    groupId: activeGroupId,
+    offset: options.materialQuery?.offset ?? 0,
+  })
+  const historyPage = await loadHistoryPage(conn, {
+    groupFilter: 'current',
+    selectedGroupId: activeGroupId,
+    ...(options.historyQuery ?? {}),
+    offset: options.historyQuery?.offset ?? 0,
+  })
+  const presets = await loadPresets(conn)
+  const quoteGroups = await loadQuoteGroups(conn)
+  const quoteItems = await loadQuoteItems(conn)
+  const tagStats = await loadTagStats(conn)
+  const memory = await loadMemoryData(conn, settings)
 
-    return {
-      dbConfig: publicDbConfig(config),
-      status: { ok: true, message: 'MySQL 已连接' },
-      settings,
-      groups,
-      activeGroupId,
-      items: materialPage.items,
-      materialPage: {
-        total: materialPage.total,
-        limit: materialPage.limit,
-        offset: materialPage.offset,
-        hasMore: materialPage.hasMore,
-      },
-      history: historyPage.items,
-      historyPage: {
-        total: historyPage.total,
-        limit: historyPage.limit,
-        offset: historyPage.offset,
-        hasMore: historyPage.hasMore,
-      },
-      presets,
-      quoteGroups,
-      quoteItems,
-      tagStats,
-      memory,
-    }
-  } finally {
-    await conn?.end()
+  return {
+    dbConfig,
+    status: { ok: true, message: 'MySQL 已连接' },
+    settings,
+    groups,
+    activeGroupId,
+    items: materialPage.items,
+    materialPage: {
+      total: materialPage.total,
+      limit: materialPage.limit,
+      offset: materialPage.offset,
+      hasMore: materialPage.hasMore,
+    },
+    history: historyPage.items,
+    historyPage: {
+      total: historyPage.total,
+      limit: historyPage.limit,
+      offset: historyPage.offset,
+      hasMore: historyPage.hasMore,
+    },
+    presets,
+    quoteGroups,
+    quoteItems,
+    tagStats,
+    memory,
   }
 }
 
 // 中文注释：是什么：appData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function appData(requestedGroupId, options = {}) {
-  const config = await readDbConfig()
+  const dbConfig = await readPublicDbConfig()
   try {
-    return await connectedAppData(config, requestedGroupId, options)
+    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：首屏数据只需要已迁移连接；用处：读取完整 appData；目的：避免业务层直接读取数据库配置或创建连接。
+    return await withConfiguredConn((conn) => connectedAppData(conn, dbConfig, requestedGroupId, options))
   } catch (error) {
     return {
-      dbConfig: publicDbConfig(config),
+      dbConfig,
       status: { ok: false, message: errorMessage(error) },
       settings: DEFAULT_SETTINGS,
       groups: [],
@@ -5084,37 +4819,6 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
   return JSON.stringify({ version: 2, sequence, items, ...(meta ? { meta } : {}) })
 }
 
-// 中文注释：是什么：normalizeNotifyTime 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeNotifyTime 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeNotifyTime(value) {
-  const text = `${value ?? ''}`.trim()
-  return /^\d{2}:\d{2}$/.test(text) ? text : '19:00'
-}
-
-// 中文注释：是什么：normalizeResultDisplayMode 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeResultDisplayMode 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeResultDisplayMode(value) {
-  const text = `${value ?? ''}`.trim()
-  return RESULT_DISPLAY_MODES.has(text) ? text : DEFAULT_SETTINGS.resultDisplayMode
-}
-
-// 中文注释：是什么：normalizeResultDensity 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeResultDensity 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeResultDensity(value) {
-  const text = `${value ?? ''}`.trim()
-  return RESULT_DENSITIES.has(text) ? text : DEFAULT_SETTINGS.resultDensity
-}
-
-// 中文注释：是什么：normalizeDailyReviewLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDailyReviewLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeDailyReviewLimit(value) {
-  const limit = Math.floor(safeNumber(value) ?? NaN)
-  if (!Number.isFinite(limit)) return 50
-  return Math.min(500, Math.max(10, limit))
-}
-
-// 中文注释：是什么：normalizeDesiredRetention 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDesiredRetention 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeDesiredRetention(value) {
-  const retention = finiteMemoryNumber(value, 0.9)
-  return Math.min(0.95, Math.max(0.8, Math.round(retention * 100) / 100))
-}
-
 // 中文注释：是什么：normalizeMemoryRating 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryRating 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryRating(value) {
   const rating = `${value ?? ''}`.trim()
@@ -5486,19 +5190,6 @@ async function loadMemoryData(conn, settings) {
   }
 }
 
-// 中文注释：是什么：withConfiguredConn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 withConfiguredConn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function withConfiguredConn(handler) {
-  const config = await readDbConfig()
-  let conn
-  try {
-    conn = await mysqlConn(config)
-    await runSchemaMigrations(conn)
-    return await handler(conn)
-  } finally {
-    await conn?.end()
-  }
-}
-
 // 中文注释：是什么：diskHealth 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 diskHealth 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function diskHealth() {
   await mkdir(dataDir, { recursive: true })
@@ -5510,32 +5201,6 @@ async function diskHealth() {
     freeBytes,
     totalBytes,
     usedPercent: totalBytes ? Math.round(((totalBytes - freeBytes) / totalBytes) * 100) : 0,
-  }
-}
-
-// 中文注释：是什么：databaseHealth 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 databaseHealth 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function databaseHealth() {
-  const config = await readDbConfig()
-  let conn
-  try {
-    const started = Date.now()
-    conn = await mysqlConn(config)
-    await conn.query('SELECT 1')
-    return {
-      ok: true,
-      latencyMs: Date.now() - started,
-      host: config.host,
-      database: config.database,
-    }
-  } catch (error) {
-    return {
-      ok: false,
-      message: errorMessage(error),
-      host: config.host,
-      database: config.database,
-    }
-  } finally {
-    await conn?.end()
   }
 }
 
@@ -5612,37 +5277,36 @@ async function readAlertHistory() {
 
 // 中文注释：是什么：imageStorageStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageStorageStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function imageStorageStatus() {
-  let conn
   try {
-    conn = await mysqlConn(await readDbConfig())
-    const [rows] = await conn.query(`
-      SELECT COUNT(*) AS file_count, COALESCE(SUM(file_size), 0) AS total_bytes
-      FROM (
-        SELECT file_path, MAX(file_size) AS file_size FROM (
-          SELECT file_path, file_size FROM material_assets
-          UNION ALL
-          SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM material_assets WHERE thumbnail_path IS NOT NULL
-          UNION ALL
-          SELECT file_path, file_size FROM generation_history_assets
-          UNION ALL
-          SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
-          UNION ALL
-          SELECT file_path, file_size FROM background_assets
-          UNION ALL
-          SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM background_assets WHERE thumbnail_path IS NOT NULL
-        ) image_files
-        GROUP BY file_path
-      ) unique_files
-    `)
-    return {
-      ok: true,
-      fileCount: Number(rows[0]?.file_count ?? 0),
-      totalBytes: Number(rows[0]?.total_bytes ?? 0),
-    }
+    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：统计查询需要已迁移的媒体表；用处：图片存储健康状态；目的：复用数据库基础层连接生命周期。
+    return await withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query(`
+        SELECT COUNT(*) AS file_count, COALESCE(SUM(file_size), 0) AS total_bytes
+        FROM (
+          SELECT file_path, MAX(file_size) AS file_size FROM (
+            SELECT file_path, file_size FROM material_assets
+            UNION ALL
+            SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM material_assets WHERE thumbnail_path IS NOT NULL
+            UNION ALL
+            SELECT file_path, file_size FROM generation_history_assets
+            UNION ALL
+            SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+            UNION ALL
+            SELECT file_path, file_size FROM background_assets
+            UNION ALL
+            SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM background_assets WHERE thumbnail_path IS NOT NULL
+          ) image_files
+          GROUP BY file_path
+        ) unique_files
+      `)
+      return {
+        ok: true,
+        fileCount: Number(rows[0]?.file_count ?? 0),
+        totalBytes: Number(rows[0]?.total_bytes ?? 0),
+      }
+    })
   } catch (error) {
     return { ok: false, fileCount: 0, totalBytes: 0, message: errorMessage(error) }
-  } finally {
-    await conn?.end()
   }
 }
 
@@ -5764,113 +5428,109 @@ async function runMediaConsistencyCheck(conn) {
 
 // 中文注释：是什么：latestMediaConsistencyReport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 latestMediaConsistencyReport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function latestMediaConsistencyReport() {
-  let conn
   try {
-    conn = await mysqlConn(await readDbConfig())
-    await runSchemaMigrations(conn)
-    const [rows] = await conn.query(`
-      SELECT status, referenced_file_count, checked_file_count, missing_count, orphan_count, report_json,
-        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
-      FROM media_consistency_reports
-      ORDER BY id DESC
-      LIMIT 1
-    `)
-    if (!rows.length) {
-      return {
-        ok: true,
-        status: 'pending',
-        referencedFileCount: 0,
-        checkedFileCount: 0,
-        missingCount: 0,
-        orphanCount: 0,
-        sizeMismatchCount: 0,
-        createdAt: null,
+    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：读取巡检报告前需要确保报告表已迁移；用处：运维状态汇总；目的：避免本函数直接处理连接和迁移。
+    return await withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query(`
+        SELECT status, referenced_file_count, checked_file_count, missing_count, orphan_count, report_json,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+        FROM media_consistency_reports
+        ORDER BY id DESC
+        LIMIT 1
+      `)
+      if (!rows.length) {
+        return {
+          ok: true,
+          status: 'pending',
+          referencedFileCount: 0,
+          checkedFileCount: 0,
+          missingCount: 0,
+          orphanCount: 0,
+          sizeMismatchCount: 0,
+          createdAt: null,
+        }
       }
-    }
-    const parsed = parseJsonObject(rows[0].report_json) ?? {}
-    return {
-      ok: rows[0].status === 'ok',
-      status: rows[0].status,
-      referencedFileCount: Number(rows[0].referenced_file_count ?? 0),
-      checkedFileCount: Number(rows[0].checked_file_count ?? 0),
-      missingCount: Number(rows[0].missing_count ?? 0),
-      orphanCount: Number(rows[0].orphan_count ?? 0),
-      sizeMismatchCount: Number(parsed.sizeMismatchCount ?? 0),
-      createdAt: rows[0].created_at,
-      missingFiles: Array.isArray(parsed.missingFiles) ? parsed.missingFiles.slice(0, 20) : [],
-      orphanFiles: Array.isArray(parsed.orphanFiles) ? parsed.orphanFiles.slice(0, 20) : [],
-    }
+      const parsed = parseJsonObject(rows[0].report_json) ?? {}
+      return {
+        ok: rows[0].status === 'ok',
+        status: rows[0].status,
+        referencedFileCount: Number(rows[0].referenced_file_count ?? 0),
+        checkedFileCount: Number(rows[0].checked_file_count ?? 0),
+        missingCount: Number(rows[0].missing_count ?? 0),
+        orphanCount: Number(rows[0].orphan_count ?? 0),
+        sizeMismatchCount: Number(parsed.sizeMismatchCount ?? 0),
+        createdAt: rows[0].created_at,
+        missingFiles: Array.isArray(parsed.missingFiles) ? parsed.missingFiles.slice(0, 20) : [],
+        orphanFiles: Array.isArray(parsed.orphanFiles) ? parsed.orphanFiles.slice(0, 20) : [],
+      }
+    })
   } catch (error) {
     return { ok: false, status: 'error', message: errorMessage(error), referencedFileCount: 0, checkedFileCount: 0, missingCount: 0, orphanCount: 0 }
-  } finally {
-    await conn?.end()
   }
 }
 
 // 中文注释：是什么：displayObservationStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 displayObservationStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function displayObservationStatus() {
-  let conn
   try {
-    conn = await mysqlConn(await readDbConfig())
-    await runSchemaMigrations(conn)
-    const [[summary]] = await conn.query(`
-      SELECT
-        COUNT(*) AS total_count,
-        SUM(event_type = 'feedback') AS feedback_count,
-        SUM(event_type = 'expand') AS expand_count,
-        SUM(quality_score < 75) AS low_quality_count,
-        ROUND(AVG(quality_score)) AS average_score
-      FROM display_observations
-      WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-    `)
-    const [riskRows] = await conn.query(`
-      SELECT risk_flags_json
-      FROM display_observations
-      WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-      ORDER BY id DESC
-      LIMIT 500
-    `)
-    const [recentRows] = await conn.query(`
-      SELECT event_type, item_key, kind, preferred_mode, quality_score, risk_flags_json,
-        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
-      FROM display_observations
-      ORDER BY id DESC
-      LIMIT 8
-    `)
-    const riskCounts = new Map()
-    for (const row of riskRows) {
-      for (const flag of parseJsonStringArray(row.risk_flags_json)) {
-        riskCounts.set(flag, (riskCounts.get(flag) ?? 0) + 1)
+    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：展示观察状态依赖已迁移的观察表；用处：运维状态汇总；目的：集中复用数据库连接基础层。
+    return await withConfiguredConn(async (conn) => {
+      const [[summary]] = await conn.query(`
+        SELECT
+          COUNT(*) AS total_count,
+          SUM(event_type = 'feedback') AS feedback_count,
+          SUM(event_type = 'expand') AS expand_count,
+          SUM(quality_score < 75) AS low_quality_count,
+          ROUND(AVG(quality_score)) AS average_score
+        FROM display_observations
+        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+      `)
+      const [riskRows] = await conn.query(`
+        SELECT risk_flags_json
+        FROM display_observations
+        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+        ORDER BY id DESC
+        LIMIT 500
+      `)
+      const [recentRows] = await conn.query(`
+        SELECT event_type, item_key, kind, preferred_mode, quality_score, risk_flags_json,
+          DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+        FROM display_observations
+        ORDER BY id DESC
+        LIMIT 8
+      `)
+      const riskCounts = new Map()
+      for (const row of riskRows) {
+        for (const flag of parseJsonStringArray(row.risk_flags_json)) {
+          riskCounts.set(flag, (riskCounts.get(flag) ?? 0) + 1)
+        }
       }
-    }
-    return {
-      ok: true,
-      totalCount: Number(summary.total_count ?? 0),
-      feedbackCount: Number(summary.feedback_count ?? 0),
-      expandCount: Number(summary.expand_count ?? 0),
-      lowQualityCount: Number(summary.low_quality_count ?? 0),
-      averageScore: Number(summary.average_score ?? 0),
-      topRiskFlags: [...riskCounts.entries()]
-        // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-        .sort((left, right) => right[1] - left[1])
-        .slice(0, 6)
+      return {
+        ok: true,
+        totalCount: Number(summary.total_count ?? 0),
+        feedbackCount: Number(summary.feedback_count ?? 0),
+        expandCount: Number(summary.expand_count ?? 0),
+        lowQualityCount: Number(summary.low_quality_count ?? 0),
+        averageScore: Number(summary.average_score ?? 0),
+        topRiskFlags: [...riskCounts.entries()]
+          // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          .sort((left, right) => right[1] - left[1])
+          .slice(0, 6)
+          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          .map(([flag, count]) => ({ flag, count })),
         // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-        .map(([flag, count]) => ({ flag, count })),
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      recent: recentRows.map((row) => ({
-        eventType: row.event_type,
-        itemKey: row.item_key,
-        kind: row.kind,
-        preferredMode: row.preferred_mode,
-        qualityScore: Number(row.quality_score ?? 0),
-        riskFlags: parseJsonStringArray(row.risk_flags_json),
-        createdAt: row.created_at,
-      })),
-    }
+        recent: recentRows.map((row) => ({
+          eventType: row.event_type,
+          itemKey: row.item_key,
+          kind: row.kind,
+          preferredMode: row.preferred_mode,
+          qualityScore: Number(row.quality_score ?? 0),
+          riskFlags: parseJsonStringArray(row.risk_flags_json),
+          createdAt: row.created_at,
+        })),
+      }
+    })
   } catch (error) {
     return { ok: false, totalCount: 0, feedbackCount: 0, lowQualityCount: 0, averageScore: 0, topRiskFlags: [], recent: [], message: errorMessage(error) }
-  } finally {
-    await conn?.end()
   }
 }
 
