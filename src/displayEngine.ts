@@ -492,11 +492,14 @@ export function resolveResultDisplayMode(
   if (mode !== 'auto') return mode
   if (!sourceItems.length) return 'card'
 
-  const lowQualityCount = sourceItems.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.quality.score < 60).length
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const lowQualityCount = sourceItems.filter((item) => item.quality.score < 60).length
   if (lowQualityCount >= Math.max(3, sourceItems.length * 0.35)) return 'raw'
   if (safeTotalCount >= 1000) return 'list'
-  if (sourceItems.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.kind === 'table')) return 'table'
-  if (safeTotalCount >= 120 && sourceItems.every(/* 中文注释：是什么：every 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 every 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.kind === 'plain')) return 'list'
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (sourceItems.some((item) => item.kind === 'table')) return 'table'
+  // 中文注释：是什么：every 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 every 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (safeTotalCount >= 120 && sourceItems.every((item) => item.kind === 'plain')) return 'list'
   return 'card'
 }
 
@@ -542,7 +545,8 @@ function incrementDisplayCount<T extends string>(counts: Partial<Record<T, numbe
 // 中文注释：是什么：normalizeDisplayItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDisplayItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeDisplayItems(items: unknown): DisplayItem[] {
   if (!Array.isArray(items)) return []
-  return items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item): item is DisplayItem => {
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return items.filter((item): item is DisplayItem => {
     if (!item || typeof item !== 'object') return false
     const source = item as Partial<DisplayItem>
     const score = (source.quality as Partial<DisplayQuality> | undefined)?.score
@@ -564,8 +568,10 @@ export function compareDisplayAlgorithms(
   const totalCount = normalizeCount(safeOptions.totalCount, sourceInputs.length)
   const beforeConfig = { algorithmVariant: 'stable' as const, ...safeOptions.beforeConfig }
   const afterConfig = { algorithmVariant: 'next' as const, ...safeOptions.afterConfig }
-  const beforeItems = sourceInputs.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (input) => buildDisplayItem(withDisplayConfigOverrides(input, beforeConfig)))
-  const afterItems = sourceInputs.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (input) => buildDisplayItem(withDisplayConfigOverrides(input, afterConfig)))
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const beforeItems = sourceInputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, beforeConfig)))
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const afterItems = sourceInputs.map((input) => buildDisplayItem(withDisplayConfigOverrides(input, afterConfig)))
   const regressionThreshold = Math.max(0, safeNumber(safeOptions.regressionThreshold) ?? 8)
   const changes: DisplayAlgorithmComparisonChange[] = []
   let changedKindCount = 0
@@ -578,8 +584,10 @@ export function compareDisplayAlgorithms(
     const before = beforeItems[index]
     const after = afterItems[index]
     const scoreDelta = after.quality.score - before.quality.score
-    const addedRiskFlags = after.riskFlags.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (flag) => !before.riskFlags.includes(flag))
-    const removedRiskFlags = before.riskFlags.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (flag) => !after.riskFlags.includes(flag))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const addedRiskFlags = after.riskFlags.filter((flag) => !before.riskFlags.includes(flag))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const removedRiskFlags = before.riskFlags.filter((flag) => !after.riskFlags.includes(flag))
     const kindChanged = before.kind !== after.kind
     const modeChanged = before.preferredMode !== after.preferredMode
     if (kindChanged) changedKindCount += 1
@@ -694,7 +702,8 @@ export function displayCopyText(item: DisplayItem, config?: MaterialGroupDisplay
   })
   if (templated) return templated
   if (item.fields.length) {
-    return item.fields.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field) => `${field.label}: ${field.value}`).join('\n')
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return item.fields.map((field) => `${field.label}: ${field.value}`).join('\n')
   }
   return visibleRawText(item)
 }
@@ -713,7 +722,8 @@ export function normalizeDisplayConfig(
   config: MaterialGroupDisplayConfig | null | undefined = {},
 ): Required<MaterialGroupDisplayConfig> {
   const source: Partial<MaterialGroupDisplayConfig> = isDisplayRecord(config) ? config : {}
-  const preset = DISPLAY_PRESETS.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === source.presetId)?.config ?? DISPLAY_PRESETS[0].config
+  // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const preset = DISPLAY_PRESETS.find((item) => item.id === source.presetId)?.config ?? DISPLAY_PRESETS[0].config
   const fieldLabels = normalizeConfigStringList(source.fieldLabels ?? preset.fieldLabels, 12)
   const fieldMappings = normalizeFieldMappings(source.fieldMappings ?? preset.fieldMappings)
   const fieldSource = normalizeFieldSource(source.fieldSource ?? preset.fieldSource)
@@ -766,14 +776,16 @@ function isDisplayKind(value: unknown): value is DisplayKind {
 
 // 中文注释：是什么：isDisplayPresetId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isDisplayPresetId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isDisplayPresetId(value: unknown): value is DisplayPresetId {
-  return DISPLAY_PRESETS.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (preset) => preset.id === value)
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return DISPLAY_PRESETS.some((preset) => preset.id === value)
 }
 
 // 中文注释：是什么：normalizeWordList 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeWordList 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeWordList(value: unknown, fallback: string[]) {
   if (!Array.isArray(value)) return fallback
   const words = value
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => normalizeConfigText(word))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((word) => normalizeConfigText(word))
     .filter(Boolean)
     .slice(0, 80)
   return words.length ? words : fallback
@@ -783,7 +795,8 @@ function normalizeWordList(value: unknown, fallback: string[]) {
 function normalizeConfigStringList(value: unknown, limit: number) {
   if (!Array.isArray(value)) return []
   return value
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => normalizeConfigText(item))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((item) => normalizeConfigText(item))
     .filter(Boolean)
     .slice(0, limit)
 }
@@ -994,7 +1007,8 @@ function buildMissingItem(input: DisplayInput): DisplayItem {
 // 中文注释：是什么：analyzeText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 analyzeText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function analyzeText(text: string): TextMetrics {
   const normalized = normalizeLineBreaks(text).trim()
-  const lines = normalized.split('\n').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).filter(Boolean)
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const lines = normalized.split('\n').map((line) => line.trim()).filter(Boolean)
   const charCount = normalized.length
   const tokenCount = normalized ? normalized.split(/\s+/).filter(Boolean).length : 0
   const cjkCount = (normalized.match(/[\u4e00-\u9fa5]/g) ?? []).length
@@ -1041,8 +1055,12 @@ function classifyDisplayKind(
     /^\d+[\s.、-]/.test(metrics.normalized) ||
     keyValueLineCount >= 3 ||
     configuredFieldSignal ||
-    fields.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field) => config.actionWords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => field.includes(word))) ||
-    fields.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field) => config.resultWords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => field.includes(word)))
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    fields.some((field) => config.actionWords.some((word) => field.includes(word))) ||
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    fields.some((field) => config.resultWords.some((word) => field.includes(word)))
   const isLongNarrative =
     metrics.charCount > 650 ||
     (metrics.charCount > 420 && metrics.lineCount >= 3) ||
@@ -1075,8 +1093,10 @@ function extractDisplayFields(
       ? splitTableFields(text, config)
       : splitLikelyFields(text, config)
 
-  return values.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value, index) => {
-    const mapping = config.fieldMappings.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.index === index)
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return values.map((value, index) => {
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const mapping = config.fieldMappings.find((item) => item.index === index)
     if (mapping?.visible === false) return null
     const keyValue = keyValueField(value)
     return {
@@ -1084,7 +1104,8 @@ function extractDisplayFields(
       value: clampFieldValue(keyValue?.value ?? value, mapping?.maxLines),
       confidence: inferFieldConfidence(value, index, values, kind, config),
     }
-  }).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field): field is DisplayField => Boolean(field)).slice(0, 8)
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  }).filter((field): field is DisplayField => Boolean(field)).slice(0, 8)
 }
 
 // 中文注释：是什么：displayTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 displayTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1108,8 +1129,10 @@ function displayTitle(
   if (explicitTitle) return clampText(explicitTitle, 120)
   if (kind === 'media') return assetCount > 1 || itemType === 'gallery' ? `图片组 ${assetCount} 张` : '图片素材'
   if (kind === 'structured' || kind === 'table') {
-    const id = fields.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field) => field.label === '编号')?.value
-    const module = fields.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field) => field.label === '模块')?.value
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const id = fields.find((field) => field.label === '编号')?.value
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const module = fields.find((field) => field.label === '模块')?.value
     if (id && module) return clampText(`${id} ${module}`, 120)
     if (module) return clampText(module, 120)
   }
@@ -1152,8 +1175,10 @@ function displaySummary(
   if (templatedSummary) return clampText(templatedSummary, 180)
   if (kind === 'structured' || kind === 'table') {
     const useful = fields
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field) => field.label !== '编号' && field.label !== '模块')
-      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field) => field.value)
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((field) => field.label !== '编号' && field.label !== '模块')
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((field) => field.value)
       .slice(0, 3)
     return clampText(useful.join(' · '), 140)
   }
@@ -1192,7 +1217,8 @@ function scoreDisplayQuality(input: {
   const lowStructureConfidence =
     (input.kind === 'structured' || input.kind === 'table') &&
     input.fields.length > 0 &&
-    input.fields.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (total, field) => total + field.confidence, 0) / input.fields.length < 0.55
+    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    input.fields.reduce((total, field) => total + field.confidence, 0) / input.fields.length < 0.55
   const overflowRisk = input.rawText.length > 420 || input.complexity >= 7
   const tooNarrow = input.rawText.length > 180 && input.fields.length < 2
   const importantTextClipped = bodyTooLong && input.fields.length === 0
@@ -1268,7 +1294,8 @@ function neutralDisplayQuality(source: DisplayQuality): DisplayQuality {
 function displayConfidence(kind: DisplayKind, fields: DisplayField[], quality: DisplayQuality) {
   if (kind === 'missing') return 0
   const fieldConfidence = fields.length
-    ? fields.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (total, field) => total + field.confidence, 0) / fields.length
+    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    ? fields.reduce((total, field) => total + field.confidence, 0) / fields.length
     : kind === 'structured' || kind === 'table'
       ? 0.55
       : 0.82
@@ -1362,7 +1389,9 @@ function displayRuleHits(
     rules.push({
       id: 'fields-extracted',
       label: '字段抽取',
-      reason: `抽取 ${fields.length} 个字段，平均置信度 ${Math.round((fields.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (total, field) => total + field.confidence, 0) / fields.length) * 100)}%。`,
+      reason: `抽取 ${fields.length} 个字段，平均置信度 ${Math.round((fields.reduce(
+        /* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+        (total, field) => total + field.confidence, 0) / fields.length) * 100)}%。`,
       impact: 'extract',
     })
   }
@@ -1421,7 +1450,8 @@ function displayDiagnostics(
     algorithmVersion: DISPLAY_ALGORITHM_VERSION,
     configVersion: config.version,
     presetId: config.presetId,
-    modeReason: rules.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (rule) => rule.impact === 'mode')?.reason ?? `${kind}:${preferredMode}`,
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    modeReason: rules.find((rule) => rule.impact === 'mode')?.reason ?? `${kind}:${preferredMode}`,
     qualityReason,
     metrics: {
       charCount: metrics.charCount,
@@ -1440,7 +1470,8 @@ function isDuplicateBody(title: string, text: string, kind: DisplayKind) {
   if (kind === 'structured') return true
   if (kind === 'code' || kind === 'table') return false
   if (kind === 'longText') {
-    const lines = normalizeLineBreaks(text).split('\n').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).filter(Boolean)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const lines = normalizeLineBreaks(text).split('\n').map((line) => line.trim()).filter(Boolean)
     return lines.length > 1 && normalizeInline(lines[0]) === normalizeInline(title)
   }
   const firstLine = firstMeaningfulLine(text)
@@ -1455,8 +1486,10 @@ function splitTableFields(
   const configured = splitConfiguredFields(text, config)
   if (configured.length) return configured
 
-  const lines = normalizeLineBreaks(text).split('\n').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).filter(Boolean)
-  const firstDataLine = lines.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => !/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line)) ?? ''
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const lines = normalizeLineBreaks(text).split('\n').map((line) => line.trim()).filter(Boolean)
+  // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const firstDataLine = lines.find((line) => !/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line)) ?? ''
   if (firstDataLine.includes('\t')) return compactParts(firstDataLine.split('\t'))
   if (firstDataLine.includes('|')) return compactParts(firstDataLine.split('|'))
   if (firstDataLine.includes(',')) return compactParts(firstDataLine.split(','))
@@ -1471,7 +1504,8 @@ function splitLikelyFields(
   const configured = splitConfiguredFields(text, config)
   if (configured.length) return configured
 
-  const lines = normalizeLineBreaks(text).split('\n').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).filter(Boolean)
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const lines = normalizeLineBreaks(text).split('\n').map((line) => line.trim()).filter(Boolean)
   const keyValueLines = lines.filter(isKeyValueLine)
   if (keyValueLines.length >= 3) return keyValueLines
 
@@ -1501,7 +1535,8 @@ function splitConfiguredFields(
   if (source.type === 'json') return splitJsonFields(normalized, config)
   if (source.type === 'regex') return splitRegexFields(normalized, config)
   if (source.type === 'line') {
-    return normalizeLineBreaks(normalized).split('\n').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => normalizeInline(line)).filter(Boolean)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return normalizeLineBreaks(normalized).split('\n').map((line) => normalizeInline(line)).filter(Boolean)
   }
   if (source.type === 'separator') return splitSeparatorFields(normalized, source)
   return []
@@ -1515,11 +1550,14 @@ function splitJsonFields(text: string, config: Required<MaterialGroupDisplayConf
     const source = parsed as Record<string, unknown>
     if (config.fieldMappings.length) {
       return config.fieldMappings
-        .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (mapping) => source[mapping.sourceKey || mapping.label || mapping.role || ''])
-        .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => normalizeInline(formatFieldSourceValue(value)))
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .map((mapping) => source[mapping.sourceKey || mapping.label || mapping.role || ''])
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .map((value) => normalizeInline(formatFieldSourceValue(value)))
         .filter(Boolean)
     }
-    return Object.values(source).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => normalizeInline(formatFieldSourceValue(value))).filter(Boolean)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return Object.values(source).map((value) => normalizeInline(formatFieldSourceValue(value))).filter(Boolean)
   } catch {
     return []
   }
@@ -1535,14 +1573,17 @@ function splitRegexFields(text: string, config: Required<MaterialGroupDisplayCon
     if (!match) return []
     if (config.fieldMappings.length) {
       return config.fieldMappings
-        .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (mapping) => {
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .map((mapping) => {
           if (mapping.sourceKey && match.groups?.[mapping.sourceKey]) return match.groups[mapping.sourceKey]
           return match[mapping.index + 1]
         })
-        .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => normalizeInline(value))
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .map((value) => normalizeInline(value))
         .filter(Boolean)
     }
-    return match.slice(1).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => normalizeInline(value)).filter(Boolean)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return match.slice(1).map((value) => normalizeInline(value)).filter(Boolean)
   } catch {
     return []
   }
@@ -1633,7 +1674,8 @@ function mergeShortFieldParts(parts: string[], config: Required<MaterialGroupDis
       previous.length <= 2 &&
       part.length <= 4 &&
       !/^\d+/.test(previous) &&
-      !config.actionWords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => part.includes(word))
+      // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      !config.actionWords.some((word) => part.includes(word))
     ) {
       result[result.length - 1] = `${previous} ${part}`
     } else {
@@ -1652,15 +1694,19 @@ function inferFieldLabel(
 ) {
   const keyValue = keyValueField(value)
   if (keyValue?.label) return keyValue.label
-  const mappedLabel = config.fieldMappings.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (mapping) => mapping.index === index)?.label
+  // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const mappedLabel = config.fieldMappings.find((mapping) => mapping.index === index)?.label
   if (mappedLabel) return mappedLabel
   const configuredLabel = config.fieldLabels[index]
   if (configuredLabel) return configuredLabel
   if (/^\d+([.、-]\d+)*$/.test(value)) return '编号'
   if (index === 0 && /^\d+/.test(value)) return '编号'
-  if (index <= 1 && value.length <= 12 && !config.actionWords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => value.includes(word))) return '模块'
-  if (config.actionWords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => value.includes(word))) return '动作'
-  if (config.resultWords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => value.includes(word))) return value.includes('支撑') ? '价值' : '结果'
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (index <= 1 && value.length <= 12 && !config.actionWords.some((word) => value.includes(word))) return '模块'
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (config.actionWords.some((word) => value.includes(word))) return '动作'
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (config.resultWords.some((word) => value.includes(word))) return value.includes('支撑') ? '价值' : '结果'
   if (index === values.length - 1) return '结果'
   return index <= 3 ? '对象' : `字段 ${index + 1}`
 }
@@ -1674,11 +1720,14 @@ function inferFieldConfidence(
   config: Required<MaterialGroupDisplayConfig>,
 ) {
   if (keyValueField(value)) return 0.86
-  if (config.fieldMappings.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (mapping) => mapping.index === index)) return 0.94
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (config.fieldMappings.some((mapping) => mapping.index === index)) return 0.94
   if (config.fieldLabels[index]) return 0.9
   if (/^\d+([.、-]\d+)*$/.test(value)) return 0.95
-  if (config.actionWords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => value.includes(word))) return 0.82
-  if (config.resultWords.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (word) => value.includes(word))) return 0.78
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (config.actionWords.some((word) => value.includes(word))) return 0.82
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (config.resultWords.some((word) => value.includes(word))) return 0.78
   if (index <= 1 && value.length <= 12) return 0.72
   if (kind === 'table' && values.length >= 3) return 0.68
   return 0.52
@@ -1697,8 +1746,10 @@ function isCodeLike(text: string, lines: string[]) {
     }
   }
   return /(^|\n)\s*(import|export|const|let|function|class|SELECT|INSERT|UPDATE|DELETE|CREATE)\b/i.test(text) ||
-    lines.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => /^\[?\d{4}-\d{2}-\d{2}/.test(line) && /\b(INFO|WARN|ERROR|DEBUG)\b/i.test(line)) ||
-    lines.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => /[{}()[\];]|=>|<\/?[a-z][\s>]/i.test(line)) && lines.length > 1
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    lines.some((line) => /^\[?\d{4}-\d{2}-\d{2}/.test(line) && /\b(INFO|WARN|ERROR|DEBUG)\b/i.test(line)) ||
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    lines.some((line) => /[{}()[\];]|=>|<\/?[a-z][\s>]/i.test(line)) && lines.length > 1
 }
 
 // 中文注释：是什么：hasFencedCodeBlock 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hasFencedCodeBlock 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1737,7 +1788,8 @@ function textSimilarity(left: string, right: string) {
   const leftTokens = new Set(normalizedLeft.split(/\s+/).filter(Boolean))
   const rightTokens = new Set(normalizedRight.split(/\s+/).filter(Boolean))
   if (!leftTokens.size || !rightTokens.size) return 0
-  const intersection = [...leftTokens].filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (token) => rightTokens.has(token)).length
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const intersection = [...leftTokens].filter((token) => rightTokens.has(token)).length
   return intersection / Math.max(leftTokens.size, rightTokens.size)
 }
 
@@ -1755,7 +1807,8 @@ function kindLabel(kind: DisplayKind) {
 
 // 中文注释：是什么：firstMeaningfulLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 firstMeaningfulLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function firstMeaningfulLine(text: unknown) {
-  return normalizeLineBreaks(text).split('\n').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).find(Boolean) ?? ''
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return normalizeLineBreaks(text).split('\n').map((line) => line.trim()).find(Boolean) ?? ''
 }
 
 // 中文注释：是什么：normalizeLineBreaks 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeLineBreaks 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1792,7 +1845,8 @@ function isDisplayRecord(value: unknown): value is Record<string, unknown> {
 
 // 中文注释：是什么：compactParts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 compactParts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function compactParts(parts: string[]) {
-  return parts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => normalizeInline(part)).filter(Boolean)
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return parts.map((part) => normalizeInline(part)).filter(Boolean)
 }
 
 // 中文注释：是什么：renderDisplayTemplate 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderDisplayTemplate 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1807,8 +1861,10 @@ function renderDisplayTemplate(
   },
 ) {
   if (!template) return ''
-  const fieldMap = new Map(context.fields.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (field) => [normalizeInline(field.label), field.value]))
-  const result = template.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, /* 中文注释：是什么：replace 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 replace 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, token: string) => {
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const fieldMap = new Map(context.fields.map((field) => [normalizeInline(field.label), field.value]))
+  // 中文注释：是什么：replace 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 replace 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const result = template.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, token: string) => {
     const key = normalizeInline(token)
     if (key === 'index' || key === '序号') return context.index
     if (key === 'title' || key === '标题') return context.title

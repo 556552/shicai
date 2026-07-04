@@ -79,7 +79,8 @@ export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdr
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [ready, setReady] = useState(false)
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
 
@@ -181,11 +182,13 @@ export function AmbientShaderBackdrop({ visual, className }: AmbientShaderBackdr
       if (!reduceMotion) frame = window.requestAnimationFrame(render)
     }
 
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => resize())
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => resize())
     observer?.observe(canvas)
     render(0)
 
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => {
       disposed = true
       if (frame) window.cancelAnimationFrame(frame)
       observer?.disconnect()

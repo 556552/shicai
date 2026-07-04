@@ -65,7 +65,8 @@ function check(name, condition, detail = '') {
 
 // 中文注释：是什么：includesAll 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 includesAll 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function includesAll(source, tokens) {
-  return tokens.every(/* 中文注释：是什么：every 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 every 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (token) => source.includes(token))
+  // 中文注释：是什么：every 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 every 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return tokens.every((token) => source.includes(token))
 }
 
 // 中文注释：是什么：blocksFor 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 blocksFor 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -95,7 +96,8 @@ function blocksFor(selector) {
 
 // 中文注释：是什么：hasBlurSaturate 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hasBlurSaturate 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hasBlurSaturate(selector) {
-  return blocksFor(selector).some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => /backdrop-filter:\s*blur\([^)]*\)\s+saturate\([^)]*\)/.test(block))
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return blocksFor(selector).some((block) => /backdrop-filter:\s*blur\([^)]*\)\s+saturate\([^)]*\)/.test(block))
 }
 
 const workspacePages = [
@@ -197,32 +199,38 @@ check('focus 状态', css.includes(':focus-visible') && css.includes(':focus-wit
 check(
   '记忆待处理内容完整展开',
   blocksFor('.memory-review-row').some(
-    /* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => /flex:\s*0\s+0\s+auto/.test(block) && /overflow:\s*visible/.test(block),
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    (block) => /flex:\s*0\s+0\s+auto/.test(block) && /overflow:\s*visible/.test(block),
   ) && blocksFor('.memory-review-preview').some(
-    /* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => /max-height:\s*none/.test(block) && /overflow:\s*visible/.test(block) && /white-space:\s*pre-wrap/.test(block),
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    (block) => /max-height:\s*none/.test(block) && /overflow:\s*visible/.test(block) && /white-space:\s*pre-wrap/.test(block),
   ),
   '待处理行必须保持自然高度，长素材内容交给外层列表滚动',
 )
 check(
   '素材库弹窗工具栏不裁剪',
   blocksFor('.material-library-dialog-body > .list-tools').some(
-    /* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => /repeat\(auto-fit,\s*minmax\(112px,\s*1fr\)\)/.test(block) && /overflow:\s*visible/.test(block),
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    (block) => /repeat\(auto-fit,\s*minmax\(112px,\s*1fr\)\)/.test(block) && /overflow:\s*visible/.test(block),
   ) && !/\.material-library-dialog-body\s*>\s*\.list-tools\s+\.material-filter-field[^{]*\{[^}]*display:\s*none/.test(sources.mobile),
   '筛选工具栏必须自动换行，不能隐藏中等宽度下的控件',
 )
 check(
   '语录管理左右布局',
   blocksFor('.quote-manager-body').some(
-    /* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => /grid-template-columns:\s*minmax\(260px,\s*300px\)\s+minmax\(0,\s*1fr\)/.test(block) && /overflow:\s*hidden/.test(block),
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    (block) => /grid-template-columns:\s*minmax\(260px,\s*300px\)\s+minmax\(0,\s*1fr\)/.test(block) && /overflow:\s*hidden/.test(block),
   ),
   '语录库列表必须固定在左侧，编辑区必须占据主区域',
 )
 check(
   '语录条目三列稳定布局',
   blocksFor('.quote-item-row').some(
-    /* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)\s+auto/.test(block),
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    (block) => /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)\s+auto/.test(block),
   ) && blocksFor('.quote-item-content strong').some(
-    /* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => /max-height:\s*74px/.test(block) && /overflow:\s*auto/.test(block) && /white-space:\s*pre-wrap/.test(block),
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    (block) => /max-height:\s*74px/.test(block) && /overflow:\s*auto/.test(block) && /white-space:\s*pre-wrap/.test(block),
   ),
   '语录条目必须按开关、内容、操作三列展示，长文本在内容区内部滚动',
 )
@@ -262,7 +270,8 @@ for (const selector of modalRoots) {
 for (const sourceName of ['app', 'documentImport', 'nativeDialog', 'nativeSheet']) {
   const source = sources[sourceName]
   const dialogs = [...source.matchAll(/<[^>]*role="dialog"[^>]*>/g)]
-  dialogs.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => {
+  // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  dialogs.forEach((match) => {
     if (match[0].includes('native-popover')) return
     check(`弹层 aria-modal ${sourceName}`, match[0].includes('aria-modal="true"'), match[0].slice(0, 120))
   })

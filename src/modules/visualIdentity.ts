@@ -129,7 +129,8 @@ export function ambientVisualStyle(visual: AmbientVisual): CSSProperties {
 export async function resolveAmbientImagePalette(source: string): Promise<AmbientPalette | null> {
   if (typeof window === 'undefined' || typeof Image === 'undefined') return null
 
-  const image = await loadPaletteImage(source).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
+  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const image = await loadPaletteImage(source).catch(() => null)
   if (!image) return null
 
   const canvas = document.createElement('canvas')
@@ -175,20 +176,25 @@ export async function resolveAmbientImagePalette(source: string): Promise<Ambien
   }
 
   const ranked = [...buckets.values()]
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (bucket) => bucket.weight > 0)
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (bucket) => ({
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((bucket) => bucket.weight > 0)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((bucket) => ({
       r: Math.round(bucket.r / bucket.weight),
       g: Math.round(bucket.g / bucket.weight),
       b: Math.round(bucket.b / bucket.weight),
       weight: bucket.weight * Math.log(bucket.count + 1),
     }))
-    .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right.weight - left.weight)
+    // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .sort((left, right) => right.weight - left.weight)
 
   if (!ranked.length) return null
   const primary = ranked[0]
-  const secondary = ranked.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (color) => hueDistance(rgbToHsl(primary.r, primary.g, primary.b).h, rgbToHsl(color.r, color.g, color.b).h) > 42)
+  // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const secondary = ranked.find((color) => hueDistance(rgbToHsl(primary.r, primary.g, primary.b).h, rgbToHsl(color.r, color.g, color.b).h) > 42)
     ?? shiftRgbHue(primary, 74)
-  const accent = ranked.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (color) => hueDistance(rgbToHsl(primary.r, primary.g, primary.b).h, rgbToHsl(color.r, color.g, color.b).h) > 108)
+  // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const accent = ranked.find((color) => hueDistance(rgbToHsl(primary.r, primary.g, primary.b).h, rgbToHsl(color.r, color.g, color.b).h) > 108)
     ?? shiftRgbHue(primary, 152)
   return paletteFromRgb(primary, secondary, accent)
 }
@@ -198,15 +204,21 @@ function resultArtworkUrl(payload: MediaHistoryPayload | null, assets: MaterialA
   const safeAssets = normalizeMaterialAssets(assets)
   if (!safeAssets.length) return undefined
   const assetEntries = safeAssets
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset): [string, MaterialAsset] => [materialAssetKey(asset), asset])
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([key]) => Boolean(key))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((asset): [string, MaterialAsset] => [materialAssetKey(asset), asset])
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter(([key]) => Boolean(key))
   const assetMap = new Map(assetEntries)
-  const orderedAssets = (payload?.sequence ?? []).flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (itemId) => {
+  // 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const orderedAssets = (payload?.sequence ?? []).flatMap((itemId) => {
     const item = safeGet(safeGet(payload, 'items'), safeText(itemId))
     const assetIds = Array.isArray(safeGet(item, 'assetIds')) ? safeGet(item, 'assetIds') as unknown[] : []
-    return assetIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (assetId) => assetMap.get(safeText(assetId))).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset): asset is MaterialAsset => Boolean(asset))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return assetIds.map((assetId) => assetMap.get(safeText(assetId))).filter((asset): asset is MaterialAsset => Boolean(asset))
   }) ?? []
-  const candidate = [...orderedAssets, ...safeAssets].find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => materialAssetImageSrc(asset, 'thumbnail'))
+  // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const candidate = [...orderedAssets, ...safeAssets].find((asset) => materialAssetImageSrc(asset, 'thumbnail'))
   return candidate ? materialAssetImageSrc(candidate, 'thumbnail') : undefined
 }
 
@@ -216,7 +228,8 @@ function firstResultTitle(payload: MediaHistoryPayload | null, resultText: strin
   const firstItem = firstId === undefined ? null : safeGet(safeGet(payload, 'items'), safeText(firstId))
   const title = safeText(safeGet(firstItem, 'title')).trim() || safeText(safeGet(firstItem, 'text')).trim()
   if (title) return title.slice(0, 80)
-  return resultText.split(/\r\n|\r|\n/).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).find(Boolean)?.slice(0, 80) ?? ''
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return resultText.split(/\r\n|\r|\n/).map((line) => line.trim()).find(Boolean)?.slice(0, 80) ?? ''
 }
 
 // 中文注释：是什么：paletteFromSeed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 paletteFromSeed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -261,7 +274,8 @@ function paletteFromRgb(
 
 // 中文注释：是什么：loadPaletteImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPaletteImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function loadPaletteImage(source: string) {
-  return new Promise<HTMLImageElement>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return new Promise<HTMLImageElement>((resolve, reject) => {
     const safeSource = safeText(source)
     if (!safeSource) {
       reject(new Error('empty image source'))
@@ -270,7 +284,8 @@ function loadPaletteImage(source: string) {
     const image = new Image()
     image.crossOrigin = 'anonymous'
     image.decoding = 'async'
-    image.onload = /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => resolve(image)
+    // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    image.onload = () => resolve(image)
     image.onerror = reject
     image.src = safeSource
   })
@@ -294,7 +309,8 @@ function safeMediaPayload(value: unknown): MediaHistoryPayload | null {
   return {
     version: Math.max(1, Math.floor(safeNumber(safeGet(source, 'version')) ?? 1)),
     sequence: Array.isArray(safeGet(source, 'sequence'))
-      ? (safeGet(source, 'sequence') as unknown[]).map(safeNumber).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item): item is number => item !== null)
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      ? (safeGet(source, 'sequence') as unknown[]).map(safeNumber).filter((item): item is number => item !== null)
       : [],
     items: safeGet(source, 'items') && typeof safeGet(source, 'items') === 'object' && !Array.isArray(safeGet(source, 'items')) ? safeGet(source, 'items') as MediaHistoryPayload['items'] : {},
     meta: safeGet(source, 'meta') && typeof safeGet(source, 'meta') === 'object' ? safeGet(source, 'meta') as MediaHistoryPayload['meta'] : undefined,
@@ -304,7 +320,8 @@ function safeMediaPayload(value: unknown): MediaHistoryPayload | null {
 // 中文注释：是什么：normalizeMaterialAssets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMaterialAssets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMaterialAssets(value: unknown): MaterialAsset[] {
   return Array.isArray(value)
-    ? value.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset): asset is MaterialAsset => Boolean(asset) && typeof asset === 'object' && !Array.isArray(asset))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    ? value.filter((asset): asset is MaterialAsset => Boolean(asset) && typeof asset === 'object' && !Array.isArray(asset))
     : []
 }
 

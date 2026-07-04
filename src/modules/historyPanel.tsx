@@ -105,20 +105,26 @@ export function HistoryPanel({
           <Search size={17} />
           <NativeTextField
             value={searchTerm}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onSearchTermChange(event.target.value)}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => onSearchTermChange(event.target.value)}
             placeholder="搜索历史"
           />
         </label>
         <NativeMenu
           className="filter-select"
           value={groupFilter}
-          onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onGroupFilterChange(event.target.value)}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onGroupFilterChange(event.target.value)}
           title="历史来源"
         >
           <option value="current">当前素材库</option>
           <option value="all">全部来源</option>
           <option value="mixed">混合素材库</option>
-          {groups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
+          {groups.map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (group) => (
             <option value={`group:${group.id}`} key={group.id}>
               {group.name}
             </option>
@@ -128,13 +134,17 @@ export function HistoryPanel({
           className="filter-select"
           type="date"
           value={dateFilter}
-          onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onDateFilterChange(event.target.value)}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onDateFilterChange(event.target.value)}
           title="按日期筛选"
         />
         <NativeMenu
           className="filter-select"
           value={sortMode}
-          onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onSortModeChange(event.target.value as HistorySortMode)}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onSortModeChange(event.target.value as HistorySortMode)}
           title="历史排序"
         >
           <option value="newest">最新优先</option>
@@ -146,7 +156,9 @@ export function HistoryPanel({
           <NativeTextField
             type="checkbox"
             checked={favoriteOnly}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onFavoriteOnlyChange(event.target.checked)}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => onFavoriteOnlyChange(event.target.checked)}
           />
           <span>收藏</span>
         </label>
@@ -176,7 +188,9 @@ export function HistoryPanel({
       <div className={virtualEnabled ? 'history-list virtualized' : 'history-list'} ref={historyContainerRef}>
         {virtualBefore ? <div className="list-virtual-spacer" style={{ height: virtualBefore }} /> : null}
         {histories.length ? (
-          visibleHistories.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => {
+          visibleHistories.map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (entry) => {
             const isFavorite = historyFavorite(entry, favoriteHistoryIds)
 
             return (
@@ -184,7 +198,9 @@ export function HistoryPanel({
                 className={isFavorite ? 'history-row ambient-history-row favorite' : 'history-row ambient-history-row'}
                 key={entry.id}
                 tabIndex={0}
-                onKeyDown={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => openHistoryFromKeyboard(event, entry)}
+                onKeyDown={
+                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (event) => openHistoryFromKeyboard(event, entry)}
               >
                 <div className="history-row-main">
                   <div>
@@ -200,23 +216,35 @@ export function HistoryPanel({
                     <NativeButton
                       className={isFavorite ? 'native-icon-action primary' : 'native-icon-action'}
                       title={isFavorite ? '取消收藏' : '收藏历史'}
-                      onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onToggleFavorite(entry)}
+                      onClick={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => void onToggleFavorite(entry)}
                     >
                       <Pin size={17} />
                     </NativeButton>
-                    <NativeButton className="native-icon-action" title="应用这次历史的生成规则" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onApplyRule(entry)}>
+                    <NativeButton className="native-icon-action" title="应用这次历史的生成规则" onClick={
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => void onApplyRule(entry)}>
                       <Settings size={17} />
                     </NativeButton>
-                    <NativeButton className="native-icon-action" title="查看完整结果" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onOpenHistory(entry)}>
+                    <NativeButton className="native-icon-action" title="查看完整结果" onClick={
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => void onOpenHistory(entry)}>
                       <Maximize2 size={17} />
                     </NativeButton>
-                    <NativeButton className="native-icon-action" title="复制" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onCopyHistory(entry)}>
+                    <NativeButton className="native-icon-action" title="复制" onClick={
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => void onCopyHistory(entry)}>
                       <Copy size={17} />
                     </NativeButton>
-                    <NativeButton className="native-icon-action" title="导出" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onExportHistory(entry)}>
+                    <NativeButton className="native-icon-action" title="导出" onClick={
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => void onExportHistory(entry)}>
                       <Download size={17} />
                     </NativeButton>
-                    <NativeButton className="native-icon-action danger" title="删除" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onDeleteHistory(entry)}>
+                    <NativeButton className="native-icon-action danger" title="删除" onClick={
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => void onDeleteHistory(entry)}>
                       <Trash2 size={17} />
                     </NativeButton>
                   </div>
@@ -234,7 +262,9 @@ export function HistoryPanel({
               <NativeButton
                 className="native-action-button"
                 type="button"
-                onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+                onClick={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  () => {
                   onSearchTermChange('')
                   onDateFilterChange('')
                   onFavoriteOnlyChange(false)

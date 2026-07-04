@@ -11,8 +11,10 @@ function clipboardData(files: File[], items: Array<{ kind: string; type: string;
   }
 }
 
-describe('clipboardBackgroundImageFiles', /* 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
-  it('imports an image once when clipboard files and items expose the same payload', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+describe('clipboardBackgroundImageFiles', () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('imports an image once when clipboard files and items expose the same payload', () => {
     const fileEntry = new File(['image'], 'clipboard.png', { type: 'image/png', lastModified: 1 })
     const itemEntry = new File(['image'], 'different-browser-name.png', { type: 'image/png', lastModified: 2 })
 
@@ -26,7 +28,8 @@ describe('clipboardBackgroundImageFiles', /* 中文注释：是什么：describe
     expect(files[0]?.name).toBe('clipboard.png')
   })
 
-  it('falls back to clipboard items when the files list is empty', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('falls back to clipboard items when the files list is empty', () => {
     const itemEntry = new File(['image'], '', { type: 'image/webp', lastModified: 1 })
 
     const files = clipboardBackgroundImageFiles(clipboardData(

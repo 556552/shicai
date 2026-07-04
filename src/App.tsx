@@ -358,7 +358,8 @@ function isJsonBackupFile(file: File) {
 
 // 中文注释：是什么：validateBrowserBackupRestoreFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 validateBrowserBackupRestoreFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function validateBrowserBackupRestoreFiles(files: File[]) {
-  const oversizedJson = files.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) =>
+  // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const oversizedJson = files.find((file) =>
     isJsonBackupFile(file) && file.size > BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES,
   )
   if (oversizedJson) {
@@ -368,8 +369,10 @@ function validateBrowserBackupRestoreFiles(files: File[]) {
   }
 }
 
-const DocumentImportDialog = lazy(/* 中文注释：是什么：lazy 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 lazy 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () =>
-  import('./DocumentImportDialog').then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (module) => ({ default: module.DocumentImportDialog })),
+// 中文注释：是什么：lazy 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 lazy 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+const DocumentImportDialog = lazy(() =>
+  // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
 
 const IMPORT_REPORT_VIRTUAL_THRESHOLD = 350
@@ -412,7 +415,8 @@ function readLocalStorageItem(key: string) {
 
 // 中文注释：是什么：yieldToMainThread 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 yieldToMainThread 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function yieldToMainThread() {
-  return new Promise<void>(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve) => window.setTimeout(resolve, 0))
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
 }
 
 // 中文注释：是什么：writeLocalStorageItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeLocalStorageItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -530,20 +534,26 @@ function readFullscreenBackgroundMotionPreference() {
 
 // 中文注释：是什么：listenToFullscreenBackgroundFallbackChange 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 listenToFullscreenBackgroundFallbackChange 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function listenToFullscreenBackgroundFallbackChange(listener: () => void) {
-  if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return () => undefined
   const queries = [
     window.matchMedia('(prefers-reduced-motion: reduce)'),
     window.matchMedia('(forced-colors: active)'),
   ]
-  const cleanup = queries.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (query) => {
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const cleanup = queries.map((query) => {
     if (typeof query.addEventListener === 'function') {
       query.addEventListener('change', listener)
-      return /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => query.removeEventListener('change', listener)
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      return () => query.removeEventListener('change', listener)
     }
     query.addListener(listener)
-    return /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => query.removeListener(listener)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return () => query.removeListener(listener)
   })
-  return /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => cleanup.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (dispose) => dispose())
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return () => cleanup.forEach((dispose) => dispose())
 }
 
 // 中文注释：是什么：useVirtualFixedWindow 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useVirtualFixedWindow 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
@@ -552,7 +562,8 @@ function useVirtualFixedWindow(total: number, threshold: number, rowHeight: numb
   const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
   const enabled = total > threshold
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     const container = containerRef.current
     if (!container || !enabled) {
       setRange({ start: 0, end: total, before: 0, after: 0 })
@@ -571,7 +582,8 @@ function useVirtualFixedWindow(total: number, threshold: number, rowHeight: numb
         before: start * rowHeight,
         after: Math.max(0, (total - end) * rowHeight),
       }
-      setRange(/* 中文注释：是什么：setRange 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setRange 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+      // 中文注释：是什么：setRange 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setRange 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setRange((current) => {
         if (
           current.start === nextRange.start &&
           current.end === nextRange.end &&
@@ -591,7 +603,8 @@ function useVirtualFixedWindow(total: number, threshold: number, rowHeight: numb
     scheduleUpdate()
     container.addEventListener('scroll', scheduleUpdate, { passive: true })
     window.addEventListener('resize', scheduleUpdate)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => {
       if (frame) window.cancelAnimationFrame(frame)
       container.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
@@ -641,13 +654,16 @@ function App() {
   const [bulkInput, setBulkInput] = useState(SAMPLE_TEXT)
   const [complexTitle, setComplexTitle] = useState('')
   const [complexText, setComplexText] = useState('')
-  const [smartSeparatorSettings, setSmartSeparatorSettings] = useState<SmartSeparatorSettings>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => readSmartSeparatorSettings())
-  const [complexSeparator, setComplexSeparator] = useState(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => smartSeparatorSettings.separator)
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [smartSeparatorSettings, setSmartSeparatorSettings] = useState<SmartSeparatorSettings>(() => readSmartSeparatorSettings())
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [complexSeparator, setComplexSeparator] = useState(() => smartSeparatorSettings.separator)
   const [smartSeparatorPreview, setSmartSeparatorPreview] = useState<SmartSeparatorPreviewState | null>(null)
   const [complexImages, setComplexImages] = useState<File[]>([])
   const [complexDrafts, setComplexDrafts] = useState<ComplexMaterialDraft[]>([])
   const [documentImportOpen, setDocumentImportOpen] = useState(false)
-  const [expandedComplexDraftIds, setExpandedComplexDraftIds] = useState<Set<string>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Set())
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [expandedComplexDraftIds, setExpandedComplexDraftIds] = useState<Set<string>>(() => new Set())
   const [isDraggingImages, setIsDraggingImages] = useState(false)
   const [complexEditorItem, setComplexEditorItem] = useState<MaterialItem | null>(null)
   const [complexEditorAssets, setComplexEditorAssets] = useState<MaterialAsset[]>([])
@@ -659,7 +675,8 @@ function App() {
   const [complexEditorLoading, setComplexEditorLoading] = useState(false)
   const [isDraggingEditorImages, setIsDraggingEditorImages] = useState(false)
   const [materialDetailViewer, setMaterialDetailViewer] = useState<MaterialDetailViewer | null>(null)
-  const [materialDetailExpandedKeys, setMaterialDetailExpandedKeys] = useState<Set<string>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Set())
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [materialDetailExpandedKeys, setMaterialDetailExpandedKeys] = useState<Set<string>>(() => new Set())
   const [searchTerm, setSearchTerm] = useState('')
   const [materialSearchQuery, setMaterialSearchQuery] = useState('')
   const [materialStatusFilter, setMaterialStatusFilter] = useState<MaterialStatusFilter>('all')
@@ -672,7 +689,8 @@ function App() {
   const [editingItemId, setEditingItemId] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [editingWeight, setEditingWeight] = useState(1)
-  const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Set())
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(() => new Set())
   const [moveTargetGroupId, setMoveTargetGroupId] = useState<number | null>(null)
   const [batchTagValue, setBatchTagValue] = useState('')
   const [lastSave, setLastSave] = useState<LastSave | null>(null)
@@ -684,7 +702,8 @@ function App() {
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [useMixedGroups, setUseMixedGroups] = useState(false)
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
-  const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Set())
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
   const [randomSeed, setRandomSeed] = useState('')
   const [randomWeightMode, setRandomWeightMode] = useState<RandomWeightMode>('item')
   const [randomFairnessMode, setRandomFairnessMode] = useState<RandomFairnessMode>('off')
@@ -700,8 +719,10 @@ function App() {
   const [randomSimulationRows, setRandomSimulationRows] = useState<RandomSimulationRow[]>([])
   const [randomSimulationRunning, setRandomSimulationRunning] = useState(false)
   const [dialogA11yRefreshKey, setDialogA11yRefreshKey] = useState(0)
-  const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Set())
-  const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Set())
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
   const [resultText, setResultText] = useState('')
   const [resultCount, setResultCount] = useState(0)
   const [resultDisplayFormat, setResultDisplayFormat] = useState<ExtendedOutputFormat>('lines')
@@ -712,7 +733,8 @@ function App() {
   const [resultSource, setResultSource] = useState<ResultSource | null>(null)
   const [resultDensity, setResultDensity] = useState<ResultDensity>('standard')
   const [resultDisplayMode, setResultDisplayMode] = useState<ResultDisplayMode>('auto')
-  const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () =>
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(() =>
     readStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, false),
   )
   const [backgroundAssets, setBackgroundAssets] = useState<BackgroundAsset[]>([])
@@ -727,11 +749,13 @@ function App() {
   const [fullscreenBackgroundMotionEnabled, setFullscreenBackgroundMotionEnabled] = useState(readFullscreenBackgroundMotionPreference)
   const [fullscreenBackgroundViewportFallback, setFullscreenBackgroundViewportFallback] = useState(shouldUseFullscreenBackgroundFallback)
   const [fullscreenBackgroundRenderEnvironment, setFullscreenBackgroundRenderEnvironment] = useState(readBackgroundRenderEnvironment)
-  const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => new Set())
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
-  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => activeWorkspaceModuleRef.current)
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
   const [visibleMaterialLibraryCount, setVisibleMaterialLibraryCount] = useState(MATERIAL_LIBRARY_PAGE_SIZE)
   const [historySearchTerm, setHistorySearchTerm] = useState('')
@@ -742,10 +766,12 @@ function App() {
   const [historySortMode, setHistorySortMode] = useState<HistorySortMode>('newest')
   const [historyPageLoading, setHistoryPageLoading] = useState(false)
   const [historyReloadKey, setHistoryReloadKey] = useState(0)
-  const [favoriteHistoryIds, setFavoriteHistoryIds] = useState<Set<number>>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () =>
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [favoriteHistoryIds, setFavoriteHistoryIds] = useState<Set<number>>(() =>
     readStoredNumberSet(HISTORY_FAVORITES_KEY),
   )
-  const [mobileView, setMobileView] = useState<MobileView>(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => mobileViewForWorkspace(activeWorkspaceModule))
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [mobileView, setMobileView] = useState<MobileView>(() => mobileViewForWorkspace(activeWorkspaceModule))
   const [accessState, setAccessState] = useState<AccessState>(
     isBrowserRuntime() ? 'checking' : 'unlocked',
   )
@@ -755,7 +781,8 @@ function App() {
   const [memoryTimeline, setMemoryTimeline] = useState<MemoryReview[]>([])
   const [memoryTimelineTitle, setMemoryTimelineTitle] = useState('')
   const [memoryActionNotice, setMemoryActionNotice] = useState('')
-  const [isOnline, setIsOnline] = useState(/* 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () =>
+  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const [isOnline, setIsOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
   const [pwaPrompt, setPwaPrompt] = useState<PwaInstallPromptEvent | null>(null)
@@ -843,7 +870,8 @@ function App() {
     },
   }
 
-  const focusAfterStateUpdate = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (element: HTMLElement | null) => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const focusAfterStateUpdate = useCallback((element: HTMLElement | null) => {
     if (!element) return
     const windowScroll = { x: window.scrollX, y: window.scrollY }
     const scrollParents: Array<{ element: HTMLElement; left: number; top: number }> = []
@@ -859,13 +887,15 @@ function App() {
       parent = parent.parentElement
     }
 
-    window.requestAnimationFrame(/* 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    window.requestAnimationFrame(() => {
       try {
         element.focus({ preventScroll: true })
       } catch {
         element.focus()
       }
-      scrollParents.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (snapshot) => {
+      // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      scrollParents.forEach((snapshot) => {
         snapshot.element.scrollLeft = snapshot.left
         snapshot.element.scrollTop = snapshot.top
       })
@@ -873,27 +903,32 @@ function App() {
     })
   }, [])
 
-  const closeMysqlSettingsDialog = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const closeMysqlSettingsDialog = useCallback(() => {
     setMysqlSettingsOpen(false)
     focusAfterStateUpdate(systemSettingsTriggerRef.current)
   }, [focusAfterStateUpdate])
 
-  const openDocumentImport = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (event?: ReactMouseEvent<HTMLElement>) => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const openDocumentImport = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
     documentImportTriggerRef.current = event?.currentTarget ?? (document.activeElement as HTMLElement | null)
     setDocumentImportOpen(true)
   }, [])
 
-  const closeDocumentImport = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const closeDocumentImport = useCallback(() => {
     setDocumentImportOpen(false)
     focusAfterStateUpdate(documentImportTriggerRef.current)
   }, [focusAfterStateUpdate])
 
-  const applyData = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (next: AppData) => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const applyData = useCallback((next: AppData) => {
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
     const pagedMaterials = Boolean(next.materialPage)
     const nextBulkInput = pagedMaterials ? bulkInputSnapshotRef.current : materialsTextForGroup(next.items, next.activeGroupId)
     bulkInputGroupRef.current = next.activeGroupId
-    setBulkInput(/* 中文注释：是什么：setBulkInput 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBulkInput 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setBulkInput 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBulkInput 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setBulkInput((current) => {
       if (pagedMaterials) return current
       if (!groupChanged && current !== bulkInputSnapshotRef.current && current !== SAMPLE_TEXT) {
         return current
@@ -912,34 +947,45 @@ function App() {
     setSelectedGroupId(next.activeGroupId)
     setSelectedItemIds(new Set())
     setMoveTargetGroupId(null)
-    setGroupRatios(/* 中文注释：是什么：setGroupRatios 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setGroupRatios 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setGroupRatios 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setGroupRatios 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setGroupRatios((current) => {
       const nextRatios = { ...current }
-      next.groups.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => {
+      // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      next.groups.forEach((group) => {
         nextRatios[group.id] ??= 1
       })
       return nextRatios
     })
-    setSelectedMixedGroupIds(/* 中文注释：是什么：setSelectedMixedGroupIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedMixedGroupIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
-      const knownIds = new Set(next.groups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id))
-      const selected = new Set([...current].filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => knownIds.has(id)))
+    // 中文注释：是什么：setSelectedMixedGroupIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedMixedGroupIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setSelectedMixedGroupIds((current) => {
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const knownIds = new Set(next.groups.map((group) => group.id))
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const selected = new Set([...current].filter((id) => knownIds.has(id)))
       if (!current.size) {
-        next.groups.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => selected.add(group.id))
+        // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        next.groups.forEach((group) => selected.add(group.id))
       }
       return selected
     })
-    setSelectedQuoteGroupId(/* 中文注释：是什么：setSelectedQuoteGroupId 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedQuoteGroupId 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
-      if (current && next.quoteGroups.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id === current)) {
+    // 中文注释：是什么：setSelectedQuoteGroupId 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedQuoteGroupId 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setSelectedQuoteGroupId((current) => {
+      // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      if (current && next.quoteGroups.some((group) => group.id === current)) {
         return current
       }
       return next.quoteGroups[0]?.id ?? null
     })
     loadedMaterialQueryKeyRef.current = defaultMaterialQueryKey(next.activeGroupId)
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
-    setMaterialReloadKey(/* 中文注释：是什么：setMaterialReloadKey 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMaterialReloadKey 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value + 1)
-    setHistoryReloadKey(/* 中文注释：是什么：setHistoryReloadKey 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setHistoryReloadKey 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value + 1)
+    // 中文注释：是什么：setMaterialReloadKey 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMaterialReloadKey 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setMaterialReloadKey((value) => value + 1)
+    // 中文注释：是什么：setHistoryReloadKey 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setHistoryReloadKey 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setHistoryReloadKey((value) => value + 1)
   }, [])
 
-  const loadDataForGroup = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ async (groupId: number | null) => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const loadDataForGroup = useCallback(async (groupId: number | null) => {
     try {
       const next = await appBackend.loadAppData(groupId)
       applyData(next)
@@ -950,53 +996,68 @@ function App() {
     }
   }, [appBackend, applyData])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!browserMode) {
       return
     }
 
     let cancelled = false
     accessBackend.loadAccessStatus()
-      .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (status) => {
+      // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .then((status) => {
         if (cancelled) return
         setAccessState(!status.required || status.authenticated ? 'unlocked' : 'locked')
       })
-      .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
+      // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .catch((error) => {
         if (cancelled) return
         clearAccessToken()
         setAccessState('locked')
         setNotice(errorMessage(error))
       })
 
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => {
       cancelled = true
     }
   }, [accessBackend, browserMode])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (accessState !== 'unlocked') return
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => {
       loadDataForGroup(null)
     }, 0)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [accessState, loadDataForGroup])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     activeWorkspaceModuleRef.current = activeWorkspaceModule
     writeStoredWorkspaceModule(activeWorkspaceModule)
   }, [activeWorkspaceModule])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMaterialSearchQuery(searchTerm), 250)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => setMaterialSearchQuery(searchTerm), 250)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [searchTerm])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setHistorySearchQuery(historySearchTerm), 250)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => setHistorySearchQuery(historySearchTerm), 250)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [historySearchTerm])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!browserMode) return
 
     // 中文注释：是什么：handleOnline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleOnline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1026,7 +1087,8 @@ function App() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
     window.addEventListener('appinstalled', handleAppInstalled)
 
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
@@ -1034,18 +1096,22 @@ function App() {
     }
   }, [browserMode, loadDataForGroup, selectedGroupId])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     // 中文注释：是什么：syncButtonLabels 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 syncButtonLabels 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const syncButtonLabels = (root: ParentNode = document) => {
-      root.querySelectorAll<HTMLButtonElement>('button[title]:not([aria-label])').forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (button) => {
+      // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      root.querySelectorAll<HTMLButtonElement>('button[title]:not([aria-label])').forEach((button) => {
         const title = button.getAttribute('title')?.trim()
         if (title) button.setAttribute('aria-label', title)
       })
     }
 
     syncButtonLabels()
-    const observer = new MutationObserver(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (mutations) => {
-      mutations.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (mutation) => {
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    const observer = new MutationObserver((mutations) => {
+      // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      mutations.forEach((mutation) => {
         if (mutation.type === 'attributes') {
           const target = mutation.target
           if (target instanceof HTMLButtonElement) {
@@ -1054,7 +1120,8 @@ function App() {
           }
           return
         }
-        mutation.addedNodes.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (node) => {
+        // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        mutation.addedNodes.forEach((node) => {
           if (node instanceof HTMLElement) syncButtonLabels(node)
         })
       })
@@ -1067,10 +1134,12 @@ function App() {
       attributeFilter: ['title'],
     })
 
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => observer.disconnect()
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => observer.disconnect()
   }, [])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (complexDraftGroupRef.current === selectedGroupId) return
     complexDraftGroupRef.current = selectedGroupId
     setComplexTitle('')
@@ -1082,7 +1151,8 @@ function App() {
     setComplexEditorItem(null)
   }, [selectedGroupId])
 
-  const closeMaterialLibraryDialog = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const closeMaterialLibraryDialog = useCallback(() => {
     if (busy) return
     setMaterialLibraryDialogOpen(false)
     setSelectedItemIds(new Set())
@@ -1102,7 +1172,8 @@ function App() {
     setIsDraggingImages(false)
   }, [busy])
 
-  const closeTopDialog = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ (root: HTMLElement) => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const closeTopDialog = useCallback((root: HTMLElement) => {
     if (root.classList.contains('background-library-backdrop')) {
       setBackgroundLibraryOpen(false)
       return
@@ -1125,7 +1196,8 @@ function App() {
       setMaterialDetailExpandedKeys(new Set())
       materialDetailTriggerRef.current = null
       if (trigger?.isConnected) {
-        window.requestAnimationFrame(/* 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => trigger.focus({ preventScroll: true }))
+        // 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        window.requestAnimationFrame(() => trigger.focus({ preventScroll: true }))
       }
       return
     }
@@ -1257,21 +1329,28 @@ function App() {
     onEscape: closeTopDialog,
   })
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!documentImportOpen) return
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setDialogA11yRefreshKey(/* 中文注释：是什么：setDialogA11yRefreshKey 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDialogA11yRefreshKey 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value + 1), 80)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    // 中文注释：是什么：setDialogA11yRefreshKey 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDialogA11yRefreshKey 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => setDialogA11yRefreshKey((value) => value + 1), 80)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [documentImportOpen])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!data?.status.ok || selectedGroupId === null || data.activeGroupId !== selectedGroupId) return
     if (autoLoadedHistoryGroupRef.current === selectedGroupId) return
 
-    const latestHistory = data.history.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.groupId === selectedGroupId)
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const latestHistory = data.history.find((entry) => entry.groupId === selectedGroupId)
     autoLoadedHistoryGroupRef.current = selectedGroupId
     if (!latestHistory) {
       let cancelled = false
-      const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+      // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const timer = window.setTimeout(() => {
         if (cancelled) return
         setResultText('')
         setResultCount(0)
@@ -1280,17 +1359,20 @@ function App() {
         setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
         setResultSource(null)
       }, 0)
-      return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+      // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+      return () => {
         cancelled = true
         window.clearTimeout(timer)
       }
     }
 
     let cancelled = false
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => {
       if (cancelled || document.visibilityState === 'hidden') return
       historyBackend.loadHistoryDetail(latestHistory.id)
-        .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (detail) => {
+        // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .then((detail) => {
           if (cancelled) return
           applyHistoryDetail(latestHistory, detail)
           setResultSource({
@@ -1298,42 +1380,53 @@ function App() {
             label: `当前素材库上次历史：${historySourceName(latestHistory)} · ${latestHistory.createdAt}`,
           })
         })
-        .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .catch(() => {
           if (!cancelled) autoLoadedHistoryGroupRef.current = null
         })
     }, 1000)
 
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
   }, [data?.activeGroupId, data?.history, data?.status.ok, historyBackend, selectedGroupId])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     const summary = data?.memory.summary
     if (!summary?.shouldNotify || !summary.notificationDate || !summary.notificationText) return
     if (readLocalStorageItem(MEMORY_NOTICE_KEY) === summary.notificationDate) return
     writeLocalStorageItem(MEMORY_NOTICE_KEY, summary.notificationDate)
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setNotice(summary.notificationText), 0)
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => setNotice(summary.notificationText), 0)
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification('蓍蔡复习提醒', { body: summary.notificationText })
     }
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [data?.memory.summary])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (accessState !== 'unlocked' || !data?.status.ok) return
-    const timer = window.setInterval(/* 中文注释：是什么：setInterval 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setInterval 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：setInterval 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setInterval 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setInterval(() => {
       loadDataForGroup(selectedGroupId)
     }, 60_000)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearInterval(timer)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearInterval(timer)
   }, [accessState, data?.status.ok, loadDataForGroup, selectedGroupId])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!browserMode || accessState !== 'unlocked') return
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => {
       loadOpsStatusFromBrowser<ServerOpsStatus>()
-        .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (status) => {
+        // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .then(async (status) => {
           setOpsStatus(status)
           if (!data?.status.ok) return
           const [recycleEntries, operations] = await Promise.all([
@@ -1343,12 +1436,15 @@ function App() {
           setRecycleBin(recycleEntries)
           setOperationJournal(operations)
         })
-        .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined)
+        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .catch(() => undefined)
     }, 0)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [accessState, browserMode, data?.status.ok, opsBackend])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     const hasConfirmDialog = Boolean(
       pendingDeleteGroup || pendingBatchDeleteIds.length || pendingClearGroup || confirmAction,
     )
@@ -1368,7 +1464,8 @@ function App() {
     }
 
     window.addEventListener('keydown', handleConfirmKeyDown)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.removeEventListener('keydown', handleConfirmKeyDown)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.removeEventListener('keydown', handleConfirmKeyDown)
   }, [
     busy,
     confirmAction,
@@ -1405,7 +1502,8 @@ function App() {
 
   // 中文注释：是什么：openImageViewer 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openImageViewer 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function openImageViewer(images: PreviewImage[], index: number) {
-    const available = images.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.src)
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const available = images.filter((image) => image.src)
     if (!available.length) return
     setImageViewer({
       images: available,
@@ -1422,12 +1520,15 @@ function App() {
   }
 
   const selectedGroup = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => data?.groups.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id === selectedGroupId) ?? null,
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    () => data?.groups.find((group) => group.id === selectedGroupId) ?? null,
     [data?.groups, selectedGroupId],
   )
 
   const activeGroupDisplayConfig = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () =>
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () =>
       selectedGroup
         ? groupDisplayConfigDraft?.groupId === selectedGroup.id
           ? editableDisplayConfig(groupDisplayConfigDraft.config)
@@ -1439,7 +1540,8 @@ function App() {
   const effectiveDisplayDiagnosticsVisible =
     displayDiagnosticsVisible || Boolean(activeResultDisplayConfig?.featureFlags?.diagnostics)
   const activeDisplayConfigIssues = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => activeGroupDisplayConfig ? validateDisplayConfigDraft(activeGroupDisplayConfig) : [],
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => activeGroupDisplayConfig ? validateDisplayConfigDraft(activeGroupDisplayConfig) : [],
     [activeGroupDisplayConfig],
   )
 
@@ -1458,7 +1560,8 @@ function App() {
   function applySelectedDisplayPreset() {
     if (!selectedGroup || !activeGroupDisplayConfig) return
     const presetId = activeGroupDisplayConfig.presetId ?? 'default'
-    const preset = DISPLAY_PRESETS.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === presetId) ?? DISPLAY_PRESETS[0]
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const preset = DISPLAY_PRESETS.find((item) => item.id === presetId) ?? DISPLAY_PRESETS[0]
     setGroupDisplayConfigDraft({
       groupId: selectedGroup.id,
       config: editableDisplayConfig({
@@ -1468,30 +1571,37 @@ function App() {
     })
   }
 
-  const groupDisplayConfigs = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
-    const configs = new Map((data?.groups ?? []).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => [group.id, normalizeDisplayConfig(group.displayConfig)]))
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const groupDisplayConfigs = useMemo(() => {
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const configs = new Map((data?.groups ?? []).map((group) => [group.id, normalizeDisplayConfig(group.displayConfig)]))
     if (selectedGroup && activeGroupDisplayConfig) {
       configs.set(selectedGroup.id, normalizeDisplayConfig(activeGroupDisplayConfig))
     }
     return configs
   }, [activeGroupDisplayConfig, data?.groups, selectedGroup])
   const materialDetailPayload = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => materialDetailViewer ? materialPayloadFromItem(materialDetailViewer.item, materialDetailViewer.assets) : null,
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => materialDetailViewer ? materialPayloadFromItem(materialDetailViewer.item, materialDetailViewer.assets) : null,
     [materialDetailViewer],
   )
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!materialDetailViewer) return
-    const frame = window.requestAnimationFrame(/* 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const frame = window.requestAnimationFrame(() => {
       const dialog = materialDetailDialogRef.current
       const firstFocusable = dialog ? focusableElements(dialog)[0] : null
       const focusTarget = firstFocusable ?? dialog
       focusTarget?.focus()
     })
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.cancelAnimationFrame(frame)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.cancelAnimationFrame(frame)
   }, [materialDetailViewer])
 
-  const materialQueryPayload = useMemo<MaterialQueryPayload>(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const materialQueryPayload = useMemo<MaterialQueryPayload>(() => ({
     groupId: selectedGroupId,
     searchTerm: materialSearchQuery,
     statusFilter: materialStatusFilter,
@@ -1511,7 +1621,8 @@ function App() {
     selectedGroupId,
   ])
 
-  const historyQueryPayload = useMemo<HistoryQueryPayload>(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const historyQueryPayload = useMemo<HistoryQueryPayload>(() => ({
     groupId: selectedGroupId,
     selectedGroupId,
     groupFilter: historyGroupFilter,
@@ -1530,12 +1641,14 @@ function App() {
     selectedGroupId,
   ])
 
-  const selectedHistory = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const selectedHistory = useMemo(() => {
     if (data?.historyPage) return data.history
     const date = historyDateFilter.trim()
     const entries = data?.history ?? []
     return entries
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => {
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((entry) => {
         if (historyGroupFilter === 'current' && entry.groupId !== selectedGroupId) return false
         if (historyGroupFilter === 'mixed' && !entry.sourceLabel) return false
         if (historyGroupFilter.startsWith('group:')) {
@@ -1546,7 +1659,8 @@ function App() {
         if (date && !entry.createdAt.startsWith(date)) return false
         return true
       })
-      .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => {
+      // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .sort((left, right) => {
         const favoriteDelta =
           Number(historyFavorite(right, favoriteHistoryIds)) -
           Number(historyFavorite(left, favoriteHistoryIds))
@@ -1567,23 +1681,30 @@ function App() {
     selectedGroupId,
   ])
 
-  const currentItems = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const currentItems = useMemo(() => {
     if (!data || selectedGroupId === null) return []
-    return data.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId === selectedGroupId)
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return data.items.filter((item) => item.groupId === selectedGroupId)
   }, [data, selectedGroupId])
 
   const materialTagOptions = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => data?.tagStats?.length
-      ? uniqueTags(data.tagStats.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => tag.materialCount > 0).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => tag.name))
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => data?.tagStats?.length
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      ? uniqueTags(data.tagStats.filter((tag) => tag.materialCount > 0).map((tag) => tag.name))
       : uniqueTags(currentItems.flatMap(materialTags)),
     [currentItems, data?.tagStats],
   )
 
-  const filteredItems = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const filteredItems = useMemo(() => {
     if (data?.materialPage) return currentItems
     const keyword = searchTerm.trim().toLowerCase()
     return currentItems
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((item) => {
         if (materialStatusFilter === 'enabled' && !item.enabled) return false
         if (materialStatusFilter === 'disabled' && item.enabled) return false
         if (!matchesMaterialType(item, materialTypeFilter)) return false
@@ -1596,10 +1717,12 @@ function App() {
           item.title?.toLowerCase().includes(keyword) ||
           materialSourceSearchText(item).toLowerCase().includes(keyword) ||
           materialTypeLabel(item).toLowerCase().includes(keyword) ||
-          tags.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => tag.includes(keyword.replace(/^#/, '')))
+          // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
         )
       })
-      .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => {
+      // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .sort((left, right) => {
         if (materialSortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt)
         if (materialSortMode === 'weight_desc') return normalizedWeight(right.weight) - normalizedWeight(left.weight)
         if (materialSortMode === 'weight_asc') return normalizedWeight(left.weight) - normalizedWeight(right.weight)
@@ -1634,11 +1757,14 @@ function App() {
   const visibleHistoryItems = selectedHistory.slice(historyVirtual.start, historyVirtual.end)
 
   const enabledItems = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => currentItems.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.enabled),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    () => currentItems.filter((item) => item.enabled),
     [currentItems],
   )
 
-  const randomFairnessRule = useMemo<RandomFairnessRule>(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => (
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const randomFairnessRule = useMemo<RandomFairnessRule>(() => (
     randomFairnessMode === 'off'
       ? { enabled: false, mode: 'off' }
       : {
@@ -1660,7 +1786,8 @@ function App() {
   ])
 
   const availableUniqueValueCount = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () =>
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () =>
       inspectRandomSelectionPool(
         {
           count: 1,
@@ -1690,12 +1817,16 @@ function App() {
     ],
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
-  const materialLibraryGroups = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => data?.groups ?? [], [data?.groups])
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const materialLibraryGroups = useMemo(() => data?.groups ?? [], [data?.groups])
   const visibleMaterialLibraryGroups = materialLibraryGroups.slice(0, visibleMaterialLibraryCount)
   const hasMoreMaterialLibraries = visibleMaterialLibraryCount < materialLibraryGroups.length
-  const libraryMaterialTotalCount = materialLibraryGroups.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (total, group) => total + group.itemCount, 0)
-  const generationMaterialOptions = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
-    const options = materialLibraryGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => ({
+  // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const generationMaterialOptions = useMemo(() => {
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const options = materialLibraryGroups.map((group) => ({
       value: String(group.id),
       label: group.name,
     }))
@@ -1712,16 +1843,22 @@ function App() {
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setVisibleMaterialLibraryCount(MATERIAL_LIBRARY_PAGE_SIZE), 0)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => setVisibleMaterialLibraryCount(MATERIAL_LIBRARY_PAGE_SIZE), 0)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [materialLibraryGroups.length])
 
-  const activeMixedGroupIds = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const activeMixedGroupIds = useMemo(() => {
     if (!data) return []
     return data.groups
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => selectedMixedGroupIds.has(group.id) && normalizedWeight(groupRatios[group.id] ?? 1) > 0)
-      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id)
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((group) => selectedMixedGroupIds.has(group.id) && normalizedWeight(groupRatios[group.id] ?? 1) > 0)
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((group) => group.id)
   }, [data, groupRatios, selectedMixedGroupIds])
   const randomCandidateSummary = useMixedGroups
     ? `混合素材库 ${activeMixedGroupIds.length} 个`
@@ -1730,50 +1867,67 @@ function App() {
       : `可用素材 ${enabledItems.length} 条，去重后 ${availableUniqueValueCount} 条`
 
   const selectedPreset = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => data?.presets.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (preset) => preset.id === selectedPresetId) ?? null,
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    () => data?.presets.find((preset) => preset.id === selectedPresetId) ?? null,
     [data?.presets, selectedPresetId],
   )
 
   const selectedQuoteGroup = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => data?.quoteGroups.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id === selectedQuoteGroupId) ?? null,
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    () => data?.quoteGroups.find((group) => group.id === selectedQuoteGroupId) ?? null,
     [data?.quoteGroups, selectedQuoteGroupId],
   )
 
-  const quoteItemsForGroup = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const quoteItemsForGroup = useMemo(() => {
     if (!data || selectedQuoteGroupId === null) return []
-    return data.quoteItems.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId === selectedQuoteGroupId)
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return data.quoteItems.filter((item) => item.groupId === selectedQuoteGroupId)
   }, [data, selectedQuoteGroupId])
 
   const enabledQuoteItems = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => quoteItemsForGroup.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.enabled && item.value.trim()),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    () => quoteItemsForGroup.filter((item) => item.enabled && item.value.trim()),
     [quoteItemsForGroup],
   )
 
   const quoteTagOptions = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => uniqueTags(quoteItemsForGroup.flatMap(quoteTags)),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => uniqueTags(quoteItemsForGroup.flatMap(quoteTags)),
     [quoteItemsForGroup],
   )
 
-  const quoteWeightSummary = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
-    const enabled = quoteItemsForGroup.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.enabled)
-    const totalWeight = enabled.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + normalizedWeight(item.weight), 0)
-    const pinnedCount = quoteItemsForGroup.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.pinned).length
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const quoteWeightSummary = useMemo(() => {
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const enabled = quoteItemsForGroup.filter((item) => item.enabled)
+    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const totalWeight = enabled.reduce((sum, item) => sum + normalizedWeight(item.weight), 0)
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const pinnedCount = quoteItemsForGroup.filter((item) => item.pinned).length
     return { totalWeight, pinnedCount }
   }, [quoteItemsForGroup])
 
-  const filteredQuoteItems = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const filteredQuoteItems = useMemo(() => {
     const keyword = quoteSearchTerm.trim().toLowerCase()
     return quoteItemsForGroup
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((item) => {
         if (quoteStatusFilter === 'enabled' && !item.enabled) return false
         if (quoteStatusFilter === 'disabled' && item.enabled) return false
         if (quoteStatusFilter === 'pinned' && !item.pinned) return false
         const tags = quoteTags(item)
         if (quoteTagFilter && !tags.includes(quoteTagFilter)) return false
         if (!keyword) return true
-        return item.value.toLowerCase().includes(keyword) || tags.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => tag.includes(keyword.replace(/^#/, '')))
+        // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        return item.value.toLowerCase().includes(keyword) || tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
       })
-      .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => {
+      // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .sort((left, right) => {
         if (quoteSortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt)
         if (quoteSortMode === 'weight_desc') return normalizedWeight(right.weight) - normalizedWeight(left.weight)
         if (quoteSortMode === 'weight_asc') return normalizedWeight(left.weight) - normalizedWeight(right.weight)
@@ -1783,26 +1937,34 @@ function App() {
   }, [quoteItemsForGroup, quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter])
 
   const currentQuote = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => data?.quoteItems.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === currentQuoteId) ?? null,
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    () => data?.quoteItems.find((item) => item.id === currentQuoteId) ?? null,
     [currentQuoteId, data?.quoteItems],
   )
 
   const fallbackResultItems = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
     [resultText, resultDisplayFormat, resultDisplayIncludeIndex],
   )
-  const complexTextSummary = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => formatTextStats(complexText), [complexText])
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const complexTextSummary = useMemo(() => formatTextStats(complexText), [complexText])
   const complexEditorTextSummary = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => formatTextStats(complexEditorText),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => formatTextStats(complexEditorText),
     [complexEditorText],
   )
 
   const memorySummary = data?.memory.summary
   const maxMemoryDayCount = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => Math.max(1, ...(data?.memory.dayCounts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (day) => day.count) ?? [0])),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    () => Math.max(1, ...(data?.memory.dayCounts.map((day) => day.count) ?? [0])),
     [data?.memory.dayCounts],
   )
-  const fallbackMemoryReviewItems = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const fallbackMemoryReviewItems = useMemo(() => {
     if (!activeMemoryReview || !memoryAnswerVisible) return []
     return parseResultForFullscreen(
       memoryReviewText,
@@ -1810,41 +1972,55 @@ function App() {
       activeMemoryReview.includeIndex,
     )
   }, [activeMemoryReview, memoryAnswerVisible, memoryReviewText])
-  const leechReviews = useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const leechReviews = useMemo(() => {
     const reviews = [...(data?.memory.dueReviews ?? []), ...(data?.memory.upcomingReviews ?? [])]
     const uniqueReviews = new Map<number, MemoryReview>()
-    reviews.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (review) => {
+    // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    reviews.forEach((review) => {
       if (review.lapseCount >= 5) uniqueReviews.set(review.planId, review)
     })
     return [...uniqueReviews.values()].sort(
-      /* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right.lapseCount - left.lapseCount || timeValue(left.effectiveDueAt) - timeValue(right.effectiveDueAt),
+      // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      (left, right) => right.lapseCount - left.lapseCount || timeValue(left.effectiveDueAt) - timeValue(right.effectiveDueAt),
     )
   }, [data?.memory.dueReviews, data?.memory.upcomingReviews])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!enabledQuoteItems.length) {
-      const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setCurrentQuoteId(null), 0)
-      return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+      // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const timer = window.setTimeout(() => setCurrentQuoteId(null), 0)
+      // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+      return () => window.clearTimeout(timer)
     }
-    if (currentQuoteId && enabledQuoteItems.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === currentQuoteId)) {
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    if (currentQuoteId && enabledQuoteItems.some((item) => item.id === currentQuoteId)) {
       return
     }
-    const pinnedQuote = enabledQuoteItems.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.pinned)
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const pinnedQuote = enabledQuoteItems.find((item) => item.pinned)
     const nextQuoteId = (pinnedQuote ?? weightedPick(enabledQuoteItems)).id
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setCurrentQuoteId(nextQuoteId), 0)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => setCurrentQuoteId(nextQuoteId), 0)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [currentQuoteId, enabledQuoteItems])
 
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
   const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
   const pollingImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running']
-  const filteredImportSessions = importSessions.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) => importTaskSearchMatches(session, importTaskSearch))
-  const runningImportSessions = filteredImportSessions.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) =>
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const filteredImportSessions = importSessions.filter((session) => importTaskSearchMatches(session, importTaskSearch))
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const runningImportSessions = filteredImportSessions.filter((session) =>
     activeImportStatuses.includes(session.status),
   )
-  const recentImportSessions = filteredImportSessions.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) => !activeImportStatuses.includes(session.status))
-  const hasLiveImportSession = importSessions.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) => pollingImportStatuses.includes(session.status))
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const recentImportSessions = filteredImportSessions.filter((session) => !activeImportStatuses.includes(session.status))
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const hasLiveImportSession = importSessions.some((session) => pollingImportStatuses.includes(session.status))
   const importSessionPollingNeeded =
     documentImportOpen ||
     Boolean(importReportSession) ||
@@ -1857,9 +2033,12 @@ function App() {
         ...recentImportSessions.slice(0, 5),
       ]
   const importReportItems = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => importReportSession?.items
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => importReportFilterMatches(item, importReportFilter))
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => importReportSearchMatches(item, importReportSearch)) ?? [],
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => importReportSession?.items
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((item) => importReportFilterMatches(item, importReportFilter))
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((item) => importReportSearchMatches(item, importReportSearch)) ?? [],
     [importReportFilter, importReportSearch, importReportSession],
   )
   const importReportVirtual = useVirtualFixedWindow(
@@ -1870,15 +2049,18 @@ function App() {
   )
   const visibleImportReportItems = importReportItems.slice(importReportVirtual.start, importReportVirtual.end)
   const importReportCounts = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => importItemStatusCounts(importReportSession?.items ?? []),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => importItemStatusCounts(importReportSession?.items ?? []),
     [importReportSession],
   )
   const importReportOcrQuality = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => importSessionOcrQuality(importReportSession?.items ?? []),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => importSessionOcrQuality(importReportSession?.items ?? []),
     [importReportSession],
   )
 
-  const refreshImportSessions = useCallback(/* 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ async (options: { silent?: boolean } = {}) => {
+  // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  const refreshImportSessions = useCallback(async (options: { silent?: boolean } = {}) => {
     if (!statusOk) return
     const failures = importSessionFailureRef.current
     if (
@@ -1895,8 +2077,10 @@ function App() {
       )
       importSessionFailureRef.current = { count: 0, lastAt: 0 }
       setImportSessions(sessions)
-      setImportReportSession(/* 中文注释：是什么：setImportReportSession 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportReportSession 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
-        current ? sessions.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) => session.id === current.id) ?? null : null,
+      // 中文注释：是什么：setImportReportSession 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportReportSession 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setImportReportSession((current) =>
+        // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        current ? sessions.find((session) => session.id === current.id) ?? null : null,
       )
     } catch (error) {
       importSessionFailureRef.current = {
@@ -1909,7 +2093,8 @@ function App() {
 
   // 中文注释：是什么：rollbackImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rollbackImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function rollbackImportSession(session: ImportTaskSession) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await importBackend.rollbackImportSession(session.id)
       applyData(result.data)
       setNotice(result.message)
@@ -1928,9 +2113,11 @@ function App() {
 
   // 中文注释：是什么：enqueueImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 enqueueImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function enqueueImportSession(session: ImportTaskSession, priority = session.priority ?? 0) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const updated = await importBackend.enqueueImportSession(session.id, priority)
-      setImportReportSession(/* 中文注释：是什么：setImportReportSession 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportReportSession 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
+      // 中文注释：是什么：setImportReportSession 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportReportSession 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setImportReportSession((current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
       setNotice('导入任务已加入后台队列')
       await refreshImportSessions()
     })
@@ -1938,17 +2125,21 @@ function App() {
 
   // 中文注释：是什么：updateImportSessionPriority 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateImportSessionPriority 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function updateImportSessionPriority(session: ImportTaskSession, priority: number) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const updated = await importBackend.updateImportSessionPriority(session.id, priority)
-      setImportSessions(/* 中文注释：是什么：setImportSessions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportSessions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => upsertImportSession(current, updated))
-      setImportReportSession(/* 中文注释：是什么：setImportReportSession 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportReportSession 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
+      // 中文注释：是什么：setImportSessions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportSessions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setImportSessions((current) => upsertImportSession(current, updated))
+      // 中文注释：是什么：setImportReportSession 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportReportSession 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setImportReportSession((current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
       setNotice(`导入任务优先级已设为${importPriorityLabel(priority)}`)
     })
   }
 
   // 中文注释：是什么：pauseImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pauseImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function pauseImportSession(session: ImportTaskSession) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       await importBackend.pauseImportSession(session.id)
       setNotice('导入任务已暂停')
       await refreshImportSessions()
@@ -1957,7 +2148,8 @@ function App() {
 
   // 中文注释：是什么：cancelImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cancelImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function cancelImportSession(session: ImportTaskSession) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       await importBackend.cancelImportSession(session.id)
       setNotice('导入任务已取消，已保存内容可撤回，未保存项仍保留记录')
       await refreshImportSessions()
@@ -1966,7 +2158,8 @@ function App() {
 
   // 中文注释：是什么：retryFailedImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retryFailedImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function retryFailedImportSession(session: ImportTaskSession) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       await importBackend.retryFailedImportItems(session.id)
       setNotice('失败项已重新加入后台队列')
       await refreshImportSessions()
@@ -1975,9 +2168,11 @@ function App() {
 
   // 中文注释：是什么：retryImportItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retryImportItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function retryImportItem(session: ImportTaskSession, item: ImportTaskItem) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const updated = await importBackend.retryImportItem(session.id, item.id)
-      setImportReportSession(/* 中文注释：是什么：setImportReportSession 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportReportSession 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => importSessionWithFallbackItems(updated, current))
+      // 中文注释：是什么：setImportReportSession 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportReportSession 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setImportReportSession((current) => importSessionWithFallbackItems(updated, current))
       setNotice('该失败项已重新加入后台队列')
       await refreshImportSessions()
     })
@@ -1994,7 +2189,8 @@ function App() {
       danger: importCleanupScope !== 'finished',
       // 中文注释：是什么：onConfirm 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 onConfirm 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       onConfirm: async () => {
-        await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+        // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        await runAction(async () => {
           const result = await importBackend.cleanupImportSessions(config.statuses, true)
           if (result.deletedCount && importReportSession && config.statuses.includes(importReportSession.status)) {
             setImportReportSession(null)
@@ -2020,29 +2216,40 @@ function App() {
     setNotice(`已导出导入报告：${fileName}`)
   }
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!statusOk) {
-      const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setImportSessions([]), 0)
-      return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+      // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const timer = window.setTimeout(() => setImportSessions([]), 0)
+      // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+      return () => window.clearTimeout(timer)
     }
     const delay = importSessionPollingNeeded ? 0 : 800
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void refreshImportSessions({ silent: true }), delay)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => void refreshImportSessions({ silent: true }), delay)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [importSessionPollingNeeded, refreshImportSessions, statusOk])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!statusOk || !importSessionPollingNeeded) return
     const interval = hasLiveImportSession ? IMPORT_SESSION_POLL_MS : IMPORT_SESSION_IDLE_POLL_MS
-    const timer = window.setInterval(/* 中文注释：是什么：setInterval 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setInterval 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void refreshImportSessions({ silent: true }), interval)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearInterval(timer)
+    // 中文注释：是什么：setInterval 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setInterval 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setInterval(() => void refreshImportSessions({ silent: true }), interval)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearInterval(timer)
   }, [hasLiveImportSession, importSessionPollingNeeded, refreshImportSessions, statusOk])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!statusOk) return
-    const completedWithSavedItems = importSessions.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) =>
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const completedWithSavedItems = importSessions.filter((session) =>
       session.status === 'completed' && session.savedCount > 0,
     )
-    const hasNewCompletedImport = completedWithSavedItems.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) => {
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const hasNewCompletedImport = completedWithSavedItems.some((session) => {
       const syncKey = `${session.id}:${session.savedCount}:${session.completedAt ?? session.updatedAt}`
       if (syncedCompletedImportRef.current.has(syncKey)) return false
       syncedCompletedImportRef.current.add(syncKey)
@@ -2051,26 +2258,31 @@ function App() {
     if (hasNewCompletedImport) void loadDataForGroup(selectedGroupId)
   }, [importSessions, loadDataForGroup, selectedGroupId, statusOk])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!statusOk || selectedGroupId === null) return
     const queryKey = materialQueryKey(materialQueryPayload)
     if (data?.activeGroupId === selectedGroupId && data.materialPage && loadedMaterialQueryKeyRef.current === queryKey) {
       return
     }
     let cancelled = false
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => {
       if (cancelled) return
       setMaterialPageLoading(true)
       materialBackend.loadMaterialPage(materialQueryPayload)
-        .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (page) => {
+        // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .then((page) => {
           if (cancelled) return
           loadedMaterialQueryKeyRef.current = queryKey
-          setData(/* 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+          // 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          setData((current) => {
             if (!current || current.activeGroupId !== selectedGroupId) return current
             return {
               ...current,
               items: [
-                ...current.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId !== selectedGroupId),
+                // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+                ...current.items.filter((item) => item.groupId !== selectedGroupId),
                 ...page.items,
               ],
               materialPage: {
@@ -2083,35 +2295,42 @@ function App() {
           })
           setSelectedItemIds(new Set())
         })
-        .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
+        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .catch((error) => {
           if (!cancelled) setNotice(errorMessage(error))
         })
-        .finally(/* 中文注释：是什么：finally 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 finally 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+        // 中文注释：是什么：finally 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 finally 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .finally(() => {
           if (!cancelled) setMaterialPageLoading(false)
         })
     }, 0)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
   }, [data?.activeGroupId, data?.materialPage, materialBackend, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!statusOk || activeWorkspaceModule !== 'history') return
     const queryKey = historyQueryKey(historyQueryPayload)
     if (data?.historyPage && loadedHistoryQueryKeyRef.current === queryKey) {
       return
     }
     let cancelled = false
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => {
       if (cancelled) return
       setHistoryPageLoading(true)
       const request = historyBackend.loadHistoryPage(historyQueryPayload)
       request
-        .then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (history) => {
+        // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .then((history) => {
           if (cancelled) return
           loadedHistoryQueryKeyRef.current = queryKey
-          setData(/* 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+          // 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          setData((current) => {
             if (!current) return current
             return {
               ...current,
@@ -2125,14 +2344,17 @@ function App() {
             }
           })
         })
-        .catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
+        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .catch((error) => {
           if (!cancelled) setNotice(errorMessage(error))
         })
-        .finally(/* 中文注释：是什么：finally 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 finally 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+        // 中文注释：是什么：finally 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 finally 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .finally(() => {
           if (!cancelled) setHistoryPageLoading(false)
         })
     }, 0)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
@@ -2145,15 +2367,20 @@ function App() {
     setMaterialPageLoading(true)
     try {
       const page = await materialBackend.loadMaterialPage({ ...materialQueryPayload, offset: nextOffset })
-      setData(/* 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+      // 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setData((current) => {
         if (!current || current.activeGroupId !== selectedGroupId) return current
-        const existing = current.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId === selectedGroupId)
-        const seen = new Set(existing.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id))
-        const merged = [...existing, ...page.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => !seen.has(item.id))]
+        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const existing = current.items.filter((item) => item.groupId === selectedGroupId)
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const seen = new Set(existing.map((item) => item.id))
+        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const merged = [...existing, ...page.items.filter((item) => !seen.has(item.id))]
         return {
           ...current,
           items: [
-            ...current.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId !== selectedGroupId),
+            // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+            ...current.items.filter((item) => item.groupId !== selectedGroupId),
             ...merged,
           ],
           materialPage: {
@@ -2178,12 +2405,15 @@ function App() {
     setHistoryPageLoading(true)
     try {
       const page = await historyBackend.loadHistoryPage({ ...historyQueryPayload, offset: nextOffset })
-      setData(/* 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+      // 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setData((current) => {
         if (!current) return current
-        const seen = new Set(current.history.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id))
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const seen = new Set(current.history.map((entry) => entry.id))
         return {
           ...current,
-          history: [...current.history, ...page.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => !seen.has(entry.id))],
+          // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          history: [...current.history, ...page.items.filter((entry) => !seen.has(entry.id))],
           historyPage: {
             total: page.total,
             limit: page.limit,
@@ -2210,14 +2440,16 @@ function App() {
         : MEDIA_RESULT_PAGE_SIZE
   const hiddenResultCount = Math.max(0, resultDisplayTotal - visibleResultCount)
   const groupAmbientVisual = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => buildGroupAmbientVisual(selectedGroup, {
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => buildGroupAmbientVisual(selectedGroup, {
       itemCount: materialTotalCount,
       enabledCount: selectedGroupEnabledCount,
     }),
     [materialTotalCount, selectedGroup, selectedGroupEnabledCount],
   )
   const baseResultAmbientVisual = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => buildResultAmbientVisual({
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => buildResultAmbientVisual({
       groupName: selectedGroup?.name,
       resultText,
       resultCount,
@@ -2239,33 +2471,39 @@ function App() {
   const fullscreenBackgroundMotionActive =
     isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback && !backgroundLibraryOpen
   const fullscreenBackgroundRenderProfile = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => createBackgroundRenderProfile(fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => createBackgroundRenderProfile(fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment),
     [fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment],
   )
   const fullscreenBackgroundClassName = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => `result-fullscreen ${backgroundRenderProfileClassName(fullscreenBackgroundRenderProfile)}`,
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => `result-fullscreen ${backgroundRenderProfileClassName(fullscreenBackgroundRenderProfile)}`,
     [fullscreenBackgroundRenderProfile],
   )
   const fullscreenBackgroundStyle = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => ({
       ...backgroundPaletteStyle(fullscreenBackground?.palette),
       ...backgroundRenderProfileStyle(fullscreenBackgroundRenderProfile),
     }),
     [fullscreenBackground?.palette, fullscreenBackgroundRenderProfile],
   )
   const fullscreenBackgroundQuality = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => resolveBackgroundRenderQuality(fullscreenBackgroundRenderEnvironment, fullscreenBackgroundMotionActive),
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => resolveBackgroundRenderQuality(fullscreenBackgroundRenderEnvironment, fullscreenBackgroundMotionActive),
     [fullscreenBackgroundMotionActive, fullscreenBackgroundRenderEnvironment],
   )
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     // 中文注释：是什么：update 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const update = () => setFullscreenBackgroundRenderEnvironment(readBackgroundRenderEnvironment())
     update()
     return listenBackgroundRenderEnvironmentChange(update)
   }, [])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return
     // 中文注释：是什么：update 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const update = () => setFullscreenBackgroundViewportFallback(shouldUseFullscreenBackgroundFallback())
@@ -2274,7 +2512,8 @@ function App() {
   }, [])
 
   const fullscreenBackgroundSeed = useMemo(
-    /* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => [
+    // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    () => [
       'fullscreen-background',
       resultSource?.historyId ?? '',
       resultMediaPayload?.meta?.seed ?? '',
@@ -2285,19 +2524,23 @@ function App() {
     [resultCount, resultMediaPayload?.meta?.poolHash, resultMediaPayload?.meta?.seed, resultSource?.historyId, resultText],
   )
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (statusOk) return
-    const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const timer = window.setTimeout(() => {
       setBackgroundAssets([])
       setBackgroundPage(null)
       setBackgroundSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setFullscreenBackground(null)
       pickedBackgroundSeedRef.current = ''
     }, 0)
-    return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+    return () => window.clearTimeout(timer)
   }, [statusOk])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!statusOk) return
     if (activeWorkspaceModule !== 'backgrounds' && !backgroundLibraryOpen) return
     void loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
@@ -2305,7 +2548,8 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWorkspaceModule, backgroundLibraryOpen, backgroundQuery, statusOk])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!isResultFullscreen || !statusOk || !resultText) return
     if (fullscreenBackground) return
     if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed) return
@@ -2315,30 +2559,39 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])
 
-  useEffect(/* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => {
+  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  useEffect(() => {
     if (!isResultFullscreen && activeWorkspaceModule !== 'backgrounds' && backgroundLibraryOpen) {
-      const timer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setBackgroundLibraryOpen(false), 0)
-      return /* 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => window.clearTimeout(timer)
+      // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const timer = window.setTimeout(() => setBackgroundLibraryOpen(false), 0)
+      // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+      return () => window.clearTimeout(timer)
     }
     return undefined
   }, [activeWorkspaceModule, backgroundLibraryOpen, isResultFullscreen])
 
   // 中文注释：是什么：loadMoreResults 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMoreResults 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function loadMoreResults() {
-    setResultMediaVisibleLimit(/* 中文注释：是什么：setResultMediaVisibleLimit 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setResultMediaVisibleLimit 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
+    // 中文注释：是什么：setResultMediaVisibleLimit 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setResultMediaVisibleLimit 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setResultMediaVisibleLimit((current) =>
       Math.min(resultDisplayTotal, current + resultPageSize),
     )
   }
 
   // 中文注释：是什么：mergeBackgroundAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeBackgroundAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function mergeBackgroundAsset(asset: BackgroundAsset) {
-    setBackgroundAssets(/* 中文注释：是什么：setBackgroundAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
-      const existing = current.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === asset.id)
+    // 中文注释：是什么：setBackgroundAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setBackgroundAssets((current) => {
+      // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const existing = current.find((item) => item.id === asset.id)
       if (!existing) return [asset, ...current]
-      return current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => (item.id === asset.id ? asset : item))
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      return current.map((item) => (item.id === asset.id ? asset : item))
     })
-    setFullscreenBackground(/* 中文注释：是什么：setFullscreenBackground 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setFullscreenBackground 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current?.id === asset.id ? asset : current))
-    setBackgroundDetailAsset(/* 中文注释：是什么：setBackgroundDetailAsset 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundDetailAsset 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current?.id === asset.id ? asset : current))
+    // 中文注释：是什么：setFullscreenBackground 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setFullscreenBackground 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setFullscreenBackground((current) => (current?.id === asset.id ? asset : current))
+    // 中文注释：是什么：setBackgroundDetailAsset 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundDetailAsset 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setBackgroundDetailAsset((current) => (current?.id === asset.id ? asset : current))
   }
 
   // 中文注释：是什么：loadBackgroundAssets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadBackgroundAssets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -2356,10 +2609,13 @@ function App() {
         limit: BACKGROUND_ASSET_PAGE_SIZE,
         offset,
       })
-      setBackgroundAssets(/* 中文注释：是什么：setBackgroundAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+      // 中文注释：是什么：setBackgroundAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setBackgroundAssets((current) => {
         if (!options.append) return page.items
-        const existingIds = new Set(current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => asset.id))
-        return [...current, ...page.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => !existingIds.has(asset.id))]
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const existingIds = new Set(current.map((asset) => asset.id))
+        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        return [...current, ...page.items.filter((asset) => !existingIds.has(asset.id))]
       })
       setBackgroundPage({
         total: page.total,
@@ -2368,13 +2624,17 @@ function App() {
         hasMore: page.hasMore,
       })
       setBackgroundSummary(page.summary ?? DEFAULT_BACKGROUND_ASSET_SUMMARY)
-      setFullscreenBackground(/* 中文注释：是什么：setFullscreenBackground 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setFullscreenBackground 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+      // 中文注释：是什么：setFullscreenBackground 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setFullscreenBackground 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setFullscreenBackground((current) => {
         if (!current) return current
-        return page.items.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => asset.id === current.id) ?? current
+        // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        return page.items.find((asset) => asset.id === current.id) ?? current
       })
-      setBackgroundDetailAsset(/* 中文注释：是什么：setBackgroundDetailAsset 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundDetailAsset 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+      // 中文注释：是什么：setBackgroundDetailAsset 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundDetailAsset 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setBackgroundDetailAsset((current) => {
         if (!current) return current
-        return page.items.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => asset.id === current.id) ?? current
+        // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        return page.items.find((asset) => asset.id === current.id) ?? current
       })
     } catch (error) {
       if (!quiet) setNotice(errorMessage(error))
@@ -2385,7 +2645,8 @@ function App() {
 
   // 中文注释：是什么：updateBackgroundQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateBackgroundQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updateBackgroundQuery(patch: Partial<BackgroundQueryPayload>) {
-    setBackgroundQuery(/* 中文注释：是什么：setBackgroundQuery 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundQuery 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
+    // 中文注释：是什么：setBackgroundQuery 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundQuery 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setBackgroundQuery((current) => ({
       ...current,
       ...patch,
       limit: BACKGROUND_ASSET_PAGE_SIZE,
@@ -2417,7 +2678,8 @@ function App() {
 
   // 中文注释：是什么：uploadBackgroundFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 uploadBackgroundFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function uploadBackgroundFiles(files: File[]) {
-    const imageFiles = files.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => file.type.startsWith('image/'))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const imageFiles = files.filter((file) => file.type.startsWith('image/'))
     if (!imageFiles.length || backgroundUploadInFlightRef.current) return
     // State updates are asynchronous; the ref closes the gap between duplicate
     // native paste events before the disabled uploading state reaches the dialog.
@@ -2428,7 +2690,8 @@ function App() {
       for (const file of imageFiles) {
         const image = await optimizedImageUpload(file)
         const paletteSource = image.thumbnailDataBase64 || image.dataBase64
-        const palette = await resolveAmbientImagePalette(paletteSource).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
+        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const palette = await resolveAmbientImagePalette(paletteSource).catch(() => null)
         const asset = await backgroundBackend.uploadBackgroundAsset({
           title: file.name.replace(/\.[^.]+$/, ''),
           image,
@@ -2464,9 +2727,13 @@ function App() {
   async function deleteBackgroundAsset(asset: BackgroundAsset) {
     try {
       const result = await backgroundBackend.deleteBackgroundAsset(asset.id)
-      setBackgroundAssets(/* 中文注释：是什么：setBackgroundAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id !== asset.id))
-      setFullscreenBackground(/* 中文注释：是什么：setFullscreenBackground 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setFullscreenBackground 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current?.id === asset.id ? null : current))
-      setBackgroundDetailAsset(/* 中文注释：是什么：setBackgroundDetailAsset 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundDetailAsset 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current?.id === asset.id ? null : current))
+      // 中文注释：是什么：setBackgroundAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setBackgroundAssets((current) => current.filter((item) => item.id !== asset.id))
+      // 中文注释：是什么：setFullscreenBackground 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setFullscreenBackground 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setFullscreenBackground((current) => (current?.id === asset.id ? null : current))
+      // 中文注释：是什么：setBackgroundDetailAsset 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setBackgroundDetailAsset 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setBackgroundDetailAsset((current) => (current?.id === asset.id ? null : current))
       void loadBackgroundAssets(true, { offset: 0 })
       setNotice(result.message)
     } catch (error) {
@@ -2495,7 +2762,8 @@ function App() {
   function toggleResultExpanded(key: string, display?: DisplayItem) {
     const expanding = !expandedResultKeys.has(key)
     if (expanding && display) void recordDisplayObservation('expand', display)
-    setExpandedResultKeys(/* 中文注释：是什么：setExpandedResultKeys 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setExpandedResultKeys 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setExpandedResultKeys 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setExpandedResultKeys 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setExpandedResultKeys((current) => {
       const next = new Set(current)
       if (next.has(key)) {
         next.delete(key)
@@ -2508,7 +2776,8 @@ function App() {
 
   // 中文注释：是什么：toggleMaterialDetailExpanded 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleMaterialDetailExpanded 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function toggleMaterialDetailExpanded(key: string) {
-    setMaterialDetailExpandedKeys(/* 中文注释：是什么：setMaterialDetailExpandedKeys 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMaterialDetailExpandedKeys 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setMaterialDetailExpandedKeys 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMaterialDetailExpandedKeys 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setMaterialDetailExpandedKeys((current) => {
       const next = new Set(current)
       if (next.has(key)) {
         next.delete(key)
@@ -2522,7 +2791,8 @@ function App() {
   // 中文注释：是什么：applyHistoryDetail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyHistoryDetail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
     const historyUniqueKeys = detail.payload?.sequence
-      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => {
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((id) => {
         const item = detail.payload?.items[String(id)]
         const text = item?.text.trim()
         return item && text ? `${item.itemType}:${text}` : ''
@@ -2559,7 +2829,8 @@ function App() {
 
   // 中文注释：是什么：initializeDb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 initializeDb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function initializeDb() {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const next = await appBackend.initializeDatabase(dbConfig)
       applyData(next)
       setNotice('MySQL 已准备好')
@@ -2568,7 +2839,8 @@ function App() {
 
   // 中文注释：是什么：testDb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 testDb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function testDb() {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const status = await appBackend.testConnection(dbConfig)
       setNotice(status.message)
     })
@@ -2580,7 +2852,8 @@ function App() {
       setNotice('桌面模式不需要服务器运维状态')
       return
     }
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const status = await loadOpsStatusFromBrowser<ServerOpsStatus>()
       setOpsStatus(status)
       await loadGovernanceData()
@@ -2601,7 +2874,8 @@ function App() {
 
   // 中文注释：是什么：refreshGovernanceData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 refreshGovernanceData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function refreshGovernanceData() {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       await loadGovernanceData()
       setNotice('数据治理状态已刷新')
     })
@@ -2609,7 +2883,8 @@ function App() {
 
   // 中文注释：是什么：restoreRecycleEntry 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreRecycleEntry 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function restoreRecycleEntry(entry: RecycleEntry) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await opsBackend.restoreRecycleEntry(entry.targetType, entry.targetId, selectedGroupId)
       applyData(result.data)
       await loadGovernanceData()
@@ -2619,7 +2894,8 @@ function App() {
 
   // 中文注释：是什么：undoOperationEntry 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undoOperationEntry 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function undoOperationEntry(entry: OperationJournalEntry) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await opsBackend.undoOperation(entry.id, selectedGroupId)
       applyData(result.data)
       await loadGovernanceData()
@@ -2629,7 +2905,8 @@ function App() {
 
   // 中文注释：是什么：runMediaConsistencyCheck 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 runMediaConsistencyCheck 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function runMediaConsistencyCheck() {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const report = await opsBackend.runMediaConsistencyCheck()
       setMediaConsistencyReport(report)
       const status = await loadOpsStatusFromBrowser<ServerOpsStatus>()
@@ -2721,7 +2998,8 @@ function App() {
   async function selectGroup(groupId: number) {
     if (groupId === selectedGroupId) return true
     if (!data?.status.ok || busy) return false
-    return runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return runAction(async () => {
       const settings: AppSettings = {
         ...data.settings,
         autoDeduplicate,
@@ -2757,7 +3035,8 @@ function App() {
   // 中文注释：是什么：createGroup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createGroup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function createGroup() {
     if (!newGroupName.trim()) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.createGroup(newGroupName)
       setNewGroupName('')
       applyData(result.data)
@@ -2768,7 +3047,8 @@ function App() {
   // 中文注释：是什么：renameGroup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renameGroup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function renameGroup() {
     if (renamingGroupId === null || !renameValue.trim()) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.renameGroup(renamingGroupId, renameValue)
       setRenamingGroupId(null)
       setRenameValue('')
@@ -2780,7 +3060,8 @@ function App() {
   // 中文注释：是什么：saveGroupDisplayConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveGroupDisplayConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function saveGroupDisplayConfig() {
     if (!selectedGroup || !activeGroupDisplayConfig) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const displayConfig = editableDisplayConfig(activeGroupDisplayConfig)
       const result = await materialBackend.saveGroupDisplayConfig(selectedGroup.id, displayConfig)
       setGroupDisplayConfigDraft(null)
@@ -2792,7 +3073,8 @@ function App() {
   // 中文注释：是什么：confirmDeleteGroup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 confirmDeleteGroup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function confirmDeleteGroup() {
     if (!pendingDeleteGroup) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.deleteGroup(pendingDeleteGroup.id)
       setPendingDeleteGroup(null)
       applyData(result.data)
@@ -2815,7 +3097,8 @@ function App() {
       return
     }
 
-    const existingValues = new Set(currentItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.value))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const existingValues = new Set(currentItems.map((item) => item.value))
     const seenInInput = new Set<string>()
     const duplicateValues: string[] = []
     const duplicateValueSet = new Set<string>()
@@ -2839,19 +3122,24 @@ function App() {
       return
     }
 
-    const previousItemIds = new Set(currentItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const previousItemIds = new Set(currentItems.map((item) => item.id))
     const activeGroupId = selectedGroupId
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.addItems(activeGroupId, valuesToSave.join('\n'), true)
       const insertedItems = result.data.items.filter(
-        /* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId === activeGroupId && !previousItemIds.has(item.id),
+        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        (item) => item.groupId === activeGroupId && !previousItemIds.has(item.id),
       )
       if (insertedItems.length) {
         setLastSave({
           groupId: activeGroupId,
-          itemIds: insertedItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id),
-          values: insertedItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.value),
+          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          itemIds: insertedItems.map((item) => item.id),
+          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          values: insertedItems.map((item) => item.value),
         })
       }
       bulkInputSnapshotRef.current = bulkInput
@@ -2866,10 +3154,12 @@ function App() {
     const { accepted, warning } = validateMaterialImages(files)
     if (warning) setNotice(warning)
 
-    setComplexImages(/* 中文注释：是什么：setComplexImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setComplexImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexImages((current) => {
       const next = [...current]
       const existing = new Set(
-        current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => `${file.name}:${file.size}:${file.lastModified}`),
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        current.map((file) => `${file.name}:${file.size}:${file.lastModified}`),
       )
       for (const file of accepted) {
         const key = `${file.name}:${file.size}:${file.lastModified}`
@@ -2898,11 +3188,13 @@ function App() {
       const fileName = file.name || `${prefix}-${dateStamp()}-${index + 1}${imageFileExtension(file.type)}`
       files.push(new File([file], fileName, { type: file.type, lastModified: Date.now() }))
     }
-    const clipboardFiles = Array.from(event.clipboardData?.files ?? []).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => file.type.startsWith('image/'))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const clipboardFiles = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
     if (clipboardFiles.length) {
       clipboardFiles.forEach(appendFile)
     } else {
-      Array.from(event.clipboardData?.items ?? []).forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item, index) => {
+      // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      Array.from(event.clipboardData?.items ?? []).forEach((item, index) => {
         if (item.kind === 'file' && item.type.startsWith('image/')) appendFile(item.getAsFile(), index)
       })
     }
@@ -2938,7 +3230,8 @@ function App() {
     setMaterialDetailExpandedKeys(new Set())
     materialDetailTriggerRef.current = null
     if (restoreFocus && trigger?.isConnected) {
-      window.requestAnimationFrame(/* 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => focusAfterStateUpdate(trigger))
+      // 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      window.requestAnimationFrame(() => focusAfterStateUpdate(trigger))
     }
   }
 
@@ -2961,12 +3254,14 @@ function App() {
     try {
       const detail = await materialBackend.getMaterialDetail(item.id)
       rememberMaterialDetail(materialDetailCacheRef.current, cacheKey, detail)
-      setMaterialDetailViewer(/* 中文注释：是什么：setMaterialDetailViewer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMaterialDetailViewer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
+      // 中文注释：是什么：setMaterialDetailViewer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMaterialDetailViewer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setMaterialDetailViewer((current) =>
         current?.item.id === item.id ? { ...detail, loading: false, errorMessage: undefined } : current,
       )
     } catch (error) {
       const message = errorMessage(error)
-      setMaterialDetailViewer(/* 中文注释：是什么：setMaterialDetailViewer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMaterialDetailViewer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
+      // 中文注释：是什么：setMaterialDetailViewer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMaterialDetailViewer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setMaterialDetailViewer((current) =>
         current?.item.id === item.id ? { ...current, loading: false, errorMessage: message } : current,
       )
     }
@@ -3057,11 +3352,13 @@ function App() {
   function addComplexEditorImages(files: File[]) {
     const { accepted, warning } = validateMaterialImages(files)
     if (warning) setNotice(warning)
-    setComplexEditorNewImages(/* 中文注释：是什么：setComplexEditorNewImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorNewImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setComplexEditorNewImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorNewImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexEditorNewImages((current) => {
       const available = Math.max(0, 30 - complexEditorAssets.length)
       const next = [...current]
       const existing = new Set(
-        current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => `${file.name}:${file.size}:${file.lastModified}`),
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        current.map((file) => `${file.name}:${file.size}:${file.lastModified}`),
       )
       for (const file of accepted) {
         const key = `${file.name}:${file.size}:${file.lastModified}`
@@ -3079,12 +3376,14 @@ function App() {
 
   // 中文注释：是什么：moveComplexEditorAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moveComplexEditorAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function moveComplexEditorAsset(index: number, direction: -1 | 1) {
-    setComplexEditorAssets(/* 中文注释：是什么：setComplexEditorAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => moveArrayItem(current, index, index + direction))
+    // 中文注释：是什么：setComplexEditorAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexEditorAssets((current) => moveArrayItem(current, index, index + direction))
   }
 
   // 中文注释：是什么：moveComplexEditorNewImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moveComplexEditorNewImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function moveComplexEditorNewImage(index: number, direction: -1 | 1) {
-    setComplexEditorNewImages(/* 中文注释：是什么：setComplexEditorNewImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorNewImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => moveArrayItem(current, index, index + direction))
+    // 中文注释：是什么：setComplexEditorNewImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorNewImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexEditorNewImages((current) => moveArrayItem(current, index, index + direction))
   }
 
   // 中文注释：是什么：handleComplexEditorPaste 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleComplexEditorPaste 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -3105,8 +3404,10 @@ function App() {
     }
 
     const itemId = complexEditorItem.id
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
-      const newImages = await materialImagePayloads(complexEditorNewImages, /* 中文注释：是什么：materialImagePayloads 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 materialImagePayloads 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (done, total, label) =>
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
+      // 中文注释：是什么：materialImagePayloads 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 materialImagePayloads 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const newImages = await materialImagePayloads(complexEditorNewImages, (done, total, label) =>
         setUploadProgress({ done, total, label }),
       )
       const result = await materialBackend.updateComplexItem({
@@ -3115,7 +3416,8 @@ function App() {
         text: complexEditorText,
         enabled: complexEditorEnabled,
         weight: normalizedWeight(complexEditorWeight),
-        keepAssetIds: complexEditorAssets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => asset.id),
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        keepAssetIds: complexEditorAssets.map((asset) => asset.id),
         newImages,
         autoDeduplicate,
       })
@@ -3140,7 +3442,8 @@ function App() {
       return
     }
 
-    setComplexDrafts(/* 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => [
+    // 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexDrafts((current) => [
       ...current,
       {
         id: randomId(),
@@ -3173,7 +3476,8 @@ function App() {
 
   // 中文注释：是什么：updateSmartSeparatorPreview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateSmartSeparatorPreview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updateSmartSeparatorPreview(partial: Partial<SmartSeparatorSettings>) {
-    setSmartSeparatorPreview(/* 中文注释：是什么：setSmartSeparatorPreview 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSmartSeparatorPreview 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setSmartSeparatorPreview 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSmartSeparatorPreview 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setSmartSeparatorPreview((current) => {
       if (!current) return current
       const settings = normalizeSmartSeparatorSettings({ ...current.settings, ...partial })
       return createSmartSeparatorPreview(current.sourceText, settings)
@@ -3219,7 +3523,8 @@ function App() {
 
     const blocks = complexText
       .split(separator)
-      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.trim())
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((block) => block.trim())
       .filter(Boolean)
     if (!blocks.length) {
       setNotice('没有可以拆分的文本块')
@@ -3232,9 +3537,11 @@ function App() {
       return
     }
 
-    setComplexDrafts(/* 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => [
+    // 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexDrafts((current) => [
       ...current,
-      ...blocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (text) => ({
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      ...blocks.map((text) => ({
         id: randomId(),
         title: blocks.length === 1 ? complexTitle.trim() : '',
         text,
@@ -3249,8 +3556,10 @@ function App() {
 
   // 中文注释：是什么：updateComplexDraftTitle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateComplexDraftTitle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updateComplexDraftTitle(draftId: string, title: string) {
-    setComplexDrafts(/* 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
-      current.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (draft) =>
+    // 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexDrafts((current) =>
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      current.map((draft) =>
         draft.id === draftId ? { ...draft, title: title.slice(0, 200) } : draft,
       ),
     )
@@ -3258,7 +3567,8 @@ function App() {
 
   // 中文注释：是什么：toggleComplexDraftPreview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleComplexDraftPreview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function toggleComplexDraftPreview(draftId: string) {
-    setExpandedComplexDraftIds(/* 中文注释：是什么：setExpandedComplexDraftIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setExpandedComplexDraftIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setExpandedComplexDraftIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setExpandedComplexDraftIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setExpandedComplexDraftIds((current) => {
       const next = new Set(current)
       if (next.has(draftId)) {
         next.delete(draftId)
@@ -3271,12 +3581,15 @@ function App() {
 
   // 中文注释：是什么：removeComplexDraft 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeComplexDraft 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function removeComplexDraft(draftId: string) {
-    setExpandedComplexDraftIds(/* 中文注释：是什么：setExpandedComplexDraftIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setExpandedComplexDraftIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setExpandedComplexDraftIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setExpandedComplexDraftIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setExpandedComplexDraftIds((current) => {
       const next = new Set(current)
       next.delete(draftId)
       return next
     })
-    setComplexDrafts(/* 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (draft) => draft.id !== draftId))
+    // 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexDrafts((current) => current.filter((draft) => draft.id !== draftId))
   }
 
   // 中文注释：是什么：createImportTaskForDrafts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createImportTaskForDrafts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -3284,9 +3597,11 @@ function App() {
     const sessionKey = `import-${randomId()}`
     const sourceFileName = importSourceName(drafts)
     const estimated = estimateComplexDrafts(drafts)
-    const hasPerItemTarget = drafts.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (draft) => draft.targetGroupId && draft.targetGroupId !== activeGroupId)
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const hasPerItemTarget = drafts.some((draft) => draft.targetGroupId && draft.targetGroupId !== activeGroupId)
     const ocrJobPlan = createDocumentOcrJobPlan(
-      drafts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (draft, index) => ({
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      drafts.map((draft, index) => ({
         clientItemId: importClientItemId(index),
         text: draft.text,
         images: draft.images,
@@ -3300,7 +3615,8 @@ function App() {
       sessionKey,
       targetGroupId: activeGroupId,
       status: 'preparing',
-      sourceType: drafts.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (draft) => draft.images.length) ? 'document-media' : 'document-text',
+      // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      sourceType: drafts.some((draft) => draft.images.length) ? 'document-media' : 'document-text',
       sourceFileName,
       sourceFileSize: estimated.imageBytes,
       config: {
@@ -3324,7 +3640,8 @@ function App() {
         },
       },
     })
-    const items = drafts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (draft, index) => ({
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const items = drafts.map((draft, index) => ({
       clientItemId: importClientItemId(index),
       targetGroupId: draft.targetGroupId ?? activeGroupId,
       status: draft.images.length ? 'compressed' : 'draft',
@@ -3340,16 +3657,20 @@ function App() {
         imageCount: draft.images.length,
         targetGroupId: draft.targetGroupId ?? activeGroupId,
       },
-      originalSize: draft.images.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, file) => sum + file.size, 0),
-      compressedSize: draft.images.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, file) => sum + file.size, 0),
+      // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      originalSize: draft.images.reduce((sum, file) => sum + file.size, 0),
+      // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      compressedSize: draft.images.reduce((sum, file) => sum + file.size, 0),
       sortOrder: index,
     }))
     await importBackend.upsertImportItems(session.id, await enrichImportItemsWithWorker(drafts, items))
     currentImportSessionRef.current = session
-    setImportSessions(/* 中文注释：是什么：setImportSessions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportSessions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => upsertImportSession(current, session))
+    // 中文注释：是什么：setImportSessions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportSessions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setImportSessions((current) => upsertImportSession(current, session))
     return {
       session,
-      clientItemIds: items.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.clientItemId),
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      clientItemIds: items.map((item) => item.clientItemId),
     }
   }
 
@@ -3362,7 +3683,8 @@ function App() {
     try {
       const updated = await importBackend.updateImportSession(session.id, payload)
       currentImportSessionRef.current = updated
-      setImportSessions(/* 中文注释：是什么：setImportSessions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportSessions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => upsertImportSession(current, updated))
+      // 中文注释：是什么：setImportSessions 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportSessions 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setImportSessions((current) => upsertImportSession(current, updated))
     } catch {
       // 导入任务记录失败不能阻断素材保存。
     }
@@ -3431,10 +3753,12 @@ function App() {
     let importTask: Awaited<ReturnType<typeof createImportTaskForDrafts>> | null = null
     let activeImportSession: ImportTaskSession | null = null
     saveCancelRequestedRef.current = false
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       let uploadedImages = 0
       let processedItems = 0
-      const totalImages = drafts.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, draft) => sum + draft.images.length, 0)
+      // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const totalImages = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
       const totalSteps = drafts.length + totalImages
       const batches = complexDraftBatches(drafts)
       try {
@@ -3550,7 +3874,8 @@ function App() {
     const activeGroupId = selectedGroupId
     const saveResult = await saveComplexDraftEntries(complexDrafts, activeGroupId)
     if (!saveResult.savedCount) return
-    setComplexDrafts(/* 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current.slice(saveResult.savedCount))
+    // 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexDrafts((current) => current.slice(saveResult.savedCount))
     setExpandedComplexDraftIds(new Set())
     if (saveResult.ok) {
       setComplexTitle('')
@@ -3571,9 +3896,11 @@ function App() {
       setNotice(`待保存列表最多 ${MAX_COMPLEX_MATERIAL_ITEMS} 条，当前还能加入 ${available} 条；可在文档弹窗中直接保存`)
       return false
     }
-    setComplexDrafts(/* 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => [
+    // 中文注释：是什么：setComplexDrafts 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexDrafts 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setComplexDrafts((current) => [
       ...current,
-      ...drafts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (draft) => ({
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      ...drafts.map((draft) => ({
         id: randomId(),
         title: draft.title,
         text: draft.text,
@@ -3649,7 +3976,8 @@ function App() {
   // 中文注释：是什么：undoLastSave 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undoLastSave 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function undoLastSave() {
     if (!lastSave?.itemIds.length) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.batchDeleteItems(lastSave.itemIds, lastSave.groupId)
       setLastSave(null)
       bulkInputSnapshotRef.current = bulkInput
@@ -3669,15 +3997,19 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const imported = await readImportFile()
       if (!imported) return
       const existingEntries =
         target === 'materials'
           ? currentItems
-              .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.itemType === 'text')
-              .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({ id: item.id, value: item.value }))
-          : quoteItemsForGroup.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({ id: item.id, value: item.value }))
+              // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+              .filter((item) => item.itemType === 'text')
+              // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+              .map((item) => ({ id: item.id, value: item.value }))
+          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          : quoteItemsForGroup.map((item) => ({ id: item.id, value: item.value }))
       const rows = buildImportPreviewRows(imported.values, existingEntries)
       if (!rows.length) {
         setNotice('导入文件中没有可用内容')
@@ -3715,10 +4047,13 @@ function App() {
     if (!importPreview) return
     const preview = importPreview
     const values = preview.rows
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => preview.strategy === 'keep' || row.status === 'new')
-      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.value)
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((row) => preview.strategy === 'keep' || row.status === 'new')
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((row) => row.value)
     const updates = preview.rows.filter(
-      /* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) =>
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      (row) =>
         (preview.strategy === 'merge' || preview.strategy === 'replace') &&
         row.status === 'existing' &&
         row.existingId,
@@ -3729,12 +4064,14 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       let result: MutationResult | null = null
       let updatedCount = 0
       if (preview.target === 'materials') {
         if (selectedGroupId === null) throw new Error('请先选择素材库')
-        const itemById = new Map(currentItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => [item.id, item]))
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const itemById = new Map(currentItems.map((item) => [item.id, item]))
         for (const row of updates) {
           const item = row.existingId ? itemById.get(row.existingId) : null
           if (!item) continue
@@ -3765,7 +4102,8 @@ function App() {
         setNotice(importResultMessage(preview, values.length, updatedCount, result.message))
       } else {
         if (selectedQuoteGroupId === null) throw new Error('请先选择语录库')
-        const quoteById = new Map(quoteItemsForGroup.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (quote) => [quote.id, quote]))
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const quoteById = new Map(quoteItemsForGroup.map((quote) => [quote.id, quote]))
         for (const row of updates) {
           const quote = row.existingId ? quoteById.get(row.existingId) : null
           if (!quote) continue
@@ -3807,7 +4145,8 @@ function App() {
   // 中文注释：是什么：saveItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function saveItem(id: number, enabled: boolean) {
     if (!editingValue.trim()) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.updateItem(id, editingValue, enabled, normalizedWeight(editingWeight))
       setEditingItemId(null)
       setEditingValue('')
@@ -3819,7 +4158,8 @@ function App() {
 
   // 中文注释：是什么：toggleItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function toggleItem(item: MaterialItem) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.updateItem(item.id, item.value, !item.enabled, item.weight)
       applyData(result.data)
       setNotice(result.message)
@@ -3828,7 +4168,8 @@ function App() {
 
   // 中文注释：是什么：deleteItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleteItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function deleteItem(item: MaterialItem) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.deleteItem(item.id)
       applyData(result.data)
       setNotice(result.message)
@@ -3850,7 +4191,8 @@ function App() {
 
   // 中文注释：是什么：toggleSelectItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleSelectItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function toggleSelectItem(id: number) {
-    setSelectedItemIds(/* 中文注释：是什么：setSelectedItemIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedItemIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setSelectedItemIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedItemIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setSelectedItemIds((current) => {
       const next = new Set(current)
       if (next.has(id)) {
         next.delete(id)
@@ -3863,14 +4205,16 @@ function App() {
 
   // 中文注释：是什么：selectAllFilteredItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 selectAllFilteredItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function selectAllFilteredItems() {
-    setSelectedItemIds(new Set(filteredItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id)))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setSelectedItemIds(new Set(filteredItems.map((item) => item.id)))
   }
 
   // 中文注释：是什么：batchUpdateItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batchUpdateItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function batchUpdateItems(enabled: boolean) {
     const ids = [...selectedItemIds]
     if (!ids.length) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.batchUpdateItems(ids, enabled, selectedGroupId)
       setSelectedItemIds(new Set())
       applyData(result.data)
@@ -3889,7 +4233,8 @@ function App() {
   async function confirmBatchDeleteItems() {
     const ids = pendingBatchDeleteIds
     if (!ids.length) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.batchDeleteItems(ids, selectedGroupId)
       setPendingBatchDeleteIds([])
       setSelectedItemIds(new Set())
@@ -3902,7 +4247,8 @@ function App() {
   async function moveSelectedItems() {
     const ids = [...selectedItemIds]
     if (!ids.length || moveTargetGroupId === null) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.moveItems(ids, moveTargetGroupId, selectedGroupId)
       setSelectedItemIds(new Set())
       applyData(result.data)
@@ -3913,14 +4259,17 @@ function App() {
   // 中文注释：是什么：tagSelectedItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tagSelectedItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function tagSelectedItems() {
     const tag = normalizeTagInput(batchTagValue)
-    const items = currentItems.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => selectedItemIds.has(item.id))
-    const textItems = items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.itemType === 'text')
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const items = currentItems.filter((item) => selectedItemIds.has(item.id))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const textItems = items.filter((item) => item.itemType === 'text')
     if (!tag || !textItems.length) {
       setNotice(tag ? '请选择文本素材后再打标签' : '请输入标签')
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       let result: MutationResult | null = null
       let updatedCount = 0
       for (const item of textItems) {
@@ -3954,7 +4303,8 @@ function App() {
   // 中文注释：是什么：confirmClearGroupItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 confirmClearGroupItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function confirmClearGroupItems() {
     if (!pendingClearGroup) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await materialBackend.clearGroupItems(pendingClearGroup.id)
       setPendingClearGroup(null)
       applyData(result.data)
@@ -3970,7 +4320,8 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
       const seed = randomSeed.trim()
       const randomRule: RandomSelectionRule = {
@@ -4003,7 +4354,8 @@ function App() {
           groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
           rule: { ...randomRule, engine: 'server' },
           previous: previousRandomState,
-        }).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (error) => {
+        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        }).catch((error) => {
           randomError = error
           return null
         })
@@ -4029,9 +4381,12 @@ function App() {
       }
 
       const selections = randomResult.selections
-      const values = selections.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (selection) => selection.value)
-      const resultItemIds = selections.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (selection) => Number(selection.item.id))
-      const resultUniqueKeys = selections.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (selection) => selection.uniqueKey)
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const values = selections.map((selection) => selection.value)
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const resultItemIds = selections.map((selection) => Number(selection.item.id))
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const resultUniqueKeys = selections.map((selection) => selection.uniqueKey)
       const resultMeta: ResultPayloadMeta = randomResult.meta
       const ruleSnapshot: GenerationRuleSnapshot = {
         countRequested: count,
@@ -4129,7 +4484,8 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const exportedPath = await fileBackend.exportTextFile(fileName, text)
       if (exportedPath) {
         setNotice(`已导出：${exportedPath}`)
@@ -4141,7 +4497,8 @@ function App() {
   function randomStatsCsv(rows: RandomStatsRow[]) {
     const csvRows = [
       ['素材ID', '素材库ID', '类型', '标题', '内容', '启用', '权重', '唯一键', '命中次数', '未中轮数', '最近历史ID', '最近命中', '更新时间'],
-      ...rows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => [
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      ...rows.map((row) => [
         row.itemId,
         row.groupId,
         row.itemType,
@@ -4157,7 +4514,8 @@ function App() {
         row.updatedAt ?? '',
       ]),
     ]
-    return csvRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => row.map(csvCell).join(',')).join('\n')
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    return csvRows.map((row) => row.map(csvCell).join(',')).join('\n')
   }
 
   // 中文注释：是什么：loadRandomStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadRandomStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -4192,7 +4550,8 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const exportedPath = await fileBackend.exportTextFile(fileName, content)
       if (exportedPath) setNotice(`已导出：${exportedPath}`)
     })
@@ -4212,7 +4571,8 @@ function App() {
       danger: true,
       // 中文注释：是什么：onConfirm 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 onConfirm 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       onConfirm: async () => {
-        await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+        // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        await runAction(async () => {
           const result = await generationBackend.clearRandomStats(scope === 'current' ? selectedGroupId : undefined)
           const rows = await generationBackend.loadRandomStats(selectedGroupId)
           setRandomStatsRows(rows)
@@ -4257,10 +4617,12 @@ function App() {
         fairness: randomFairnessRule,
       }
       const statsRows = statusOk
-        ? await generationBackend.loadRandomStats(useMixedGroups ? undefined : selectedGroupId).catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => randomStatsRows)
+        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        ? await generationBackend.loadRandomStats(useMixedGroups ? undefined : selectedGroupId).catch(() => randomStatsRows)
         : randomStatsRows
       const statsByItemId = Object.fromEntries(
-        statsRows.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => [
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        statsRows.map((row) => [
           String(row.itemId),
           {
             hitCount: row.hitCount,
@@ -4279,7 +4641,8 @@ function App() {
       const expectedByItemId = new Map<string, number>()
       const expectedSnapshot = rule.allowRepeat ? inspected.poolSnapshot : inspected.selectionPoolSnapshot
       const totalEffectiveWeight = expectedSnapshot.totalEffectiveWeight || 0
-      expectedSnapshot.items.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
+      // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      expectedSnapshot.items.forEach((item) => {
         expectedByItemId.set(String(item.id), totalEffectiveWeight > 0 ? item.effectiveWeight / totalEffectiveWeight : 0)
       })
       const hits = new Map<string, { itemId: number | string; value: string; hits: number }>()
@@ -4292,16 +4655,19 @@ function App() {
           candidates,
           previousRandomState,
         )
-        result.selections.forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (selection) => {
+        // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        result.selections.forEach((selection) => {
           const id = String(selection.id)
           const current = hits.get(id) ?? { itemId: selection.id, value: selection.value, hits: 0 }
           current.hits += 1
           hits.set(id, current)
         })
       }
-      const totalHits = [...hits.values()].reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, row) => sum + row.hits, 0) || 1
+      // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const totalHits = [...hits.values()].reduce((sum, row) => sum + row.hits, 0) || 1
       const rows = [...hits.values()]
-        .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row) => {
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .map((row) => {
           const rate = row.hits / totalHits
           const expectedRate = expectedByItemId.get(String(row.itemId)) ?? 0
           return {
@@ -4311,7 +4677,8 @@ function App() {
             deviation: Math.abs(rate - expectedRate),
           }
         })
-        .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right.deviation - left.deviation || right.hits - left.hits)
+        // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        .sort((left, right) => right.deviation - left.deviation || right.hits - left.hits)
       setRandomSimulationRows(rows)
       const cappedText = requestedIterations > effectiveIterations
         ? `（已按性能上限限制为 ${effectiveIterations.toLocaleString()} 次）`
@@ -4326,7 +4693,8 @@ function App() {
 
   // 中文注释：是什么：deleteHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleteHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function deleteHistory(id: number) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const next = await historyBackend.deleteHistory(id, selectedGroupId)
       if (resultSource?.historyId === id) {
         autoLoadedHistoryGroupRef.current = null
@@ -4355,7 +4723,8 @@ function App() {
 
   // 中文注释：是什么：clearHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function clearHistory() {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const next = await historyBackend.clearHistory(historyQueryPayload)
       applyData(next)
       clearResultMedia()
@@ -4370,7 +4739,8 @@ function App() {
     if (historyGroupFilter === 'mixed') return '混合素材库'
     if (historyGroupFilter.startsWith('group:')) {
       const groupId = Number(historyGroupFilter.slice(6))
-      return data?.groups.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id === groupId)?.name ?? '指定素材库'
+      // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      return data?.groups.find((group) => group.id === groupId)?.name ?? '指定素材库'
     }
     return selectedGroup?.name ?? '当前素材库'
   }
@@ -4398,7 +4768,8 @@ function App() {
       setNotice('请输入手机访问密码')
       return
     }
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await accessBackend.verifyAccess(accessPassword)
       saveAccessToken(result.token)
       setAccessPassword('')
@@ -4431,7 +4802,8 @@ function App() {
       setNotice('请输入预设名称')
       return
     }
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await generationBackend.savePreset({
         name,
         countRequested: generationCount,
@@ -4442,7 +4814,8 @@ function App() {
         groupId: selectedGroupId,
       })
       applyData(result.data)
-      const nextPreset = result.data.presets.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (preset) => preset.name === name)
+      // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const nextPreset = result.data.presets.find((preset) => preset.name === name)
       setSelectedPresetId(nextPreset?.id ?? null)
       setNotice(result.message)
     })
@@ -4454,7 +4827,8 @@ function App() {
       setNotice('请先选择规则预设')
       return
     }
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await generationBackend.deletePreset(selectedPreset.id, selectedGroupId)
       setSelectedPresetId(null)
       setPresetName('')
@@ -4491,7 +4865,8 @@ function App() {
 
   // 中文注释：是什么：copyHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 copyHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function copyHistory(entry: GenerationHistory) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const text = await loadHistoryResult(entry)
       await copyResult(text)
     })
@@ -4499,7 +4874,8 @@ function App() {
 
   // 中文注释：是什么：exportHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 exportHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function exportHistory(entry: GenerationHistory) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const text = await loadHistoryResult(entry)
       await exportResult(text)
     })
@@ -4508,9 +4884,11 @@ function App() {
   // 中文注释：是什么：toggleHistoryFavorite 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggleHistoryFavorite 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function toggleHistoryFavorite(entry: GenerationHistory) {
     const nextFavorite = !historyFavorite(entry, favoriteHistoryIds)
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await historyBackend.toggleHistoryFavorite(entry.id, nextFavorite, selectedGroupId)
-      setFavoriteHistoryIds(/* 中文注释：是什么：setFavoriteHistoryIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setFavoriteHistoryIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+      // 中文注释：是什么：setFavoriteHistoryIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setFavoriteHistoryIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      setFavoriteHistoryIds((current) => {
         const next = new Set(current)
         if (nextFavorite) next.add(entry.id)
         else next.delete(entry.id)
@@ -4526,8 +4904,10 @@ function App() {
   async function applyHistoryRule(entry: GenerationHistory) {
     const snapshot = entry.ruleSnapshot
     const groupId = snapshot?.groupId ?? entry.groupId
-    const knownGroupIds = new Set(data?.groups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id) ?? [])
-    if (groupId && data?.groups.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id === groupId)) {
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
+    // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    if (groupId && data?.groups.some((group) => group.id === groupId)) {
       if (groupId !== selectedGroupId && !(await selectGroup(groupId))) return
       else void persistSettings({ defaultGroupId: groupId })
     }
@@ -4550,15 +4930,19 @@ function App() {
     if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
     if (snapshot?.activeMixedGroupIds?.length) {
       setSelectedMixedGroupIds(
-        new Set(snapshot.activeMixedGroupIds.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => knownGroupIds.has(id))),
+        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        new Set(snapshot.activeMixedGroupIds.filter((id) => knownGroupIds.has(id))),
       )
     } else if (snapshot?.groupRatios) {
       setSelectedMixedGroupIds(
         new Set(
           Object.entries(snapshot.groupRatios)
-            .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([, ratio]) => normalizedWeight(ratio) > 0)
-            .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([id]) => Number(id))
-            .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => knownGroupIds.has(id)),
+            // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+            .filter(([, ratio]) => normalizedWeight(ratio) > 0)
+            // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+            .map(([id]) => Number(id))
+            // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+            .filter((id) => knownGroupIds.has(id)),
         ),
       )
     }
@@ -4573,9 +4957,11 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const blocks = await Promise.all(
-        selectedHistory.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (entry) => {
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        selectedHistory.map(async (entry) => {
           const text = await loadHistoryResult(entry)
           return [
             `# ${historySourceName(entry)} · ${entry.createdAt}`,
@@ -4599,7 +4985,8 @@ function App() {
 
   // 中文注释：是什么：openHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function openHistory(entry: GenerationHistory) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const detail = await loadHistoryDetail(entry)
       applyHistoryDetail(entry, detail, true)
       setNotice('已加载历史详情')
@@ -4633,7 +5020,8 @@ function App() {
 
   // 中文注释：是什么：beginMemoryReview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 beginMemoryReview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function beginMemoryReview(review: MemoryReview) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const detail = await historyBackend.loadHistoryDetail(review.historyId)
       setActiveMemoryReview(review)
       setMemoryReviewText(detail.text)
@@ -4677,7 +5065,8 @@ function App() {
 
   // 中文注释：是什么：undoLastMemoryReview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undoLastMemoryReview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function undoLastMemoryReview() {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await memoryBackend.undoLastMemoryReview(selectedGroupId)
       applyData(result.data)
       setMemoryActionNotice(result.message)
@@ -4689,7 +5078,8 @@ function App() {
   async function updateMemoryReview(review: MemoryReview, status: MemoryReview['status']) {
     const postponedUntil =
       status === 'postponed' ? nextMemoryNotifyDateTime(data?.settings.memoryNotifyTime) : null
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await memoryBackend.updateMemoryReviewStatus(review.id, status, postponedUntil, selectedGroupId)
       applyData(result.data)
       const message =
@@ -4703,7 +5093,8 @@ function App() {
 
   // 中文注释：是什么：backfillMemory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfillMemory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function backfillMemory() {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await memoryBackend.backfillMemoryPlans(selectedGroupId)
       applyData(result.data)
       setNotice(result.message)
@@ -4712,7 +5103,8 @@ function App() {
 
   // 中文注释：是什么：loadMemoryTimeline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMemoryTimeline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function loadMemoryTimeline(review: MemoryReview) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const timeline = await memoryBackend.loadMemoryTimeline(review.historyId)
       setMemoryTimeline(timeline)
       setMemoryTimelineTitle(`${memorySourceName(review)} · ${review.historyCreatedAt}`)
@@ -4722,7 +5114,8 @@ function App() {
   // 中文注释：是什么：exportBackup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 exportBackup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function exportBackup() {
     if (browserMode) {
-      await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+      // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      await runAction(async () => {
         const exported = await downloadBackupZipFromBrowser()
         const warningSummary = exported.warningCount ? `；警告 ${exported.warningCount} 条` : ''
         setNotice(
@@ -4732,7 +5125,8 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const backup = await opsBackend.createBackup()
       const content = JSON.stringify(backup)
       const fileName = `random-token-backup-${dateStamp()}.json`
@@ -4782,7 +5176,8 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const imported = await fileBackend.importTextFile()
       if (!imported) return
 
@@ -4802,7 +5197,8 @@ function App() {
 
   // 中文注释：是什么：restoreBrowserBackupImport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreBrowserBackupImport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function restoreBrowserBackupImport(imported: BrowserBackupImport) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
         const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
         applyData(result.data)
@@ -4830,7 +5226,8 @@ function App() {
       setNotice('当前语录库没有可用语录')
       return
     }
-    const pinnedQuotes = forceRandom ? [] : enabledQuoteItems.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.pinned)
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const pinnedQuotes = forceRandom ? [] : enabledQuoteItems.filter((item) => item.pinned)
     const pool = pinnedQuotes.length ? pinnedQuotes : enabledQuoteItems
     setCurrentQuoteId(weightedPick(pool).id)
   }
@@ -4855,10 +5252,12 @@ function App() {
 
   // 中文注释：是什么：updateQuoteClickState 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateQuoteClickState 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updateQuoteClickState(result: QuoteClickResult) {
-    setData(/* 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setData((current) => {
       if (!current) return current
       let changed = false
-      const quoteItems = current.quoteItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const quoteItems = current.quoteItems.map((item) => {
         if (item.id !== result.id) return item
         changed = true
         return {
@@ -4873,10 +5272,12 @@ function App() {
 
   // 中文注释：是什么：adjustQuoteClickState 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 adjustQuoteClickState 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function adjustQuoteClickState(id: number, delta: number) {
-    setData(/* 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+    // 中文注释：是什么：setData 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setData 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setData((current) => {
       if (!current) return current
       let changed = false
-      const quoteItems = current.quoteItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => {
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const quoteItems = current.quoteItems.map((item) => {
         if (item.id !== id) return item
         changed = true
         return {
@@ -4902,7 +5303,8 @@ function App() {
   async function recordCurrentQuoteClick() {
     if (!currentQuote?.value.trim() || !statusOk) return
     const id = currentQuote.id
-    setQuoteClickEffectKey(/* 中文注释：是什么：setQuoteClickEffectKey 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setQuoteClickEffectKey 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => current + 1)
+    // 中文注释：是什么：setQuoteClickEffectKey 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setQuoteClickEffectKey 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    setQuoteClickEffectKey((current) => current + 1)
     bumpQuoteClickState(id)
     try {
       const result = await quoteBackend.recordQuoteClick(id)
@@ -4917,11 +5319,13 @@ function App() {
   async function createQuoteGroup() {
     const name = newQuoteGroupName.trim()
     if (!name) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await quoteBackend.createQuoteGroup(name, selectedGroupId)
       setNewQuoteGroupName('')
       applyData(result.data)
-      const nextGroup = result.data.quoteGroups.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.name === name)
+      // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const nextGroup = result.data.quoteGroups.find((group) => group.name === name)
       setSelectedQuoteGroupId(nextGroup?.id ?? result.data.quoteGroups[0]?.id ?? null)
       setNotice(result.message)
     })
@@ -4930,7 +5334,8 @@ function App() {
   // 中文注释：是什么：renameQuoteGroup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renameQuoteGroup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function renameQuoteGroup() {
     if (renamingQuoteGroupId === null || !renameQuoteGroupValue.trim()) return
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await quoteBackend.renameQuoteGroup(renamingQuoteGroupId, renameQuoteGroupValue, selectedGroupId)
       setRenamingQuoteGroupId(null)
       setRenameQuoteGroupValue('')
@@ -4941,10 +5346,12 @@ function App() {
 
   // 中文注释：是什么：deleteQuoteGroup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleteQuoteGroup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function deleteQuoteGroup(group: QuoteGroup) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await quoteBackend.deleteQuoteGroup(group.id, selectedGroupId)
       if (selectedQuoteGroupId === group.id) {
-        const fallback = result.data.quoteGroups.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id !== group.id)
+        // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        const fallback = result.data.quoteGroups.find((item) => item.id !== group.id)
         setSelectedQuoteGroupId(fallback?.id ?? result.data.quoteGroups[0]?.id ?? null)
       }
       applyData(result.data)
@@ -4977,7 +5384,8 @@ function App() {
       return
     }
 
-    const existingValues = new Set(quoteItemsForGroup.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.value))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const existingValues = new Set(quoteItemsForGroup.map((item) => item.value))
     const seenInInput = new Set<string>()
     const duplicateValues: string[] = []
     const duplicateValueSet = new Set<string>()
@@ -5000,7 +5408,8 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await quoteBackend.addQuotes(selectedQuoteGroupId, valuesToSave.join('\n'), true, selectedGroupId)
       setQuoteInput('')
       applyData(result.data)
@@ -5015,7 +5424,8 @@ function App() {
 
   // 中文注释：是什么：updateQuoteItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateQuoteItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function updateQuoteItem(quote: QuoteItem, partial: Partial<QuoteItem>) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await quoteBackend.updateQuote(
         quote.id,
         partial.value ?? quote.value,
@@ -5050,7 +5460,8 @@ function App() {
 
   // 中文注释：是什么：deleteQuoteItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleteQuoteItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function deleteQuoteItem(quote: QuoteItem) {
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const result = await quoteBackend.deleteQuote(quote.id, selectedGroupId)
       if (currentQuoteId === quote.id) {
         setCurrentQuoteId(null)
@@ -5082,7 +5493,8 @@ function App() {
     const content = quoteItemsForGroup
       .slice()
       .reverse()
-      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.value)
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((item) => item.value)
       .join('\n')
     const fileName = `quotes-${selectedQuoteGroup.name}-${dateStamp()}.txt`
     if (browserMode) {
@@ -5091,7 +5503,8 @@ function App() {
       return
     }
 
-    await runAction(/* 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    await runAction(async () => {
       const exportedPath = await fileBackend.exportTextFile(fileName, content)
       if (exportedPath) {
         setNotice(`已导出语录：${exportedPath}`)
@@ -5160,8 +5573,12 @@ function App() {
               <NativeTextField
                 type="password"
                 value={accessPassword}
-                onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setAccessPassword(event.target.value)}
-                onKeyDown={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                onChange={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (event) => setAccessPassword(event.target.value)}
+                onKeyDown={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (event) => {
                   if (event.key === 'Enter') verifyAccess()
                 }}
                 placeholder="访问密码"
@@ -5200,7 +5617,9 @@ function App() {
             className={`quote-widget-body quote-click-target${quoteClickEffectKey ? ' active' : ''}`}
             title={currentQuote ? '记录语录点击' : '暂无可点击语录'}
             onClick={recordCurrentQuoteClick}
-            onAnimationEnd={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+            onAnimationEnd={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => {
               if (event.currentTarget === event.target) setQuoteClickEffectKey(0)
             }}
             disabled={!currentQuote || !statusOk}
@@ -5215,7 +5634,9 @@ function App() {
           </NativeButton>
           <NativeMenu
             value={selectedQuoteGroupId ?? ''}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => {
               setSelectedQuoteGroupId(Number(event.target.value) || null)
               setCurrentQuoteId(null)
             }}
@@ -5223,7 +5644,9 @@ function App() {
             title="选择语录库"
           >
             {data?.quoteGroups.length ? (
-              data.quoteGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
+              data.quoteGroups.map(
+                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (group) => (
                 <option value={group.id} key={group.id}>
                   {group.name}
                 </option>
@@ -5235,7 +5658,9 @@ function App() {
           <NativeButton
             className="native-icon-action"
             title="随机刷新语录"
-            onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => refreshQuote(true)}
+            onClick={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              () => refreshQuote(true)}
             disabled={!statusOk || busy || !enabledQuoteItems.length}
           >
             <RefreshCw size={17} />
@@ -5259,7 +5684,9 @@ function App() {
           <NativeButton
             className="native-icon-action"
             title="管理语录库"
-            onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setQuoteManagerOpen(true)}
+            onClick={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              () => setQuoteManagerOpen(true)}
             disabled={!statusOk || busy}
           >
             <BookOpen size={17} />
@@ -5307,7 +5734,9 @@ function App() {
       {notice ? (
         <div className="notice" role={liveRegionRole(notice)} aria-live="polite">
           <span>{notice}</span>
-          <NativeButton className="native-icon-action quiet" title="关闭" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setNotice('')}>
+          <NativeButton className="native-icon-action quiet" title="关闭" onClick={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setNotice('')}>
             <X size={16} />
           </NativeButton>
         </div>
@@ -5345,7 +5774,9 @@ function App() {
             <WorkspaceSystemButton
               busy={busy}
               triggerRef={systemSettingsTriggerRef}
-              onOpen={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMysqlSettingsOpen(true)}
+              onOpen={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => setMysqlSettingsOpen(true)}
             />
           )}
         />
@@ -5363,8 +5794,12 @@ function App() {
                   <div className="material-library-create">
                     <NativeTextField
                       value={newGroupName}
-                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setNewGroupName(event.target.value)}
-                      onKeyDown={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                      onChange={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => setNewGroupName(event.target.value)}
+                      onKeyDown={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => {
                         if (event.key === 'Enter') void createGroup()
                       }}
                       placeholder="新素材库"
@@ -5384,7 +5819,9 @@ function App() {
                 </div>
 
                 <div className="material-library-grid" aria-label="素材库列表">
-                  {materialLibraryGroups.length ? visibleMaterialLibraryGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => {
+                  {materialLibraryGroups.length ? visibleMaterialLibraryGroups.map(
+                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (group) => {
                     const active = group.id === selectedGroupId
 
                     return (
@@ -5395,8 +5832,12 @@ function App() {
                               <NativeTextField
                                 className="native-inline-input"
                                 value={renameValue}
-                                onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setRenameValue(event.target.value)}
-                                onKeyDown={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                                onChange={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  (event) => setRenameValue(event.target.value)}
+                                onKeyDown={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  (event) => {
                                   if (event.key === 'Enter') void renameGroup()
                                   if (event.key === 'Escape') setRenamingGroupId(null)
                                 }}
@@ -5410,7 +5851,9 @@ function App() {
                             className="material-library-card-main"
                             type="button"
                             aria-current={active ? 'page' : undefined}
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void openMaterialLibrary(group.id)}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => void openMaterialLibrary(group.id)}
                             disabled={!statusOk || busy}
                           >
                             <span className="material-library-card-copy">
@@ -5425,7 +5868,9 @@ function App() {
                               <NativeButton className="native-icon-action compact" title="保存" onClick={renameGroup} disabled={busy}>
                                 <Check size={15} />
                               </NativeButton>
-                              <NativeButton className="native-icon-action compact" title="取消" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setRenamingGroupId(null)} disabled={busy}>
+                              <NativeButton className="native-icon-action compact" title="取消" onClick={
+                                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                () => setRenamingGroupId(null)} disabled={busy}>
                                 <X size={15} />
                               </NativeButton>
                             </>
@@ -5434,7 +5879,9 @@ function App() {
                               <NativeButton
                                 className="native-action-button"
                                 type="button"
-                                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void openMaterialLibrary(group.id)}
+                                onClick={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  () => void openMaterialLibrary(group.id)}
                                 disabled={!statusOk || busy}
                               >
                                 打开
@@ -5442,7 +5889,9 @@ function App() {
                               <NativeButton
                                 className="native-icon-action compact"
                                 title="重命名"
-                                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+                                onClick={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  () => {
                                   setRenamingGroupId(group.id)
                                   setRenameValue(group.name)
                                 }}
@@ -5453,7 +5902,9 @@ function App() {
                               <NativeButton
                                 className="native-icon-action compact danger"
                                 title="删除"
-                                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setPendingDeleteGroup(group)}
+                                onClick={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  () => setPendingDeleteGroup(group)}
                                 disabled={busy}
                               >
                                 <Trash2 size={15} />
@@ -5482,8 +5933,12 @@ function App() {
                   <NativeButton
                     className="load-more-button material-library-load-more"
                     type="button"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () =>
-                      setVisibleMaterialLibraryCount(/* 中文注释：是什么：setVisibleMaterialLibraryCount 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setVisibleMaterialLibraryCount 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (count) =>
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () =>
+                      setVisibleMaterialLibraryCount(
+                        /* 中文注释：是什么：setVisibleMaterialLibraryCount 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setVisibleMaterialLibraryCount 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (count) =>
                         Math.min(materialLibraryGroups.length, count + MATERIAL_LIBRARY_PAGE_SIZE),
                       )
                     }
@@ -5504,7 +5959,9 @@ function App() {
             <div className="material-input-tabs" role="tablist" aria-label="素材添加方式">
               <NativeButton
                 className={materialInputMode === 'lines' ? 'active' : ''}
-                onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMaterialInputMode('lines')}
+                onClick={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  () => setMaterialInputMode('lines')}
                 type="button"
               >
                 <ListPlus size={16} />
@@ -5512,7 +5969,9 @@ function App() {
               </NativeButton>
               <NativeButton
                 className={materialInputMode === 'complex' ? 'active' : ''}
-                onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMaterialInputMode('complex')}
+                onClick={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  () => setMaterialInputMode('complex')}
                 type="button"
               >
                 <ImagePlus size={16} />
@@ -5525,7 +5984,9 @@ function App() {
                 <NativeTextArea
                   ref={bulkTextareaRef}
                   value={bulkInput}
-                  onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setBulkInput(event.target.value)}
+                  onChange={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => setBulkInput(event.target.value)}
                   spellCheck={false}
                   disabled={!statusOk || busy}
                 />
@@ -5534,7 +5995,9 @@ function App() {
                     <NativeTextField
                       type="checkbox"
                       checked={autoDeduplicate}
-                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                      onChange={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => {
                         setAutoDeduplicate(event.target.checked)
                         persistSettings({ autoDeduplicate: event.target.checked })
                       }}
@@ -5572,7 +6035,9 @@ function App() {
               <div className="complex-material-editor" onPaste={handleComplexPaste}>
                 <NativeTextField
                   value={complexTitle}
-                  onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setComplexTitle(event.target.value)}
+                  onChange={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => setComplexTitle(event.target.value)}
                   onKeyDown={handleComplexTitleKeyDown}
                   placeholder="素材标题，可不填"
                   maxLength={200}
@@ -5587,7 +6052,9 @@ function App() {
                     ref={complexTextAreaRef}
                     className="code-textarea"
                     value={complexText}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setComplexText(event.target.value)}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => setComplexText(event.target.value)}
                     onKeyDown={handleComplexTextKeyDown}
                     placeholder="输入任意格式、多行文本；这里的内容可以作为一条完整素材"
                     spellCheck={false}
@@ -5598,7 +6065,9 @@ function App() {
                 <div className="complex-split-row">
                   <NativeTextField
                     value={complexSeparator}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setComplexSeparator(event.target.value)}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => setComplexSeparator(event.target.value)}
                     onKeyDown={handleComplexSeparatorKeyDown}
                     placeholder="分隔符"
                     disabled={!statusOk || busy}
@@ -5637,16 +6106,24 @@ function App() {
                 <div
                   className={isDraggingImages ? 'image-drop-zone dragging' : 'image-drop-zone'}
                   tabIndex={0}
-                  onDragEnter={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                  onDragEnter={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => {
                     event.preventDefault()
                     setIsDraggingImages(true)
                   }}
-                  onDragOver={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => event.preventDefault()}
-                  onDragLeave={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                  onDragOver={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => event.preventDefault()}
+                  onDragLeave={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => {
                     event.preventDefault()
                     if (event.currentTarget === event.target) setIsDraggingImages(false)
                   }}
-                  onDrop={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                  onDrop={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => {
                     event.preventDefault()
                     setIsDraggingImages(false)
                     addComplexImages(Array.from(event.dataTransfer.files))
@@ -5661,7 +6138,9 @@ function App() {
                     className="native-action-button image-drop-action"
                     type="button"
                     leadingIcon={<ImagePlus size={16} />}
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => complexImageInputRef.current?.click()}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => complexImageInputRef.current?.click()}
                     disabled={!statusOk || busy}
                   >
                     选择图片
@@ -5674,7 +6153,9 @@ function App() {
                     multiple
                     tabIndex={-1}
                     aria-hidden="true"
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => {
                       addComplexImages(Array.from(event.target.files ?? []))
                       event.target.value = ''
                     }}
@@ -5683,16 +6164,24 @@ function App() {
 
                 {complexImages.length ? (
                   <div className="selected-image-list">
-                    {complexImages.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file, index) => (
+                    {complexImages.map(
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (file, index) => (
                       <div key={`${file.name}-${file.size}-${file.lastModified}`}>
                         <span>{file.name}</span>
                         <small>{formatFileSize(file.size)}</small>
                         <NativeButton
                           className="native-icon-action compact danger"
                           title="移除图片"
-                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () =>
-                            setComplexImages(/* 中文注释：是什么：setComplexImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
-                              current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, imageIndex) => imageIndex !== index),
+                          onClick={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () =>
+                            setComplexImages(
+                              /* 中文注释：是什么：setComplexImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              (current) =>
+                              current.filter(
+                                /* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                (_, imageIndex) => imageIndex !== index),
                             )
                           }
                         >
@@ -5719,7 +6208,9 @@ function App() {
                     onKeyDown={handleComplexDraftListKeyDown}
                   >
                     <strong>待保存 {complexDrafts.length} 条</strong>
-                    {complexDrafts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (draft, index) => {
+                    {complexDrafts.map(
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (draft, index) => {
                       const isExpanded = expandedComplexDraftIds.has(draft.id)
                       const draftTitle = complexDraftTitle(draft)
                       return (
@@ -5742,7 +6233,9 @@ function App() {
                                 placeholder={draftTitle}
                                 maxLength={200}
                                 aria-label={`第 ${index + 1} 条待保存素材名称`}
-                                onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => updateComplexDraftTitle(draft.id, event.target.value)}
+                                onChange={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  (event) => updateComplexDraftTitle(draft.id, event.target.value)}
                               />
                               <small>
                                 {draft.text ? formatTextStats(draft.text) : ''}
@@ -5754,7 +6247,9 @@ function App() {
                               className="native-icon-action compact"
                               type="button"
                               title={isExpanded ? '收起预览' : '展开预览'}
-                              onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => toggleComplexDraftPreview(draft.id)}
+                              onClick={
+                                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                () => toggleComplexDraftPreview(draft.id)}
                             >
                               {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                             </NativeButton>
@@ -5762,7 +6257,9 @@ function App() {
                           <NativeButton
                             className="native-icon-action compact danger"
                             title="移除待保存素材"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => removeComplexDraft(draft.id)}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => removeComplexDraft(draft.id)}
                           >
                             <Trash2 size={15} />
                           </NativeButton>
@@ -5771,7 +6268,9 @@ function App() {
                               {draft.text ? <pre>{draft.text}</pre> : null}
                               {draft.images.length ? (
                                 <div className="complex-draft-images">
-                                  {draft.images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => (
+                                  {draft.images.map(
+                                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                    (image) => (
                                     <span title={image.name} key={`${image.name}-${image.size}-${image.lastModified}`}>
                                       {image.name}
                                     </span>
@@ -5791,7 +6290,9 @@ function App() {
                     <NativeTextField
                       type="checkbox"
                       checked={autoDeduplicate}
-                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                      onChange={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => {
                         setAutoDeduplicate(event.target.checked)
                         persistSettings({ autoDeduplicate: event.target.checked })
                       }}
@@ -5842,7 +6343,9 @@ function App() {
             onBatchTagValueChange={setBatchTagValue}
             onTagSelectedItems={tagSelectedItems}
             onRequestBatchDeleteItems={requestBatchDeleteItems}
-            onClearSelectedItems={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setSelectedItemIds(new Set())}
+            onClearSelectedItems={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              () => setSelectedItemIds(new Set())}
           />
 
           <div className={materialVirtual.enabled ? 'material-list virtualized' : 'material-list'} ref={materialVirtual.containerRef}>
@@ -5857,7 +6360,9 @@ function App() {
                   <NativeButton
                     className="native-action-button"
                     type="button"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => {
                       setSearchTerm('')
                       setMaterialStatusFilter('all')
                       setMaterialTypeFilter('all')
@@ -5869,14 +6374,18 @@ function App() {
                     <span>重置筛选</span>
                   </NativeButton>
                 ) : (
-                  <NativeButton className="native-action-button primary" type="button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMaterialInputMode('complex')}>
+                  <NativeButton className="native-action-button primary" type="button" onClick={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    () => setMaterialInputMode('complex')}>
                     <FileText size={16} />
                     <span>导入文档</span>
                   </NativeButton>
                 )}
               />
             ) : (
-              visibleMaterialItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => (
+              visibleMaterialItems.map(
+                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (item) => (
                 <div
                   className={`${item.enabled ? 'material-row' : 'material-row muted'}${editingItemId === item.id ? ' editing' : ''}`}
                   key={item.id}
@@ -5885,14 +6394,18 @@ function App() {
                     <NativeTextField
                       type="checkbox"
                       checked={selectedItemIds.has(item.id)}
-                      onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => toggleSelectItem(item.id)}
+                      onChange={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => toggleSelectItem(item.id)}
                     />
                   </label>
                   <label className="native-switch" title="是否参与随机">
                     <NativeTextField
                       type="checkbox"
                       checked={item.enabled}
-                      onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => toggleItem(item)}
+                      onChange={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => toggleItem(item)}
                     />
                     <span />
                   </label>
@@ -5901,8 +6414,12 @@ function App() {
                     <NativeTextField
                       className="native-inline-input material-edit"
                       value={editingValue}
-                      onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setEditingValue(event.target.value)}
-                      onKeyDown={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                      onChange={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => setEditingValue(event.target.value)}
+                      onKeyDown={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => {
                         if (event.key === 'Enter') saveItem(item.id, item.enabled)
                         if (event.key === 'Escape') setEditingItemId(null)
                       }}
@@ -5915,8 +6432,12 @@ function App() {
                       tabIndex={0}
                       title={materialListTooltip(item)}
                       aria-label={`查看素材详情：${materialListPreview(item).slice(0, 80)}`}
-                      onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => void openMaterialDetailViewer(item, event.currentTarget)}
-                      onKeyDown={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                      onClick={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => void openMaterialDetailViewer(item, event.currentTarget)}
+                      onKeyDown={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault()
                           void openMaterialDetailViewer(item, event.currentTarget)
@@ -5930,7 +6451,9 @@ function App() {
                         {item.assetCount ? ` · ${item.assetCount} 张图片` : ''} · 权重{' '}
                         {normalizedWeight(item.weight)}
                         {materialTags(item).length
-                          ? ` · ${materialTags(item).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => `#${tag}`).join(' ')}`
+                          ? ` · ${materialTags(item).map(
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            (tag) => `#${tag}`).join(' ')}`
                           : ''}
                       </small>
                     </div>
@@ -5943,7 +6466,9 @@ function App() {
                       min={0}
                       step={0.1}
                       value={editingWeight}
-                      onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setEditingWeight(Number(event.target.value))}
+                      onChange={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => setEditingWeight(Number(event.target.value))}
                       title="权重"
                     />
                   ) : null}
@@ -5954,14 +6479,18 @@ function App() {
                         <NativeButton
                           className="native-icon-action compact"
                           title="保存"
-                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => saveItem(item.id, item.enabled)}
+                          onClick={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () => saveItem(item.id, item.enabled)}
                         >
                           <Check size={15} />
                         </NativeButton>
                         <NativeButton
                           className="native-icon-action compact"
                           title="取消"
-                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setEditingItemId(null)}
+                          onClick={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () => setEditingItemId(null)}
                         >
                           <X size={15} />
                         </NativeButton>
@@ -5971,14 +6500,18 @@ function App() {
                         <NativeButton
                           className="native-icon-action compact"
                           title={isComplexMaterial(item) ? '编辑并预览复杂素材' : '编辑'}
-                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => beginMaterialEdit(item)}
+                          onClick={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () => beginMaterialEdit(item)}
                         >
                           <Pencil size={15} />
                         </NativeButton>
                         <NativeButton
                           className="native-icon-action compact danger"
                           title="删除"
-                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => requestDeleteItem(item)}
+                          onClick={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () => requestDeleteItem(item)}
                         >
                           <Trash2 size={15} />
                         </NativeButton>
@@ -6014,7 +6547,9 @@ function App() {
                   <NativeButton
                     className="native-action-button"
                     type="button"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void loadBackgroundAssets()}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => void loadBackgroundAssets()}
                     disabled={!statusOk || backgroundAssetsLoading}
                   >
                     <RefreshCw size={16} />
@@ -6023,7 +6558,9 @@ function App() {
                   <NativeButton
                     className="native-action-button primary"
                     type="button"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setBackgroundLibraryOpen(true)}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => setBackgroundLibraryOpen(true)}
                     disabled={!statusOk || busy}
                   >
                     <ImagePlus size={16} />
@@ -6048,7 +6585,9 @@ function App() {
                         type="button"
                         aria-label={`查看背景详情：${fullscreenBackground.title || fullscreenBackground.fileName}`}
                         title="查看详情"
-                        onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setBackgroundDetailAsset(fullscreenBackground)}
+                        onClick={
+                          /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                          () => setBackgroundDetailAsset(fullscreenBackground)}
                       >
                         <img
                           src={backgroundAssetImageSrc(fullscreenBackground, 'thumbnail')}
@@ -6084,14 +6623,18 @@ function App() {
                   <span className="eyebrow">最近背景</span>
                   {backgroundAssets.length ? (
                     <div className="background-workspace-strip" aria-label="最近背景图片">
-                      {backgroundAssets.slice(0, 4).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => (
+                      {backgroundAssets.slice(0, 4).map(
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (asset) => (
                         <NativeButton
                           className="background-workspace-thumb-button"
                           type="button"
                           aria-label={`查看背景详情：${asset.title || asset.fileName}`}
                           title="查看详情"
                           key={asset.id}
-                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setBackgroundDetailAsset(asset)}
+                          onClick={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () => setBackgroundDetailAsset(asset)}
                         >
                           <img
                             src={backgroundAssetImageSrc(asset, 'thumbnail')}
@@ -6125,7 +6668,9 @@ function App() {
                       label="素材库"
                       value={selectedGroupId?.toString() ?? ''}
                       options={generationMaterialOptions}
-                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => void selectGenerationGroup(value)}
+                      onChange={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (value) => void selectGenerationGroup(value)}
                       disabled={!statusOk || busy || !materialLibraryGroups.length}
                       title="选择生成素材库"
                     />
@@ -6168,7 +6713,9 @@ function App() {
                     <NativeButton
                       className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
                       type="button"
-                      onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                      onClick={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
                     >
                       <Settings size={17} />
                       <span>诊断</span>
@@ -6176,7 +6723,9 @@ function App() {
                     <NativeButton
                       className="native-icon-action"
                       title="全屏预览"
-                      onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setIsResultFullscreen(true)}
+                      onClick={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => setIsResultFullscreen(true)}
                       disabled={!resultText}
                     >
                       <Maximize2 size={18} />
@@ -6184,7 +6733,9 @@ function App() {
                     <NativeButton
                       className="native-icon-action"
                       title="复制"
-                      onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => copyResult()}
+                      onClick={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => copyResult()}
                       disabled={!resultText}
                     >
                       <Copy size={18} />
@@ -6192,7 +6743,9 @@ function App() {
                     <NativeButton
                       className="native-icon-action"
                       title="导出"
-                      onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => exportResult()}
+                      onClick={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => exportResult()}
                       disabled={!resultText}
                     >
                       <Download size={18} />
@@ -6294,7 +6847,9 @@ function App() {
                   onSearchTermChange={setImportTaskSearch}
                   onCleanupScopeChange={setImportCleanupScope}
                   onCleanup={cleanupImportSessions}
-                  onRefresh={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void refreshImportSessions()}
+                  onRefresh={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    () => void refreshImportSessions()}
                   onPriorityChange={updateImportSessionPriority}
                   onResume={resumeImportSession}
                   onPause={pauseImportSession}
@@ -6407,14 +6962,18 @@ function App() {
                         className="native-icon-action quiet"
                         title="关闭提示"
                         aria-label="关闭提示"
-                        onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMemoryActionNotice('')}
+                        onClick={
+                          /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                          () => setMemoryActionNotice('')}
                       >
                         <X size={15} />
                       </NativeButton>
                     </div>
                   ) : null}
                   {data?.memory.dueReviews.length ? (
-                    data.memory.dueReviews.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (review) => (
+                    data.memory.dueReviews.map(
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (review) => (
                       <article className="memory-review-row" key={review.id}>
                         <div className="memory-review-main">
                           <strong>{memorySourceName(review)}</strong>
@@ -6436,7 +6995,9 @@ function App() {
                             className="native-action-button primary"
                             title="开始主动回忆"
                             aria-label="开始主动回忆"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => beginMemoryReview(review)}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => beginMemoryReview(review)}
                             disabled={busy}
                           >
                             <Play size={17} />
@@ -6446,7 +7007,9 @@ function App() {
                             className="native-icon-action"
                             title="查看完整复习时间轴"
                             aria-label="查看完整复习时间轴"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => loadMemoryTimeline(review)}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => loadMemoryTimeline(review)}
                             disabled={busy}
                           >
                             <CalendarDays size={17} />
@@ -6455,7 +7018,9 @@ function App() {
                             className="native-action-button memory-postpone-button"
                             title={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
                             aria-label={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateMemoryReview(review, 'postponed')}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => updateMemoryReview(review, 'postponed')}
                             disabled={busy}
                           >
                             <Clock3 size={17} />
@@ -6465,7 +7030,9 @@ function App() {
                             className="native-action-button"
                             title="暂停这条记忆"
                             aria-label="暂停这条记忆"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateMemoryReview(review, 'skipped')}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => updateMemoryReview(review, 'skipped')}
                             disabled={busy}
                           >
                             <X size={17} />
@@ -6518,7 +7085,9 @@ function App() {
                     className="native-icon-action compact"
                     type="button"
                     title="全屏预览"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setIsResultFullscreen(true)}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => setIsResultFullscreen(true)}
                     disabled={!resultText}
                   >
                     <Maximize2 size={15} />
@@ -6532,11 +7101,15 @@ function App() {
                   <strong>{displayModeLabel(resultDisplayMode)} · {resultDensity === 'comfortable' ? '舒适' : resultDensity === 'compact' ? '紧凑' : '标准'}</strong>
                 </div>
                 <div className="button-row stretch">
-                  <NativeButton className="native-action-button" type="button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => copyResult()} disabled={!resultText}>
+                  <NativeButton className="native-action-button" type="button" onClick={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    () => copyResult()} disabled={!resultText}>
                     <Copy size={16} />
                     <span>复制</span>
                   </NativeButton>
-                  <NativeButton className="native-action-button" type="button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => exportResult()} disabled={!resultText}>
+                  <NativeButton className="native-action-button" type="button" onClick={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    () => exportResult()} disabled={!resultText}>
                     <Download size={16} />
                     <span>导出</span>
                   </NativeButton>
@@ -6549,8 +7122,12 @@ function App() {
                 presetName={presetName}
                 statusOk={statusOk}
                 busy={busy}
-                onPresetSelect={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (presetId) => {
-                  const preset = data?.presets.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === presetId)
+                onPresetSelect={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (presetId) => {
+                  const preset = data?.presets.find(
+                    /* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (item) => item.id === presetId)
                   if (preset) applyPreset(preset)
                   else setSelectedPresetId(null)
                 }}
@@ -6564,7 +7141,9 @@ function App() {
                 outputFormat={outputFormat}
                 outputTemplate={outputTemplate}
                 onGenerationCountChange={setGenerationCount}
-                onOutputFormatChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => {
+                onOutputFormatChange={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (value) => {
                   setOutputFormat(value)
                   persistSettings({ defaultOutputFormat: value })
                 }}
@@ -6615,16 +7194,24 @@ function App() {
                 selectedMixedGroupIds={selectedMixedGroupIds}
                 groupRatios={groupRatios}
                 onUseMixedGroupsChange={setUseMixedGroups}
-                onMixedGroupSelectionChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (groupId, selected) =>
-                  setSelectedMixedGroupIds(/* 中文注释：是什么：setSelectedMixedGroupIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedMixedGroupIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => {
+                onMixedGroupSelectionChange={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (groupId, selected) =>
+                  setSelectedMixedGroupIds(
+                    /* 中文注释：是什么：setSelectedMixedGroupIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedMixedGroupIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (current) => {
                     const next = new Set(current)
                     if (selected) next.add(groupId)
                     else next.delete(groupId)
                     return next
                   })
                 }
-                onGroupRatioChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (groupId, ratio) =>
-                  setGroupRatios(/* 中文注释：是什么：setGroupRatios 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setGroupRatios 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({
+                onGroupRatioChange={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (groupId, ratio) =>
+                  setGroupRatios(
+                    /* 中文注释：是什么：setGroupRatios 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setGroupRatios 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (current) => ({
                     ...current,
                     [groupId]: ratio,
                   }))
@@ -6634,11 +7221,15 @@ function App() {
               <GenerationOptionsPanel
                 allowRepeat={allowRepeat}
                 includeIndex={includeIndex}
-                onAllowRepeatChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => {
+                onAllowRepeatChange={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (value) => {
                   setAllowRepeat(value)
                   persistSettings({ defaultAllowRepeat: value })
                 }}
-                onIncludeIndexChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => {
+                onIncludeIndexChange={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (value) => {
                   setIncludeIndex(value)
                   persistSettings({ includeIndex: value })
                 }}
@@ -6649,8 +7240,12 @@ function App() {
                 loading={randomStatsLoading}
                 disabled={!statusOk || busy}
                 onLoad={loadRandomStats}
-                onClearCurrent={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => requestClearRandomStats('current')}
-                onClearAll={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => requestClearRandomStats('all')}
+                onClearCurrent={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  () => requestClearRandomStats('current')}
+                onClearAll={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  () => requestClearRandomStats('all')}
                 onExport={exportRandomStats}
               />
 
@@ -6691,10 +7286,14 @@ function App() {
               busy={busy}
               selectedGroupId={selectedGroupId}
               activeGroupDisplayConfig={activeGroupDisplayConfig}
-              onOpenCurrentOrCreate={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => selectedGroupId ? void openMaterialLibrary(selectedGroupId) : void createGroup()}
+              onOpenCurrentOrCreate={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => selectedGroupId ? void openMaterialLibrary(selectedGroupId) : void createGroup()}
               onRefresh={refreshData}
               onOpenDocumentImport={openDocumentImport}
-              onUseComplexInput={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMaterialInputMode('complex')}
+              onUseComplexInput={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => setMaterialInputMode('complex')}
             />
           ) : null}
 
@@ -6711,9 +7310,15 @@ function App() {
               motionActive={fullscreenBackgroundMotionActive}
               motionEnabled={fullscreenBackgroundMotionEnabled}
               motionViewportFallback={fullscreenBackgroundViewportFallback}
-              onOpenLibrary={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setBackgroundLibraryOpen(true)}
-              onRefresh={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => loadBackgroundAssets()}
-              onPickRandom={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => pickFullscreenBackground(true)}
+              onOpenLibrary={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => setBackgroundLibraryOpen(true)}
+              onRefresh={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => loadBackgroundAssets()}
+              onPickRandom={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => pickFullscreenBackground(true)}
               onToggleMotion={updateFullscreenBackgroundMotion}
             />
           ) : null}
@@ -6728,7 +7333,9 @@ function App() {
               statusOk={statusOk}
               busy={busy}
               onOpenDocumentImport={openDocumentImport}
-              onRefresh={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => refreshImportSessions()}
+              onRefresh={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => refreshImportSessions()}
               onCleanup={cleanupImportSessions}
             />
           ) : null}
@@ -6780,7 +7387,11 @@ function App() {
           operationJournal={operationJournal}
           mediaConsistencyReport={mediaConsistencyReport}
           onClose={closeMysqlSettingsDialog}
-          onDbConfigChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (patch) => setDbConfig(/* 中文注释：是什么：setDbConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDbConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => ({ ...current, ...patch }))}
+          onDbConfigChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (patch) => setDbConfig(
+            /* 中文注释：是什么：setDbConfig 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setDbConfig 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (current) => ({ ...current, ...patch }))}
           onTestDb={testDb}
           onInitializeDb={initializeDb}
           onExportBackup={exportBackup}
@@ -6822,7 +7433,9 @@ function App() {
                   <NativeButton
                     className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
                     type="button"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
                   >
                     <Settings size={17} />
                     <span>诊断</span>
@@ -6831,7 +7444,9 @@ function App() {
                     className="native-action-button"
                     type="button"
                     title="随机切换背景"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => pickFullscreenBackground(true)}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => pickFullscreenBackground(true)}
                     disabled={!statusOk || backgroundAssetsLoading}
                   >
                     <RefreshCw size={17} />
@@ -6841,7 +7456,9 @@ function App() {
                     className="native-action-button"
                     type="button"
                     title="打开图片背景库"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setBackgroundLibraryOpen(true)}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => setBackgroundLibraryOpen(true)}
                   >
                     <ImagePlus size={17} />
                     <span>背景库</span>
@@ -6851,7 +7468,9 @@ function App() {
                     type="button"
                     title={fullscreenBackgroundViewportFallback ? '当前设备使用静态背景' : '全屏背景动态'}
                     aria-pressed={fullscreenBackgroundMotionActive}
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)}
                     disabled={fullscreenBackgroundViewportFallback}
                   >
                     <Sparkles size={17} />
@@ -6863,7 +7482,9 @@ function App() {
                     className="native-action-button"
                     type="button"
                     title="复制结果"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => copyResult()}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => copyResult()}
                     disabled={!resultText}
                   >
                     <Copy size={17} />
@@ -6873,7 +7494,9 @@ function App() {
                     className="native-action-button"
                     type="button"
                     title="导出结果"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => exportResult()}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => exportResult()}
                     disabled={!resultText}
                   >
                     <Download size={17} />
@@ -6884,7 +7507,9 @@ function App() {
                     type="button"
                     title="关闭全屏预览"
                     aria-label="关闭全屏预览"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => {
                       setBackgroundLibraryOpen(false)
                       setIsResultFullscreen(false)
                     }}
@@ -6958,16 +7583,24 @@ function App() {
           selectedId={fullscreenBackground?.id ?? null}
           loading={backgroundAssetsLoading}
           uploading={backgroundUploading}
-          onClose={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setBackgroundLibraryOpen(false)}
-          onRefresh={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => loadBackgroundAssets()}
+          onClose={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setBackgroundLibraryOpen(false)}
+          onRefresh={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => loadBackgroundAssets()}
           onQueryChange={updateBackgroundQuery}
           onLoadMore={loadMoreBackgroundAssets}
           onUpload={uploadBackgroundFiles}
-          onSelect={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => {
+          onSelect={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (asset) => {
             setFullscreenBackground(asset)
             setBackgroundLibraryOpen(false)
           }}
-          onViewDetail={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => setBackgroundDetailAsset(asset)}
+          onViewDetail={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (asset) => setBackgroundDetailAsset(asset)}
           onUpdate={updateBackgroundAsset}
           onDelete={deleteBackgroundAsset}
         />
@@ -6977,8 +7610,12 @@ function App() {
         <BackgroundAssetDetailDialog
           asset={backgroundDetailAsset}
           selected={fullscreenBackground?.id === backgroundDetailAsset.id}
-          onClose={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setBackgroundDetailAsset(null)}
-          onSelect={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset) => {
+          onClose={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setBackgroundDetailAsset(null)}
+          onSelect={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (asset) => {
             setFullscreenBackground(asset)
             setBackgroundDetailAsset(asset)
           }}
@@ -6989,7 +7626,9 @@ function App() {
         <SmartSeparatorPreviewDialog
           preview={smartSeparatorPreview}
           onApply={applySmartSeparatorPreview}
-          onCancel={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setSmartSeparatorPreview(null)}
+          onCancel={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setSmartSeparatorPreview(null)}
           onChange={updateSmartSeparatorPreview}
           onSaveSettings={saveSmartSeparatorSettings}
         />
@@ -7011,11 +7650,17 @@ function App() {
           virtualContainerRef={importReportVirtual.containerRef}
           onSearchChange={setImportReportSearch}
           onFilterChange={setImportReportFilter}
-          onClose={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setImportReportSession(null)}
+          onClose={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setImportReportSession(null)}
           onRetryFailed={retryFailedImportSession}
           onRetryItem={retryImportItem}
-          onExportJson={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session) => exportImportSessionReport(session, 'json')}
-          onExportCsv={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (session, items) => exportImportSessionReport(session, 'csv', items)}
+          onExportJson={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (session) => exportImportSessionReport(session, 'json')}
+          onExportCsv={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (session, items) => exportImportSessionReport(session, 'csv', items)}
         />
       ) : null}
 
@@ -7033,7 +7678,9 @@ function App() {
           onClose={closeMaterialDetailViewer}
           onEdit={editMaterialFromDetail}
           onRetry={retryMaterialDetailViewer}
-          onToggleDiagnostics={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+          onToggleDiagnostics={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
           onCopyDisplay={copyDisplayItem}
           onToggleExpanded={toggleMaterialDetailExpanded}
           onOpenImage={openImageViewer}
@@ -7067,7 +7714,9 @@ function App() {
                   <span>素材标题</span>
                   <NativeTextField
                     value={complexEditorTitle}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setComplexEditorTitle(event.target.value)}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => setComplexEditorTitle(event.target.value)}
                     placeholder="素材标题，可不填"
                     maxLength={200}
                     disabled={complexEditorLoading}
@@ -7082,7 +7731,9 @@ function App() {
                     <NativeTextArea
                       className="code-textarea"
                       value={complexEditorText}
-                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setComplexEditorText(event.target.value)}
+                      onChange={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => setComplexEditorText(event.target.value)}
                       placeholder="整段文本会继续作为一条素材"
                       spellCheck={false}
                       disabled={complexEditorLoading}
@@ -7094,7 +7745,9 @@ function App() {
                     <NativeTextField
                       type="checkbox"
                       checked={complexEditorEnabled}
-                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setComplexEditorEnabled(event.target.checked)}
+                      onChange={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => setComplexEditorEnabled(event.target.checked)}
                     />
                     <span>参与随机</span>
                   </label>
@@ -7105,7 +7758,9 @@ function App() {
                       min={0}
                       step={0.1}
                       value={complexEditorWeight}
-                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setComplexEditorWeight(Number(event.target.value))}
+                      onChange={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => setComplexEditorWeight(Number(event.target.value))}
                     />
                   </label>
                 </div>
@@ -7119,7 +7774,9 @@ function App() {
                   </div>
                   <NativeButton
                     className="native-action-button"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => complexEditorImageInputRef.current?.click()}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => complexEditorImageInputRef.current?.click()}
                     disabled={complexEditorLoading || complexEditorAssets.length + complexEditorNewImages.length >= 30}
                   >
                     <ImagePlus size={17} />
@@ -7131,7 +7788,9 @@ function App() {
                   <div className="native-empty-state">正在读取素材详情...</div>
                 ) : complexEditorAssets.length || complexEditorNewImages.length ? (
                   <div className="material-image-grid">
-                    {complexEditorAssets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (asset, index) => {
+                    {complexEditorAssets.map(
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (asset, index) => {
                       const imageSrc = materialAssetImageSrc(asset, 'thumbnail')
                       const fullSrc = materialAssetImageSrc(asset, 'full')
                       const previewImages = previewImagesFromAssets(complexEditorAssets)
@@ -7143,10 +7802,14 @@ function App() {
                             alt={asset.fileName}
                             loading="lazy"
                             decoding="async"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () =>
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () =>
                               openImageViewer(
                                 previewImages,
-                                previewImages.findIndex(/* 中文注释：是什么：findIndex 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 findIndex 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.src === fullSrc),
+                                previewImages.findIndex(
+                                  /* 中文注释：是什么：findIndex 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 findIndex 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  (item) => item.src === fullSrc),
                               )
                             }
                           />
@@ -7161,7 +7824,9 @@ function App() {
                           <NativeButton
                             className="native-icon-action compact"
                             title="上移图片"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveComplexEditorAsset(index, -1)}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => moveComplexEditorAsset(index, -1)}
                             disabled={index === 0}
                           >
                             <ArrowUp size={14} />
@@ -7169,7 +7834,9 @@ function App() {
                           <NativeButton
                             className="native-icon-action compact"
                             title="下移图片"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveComplexEditorAsset(index, 1)}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => moveComplexEditorAsset(index, 1)}
                             disabled={index === complexEditorAssets.length - 1}
                           >
                             <ArrowDown size={14} />
@@ -7178,7 +7845,9 @@ function App() {
                         <NativeButton
                           className="native-icon-action compact danger"
                           title="移除图片"
-                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () =>
+                          onClick={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () =>
                             requestConfirm({
                               eyebrow: '移除素材图片',
                               title: asset.fileName,
@@ -7187,8 +7856,12 @@ function App() {
                               danger: true,
                               // 中文注释：是什么：onConfirm 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 onConfirm 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
                               onConfirm: () =>
-                                setComplexEditorAssets(/* 中文注释：是什么：setComplexEditorAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
-                                  current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.id !== asset.id),
+                                setComplexEditorAssets(
+                                  /* 中文注释：是什么：setComplexEditorAssets 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorAssets 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  (current) =>
+                                  current.filter(
+                                    /* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                    (entry) => entry.id !== asset.id),
                                 ),
                             })
                           }
@@ -7198,14 +7871,18 @@ function App() {
                       </figure>
                       )
                     })}
-                    {complexEditorNewImages.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file, index) => (
+                    {complexEditorNewImages.map(
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (file, index) => (
                       <figure
                         className="material-image-tile material-image-new"
                         key={`${file.name}:${file.size}:${file.lastModified}`}
                       >
                         <LocalImagePreview
                           file={file}
-                          onOpen={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (source) =>
+                          onOpen={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            (source) =>
                             openImageViewer(
                               [{ src: source, fileName: file.name, fileSize: file.size }],
                               0,
@@ -7220,7 +7897,9 @@ function App() {
                           <NativeButton
                             className="native-icon-action compact"
                             title="上移图片"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveComplexEditorNewImage(index, -1)}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => moveComplexEditorNewImage(index, -1)}
                             disabled={index === 0}
                           >
                             <ArrowUp size={14} />
@@ -7228,7 +7907,9 @@ function App() {
                           <NativeButton
                             className="native-icon-action compact"
                             title="下移图片"
-                            onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => moveComplexEditorNewImage(index, 1)}
+                            onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => moveComplexEditorNewImage(index, 1)}
                             disabled={index === complexEditorNewImages.length - 1}
                           >
                             <ArrowDown size={14} />
@@ -7237,9 +7918,15 @@ function App() {
                         <NativeButton
                           className="native-icon-action compact danger"
                           title="移除图片"
-                          onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () =>
-                            setComplexEditorNewImages(/* 中文注释：是什么：setComplexEditorNewImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorNewImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) =>
-                              current.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, currentIndex) => currentIndex !== index),
+                          onClick={
+                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () =>
+                            setComplexEditorNewImages(
+                              /* 中文注释：是什么：setComplexEditorNewImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorNewImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              (current) =>
+                              current.filter(
+                                /* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                (_, currentIndex) => currentIndex !== index),
                             )
                           }
                         >
@@ -7255,7 +7942,9 @@ function App() {
                     title="当前没有图片"
                     description="可以拖拽图片、粘贴图片，或从设备选择图片加入这条素材。"
                     action={(
-                      <NativeButton className="native-action-button" type="button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => complexEditorImageInputRef.current?.click()}>
+                      <NativeButton className="native-action-button" type="button" onClick={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => complexEditorImageInputRef.current?.click()}>
                         <Upload size={16} />
                         <span>选择图片</span>
                       </NativeButton>
@@ -7266,16 +7955,24 @@ function App() {
                 <div
                   className={isDraggingEditorImages ? 'image-drop-zone dragging' : 'image-drop-zone'}
                   tabIndex={0}
-                  onDragEnter={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                  onDragEnter={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => {
                     event.preventDefault()
                     setIsDraggingEditorImages(true)
                   }}
-                  onDragOver={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => event.preventDefault()}
-                  onDragLeave={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                  onDragOver={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => event.preventDefault()}
+                  onDragLeave={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => {
                     event.preventDefault()
                     if (event.currentTarget === event.target) setIsDraggingEditorImages(false)
                   }}
-                  onDrop={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                  onDrop={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => {
                     event.preventDefault()
                     setIsDraggingEditorImages(false)
                     addComplexEditorImages(Array.from(event.dataTransfer.files))
@@ -7289,7 +7986,9 @@ function App() {
                   <NativeButton
                     className="native-action-button image-drop-action"
                     leadingIcon={<Upload size={16} />}
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => complexEditorImageInputRef.current?.click()}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => complexEditorImageInputRef.current?.click()}
                   >
                     选择图片
                   </NativeButton>
@@ -7302,7 +8001,9 @@ function App() {
                   multiple
                   tabIndex={-1}
                   aria-hidden="true"
-                  onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                  onChange={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => {
                     addComplexEditorImages(Array.from(event.target.files ?? []))
                     event.currentTarget.value = ''
                   }}
@@ -7348,7 +8049,9 @@ function App() {
               <NativeButton
                 className="native-icon-action"
                 title="关闭"
-                onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setQuoteManagerOpen(false)}
+                onClick={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  () => setQuoteManagerOpen(false)}
               >
                 <X size={20} />
               </NativeButton>
@@ -7359,8 +8062,12 @@ function App() {
                 <div className="group-create">
                   <NativeTextField
                     value={newQuoteGroupName}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setNewQuoteGroupName(event.target.value)}
-                    onKeyDown={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => setNewQuoteGroupName(event.target.value)}
+                    onKeyDown={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => {
                       if (event.key === 'Enter') createQuoteGroup()
                     }}
                     placeholder="新语录库"
@@ -7376,18 +8083,24 @@ function App() {
                 </div>
 
                 <div className="quote-group-list">
-                  {data?.quoteGroups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
+                  {data?.quoteGroups.map(
+                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (group) => (
                     <div
                       className={group.id === selectedQuoteGroupId ? 'quote-group-row active' : 'quote-group-row'}
                       key={group.id}
                       role="button"
                       tabIndex={0}
                       aria-pressed={group.id === selectedQuoteGroupId}
-                      onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+                      onClick={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => {
                         setSelectedQuoteGroupId(group.id)
                         setCurrentQuoteId(null)
                       }}
-                      onKeyDown={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                      onKeyDown={
+                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => {
                         if (event.target !== event.currentTarget) return
                         if (event.key !== 'Enter' && event.key !== ' ') return
                         event.preventDefault()
@@ -7399,8 +8112,12 @@ function App() {
                         {renamingQuoteGroupId === group.id ? (
                           <NativeTextField
                             value={renameQuoteGroupValue}
-                            onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setRenameQuoteGroupValue(event.target.value)}
-                            onKeyDown={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                            onChange={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              (event) => setRenameQuoteGroupValue(event.target.value)}
+                            onKeyDown={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              (event) => {
                               if (event.key === 'Enter') renameQuoteGroup()
                             }}
                             autoFocus
@@ -7418,7 +8135,9 @@ function App() {
                             <NativeButton
                               className="native-icon-action compact primary"
                               title="保存"
-                              onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                              onClick={
+                                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                (event) => {
                                 event.stopPropagation()
                                 renameQuoteGroup()
                               }}
@@ -7428,7 +8147,9 @@ function App() {
                             <NativeButton
                               className="native-icon-action compact"
                               title="取消"
-                              onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                              onClick={
+                                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                (event) => {
                                 event.stopPropagation()
                                 setRenamingQuoteGroupId(null)
                               }}
@@ -7441,7 +8162,9 @@ function App() {
                             <NativeButton
                               className="native-icon-action compact"
                               title="重命名"
-                              onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                              onClick={
+                                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                (event) => {
                                 event.stopPropagation()
                                 setRenamingQuoteGroupId(group.id)
                                 setRenameQuoteGroupValue(group.name)
@@ -7452,7 +8175,9 @@ function App() {
                             <NativeButton
                               className="native-icon-action compact danger"
                               title="删除语录库"
-                              onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+                              onClick={
+                                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                (event) => {
                                 event.stopPropagation()
                                 requestDeleteQuoteGroup(group)
                               }}
@@ -7486,7 +8211,9 @@ function App() {
                   ref={quoteInputRef}
                   className="quote-input"
                   value={quoteInput}
-                  onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setQuoteInput(event.target.value)}
+                  onChange={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (event) => setQuoteInput(event.target.value)}
                   placeholder="批量输入语录，一行一句"
                   spellCheck={false}
                 />
@@ -7526,14 +8253,18 @@ function App() {
                     <Search size={17} />
                     <NativeTextField
                       value={quoteSearchTerm}
-                      onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setQuoteSearchTerm(event.target.value)}
+                      onChange={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        (event) => setQuoteSearchTerm(event.target.value)}
                       placeholder="搜索语录"
                     />
                   </label>
                   <NativeMenu
                     className="filter-select"
                     value={quoteStatusFilter}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setQuoteStatusFilter(event.target.value as QuoteStatusFilter)}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => setQuoteStatusFilter(event.target.value as QuoteStatusFilter)}
                     title="语录状态"
                   >
                     <option value="all">全部状态</option>
@@ -7544,11 +8275,15 @@ function App() {
                   <NativeMenu
                     className="filter-select"
                     value={quoteTagFilter}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setQuoteTagFilter(event.target.value)}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => setQuoteTagFilter(event.target.value)}
                     title="语录标签"
                   >
                     <option value="">全部标签</option>
-                    {quoteTagOptions.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => (
+                    {quoteTagOptions.map(
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (tag) => (
                       <option value={tag} key={tag}>
                         #{tag}
                       </option>
@@ -7557,7 +8292,9 @@ function App() {
                   <NativeMenu
                     className="filter-select"
                     value={quoteSortMode}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setQuoteSortMode(event.target.value as QuoteSortMode)}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => setQuoteSortMode(event.target.value as QuoteSortMode)}
                     title="语录排序"
                   >
                     <option value="updated_desc">最近更新</option>
@@ -7568,7 +8305,9 @@ function App() {
                   </NativeMenu>
                   <NativeButton
                     className="native-action-button"
-                    onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => refreshQuote(true)}
+                    onClick={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      () => refreshQuote(true)}
                     disabled={!enabledQuoteItems.length}
                   >
                     <Shuffle size={17} />
@@ -7578,13 +8317,17 @@ function App() {
 
                 <div className="quote-item-list">
                   {filteredQuoteItems.length ? (
-                    filteredQuoteItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (quote) => (
+                    filteredQuoteItems.map(
+                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (quote) => (
                       <article className="quote-item-row" key={quote.id}>
                         <label className="native-switch">
                           <NativeTextField
                             type="checkbox"
                             checked={quote.enabled}
-                            onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+                            onChange={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              (event) =>
                               updateQuoteItem(quote, { enabled: event.target.checked })
                             }
                             disabled={busy}
@@ -7597,7 +8340,9 @@ function App() {
                             <div className="quote-edit-form">
                               <NativeTextArea
                                 value={editingQuoteValue}
-                                onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => setEditingQuoteValue(event.target.value)}
+                                onChange={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  (event) => setEditingQuoteValue(event.target.value)}
                                 spellCheck={false}
                                 autoFocus
                               />
@@ -7608,7 +8353,9 @@ function App() {
                                   min={0}
                                   step={0.1}
                                   value={editingQuoteWeight}
-                                  onChange={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) =>
+                                  onChange={
+                                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                    (event) =>
                                     setEditingQuoteWeight(Number(event.target.value))
                                   }
                                 />
@@ -7622,7 +8369,9 @@ function App() {
                                 {' · '}点击 {quote.clickCount ?? 0}
                                 {quote.pinned ? ' · 已固定' : ''}
                                 {quoteTags(quote).length
-                                  ? ` · ${quoteTags(quote).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => `#${tag}`).join(' ')}`
+                                  ? ` · ${quoteTags(quote).map(
+                                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                    (tag) => `#${tag}`).join(' ')}`
                                   : ''}
                               </span>
                             </>
@@ -7635,7 +8384,9 @@ function App() {
                               <NativeButton
                                 className="native-icon-action compact primary"
                                 title="保存"
-                                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => saveEditingQuote(quote)}
+                                onClick={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  () => saveEditingQuote(quote)}
                                 disabled={busy || !editingQuoteValue.trim()}
                               >
                                 <Check size={15} />
@@ -7643,7 +8394,9 @@ function App() {
                               <NativeButton
                                 className="native-icon-action compact"
                                 title="取消"
-                                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setEditingQuoteId(null)}
+                                onClick={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  () => setEditingQuoteId(null)}
                                 disabled={busy}
                               >
                                 <X size={15} />
@@ -7654,7 +8407,9 @@ function App() {
                               <NativeButton
                                 className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'}
                                 title={quote.pinned ? '取消固定' : '固定显示'}
-                                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => updateQuoteItem(quote, { pinned: !quote.pinned })}
+                                onClick={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  () => updateQuoteItem(quote, { pinned: !quote.pinned })}
                                 disabled={busy}
                               >
                                 <Pin size={15} />
@@ -7662,7 +8417,9 @@ function App() {
                               <NativeButton
                                 className="native-icon-action compact"
                                 title="编辑"
-                                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => startEditQuote(quote)}
+                                onClick={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  () => startEditQuote(quote)}
                                 disabled={busy}
                               >
                                 <Pencil size={15} />
@@ -7670,7 +8427,9 @@ function App() {
                               <NativeButton
                                 className="native-icon-action compact danger"
                                 title="删除"
-                                onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => requestDeleteQuoteItem(quote)}
+                                onClick={
+                                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                  () => requestDeleteQuoteItem(quote)}
                                 disabled={busy}
                               >
                                 <Trash2 size={15} />
@@ -7690,7 +8449,9 @@ function App() {
                         <NativeButton
                           className="native-action-button"
                           type="button"
-                          onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+                          onClick={
+                            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () => {
                             setQuoteSearchTerm('')
                             setQuoteStatusFilter('all')
                             setQuoteTagFilter('')
@@ -7700,7 +8461,9 @@ function App() {
                           <span>重置筛选</span>
                         </NativeButton>
                       ) : (
-                        <NativeButton className="native-action-button primary" type="button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => quoteInputRef.current?.focus()}>
+                        <NativeButton className="native-action-button primary" type="button" onClick={
+                          /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                          () => quoteInputRef.current?.focus()}>
                           <Plus size={16} />
                           <span>添加语录</span>
                         </NativeButton>
@@ -7733,9 +8496,15 @@ function App() {
         <ImportPreviewDialog
           preview={importPreview}
           busy={busy}
-          onCancel={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setImportPreview(null)}
-          onStrategyChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (strategy) =>
-            setImportPreview(/* 中文注释：是什么：setImportPreview 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportPreview 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current ? { ...current, strategy } : current))
+          onCancel={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setImportPreview(null)}
+          onStrategyChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (strategy) =>
+            setImportPreview(
+              /* 中文注释：是什么：setImportPreview 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImportPreview 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (current) => (current ? { ...current, strategy } : current))
           }
           onConfirm={confirmImportPreview}
         />
@@ -7749,7 +8518,9 @@ function App() {
           confirmText="确认删除"
           danger
           busy={busy}
-          onCancel={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setPendingDeleteGroup(null)}
+          onCancel={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setPendingDeleteGroup(null)}
           onConfirm={confirmDeleteGroup}
         />
       ) : null}
@@ -7762,7 +8533,9 @@ function App() {
           confirmText="确认删除"
           danger
           busy={busy}
-          onCancel={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setPendingBatchDeleteIds([])}
+          onCancel={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setPendingBatchDeleteIds([])}
           onConfirm={confirmBatchDeleteItems}
         />
       ) : null}
@@ -7775,7 +8548,9 @@ function App() {
           confirmText="确认清空"
           danger
           busy={busy}
-          onCancel={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setPendingClearGroup(null)}
+          onCancel={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setPendingClearGroup(null)}
           onConfirm={confirmClearGroupItems}
         />
       ) : null}
@@ -7788,7 +8563,9 @@ function App() {
           confirmText={confirmAction.confirmText}
           danger={confirmAction.danger}
           busy={busy}
-          onCancel={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setConfirmAction(null)}
+          onCancel={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setConfirmAction(null)}
           onConfirm={confirmRequestedAction}
         />
       ) : null}
@@ -7796,9 +8573,15 @@ function App() {
       {imageViewer ? (
         <ImagePreviewViewer
           viewer={imageViewer}
-          onClose={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setImageViewer(null)}
-          onMove={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (index) =>
-            setImageViewer(/* 中文注释：是什么：setImageViewer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImageViewer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (current) => (current ? { ...current, index } : current))
+          onClose={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setImageViewer(null)}
+          onMove={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (index) =>
+            setImageViewer(
+              /* 中文注释：是什么：setImageViewer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setImageViewer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (current) => (current ? { ...current, index } : current))
           }
         />
       ) : null}
@@ -7821,13 +8604,23 @@ function App() {
           expandedKeys={expandedResultKeys}
           showDiagnostics={effectiveDisplayDiagnosticsVisible}
           onClose={closeMemoryReview}
-          onShowAnswer={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+          onShowAnswer={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => {
             setMemoryAnswerVisible(true)
             setMemoryStudyError('')
             setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
           }}
-          onLoadMorePayload={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMemoryReviewVisibleLimit(/* 中文注释：是什么：setMemoryReviewVisibleLimit 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMemoryReviewVisibleLimit 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (limit) => limit + MEDIA_RESULT_PAGE_SIZE)}
-          onLoadMoreText={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => setMemoryReviewVisibleLimit(/* 中文注释：是什么：setMemoryReviewVisibleLimit 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMemoryReviewVisibleLimit 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (limit) => limit + MEMORY_REVIEW_PAGE_SIZE)}
+          onLoadMorePayload={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setMemoryReviewVisibleLimit(
+            /* 中文注释：是什么：setMemoryReviewVisibleLimit 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMemoryReviewVisibleLimit 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (limit) => limit + MEDIA_RESULT_PAGE_SIZE)}
+          onLoadMoreText={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => setMemoryReviewVisibleLimit(
+            /* 中文注释：是什么：setMemoryReviewVisibleLimit 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setMemoryReviewVisibleLimit 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (limit) => limit + MEMORY_REVIEW_PAGE_SIZE)}
           onRate={rateMemoryReview}
           onFeedback={reportDisplayProblem}
           onCopyDisplay={copyDisplayItem}
@@ -7840,7 +8633,9 @@ function App() {
         <MemoryTimelineDialog
           title={memoryTimelineTitle}
           reviews={memoryTimeline}
-          onClose={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+          onClose={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => {
             setMemoryTimeline([])
             setMemoryTimelineTitle('')
           }}

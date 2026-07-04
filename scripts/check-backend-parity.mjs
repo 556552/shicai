@@ -55,7 +55,8 @@ function assertNoDuplicates(label, values) {
 
 // 中文注释：是什么：assertAllKnown 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertAllKnown 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assertAllKnown(label, values, known, knownLabel) {
-  const unknown = [...values].filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (name) => !known.has(name)).sort()
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const unknown = [...values].filter((name) => !known.has(name)).sort()
   if (!unknown.length) return
   console.error(`${label} 未在 ${knownLabel} 注册：${unknown.join(', ')}`)
   process.exit(1)
@@ -119,14 +120,16 @@ if (!commandDomainMatches.length) {
   throw new Error('无法定位浏览器服务 command domain 对象')
 }
 const serverCommandNames = []
-const serverCommandDomainNames = commandDomainMatches.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => match[1])
+// 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+const serverCommandDomainNames = commandDomainMatches.map((match) => match[1])
 for (const [index, match] of commandDomainMatches.entries()) {
   const nextMatch = commandDomainMatches[index + 1]
   const fallbackEnd = serverSource.indexOf('\nfunction mergeCommandDomains', match.index)
   const blockEnd = nextMatch?.index ?? fallbackEnd
   if (blockEnd < 0) throw new Error(`无法定位浏览器服务 command domain 结束位置：${match[1]}`)
   const block = serverSource.slice(match.index, blockEnd)
-  const domainCommands = [...block.matchAll(/\n  async\s+([a-z_]+)\s*\(/g)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry[1])
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const domainCommands = [...block.matchAll(/\n  async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
   if (!domainCommands.length) throw new Error(`浏览器服务 command domain 为空：${match[1]}`)
   serverCommandNames.push(...domainCommands)
 }
@@ -136,7 +139,8 @@ const serverCommands = new Set(serverCommandNames)
 const registeredDomainBlock = serverSource.match(/const commands = mergeCommandDomains\(\{([\s\S]*?)\n\}\)/)?.[1]
 if (!registeredDomainBlock) throw new Error('无法定位浏览器服务 command domain 注册表')
 const registeredCommandDomainNames = [...registeredDomainBlock.matchAll(/:\s*([a-zA-Z]+Commands)\b/g)]
-  .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => match[1])
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .map((match) => match[1])
 assertSameList(
   '浏览器服务 command domain 注册',
   serverCommandDomainNames.sort(),
@@ -150,14 +154,16 @@ if (!handlerMatch) {
 
 const tauriCommandNames = handlerMatch[1]
   .split(',')
-  .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (name) => name.trim())
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .map((name) => name.trim())
   .filter(Boolean)
 assertNoDuplicates('Tauri generate_handler', tauriCommandNames)
 const tauriCommands = new Set(tauriCommandNames)
 
 const tauriCommandDefinitions = new Set(
   [...tauriSource.matchAll(/#\[tauri::command\]\s*(?:#\[[^\n]+\]\s*)*(?:async\s+)?fn\s+([a-z_]+)/g)]
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => match[1]),
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((match) => match[1]),
 )
 assertSameList(
   'Tauri command 定义与 handler',
@@ -170,7 +176,8 @@ function backendCallCommands(source, label) {
   const callPattern = /\bcallBackend(?:<[\s\S]*?>)?\s*\(/g
   const commandPattern = /\bcallBackend(?:<[\s\S]*?>)?\s*\(\s*(['"])([a-z_]+)\1/g
   const callCount = [...source.matchAll(callPattern)].length
-  const commands = [...source.matchAll(commandPattern)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => match[2])
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const commands = [...source.matchAll(commandPattern)].map((match) => match[2])
   if (callCount !== commands.length) {
     console.error(`${label} 的 callBackend 必须使用静态字符串命令名`)
     process.exit(1)
@@ -187,24 +194,31 @@ if (!directBackendImportPattern.test(backendHooksSource)) {
   process.exit(1)
 }
 const unexpectedBackendImports = frontendSources
-  .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ file }) => file !== 'src/modules/backendHooks.ts')
-  .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ source }) => directBackendImportPattern.test(source))
-  .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ file }) => file)
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .filter(({ file }) => file !== 'src/modules/backendHooks.ts')
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .filter(({ source }) => directBackendImportPattern.test(source))
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .map(({ file }) => file)
 if (unexpectedBackendImports.length) {
   console.error(`callBackend 只能在 src/modules/backendHooks.ts 编排：${unexpectedBackendImports.join(', ')}`)
   process.exit(1)
 }
 const unexpectedBackendCalls = frontendSources
-  .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ file }) => !['src/backend.ts', 'src/modules/backendHooks.ts'].includes(file))
-  .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ source }) => /\bcallBackend(?:<[\s\S]*?>)?\s*\(/.test(source))
-  .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ file }) => file)
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .filter(({ file }) => !['src/backend.ts', 'src/modules/backendHooks.ts'].includes(file))
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .filter(({ source }) => /\bcallBackend(?:<[\s\S]*?>)?\s*\(/.test(source))
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .map(({ file }) => file)
 if (unexpectedBackendCalls.length) {
   console.error(`callBackend 调用只能出现在 src/modules/backendHooks.ts：${unexpectedBackendCalls.join(', ')}`)
   process.exit(1)
 }
 
 const browserFixedEndpoints = [...backendSource.matchAll(/fetch\(`\$\{API_BASE\}\/api\/([a-z_]+)`/g)]
-  .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => match[1])
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .map((match) => match[1])
 assertNoDuplicates('浏览器固定 API endpoint', browserFixedEndpoints)
 for (const endpoint of browserFixedEndpoints) {
   if (!serverSource.includes(`url.pathname === '/api/${endpoint}'`)) {
@@ -297,15 +311,18 @@ if (!retryableBlock) {
   throw new Error('无法读取 RETRYABLE_COMMANDS')
 }
 const retryableCommands = new Set(
-  [...retryableBlock.matchAll(/['"]([a-z_]+)['"]/g)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => match[1]),
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  [...retryableBlock.matchAll(/['"]([a-z_]+)['"]/g)].map((match) => match[1]),
 )
 assertAllKnown('RETRYABLE_COMMANDS', retryableCommands, serverCommands, '浏览器服务 commands')
 
 const missingInTauri = [...serverCommands]
-  .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (name) => !browserOnly.has(name) && !tauriCommands.has(name))
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .filter((name) => !browserOnly.has(name) && !tauriCommands.has(name))
   .sort()
 const missingInServer = [...tauriCommands]
-  .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (name) => !tauriOnly.has(name) && !serverCommands.has(name))
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .filter((name) => !tauriOnly.has(name) && !serverCommands.has(name))
   .sort()
 
 if (missingInTauri.length || missingInServer.length) {
@@ -336,7 +353,9 @@ const checkedConstants = [
 function normalizedNumber(source, pattern, label) {
   const match = source.match(pattern)
   if (!match) throw new Error(`无法读取 ${label}`)
-  return Number(match[1].replaceAll('_', '').split('*').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => part.trim()).filter(Boolean).reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value, part) => value * Number(part), 1))
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return Number(match[1].replaceAll('_', '').split('*').map((part) => part.trim()).filter(Boolean).reduce((value, part) => value * Number(part), 1))
 }
 
 for (const [name, serverPattern, tauriPattern] of checkedConstants) {
@@ -422,7 +441,8 @@ if (memoryAlgorithmVersion(serverSource, 'browser') !== memoryAlgorithmVersion(t
 function quotedValues(source, pattern, label) {
   const match = source.match(pattern)
   if (!match) throw new Error(`无法读取 ${label}`)
-  return [...match[1].matchAll(/['"]([^'"]+)['"]/g)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry[1]).sort()
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return [...match[1].matchAll(/['"]([^'"]+)['"]/g)].map((entry) => entry[1]).sort()
 }
 
 const frontendRandomVersion = quotedValues(
@@ -460,7 +480,8 @@ assertSameList(
 function objectKeys(source, pattern, label) {
   const match = source.match(pattern)
   if (!match) throw new Error(`无法读取 ${label}`)
-  return [...match[1].matchAll(/^\s+([a-zA-Z][a-zA-Z0-9_]*)(?:\s*:|,)/gm)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry[1]).sort()
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return [...match[1].matchAll(/^\s+([a-zA-Z][a-zA-Z0-9_]*)(?:\s*:|,)/gm)].map((entry) => entry[1]).sort()
 }
 
 assertSameList(
@@ -475,15 +496,21 @@ assertSameList(
 )
 
 const serverMigrations = [...serverSource.matchAll(/version:\s*(\d+),\s*\n\s*name:\s*'([^']+)'/g)]
-  .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => ({ version: Number(match[1]), name: match[2] }))
-  .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left.version - right.version)
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .map((match) => ({ version: Number(match[1]), name: match[2] }))
+  // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .sort((left, right) => left.version - right.version)
 const tauriMigrations = [...tauriSource.matchAll(/const ([A-Z_]+)_SCHEMA_VERSION: u64 = (\d+);\s*\nconst \1_SCHEMA_NAME: &str = "([^"]+)";/g)]
-  .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => ({ version: Number(match[2]), name: match[3] }))
-  .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left.version - right.version)
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .map((match) => ({ version: Number(match[2]), name: match[3] }))
+  // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  .sort((left, right) => left.version - right.version)
 assertSameList(
   '数据库迁移版本',
-  serverMigrations.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (migration) => `${migration.version}:${migration.name}`),
-  tauriMigrations.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (migration) => `${migration.version}:${migration.name}`),
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  serverMigrations.map((migration) => `${migration.version}:${migration.name}`),
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  tauriMigrations.map((migration) => `${migration.version}:${migration.name}`),
 )
 for (const migration of serverMigrations) {
   const expected = `\`${migration.version} ${migration.name}\``

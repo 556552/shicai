@@ -134,7 +134,8 @@ export function splitDocumentText(
   const rawBlocks = splitRawBlocks(normalized, sourceLabel, sourceType, mode, splitOptions)
   const sizedBlocks = mode === 'smart' ? rawBlocks : applyBlockSizeRules(rawBlocks, splitOptions)
 
-  return sizedBlocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block, index) => ({
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return sizedBlocks.map((block, index) => ({
     ...block,
     id: `doc-block-${index + 1}`,
     order: index,
@@ -179,7 +180,8 @@ export function smartInsertSeparators(
     score: 100,
     lineNumber: 1,
   }], minChars, maxChars)
-  const blocks = blockDetails.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.text)
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const blocks = blockDetails.map((block) => block.text)
   const separatorCount = Math.max(0, blocks.length - 1)
   const insertedCount = Math.max(0, separatorCount - countExistingSeparatorLines(normalized, separator))
   const analysis = analyzeSmartSeparatorResult(blockDetails, smartMode, insertedCount)
@@ -208,7 +210,8 @@ export function previewSmartDocumentText(
   const sourceType = normalizeDocumentSourceType(safeOptions.sourceType) ?? documentSourceType(fileName)
   return {
     result,
-    blocks: result.blockDetails.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block, index) => ({
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    blocks: result.blockDetails.map((block, index) => ({
       id: `doc-block-${index + 1}`,
       order: index,
       title: firstMeaningfulLine(block.text) || `${sourceLabel} #${index + 1}`,
@@ -332,14 +335,16 @@ function splitByPages(
 ): RawDocumentBlock[] {
   return text
     .split(/\n*\f+\n*/)
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (pageText, index) => ({
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((pageText, index) => ({
       title: `${sourceLabel} 第 ${index + 1} 页`,
       text: pageText.trim(),
       sourceLabel: `${sourceLabel} · 第 ${index + 1} 页`,
       sourceType,
       pageNumber: index + 1,
     }))
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.text)
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((block) => block.text)
 }
 
 // 中文注释：是什么：splitByMarkdownHeadings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitByMarkdownHeadings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -366,7 +371,8 @@ function splitByMarkdownHeadings(
   if (current?.lines.join('\n').trim()) blocks.push(current)
 
   return blocks.length
-    ? blocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => ({
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    ? blocks.map((block) => ({
         title: block.title || sourceLabel,
         text: block.lines.join('\n').trim(),
         sourceLabel,
@@ -403,7 +409,8 @@ function splitBySmartText(
   sourceType: DocumentSourceType,
   options: DocumentSplitOptions,
 ): RawDocumentBlock[] {
-  return previewSmartDocumentText(text, sourceLabel, { ...options, sourceType }).blocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => ({
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return previewSmartDocumentText(text, sourceLabel, { ...options, sourceType }).blocks.map((block) => ({
     title: block.title,
     text: block.text,
     sourceLabel,
@@ -571,7 +578,8 @@ function isSeparatorLine(trimmedLine: string, separator: string) {
 
 // 中文注释：是什么：countExistingSeparatorLines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 countExistingSeparatorLines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function countExistingSeparatorLines(text: string, separator: string) {
-  return text.split('\n').filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => isSeparatorLine(line.trim(), separator)).length
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return text.split('\n').filter((line) => isSeparatorLine(line.trim(), separator)).length
 }
 
 // 中文注释：是什么：isFenceLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isFenceLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -629,7 +637,8 @@ function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
   if (isNumberedListLikeLine(previous) && !/[？?]$/.test(previous)) return true
   if (/[:：]$/.test(previous)) return true
   if (structuredNumber) return false
-  if (isLikelyStandaloneTitle(previous) && currentLines.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim()).length <= 2) return true
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (isLikelyStandaloneTitle(previous) && currentLines.filter((line) => line.trim()).length <= 2) return true
   return content.length <= 36 && !/[。！？!?]$/.test(content)
 }
 
@@ -725,9 +734,11 @@ function analyzeSmartSeparatorResult(
     return { confidence: 'low', warning: '未识别到清晰分隔点，建议手动检查', shortBlockCount: 0 }
   }
 
-  const shortBlockCount = blocks.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.text.replace(/\s/g, '').length < 12).length
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const shortBlockCount = blocks.filter((block) => block.text.replace(/\s/g, '').length < 12).length
   const shortRatio = shortBlockCount / blocks.length
-  const weakBoundaryCount = blocks.slice(1).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => block.score < SMART_MODE_THRESHOLDS.balanced).length
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const weakBoundaryCount = blocks.slice(1).filter((block) => block.score < SMART_MODE_THRESHOLDS.balanced).length
   if (shortRatio >= 0.35 || (mode === 'aggressive' && blocks.length >= 12 && shortRatio >= 0.25)) {
     return { confidence: 'low', warning: '拆分结果可能过碎，建议检查预览后再应用', shortBlockCount }
   }
@@ -746,7 +757,9 @@ function analyzeSmartSeparatorResult(
 // 中文注释：是什么：applySmartBlockSizeRules 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applySmartBlockSizeRules 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function applySmartBlockSizeRules(parts: SmartTextPart[], minChars: number, maxChars: number) {
   const merged = mergeShortSmartParts(parts, minChars)
-  return merged.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => splitSmartPartToLimit(part, maxChars)).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => ({
+  // 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return merged.flatMap((part) => splitSmartPartToLimit(part, maxChars)).map((part) => ({
     ...part,
     reasonLabel: smartBoundaryReasonLabel(part.reason),
     confidence: smartBlockConfidence(part.score),
@@ -782,7 +795,8 @@ function mergeShortSmartParts(parts: SmartTextPart[], minChars: number) {
 // 中文注释：是什么：splitSmartPartToLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitSmartPartToLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitSmartPartToLimit(part: SmartTextPart, maxChars: number): SmartTextPart[] {
   if (part.text.length <= maxChars) return [part]
-  return splitTextToLimit(part.text, maxChars).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (text, index) => ({
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return splitTextToLimit(part.text, maxChars).map((text, index) => ({
     ...part,
     text,
     reason: index === 0 ? part.reason : 'length-limit',
@@ -819,7 +833,8 @@ function nextMeaningfulLine(lines: string[], startIndex: number) {
 
 // 中文注释：是什么：hasMeaningfulLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hasMeaningfulLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hasMeaningfulLine(lines: string[]) {
-  return lines.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.trim())
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return lines.some((line) => line.trim())
 }
 
 // 中文注释：是什么：lastMeaningfulLine 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lastMeaningfulLine 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -847,9 +862,11 @@ function buildRawBlocks(
   sourceType: DocumentSourceType,
 ): RawDocumentBlock[] {
   return values
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value.trim())
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((value) => value.trim())
     .filter(Boolean)
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value, index) => ({
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((value, index) => ({
       title: firstMeaningfulLine(value) || `${sourceLabel} #${index + 1}`,
       text: value,
       sourceLabel,
@@ -860,7 +877,8 @@ function buildRawBlocks(
 // 中文注释：是什么：applyBlockSizeRules 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyBlockSizeRules 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function applyBlockSizeRules(blocks: RawDocumentBlock[], options: DocumentSplitOptions) {
   const merged = mergeShortBlocks(blocks, options.minChars)
-  return merged.flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block) => splitLongBlock(block, options.maxChars))
+  // 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return merged.flatMap((block) => splitLongBlock(block, options.maxChars))
 }
 
 // 中文注释：是什么：mergeShortBlocks 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeShortBlocks 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -892,7 +910,8 @@ function mergeShortBlocks(blocks: RawDocumentBlock[], minChars: number) {
 // 中文注释：是什么：splitLongBlock 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 splitLongBlock 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function splitLongBlock(block: RawDocumentBlock, maxChars: number) {
   if (block.text.length <= maxChars) return [block]
-  return splitTextToLimit(block.text, maxChars).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (text, index, parts) => ({
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return splitTextToLimit(block.text, maxChars).map((text, index, parts) => ({
     ...block,
     title: parts.length > 1 ? `${block.title} (${index + 1}/${parts.length})` : block.title,
     text,
@@ -917,11 +936,13 @@ function bestCutIndex(text: string, maxChars: number) {
   const minCut = Math.floor(maxChars * 0.45)
   const search = text.slice(0, maxChars + 1)
   const candidates = ['\n\n', '\n', '。', '！', '？', '；', ';', '.', ',', '，']
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (mark) => {
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((mark) => {
       const index = search.lastIndexOf(mark)
       return index >= minCut ? index + mark.length : -1
     })
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (index) => index > 0)
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((index) => index > 0)
   return candidates.length ? Math.max(...candidates) : maxChars
 }
 
@@ -929,7 +950,8 @@ function bestCutIndex(text: string, maxChars: number) {
 function markdownHeadingCount(text: string) {
   return text
     .split('\n')
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => /^#{1,6}\s+\S/.test(line))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((line) => /^#{1,6}\s+\S/.test(line))
     .length
 }
 
@@ -937,7 +959,8 @@ function markdownHeadingCount(text: string) {
 function firstMeaningfulLine(text: string) {
   return text
     .split('\n')
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (line) => line.replace(/^#{1,6}\s+/, '').trim())
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((line) => line.replace(/^#{1,6}\s+/, '').trim())
     .find(Boolean)
     ?.slice(0, 120) ?? ''
 }

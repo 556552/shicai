@@ -50,7 +50,8 @@ type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequ
 async function sha256Hex(value: string | ArrayBuffer) {
   const input = typeof value === 'string' ? new TextEncoder().encode(value) : value
   const digest = await crypto.subtle.digest('SHA-256', input)
-  return [...new Uint8Array(digest)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (byte) => byte.toString(16).padStart(2, '0')).join('')
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 // 中文注释：是什么：imageSignature 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageSignature 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -64,7 +65,8 @@ async function imageSignature(file: File) {
   }
 }
 
-self.addEventListener('message', /* 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event: MessageEvent<ImportWorkerRequest>) => {
+// 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+self.addEventListener('message', (event: MessageEvent<ImportWorkerRequest>) => {
   void handleRequest(event.data)
 })
 
@@ -113,10 +115,13 @@ async function analyzeDrafts(drafts: unknown) {
     items.push({
       contentHash: await sha256Hex(JSON.stringify({
         text: safeText(safeGet(source, 'text')),
-        imageHashes: images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.hash),
+        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+        imageHashes: images.map((image) => image.hash),
       })),
-      originalSize: images.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, image) => sum + image.size, 0),
-      imageTypes: [...new Set(images.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (image) => image.type).filter(Boolean))],
+      // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      originalSize: images.reduce((sum, image) => sum + image.size, 0),
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      imageTypes: [...new Set(images.map((image) => image.type).filter(Boolean))],
     })
   }
   self.postMessage({ type: 'analyzedDrafts', items })

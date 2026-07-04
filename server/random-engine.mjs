@@ -24,7 +24,9 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
   const selections = normalizedRule.allowRepeat
     ? pickWithRepeat(pool, count, random)
     : weightedSampleWithoutRepeat(pool, count, random)
-  const sourceGroups = new Set(prepared.pool.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => id !== null))
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const sourceGroups = new Set(prepared.pool.map((item) => item.groupId).filter((id) => id !== null))
   const meta = {
     algorithm: RANDOM_ENGINE_VERSION,
     generatedAt: new Date().toISOString(),
@@ -48,8 +50,10 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
 
   return {
     selections,
-    values: selections.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (selection) => selection.value),
-    itemIds: selections.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (selection) => selection.id),
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    values: selections.map((selection) => selection.value),
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    itemIds: selections.map((selection) => selection.id),
     meta,
     diagnostics: prepared.diagnostics,
   }
@@ -73,7 +77,8 @@ function randomFloat() {
 // 中文注释：是什么：createSeededRandom 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createSeededRandom 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createSeededRandom(seed) {
   let state = hashSeed(candidateText(seed))
-  return /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return () => {
     state = (state + 0x6d2b79f5) | 0
     let value = Math.imul(state ^ (state >>> 15), 1 | state)
     value ^= value + Math.imul(value ^ (value >>> 7), 61 | value)
@@ -168,8 +173,10 @@ function prepareRandomPool(rule, candidates, previous) {
   }
 
   const pool = safeCandidates
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (candidate, order) => ({ candidate, order }))
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ candidate }) => {
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((candidate, order) => ({ candidate, order }))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter(({ candidate }) => {
       if (!isRecord(candidate)) {
         diagnostics.emptyValueCount += 1
         return false
@@ -184,7 +191,8 @@ function prepareRandomPool(rule, candidates, previous) {
       }
       return true
     })
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ candidate, order }) => {
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map(({ candidate, order }) => {
       const value = candidateText(candidate.value)
       const baseWeight = baseCandidateWeight(candidate, rule, groupTotals)
       const groupRatio = groupRatioFor(rule, candidate.groupId)
@@ -212,7 +220,8 @@ function prepareRandomPool(rule, candidates, previous) {
         groupRatio,
       }
     })
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (candidate) => {
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((candidate) => {
       if (candidate.groupRatio <= 0) {
         diagnostics.groupRatioExcludedCount += 1
         return false
@@ -232,7 +241,8 @@ function prepareRandomPool(rule, candidates, previous) {
       return true
     })
     .sort(stableCandidateSort)
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ({ groupRatio: _groupRatio, ...candidate }) => candidate)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map(({ groupRatio: _groupRatio, ...candidate }) => candidate)
 
   const uniquePool = aggregateUniqueCandidates(pool)
   diagnostics.effectiveCandidateCount = pool.length
@@ -320,8 +330,10 @@ function aggregateUniqueCandidates(pool) {
 // 中文注释：是什么：createWeightedSampler 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createWeightedSampler 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createWeightedSampler(items, random) {
   const pool = items
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({ item, weight: boundedPositiveWeight(item.weight) }))
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.weight > 0)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((item) => ({ item, weight: boundedPositiveWeight(item.weight) }))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((entry) => entry.weight > 0)
   const cumulativeWeights = []
   let totalWeight = 0
   for (const entry of pool) {
@@ -353,26 +365,32 @@ function createWeightedSampler(items, random) {
 // 中文注释：是什么：weightedSampleWithoutRepeat 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 weightedSampleWithoutRepeat 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function weightedSampleWithoutRepeat(items, count, random) {
   return items
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item, order) => ({
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((item, order) => ({
       item,
       order,
       weight: boundedPositiveWeight(item.weight),
     }))
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.weight > 0)
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => ({
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((entry) => entry.weight > 0)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((entry) => ({
       item: entry.item,
       order: entry.order,
       score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(random))) / entry.weight,
     }))
-    .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => left.score - right.score || left.order - right.order)
+    // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .sort((left, right) => left.score - right.score || left.order - right.order)
     .slice(0, count)
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.item)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((entry) => entry.item)
 }
 
 // 中文注释：是什么：pickWithRepeat 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pickWithRepeat 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pickWithRepeat(pool, count, random) {
   const sampler = createWeightedSampler(pool, random)
-  return Array.from({ length: count }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => sampler.pick())
+  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return Array.from({ length: count }, () => sampler.pick())
 }
 
 // 中文注释：是什么：stableCandidateSort 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stableCandidateSort 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -401,7 +419,8 @@ function fingerprintPool(pool) {
 // 中文注释：是什么：snapshotPool 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 snapshotPool 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function snapshotPool(pool, limit = 200) {
   const snapshotLimit = normalizeSnapshotLimit(limit)
-  const items = pool.slice(0, snapshotLimit).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => ({
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const items = pool.slice(0, snapshotLimit).map((item) => ({
     id: item.id,
     groupId: item.groupId,
     uniqueKey: item.uniqueKey,
@@ -412,7 +431,8 @@ function snapshotPool(pool, limit = 200) {
   return {
     sampleSize: items.length,
     truncatedCount: Math.max(0, pool.length - items.length),
-    totalEffectiveWeight: roundSnapshotNumber(pool.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, item) => sum + item.effectiveWeight, 0)),
+    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    totalEffectiveWeight: roundSnapshotNumber(pool.reduce((sum, item) => sum + item.effectiveWeight, 0)),
     items,
   }
 }
@@ -439,7 +459,8 @@ function candidateText(value) {
 function normalizeGroupRatios(value) {
   if (!isRecord(value)) return undefined
   const ratios = {}
-  Object.entries(value).forEach(/* 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([key, ratio]) => {
+  // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  Object.entries(value).forEach(([key, ratio]) => {
     const groupId = Number(key)
     if (Number.isFinite(groupId)) ratios[groupId] = normalizeRandomWeight(ratio)
   })

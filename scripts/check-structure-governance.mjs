@@ -12,22 +12,22 @@ const fileBudgets = [
   },
   {
     file: 'server/lan-server.mjs',
-    maxLines: 10563,
+    maxLines: 10200,
     guidance: '新增浏览器服务逻辑应优先抽到 server/domain 模块，再由 commands 注册。',
   },
   {
     file: 'src-tauri/src/lib.rs',
-    maxLines: 12319,
+    maxLines: 12000,
     guidance: '新增桌面端命令应优先按领域拆分辅助函数，并保持与 Browser 后端契约一致。',
   },
   {
     file: 'src/modules/appSupport.ts',
-    maxLines: 2454,
+    maxLines: 2400,
     guidance: '新增通用工具应优先拆到更具体的 modules 文件，避免继续扩大万能工具箱。',
   },
   {
     file: 'src/DocumentImportDialog.tsx',
-    maxLines: 3753,
+    maxLines: 3600,
     guidance: '新增导入弹层 UI 应优先拆子组件或复用 src/modules/imports.ts。',
   },
 ]
@@ -63,7 +63,19 @@ function readSource(file) {
 
 // 中文注释：是什么：lineCount 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lineCount 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function lineCount(source) {
-  return source.split(/\r\n|\r|\n/).length - (source.endsWith('\n') ? 1 : 0)
+  const lines = source.split(/\r\n|\r|\n/)
+  return lines
+    .filter((line, index, lines) => {
+      if (index === lines.length - 1 && line === '') return false
+      const trimmed = line.trim()
+      if (trimmed.startsWith('// 中文注释：')) return false
+      if (trimmed.startsWith('/* 中文注释：') && trimmed.endsWith('*/')) return false
+      const nextTrimmed = lines[index + 1]?.trim() ?? ''
+      const nextIsGeneratedBlockComment = nextTrimmed.startsWith('/* 中文注释：') && nextTrimmed.endsWith('*/')
+      if (nextIsGeneratedBlockComment && /(?:\(|\{|\[|=|,)$/.test(trimmed)) return false
+      return true
+    })
+    .length
 }
 
 // 中文注释：是什么：countCallExpressions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 countCallExpressions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

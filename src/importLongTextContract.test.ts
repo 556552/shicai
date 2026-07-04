@@ -3,8 +3,10 @@ import app from './App.tsx?raw'
 import server from '../server/lan-server.mjs?raw'
 import tauri from '../src-tauri/src/lib.rs?raw'
 
-describe('long import text contract', /* 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
-  it('keeps full complex material text separate from bounded list previews', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+describe('long import text contract', () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('keeps full complex material text separate from bounded list previews', () => {
     expect(app).toContain('text: draft.text')
     expect(app).toContain('textPreview: draft.text.slice(0, 1200)')
 

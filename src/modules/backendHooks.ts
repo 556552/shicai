@@ -110,7 +110,8 @@ type SaveHistoryPayload = {
 
 // 中文注释：是什么：useAccessBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useAccessBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useAccessBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：loadAccessStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadAccessStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     loadAccessStatus: () => callBackend<AccessStatus>('access_status'),
     // 中文注释：是什么：verifyAccess 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccess 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -121,7 +122,8 @@ export function useAccessBackend() {
 
 // 中文注释：是什么：useAppBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useAppBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useAppBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：initializeDatabase 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 initializeDatabase 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     initializeDatabase: (config: DbConfig) =>
       callBackend<AppData>('initialize_database', { config }),
@@ -139,7 +141,8 @@ export function useAppBackend() {
 
 // 中文注释：是什么：useFileBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useFileBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useFileBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：exportTextFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 exportTextFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     exportTextFile: (fileName: string, content: string) =>
       callBackend<string | null>('export_text_file', { fileName, content }),
@@ -151,7 +154,8 @@ export function useFileBackend() {
 
 // 中文注释：是什么：useDisplayBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useDisplayBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useDisplayBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：recordDisplayObservation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recordDisplayObservation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     recordDisplayObservation: (payload: DisplayObservationPayload) =>
       callBackend('record_display_observation', payload),
@@ -160,7 +164,8 @@ export function useDisplayBackend() {
 
 // 中文注释：是什么：useOpsBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useOpsBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useOpsBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：createBackup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createBackup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     createBackup: () =>
       callBackend<BackupData>('create_backup'),
@@ -187,7 +192,8 @@ export function useOpsBackend() {
 
 // 中文注释：是什么：useImportBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useImportBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useImportBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：cancelImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cancelImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     cancelImportSession: (sessionId: number) =>
       callBackend<ImportTaskSession>('cancel_import_session', { sessionId }),
@@ -235,7 +241,8 @@ export function useImportBackend() {
 
 // 中文注释：是什么：useBackgroundBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useBackgroundBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useBackgroundBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：deleteBackgroundAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleteBackgroundAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     deleteBackgroundAsset: (id: number) =>
       callBackend<{ deletedCount: number; message: string }>('delete_background_asset', { id }),
@@ -256,7 +263,8 @@ export function useBackgroundBackend() {
 
 // 中文注释：是什么：useMaterialBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMaterialBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useMaterialBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：addItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     addItems: (groupId: number, rawText: string, autoDeduplicate: boolean) =>
       callBackend<MutationResult>('add_items', { groupId, rawText, autoDeduplicate }),
@@ -307,7 +315,8 @@ export function useMaterialBackend() {
 
 // 中文注释：是什么：useGenerationBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useGenerationBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useGenerationBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：clearRandomStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearRandomStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     clearRandomStats: (groupId?: number | null) =>
       callBackend<RandomStatsMutationResult>('clear_random_stats', { groupId: groupId ?? undefined }),
@@ -335,7 +344,8 @@ export function useGenerationBackend() {
 
 // 中文注释：是什么：useHistoryBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useHistoryBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useHistoryBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：clearHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     clearHistory: (query: HistoryQueryPayload) =>
       callBackend<AppData>('clear_history', query),
@@ -359,7 +369,8 @@ export function useHistoryBackend() {
 
 // 中文注释：是什么：useMemoryBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemoryBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useMemoryBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：backfillMemoryPlans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfillMemoryPlans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     backfillMemoryPlans: (groupId: number | null) =>
       callBackend<MutationResult>('backfill_memory_plans', { groupId }),
@@ -384,7 +395,8 @@ export function useMemoryBackend() {
 
 // 中文注释：是什么：useQuoteBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useQuoteBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useQuoteBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：addQuotes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addQuotes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     addQuotes: (groupId: number, rawText: string, autoDeduplicate: boolean, materialGroupId: number | null) =>
       callBackend<MutationResult>('add_quotes', { groupId, rawText, autoDeduplicate, materialGroupId }),
@@ -417,7 +429,8 @@ export function useQuoteBackend() {
 
 // 中文注释：是什么：useRandomSelectionBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useRandomSelectionBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useRandomSelectionBackend() {
-  return useMemo(/* 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。*/ () => ({
+  // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
+  return useMemo(() => ({
     // 中文注释：是什么：generateServerRandomSelection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generateServerRandomSelection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     generateServerRandomSelection: (payload: {
       groupId: number | null

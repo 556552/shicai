@@ -56,7 +56,9 @@ export function MaterialDetailDialog({
       aria-label="素材详情"
       aria-busy={viewer.loading}
       data-dialog-busy={viewer.loading ? 'true' : undefined}
-      onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+      onClick={
+        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+        (event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
@@ -74,7 +76,9 @@ export function MaterialDetailDialog({
             </strong>
             <small>
               权重 {normalizedWeight(viewer.item.weight)}
-              {tags.length ? ` · ${tags.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => `#${tag}`).join(' ')}` : ''}
+              {tags.length ? ` · ${tags.map(
+                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (tag) => `#${tag}`).join(' ')}` : ''}
             </small>
           </div>
           <div className="button-row">

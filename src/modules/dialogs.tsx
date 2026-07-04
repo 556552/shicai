@@ -64,7 +64,9 @@ export function SmartSeparatorPreviewDialog({
             <span>拆分模式</span>
             <NativeMenu
               value={settings.smartMode}
-              onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onChange({ smartMode: event.target.value as SmartSeparatorMode })}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onChange({ smartMode: event.target.value as SmartSeparatorMode })}
             >
               <option value="conservative">{smartSeparatorModeLabel('conservative')}</option>
               <option value="balanced">{smartSeparatorModeLabel('balanced')}</option>
@@ -75,7 +77,9 @@ export function SmartSeparatorPreviewDialog({
             <span>分隔符</span>
             <NativeTextField
               value={settings.separator}
-              onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onChange({ separator: event.target.value })}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onChange({ separator: event.target.value })}
             />
           </label>
           <label>
@@ -84,7 +88,9 @@ export function SmartSeparatorPreviewDialog({
               type="number"
               min={0}
               value={settings.minChars}
-              onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onChange({ minChars: Number(event.target.value) })}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onChange({ minChars: Number(event.target.value) })}
             />
           </label>
           <label>
@@ -93,7 +99,9 @@ export function SmartSeparatorPreviewDialog({
               type="number"
               min={80}
               value={settings.maxChars}
-              onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onChange({ maxChars: Number(event.target.value) })}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onChange({ maxChars: Number(event.target.value) })}
             />
           </label>
         </div>
@@ -101,7 +109,9 @@ export function SmartSeparatorPreviewDialog({
         {result.warning ? <div className={`smart-separator-warning ${result.confidence}`}>{result.warning}</div> : null}
 
         <div className="smart-separator-list">
-          {previewBlocks.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (block, index) => (
+          {previewBlocks.map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (block, index) => (
             <article key={`${index}-${block.text.slice(0, 24)}`}>
               <span>{index + 1}</span>
               <div>
@@ -119,7 +129,9 @@ export function SmartSeparatorPreviewDialog({
           <NativeButton className="native-action-button" leadingIcon={<X size={17} />} onClick={onCancel}>
             取消
           </NativeButton>
-          <NativeButton className="native-action-button" leadingIcon={<Save size={17} />} onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onSaveSettings(settings)}>
+          <NativeButton className="native-action-button" leadingIcon={<Save size={17} />} onClick={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => onSaveSettings(settings)}>
             保存配置
           </NativeButton>
           <NativeButton
@@ -230,7 +242,9 @@ export function ImportPreviewDialog({
           <span>冲突处理</span>
           <NativeMenu
             value={preview.strategy}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onStrategyChange(event.target.value as ImportConflictStrategy)}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => onStrategyChange(event.target.value as ImportConflictStrategy)}
           >
             <option value="skip">跳过已存在和文件内重复</option>
             <option value="keep">保留重复并直接导入</option>
@@ -240,7 +254,9 @@ export function ImportPreviewDialog({
         </label>
 
         <div className="import-preview-list">
-          {preview.rows.slice(0, 80).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (row, index) => (
+          {preview.rows.slice(0, 80).map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (row, index) => (
             <div className={`import-preview-row ${row.status}`} key={`${row.value}:${index}`}>
               <span>{importRowStatusLabel(row.status)}</span>
               <strong>{row.value}</strong>

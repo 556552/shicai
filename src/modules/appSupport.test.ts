@@ -43,8 +43,10 @@ import {
   updateDisplayFieldSourceDetail,
 } from './appSupport'
 
-describe('app support random helpers', /* 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
-  it('normalizes material weights into a bounded finite range', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+describe('app support random helpers', () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('normalizes material weights into a bounded finite range', () => {
     expect(normalizedWeight(1.23456)).toBe(1.235)
     expect(normalizedWeight(Number.POSITIVE_INFINITY)).toBe(0)
     expect(normalizedWeight(Number.NaN)).toBe(0)
@@ -55,7 +57,8 @@ describe('app support random helpers', /* 中文注释：是什么：describe �
     expect(normalizedWeight({ valueOf: () => { throw new Error('bad weight') } })).toBe(0)
   })
 
-  it('keeps unsafe runtime settings and metadata from crashing helpers', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('keeps unsafe runtime settings and metadata from crashing helpers', () => {
     const unsafeValue = {
       // 中文注释：是什么：toString 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toString 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       toString() {
@@ -95,7 +98,8 @@ describe('app support random helpers', /* 中文注释：是什么：describe �
     } as never, 'thumbnail')).toBe('')
   })
 
-  it('keeps unsafe runtime text helpers from crashing', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('keeps unsafe runtime text helpers from crashing', () => {
     const unsafeValue = {
       // 中文注释：是什么：toString 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toString 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       toString() {

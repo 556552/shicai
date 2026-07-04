@@ -88,7 +88,9 @@ export function MaterialLibraryDialog({
       aria-label="素材库内容"
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
-      onMouseDown={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+      onMouseDown={
+        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+        (event) => {
         if (!busy && event.target === event.currentTarget) onClose()
       }}
     >
@@ -186,7 +188,8 @@ export function MaterialToolsPanel({
 }: MaterialToolsPanelProps) {
   const tagFilterOptions: NativeSelectOption<string>[] = [
     { value: '', label: '全部标签' },
-    ...materialTagOptions.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => ({ value: tag, label: `#${tag}` })),
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    ...materialTagOptions.map((tag) => ({ value: tag, label: `#${tag}` })),
   ]
 
   return (
@@ -196,7 +199,9 @@ export function MaterialToolsPanel({
           <Search size={17} />
           <NativeTextField
             value={searchTerm}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onSearchTermChange(event.target.value)}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => onSearchTermChange(event.target.value)}
             placeholder="搜索素材"
           />
         </label>
@@ -267,22 +272,32 @@ export function MaterialToolsPanel({
         <div className="batch-tools">
           <strong>已选 {selectedCount} 条</strong>
           <div className="button-row">
-            <NativeButton className="native-action-button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onBatchUpdateItems(true)} disabled={busy}>
+            <NativeButton className="native-action-button" onClick={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              () => void onBatchUpdateItems(true)} disabled={busy}>
               <Check size={17} />
               <span>启用</span>
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onBatchUpdateItems(false)} disabled={busy}>
+            <NativeButton className="native-action-button" onClick={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              () => void onBatchUpdateItems(false)} disabled={busy}>
               <X size={17} />
               <span>停用</span>
             </NativeButton>
             <NativeMenu
               value={moveTargetGroupId ?? ''}
-              onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onMoveTargetGroupChange(Number(event.target.value) || null)}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onMoveTargetGroupChange(Number(event.target.value) || null)}
             >
               <option value="">移动到</option>
               {groups
-                .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => group.id !== selectedGroupId)
-                .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => (
+                .filter(
+                  /* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (group) => group.id !== selectedGroupId)
+                .map(
+                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (group) => (
                   <option value={group.id} key={group.id}>
                     {group.name}
                   </option>
@@ -299,7 +314,9 @@ export function MaterialToolsPanel({
             <NativeTextField
               className="native-inline-input tag-input"
               value={batchTagValue}
-              onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onBatchTagValueChange(event.target.value)}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onBatchTagValueChange(event.target.value)}
               placeholder="标签"
               title="给已选文本素材批量打标签"
             />

@@ -87,19 +87,24 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
   let data = baseAppData()
   let addItemsAttempts = 0
 
-  await page.route('**/api/access_status', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )
-  await page.route('**/api/load_app_data', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/load_app_data', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
-  await page.route('**/api/list_import_sessions', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/list_import_sessions', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
   )
-  await page.route('**/api/save_app_settings', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
-  await page.route('**/api/import_text_file', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/import_text_file', (route) =>
     route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({
@@ -108,12 +113,14 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
       }),
     }),
   )
-  await page.route('**/api/load_material_page', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) => {
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/load_material_page', (route) => {
     const body = route.request().postDataJSON() as { groupId?: number; limit?: number; offset?: number }
     const groupId = Number(body.groupId ?? data.activeGroupId)
     const offset = Math.max(0, Number(body.offset ?? 0))
     const limit = Math.max(1, Number(body.limit ?? data.items.length))
-    const items = data.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.groupId === groupId)
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const items = data.items.filter((item) => item.groupId === groupId)
     route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({
@@ -125,33 +132,42 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
       }),
     })
   })
-  await page.route('**/api/load_items_for_groups', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) => {
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/load_items_for_groups', (route) => {
     const body = route.request().postDataJSON() as { groupIds?: number[] }
-    const groupIds = new Set(body.groupIds ?? [data.activeGroupId].filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id): id is number => id !== null))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const groupIds = new Set(body.groupIds ?? [data.activeGroupId].filter((id): id is number => id !== null))
     route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(data.items.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => groupIds.has(item.groupId))),
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      body: JSON.stringify(data.items.filter((item) => groupIds.has(item.groupId))),
     })
   })
-  await page.route('**/api/load_history_page', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) => {
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/load_history_page', (route) => {
     route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({ items: data.history, total: data.history.length, limit: 100, offset: 0, hasMore: false }),
     })
   })
-  await page.route('**/api/generate_random_selection', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/generate_random_selection', (route) =>
     route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'fallback to client' }) }),
   )
-  await page.route('**/api/save_generation_history', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/save_generation_history', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
   )
-  await page.route('**/api/load_history_detail', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/load_history_detail', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
   )
-  await page.route('**/api/record_display_observation', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/record_display_observation', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
   )
-  await page.route('**/api/add_items', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) => {
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/add_items', (route) => {
     addItemsAttempts += 1
     if (options.failFirstImport && addItemsAttempts === 1) {
       route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: '导入写入失败' }) })
@@ -159,12 +175,15 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
     }
 
     const body = route.request().postDataJSON() as { rawText?: string }
-    const values = `${body.rawText ?? ''}`.split(/\r\n|\r|\n/).map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => value.trim()).filter(Boolean)
-    const inserted = values.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value, index) => material(100 + index, value))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const values = `${body.rawText ?? ''}`.split(/\r\n|\r|\n/).map((value) => value.trim()).filter(Boolean)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const inserted = values.map((value, index) => material(100 + index, value))
     data = {
       ...data,
       items: [...inserted, ...data.items],
-      groups: data.groups.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => ({
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      groups: data.groups.map((group) => ({
         ...group,
         itemCount: group.itemCount + inserted.length,
         enabledCount: (group.enabledCount ?? group.itemCount) + inserted.length,
@@ -175,7 +194,8 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
       body: JSON.stringify({ message: `已新增 ${inserted.length} 条素材`, data }),
     })
   })
-  await page.route('**/api/restore_backup', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) => {
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/restore_backup', (route) => {
     const restoredItem = material(200, '恢复后的素材')
     data = {
       ...baseAppData(),
@@ -187,16 +207,20 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
       body: JSON.stringify({ message: '备份已恢复', data }),
     })
   })
-  await page.route('**/api/ops_status', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/ops_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(opsStatus()) }),
   )
-  await page.route('**/api/load_recycle_bin', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/load_recycle_bin', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
   )
-  await page.route('**/api/load_operation_journal', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/load_operation_journal', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
   )
-  await page.route('**/api/list_background_assets', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/list_background_assets', (route) =>
     route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({
@@ -209,7 +233,8 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
       }),
     }),
   )
-  await page.route('**/api/pick_background_asset', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) =>
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/pick_background_asset', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(null) }),
   )
 
@@ -226,7 +251,8 @@ async function openGovernanceApp(page: Page) {
   await expect(page.locator('.app-error-fallback')).toHaveCount(0)
 }
 
-test('import preview keeps state after failed save and succeeds on retry', /* 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ async ({ page }) => {
+// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+test('import preview keeps state after failed save and succeeds on retry', async ({ page }) => {
   const api = await mockApp(page, { failFirstImport: true })
   await openGovernanceApp(page)
 
@@ -254,7 +280,8 @@ test('import preview keeps state after failed save and succeeds on retry', /* �
   await expect(page.getByText('导入新增素材').first()).toBeVisible()
 })
 
-test('backup restore confirms overwrite and refreshes app data', /* 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ async ({ page }) => {
+// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+test('backup restore confirms overwrite and refreshes app data', async ({ page }) => {
   await mockApp(page)
   await openGovernanceApp(page)
 
@@ -283,7 +310,8 @@ test('backup restore confirms overwrite and refreshes app data', /* 中文注释
   await expect(page.getByRole('button', { name: '查看素材详情：恢复后的素材' })).toBeVisible()
 })
 
-test('mobile viewport can switch to generator and complete generation', /* 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ async ({ page }) => {
+// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+test('mobile viewport can switch to generator and complete generation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockApp(page)
   await openGovernanceApp(page)
@@ -298,11 +326,13 @@ test('mobile viewport can switch to generator and complete generation', /* 中�
   await expect(page.locator('.generator-workspace-page .result-header strong')).toContainText('1 条')
   await expect(page.locator('.generator-workspace-page .media-result-card').first()).toContainText(/既有素材|移动端关键路径素材/)
 
-  const overflowReport = await page.locator('main').evaluate(/* 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (main) => {
+  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const overflowReport = await page.locator('main').evaluate((main) => {
     const viewportWidth = window.innerWidth
     const pageOverflow = main.scrollWidth - main.clientWidth
     const offenders = [main, ...Array.from(main.querySelectorAll<HTMLElement>('*'))]
-      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (element) => {
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((element) => {
         const rect = element.getBoundingClientRect()
         const overflow = Math.max(rect.right - viewportWidth, -rect.left)
         return {
@@ -312,8 +342,10 @@ test('mobile viewport can switch to generator and complete generation', /* 中�
           overflow: Math.round(overflow),
         }
       })
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.overflow > 2)
-      .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right.overflow - left.overflow)
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((item) => item.overflow > 2)
+      // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .sort((left, right) => right.overflow - left.overflow)
       .slice(0, 8)
     return { pageOverflow, offenders }
   })

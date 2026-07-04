@@ -13,7 +13,8 @@ export function normalizeCodeLanguage(value: string) {
 // 中文注释：是什么：codeLineNumbers 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 codeLineNumbers 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function codeLineNumbers(source: string) {
   const lineCount = Math.max(1, source.split('\n').length)
-  return Array.from({ length: lineCount }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => index + 1)
+  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return Array.from({ length: lineCount }, (_, index) => index + 1)
 }
 
 // 中文注释：是什么：codeThemeForColorScheme 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 codeThemeForColorScheme 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -23,10 +24,12 @@ export function codeThemeForColorScheme(prefersDark: boolean) {
 
 // 中文注释：是什么：subscribePreferredColorScheme 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 subscribePreferredColorScheme 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function subscribePreferredColorScheme(onStoreChange: () => void) {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => undefined
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined
   const query = window.matchMedia(CODE_THEME_QUERY)
   query.addEventListener('change', onStoreChange)
-  return /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => query.removeEventListener('change', onStoreChange)
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return () => query.removeEventListener('change', onStoreChange)
 }
 
 // 中文注释：是什么：preferredDarkColorSchemeSnapshot 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 preferredDarkColorSchemeSnapshot 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

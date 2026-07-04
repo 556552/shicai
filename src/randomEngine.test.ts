@@ -23,8 +23,10 @@ const candidates: RandomCandidate<TestItem>[] = [
   material(3, 2, 'C', 2),
 ]
 
-describe('random engine', /* 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
-  it('generates repeatable selections with a fixed seed', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+describe('random engine', () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('generates repeatable selections with a fixed seed', () => {
     const rule = { count: 3, allowRepeat: true, seed: 'same' }
 
     expect(generateRandomSelection(rule, candidates).itemIds).toEqual(
@@ -32,7 +34,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     )
   })
 
-  it('filters previous item ids before selection', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('filters previous item ids before selection', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 'exclude', excludePrevious: true },
       candidates,
@@ -43,7 +46,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.diagnostics.previousExcludedCount).toBe(2)
   })
 
-  it('filters previous unique keys when configured', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('filters previous unique keys when configured', () => {
     const result = generateRandomSelection(
       {
         count: 1,
@@ -63,7 +67,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.diagnostics.previousExcludedCount).toBe(1)
   })
 
-  it('keeps equal mode available when source weights are zero', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('keeps equal mode available when source weights are zero', () => {
     const result = generateRandomSelection(
       { count: 2, allowRepeat: false, seed: 'equal', weightMode: 'equal' },
       [material(1, 1, 'A', 0), material(2, 1, 'B', 0)],
@@ -73,7 +78,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.diagnostics.zeroWeightCount).toBe(0)
   })
 
-  it('normalizes group ratios by group before applying ratios', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('normalizes group ratios by group before applying ratios', () => {
     const result = inspectRandomSelectionPool(
       {
         count: 1,
@@ -88,7 +94,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.poolHash).toMatch(/^[0-9a-f]{8}$/)
   })
 
-  it('keeps duplicate unique keys unique in no-repeat mode', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('keeps duplicate unique keys unique in no-repeat mode', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 'unique' },
       [
@@ -101,7 +108,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.selections).toHaveLength(1)
   })
 
-  it('exposes the actual no-repeat selection pool after unique key aggregation', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('exposes the actual no-repeat selection pool after unique key aggregation', () => {
     const result = inspectRandomSelectionPool(
       { count: 1, allowRepeat: false },
       [
@@ -120,7 +128,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     })
   })
 
-  it('applies fairness cooldown as an optional strategy', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('applies fairness cooldown as an optional strategy', () => {
     const result = generateRandomSelection(
       {
         count: 1,
@@ -136,7 +145,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.diagnostics.fairnessExcludedCount).toBe(1)
   })
 
-  it('applies fairness cooldown to previous unique keys', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('applies fairness cooldown to previous unique keys', () => {
     const result = generateRandomSelection(
       {
         count: 1,
@@ -155,7 +165,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.diagnostics.fairnessExcludedCount).toBe(1)
   })
 
-  it('applies balanced fairness as recent decay instead of hard cooldown', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('applies balanced fairness as recent decay instead of hard cooldown', () => {
     const result = inspectRandomSelectionPool(
       {
         count: 1,
@@ -170,14 +181,16 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
       candidates,
       { selectedItemIds: [2] },
     )
-    const recentItem = result.poolSnapshot.items.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => item.id === 2)
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const recentItem = result.poolSnapshot.items.find((item) => item.id === 2)
 
     expect(result.diagnostics.fairnessExcludedCount).toBe(0)
     expect(recentItem?.fairnessMultiplier).toBe(0.75)
     expect(recentItem?.effectiveWeight).toBe(2.25)
   })
 
-  it('boosts long-missed candidates in pity mode', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('boosts long-missed candidates in pity mode', () => {
     const result = generateRandomSelection(
       {
         count: 1,
@@ -199,7 +212,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.selections[0].effectiveWeight).toBe(2)
   })
 
-  it('falls back to safe modes for invalid runtime rule values', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('falls back to safe modes for invalid runtime rule values', () => {
     const result = generateRandomSelection(
       {
         count: 1,
@@ -221,7 +235,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.itemIds).not.toContain(1)
   })
 
-  it('normalizes non-string candidate values before filtering', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('normalizes non-string candidate values before filtering', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 'runtime-value' },
       [
@@ -237,7 +252,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.selections[0].uniqueKey).toBe('1:123')
   })
 
-  it('uses safe defaults for missing rule and malformed previous state', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('uses safe defaults for missing rule and malformed previous state', () => {
     const result = generateRandomSelection(
       null as never,
       candidates,
@@ -249,7 +265,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.diagnostics.inputCount).toBe(candidates.length)
   })
 
-  it('skips malformed candidates and ignores malformed group ratios', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('skips malformed candidates and ignores malformed group ratios', () => {
     const brokenText = {
       // 中文注释：是什么：toString 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toString 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       toString() {
@@ -271,7 +288,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.candidateCount).toBe(candidates.length)
   })
 
-  it('normalizes runtime group ids before exposing selections', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('normalizes runtime group ids before exposing selections', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 'symbol-group', weightMode: 'groupRatio', groupRatios: { 1: 0 } },
       [{
@@ -291,11 +309,13 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.meta.poolSnapshot.items[0].groupId).toBeNull()
   })
 
-  it('bounds extreme material weights before they enter random pools', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('bounds extreme material weights before they enter random pools', () => {
     expect(normalizedWeight(Number.MAX_SAFE_INTEGER)).toBe(1_000_000)
   })
 
-  it('keeps extreme engine weights and repeat counts bounded', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('keeps extreme engine weights and repeat counts bounded', () => {
     const pool = inspectRandomSelectionPool(
       {
         count: Number.MAX_SAFE_INTEGER,
@@ -315,7 +335,8 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(repeated.selections).toHaveLength(10_000)
   })
 
-  it('uses defaults for runtime numeric fields that cannot be converted', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('uses defaults for runtime numeric fields that cannot be converted', () => {
     const result = generateRandomSelection(
       {
         count: Symbol('count'),
@@ -339,29 +360,36 @@ describe('random engine', /* 中文注释：是什么：describe 的测试回调
     expect(result.meta.fairnessMode).toBe('balanced')
   })
 
-  it('normalizes runtime seed and invalid shuffle random values', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('normalizes runtime seed and invalid shuffle random values', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 123 } as never,
       candidates,
     )
 
     expect(result.meta.seed).toBe('123')
-    expect(shuffleWithRandom(null as never, /* 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => 0)).toEqual([])
+    // 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    expect(shuffleWithRandom(null as never, () => 0)).toEqual([])
     expect(seededShuffle(null as never, 'shuffle')).toEqual([])
-    expect(shuffleWithRandom([1, 2, 3], /* 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+    // 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    expect(shuffleWithRandom([1, 2, 3], () => {
       throw new Error('rng failed')
     })).toEqual([2, 3, 1])
-    expect(shuffleWithRandom([1, 2, 3], /* 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => 1)).toEqual([1, 2, 3])
-    expect(shuffleWithRandom([1, 2, 3], /* 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => Number.NaN)).toEqual([2, 3, 1])
+    // 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    expect(shuffleWithRandom([1, 2, 3], () => 1)).toEqual([1, 2, 3])
+    // 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    expect(shuffleWithRandom([1, 2, 3], () => Number.NaN)).toEqual([2, 3, 1])
   })
 
-  it('uses seeded Fisher-Yates shuffle for deterministic document reorder', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('uses seeded Fisher-Yates shuffle for deterministic document reorder', () => {
     expect(seededShuffle([1, 2, 3, 4, 5], 'shuffle')).toEqual(
       seededShuffle([1, 2, 3, 4, 5], 'shuffle'),
     )
   })
 
-  it('bounds unsafe random pool snapshot limits', /* 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ () => {
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('bounds unsafe random pool snapshot limits', () => {
     const pool = inspectRandomSelectionPool(
       { count: 1, allowRepeat: false },
       candidates,

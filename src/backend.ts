@@ -87,13 +87,15 @@ function requestId() {
 
 // 中文注释：是什么：sleep 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sleep 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sleep(ms: number) {
-  return new Promise(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve) => window.setTimeout(resolve, ms))
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
 // 中文注释：是什么：requestTimeoutSignal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestTimeoutSignal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestTimeoutSignal(ms: number) {
   const controller = new AbortController()
-  const timeoutId = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => controller.abort(), ms)
+  // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const timeoutId = window.setTimeout(() => controller.abort(), ms)
   return {
     signal: controller.signal,
     // 中文注释：是什么：cleanup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -131,7 +133,8 @@ function removeLocalStorageItem(key: string) {
 
 // 中文注释：是什么：responseError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 responseError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function responseError(response: Response) {
-  const body = await response.json().catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
+  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const body = await response.json().catch(() => null)
   if (response.status === 401) {
     clearAccessToken()
   }
@@ -216,7 +219,8 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
       timeout?.cleanup()
     }
 
-    const body = await response.json().catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
+    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const body = await response.json().catch(() => null)
     if (!response.ok) {
       if (response.status === 401) {
         clearAccessToken()
@@ -277,7 +281,8 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
     credentials: 'include',
     body: content,
   })
-  const body = await response.json().catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
+  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const body = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401) {
       clearAccessToken()
@@ -296,7 +301,8 @@ export async function loadOpsStatusFromBrowser<T>() {
     headers: authorizedHeaders({ 'x-request-id': id }),
     credentials: 'include',
   })
-  const body = await response.json().catch(/* 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => null)
+  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const body = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401) {
       clearAccessToken()
@@ -314,7 +320,8 @@ export async function pickTextFileFromBrowser(
 ): Promise<ImportResult | null> {
   return pickFileFromBrowser(
     accept,
-    /* 中文注释：是什么：pickFileFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFileFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (file) => ({
+    // 中文注释：是什么：pickFileFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFileFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    async (file) => ({
       fileName: file.name,
       content: await file.text(),
     }),
@@ -329,7 +336,8 @@ export async function pickBinaryFileFromBrowser(
 ): Promise<BinaryImportResult | null> {
   return pickFileFromBrowser(
     accept,
-    /* 中文注释：是什么：pickFileFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFileFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (file) => ({
+    // 中文注释：是什么：pickFileFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFileFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    async (file) => ({
       fileName: file.name,
       content: await file.arrayBuffer(),
       type: file.type,
@@ -345,7 +353,8 @@ export async function pickBinaryFilesFromBrowser(
 ): Promise<BinaryImportResult[]> {
   return pickFilesFromBrowser(
     accept,
-    /* 中文注释：是什么：pickFilesFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFilesFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async (file) => ({
+    // 中文注释：是什么：pickFilesFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFilesFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    async (file) => ({
       fileName: file.name,
       content: await file.arrayBuffer(),
       type: file.type,
@@ -361,7 +370,8 @@ function pickFileFromBrowser<T>(
   readFile: (file: File) => Promise<T>,
   options: BrowserFileReadOptions = {},
 ): Promise<T | null> {
-  return pickFilesFromBrowser(accept, readFile, false, options).then(/* 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (files) => files[0] ?? null)
+  // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return pickFilesFromBrowser(accept, readFile, false, options).then((files) => files[0] ?? null)
 }
 
 // 中文注释：是什么：pickFilesFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pickFilesFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -371,7 +381,8 @@ function pickFilesFromBrowser<T>(
   multiple = true,
   options: BrowserFileReadOptions = {},
 ): Promise<T[]> {
-  return new Promise(/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (resolve, reject) => {
+  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return new Promise((resolve, reject) => {
     let settled = false
     let cancelTimer: number | null = null
     const input = document.createElement('input')
@@ -416,7 +427,8 @@ function pickFilesFromBrowser<T>(
     // 中文注释：是什么：scheduleCancelCheck 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scheduleCancelCheck 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const scheduleCancelCheck = () => {
       if (cancelTimer !== null) window.clearTimeout(cancelTimer)
-      cancelTimer = window.setTimeout(/* 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+      // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      cancelTimer = window.setTimeout(() => {
         if (!input.files?.length) settle([])
       }, FILE_PICKER_CANCEL_DELAY_MS)
     }
@@ -426,7 +438,8 @@ function pickFilesFromBrowser<T>(
       scheduleCancelCheck()
     }
 
-    input.addEventListener('change', /* 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ async () => {
+    // 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    input.addEventListener('change', async () => {
       if (cancelTimer !== null) {
         window.clearTimeout(cancelTimer)
         cancelTimer = null
@@ -470,7 +483,8 @@ function assertBrowserFileSizeLimits(files: File[], options: BrowserFileReadOpti
   const maxTotalBytes = normalizeFileSizeLimit(options.maxTotalBytes)
   const label = options.label?.trim() || '文件'
   if (maxBytes) {
-    const oversized = files.find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (file) => file.size > maxBytes)
+    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const oversized = files.find((file) => file.size > maxBytes)
     if (oversized) {
       throw new Error(
         `${label}过大：${oversized.name} ${formatBrowserFileSize(oversized.size)}，单个上限 ${formatBrowserFileSize(maxBytes)}`,
@@ -478,7 +492,8 @@ function assertBrowserFileSizeLimits(files: File[], options: BrowserFileReadOpti
     }
   }
   if (maxTotalBytes) {
-    const totalBytes = files.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, file) => sum + file.size, 0)
+    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
     if (totalBytes > maxTotalBytes) {
       throw new Error(`${label}总大小 ${formatBrowserFileSize(totalBytes)} 超过上限 ${formatBrowserFileSize(maxTotalBytes)}，请分批导入`)
     }

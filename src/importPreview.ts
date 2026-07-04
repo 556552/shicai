@@ -35,15 +35,20 @@ export function buildImportPreviewRows(
   const sourceExistingEntries = Array.isArray(existingEntries) ? existingEntries : []
   const existing = new Map(
     sourceExistingEntries
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry && typeof entry === 'object')
-      .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => [importIdentity(entry.value), entry] as const)
-      .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ ([key]) => Boolean(key)),
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((entry) => entry && typeof entry === 'object')
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((entry) => [importIdentity(entry.value), entry] as const)
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter(([key]) => Boolean(key)),
   )
   const seen = new Set<string>()
   return sourceValues
     .map(parseImportLine)
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => entry.value)
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => {
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((entry) => entry.value)
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((entry) => {
       const key = importIdentity(entry.value)
       const matched = existing.get(key)
       const status: ImportPreviewRow['status'] = matched
@@ -67,9 +72,12 @@ export function buildImportPreviewRows(
 // 中文注释：是什么：mergeTaggedText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeTaggedText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function mergeTaggedText(current: string, incoming: string) {
   const currentTags = new Set(taggedWords(current))
-  const missingTags = taggedWords(incoming).filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => !currentTags.has(tag))
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const missingTags = taggedWords(incoming).filter((tag) => !currentTags.has(tag))
   return missingTags.length
-    ? `${safeText(current).trim()} ${missingTags.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => `#${tag}`).join(' ')}`.trim()
+    ? `${safeText(current).trim()} ${missingTags.map(
+      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+      (tag) => `#${tag}`).join(' ')}`.trim()
     : safeText(current)
 }
 
@@ -77,7 +85,8 @@ export function mergeTaggedText(current: string, incoming: string) {
 export function importPreviewCounts(rows: ImportPreviewRow[]): ImportPreviewCounts {
   const sourceRows = Array.isArray(rows) ? rows : []
   return sourceRows.reduce(
-    /* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (counts, row) => {
+    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    (counts, row) => {
       const status = row && typeof row === 'object'
         ? (row as Partial<ImportPreviewRow>).status
         : undefined
@@ -122,7 +131,8 @@ function parseImportLine(rawValue: unknown) {
   const rawText = safeText(rawValue)
   const parts = rawText
     .split(/\t+/)
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => part.trim())
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((part) => part.trim())
     .filter(Boolean)
   const textParts: string[] = []
   const tags: string[] = []
@@ -151,10 +161,13 @@ function parseImportLine(rawValue: unknown) {
 
   const text = textParts.join('\t').trim()
   const mergedTags = [...new Set([...taggedWords(text), ...tags])]
-  const missingTags = mergedTags.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => !taggedWords(text).includes(tag))
+  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const missingTags = mergedTags.filter((tag) => !taggedWords(text).includes(tag))
   return {
     value: missingTags.length
-      ? `${text} ${missingTags.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (tag) => `#${tag}`).join(' ')}`.trim()
+      ? `${text} ${missingTags.map(
+        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+        (tag) => `#${tag}`).join(' ')}`.trim()
       : text,
     enabled,
     weight,
@@ -171,7 +184,8 @@ function taggedWords(...parts: unknown[]) {
     tags.push(match[2].toLowerCase())
     match = pattern.exec(text)
   }
-  return [...new Set(tags.filter(Boolean))].sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) =>
+  // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return [...new Set(tags.filter(Boolean))].sort((left, right) =>
     left.localeCompare(right, 'zh-Hans-CN'),
   )
 }

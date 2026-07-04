@@ -63,7 +63,9 @@ export function SystemSettingsDialog({
       aria-label="MySQL 与运维设置"
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
-      onMouseDown={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => {
+      onMouseDown={
+        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+        (event) => {
         if (!busy && event.target === event.currentTarget) onClose()
       }}
     >
@@ -119,7 +121,9 @@ export function SystemSettingsDialog({
                   <span>主机</span>
                   <NativeTextField
                     value={dbConfig.host}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onDbConfigChange({ host: event.target.value })}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => onDbConfigChange({ host: event.target.value })}
                   />
                 </label>
                 <label>
@@ -129,14 +133,18 @@ export function SystemSettingsDialog({
                     min={1}
                     max={65535}
                     value={dbConfig.port}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onDbConfigChange({ port: Number(event.target.value) })}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => onDbConfigChange({ port: Number(event.target.value) })}
                   />
                 </label>
                 <label>
                   <span>用户</span>
                   <NativeTextField
                     value={dbConfig.user}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onDbConfigChange({ user: event.target.value })}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => onDbConfigChange({ user: event.target.value })}
                   />
                 </label>
                 <label>
@@ -144,14 +152,18 @@ export function SystemSettingsDialog({
                   <NativeTextField
                     type="password"
                     value={dbConfig.password}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onDbConfigChange({ password: event.target.value })}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => onDbConfigChange({ password: event.target.value })}
                   />
                 </label>
                 <label className="wide">
                   <span>数据库</span>
                   <NativeTextField
                     value={dbConfig.database}
-                    onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onDbConfigChange({ database: event.target.value })}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => onDbConfigChange({ database: event.target.value })}
                   />
                 </label>
               </div>

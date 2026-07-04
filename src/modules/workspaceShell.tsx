@@ -39,7 +39,9 @@ export function WorkspaceNavigation({
           className={moduleRowClass(activeModule, 'generator')}
           type="button"
           aria-current={activeModule === 'generator' ? 'page' : undefined}
-          onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onOpenModule('generator')}
+          onClick={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => onOpenModule('generator')}
         >
           <Shuffle size={20} />
           <strong>生成</strong>
@@ -49,7 +51,9 @@ export function WorkspaceNavigation({
           className={moduleRowClass(activeModule, 'history')}
           type="button"
           aria-current={activeModule === 'history' ? 'page' : undefined}
-          onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onOpenModule('history')}
+          onClick={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => onOpenModule('history')}
         >
           <History size={20} />
           <strong>历史</strong>
@@ -59,7 +63,9 @@ export function WorkspaceNavigation({
           className={moduleRowClass(activeModule, 'memory')}
           type="button"
           aria-current={activeModule === 'memory' ? 'page' : undefined}
-          onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onOpenModule('memory')}
+          onClick={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => onOpenModule('memory')}
         >
           <Brain size={20} />
           <strong>记忆</strong>
@@ -72,7 +78,9 @@ export function WorkspaceNavigation({
           className={moduleRowClass(activeModule, 'materials')}
           type="button"
           aria-current={activeModule === 'materials' ? 'page' : undefined}
-          onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onOpenModule('materials')}
+          onClick={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => onOpenModule('materials')}
         >
           <Layers size={20} />
           <strong>素材库</strong>
@@ -82,7 +90,9 @@ export function WorkspaceNavigation({
           className={moduleRowClass(activeModule, 'backgrounds')}
           type="button"
           aria-current={activeModule === 'backgrounds' ? 'page' : undefined}
-          onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onOpenModule('backgrounds')}
+          onClick={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => onOpenModule('backgrounds')}
         >
           <ImagePlus size={20} />
           <strong>背景库</strong>
@@ -92,7 +102,9 @@ export function WorkspaceNavigation({
           className={moduleRowClass(activeModule, 'imports')}
           type="button"
           aria-current={activeModule === 'imports' ? 'page' : undefined}
-          onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onOpenModule('imports')}
+          onClick={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => onOpenModule('imports')}
         >
           <Upload size={20} />
           <strong>导入任务</strong>

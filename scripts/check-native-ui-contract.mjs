@@ -46,7 +46,8 @@ const violations = []
 
 // 中文注释：是什么：listFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 listFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function listFiles(dir) {
-  return readdirSync(dir).flatMap(/* 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (entry) => {
+  // 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry)
     const stat = statSync(path)
     if (stat.isDirectory()) return listFiles(path)
@@ -98,14 +99,16 @@ function scanLegacyClassTokens(file, source) {
     const directValue = classNameMatch[1] ?? classNameMatch[2]
     const candidates = directValue !== undefined
       ? [{ index: classNameMatch.index, value: directValue }]
-      : extractStringLiterals(classNameMatch[3] ?? '').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (literal) => ({
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      : extractStringLiterals(classNameMatch[3] ?? '').map((literal) => ({
           index: classNameMatch.index + literal.index,
           value: literal.value,
         }))
 
     for (const literal of candidates) {
       const tokens = literal.value.split(/\s+/).filter(Boolean)
-      const forbidden = tokens.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (token) => LEGACY_CLASS_TOKENS.has(token))
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      const forbidden = tokens.filter((token) => LEGACY_CLASS_TOKENS.has(token))
       if (forbidden.length) {
         addViolation('legacy-class', file, lineNumberAt(source, literal.index), `uses ${forbidden.join(', ')}`)
       }
@@ -174,7 +177,8 @@ function scanCssImports(file, source) {
 // 中文注释：是什么：scanAppleSystemImports 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanAppleSystemImports 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scanAppleSystemImports() {
   const source = readFileSync(join(ROOT, 'src/styles/apple-system.css'), 'utf8')
-  const imports = [...source.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => match[1])
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const imports = [...source.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map((match) => match[1])
   for (const importPath of imports) {
     if (!/^\.\/apple-[a-z0-9-]+\.css$/.test(importPath)) {
       addViolation('css-import', 'src/styles/apple-system.css', 1, `apple-system may only import apple-*.css, found ${importPath}`)

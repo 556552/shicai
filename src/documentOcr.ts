@@ -124,7 +124,8 @@ export function normalizeOcrProviderConfigs(
 ) {
   const values = Array.isArray(configs) ? configs : DEFAULT_DOCUMENT_OCR_PROVIDERS
   return values
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (config, index): DocumentOcrProviderConfig => {
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((config, index): DocumentOcrProviderConfig => {
       const safeConfig: DocumentOcrProviderConfigDraft = isOcrProviderConfigDraft(config) ? config : {}
       const type = normalizeProviderType(safeConfig.type)
       return {
@@ -140,12 +141,14 @@ export function normalizeOcrProviderConfigs(
         endpoint: normalizeProviderEndpoint(safeConfig.endpoint, type),
       }
     })
-    .sort(/* 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (left, right) => right.priority - left.priority || left.name.localeCompare(right.name, 'zh-Hans-CN'))
+    // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .sort((left, right) => right.priority - left.priority || left.name.localeCompare(right.name, 'zh-Hans-CN'))
 }
 
 // 中文注释：是什么：selectOcrProvider 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 selectOcrProvider 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function selectOcrProvider(configs: DocumentOcrProviderConfigDraft[] = DEFAULT_DOCUMENT_OCR_PROVIDERS) {
-  return normalizeOcrProviderConfigs(configs).find(/* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (provider) => provider.enabled) ?? null
+  // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return normalizeOcrProviderConfigs(configs).find((provider) => provider.enabled) ?? null
 }
 
 // 中文注释：是什么：createDocumentOcrJobPlan 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createDocumentOcrJobPlan 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -158,8 +161,10 @@ export function createDocumentOcrJobPlan(
   const safeItems = Array.isArray(items) ? items : []
   const safeOptions = options && typeof options === 'object' ? options : {}
   const tasks = safeItems
-    .map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item, index) => documentOcrTaskForItem(item, index, provider))
-    .filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (task): task is DocumentOcrJobTask => Boolean(task))
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .map((item, index) => documentOcrTaskForItem(item, index, provider))
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .filter((task): task is DocumentOcrJobTask => Boolean(task))
   return {
     jobId: safeText(safeOptions.jobId) || `ocr-${Math.random().toString(36).slice(2, 10)}`,
     localOnly: true,
@@ -170,9 +175,12 @@ export function createDocumentOcrJobPlan(
     timeoutMs: provider.timeoutMs,
     maxRetries: provider.maxRetries,
     totalTasks: tasks.length,
-    queuedTasks: tasks.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (task) => task.status === 'queued' || task.status === 'pending').length,
-    reviewTasks: tasks.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (task) => task.needsReview).length,
-    retryableTasks: tasks.filter(/* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (task) => task.retryable).length,
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    queuedTasks: tasks.filter((task) => task.status === 'queued' || task.status === 'pending').length,
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    reviewTasks: tasks.filter((task) => task.needsReview).length,
+    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    retryableTasks: tasks.filter((task) => task.retryable).length,
     tasks,
     createdAt: safeText(safeOptions.createdAt) || new Date().toISOString(),
   }
@@ -248,7 +256,8 @@ export function summarizeDocumentOcrQuality(
     summary.providerCounts[engine] = (summary.providerCounts[engine] ?? 0) + 1
   }
   summary.averageConfidence = confidences.length
-    ? confidences.reduce(/* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (sum, value) => sum + value, 0) / confidences.length
+    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    ? confidences.reduce((sum, value) => sum + value, 0) / confidences.length
     : null
   summary.recommendation = documentOcrRecommendation(summary)
   return summary
@@ -458,8 +467,10 @@ function isLocalOcrHost(hostname: string) {
   if (host === 'localhost' || host === '::1') return true
   if (host.endsWith('.local')) return true
   if (/^127(?:\.\d{1,3}){3}$/.test(host)) return true
-  const parts = host.split('.').map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => Number(part))
-  if (parts.length !== 4 || parts.some(/* 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const parts = host.split('.').map((part) => Number(part))
+  // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
   const [first, second] = parts
   return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168)
 }
@@ -467,7 +478,8 @@ function isLocalOcrHost(hostname: string) {
 // 中文注释：是什么：normalizeLanguages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeLanguages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeLanguages(languages: unknown) {
   const values = Array.isArray(languages) ? languages : ['zh-Hans', 'en']
-  const normalized = values.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (value) => safeText(value).trim()).filter(Boolean)
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const normalized = values.map((value) => safeText(value).trim()).filter(Boolean)
   return normalized.length ? [...new Set(normalized)] : ['zh-Hans', 'en']
 }
 

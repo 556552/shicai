@@ -5,10 +5,13 @@ const createdAt = '2026-06-27 09:00:00'
 // 中文注释：是什么：tinyPdfBuffer 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tinyPdfBuffer 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function tinyPdfBuffer(label: string, pageCount = 1) {
   const count = Math.max(1, pageCount)
-  const pageIds = Array.from({ length: count }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => 4 + index * 2)
+  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const pageIds = Array.from({ length: count }, (_, index) => 4 + index * 2)
   const objects = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-    `2 0 obj\n<< /Type /Pages /Kids [${pageIds.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (id) => `${id} 0 R`).join(' ')}] /Count ${count} >>\nendobj\n`,
+    `2 0 obj\n<< /Type /Pages /Kids [${pageIds.map(
+      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+      (id) => `${id} 0 R`).join(' ')}] /Count ${count} >>\nendobj\n`,
     '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
   ]
   for (let index = 0; index < count; index += 1) {
@@ -21,7 +24,8 @@ function tinyPdfBuffer(label: string, pageCount = 1) {
     )
   }
   let content = '%PDF-1.4\n'
-  const offsets = objects.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (object) => {
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  const offsets = objects.map((object) => {
     const offset = Buffer.byteLength(content, 'latin1')
     content += object
     return offset
@@ -31,7 +35,8 @@ function tinyPdfBuffer(label: string, pageCount = 1) {
     'xref',
     `0 ${objects.length + 1}`,
     '0000000000 65535 f ',
-    ...offsets.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (offset) => `${offset.toString().padStart(10, '0')} 00000 n `),
+    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    ...offsets.map((offset) => `${offset.toString().padStart(10, '0')} 00000 n `),
     'trailer',
     `<< /Size ${objects.length + 1} /Root 1 0 R >>`,
     'startxref',
@@ -46,7 +51,8 @@ function appData() {
   const groups = [
     { id: 1, name: '默认素材库', itemCount: 0 },
     { id: 2, name: '高频考点', itemCount: 0 },
-  ].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (group) => ({ ...group, createdAt, updatedAt: createdAt }))
+  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  ].map((group) => ({ ...group, createdAt, updatedAt: createdAt }))
   return {
     dbConfig: { host: '127.0.0.1', port: 3306, user: 'root', password: '', database: 'e2e' },
     status: { ok: true, message: 'fixture' },
@@ -112,7 +118,8 @@ async function mockApp(page: Page) {
     summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
   }
 
-  await page.route('**/api/*', /* 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (route) => {
+  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.route('**/api/*', (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
     // 中文注释：是什么：respond 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 respond 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const respond = (body: unknown) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
@@ -129,9 +136,11 @@ async function mockApp(page: Page) {
   })
 }
 
-test('can collect crops from two selected PDFs into one previewable multi-image material', /* 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。*/ async ({ page }) => {
+// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }) => {
   await mockApp(page)
-  await page.addInitScript(/* 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'imports')
   })
   await page.goto('/')

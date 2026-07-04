@@ -15,7 +15,8 @@ const DEFAULTS = {
   dryRun: false,
 }
 
-const CRC_TABLE = Array.from({ length: 256 }, /* 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (_, index) => {
+// 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
   let value = index
   for (let bit = 0; bit < 8; bit += 1) {
     value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
@@ -239,7 +240,8 @@ function buildPdf(objects, trailerExtra = '') {
 
 // 中文注释：是什么：pdfText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pdfText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pdfText(value) {
-  return value.replace(/[\\()]/g, /* 中文注释：是什么：replace 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 replace 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (match) => `\\${match}`)
+  // 中文注释：是什么：replace 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 replace 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  return value.replace(/[\\()]/g, (match) => `\\${match}`)
 }
 
 // 中文注释：是什么：writeManifest 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeManifest 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

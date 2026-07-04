@@ -75,16 +75,22 @@ export function ImportReportDialog({
           </div>
           <div className="button-row">
             {session.failedCount ? (
-              <NativeButton className="native-action-button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onRetryFailed(session)} disabled={busy}>
+              <NativeButton className="native-action-button" onClick={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => onRetryFailed(session)} disabled={busy}>
                 <RefreshCw size={17} />
                 <span>重试失败</span>
               </NativeButton>
             ) : null}
-            <NativeButton className="native-action-button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onExportJson(session)}>
+            <NativeButton className="native-action-button" onClick={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              () => onExportJson(session)}>
               <Download size={17} />
               <span>JSON</span>
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onExportCsv(session, items)}>
+            <NativeButton className="native-action-button" onClick={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              () => onExportCsv(session, items)}>
               <Download size={17} />
               <span>CSV</span>
             </NativeButton>
@@ -111,14 +117,18 @@ export function ImportReportDialog({
             <Search size={17} />
             <NativeTextField
               value={search}
-              onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onSearchChange(event.target.value)}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onSearchChange(event.target.value)}
               placeholder="搜索来源、页码、错误或标题"
             />
           </label>
           <NativeMenu
             className="filter-select"
             value={filter}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => onFilterChange(event.target.value as ImportReportFilter)}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => onFilterChange(event.target.value as ImportReportFilter)}
           >
             <option value="all">全部 {session.items.length}</option>
             <option value="failed">失败 {counts.failed}</option>
@@ -139,7 +149,9 @@ export function ImportReportDialog({
           ref={virtualContainerRef}
         >
           {virtualBefore ? <div className="import-report-spacer" style={{ height: virtualBefore }} /> : null}
-          {items.length ? visibleItems.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (item) => (
+          {items.length ? visibleItems.map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (item) => (
             <article className={`import-report-item ${item.status}`} key={item.id}>
               <div>
                 <strong>{item.title || item.clientItemId}</strong>
@@ -154,7 +166,9 @@ export function ImportReportDialog({
                 </small>
               </div>
               {item.status === 'failed' ? (
-                <NativeButton className="native-action-button" onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => onRetryItem(session, item)} disabled={busy}>
+                <NativeButton className="native-action-button" onClick={
+                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  () => onRetryItem(session, item)} disabled={busy}>
                   <RefreshCw size={15} />
                   <span>重试此项</span>
                 </NativeButton>
@@ -171,7 +185,9 @@ export function ImportReportDialog({
                 <NativeButton
                   className="native-action-button"
                   type="button"
-                  onClick={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => {
+                  onClick={
+                    /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    () => {
                     onSearchChange('')
                     onFilterChange('all')
                   }}

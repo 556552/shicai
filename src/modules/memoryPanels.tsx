@@ -67,7 +67,9 @@ export function MemorySettingsPanel({
           <NativeTextField
             type="checkbox"
             checked={settings?.memoryEnabled ?? true}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => void onPersistSettings({ memoryEnabled: event.target.checked })}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => void onPersistSettings({ memoryEnabled: event.target.checked })}
           />
           <span>启用记忆</span>
         </label>
@@ -75,7 +77,9 @@ export function MemorySettingsPanel({
           <NativeTextField
             type="checkbox"
             checked={settings?.memoryAutoAddHistory ?? true}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => void onPersistSettings({ memoryAutoAddHistory: event.target.checked })}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => void onPersistSettings({ memoryAutoAddHistory: event.target.checked })}
           />
           <span>生成后自动加入</span>
         </label>
@@ -84,7 +88,9 @@ export function MemorySettingsPanel({
           <NativeTextField
             type="time"
             value={settings?.memoryNotifyTime ?? '19:00'}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => void onPersistSettings({ memoryNotifyTime: event.target.value })}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => void onPersistSettings({ memoryNotifyTime: event.target.value })}
           />
         </label>
         <label>
@@ -94,14 +100,18 @@ export function MemorySettingsPanel({
             min={10}
             max={500}
             value={settings?.memoryMaxDailyReviews ?? 50}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => void onPersistSettings({ memoryMaxDailyReviews: Number(event.target.value) })}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => void onPersistSettings({ memoryMaxDailyReviews: Number(event.target.value) })}
           />
         </label>
         <label>
           <span>目标记忆率</span>
           <NativeMenu
             value={settings?.memoryDesiredRetention ?? 0.9}
-            onChange={/* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (event) => void onPersistSettings({ memoryDesiredRetention: Number(event.target.value) })}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => void onPersistSettings({ memoryDesiredRetention: Number(event.target.value) })}
           >
             <option value={0.85}>轻松 85%</option>
             <option value={0.9}>均衡 90%</option>
@@ -147,11 +157,15 @@ export function MemoryLeechPanel({ className, reviews, onLoadTimeline }: MemoryL
       </div>
       <div className="memory-upcoming-list">
         {reviews.length ? (
-          reviews.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (review) => (
+          reviews.map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (review) => (
             <NativeButton
               className="memory-upcoming-row"
               key={review.id}
-              onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onLoadTimeline(review)}
+              onClick={
+                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => void onLoadTimeline(review)}
             >
               <span>{review.effectiveDueAt}</span>
               <strong>
@@ -225,12 +239,16 @@ export function MemoryCurveCard() {
       </div>
       <svg className="memory-curve" viewBox="0 0 320 120" role="img">
         <path d="M18 22 C 62 46, 72 86, 96 94 C 126 74, 135 54, 154 34 C 184 58, 196 88, 220 96 C 252 76, 272 50, 302 26" />
-        {[18, 96, 154, 220, 302].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (x, index) => (
+        {[18, 96, 154, 220, 302].map(
+          /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+          (x, index) => (
           <circle cx={x} cy={[22, 94, 34, 96, 26][index]} r="4" key={x} />
         ))}
       </svg>
       <div className="memory-intervals">
-        {['新学习', '10分钟', '困难 30分', '记得 1天', '熟练 3天', '动态增长'].map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (label) => (
+        {['新学习', '10分钟', '困难 30分', '记得 1天', '熟练 3天', '动态增长'].map(
+          /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+          (label) => (
           <span key={label}>{label}</span>
         ))}
       </div>
@@ -257,7 +275,9 @@ export function MemoryFuturePanel({ className, dayCounts, maxCount }: MemoryFutu
       </div>
       <div className="memory-bars">
         {dayCounts.length ? (
-          dayCounts.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (day) => (
+          dayCounts.map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (day) => (
             <div className="memory-bar-row" key={day.date}>
               <span>{day.date.slice(5)}</span>
               <div>
@@ -304,11 +324,15 @@ export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: Memo
       </div>
       <div className="memory-upcoming-list">
         {reviews.length ? (
-          reviews.map(/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ (review) => (
+          reviews.map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (review) => (
             <NativeButton
               className="memory-upcoming-row"
               key={review.id}
-              onClick={/* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。*/ () => void onLoadTimeline(review)}
+              onClick={
+                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                () => void onLoadTimeline(review)}
             >
               <span>{review.effectiveDueAt}</span>
               <strong>
