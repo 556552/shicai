@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 
 const serverSource = await readFile(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
+const mediaAssetsSource = await readFile(new URL('../server/media/assets.mjs', import.meta.url), 'utf8')
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
 const backendSource = await readFile(new URL('../src/backend.ts', import.meta.url), 'utf8')
@@ -91,6 +92,9 @@ assertIncludes(workflowSource, 'npm run check:backend-parity', '.github/workflow
 for (const path of [
   'scripts/check-backend-parity.mjs',
   'server/lan-server.mjs',
+  'server/media/assets.mjs',
+  'server/media/backgrounds.mjs',
+  'server/media/cache.mjs',
   'server/random-engine.mjs',
   'src/backend.ts',
   'src/modules/backendHooks.ts',
@@ -261,7 +265,8 @@ if (!tauriSource.includes('format!("tauri-asset:{}"') || !tauriSource.includes('
   console.error('Tauri 资源 URL 与上传目录契约不完整')
   process.exit(1)
 }
-if (!serverSource.includes('/api/media/${scope}/') || !serverSource.includes('(material|history|background)')) {
+const browserMediaSource = `${serverSource}\n${mediaAssetsSource}`
+if (!browserMediaSource.includes('/api/media/${scope}/') || !browserMediaSource.includes('(material|history|background)')) {
   console.error('浏览器服务媒体路由必须覆盖 material/history/background')
   process.exit(1)
 }
@@ -359,7 +364,7 @@ function normalizedNumber(source, pattern, label) {
 }
 
 for (const [name, serverPattern, tauriPattern] of checkedConstants) {
-  const serverValue = normalizedNumber(serverSource, serverPattern, `browser ${name}`)
+  const serverValue = normalizedNumber(browserMediaSource, serverPattern, `browser ${name}`)
   const tauriValue = normalizedNumber(tauriSource, tauriPattern, `tauri ${name}`)
   if (serverValue !== tauriValue) {
     console.error(`${name} 不一致：browser=${serverValue}, tauri=${tauriValue}`)

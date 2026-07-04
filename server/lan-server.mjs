@@ -26,6 +26,33 @@ import { nonEmptyName, optionalLabel, parseLines, uniqueGroupName } from './util
 import { boundedPositiveInteger, formatBytes, numberOrZero, pageLimit, pageOffset, readNumberEnv, safeNumber } from './utils/numbers.mjs'
 import { isPathInside, safePathSegment, safeZipPath } from './utils/paths.mjs'
 import { allowedValue, objectOrEmpty } from './utils/validation.mjs'
+import {
+  assetStoredPaths,
+  backgroundUploadDir,
+  decodeBackupImage,
+  decodeImageUpload,
+  imageExtension,
+  materialUploadDir,
+  MAX_IMAGE_BYTES,
+  mediaAssetFromRow,
+  removeMaterialFiles,
+  removeUnreferencedMaterialFiles,
+  resolveMaterialAssetPath,
+  saveBackgroundAsset,
+  saveMaterialAsset,
+  serveMediaAsset,
+  sha256,
+} from './media/assets.mjs'
+import {
+  backgroundAssetFromRow,
+  backgroundAssetSummary,
+  backgroundOrderBy,
+  backgroundRandomCandidates,
+  backgroundWhereClause,
+  normalizeBackgroundMotionPreset,
+  normalizeBackgroundPalette,
+} from './media/backgrounds.mjs'
+import { clearMediaRuntimeCaches } from './media/cache.mjs'
 
 const MAX_GENERATION_COUNT = 10000
 const MAX_RANDOM_WEIGHT = 1_000_000
@@ -33,24 +60,13 @@ const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
-const DEFAULT_BACKGROUND_PAGE_SIZE = 80
-const MAX_BACKGROUND_PAGE_SIZE = 240
 const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
-const ASSET_DATA_URL_CACHE_LIMIT = 300
-const MAX_THUMBNAIL_BYTES = 1024 * 1024
-const MEDIA_CACHE_SECONDS = 30 * 24 * 60 * 60
-const MEDIA_MISSING_CACHE_SECONDS = 60
-const MEDIA_MISSING_CACHE_LIMIT = 500
-const MEDIA_ROW_CACHE_MS = 30 * 1000
-const MEDIA_ROW_CACHE_LIMIT = 1000
 const PORT = readNumberEnv('MOBILE_PORT', 4174, { integer: true, min: 1, max: 65535 })
 const HOST = '0.0.0.0'
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(projectRoot, 'dist')
 const dataDir = path.join(projectRoot, 'server-data')
 const accessPath = path.join(dataDir, 'access.json')
-const materialUploadDir = path.join(dataDir, 'uploads', 'materials')
-const backgroundUploadDir = path.join(dataDir, 'uploads', 'backgrounds')
 const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
 const logsDir = path.join(dataDir, 'logs')
 const accessLogPath = path.join(logsDir, 'access.log')
@@ -62,10 +78,6 @@ const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
 const MAX_LOG_BYTES = 10 * 1024 * 1024
 const sessionTokens = new Map()
 const accessFailures = new Map()
-const assetDataUrlCache = new Map()
-const missingMediaCache = new Map()
-const mediaAssetRowCache = new Map()
-let backgroundSummaryCache = null
 let accessConfig = null
 let importQueueRunning = false
 let importAssetRepairRunning = false
@@ -82,7 +94,6 @@ const MAX_MEMORY_STABILITY_DAYS = 365
 const MAX_MEMORY_INTERVAL_MINUTES = 365 * 24 * 60
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 30
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const IMPORT_TEXT_PREVIEW_CHARS = 1200
 const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
 const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
@@ -111,12 +122,6 @@ const SECURITY_HEADERS = {
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 }
-const ALLOWED_IMAGE_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-])
 const DISPLAY_CONFIG_VERSION = 4
 const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
 const DISPLAY_PRESET_IDS = new Set(['default', 'exam', 'workflow', 'knowledge', 'quote', 'longform', 'media', 'table', 'code'])
@@ -3794,11 +3799,6 @@ function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
   return next
 }
 
-// 中文注释：是什么：sha256 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sha256 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function sha256(value) {
-  return createHash('sha256').update(value).digest('hex')
-}
-
 // 中文注释：是什么：normalizeClientRequestId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeClientRequestId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeClientRequestId(value) {
   const requestId = `${value ?? ''}`.trim()
@@ -3807,119 +3807,6 @@ function normalizeClientRequestId(value) {
     throw new Error('保存请求编号不正确')
   }
   return requestId
-}
-
-// 中文注释：是什么：imageExtension 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageExtension 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function imageExtension(mimeType) {
-  if (mimeType === 'image/jpeg') return '.jpg'
-  if (mimeType === 'image/png') return '.png'
-  if (mimeType === 'image/webp') return '.webp'
-  if (mimeType === 'image/gif') return '.gif'
-  return '.img'
-}
-
-// 中文注释：是什么：sniffImageMimeType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sniffImageMimeType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function sniffImageMimeType(buffer) {
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg'
-  if (
-    buffer.length >= 8 &&
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47 &&
-    buffer[4] === 0x0d &&
-    buffer[5] === 0x0a &&
-    buffer[6] === 0x1a &&
-    buffer[7] === 0x0a
-  ) {
-    return 'image/png'
-  }
-  if (
-    buffer.length >= 12 &&
-    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return 'image/webp'
-  }
-  if (
-    buffer.length >= 6 &&
-    (buffer.subarray(0, 6).toString('ascii') === 'GIF87a' ||
-      buffer.subarray(0, 6).toString('ascii') === 'GIF89a')
-  ) {
-    return 'image/gif'
-  }
-  return null
-}
-
-// 中文注释：是什么：assertImageMimeMatches 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertImageMimeMatches 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function assertImageMimeMatches(buffer, mimeType, fileName) {
-  if (sniffImageMimeType(buffer) !== mimeType) {
-    throw new Error(`图片内容与格式不一致：${fileName}`)
-  }
-}
-
-// 中文注释：是什么：decodeImageBase64 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decodeImageBase64 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function decodeImageBase64(dataBase64, fileName, mimeType, maxBytes) {
-  const rawBase64 = `${dataBase64 ?? ''}`.replace(/^data:[^;]+;base64,/, '')
-  const buffer = Buffer.from(rawBase64, 'base64')
-  if (!buffer.length) throw new Error(`图片内容为空：${fileName}`)
-  if (buffer.length > maxBytes) throw new Error(`图片超过 ${Math.round(maxBytes / 1024 / 1024)}MB：${fileName}`)
-  assertImageMimeMatches(buffer, mimeType, fileName)
-  return buffer
-}
-
-// 中文注释：是什么：decodeImageUpload 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decodeImageUpload 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function decodeImageUpload(image) {
-  const fileName = `${image?.fileName ?? 'image'}`.trim().slice(0, 255) || 'image'
-  const mimeType = `${image?.mimeType ?? ''}`.trim().toLowerCase()
-  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
-    throw new Error(`不支持的图片格式：${fileName}`)
-  }
-
-  const buffer = decodeImageBase64(image?.dataBase64, fileName, mimeType, MAX_IMAGE_BYTES)
-  const thumbnailMimeType = `${image?.thumbnailMimeType ?? ''}`.trim().toLowerCase()
-  let thumbnail = null
-  if (image?.thumbnailDataBase64 && ALLOWED_IMAGE_MIME_TYPES.has(thumbnailMimeType)) {
-    const thumbnailBuffer = decodeImageBase64(
-      image.thumbnailDataBase64,
-      `${fileName} 缩略图`,
-      thumbnailMimeType,
-      MAX_THUMBNAIL_BYTES,
-    )
-    if (thumbnailBuffer.length < buffer.length) {
-      thumbnail = {
-        mimeType: thumbnailMimeType,
-        buffer: thumbnailBuffer,
-        hash: sha256(thumbnailBuffer),
-      }
-    }
-  }
-
-  return {
-    fileName,
-    mimeType,
-    buffer,
-    hash: sha256(buffer),
-    thumbnail,
-  }
-}
-
-// 中文注释：是什么：decodeBackupImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 decodeBackupImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function decodeBackupImage(asset, dataBase64) {
-  const image = decodeImageUpload({
-    fileName: asset.fileName,
-    mimeType: asset.mimeType,
-    dataBase64,
-  })
-  const expectedHash = `${asset.contentHash ?? ''}`.trim().toLowerCase()
-  if (expectedHash && image.hash !== expectedHash) {
-    throw new Error(`备份图片哈希校验失败：${image.fileName}`)
-  }
-  const expectedSize = Number(asset.fileSize)
-  if (Number.isFinite(expectedSize) && expectedSize > 0 && image.buffer.length !== expectedSize) {
-    throw new Error(`备份图片大小校验失败：${image.fileName}`)
-  }
-  return image
 }
 
 // 中文注释：是什么：materialItemType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialItemType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -3950,82 +3837,6 @@ function materialTitle(title, text, images) {
   if (images.length === 1) return images[0].fileName
   if (images.length > 1) return `图片组 ${images.length} 张`
   return null
-}
-
-// 中文注释：是什么：saveMaterialAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveMaterialAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function saveMaterialAsset(itemId, image, sortOrder) {
-  const date = new Date()
-  // 中文注释：是什么：pad 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pad 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-  const pad = (value) => value.toString().padStart(2, '0')
-  const dateFolder = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
-  const fileName = `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${imageExtension(
-    image.mimeType,
-  )}`
-  const thumbnailFileName = image.thumbnail
-    ? `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}-thumb${imageExtension(
-        image.thumbnail.mimeType,
-      )}`
-    : ''
-  const relativePath = path.posix.join('uploads', 'materials', dateFolder, fileName)
-  const thumbnailPath = thumbnailFileName
-    ? path.posix.join('uploads', 'materials', dateFolder, thumbnailFileName)
-    : null
-  const absoluteDir = path.join(materialUploadDir, dateFolder)
-  const absolutePath = path.join(absoluteDir, fileName)
-  await mkdir(absoluteDir, { recursive: true })
-  await writeFile(absolutePath, image.buffer)
-  if (image.thumbnail && thumbnailFileName) {
-    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
-  }
-  return {
-    itemId,
-    assetType: 'image',
-    fileName: image.fileName,
-    filePath: relativePath,
-    mimeType: image.mimeType,
-    fileSize: image.buffer.length,
-    contentHash: image.hash,
-    thumbnailPath,
-    thumbnailMimeType: image.thumbnail?.mimeType ?? null,
-    thumbnailSize: image.thumbnail?.buffer.length ?? 0,
-    sortOrder,
-  }
-}
-
-// 中文注释：是什么：saveBackgroundAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveBackgroundAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function saveBackgroundAsset(image) {
-  const date = new Date()
-  // 中文注释：是什么：pad 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pad 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-  const pad = (value) => value.toString().padStart(2, '0')
-  const dateFolder = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
-  const fileName = `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${imageExtension(
-    image.mimeType,
-  )}`
-  const thumbnailFileName = image.thumbnail
-    ? `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}-thumb${imageExtension(
-        image.thumbnail.mimeType,
-      )}`
-    : ''
-  const relativePath = path.posix.join('uploads', 'backgrounds', dateFolder, fileName)
-  const thumbnailPath = thumbnailFileName
-    ? path.posix.join('uploads', 'backgrounds', dateFolder, thumbnailFileName)
-    : null
-  const absoluteDir = path.join(backgroundUploadDir, dateFolder)
-  await mkdir(absoluteDir, { recursive: true })
-  await writeFile(path.join(absoluteDir, fileName), image.buffer)
-  if (image.thumbnail && thumbnailFileName) {
-    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
-  }
-  return {
-    fileName: image.fileName,
-    filePath: relativePath,
-    mimeType: image.mimeType,
-    fileSize: image.buffer.length,
-    contentHash: image.hash,
-    thumbnailPath,
-    thumbnailMimeType: image.thumbnail?.mimeType ?? null,
-    thumbnailSize: image.thumbnail?.buffer.length ?? 0,
-  }
 }
 
 // 中文注释：是什么：materialAssetInsertValues 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialAssetInsertValues 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -4261,307 +4072,6 @@ function materialTitleFromNames(title, text, imageNames) {
   return null
 }
 
-// 中文注释：是什么：resolveMaterialAssetPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveMaterialAssetPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function resolveMaterialAssetPath(filePath) {
-  const base = path.resolve(dataDir)
-  const resolved = path.resolve(base, filePath)
-  if (!isPathInside(base, resolved)) {
-    throw new Error('素材图片路径无效')
-  }
-  return resolved
-}
-
-// 中文注释：是什么：materialAssetDataUrl 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialAssetDataUrl 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function materialAssetDataUrl(filePath, mimeType) {
-  const cacheKey = `${mimeType}:${filePath}`
-  const cached = assetDataUrlCache.get(cacheKey)
-  if (cached !== undefined) {
-    assetDataUrlCache.delete(cacheKey)
-    assetDataUrlCache.set(cacheKey, cached)
-    return cached
-  }
-
-  try {
-    const content = await readFile(resolveMaterialAssetPath(filePath))
-    const dataUrl = `data:${mimeType};base64,${content.toString('base64')}`
-    assetDataUrlCache.set(cacheKey, dataUrl)
-    while (assetDataUrlCache.size > ASSET_DATA_URL_CACHE_LIMIT) {
-      assetDataUrlCache.delete(assetDataUrlCache.keys().next().value)
-    }
-    return dataUrl
-  } catch {
-    assetDataUrlCache.set(cacheKey, null)
-    while (assetDataUrlCache.size > ASSET_DATA_URL_CACHE_LIMIT) {
-      assetDataUrlCache.delete(assetDataUrlCache.keys().next().value)
-    }
-    return null
-  }
-}
-
-// 中文注释：是什么：assetMediaVersion 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetMediaVersion 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function assetMediaVersion(row, variant) {
-  if (variant === 'thumbnail' && row.thumbnail_path) {
-    return `${row.thumbnail_size ?? 0}`
-  }
-  return `${row.content_hash ?? row.file_size ?? 0}`
-}
-
-// 中文注释：是什么：assetMediaPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetMediaPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function assetMediaPath(scope, row, variant) {
-  const version = encodeURIComponent(assetMediaVersion(row, variant))
-  return `/api/media/${scope}/${Number(row.id)}/${variant}?v=${version}`
-}
-
-// 中文注释：是什么：mediaMissingCacheKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mediaMissingCacheKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function mediaMissingCacheKey(scope, id, variant) {
-  return `${scope}:${Number(id)}:${variant}`
-}
-
-// 中文注释：是什么：hasCachedMissingMedia 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hasCachedMissingMedia 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function hasCachedMissingMedia(cacheKey) {
-  const expiresAt = missingMediaCache.get(cacheKey)
-  if (!expiresAt) return false
-  if (expiresAt > Date.now()) return true
-  missingMediaCache.delete(cacheKey)
-  return false
-}
-
-// 中文注释：是什么：rememberMissingMedia 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rememberMissingMedia 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function rememberMissingMedia(cacheKey) {
-  missingMediaCache.set(cacheKey, Date.now() + MEDIA_MISSING_CACHE_SECONDS * 1000)
-  while (missingMediaCache.size > MEDIA_MISSING_CACHE_LIMIT) {
-    missingMediaCache.delete(missingMediaCache.keys().next().value)
-  }
-}
-
-// 中文注释：是什么：clearMediaRuntimeCaches 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearMediaRuntimeCaches 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function clearMediaRuntimeCaches(scope = '') {
-  const prefix = scope ? `${scope}:` : ''
-  for (const key of mediaAssetRowCache.keys()) {
-    if (!prefix || key.startsWith(prefix)) mediaAssetRowCache.delete(key)
-  }
-  for (const key of missingMediaCache.keys()) {
-    if (!prefix || key.startsWith(prefix)) missingMediaCache.delete(key)
-  }
-  // Data URL cache is path keyed, so a scoped mutation still has to drop it globally.
-  assetDataUrlCache.clear()
-  if (!scope || scope === 'background') backgroundSummaryCache = null
-}
-
-// 中文注释：是什么：mediaAssetFromRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mediaAssetFromRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function mediaAssetFromRow(row, scope) {
-  const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
-  return {
-    id: Number(row.id),
-    itemId: Number(row.item_id ?? row.source_item_id),
-    fileName: row.file_name,
-    mimeType: row.mime_type,
-    fileSize: Number(row.file_size),
-    sortOrder: Number(row.sort_order),
-    sourceMeta: parseJsonObject(row.source_meta_json),
-    dataUrl: null,
-    url: assetMediaPath(scope, row, 'original'),
-    thumbnailUrl: assetMediaPath(scope, row, thumbnailVariant),
-  }
-}
-
-// 中文注释：是什么：normalizeBackgroundMotionPreset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeBackgroundMotionPreset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeBackgroundMotionPreset(value) {
-  return ['still', 'slow', 'soft'].includes(value) ? value : 'soft'
-}
-
-// 中文注释：是什么：normalizeBackgroundPalette 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeBackgroundPalette 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeBackgroundPalette(value) {
-  const source = typeof value === 'string' ? parseJsonObject(value) : value
-  if (!source || typeof source !== 'object' || Array.isArray(source)) return null
-  // 中文注释：是什么：color 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 color 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-  const color = (key) => {
-    const text = `${source[key] ?? ''}`.trim()
-    if (!text || text.length > 96) return ''
-    return /^[a-z0-9#(),.%\s/-]+$/i.test(text) ? text : ''
-  }
-  const palette = {
-    primary: color('primary'),
-    secondary: color('secondary'),
-    accent: color('accent'),
-    primarySoft: color('primarySoft'),
-    secondarySoft: color('secondarySoft'),
-    accentSoft: color('accentSoft'),
-    surface: color('surface'),
-    ink: color('ink'),
-  }
-  return Object.values(palette).every(Boolean) ? palette : null
-}
-
-// 中文注释：是什么：backgroundAssetFromRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundAssetFromRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function backgroundAssetFromRow(row) {
-  const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
-  return {
-    id: Number(row.id),
-    title: row.title ?? '',
-    fileName: row.file_name,
-    mimeType: row.mime_type,
-    fileSize: Number(row.file_size ?? 0),
-    contentHash: row.content_hash ?? '',
-    palette: normalizeBackgroundPalette(row.palette_json),
-    tags: parseJsonStringArray(row.tags_json),
-    weight: Number(row.weight ?? 1),
-    enabled: Number(row.enabled) !== 0,
-    motionPreset: normalizeBackgroundMotionPreset(row.motion_preset),
-    url: assetMediaPath('background', row, 'original'),
-    thumbnailUrl: assetMediaPath('background', row, thumbnailVariant),
-    createdAt: row.created_at ?? null,
-    updatedAt: row.updated_at ?? null,
-  }
-}
-
-// 中文注释：是什么：normalizeBackgroundQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeBackgroundQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeBackgroundQuery(payload = {}) {
-  return {
-    searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
-    statusFilter: ['enabled', 'disabled'].includes(payload.statusFilter) ? payload.statusFilter : 'all',
-    motionFilter: ['still', 'slow', 'soft'].includes(payload.motionFilter) ? payload.motionFilter : 'all',
-    sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'title_asc'].includes(payload.sortMode)
-      ? payload.sortMode
-      : 'updated_desc',
-    limit: pageLimit(payload.limit, DEFAULT_BACKGROUND_PAGE_SIZE, MAX_BACKGROUND_PAGE_SIZE),
-    offset: pageOffset(payload.offset),
-  }
-}
-
-// 中文注释：是什么：backgroundWhereClause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundWhereClause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function backgroundWhereClause(filters = {}) {
-  const query = normalizeBackgroundQuery(filters)
-  const conditions = []
-  const params = []
-
-  if (query.statusFilter === 'enabled') conditions.push('enabled = 1')
-  if (query.statusFilter === 'disabled') conditions.push('enabled = 0')
-  if (query.motionFilter !== 'all') {
-    conditions.push('motion_preset = ?')
-    params.push(query.motionFilter)
-  }
-  if (query.searchTerm) {
-    const keyword = historyLikePattern(query.searchTerm)
-    conditions.push(`(
-      LOWER(COALESCE(title, '')) LIKE ? ESCAPE '\\\\'
-      OR LOWER(file_name) LIKE ? ESCAPE '\\\\'
-      OR LOWER(mime_type) LIKE ? ESCAPE '\\\\'
-      OR LOWER(COALESCE(content_hash, '')) LIKE ? ESCAPE '\\\\'
-      OR LOWER(COALESCE(tags_json, '')) LIKE ? ESCAPE '\\\\'
-    )`)
-    params.push(keyword, keyword, keyword, keyword, keyword)
-  }
-
-  return {
-    sql: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
-    params,
-    limit: query.limit,
-    offset: query.offset,
-    sortMode: query.sortMode,
-  }
-}
-
-// 中文注释：是什么：backgroundOrderBy 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundOrderBy 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function backgroundOrderBy(sortMode) {
-  if (sortMode === 'created_desc') return 'created_at DESC, id DESC'
-  if (sortMode === 'weight_desc') return 'weight DESC, updated_at DESC, id DESC'
-  if (sortMode === 'weight_asc') return 'weight ASC, updated_at DESC, id DESC'
-  if (sortMode === 'title_asc') return "COALESCE(NULLIF(title, ''), file_name) ASC, id ASC"
-  return 'updated_at DESC, id DESC'
-}
-
-// 中文注释：是什么：backgroundAssetSummary 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundAssetSummary 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function backgroundAssetSummary(conn) {
-  if (backgroundSummaryCache) return backgroundSummaryCache
-  const [rows] = await conn.query(`
-    SELECT
-      COUNT(*) AS total,
-      COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN 1 ELSE 0 END), 0) AS enabled_count,
-      COALESCE(SUM(CASE WHEN enabled = 0 THEN 1 ELSE 0 END), 0) AS disabled_count,
-      COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN weight ELSE 0 END), 0) AS total_weight
-    FROM background_assets
-  `)
-  const row = rows[0] ?? {}
-  backgroundSummaryCache = {
-    total: Number(row.total ?? 0),
-    enabledCount: Number(row.enabled_count ?? 0),
-    disabledCount: Number(row.disabled_count ?? 0),
-    totalWeight: Number(row.total_weight ?? 0),
-  }
-  return backgroundSummaryCache
-}
-
-// 中文注释：是什么：backgroundRandomCandidates 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundRandomCandidates 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function backgroundRandomCandidates(assets) {
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  return assets.map((asset) => ({
-    id: asset.id,
-    groupId: null,
-    value: asset.title || asset.fileName || `background-${asset.id}`,
-    weight: asset.weight,
-    enabled: asset.enabled,
-    uniqueKey: asset.contentHash || `background:${asset.id}`,
-    item: asset,
-  }))
-}
-
-// 中文注释：是什么：mediaAssetRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mediaAssetRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function mediaAssetRow(conn, scope, id) {
-  if (scope === 'material') {
-    const [rows] = await conn.execute(
-      `SELECT id, file_path, mime_type, file_size, content_hash,
-         thumbnail_path, thumbnail_mime_type, thumbnail_size
-       FROM material_assets
-       WHERE id = ?
-       LIMIT 1`,
-      [id],
-    )
-    return rows[0] ?? null
-  }
-  if (scope === 'history') {
-    const [rows] = await conn.execute(
-      `SELECT id, file_path, mime_type, file_size, NULL AS content_hash,
-         thumbnail_path, thumbnail_mime_type, thumbnail_size
-       FROM generation_history_assets
-       WHERE id = ?
-       LIMIT 1`,
-      [id],
-    )
-    return rows[0] ?? null
-  }
-  if (scope === 'background') {
-    const [rows] = await conn.execute(
-      `SELECT id, file_path, mime_type, file_size, content_hash,
-         thumbnail_path, thumbnail_mime_type, thumbnail_size
-       FROM background_assets
-       WHERE id = ?
-       LIMIT 1`,
-      [id],
-    )
-    return rows[0] ?? null
-  }
-  return null
-}
-
-// 中文注释：是什么：cachedMediaAssetRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cachedMediaAssetRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function cachedMediaAssetRow(conn, scope, id) {
-  const cacheKey = `${scope}:${Number(id)}`
-  const cached = mediaAssetRowCache.get(cacheKey)
-  if (cached && cached.expiresAt > Date.now()) {
-    mediaAssetRowCache.delete(cacheKey)
-    mediaAssetRowCache.set(cacheKey, cached)
-    return cached.row
-  }
-  mediaAssetRowCache.delete(cacheKey)
-  const row = await mediaAssetRow(conn, scope, id)
-  mediaAssetRowCache.set(cacheKey, { row, expiresAt: Date.now() + MEDIA_ROW_CACHE_MS })
-  while (mediaAssetRowCache.size > MEDIA_ROW_CACHE_LIMIT) {
-    mediaAssetRowCache.delete(mediaAssetRowCache.keys().next().value)
-  }
-  return row
-}
-
 // 中文注释：是什么：resolveImportStagingPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveImportStagingPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveImportStagingPath(filePath) {
   const base = path.resolve(importStagingDir)
@@ -4669,39 +4179,6 @@ async function importStorageStatus(requiredBytes = 0) {
     quotaBytes: IMPORT_LIBRARY_QUOTA_BYTES,
     warning,
   }
-}
-
-// 中文注释：是什么：assetStoredPaths 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assetStoredPaths 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function assetStoredPaths(asset) {
-  return [
-    asset?.filePath ?? asset?.file_path,
-    asset?.thumbnailPath ?? asset?.thumbnail_path,
-  ].filter(Boolean)
-}
-
-// 中文注释：是什么：removeMaterialFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeMaterialFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function removeMaterialFiles(filePaths) {
-  await Promise.allSettled(
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    filePaths.map((filePath) => unlink(resolveMaterialAssetPath(filePath))),
-  )
-}
-
-// 中文注释：是什么：removeUnreferencedMaterialFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeUnreferencedMaterialFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function removeUnreferencedMaterialFiles(conn, filePaths) {
-  const uniquePaths = [...new Set(filePaths.filter(Boolean))]
-  const removable = []
-  for (const filePath of uniquePaths) {
-    const [rows] = await conn.execute(
-      `SELECT
-         (SELECT COUNT(*) FROM material_assets WHERE file_path = ? OR thumbnail_path = ?) +
-         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ? OR thumbnail_path = ?) +
-         (SELECT COUNT(*) FROM background_assets WHERE file_path = ? OR thumbnail_path = ?) AS reference_count`,
-      [filePath, filePath, filePath, filePath, filePath, filePath],
-    )
-    if (Number(rows[0]?.reference_count ?? 0) === 0) removable.push(filePath)
-  }
-  await removeMaterialFiles(removable)
 }
 
 // 中文注释：是什么：normalizeResultMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeResultMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -9976,79 +9453,6 @@ function pipeFileResponse(filePath, res) {
   stream.pipe(res)
 }
 
-// 中文注释：是什么：sendMissingMedia 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sendMissingMedia 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function sendMissingMedia(res, message) {
-  res.extraHeaders = {
-    ...(res.extraHeaders ?? {}),
-    'cache-control': `private, max-age=${MEDIA_MISSING_CACHE_SECONDS}`,
-  }
-  sendJson(res, 404, { error: message })
-}
-
-// 中文注释：是什么：serveMediaAsset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 serveMediaAsset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function serveMediaAsset(req, res, url) {
-  const match = url.pathname.match(/^\/api\/media\/(material|history|background)\/(\d+)\/(original|thumbnail)$/)
-  if (!match) return false
-  const [, scope, idText, variant] = match
-  const id = Number(idText)
-  if (!id) {
-    sendMissingMedia(res, '图片不存在')
-    return true
-  }
-
-  const cacheKey = mediaMissingCacheKey(scope, id, variant)
-  if (hasCachedMissingMedia(cacheKey)) {
-    sendMissingMedia(res, '图片文件缺失')
-    return true
-  }
-
-  // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  const row = await withConfiguredConn((conn) => cachedMediaAssetRow(conn, scope, id))
-  if (!row) {
-    rememberMissingMedia(cacheKey)
-    sendMissingMedia(res, '图片不存在')
-    return true
-  }
-
-  const useThumbnail = variant === 'thumbnail' && row.thumbnail_path
-  const filePath = useThumbnail ? row.thumbnail_path : row.file_path
-  const mimeType = useThumbnail ? row.thumbnail_mime_type || row.mime_type : row.mime_type
-  const absolutePath = resolveMaterialAssetPath(filePath)
-  let fileStat
-  try {
-    fileStat = await stat(absolutePath)
-    if (!fileStat.isFile()) throw new Error('not a file')
-  } catch {
-    rememberMissingMedia(cacheKey)
-    sendMissingMedia(res, '图片文件缺失')
-    return true
-  }
-
-  const etag = `"${scope}-${id}-${variant}-${fileStat.size}-${Math.trunc(fileStat.mtimeMs)}"`
-  const headers = {
-    ...SECURITY_HEADERS,
-    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
-    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
-    'content-type': mimeType,
-    'content-length': String(fileStat.size),
-    'cache-control': `private, max-age=${MEDIA_CACHE_SECONDS}`,
-    etag,
-    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
-  }
-  if (req.headers['if-none-match'] === etag) {
-    res.writeHead(304, headers)
-    res.end()
-    return true
-  }
-  res.writeHead(200, headers)
-  if (req.method === 'HEAD') {
-    res.end()
-    return true
-  }
-  pipeFileResponse(absolutePath, res)
-  return true
-}
-
 // 中文注释：是什么：readLimitedBody 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readLimitedBody 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readLimitedBody(req, limitBytes) {
   const header = req.headers['content-length']
@@ -10237,7 +9641,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
-      if (await serveMediaAsset(req, res, url)) return
+      if (await serveMediaAsset(req, res, url, { withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS })) return
     }
 
     if (url.pathname === '/api/health' && req.method === 'GET') {

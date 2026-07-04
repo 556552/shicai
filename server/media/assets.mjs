@@ -1,0 +1,394 @@
+import { createReadStream } from 'node:fs'
+import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseJsonObject } from '../utils/json.mjs'
+import { isPathInside } from '../utils/paths.mjs'
+import {
+  cachedMediaAssetRow,
+  getCachedAssetDataUrl,
+  hasCachedMissingMedia,
+  MEDIA_CACHE_SECONDS,
+  MEDIA_MISSING_CACHE_SECONDS,
+  mediaMissingCacheKey,
+  rememberMissingMedia,
+  setCachedAssetDataUrl,
+} from './cache.mjs'
+
+const mediaDir = path.dirname(fileURLToPath(import.meta.url))
+
+export const MEDIA_PROJECT_ROOT = path.resolve(mediaDir, '..', '..')
+export const MEDIA_DATA_DIR = path.join(MEDIA_PROJECT_ROOT, 'server-data')
+export const materialUploadDir = path.join(MEDIA_DATA_DIR, 'uploads', 'materials')
+export const backgroundUploadDir = path.join(MEDIA_DATA_DIR, 'uploads', 'backgrounds')
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+export const MAX_THUMBNAIL_BYTES = 1024 * 1024
+export const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+])
+
+export function sha256(value) {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+export function imageExtension(mimeType) {
+  if (mimeType === 'image/jpeg') return '.jpg'
+  if (mimeType === 'image/png') return '.png'
+  if (mimeType === 'image/webp') return '.webp'
+  if (mimeType === 'image/gif') return '.gif'
+  return '.img'
+}
+
+// 中文注释：是什么：按文件头识别图片格式；为什么：上传声明的 MIME 不能完全信任；用处：图片上传、导入和备份恢复；目的：防止非图片内容写入媒体目录。
+export function sniffImageMimeType(buffer) {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg'
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png'
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp'
+  }
+  if (
+    buffer.length >= 6 &&
+    (buffer.subarray(0, 6).toString('ascii') === 'GIF87a' ||
+      buffer.subarray(0, 6).toString('ascii') === 'GIF89a')
+  ) {
+    return 'image/gif'
+  }
+  return null
+}
+
+export function assertImageMimeMatches(buffer, mimeType, fileName) {
+  if (sniffImageMimeType(buffer) !== mimeType) {
+    throw new Error(`图片内容与格式不一致：${fileName}`)
+  }
+}
+
+export function decodeImageBase64(dataBase64, fileName, mimeType, maxBytes) {
+  const rawBase64 = `${dataBase64 ?? ''}`.replace(/^data:[^;]+;base64,/, '')
+  const buffer = Buffer.from(rawBase64, 'base64')
+  if (!buffer.length) throw new Error(`图片内容为空：${fileName}`)
+  if (buffer.length > maxBytes) throw new Error(`图片超过 ${Math.round(maxBytes / 1024 / 1024)}MB：${fileName}`)
+  assertImageMimeMatches(buffer, mimeType, fileName)
+  return buffer
+}
+
+// 中文注释：是什么：解码并校验图片上传 payload；为什么：素材、背景和导入暂存共用同一图片入口规则；用处：保存图片前归一化文件名、MIME、内容和缩略图；目的：避免各业务命令重复处理图片安全边界。
+export function decodeImageUpload(image) {
+  const fileName = `${image?.fileName ?? 'image'}`.trim().slice(0, 255) || 'image'
+  const mimeType = `${image?.mimeType ?? ''}`.trim().toLowerCase()
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+    throw new Error(`不支持的图片格式：${fileName}`)
+  }
+
+  const buffer = decodeImageBase64(image?.dataBase64, fileName, mimeType, MAX_IMAGE_BYTES)
+  const thumbnailMimeType = `${image?.thumbnailMimeType ?? ''}`.trim().toLowerCase()
+  let thumbnail = null
+  if (image?.thumbnailDataBase64 && ALLOWED_IMAGE_MIME_TYPES.has(thumbnailMimeType)) {
+    const thumbnailBuffer = decodeImageBase64(
+      image.thumbnailDataBase64,
+      `${fileName} 缩略图`,
+      thumbnailMimeType,
+      MAX_THUMBNAIL_BYTES,
+    )
+    if (thumbnailBuffer.length < buffer.length) {
+      thumbnail = {
+        mimeType: thumbnailMimeType,
+        buffer: thumbnailBuffer,
+        hash: sha256(thumbnailBuffer),
+      }
+    }
+  }
+
+  return {
+    fileName,
+    mimeType,
+    buffer,
+    hash: sha256(buffer),
+    thumbnail,
+  }
+}
+
+// 中文注释：是什么：解码备份图片；为什么：备份恢复必须校验内容哈希和大小；用处：JSON/ZIP 备份恢复；目的：避免损坏或篡改的媒体文件落盘。
+export function decodeBackupImage(asset, dataBase64) {
+  const image = decodeImageUpload({
+    fileName: asset.fileName,
+    mimeType: asset.mimeType,
+    dataBase64,
+  })
+  const expectedHash = `${asset.contentHash ?? ''}`.trim().toLowerCase()
+  if (expectedHash && image.hash !== expectedHash) {
+    throw new Error(`备份图片哈希校验失败：${image.fileName}`)
+  }
+  const expectedSize = Number(asset.fileSize)
+  if (Number.isFinite(expectedSize) && expectedSize > 0 && image.buffer.length !== expectedSize) {
+    throw new Error(`备份图片大小校验失败：${image.fileName}`)
+  }
+  return image
+}
+
+function dateFolderName(date = new Date()) {
+  const pad = (value) => value.toString().padStart(2, '0')
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
+}
+
+function storedImageFileName(image, suffix = '') {
+  return `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${suffix}${imageExtension(image.mimeType)}`
+}
+
+// 中文注释：是什么：保存素材图片文件；为什么：素材和导入修复都需要统一目录、文件名和缩略图规则；用处：material_assets 入库前写文件；目的：把媒体落盘细节从业务命令中抽离。
+export async function saveMaterialAsset(itemId, image, sortOrder) {
+  const dateFolder = dateFolderName()
+  const fileName = storedImageFileName(image)
+  const thumbnailFileName = image.thumbnail
+    ? storedImageFileName({ ...image, mimeType: image.thumbnail.mimeType }, '-thumb')
+    : ''
+  const relativePath = path.posix.join('uploads', 'materials', dateFolder, fileName)
+  const thumbnailPath = thumbnailFileName
+    ? path.posix.join('uploads', 'materials', dateFolder, thumbnailFileName)
+    : null
+  const absoluteDir = path.join(materialUploadDir, dateFolder)
+  const absolutePath = path.join(absoluteDir, fileName)
+  await mkdir(absoluteDir, { recursive: true })
+  await writeFile(absolutePath, image.buffer)
+  if (image.thumbnail && thumbnailFileName) {
+    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
+  }
+  return {
+    itemId,
+    assetType: 'image',
+    fileName: image.fileName,
+    filePath: relativePath,
+    mimeType: image.mimeType,
+    fileSize: image.buffer.length,
+    contentHash: image.hash,
+    thumbnailPath,
+    thumbnailMimeType: image.thumbnail?.mimeType ?? null,
+    thumbnailSize: image.thumbnail?.buffer.length ?? 0,
+    sortOrder,
+  }
+}
+
+// 中文注释：是什么：保存背景图片文件；为什么：背景图库和素材图共用媒体目录规范但路径前缀不同；用处：upload_background_asset；目的：让背景命令不直接处理文件系统。
+export async function saveBackgroundAsset(image) {
+  const dateFolder = dateFolderName()
+  const fileName = storedImageFileName(image)
+  const thumbnailFileName = image.thumbnail
+    ? storedImageFileName({ ...image, mimeType: image.thumbnail.mimeType }, '-thumb')
+    : ''
+  const relativePath = path.posix.join('uploads', 'backgrounds', dateFolder, fileName)
+  const thumbnailPath = thumbnailFileName
+    ? path.posix.join('uploads', 'backgrounds', dateFolder, thumbnailFileName)
+    : null
+  const absoluteDir = path.join(backgroundUploadDir, dateFolder)
+  await mkdir(absoluteDir, { recursive: true })
+  await writeFile(path.join(absoluteDir, fileName), image.buffer)
+  if (image.thumbnail && thumbnailFileName) {
+    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
+  }
+  return {
+    fileName: image.fileName,
+    filePath: relativePath,
+    mimeType: image.mimeType,
+    fileSize: image.buffer.length,
+    contentHash: image.hash,
+    thumbnailPath,
+    thumbnailMimeType: image.thumbnail?.mimeType ?? null,
+    thumbnailSize: image.thumbnail?.buffer.length ?? 0,
+  }
+}
+
+// 中文注释：是什么：解析媒体文件绝对路径；为什么：数据库只保存相对路径，读取前必须防止目录穿越；用处：媒体响应、备份和删除；目的：集中路径安全检查。
+export function resolveMaterialAssetPath(filePath) {
+  const base = path.resolve(MEDIA_DATA_DIR)
+  const resolved = path.resolve(base, filePath)
+  if (!isPathInside(base, resolved)) {
+    throw new Error('素材图片路径无效')
+  }
+  return resolved
+}
+
+export async function materialAssetDataUrl(filePath, mimeType) {
+  const cacheKey = `${mimeType}:${filePath}`
+  const cached = getCachedAssetDataUrl(cacheKey)
+  if (cached !== undefined) return cached
+
+  try {
+    const content = await readFile(resolveMaterialAssetPath(filePath))
+    const dataUrl = `data:${mimeType};base64,${content.toString('base64')}`
+    setCachedAssetDataUrl(cacheKey, dataUrl)
+    return dataUrl
+  } catch {
+    setCachedAssetDataUrl(cacheKey, null)
+    return null
+  }
+}
+
+function assetMediaVersion(row, variant) {
+  if (variant === 'thumbnail' && row.thumbnail_path) {
+    return `${row.thumbnail_size ?? 0}`
+  }
+  return `${row.content_hash ?? row.file_size ?? 0}`
+}
+
+export function assetMediaPath(scope, row, variant) {
+  const version = encodeURIComponent(assetMediaVersion(row, variant))
+  return `/api/media/${scope}/${Number(row.id)}/${variant}?v=${version}`
+}
+
+export function mediaAssetFromRow(row, scope) {
+  const thumbnailVariant = row.thumbnail_path ? 'thumbnail' : 'original'
+  return {
+    id: Number(row.id),
+    itemId: Number(row.item_id ?? row.source_item_id),
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    fileSize: Number(row.file_size),
+    sortOrder: Number(row.sort_order),
+    sourceMeta: parseJsonObject(row.source_meta_json),
+    dataUrl: null,
+    url: assetMediaPath(scope, row, 'original'),
+    thumbnailUrl: assetMediaPath(scope, row, thumbnailVariant),
+  }
+}
+
+export function assetStoredPaths(asset) {
+  return [
+    asset?.filePath ?? asset?.file_path,
+    asset?.thumbnailPath ?? asset?.thumbnail_path,
+  ].filter(Boolean)
+}
+
+// 中文注释：是什么：删除媒体文件；为什么：数据库回滚、删除和恢复后需要清理磁盘文件；用处：素材、背景、备份恢复；目的：统一路径校验后再删除。
+export async function removeMaterialFiles(filePaths) {
+  await Promise.allSettled(
+    filePaths.map((filePath) => unlink(resolveMaterialAssetPath(filePath))),
+  )
+}
+
+// 中文注释：是什么：删除不再被引用的媒体文件；为什么：素材编辑时旧图可能仍被历史或背景引用；用处：更新素材图片；目的：只清理真正孤立的文件。
+export async function removeUnreferencedMaterialFiles(conn, filePaths) {
+  const uniquePaths = [...new Set(filePaths.filter(Boolean))]
+  const removable = []
+  for (const filePath of uniquePaths) {
+    const [rows] = await conn.execute(
+      `SELECT
+         (SELECT COUNT(*) FROM material_assets WHERE file_path = ? OR thumbnail_path = ?) +
+         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ? OR thumbnail_path = ?) +
+         (SELECT COUNT(*) FROM background_assets WHERE file_path = ? OR thumbnail_path = ?) AS reference_count`,
+      [filePath, filePath, filePath, filePath, filePath, filePath],
+    )
+    if (Number(rows[0]?.reference_count ?? 0) === 0) removable.push(filePath)
+  }
+  await removeMaterialFiles(removable)
+}
+
+function sendMissingMedia(res, sendJson, message) {
+  res.extraHeaders = {
+    ...(res.extraHeaders ?? {}),
+    'cache-control': `private, max-age=${MEDIA_MISSING_CACHE_SECONDS}`,
+  }
+  sendJson(res, 404, { error: message })
+}
+
+function pipeMediaFileResponse(filePath, res) {
+  const stream = createReadStream(filePath)
+  const closeStream = () => stream.destroy()
+  res.on('close', closeStream)
+  stream.on('error', () => {
+    res.off('close', closeStream)
+    if (!res.headersSent) {
+      res.writeHead(500)
+      res.end('File read error')
+      return
+    }
+    res.destroy()
+  })
+  stream.on('end', () => res.off('close', closeStream))
+  stream.pipe(res)
+}
+
+// 中文注释：是什么：处理 /api/media 图片响应；为什么：媒体路由需要查库、路径校验、ETag、缺失缓存和文件流响应；用处：LAN/浏览器服务图片接口；目的：让入口服务器只负责鉴权和路由分发。
+export async function serveMediaAsset(req, res, url, options = {}) {
+  const match = url.pathname.match(/^\/api\/media\/(material|history|background)\/(\d+)\/(original|thumbnail)$/)
+  if (!match) return false
+  const { withConfiguredConn, sendJson, securityHeaders = {} } = options
+  if (typeof withConfiguredConn !== 'function' || typeof sendJson !== 'function') {
+    throw new Error('媒体服务缺少必要依赖')
+  }
+  const [, scope, idText, variant] = match
+  const id = Number(idText)
+  if (!id) {
+    sendMissingMedia(res, sendJson, '图片不存在')
+    return true
+  }
+
+  const cacheKey = mediaMissingCacheKey(scope, id, variant)
+  if (hasCachedMissingMedia(cacheKey)) {
+    sendMissingMedia(res, sendJson, '图片文件缺失')
+    return true
+  }
+
+  const row = await withConfiguredConn((conn) => cachedMediaAssetRow(conn, scope, id))
+  if (!row) {
+    rememberMissingMedia(cacheKey)
+    sendMissingMedia(res, sendJson, '图片不存在')
+    return true
+  }
+
+  const useThumbnail = variant === 'thumbnail' && row.thumbnail_path
+  const filePath = useThumbnail ? row.thumbnail_path : row.file_path
+  const mimeType = useThumbnail ? row.thumbnail_mime_type || row.mime_type : row.mime_type
+  const absolutePath = resolveMaterialAssetPath(filePath)
+  let fileStat
+  try {
+    fileStat = await stat(absolutePath)
+    if (!fileStat.isFile()) throw new Error('not a file')
+  } catch {
+    rememberMissingMedia(cacheKey)
+    sendMissingMedia(res, sendJson, '图片文件缺失')
+    return true
+  }
+
+  const etag = `"${scope}-${id}-${variant}-${fileStat.size}-${Math.trunc(fileStat.mtimeMs)}"`
+  const headers = {
+    ...securityHeaders,
+    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
+    'content-type': mimeType,
+    'content-length': String(fileStat.size),
+    'cache-control': `private, max-age=${MEDIA_CACHE_SECONDS}`,
+    etag,
+    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+  }
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers)
+    res.end()
+    return true
+  }
+  res.writeHead(200, headers)
+  if (req.method === 'HEAD') {
+    res.end()
+    return true
+  }
+  pipeMediaFileResponse(absolutePath, res)
+  return true
+}
