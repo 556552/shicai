@@ -1,4 +1,4 @@
-import { Check, Layers, Plus, Search, Trash2, X } from 'lucide-react'
+import { Check, Layers, Plus, Trash2, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type {
   MaterialGroup,
@@ -8,9 +8,11 @@ import type {
   MaterialWeightFilter,
 } from './appSupport'
 import {
+  DialogPortal,
   LibrarySidebar,
   NativeButton,
   NativeMenu,
+  NativeSearchField,
   NativeSelectField,
   NativeTextField,
   type NativeSelectOption
@@ -81,40 +83,42 @@ export function MaterialLibraryDialog({
   title,
 }: MaterialLibraryDialogProps) {
   return (
-    <section
-      className="material-library-dialog-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="素材库内容"
-      aria-busy={busy}
-      data-dialog-busy={busy ? 'true' : undefined}
-      onMouseDown={
-        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-        (event) => {
-        if (!busy && event.target === event.currentTarget) onClose()
-      }}
-    >
-      <div className="material-library-dialog">
-        <header className="material-library-dialog-header">
-          <div>
-            <span className="eyebrow">素材库内容</span>
-            <strong>{title}</strong>
-            <small>{description}</small>
-          </div>
-          <NativeButton
-            className="native-icon-action"
-            type="button"
-            title="关闭"
-            aria-label="关闭素材库内容"
-            onClick={onClose}
-            disabled={busy}
-          >
-            <X size={20} />
-          </NativeButton>
-        </header>
-        <div className="material-library-dialog-body">{children}</div>
-      </div>
-    </section>
+    <DialogPortal>
+      <section
+        className="material-library-dialog-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="素材库内容"
+        aria-busy={busy}
+        data-dialog-busy={busy ? 'true' : undefined}
+        onMouseDown={
+          /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+          (event) => {
+          if (!busy && event.target === event.currentTarget) onClose()
+        }}
+      >
+        <div className="material-library-dialog">
+          <header className="material-library-dialog-header">
+            <div>
+              <span className="eyebrow">素材库内容</span>
+              <strong>{title}</strong>
+              <small>{description}</small>
+            </div>
+            <NativeButton
+              className="native-icon-action"
+              type="button"
+              title="关闭"
+              aria-label="关闭素材库内容"
+              onClick={onClose}
+              disabled={busy}
+            >
+              <X size={20} />
+            </NativeButton>
+          </header>
+          <div className="material-library-dialog-body">{children}</div>
+        </div>
+      </section>
+    </DialogPortal>
   )
 }
 
@@ -195,16 +199,14 @@ export function MaterialToolsPanel({
   return (
     <>
       <div className="list-tools">
-        <label className="search-box">
-          <Search size={17} />
-          <NativeTextField
-            value={searchTerm}
-            onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-              (event) => onSearchTermChange(event.target.value)}
-            placeholder="搜索素材"
-          />
-        </label>
+        <NativeSearchField
+          fieldClassName="search-box"
+          value={searchTerm}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onSearchTermChange(event.target.value)}
+          placeholder="搜索素材"
+        />
         <NativeSelectField
           className="material-filter-field"
           label="状态"

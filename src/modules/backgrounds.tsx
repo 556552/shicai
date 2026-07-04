@@ -1,6 +1,6 @@
 import type { CSSProperties, ChangeEvent, DragEvent, KeyboardEvent, RefObject } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Eye, ImagePlus, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Eye, ImagePlus, RefreshCw, Trash2, X } from 'lucide-react'
 import { backendResourceUrl } from '../backend'
 import type { AmbientPalette } from './visualIdentity'
 import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
@@ -8,6 +8,7 @@ import { dateStamp, formatFileSize, imageFileExtension } from './appSupport'
 import {
   NativeButton,
   NativeMenu,
+  NativeSearchField,
   NativeTextField
 } from '../ui/native'
 
@@ -598,16 +599,14 @@ export function BackgroundLibraryPanel({
         </div>
 
         <div className="background-library-toolbar">
-          <label className="search-box background-library-search">
-            <Search size={17} />
-            <NativeTextField
-              value={draftQuery}
-              onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                (event) => setDraftQuery(event.target.value)}
-              placeholder="搜索名称、文件、标签"
-            />
-          </label>
+          <NativeSearchField
+            fieldClassName="search-box background-library-search"
+            value={draftQuery}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => setDraftQuery(event.target.value)}
+            placeholder="搜索名称、文件、标签"
+          />
           <NativeMenu
             value={query.statusFilter}
             onChange={

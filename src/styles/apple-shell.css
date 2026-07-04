@@ -278,8 +278,9 @@ body,
 }
 
 .sidebar-system-button {
-  width: var(--apple-touch-height);
+  width: 100%;
   min-height: var(--apple-touch-height);
+  justify-content: center;
 }
 
 .sidebar-system-button {

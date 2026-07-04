@@ -47,6 +47,7 @@ import {
   type SmartSeparatorResult,
 } from './documentImport'
 import {
+  DialogPortal,
   NativeButton,
   NativeEmptyState,
   NativeMenu,
@@ -2177,14 +2178,15 @@ export function DocumentImportDialog({
   }
 
   return (
-    <section
-      className={pdfFullscreen ? 'document-import-overlay pdf-fullscreen-open' : 'document-import-overlay'}
-      role="dialog"
-      aria-modal="true"
-      aria-label="文档导入拆分"
-      aria-busy={loading}
-      data-dialog-busy={loading ? 'true' : undefined}
-    >
+    <DialogPortal>
+      <section
+        className={pdfFullscreen ? 'document-import-overlay pdf-fullscreen-open' : 'document-import-overlay'}
+        role="dialog"
+        aria-modal="true"
+        aria-label="文档导入拆分"
+        aria-busy={loading}
+        data-dialog-busy={loading ? 'true' : undefined}
+      >
       <div className={pdfFullscreen ? 'document-import-dialog pdf-fullscreen-dialog' : 'document-import-dialog'}>
         <header className="document-import-header">
           <div>
@@ -3251,7 +3253,8 @@ export function DocumentImportDialog({
           onMove={moveImageViewer}
         />
       ) : null}
-    </section>
+      </section>
+    </DialogPortal>
   )
 
   // 中文注释：是什么：renderPdfPages 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderPdfPages 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

@@ -12,7 +12,7 @@ import {
   NativeButton,
   NativeEmptyState,
   NativeMenu,
-  NativeTextField
+  NativeSearchField
 } from '../ui/native'
 
 export type ImportTaskPanelProps = {
@@ -64,17 +64,15 @@ export function ImportTaskPanel({
       <div className="import-task-panel-head">
         <strong>导入任务</strong>
         <small>活动 {runningCount} · 最近 {recentCount}</small>
-        <label className="search-box compact-search">
-          <Search size={15} />
-          <NativeTextField
-            value={searchTerm}
-            onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-              (event) => onSearchTermChange(event.target.value)}
-            placeholder="搜索任务、来源、页码"
-            disabled={busy}
-          />
-        </label>
+        <NativeSearchField
+          fieldClassName="search-box compact-search"
+          value={searchTerm}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onSearchTermChange(event.target.value)}
+          placeholder="搜索任务、来源、页码"
+          disabled={busy}
+        />
         <NativeMenu
           className="filter-select import-cleanup-select"
           value={cleanupScope}

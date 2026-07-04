@@ -24,7 +24,6 @@ import {
   Quote,
   RefreshCw,
   Save,
-  Search,
   Settings,
   Shuffle,
   Sparkles,
@@ -108,6 +107,7 @@ import {
   NativeEmptyState,
   NativeInspectorSection,
   NativeMenu,
+  NativeSearchField,
   NativeSelectField,
   NativeTextArea,
   NativeTextField,
@@ -5753,6 +5753,7 @@ function App() {
           { value: 'history', label: '历史', icon: <History size={18} /> },
           { value: 'memory', label: '记忆', icon: <Brain size={18} /> },
           { value: 'imports', label: '导入', icon: <Upload size={18} /> },
+          { value: 'mysql', label: '设置', icon: <Settings size={18} /> },
         ]}
       />
 
@@ -8249,16 +8250,14 @@ function App() {
                 </div>
 
                 <div className="list-tools quote-list-tools">
-                  <label className="search-box">
-                    <Search size={17} />
-                    <NativeTextField
-                      value={quoteSearchTerm}
-                      onChange={
-                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                        (event) => setQuoteSearchTerm(event.target.value)}
-                      placeholder="搜索语录"
-                    />
-                  </label>
+                  <NativeSearchField
+                    fieldClassName="search-box"
+                    value={quoteSearchTerm}
+                    onChange={
+                      /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                      (event) => setQuoteSearchTerm(event.target.value)}
+                    placeholder="搜索语录"
+                  />
                   <NativeMenu
                     className="filter-select"
                     value={quoteStatusFilter}

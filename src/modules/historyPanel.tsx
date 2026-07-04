@@ -10,6 +10,7 @@ import {
   NativeButton,
   NativeEmptyState,
   NativeMenu,
+  NativeSearchField,
   NativeTextField
 } from '../ui/native'
 
@@ -101,16 +102,14 @@ export function HistoryPanel({
     <div className="tab-page history-page workspace-module-page history-workspace-page">
       <div className="history-tools">
         <strong>{totalCount === undefined ? `${histories.length} 条历史` : `${totalCount} 条历史`}</strong>
-        <label className="search-box">
-          <Search size={17} />
-          <NativeTextField
-            value={searchTerm}
-            onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-              (event) => onSearchTermChange(event.target.value)}
-            placeholder="搜索历史"
-          />
-        </label>
+        <NativeSearchField
+          fieldClassName="search-box"
+          value={searchTerm}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onSearchTermChange(event.target.value)}
+          placeholder="搜索历史"
+        />
         <NativeMenu
           className="filter-select"
           value={groupFilter}

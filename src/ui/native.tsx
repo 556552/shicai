@@ -9,6 +9,7 @@ export {
 } from './AppShell'
 export { NativeButton, type NativeButtonProps, type NativeButtonVariant } from './NativeButton'
 export { NativeCheckbox, type NativeCheckboxProps } from './NativeCheckbox'
+export { DialogPortal, type DialogPortalProps } from './DialogPortal'
 export { NativeDialog, type NativeDialogProps } from './NativeDialog'
 export { NativeEmptyState, type NativeEmptyStateProps } from './NativeEmptyState'
 export { NativeIconButton, type NativeIconButtonProps } from './NativeIconButton'

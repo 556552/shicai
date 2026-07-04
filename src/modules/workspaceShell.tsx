@@ -130,7 +130,7 @@ export function WorkspaceSystemButton({
   return (
     <div className="sidebar-system-launcher">
       <NativeButton
-        className="native-icon-action sidebar-system-button"
+        className="native-action-button sidebar-system-button"
         ref={triggerRef}
         type="button"
         title="MySQL 与运维设置"
@@ -139,6 +139,7 @@ export function WorkspaceSystemButton({
         disabled={busy}
       >
         <Settings size={20} />
+        <span>设置 / 运维</span>
       </NativeButton>
     </div>
   )

@@ -9,7 +9,7 @@ import {
   importPriorityLabel,
   importTaskStatusLabel,
 } from './appSupport'
-import { NativeButton, NativeEmptyState, NativeMenu, NativeTextField } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativeMenu, NativeSearchField } from '../ui/native'
 
 export type ImportReportDialogProps = {
   busy: boolean
@@ -113,16 +113,14 @@ export function ImportReportDialog({
         </div>
         {session.errorMessage ? <div className="notice compact" role="alert">{session.errorMessage}</div> : null}
         <div className="import-report-tools">
-          <label className="search-box">
-            <Search size={17} />
-            <NativeTextField
-              value={search}
-              onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                (event) => onSearchChange(event.target.value)}
-              placeholder="搜索来源、页码、错误或标题"
-            />
-          </label>
+          <NativeSearchField
+            fieldClassName="search-box"
+            value={search}
+            onChange={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              (event) => onSearchChange(event.target.value)}
+            placeholder="搜索来源、页码、错误或标题"
+          />
           <NativeMenu
             className="filter-select"
             value={filter}

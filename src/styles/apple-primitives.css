@@ -130,7 +130,21 @@
   width: 100%;
 }
 
+.native-search-field.search-box {
+  position: relative;
+  flex: 1 1 220px;
+  max-width: 100%;
+}
+
+.native-search-field.search-box .native-field-icon svg {
+  position: static;
+  left: auto;
+}
+
 .native-search-input {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
   padding-left: 0;
 }
 
