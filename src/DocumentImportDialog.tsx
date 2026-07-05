@@ -46,6 +46,7 @@ import {
   type SmartSeparatorMode,
   type SmartSeparatorResult,
 } from './documentImport'
+import { loadPdfDocument, type PdfDocumentLike } from './pdfDocumentLoader'
 import {
   DialogPortal,
   NativeButton,
@@ -89,26 +90,6 @@ type DocumentPreviewItem = {
   previewUrl?: string
   previewUrls?: string[]
   sourceMeta?: Record<string, unknown>
-}
-
-type PdfViewportLike = {
-  width: number
-  height: number
-}
-
-type PdfPageLike = {
-  getViewport: (params: { scale: number }) => PdfViewportLike
-  render: (params: {
-    canvas: HTMLCanvasElement
-    canvasContext: CanvasRenderingContext2D
-    viewport: PdfViewportLike
-  }) => { promise: Promise<void> }
-}
-
-type PdfDocumentLike = {
-  numPages: number
-  getPage: (pageNumber: number) => Promise<PdfPageLike>
-  destroy?: () => Promise<void>
 }
 
 type PdfPageImage = {
@@ -188,7 +169,7 @@ const SMART_SLICE_BLANK_DARK_RATIO = 0.012
 const SMART_SLICE_BLANK_GAP = 72
 const SMART_SLICE_MIN_CONTENT_HEIGHT = 96
 const SMART_SLICE_PADDING = 18
-const PDF_WORKER_CACHE_VERSION = 'legacy-polyfill-20260706'
+const PDF_RENDER_BACKGROUND = 'white'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
 const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
@@ -3291,8 +3272,10 @@ export function DocumentImportDialog({
     canvas.height = Math.ceil(viewport.height)
     const context = canvas.getContext('2d')
     if (!context) throw new Error('无法创建 PDF 渲染画布')
-    await page.render({ canvas, canvasContext: context, viewport }).promise
-    const blob = await canvasToImageBlob(canvas, imageOutputFormat, imageQuality)
+    context.fillStyle = PDF_RENDER_BACKGROUND
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    await page.render({ background: PDF_RENDER_BACKGROUND, canvas, canvasContext: context, viewport }).promise
+    const blob = await canvasToImageBlob(canvas, 'image/png', 1)
     const file = new File([blob], withImageExtension(`${safeBaseName(name)}-p${padNumber(pageNumber)}`, blob.type), {
       type: blob.type,
     })
@@ -3307,19 +3290,6 @@ export function DocumentImportDialog({
       height: canvas.height,
     }
   }
-}
-
-// 中文注释：是什么：loadPdfDocument 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPdfDocument 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function loadPdfDocument(content: ArrayBuffer) {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const workerUrl = new URL(
-    'pdfjs-dist/legacy/build/pdf.worker.mjs',
-    import.meta.url,
-  )
-  workerUrl.searchParams.set('v', PDF_WORKER_CACHE_VERSION)
-  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl.toString()
-  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(content) })
-  return loadingTask.promise as unknown as Promise<PdfDocumentLike>
 }
 
 // 中文注释：是什么：yieldToBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 yieldToBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
