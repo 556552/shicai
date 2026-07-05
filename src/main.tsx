@@ -10,6 +10,15 @@ function reportRuntimeError(label: string, error: unknown) {
   console.error(`[runtime] ${label}`, error)
 }
 
+function clearLegacyRuntimeCaches() {
+  if (!('caches' in window)) return
+  caches.keys()
+    .then((keys) => Promise.all(keys
+      .filter((key) => key.startsWith('random-token-studio-') && key !== 'random-token-studio-v6')
+      .map((key) => caches.delete(key))))
+    .catch((error) => reportRuntimeError('cache-cleanup', error))
+}
+
 // 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
 window.addEventListener('error', (event) => {
   if (event instanceof ErrorEvent) reportRuntimeError('window-error', event.error ?? event.message)
@@ -61,6 +70,8 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 const rootElement = document.getElementById('root')
 if (!rootElement) throw new Error('应用根节点不存在')
 
+clearLegacyRuntimeCaches()
+
 createRoot(rootElement).render(
   <StrictMode>
     <AppErrorBoundary>
@@ -91,6 +102,7 @@ if ('serviceWorker' in navigator) {
           scope: baseUrl.pathname,
           updateViaCache: 'none',
         })
+        .then((registration) => registration.update())
         // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         .catch(() => undefined)
     })
