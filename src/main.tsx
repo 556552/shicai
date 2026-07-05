@@ -14,7 +14,7 @@ function clearLegacyRuntimeCaches() {
   if (!('caches' in window)) return
   caches.keys()
     .then((keys) => Promise.all(keys
-      .filter((key) => key.startsWith('random-token-studio-') && key !== 'random-token-studio-v6')
+      .filter((key) => key.startsWith('random-token-studio-') && key !== 'random-token-studio-v7')
       .map((key) => caches.delete(key))))
     .catch((error) => reportRuntimeError('cache-cleanup', error))
 }

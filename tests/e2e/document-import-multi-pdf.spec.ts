@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const createdAt = '2026-06-27 09:00:00'
 
@@ -136,6 +136,30 @@ async function mockApp(page: Page) {
   })
 }
 
+// 中文注释：PDF 页预览必须有可见墨迹，避免只渲染出白底图片但测试仍然通过。
+async function expectImageHasVisibleInk(imageLocator: Locator) {
+  const inkRatio = await imageLocator.evaluate(async (image) => {
+    if (!(image instanceof HTMLImageElement)) return 0
+    await image.decode().catch(() => undefined)
+    const width = Math.min(160, image.naturalWidth)
+    const height = Math.min(120, image.naturalHeight)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context || !width || !height) return 0
+    context.drawImage(image, 0, 0, width, height)
+    const pixels = context.getImageData(0, 0, width, height).data
+    let dark = 0
+    for (let offset = 0; offset < pixels.length; offset += 4) {
+      const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
+      if (gray < 245) dark += 1
+    }
+    return dark / Math.max(1, pixels.length / 4)
+  })
+  expect(inkRatio).toBeGreaterThan(0.0005)
+}
+
 // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }) => {
   await mockApp(page)
@@ -166,6 +190,7 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(dialog.locator('.pdf-source-pane-head')).toHaveCount(0)
   await expect(dialog.locator('.pdf-page-thumb')).toHaveCount(8)
   await expect(dialog.locator('.pdf-page-thumb.pending')).toHaveCount(1)
+  await expectImageHasVisibleInk(dialog.locator('.pdf-source-pane.active .pdf-crop-frame img').first())
   await expect(sourcePanes.nth(0).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-a\.pdf/)
   await expect(sourcePanes.nth(1).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-b\.pdf/)
   await expect(sourcePanes.first().getByRole('button', { name: /选择第 1 页/ })).toBeVisible()

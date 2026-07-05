@@ -1,4 +1,4 @@
-const CACHE_NAME = 'random-token-studio-v6'
+const CACHE_NAME = 'random-token-studio-v7'
 const SCOPE_URL = new URL(self.registration.scope)
 // 中文注释：是什么：将缓存资源路径归一到当前 Service Worker 作用域；为什么：该说明补充当前函数或回调的职责背景；用处：帮助维护者理解当前位置承担的处理内容；目的：减少后续阅读、排查和修改时的误解。
 const scopePath = (path) => new URL(path, SCOPE_URL).pathname

@@ -1,6 +1,6 @@
 import { ensurePdfRuntimeCompatibility } from './pdfRuntimeCompat'
 
-const PDF_WORKER_CACHE_VERSION = 'legacy-polyfill-20260706'
+const PDF_WORKER_CACHE_VERSION = 'pdf-assets-20260706'
 
 export type PdfViewportLike = {
   width: number
@@ -30,10 +30,19 @@ export async function loadPdfDocument(content: ArrayBuffer) {
   workerUrl.searchParams.set('v', PDF_WORKER_CACHE_VERSION)
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl.toString()
   const loadingTask = pdfjs.getDocument({
+    cMapUrl: pdfJsAssetUrl('cmaps/'),
+    iccUrl: pdfJsAssetUrl('iccs/'),
     data: new Uint8Array(content),
     isImageDecoderSupported: false,
     isOffscreenCanvasSupported: false,
+    standardFontDataUrl: pdfJsAssetUrl('standard_fonts/'),
     useSystemFonts: true,
+    wasmUrl: pdfJsAssetUrl('wasm/'),
   })
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
+}
+
+function pdfJsAssetUrl(path: string) {
+  const basePath = import.meta.env.DEV ? '/node_modules/pdfjs-dist/' : `${import.meta.env.BASE_URL}pdfjs/`
+  return new URL(`${basePath}${path}`, globalThis.location?.href ?? import.meta.url).toString()
 }
