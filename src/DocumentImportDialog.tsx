@@ -29,7 +29,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { pickBinaryFilesFromBrowser } from './backend'
+import { pickBinaryFilesFromBrowser, type BrowserFileReadOptions } from './backend'
 import {
   DEFAULT_DOCUMENT_SPLIT_OPTIONS,
   DEFAULT_SMART_SEPARATOR_OPTIONS,
@@ -193,8 +193,13 @@ const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
 const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
 const MAX_DOCUMENT_IMPORT_ITEMS = 2500
-const DOCUMENT_IMPORT_MAX_FILE_BYTES = 120 * 1024 * 1024
-const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = 240 * 1024 * 1024
+const DOCUMENT_IMPORT_MAX_FILE_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES)
+const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES)
+// 中文注释：文档导入默认不限制原始文件大小；需要部署侧限流时可用 VITE_DOCUMENT_IMPORT_MAX_*_BYTES 配置。
+const DOCUMENT_IMPORT_FILE_READ_LIMITS = {
+  maxBytes: DOCUMENT_IMPORT_MAX_FILE_BYTES,
+  maxTotalBytes: DOCUMENT_IMPORT_MAX_TOTAL_BYTES,
+} satisfies Pick<BrowserFileReadOptions, 'maxBytes' | 'maxTotalBytes'>
 const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
 const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
@@ -568,8 +573,7 @@ export function DocumentImportDialog({
     let jobId = 0
     try {
       const importedFiles = await pickBinaryFilesFromBrowser(DOCUMENT_IMPORT_ACCEPT, {
-        maxBytes: DOCUMENT_IMPORT_MAX_FILE_BYTES,
-        maxTotalBytes: DOCUMENT_IMPORT_MAX_TOTAL_BYTES,
+        ...DOCUMENT_IMPORT_FILE_READ_LIMITS,
         label: '导入文档',
       })
       if (!importedFiles.length) return
@@ -632,8 +636,7 @@ export function DocumentImportDialog({
     const jobId = startDocumentJob()
     try {
       const importedFiles = await pickBinaryFilesFromBrowser('.pdf,application/pdf', {
-        maxBytes: DOCUMENT_IMPORT_MAX_FILE_BYTES,
-        maxTotalBytes: DOCUMENT_IMPORT_MAX_TOTAL_BYTES,
+        ...DOCUMENT_IMPORT_FILE_READ_LIMITS,
         label: 'PDF 文件',
       })
       if (!importedFiles.length) return
@@ -3747,6 +3750,11 @@ function formatFileSize(size: number) {
   if (size < 1024) return `${size} B`
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
   return `${(size / 1024 / 1024).toFixed(1)} MB`
+}
+
+function optionalFileSizeLimit(value: unknown) {
+  const size = Number(value)
+  return Number.isFinite(size) && size > 0 ? Math.floor(size) : null
 }
 
 // 中文注释：是什么：estimateImportItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 estimateImportItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
