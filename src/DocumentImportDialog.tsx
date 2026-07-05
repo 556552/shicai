@@ -3311,9 +3311,9 @@ export function DocumentImportDialog({
 
 // 中文注释：是什么：loadPdfDocument 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPdfDocument 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadPdfDocument(content: ArrayBuffer) {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const workerUrl = new URL(
-    'pdfjs-dist/build/pdf.worker.mjs',
+    'pdfjs-dist/legacy/build/pdf.worker.mjs',
     import.meta.url,
   )
   workerUrl.searchParams.set('v', PDF_WORKER_CACHE_VERSION)
