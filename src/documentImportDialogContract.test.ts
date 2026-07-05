@@ -11,4 +11,12 @@ describe('document import dialog contract', () => {
     expect(dialogSource).toContain('pdf-gallery-session-thumb-remove')
     expect(dialogSource).toContain('removeItemImage(pdfGalleryTarget.id, imageIndex)')
   })
+
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('keeps multi-PDF import append semantics independent from stale rendered state', () => {
+    expect(dialogSource).toContain('loadPdfFile(file.fileName, file.content, jobId, !append && index === 0)')
+    expect(dialogSource).toContain('replaceExisting = true')
+    expect(dialogSource).toContain('replaceExisting ? [source] : [...current, source]')
+    expect(dialogSource).not.toContain('!pdfSources.length')
+  })
 })

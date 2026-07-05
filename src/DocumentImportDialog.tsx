@@ -657,7 +657,7 @@ export function DocumentImportDialog({
   async function loadPdfFiles(files: Array<{ fileName: string; content: ArrayBuffer; type: string }>, jobId: number, append: boolean) {
     let loaded = 0
     for (const [index, file] of files.entries()) {
-      await loadPdfFile(file.fileName, file.content, jobId, append || index > 0)
+      await loadPdfFile(file.fileName, file.content, jobId, !append && index === 0)
       if (!isCurrentDocumentJob(jobId)) return
       loaded += 1
       await yieldToBrowser()
@@ -666,14 +666,14 @@ export function DocumentImportDialog({
   }
 
   // 中文注释：是什么：loadPdfFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPdfFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-  async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number, append = false) {
+  async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number, replaceExisting = true) {
     const pdfFileSize = content.byteLength
     const pdf = await loadPdfDocument(content)
     if (!isCurrentDocumentJob(jobId)) {
       await pdf.destroy?.()
       return
     }
-    if (!append || !pdfSources.length) {
+    if (replaceExisting) {
       setFileName(name)
       setFileSize(pdfFileSize)
     }
@@ -692,7 +692,7 @@ export function DocumentImportDialog({
       activePageId: '',
       cropRect: null,
     }
-    if (!append) {
+    if (replaceExisting) {
       setActivePdfSourceId(sourceId)
       setPrimaryPdfSourceId(sourceId)
     } else {
@@ -702,7 +702,7 @@ export function DocumentImportDialog({
       setPrimaryPdfSourceId((current) => current || sourceId)
     }
     // 中文注释：是什么：setPdfSources 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setPdfSources 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    setPdfSources((current) => append ? [...current, source] : [source])
+    setPdfSources((current) => replaceExisting ? [source] : [...current, source])
     setStatusText(`正在渲染 ${name} 前 ${initialLimit} 页`)
 
     // 中文注释：是什么：renderPdfPages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 renderPdfPages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -717,7 +717,7 @@ export function DocumentImportDialog({
       return
     }
     replacePdfPages(pages, sourceId)
-    setStatusText(`${append ? '已追加' : '已导入'} ${name}，已渲染前 ${pages.length} 页，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
+    setStatusText(`${replaceExisting ? '已导入' : '已追加'} ${name}，已渲染前 ${pages.length} 页，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
   }
 
   // 中文注释：是什么：rebuildTextPreview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rebuildTextPreview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
