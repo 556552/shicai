@@ -181,7 +181,7 @@ type SmartDocumentSplitPreview = {
 }
 
 const PDF_RENDER_SCALE = 1.55
-const PDF_INITIAL_RENDER_LIMIT = 6
+const PDF_INITIAL_RENDER_LIMIT = 1
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const SMART_SLICE_BAND_HEIGHT = 18
 const SMART_SLICE_BLANK_DARK_RATIO = 0.012
@@ -2851,7 +2851,7 @@ export function DocumentImportDialog({
             ) : (
               <div className="document-pdf-empty">
                 <ImagePlus size={30} />
-                <span>导入 PDF 后可渲染页面、整页加入、框选裁剪或按固定高度自动切片。</span>
+                <span>{pdfState ? 'PDF 已读取，点击“渲染页码”生成页面图片；大文件建议先渲染 1 页或降低渲染倍率。' : '导入 PDF 后可渲染页面、整页加入、框选裁剪或按固定高度自动切片。'}</span>
               </div>
             )}
           </section>
