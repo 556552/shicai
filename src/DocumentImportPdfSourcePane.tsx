@@ -1,4 +1,4 @@
-import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from 'react'
+import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, useMemo } from 'react'
 import { ImagePlus } from 'lucide-react'
 import { NativeButton } from './ui/native'
 
@@ -59,13 +59,14 @@ export function DocumentImportPdfSourcePane({
   viewScale,
 }: DocumentImportPdfSourcePaneProps) {
   const sourcePage = currentPageForPdfSource(source)
-  const sourcePageNumbers = Array.from({ length: source.pageCount }, (_, index) => index + 1)
+  const renderedPagesByNumber = useMemo(() => new Map(source.pages.map((page) => [page.pageNumber, page])), [source.pages])
+  const sourcePageNumbers = useMemo(() => Array.from({ length: source.pageCount }, (_, index) => index + 1), [source.pageCount])
   const sourceZoomWidth = `${Math.round(viewScale * 100)}%`
   return (
     <div className={active ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
       <div className="pdf-page-strip compact" aria-label={`${source.fileName} 页码缩略图`}>
         {sourcePageNumbers.map((pageNumber) => {
-          const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
+          const renderedPage = renderedPagesByNumber.get(pageNumber)
           const isActivePage = renderedPage?.id === sourcePage?.id
           return (
             <NativeButton
