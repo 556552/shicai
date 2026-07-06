@@ -30,6 +30,12 @@ describe('command contracts', () => {
     expect(isBackendCommandName('missing_command')).toBe(false)
   })
 
+  it('keeps every frontend command covered by a shared payload schema', () => {
+    const missing = FRONTEND_COMMAND_NAMES.filter((command) => !commandHasSharedSchema(command))
+
+    expect(missing).toEqual([])
+  })
+
   it('validates shared command payload schemas on both client and server paths', () => {
     expect(commandHasSharedSchema('generate_random_selection')).toBe(true)
     expect(commandHasSharedSchema('load_material_page')).toBe(true)
@@ -197,5 +203,51 @@ describe('command contracts', () => {
       rating: 'bad',
       requestId: 'review-1',
     })).toThrow(/记忆反馈/)
+  })
+
+  it('validates access, import, tag, and empty command schemas', () => {
+    expect(validateCommandPayload('access_status')).toEqual({})
+    expect(() => validateCommandPayload('access_status', { extra: true })).toThrow(/不需要参数/)
+    expect(validateCommandPayload('verify_access', { password: '  secret  ' })).toMatchObject({
+      password: '  secret  ',
+    })
+    expect(validateCommandPayload('cleanup_import_sessions', {
+      statuses: ['completed', 'failed'],
+      includeStaging: '0',
+    })).toMatchObject({
+      statuses: ['completed', 'failed'],
+      includeStaging: false,
+    })
+    expect(validateCommandPayload('save_auto_tag_rule', {
+      name: '重点规则',
+      sourceType: 'material',
+      matchMode: 'contains',
+      pattern: '',
+      targetTags: ['重点'],
+      enabled: '1',
+      priority: '10',
+      groupId: null,
+    })).toMatchObject({
+      enabled: true,
+      priority: 10,
+      targetTags: ['重点'],
+    })
+    expect(validateCommandPayload('stage_import_item_asset', {
+      sessionId: 2,
+      clientItemId: 'item-1',
+      assetIndex: 0,
+      fileName: 'a.png',
+      mimeType: 'image/png',
+      dataBase64: 'abc',
+    })).toMatchObject({
+      sessionId: 2,
+      assetIndex: 0,
+    })
+    expect(() => validateCommandPayload('revoke_access_sessions', {
+      mode: 'session',
+    })).toThrow(/会话 ID/)
+    expect(() => validateCommandPayload('cleanup_import_sessions', {
+      statuses: ['bad'],
+    })).toThrow(/导入状态/)
   })
 })

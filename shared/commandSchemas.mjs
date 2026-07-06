@@ -16,12 +16,24 @@ const OUTPUT_FORMATS = new Set(['lines', 'comma', 'space', 'tab', 'table', 'temp
 const MEMORY_REVIEW_STATUSES = new Set(['pending', 'reviewed', 'skipped', 'postponed'])
 const MEMORY_RATINGS = new Set(['again', 'hard', 'good', 'easy'])
 const MEMORY_LEECH_ACTIONS = new Set(['postpone', 'reset'])
+const CONFIG_TEMPLATE_TYPES = new Set(['random', 'display', 'import'])
+const ACCESS_SESSION_REVOKE_MODES = new Set(['others', 'session'])
+const TAG_CENTER_SOURCES = new Set(['all', 'material', 'quote', 'mixed', 'unused'])
+const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
+const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
 
 function plainObject(value, label = 'payload') {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`${label} 必须是对象`)
   }
   return value
+}
+
+function emptyPayload(payload) {
+  const source = plainObject(payload)
+  const keys = Object.keys(source)
+  if (keys.length) throw new Error(`命令不需要参数：${keys.join(', ')}`)
+  return {}
 }
 
 function optionalString(value, label, maxLength = MAX_TEXT_LENGTH) {
@@ -646,6 +658,297 @@ function validateUpdateBackgroundAsset(payload) {
   }
 }
 
+function validateDbConfigPayload(payload) {
+  const source = plainObject(payload)
+  const config = plainObject(source.config, '数据库配置')
+  return {
+    ...source,
+    config: {
+      ...config,
+      host: requiredString(config.host, '数据库地址', 200),
+      port: boundedInteger(config.port, '数据库端口', 1, 65535, 3306),
+      user: requiredString(config.user, '数据库账号', 120),
+      password: optionalText(config.password, '数据库密码', 1000) ?? '',
+      database: requiredString(config.database, '数据库名称', 120),
+    },
+  }
+}
+
+function validateAppSettingsPayload(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    settings: objectOrEmpty(source.settings, '应用设置'),
+  }
+}
+
+function validateAccessPassword(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    password: requiredText(source.password, '访问密码', 1000),
+  }
+}
+
+function validateRevokeAccessSessions(payload) {
+  const source = plainObject(payload)
+  const mode = allowedValue(source.mode, ACCESS_SESSION_REVOKE_MODES, '会话操作', 'others')
+  return {
+    ...source,
+    mode,
+    sessionId: mode === 'session' ? requiredString(source.sessionId, '会话 ID', 120) : optionalString(source.sessionId, '会话 ID', 120),
+  }
+}
+
+function validateAccessMode(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    readOnly: booleanValue(source.readOnly, '只读访问模式', false),
+  }
+}
+
+function validateOpenSettingsPayload(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    settings: objectOrEmpty(source.settings, '开放能力配置'),
+  }
+}
+
+function validateAnalyticsReport(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    days: boundedInteger(source.days, '统计天数', 1, 3660, 90),
+  }
+}
+
+function validateConfigTemplate(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    templateType: allowedValue(source.templateType, CONFIG_TEMPLATE_TYPES, '模板类型', 'random'),
+    name: requiredString(source.name, '模板名称', 120),
+    description: optionalText(source.description, '模板说明', 1000) ?? null,
+    config: objectOrEmpty(source.config, '模板配置'),
+    sourceGroupId: nullablePositiveInteger(source.sourceGroupId, '来源素材库 ID'),
+  }
+}
+
+function validateApplyConfigTemplate(payload) {
+  const source = validateIdPayload(payload, 'id', '模板 ID')
+  return {
+    ...source,
+    targetGroupId: nullablePositiveInteger(source.targetGroupId, '目标素材库 ID'),
+    groupId: nullablePositiveInteger(source.groupId, '当前素材库 ID'),
+  }
+}
+
+function validateExportTextFile(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    fileName: requiredString(source.fileName, '文件名', 240),
+    content: optionalText(source.content, '文件内容', Number.MAX_SAFE_INTEGER) ?? '',
+  }
+}
+
+function validateDataDiagnostics(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    duplicateLimit: boundedInteger(source.duplicateLimit, '重复项数量', 1, 1000, 40),
+  }
+}
+
+function validateRestoreBackup(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    backup: objectOrEmpty(source.backup, '备份数据'),
+  }
+}
+
+function validateRecycleMutation(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    targetType: requiredString(source.targetType, '回收站目标类型', 80),
+    targetId: positiveInteger(source.targetId, '回收站目标 ID'),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateUndoOperation(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    operationId: positiveInteger(source.operationId, '操作记录 ID'),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateTagCenter(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    limit: boundedInteger(source.limit, '标签数量', 1, 500, 100),
+    searchTerm: optionalString(source.searchTerm, '标签搜索', 120) ?? '',
+    source: allowedValue(source.source, TAG_CENTER_SOURCES, '标签来源', 'all'),
+  }
+}
+
+function validateTagNamePayload(payload, label = '标签') {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    name: requiredString(source.name, label, 120),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateRenameTag(payload) {
+  const source = validateTagNamePayload(payload)
+  return {
+    ...source,
+    newName: requiredString(source.newName, '新标签', 120),
+  }
+}
+
+function validateMergeTags(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    sourceName: requiredString(source.sourceName, '来源标签', 120),
+    targetName: requiredString(source.targetName, '目标标签', 120),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateUpdateTagMeta(payload) {
+  const source = validateTagNamePayload(payload)
+  return {
+    ...source,
+    color: optionalString(source.color, '标签颜色', 40) ?? null,
+    groupName: optionalString(source.groupName, '标签分组', 120) ?? null,
+  }
+}
+
+function validateAutoTagRule(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    id: nullablePositiveInteger(source.id, '自动标签规则 ID'),
+    name: requiredString(source.name, '规则名称', 120),
+    sourceType: allowedValue(source.sourceType, AUTO_TAG_SOURCES, '规则来源', 'all'),
+    matchMode: allowedValue(source.matchMode, AUTO_TAG_MATCH_MODES, '匹配方式', 'contains'),
+    pattern: optionalText(source.pattern, '匹配内容', 1000) ?? '',
+    targetTags: stringArray(source.targetTags, '目标标签', 100),
+    enabled: booleanValue(source.enabled, '启用状态', true),
+    priority: boundedInteger(source.priority, '规则优先级', 0, 1_000_000, 100),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateAutoTagRuleMutation(payload) {
+  const source = validateIdPayload(payload, 'id', '自动标签规则 ID')
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateImportSessionId(payload) {
+  return validateIdPayload(payload, 'sessionId', '导入任务 ID')
+}
+
+function validateImportSessionPriority(payload) {
+  const source = validateImportSessionId(payload)
+  return {
+    ...source,
+    priority: source.priority === undefined
+      ? undefined
+      : boundedInteger(source.priority, '导入优先级', 0, 1_000_000, 0),
+  }
+}
+
+function validateImportRetryItem(payload) {
+  const source = validateImportSessionId(payload)
+  return {
+    ...source,
+    itemId: positiveInteger(source.itemId, '导入条目 ID'),
+  }
+}
+
+function validateImportCapacity(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    estimatedBytes: boundedInteger(source.estimatedBytes, '预计空间', 0, Number.MAX_SAFE_INTEGER, 0),
+  }
+}
+
+function validateCleanupImportSessions(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    statuses: stringArray(source.statuses, '导入状态', 20).map((status) =>
+      allowedValue(status, IMPORT_SESSION_STATUSES, '导入状态', 'completed')),
+    includeStaging: booleanValue(source.includeStaging, '包含暂存文件', true),
+  }
+}
+
+function validateStageImportItemAsset(payload) {
+  const source = validateImportSessionId(payload)
+  return {
+    ...source,
+    clientItemId: requiredString(source.clientItemId, '导入条目客户端 ID', 120),
+    assetIndex: boundedInteger(source.assetIndex, '图片序号', 0, MAX_ARRAY_LENGTH, 0),
+    fileName: requiredString(source.fileName, '图片文件名', 240),
+    mimeType: requiredString(source.mimeType, '图片类型', 120),
+    dataBase64: requiredText(source.dataBase64, '图片内容', Number.MAX_SAFE_INTEGER),
+    thumbnailMimeType: optionalString(source.thumbnailMimeType, '缩略图类型', 120),
+    thumbnailDataBase64: optionalText(source.thumbnailDataBase64, '缩略图内容', Number.MAX_SAFE_INTEGER),
+  }
+}
+
+function validateUpsertImportItems(payload) {
+  const source = validateImportSessionId(payload)
+  return {
+    ...source,
+    items: objectArray(source.items, '导入条目', MAX_ARRAY_LENGTH),
+  }
+}
+
+function validateAddComplexItems(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: positiveInteger(source.groupId, '素材库 ID'),
+    entries: objectArray(source.entries, '复杂素材', MAX_ARRAY_LENGTH),
+    autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
+  }
+}
+
+function validateUpdateComplexItem(payload) {
+  const source = validateIdPayload(payload, 'id', '素材 ID')
+  return {
+    ...source,
+    title: optionalText(source.title, '素材标题', 1000),
+    text: optionalText(source.text, '素材正文') ?? '',
+    enabled: booleanValue(source.enabled, '启用状态', true),
+    weight: normalizedWeightValue(source.weight),
+    keepAssetIds: positiveIntegerArray(source.keepAssetIds ?? [], '保留图片列表', MAX_ARRAY_LENGTH, 0),
+    newImages: objectArray(source.newImages, '新增图片', MAX_ARRAY_LENGTH),
+    autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
+  }
+}
+
+function validateLooseObject(payload, label = 'payload') {
+  return plainObject(payload, label)
+}
+
 function validateListImportSessions(payload) {
   const source = plainObject(payload)
   return {
@@ -687,9 +990,13 @@ function validateOperationJournal(payload) {
 }
 
 const COMMAND_PAYLOAD_SCHEMAS = {
+  access_status: emptyPayload,
   add_items: validateAddItems,
+  add_complex_items: validateAddComplexItems,
   add_quotes: validateAddQuotes,
   adjust_memory_weights: validateGroupIdPayload,
+  apply_auto_tag_rules: validateGroupIdPayload,
+  apply_config_template: validateApplyConfigTemplate,
   archive_group: validateArchiveGroup,
   backfill_memory_plans: validateGroupIdPayload,
   batch_handle_memory_leeches: validateBatchHandleMemoryLeeches,
@@ -697,26 +1004,47 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   batch_replace_items: validateBatchReplaceItems,
   batch_update_item_weights: validateBatchUpdateItemWeights,
   batch_update_items: validateBatchUpdateItems,
+  cancel_import_session: validateImportSessionId,
+  check_import_capacity: validateImportCapacity,
   clear_history: validateHistoryPage,
+  cleanup_import_sessions: validateCleanupImportSessions,
+  cleanup_unused_tags: validateGroupIdPayload,
   create_import_session: validateCreateImportSession,
   clear_group_items: (payload) => validateIdPayload(payload, 'groupId', '素材库 ID'),
   clear_random_stats: validateGroupIdPayload,
   copy_group: validateCopyGroup,
+  copy_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
   create_group: validateCreateGroup,
   create_quote_group: validateQuoteGroup,
+  create_backup: emptyPayload,
   delete_background_asset: (payload) => validateIdPayload(payload, 'id', '背景图片 ID'),
+  delete_auto_tag_rule: validateAutoTagRuleMutation,
+  delete_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
   delete_group: (payload) => validateIdPayload(payload, 'id', '素材库 ID'),
   delete_history: validateHistoryMutation,
   delete_item: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   delete_preset: validatePresetMutation,
   delete_quote: validateQuoteIdPayload,
   delete_quote_group: validateQuoteGroupWithId,
+  delete_tag: validateTagNamePayload,
+  enqueue_import_session: validateImportSessionPriority,
+  export_diagnostic_bundle: emptyPayload,
+  export_memory_reviews: emptyPayload,
+  export_text_file: validateExportTextFile,
   generate_random_selection: validateGenerateRandomSelection,
   get_material_detail: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   global_search: validateGlobalSearch,
+  import_text_file: emptyPayload,
+  initialize_database: validateDbConfigPayload,
+  issue_api_token: emptyPayload,
   list_background_assets: validateBackgroundPage,
+  list_auto_tag_rules: emptyPayload,
   list_import_sessions: validateListImportSessions,
+  load_access_audit: emptyPayload,
+  load_analytics_report: validateAnalyticsReport,
   load_app_data: validateGroupIdPayload,
+  load_config_templates: emptyPayload,
+  load_data_diagnostics: validateDataDiagnostics,
   load_history_detail: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
   load_history_page: validateHistoryPage,
   load_history_result: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
@@ -724,31 +1052,58 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_memory_timeline: (payload) => validateIdPayload(payload, 'historyId', '历史 ID'),
   load_material_page: validateMaterialPage,
   load_material_versions: validateMaterialVersions,
+  load_open_capabilities: emptyPayload,
   load_operation_journal: validateOperationJournal,
   load_random_stats: validateGroupIdPayload,
   load_recycle_bin: (payload) => validateLimitedList(payload, '回收站数量', 80, 500),
+  load_tag_center: validateTagCenter,
   load_tag_suggestions: validateTagSuggestions,
   merge_groups: validateMergeGroups,
+  merge_tags: validateMergeTags,
   move_items: validateMoveItems,
   move_items_to_new_group: validateMoveItemsToNewGroup,
+  pause_import_session: validateImportSessionId,
   pick_background_asset: validatePickBackgroundAsset,
   rate_memory_review: validateRateMemoryReview,
   record_quote_click: (payload) => validateIdPayload(payload, 'id', '语录 ID'),
   record_display_observation: validateDisplayObservation,
   rename_group: validateRenameGroup,
   rename_quote_group: validateRenameQuoteGroup,
+  rename_tag: validateRenameTag,
+  restore_backup: validateRestoreBackup,
+  restore_recycle_entry: validateRecycleMutation,
+  retry_failed_import_items: validateImportSessionId,
+  retry_import_item: validateImportRetryItem,
+  revoke_access_sessions: validateRevokeAccessSessions,
+  rollback_import_session: validateImportSessionId,
+  run_media_consistency_check: emptyPayload,
+  save_access_mode: validateAccessMode,
+  save_app_settings: validateAppSettingsPayload,
+  save_auto_tag_rule: validateAutoTagRule,
+  save_config_template: validateConfigTemplate,
   save_generation_history: validateSaveGenerationHistory,
   save_group_display_config: validateSaveGroupDisplayConfig,
+  save_open_capabilities: validateOpenSettingsPayload,
   save_preset: validateSavePreset,
+  stage_import_item_asset: validateStageImportItemAsset,
+  test_connection: validateDbConfigPayload,
+  test_open_webhook: validateOpenSettingsPayload,
   toggle_history_favorite: validateToggleHistoryFavorite,
   undo_last_memory_review: validateGroupIdPayload,
+  undo_operation: validateUndoOperation,
   update_background_asset: validateUpdateBackgroundAsset,
+  update_complex_item: validateUpdateComplexItem,
+  update_import_session_priority: validateImportSessionPriority,
   update_memory_plan_note: validateUpdateMemoryPlanNote,
   update_memory_review_status: validateMemoryReviewStatus,
   update_item: validateUpdateItem,
   update_item_meta: validateUpdateItemMeta,
   update_import_session: validateUpdateImportSession,
   update_quote: validateUpdateQuote,
+  update_tag_meta: validateUpdateTagMeta,
+  upload_background_asset: validateLooseObject,
+  upsert_import_items: validateUpsertImportItems,
+  verify_access: validateAccessPassword,
 }
 
 export function validateCommandPayload(command, payload = {}) {
