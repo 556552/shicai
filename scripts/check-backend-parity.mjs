@@ -484,6 +484,15 @@ for (const [name, serverPattern, tauriPattern] of checkedConstants) {
   }
 }
 
+const lockedMaxImagesPerMaterial = 1000
+const frontendMaxImagesPerMaterial = normalizedNumber(appSupportSource, /export const MAX_IMAGES_PER_MATERIAL = (\d+)/, 'frontend MAX_IMAGES_PER_MATERIAL')
+const serverMaxImagesPerMaterial = normalizedNumber(browserMediaSource, /const MAX_IMAGES_PER_MATERIAL = (\d+)/, 'browser MAX_IMAGES_PER_MATERIAL')
+const tauriMaxImagesPerMaterial = normalizedNumber(tauriSource, /const MAX_IMAGES_PER_MATERIAL: usize = ([\d_]+);/, 'tauri MAX_IMAGES_PER_MATERIAL')
+if ([frontendMaxImagesPerMaterial, serverMaxImagesPerMaterial, tauriMaxImagesPerMaterial].some((value) => value !== lockedMaxImagesPerMaterial)) {
+  console.error(`MAX_IMAGES_PER_MATERIAL 必须固定为 ${lockedMaxImagesPerMaterial}：frontend=${frontendMaxImagesPerMaterial}, browser=${serverMaxImagesPerMaterial}, tauri=${tauriMaxImagesPerMaterial}`)
+  process.exit(1)
+}
+
 // 中文注释：是什么：quotedValue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 quotedValue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function quotedValue(source, pattern, label) {
   const match = source.match(pattern)
