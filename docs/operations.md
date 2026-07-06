@@ -85,6 +85,7 @@ npm run check:structure
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
+- `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。
 - `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码，Docker 部署前必须配置。
 - `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME`：应用容器默认 MySQL 连接配置；`DB_PASSWORD` 留空时默认使用 `MYSQL_ROOT_PASSWORD`。
 - `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。
@@ -98,7 +99,7 @@ Caddy 默认使用 HTTP 直连反代，适合没有备案域名时通过公网 I
 bash scripts/cloud-full-backup.sh
 ```
 
-默认备份目录是 `/opt/random-token-studio/backups`，默认保留 14 天。脚本会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
+默认备份目录是 `/opt/random-token-studio/backups`，默认保留 14 天。脚本会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。完整备份成功后，脚本会清理超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站数据和不再被引用的素材媒体文件；该值默认跟随 `RETENTION_DAYS`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
 
 - `random_token_studio.sql.gz`
 - `server-data.tgz`
@@ -128,6 +129,7 @@ BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
 ```
 
 安装脚本会同时安装每周恢复演练，默认 `RESTORE_DRILL_CRON_SCHEDULE="47 4 * * 0"`；如需关闭可设置 `RESTORE_DRILL_CRON_SCHEDULE=disabled`。
+定时备份会把 `RECYCLE_BIN_RETENTION_DAYS` 一并写入 cron；例如 `RECYCLE_BIN_RETENTION_DAYS=30` 表示完整备份成功后只清理 30 天前进入回收站的内容。
 
 如需异地备份，配置 `BACKUP_REMOTE_DEST`，例如：
 
