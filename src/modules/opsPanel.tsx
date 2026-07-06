@@ -1,5 +1,5 @@
 import { Download, LogOut, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   type DataDiagnostics,
   formatFileSize,
@@ -393,7 +393,7 @@ export function OpsGovernancePanel({
     setSelectedOperationKeys(new Set())
   }
 
-  async function refreshAccessAudit() {
+  const refreshAccessAudit = useCallback(async () => {
     setAccessAuditLoading(true)
     setAccessAuditError('')
     try {
@@ -403,7 +403,7 @@ export function OpsGovernancePanel({
     } finally {
       setAccessAuditLoading(false)
     }
-  }
+  }, [onLoadAccessAudit])
 
   async function revokeAccessSession(mode: AccessSessionRevokeMode, sessionId?: string) {
     const ok = await onRevokeAccessSessions(mode, sessionId)
@@ -420,8 +420,11 @@ export function OpsGovernancePanel({
 
   useEffect(() => {
     if (activeView !== 'access' || !statusOk) return
-    void refreshAccessAudit()
-  }, [activeView, statusOk])
+    const refreshTimer = window.setTimeout(() => {
+      void refreshAccessAudit()
+    })
+    return () => window.clearTimeout(refreshTimer)
+  }, [activeView, refreshAccessAudit, statusOk])
 
   return (
     <>

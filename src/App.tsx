@@ -3598,11 +3598,13 @@ function App() {
       return
     }
     await runAction(async () => {
-      let content = ''
-      if (format === 'obsidian') content = exportObsidianMarkdown(data)
-      else if (format === 'notion') content = exportNotionCsv(data)
-      else if (format === 'anki') content = exportAnkiTsv(data)
-      else content = exportTemplatesRulesJson(templateCenter.templates, await tagBackend.listAutoTagRules())
+      const content = format === 'obsidian'
+        ? exportObsidianMarkdown(data)
+        : format === 'notion'
+          ? exportNotionCsv(data)
+          : format === 'anki'
+            ? exportAnkiTsv(data)
+            : exportTemplatesRulesJson(templateCenter.templates, await tagBackend.listAutoTagRules())
       const fileName = openCapabilityFileName(format)
       if (browserMode) {
         const exportedName = downloadTextFileFromBrowser(fileName, content)

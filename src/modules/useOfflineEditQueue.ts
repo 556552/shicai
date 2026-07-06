@@ -226,7 +226,10 @@ export function useOfflineEditQueue({
 
   useEffect(() => {
     if (!browserMode || !isOnline || !accessUnlocked || !stats.pending) return
-    void sync()
+    const syncTimer = window.setTimeout(() => {
+      void sync()
+    })
+    return () => window.clearTimeout(syncTimer)
   }, [accessUnlocked, browserMode, isOnline, stats.pending, sync])
 
   return useMemo(() => ({

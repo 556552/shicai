@@ -1013,7 +1013,7 @@ fn load_results(
         });
     }
 
-    let candidate_limit = (limit * 32).max(120).min(500);
+    let candidate_limit = (limit * 32).clamp(120, 500);
     let materials = load_module_results(conn, &parsed.syntax, candidate_limit, limit, load_material_candidates)?;
     let quotes = load_module_results(conn, &parsed.syntax, candidate_limit, limit, load_quote_candidates)?;
     let histories = load_module_results(conn, &parsed.syntax, candidate_limit, limit, load_history_candidates)?;
