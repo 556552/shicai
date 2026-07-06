@@ -1,4 +1,4 @@
-import { BarChart3, Bell, Brain, Clock3, Undo2 } from 'lucide-react'
+import { BarChart3, Bell, Brain, Clock3, Download, RotateCcw, SlidersHorizontal, Undo2 } from 'lucide-react'
 import {
   memorySourceName,
   splitDisplayConfigList,
@@ -57,6 +57,8 @@ export type MemorySettingsPanelProps = {
   onRequestNotificationPermission: () => void | Promise<void>
   onBackfillMemory: () => void | Promise<void>
   onUndoLastReview: () => void | Promise<void>
+  onExportReviews: () => void | Promise<void>
+  onAdjustWeights: () => void | Promise<void>
 }
 
 // 中文注释：是什么：MemorySettingsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
@@ -70,9 +72,13 @@ export function MemorySettingsPanel({
   onRequestNotificationPermission,
   onBackfillMemory,
   onUndoLastReview,
+  onExportReviews,
+  onAdjustWeights,
 }: MemorySettingsPanelProps) {
   const planGroupIds = settings?.memoryPlanGroupIds ?? []
   const planGroupSet = new Set(planGroupIds)
+  const pausedGroupIds = settings?.memoryPausedGroupIds ?? []
+  const pausedGroupSet = new Set(pausedGroupIds)
   const planTags = settings?.memoryPlanTags ?? []
   const planTagSet = new Set(planTags)
   const pausedStateSet = new Set(settings?.memoryPausedStates ?? [])
@@ -81,6 +87,12 @@ export function MemorySettingsPanel({
       ? [...planGroupIds, groupId]
       : planGroupIds.filter((id) => id !== groupId)
     void onPersistSettings({ memoryPlanGroupIds: [...new Set(nextIds)] })
+  }
+  const updatePausedGroup = (groupId: number, checked: boolean) => {
+    const nextIds = checked
+      ? [...pausedGroupIds, groupId]
+      : pausedGroupIds.filter((id) => id !== groupId)
+    void onPersistSettings({ memoryPausedGroupIds: [...new Set(nextIds)] })
   }
   const updatePausedState = (state: MemoryPauseState, checked: boolean) => {
     const current = settings?.memoryPausedStates ?? []
@@ -162,6 +174,27 @@ export function MemorySettingsPanel({
           </NativeMenu>
         </label>
       </div>
+      <div className="button-row">
+        {[
+          { label: '轻量模板', daily: 20, retention: 0.85 },
+          { label: '均衡模板', daily: 50, retention: 0.9 },
+          { label: '强化模板', daily: 120, retention: 0.93 },
+        ].map((template) => (
+          <NativeButton
+            className="native-action-button"
+            key={template.label}
+            type="button"
+            onClick={() => void onPersistSettings({
+              memoryMaxDailyReviews: template.daily,
+              memoryDesiredRetention: template.retention,
+            })}
+            disabled={busy}
+          >
+            <SlidersHorizontal size={16} />
+            <span>{template.label}</span>
+          </NativeButton>
+        ))}
+      </div>
       <div className="memory-rule-panel" aria-label="复习规则">
         <div>
           <span>计划素材库</span>
@@ -206,6 +239,22 @@ export function MemorySettingsPanel({
           ) : null}
         </div>
         <div>
+          <span>暂停素材库</span>
+          <small>{pausedGroupIds.length ? `已暂停 ${pausedGroupIds.length} 个素材库` : '暂停后保留计划和复习记录'}</small>
+          <div className="memory-chip-grid">
+            {groups.map((group) => (
+              <label className="memory-chip" key={group.id}>
+                <NativeTextField
+                  type="checkbox"
+                  checked={pausedGroupSet.has(group.id)}
+                  onChange={(event) => updatePausedGroup(group.id, event.target.checked)}
+                />
+                <span>{group.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div>
           <span>暂停类别</span>
           <small>暂停后不进入今日和未来待复习，不删除历史计划</small>
           <div className="memory-chip-grid">
@@ -236,6 +285,14 @@ export function MemorySettingsPanel({
           <Undo2 size={17} />
           <span>撤销最近反馈</span>
         </NativeButton>
+        <NativeButton className="native-action-button" onClick={onAdjustWeights} disabled={!statusOk || busy}>
+          <RotateCcw size={17} />
+          <span>重算记忆权重</span>
+        </NativeButton>
+        <NativeButton className="native-action-button" onClick={onExportReviews} disabled={!statusOk || busy}>
+          <Download size={17} />
+          <span>导出复习结果</span>
+        </NativeButton>
       </div>
     </section>
   )
@@ -244,11 +301,21 @@ export function MemorySettingsPanel({
 export type MemoryLeechPanelProps = {
   className?: string
   reviews: MemoryReview[]
+  busy: boolean
   onLoadTimeline: (review: MemoryReview) => void | Promise<void>
+  onBatchPostpone: () => void | Promise<void>
+  onBatchReset: () => void | Promise<void>
 }
 
 // 中文注释：是什么：MemoryLeechPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
-export function MemoryLeechPanel({ className, reviews, onLoadTimeline }: MemoryLeechPanelProps) {
+export function MemoryLeechPanel({
+  className,
+  reviews,
+  busy,
+  onLoadTimeline,
+  onBatchPostpone,
+  onBatchReset,
+}: MemoryLeechPanelProps) {
   return (
     <section className={className ? `memory-section ${className}` : 'memory-section'}>
       <div className="memory-section-head">
@@ -258,6 +325,18 @@ export function MemoryLeechPanel({ className, reviews, onLoadTimeline }: MemoryL
         </div>
         <Brain size={18} />
       </div>
+      {reviews.length ? (
+        <div className="button-row">
+          <NativeButton className="native-action-button" type="button" onClick={onBatchPostpone} disabled={busy}>
+            <Clock3 size={16} />
+            <span>批量明日再练</span>
+          </NativeButton>
+          <NativeButton className="native-action-button" type="button" onClick={onBatchReset} disabled={busy}>
+            <RotateCcw size={16} />
+            <span>批量重置难记</span>
+          </NativeButton>
+        </div>
+      ) : null}
       <div className="memory-upcoming-list">
         {reviews.length ? (
           reviews.map(
@@ -324,6 +403,14 @@ export function MemorySummaryGrid({ summary }: { summary: MemorySummary | undefi
       <div className="memory-stat">
         <span>已暂停</span>
         <strong>{summary?.pausedCount ?? 0}</strong>
+      </div>
+      <div className="memory-stat">
+        <span>连续</span>
+        <strong>{summary?.currentStreak ?? 0} 天</strong>
+      </div>
+      <div className="memory-stat">
+        <span>最长连续</span>
+        <strong>{summary?.longestStreak ?? 0} 天</strong>
       </div>
     </section>
   )
@@ -446,6 +533,52 @@ export function MemoryFuturePanel({ className, dayCounts, maxCount }: MemoryFutu
               <NativeButton className="native-action-button" type="button" onClick={scrollMemoryPageToTop}>
                 <Clock3 size={16} />
                 <span>回到今日复习</span>
+              </NativeButton>
+            )}
+          />
+        )}
+      </div>
+    </section>
+  )
+}
+
+export type MemoryReviewStatsPanelProps = {
+  className?: string
+  dayCounts: Array<{ date: string; count: number }>
+  maxCount: number
+}
+
+export function MemoryReviewStatsPanel({ className, dayCounts, maxCount }: MemoryReviewStatsPanelProps) {
+  return (
+    <section className={className ? `memory-section ${className}` : 'memory-section'}>
+      <div className="memory-section-head">
+        <div>
+          <span className="eyebrow">最近 30 天</span>
+          <strong>实际复习次数</strong>
+        </div>
+        <BarChart3 size={18} />
+      </div>
+      <div className="memory-bars">
+        {dayCounts.length ? (
+          dayCounts.map((day) => (
+            <div className="memory-bar-row" key={day.date}>
+              <span>{day.date.slice(5)}</span>
+              <div>
+                <i style={{ width: `${Math.max(6, (day.count / maxCount) * 100)}%` }} />
+              </div>
+              <strong>{day.count}</strong>
+            </div>
+          ))
+        ) : (
+          <NativeEmptyState
+            className="native-empty-state"
+            icon={<BarChart3 size={22} />}
+            title="最近 30 天暂无复习"
+            description="完成复习反馈后，会在这里显示实际复习次数。"
+            action={(
+              <NativeButton className="native-action-button" type="button" onClick={scrollMemoryPageToTop}>
+                <Brain size={16} />
+                <span>查看今日复习</span>
               </NativeButton>
             )}
           />

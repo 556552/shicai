@@ -48,6 +48,7 @@ const RETRYABLE_COMMANDS = new Set([
   'load_app_data',
   'load_history_detail',
   'load_history_result',
+  'global_search',
   'load_material_page',
   'load_material_versions',
   'load_items_for_groups',
@@ -61,6 +62,7 @@ const RETRYABLE_COMMANDS = new Set([
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',
+  'export_memory_reviews',
   'test_connection',
 ])
 

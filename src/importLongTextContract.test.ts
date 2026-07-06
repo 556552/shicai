@@ -3,7 +3,10 @@ import app from './App.tsx?raw'
 import browserImportStaging from '../server/runtime/import-staging.mjs?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import browserSchema from '../server/runtime/schema.mjs?raw'
-import tauri from '../src-tauri/src/lib.rs?raw'
+import tauriImportCommands from '../src-tauri/src/import_commands.rs?raw'
+import tauriLib from '../src-tauri/src/lib.rs?raw'
+
+const tauri = `${tauriLib}\n${tauriImportCommands}`
 
 describe('long import text contract', () => {
   it('keeps full complex material text separate from bounded list previews', () => {

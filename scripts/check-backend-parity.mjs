@@ -54,6 +54,7 @@ const serverDomainLayerSources = await Promise.all(serverDomainLayerFiles.map(as
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const tauriCommandModuleSources = await Promise.all([
   '../src-tauri/src/import_commands.rs',
+  '../src-tauri/src/global_search.rs',
   '../src-tauri/src/tag_commands.rs',
 ].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))
 const tauriCommandDefinitionSource = [tauriSource, ...tauriCommandModuleSources].join('\n')

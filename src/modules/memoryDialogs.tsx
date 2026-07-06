@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react'
 import type { HistoryResultDetail, MemoryRating, MemoryReview } from './appSupport'
 import { memoryRatingLabel, memorySourceName } from './appSupport'
 import { MediaResultGrid, TextResultPreview } from '../resultView'
-import { DialogPortal, NativeButton } from '../ui/native'
+import { DialogPortal, NativeButton, NativeTextArea } from '../ui/native'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type TextResultPreviewProps = ComponentProps<typeof TextResultPreview>
@@ -14,6 +14,7 @@ export type MemoryStudyDialogProps = {
   busy: boolean
   answerVisible: boolean
   studyError: string
+  noteDraft: string
   visibleLimit: number
   mediaPageSize: number
   textPageSize: number
@@ -26,6 +27,8 @@ export type MemoryStudyDialogProps = {
   showDiagnostics: boolean
   onClose: () => void
   onShowAnswer: () => void
+  onNoteDraftChange: (value: string) => void
+  onSaveNote: () => void | Promise<void>
   onLoadMorePayload: () => void
   onLoadMoreText: () => void
   onRate: (rating: MemoryRating) => void | Promise<void>
@@ -42,6 +45,7 @@ export function MemoryStudyDialog({
   busy,
   answerVisible,
   studyError,
+  noteDraft,
   visibleLimit,
   mediaPageSize,
   textPageSize,
@@ -54,6 +58,8 @@ export function MemoryStudyDialog({
   showDiagnostics,
   onClose,
   onShowAnswer,
+  onNoteDraftChange,
+  onSaveNote,
   onLoadMorePayload,
   onLoadMoreText,
   onRate,
@@ -170,6 +176,20 @@ export function MemoryStudyDialog({
               <div>
                 <span>根据刚才的真实回忆情况选择</span>
                 <strong>反馈将决定下一次复习时间</strong>
+                <label className="memory-note-field">
+                  <NativeTextArea
+                    value={noteDraft}
+                    placeholder="复习卡片备注"
+                    rows={3}
+                    maxLength={2000}
+                    onChange={(event) => onNoteDraftChange(event.target.value)}
+                    disabled={busy}
+                  />
+                  <NativeButton className="native-action-button" type="button" onClick={onSaveNote} disabled={busy}>
+                    <Check size={16} />
+                    <span>保存备注</span>
+                  </NativeButton>
+                </label>
                 {hasPayload && payloadTotal > visiblePayloadCount ? (
                   <small>已先显示 {visiblePayloadCount} / {payloadTotal} 条</small>
                 ) : fallbackItems.length > visibleTextCount ? (

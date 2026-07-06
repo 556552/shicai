@@ -1,6 +1,7 @@
-import { Brain, History, ImagePlus, Layers, Settings, Shuffle, Upload } from 'lucide-react'
+import { ArrowRight, Brain, History, ImagePlus, Layers, Quote, Settings, Shuffle, Tags, Upload } from 'lucide-react'
 import type { Ref } from 'react'
-import { NativeButton } from '../ui/native'
+import { NativeButton, NativeSearchField } from '../ui/native'
+import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult } from './globalSearchTypes'
 
 export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
 
@@ -12,12 +13,25 @@ export type WorkspaceNavigationProps = {
   materialTotalCount: number
   backgroundTotalCount: number
   runningImportCount: number
+  globalSearchBusy: boolean
+  globalSearchQuery: string
+  globalSearchResult: GlobalSearchResponse | null
   onOpenModule: (module: WorkspaceModule) => void
+  onGlobalSearchQueryChange: (value: string) => void
+  onOpenGlobalSearchResult: (result: GlobalSearchResult) => void
 }
 
 // 中文注释：是什么：moduleRowClass 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moduleRowClass 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function moduleRowClass(activeModule: WorkspaceModule, module: WorkspaceModule) {
   return activeModule === module ? 'module-nav-row active' : 'module-nav-row'
+}
+
+function globalSearchIcon(kind: GlobalSearchKind) {
+  if (kind === 'material') return <Layers size={16} />
+  if (kind === 'quote') return <Quote size={16} />
+  if (kind === 'history') return <History size={16} />
+  if (kind === 'import') return <Upload size={16} />
+  return <Tags size={16} />
 }
 
 // 中文注释：是什么：WorkspaceNavigation 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
@@ -29,10 +43,58 @@ export function WorkspaceNavigation({
   materialTotalCount,
   backgroundTotalCount,
   runningImportCount,
+  globalSearchBusy,
+  globalSearchQuery,
+  globalSearchResult,
   onOpenModule,
+  onGlobalSearchQueryChange,
+  onOpenGlobalSearchResult,
 }: WorkspaceNavigationProps) {
+  const visibleGlobalSearchGroups = globalSearchResult?.groups.filter((group) => group.count > 0) ?? []
+
   return (
     <nav className="workspace-module-nav" aria-label="工作区模块">
+      <div className="global-search-panel" aria-label="全局搜索">
+        <NativeSearchField
+          aria-label="全局搜索"
+          value={globalSearchQuery}
+          onChange={(event) => onGlobalSearchQueryChange(event.target.value)}
+          placeholder="全局搜索"
+        />
+        {globalSearchQuery.trim() ? (
+          <div className="global-search-results" aria-live="polite">
+            {globalSearchBusy ? <span className="global-search-status">搜索中</span> : null}
+            {!globalSearchBusy && globalSearchResult?.total === 0 ? (
+              <span className="global-search-status">无匹配结果</span>
+            ) : null}
+            {!globalSearchBusy && visibleGlobalSearchGroups.map((group) => (
+              <section className="global-search-group" key={group.kind}>
+                <div className="global-search-group-title">
+                  <span>{group.label}</span>
+                  <small>{group.count}</small>
+                </div>
+                {group.items.map((item) => (
+                  <NativeButton
+                    className="global-search-row"
+                    type="button"
+                    key={item.id}
+                    title={`打开${item.sourceLabel || group.label}`}
+                    onClick={() => onOpenGlobalSearchResult(item)}
+                  >
+                    {globalSearchIcon(item.kind)}
+                    <span className="global-search-row-main">
+                      <strong>{item.title}</strong>
+                      <small>{item.subtitle || item.sourceLabel}</small>
+                      {item.snippet ? <em>{item.snippet}</em> : null}
+                    </span>
+                    <ArrowRight size={14} />
+                  </NativeButton>
+                ))}
+              </section>
+            ))}
+          </div>
+        ) : null}
+      </div>
       <div className="module-nav-group">
         <span>功能</span>
         <NativeButton

@@ -13,7 +13,9 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 mod import_commands;
+mod global_search;
 mod tag_commands;
+use global_search::global_search;
 use import_commands::{
     cancel_import_session, check_import_capacity, cleanup_import_session_staging,
     cleanup_import_sessions, commit_import_session, create_import_session,
@@ -104,6 +106,7 @@ struct AppSettings {
     memory_plan_group_ids: Vec<u64>,
     memory_plan_tags: Vec<String>,
     memory_paused_states: Vec<String>,
+    memory_paused_group_ids: Vec<u64>,
 }
 
 impl Default for AppSettings {
@@ -127,6 +130,7 @@ impl Default for AppSettings {
             memory_plan_group_ids: Vec::new(),
             memory_plan_tags: Vec::new(),
             memory_paused_states: Vec::new(),
+            memory_paused_group_ids: Vec::new(),
         }
     }
 }
@@ -470,6 +474,8 @@ struct MemorySummary {
     leech_count: u64,
     daily_limit: u64,
     paused_count: u64,
+    current_streak: u64,
+    longest_streak: u64,
     recall_rate: u64,
     completion_rate: u64,
     should_notify: bool,
@@ -504,6 +510,7 @@ struct MemoryReview {
     review_count: u64,
     lapse_count: u64,
     algorithm_version: String,
+    note: String,
     retrievability: f64,
     rating: Option<String>,
     result_preview: String,
@@ -553,6 +560,7 @@ struct MemoryData {
     due_reviews: Vec<MemoryReview>,
     upcoming_reviews: Vec<MemoryReview>,
     day_counts: Vec<MemoryDayCount>,
+    review_day_counts: Vec<MemoryDayCount>,
     progress: MemoryProgress,
 }
 
@@ -571,6 +579,8 @@ impl Default for MemoryData {
                 leech_count: 0,
                 daily_limit: 50,
                 paused_count: 0,
+                current_streak: 0,
+                longest_streak: 0,
                 recall_rate: 0,
                 completion_rate: 0,
                 should_notify: false,
@@ -580,6 +590,7 @@ impl Default for MemoryData {
             due_reviews: Vec::new(),
             upcoming_reviews: Vec::new(),
             day_counts: Vec::new(),
+            review_day_counts: Vec::new(),
             progress: MemoryProgress::default(),
         }
     }
@@ -642,6 +653,14 @@ impl<T> PagedResult<T> {
 struct MutationResult {
     message: String,
     data: AppData,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MemoryExportResult {
+    file_name: String,
+    mime_type: String,
+    content: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -3599,6 +3618,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             history_id BIGINT UNSIGNED NOT NULL,
             enabled TINYINT(1) NOT NULL DEFAULT 1,
+            note TEXT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
@@ -3672,6 +3692,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     )?;
     add_column_if_missing(conn, "memory_plans", "last_reviewed_at DATETIME NULL")?;
     add_column_if_missing(conn, "memory_plans", "due_at DATETIME NULL")?;
+    add_column_if_missing(conn, "memory_plans", "note TEXT NULL")?;
     add_column_if_missing(
         conn,
         "memory_plans",
@@ -3804,6 +3825,8 @@ const MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_VERSION: u64 = 19;
 const MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_NAME: &str = "material_library_management";
 const TAG_MANAGEMENT_SCHEMA_VERSION: u64 = 20;
 const TAG_MANAGEMENT_SCHEMA_NAME: &str = "tag_management";
+const MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION: u64 = 21;
+const MEMORY_REVIEW_MANAGEMENT_SCHEMA_NAME: &str = "memory_review_management";
 
 // 中文注释：是什么：ensure_schema_migrations_table 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensure_schema_migrations_table 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
@@ -3993,6 +4016,11 @@ fn add_tag_management_schema(conn: &mut PooledConn) -> AppResult<()> {
         "#,
     )
     .map_err(|err| format!("无法创建自动打标签规则表：{err}"))
+}
+
+// 中文注释：复习备注字段单独迁移，保持旧桌面数据库可平滑升级。
+fn add_memory_review_management_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "memory_plans", "note TEXT NULL")
 }
 
 // 中文注释：是什么：add_import_queue_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_import_queue_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -4467,6 +4495,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
         add_tag_management_schema(conn)?;
         record_schema_migration(conn, TAG_MANAGEMENT_SCHEMA_VERSION, TAG_MANAGEMENT_SCHEMA_NAME)?;
     }
+    if !schema_migration_exists(conn, MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION)? {
+        add_memory_review_management_schema(conn)?;
+        record_schema_migration(
+            conn,
+            MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION,
+            MEMORY_REVIEW_MANAGEMENT_SCHEMA_NAME,
+        )?;
+    }
     Ok(())
 }
 
@@ -4860,6 +4896,9 @@ fn load_settings(conn: &mut PooledConn) -> AppResult<AppSettings> {
         normalize_memory_plan_tags(&parse_settings_list(values.remove("memory_plan_tags")));
     settings.memory_paused_states =
         normalize_memory_paused_states(&parse_settings_list(values.remove("memory_paused_states")));
+    settings.memory_paused_group_ids = normalize_memory_plan_group_ids(&parse_settings_list(
+        values.remove("memory_paused_group_ids"),
+    ));
 
     if settings.default_group_id.is_none() {
         settings.default_group_id = conn
@@ -4930,6 +4969,11 @@ fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResu
         (
             "memory_paused_states",
             serde_json::to_string(&normalize_memory_paused_states(&settings.memory_paused_states))
+                .unwrap_or_else(|_| "[]".to_string()),
+        ),
+        (
+            "memory_paused_group_ids",
+            serde_json::to_string(&normalize_memory_plan_group_ids(&settings.memory_paused_group_ids.iter().map(|value| value.to_string()).collect::<Vec<_>>()))
                 .unwrap_or_else(|_| "[]".to_string()),
         ),
     ];
@@ -7090,6 +7134,13 @@ fn history_matches_memory_rules(
 
 fn memory_pause_sql(settings: &AppSettings, plan_alias: &str) -> String {
     let paused_states = normalize_memory_paused_states(&settings.memory_paused_states);
+    let paused_group_ids = normalize_memory_plan_group_ids(
+        &settings
+            .memory_paused_group_ids
+            .iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>(),
+    );
     let state_values: Vec<String> = paused_states
         .iter()
         .filter(|state| state.as_str() != "leech")
@@ -7107,11 +7158,66 @@ fn memory_pause_sql(settings: &AppSettings, plan_alias: &str) -> String {
     if paused_states.iter().any(|state| state == "leech") {
         clauses.push(format!("{plan_alias}.lapse_count < 5"));
     }
+    if !paused_group_ids.is_empty() {
+        let ids = paused_group_ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        clauses.push(format!("(h.group_id IS NULL OR h.group_id NOT IN ({ids}))"));
+    }
     if clauses.is_empty() {
         String::new()
     } else {
         format!("AND {}", clauses.join(" AND "))
     }
+}
+
+fn civil_days(year: i64, month: i64, day: i64) -> i64 {
+    let y = year - if month <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let month_index = month + if month > 2 { -3 } else { 9 };
+    let doy = (153 * month_index + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn parse_date_days(value: &str) -> Option<i64> {
+    let mut parts = value.split('-');
+    let year = parts.next()?.parse::<i64>().ok()?;
+    let month = parts.next()?.parse::<i64>().ok()?;
+    let day = parts.next()?.parse::<i64>().ok()?;
+    Some(civil_days(year, month, day))
+}
+
+fn memory_streaks(dates: &[String], today: &str) -> (u64, u64) {
+    let Some(today_day) = parse_date_days(today) else {
+        return (0, 0);
+    };
+    let mut days: Vec<i64> = dates.iter().filter_map(|date| parse_date_days(date)).collect();
+    days.sort_unstable();
+    days.dedup();
+    let day_set: HashSet<i64> = days.iter().copied().collect();
+
+    let mut current = 0;
+    while day_set.contains(&(today_day - current as i64)) {
+        current += 1;
+    }
+
+    let mut longest = 0;
+    let mut active = 0;
+    let mut previous: Option<i64> = None;
+    for day in days {
+        active = if previous.map(|value| value + 1 == day).unwrap_or(false) {
+            active + 1
+        } else {
+            1
+        };
+        longest = longest.max(active);
+        previous = Some(day);
+    }
+    (current, longest)
 }
 
 // 中文注释：是什么：quote_group_exists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 quote_group_exists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -7170,6 +7276,7 @@ fn memory_review_select_sql(where_sql: &str, order_sql: &str, limit_sql: &str) -
             p.review_count,
             p.lapse_count,
             p.algorithm_version,
+            COALESCE(p.note, '') AS note,
             ROUND(
                 100 * POW(
                     1 + {MEMORY_FORGETTING_FACTOR} * (
@@ -7229,6 +7336,7 @@ fn memory_review_from_row(mut row: Row) -> MemoryReview {
         review_count: row.take("review_count").unwrap_or_default(),
         lapse_count: row.take("lapse_count").unwrap_or_default(),
         algorithm_version: row.take("algorithm_version").unwrap_or_default(),
+        note: row.take("note").unwrap_or_default(),
         retrievability: row.take("retrievability").unwrap_or_default(),
         rating: row.take::<Option<String>, _>("rating").unwrap_or(None),
         result_preview: row.take("result_preview").unwrap_or_default(),
@@ -7451,6 +7559,39 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             |(date, count)| MemoryDayCount { date, count },
         )
         .map_err(|err| format!("无法读取未来复习数量：{err}"))?;
+    let review_day_counts = conn
+        .query_map(
+            r#"
+            SELECT
+                DATE_FORMAT(DATE(l.reviewed_at), '%Y-%m-%d') AS date,
+                COUNT(*) AS count
+            FROM memory_review_logs l
+            INNER JOIN generation_history h ON h.id = l.history_id
+            WHERE l.undone = 0
+                AND h.deleted_at IS NULL
+                AND DATE(l.reviewed_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND CURDATE()
+            GROUP BY DATE(l.reviewed_at)
+            ORDER BY date ASC
+            "#,
+            |(date, count)| MemoryDayCount { date, count },
+        )
+        .map_err(|err| format!("无法读取实际复习数量：{err}"))?;
+    let streak_dates = conn
+        .query_map(
+            r#"
+            SELECT DATE_FORMAT(DATE(l.reviewed_at), '%Y-%m-%d') AS date
+            FROM memory_review_logs l
+            INNER JOIN generation_history h ON h.id = l.history_id
+            WHERE l.undone = 0
+                AND h.deleted_at IS NULL
+                AND DATE(l.reviewed_at) >= DATE_SUB(CURDATE(), INTERVAL 365 DAY)
+            GROUP BY DATE(l.reviewed_at)
+            ORDER BY date ASC
+            "#,
+            |date: String| date,
+        )
+        .map_err(|err| format!("无法读取连续复习天数：{err}"))?;
+    let (current_streak, longest_streak) = memory_streaks(&streak_dates, &notification_date);
     let group_stats = conn
         .query_map(
             format!(r#"
@@ -7523,6 +7664,8 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             leech_count,
             daily_limit: limit,
             paused_count,
+            current_streak,
+            longest_streak,
             recall_rate,
             completion_rate: if total_reviews == 0 {
                 0
@@ -7542,6 +7685,7 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
         due_reviews,
         upcoming_reviews,
         day_counts,
+        review_day_counts,
         progress: MemoryProgress {
             group_stats,
             state_stats,
@@ -11582,6 +11726,257 @@ fn undo_last_memory_review(app: AppHandle, group_id: Option<u64>) -> AppResult<M
     }
 }
 
+// 中文注释：复习备注保存在计划层，确保同一历史的后续复习都能看到同一备注。
+#[tauri::command]
+fn update_memory_plan_note(
+    app: AppHandle,
+    plan_id: u64,
+    note: String,
+    group_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let note = note.trim().chars().take(2000).collect::<String>();
+    conn.exec_drop(
+        r#"
+        UPDATE memory_plans p
+        INNER JOIN generation_history h ON h.id = p.history_id
+        SET p.note = :note
+        WHERE p.id = :plan_id AND h.deleted_at IS NULL
+        "#,
+        params! { "note" => &note, "plan_id" => plan_id },
+    )
+    .map_err(|err| format!("无法保存复习备注：{err}"))?;
+    if conn.affected_rows() == 0 {
+        let exists = conn
+            .exec_first::<u64, _, _>(
+                r#"
+                SELECT p.id
+                FROM memory_plans p
+                INNER JOIN generation_history h ON h.id = p.history_id
+                WHERE p.id = :plan_id AND h.deleted_at IS NULL
+                "#,
+                params! { "plan_id" => plan_id },
+            )
+            .map_err(|err| format!("无法检查复习计划：{err}"))?;
+        if exists.is_none() {
+            return Err("复习计划不存在".to_string());
+        }
+    }
+    Ok(MutationResult {
+        message: if note.is_empty() {
+            "已清空复习备注".to_string()
+        } else {
+            "已保存复习备注".to_string()
+        },
+        data: app_data(&app, group_id),
+    })
+}
+
+#[tauri::command]
+fn batch_handle_memory_leeches(
+    app: AppHandle,
+    action: String,
+    postponed_until: Option<String>,
+    group_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    match action.trim() {
+        "postpone" => {
+            conn.exec_drop(
+                r#"
+                UPDATE memory_reviews r
+                INNER JOIN memory_plans p ON p.id = r.plan_id
+                INNER JOIN generation_history h ON h.id = r.history_id
+                SET r.status = 'postponed',
+                    r.reviewed_at = NULL,
+                    r.postponed_until = COALESCE(:postponed_until, DATE_ADD(NOW(), INTERVAL 1 DAY))
+                WHERE p.enabled = 1
+                    AND h.deleted_at IS NULL
+                    AND p.lapse_count >= 5
+                    AND r.status IN ('pending', 'postponed')
+                "#,
+                params! { "postponed_until" => postponed_until },
+            )
+            .map_err(|err| format!("无法批量推迟难记项：{err}"))?;
+            let count = conn.affected_rows();
+            Ok(MutationResult {
+                message: if count == 0 {
+                    "没有需要推迟的难记项".to_string()
+                } else {
+                    format!("已推迟 {count} 个难记复习节点")
+                },
+                data: app_data(&app, group_id),
+            })
+        }
+        "reset" => {
+            conn.query_drop(
+                r#"
+                UPDATE memory_plans p
+                INNER JOIN generation_history h ON h.id = p.history_id
+                SET p.lapse_count = 0,
+                    p.state = 'review',
+                    p.difficulty = LEAST(p.difficulty, 5.5),
+                    p.stability_days = GREATEST(p.stability_days, 1)
+                WHERE p.enabled = 1
+                    AND h.deleted_at IS NULL
+                    AND p.lapse_count >= 5
+                "#,
+            )
+            .map_err(|err| format!("无法批量重置难记项：{err}"))?;
+            let count = conn.affected_rows();
+            Ok(MutationResult {
+                message: if count == 0 {
+                    "没有需要重置的难记项".to_string()
+                } else {
+                    format!("已重置 {count} 个难记项")
+                },
+                data: app_data(&app, group_id),
+            })
+        }
+        _ => Err("难记项处理方式不正确".to_string()),
+    }
+}
+
+#[tauri::command]
+fn adjust_memory_weights(app: AppHandle, group_id: Option<u64>) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    conn.query_drop(
+        r#"
+        UPDATE memory_plans p
+        INNER JOIN generation_history h ON h.id = p.history_id
+        SET p.difficulty = LEAST(
+                10,
+                GREATEST(
+                    1,
+                    4
+                        + LEAST(p.lapse_count, 12) * 0.55
+                        + IF(p.review_count = 0, 0, p.lapse_count / p.review_count) * 2
+                        - LEAST(GREATEST(p.review_count - p.lapse_count, 0), 20) * 0.04
+                )
+            ),
+            p.stability_days = GREATEST(
+                0.15,
+                LEAST(
+                    365,
+                    p.stability_days * CASE
+                        WHEN p.lapse_count >= 5 THEN 0.85
+                        WHEN p.lapse_count >= 3 THEN 0.92
+                        WHEN p.lapse_count = 0 AND p.review_count >= 3 THEN 1.08
+                        ELSE 1
+                    END
+                )
+            )
+        WHERE p.enabled = 1 AND h.deleted_at IS NULL
+        "#,
+    )
+    .map_err(|err| format!("无法重算记忆权重：{err}"))?;
+    let count = conn.affected_rows();
+    Ok(MutationResult {
+        message: if count == 0 {
+            "没有需要调整的记忆计划".to_string()
+        } else {
+            format!("已按错误次数重算 {count} 个记忆权重")
+        },
+        data: app_data(&app, group_id),
+    })
+}
+
+#[tauri::command]
+fn export_memory_reviews(app: AppHandle) -> AppResult<MemoryExportResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let rows: Vec<Row> = conn
+        .query(
+            r#"
+            SELECT
+                DATE_FORMAT(l.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at,
+                COALESCE(g.name, h.source_label, '未分组') AS group_name,
+                COALESCE(h.result_name, h.source_label, '生成历史') AS source_name,
+                l.rating,
+                l.previous_state,
+                l.next_state,
+                l.previous_lapse_count,
+                p.lapse_count,
+                DATE_FORMAT(l.next_due_at, '%Y-%m-%d %H:%i:%s') AS next_due_at,
+                l.next_difficulty,
+                l.next_stability_days,
+                COALESCE(p.note, '') AS note,
+                CASE
+                    WHEN CHAR_LENGTH(h.result) > 160 THEN CONCAT(SUBSTRING(h.result, 1, 160), '...')
+                    ELSE h.result
+                END AS preview
+            FROM memory_review_logs l
+            INNER JOIN memory_plans p ON p.id = l.plan_id
+            INNER JOIN generation_history h ON h.id = l.history_id
+            LEFT JOIN material_groups g ON g.id = h.group_id
+            WHERE l.undone = 0 AND h.deleted_at IS NULL
+            ORDER BY l.reviewed_at DESC, l.id DESC
+            "#,
+        )
+        .map_err(|err| format!("无法导出复习结果：{err}"))?;
+    let mut lines = vec![[
+        "复习时间",
+        "素材库",
+        "来源",
+        "评分",
+        "上次阶段",
+        "下次阶段",
+        "之前忘记次数",
+        "当前忘记次数",
+        "下次复习",
+        "难度",
+        "稳定性天数",
+        "备注",
+        "内容预览",
+    ]
+    .iter()
+    .map(|value| csv_cell(value))
+    .collect::<Vec<_>>()
+    .join(",")];
+    for mut row in rows {
+        let rating: String = row.take("rating").unwrap_or_default();
+        let next_difficulty: f64 = row.take("next_difficulty").unwrap_or(0.0);
+        let next_stability_days: f64 = row.take("next_stability_days").unwrap_or(0.0);
+        let values = vec![
+            row.take::<String, _>("reviewed_at").unwrap_or_default(),
+            row.take::<String, _>("group_name").unwrap_or_default(),
+            row.take::<String, _>("source_name").unwrap_or_default(),
+            memory_rating_label(&rating).to_string(),
+            row.take::<String, _>("previous_state").unwrap_or_default(),
+            row.take::<String, _>("next_state").unwrap_or_default(),
+            row.take::<u64, _>("previous_lapse_count").unwrap_or_default().to_string(),
+            row.take::<u64, _>("lapse_count").unwrap_or_default().to_string(),
+            row.take::<String, _>("next_due_at").unwrap_or_default(),
+            format!("{next_difficulty:.2}"),
+            format!("{next_stability_days:.2}"),
+            row.take::<String, _>("note").unwrap_or_default(),
+            row.take::<String, _>("preview").unwrap_or_default(),
+        ];
+        lines.push(values.iter().map(|value| csv_cell(value)).collect::<Vec<_>>().join(","));
+    }
+    let stamp = conn
+        .query_first::<String, _>("SELECT DATE_FORMAT(CURDATE(), '%Y%m%d')")
+        .map_err(|err| format!("无法生成导出文件名：{err}"))?
+        .unwrap_or_else(|| "memory".to_string());
+    Ok(MemoryExportResult {
+        file_name: format!("memory-reviews-{stamp}.csv"),
+        mime_type: "text/csv;charset=utf-8".to_string(),
+        content: format!("\u{FEFF}{}", lines.join("\n")),
+    })
+}
+
+fn csv_cell(value: &str) -> String {
+    let text = value.replace('\r', " ").replace('\n', " ");
+    if text.contains(',') || text.contains('"') || text.contains('\n') {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text
+    }
+}
+
 // 中文注释：是什么：load_memory_timeline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_timeline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn load_memory_timeline(app: AppHandle, history_id: u64) -> AppResult<Vec<MemoryReview>> {
@@ -11771,6 +12166,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_app_data,
+            global_search,
             check_import_capacity,
             list_import_sessions,
             create_import_session,
@@ -11854,6 +12250,10 @@ pub fn run() {
             update_memory_review_status,
             rate_memory_review,
             undo_last_memory_review,
+            update_memory_plan_note,
+            batch_handle_memory_leeches,
+            adjust_memory_weights,
+            export_memory_reviews,
             load_memory_timeline,
             delete_history,
             clear_history,

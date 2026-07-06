@@ -4374,6 +4374,14 @@
   white-space: pre-wrap;
 }
 
+.memory-review-note {
+  margin: 8px 0 0;
+  color: #4b5b67;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .memory-review-main pre {
   max-height: 92px;
   margin: 8px 0 0;
@@ -4502,7 +4510,7 @@
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   align-content: start;
   gap: 8px 20px;
-  padding: 18px 24px 140px;
+  padding: 18px 24px 188px;
   overflow: auto;
 }
 
@@ -4510,7 +4518,7 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
-  padding: 18px 24px 140px;
+  padding: 18px 24px 188px;
 }
 
 .memory-show-more {
@@ -4528,7 +4536,7 @@
   right: 16px;
   bottom: 16px;
   left: 16px;
-  min-height: 104px;
+  min-height: 148px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4564,6 +4572,19 @@
   font-style: normal;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+.memory-note-field {
+  display: grid;
+  grid-template-columns: minmax(180px, 320px) auto;
+  gap: 8px;
+  align-items: end;
+  margin-top: 8px;
+}
+
+.memory-note-field textarea {
+  min-height: 58px;
+  resize: vertical;
 }
 
 .memory-rating-buttons {

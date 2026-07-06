@@ -264,6 +264,166 @@ export function createMemoryRepository(ctx) {
       })
     },
 
+    async update_memory_plan_note(payload) {
+      const planId = Number(payload.planId)
+      const note = `${payload.note ?? ''}`.trim().slice(0, 2000)
+      if (!Number.isFinite(planId) || planId <= 0) throw new Error('复习计划不存在')
+      return withConfiguredConn(async (conn) => {
+        const [result] = await conn.execute(
+          `UPDATE memory_plans p
+           INNER JOIN generation_history h ON h.id = p.history_id
+           SET p.note = ?
+           WHERE p.id = ? AND h.deleted_at IS NULL`,
+          [note, planId],
+        )
+        if (!result.affectedRows) {
+          const [rows] = await conn.execute(
+            `SELECT p.id
+             FROM memory_plans p
+             INNER JOIN generation_history h ON h.id = p.history_id
+             WHERE p.id = ? AND h.deleted_at IS NULL`,
+            [planId],
+          )
+          if (!rows.length) throw new Error('复习计划不存在')
+        }
+        return {
+          message: note ? '已保存复习备注' : '已清空复习备注',
+          data: await appData(payload.groupId ?? null),
+        }
+      })
+    },
+
+    async batch_handle_memory_leeches(payload) {
+      const action = `${payload.action ?? ''}`.trim()
+      const postponedUntil = `${payload.postponedUntil ?? ''}`.trim() || null
+      if (!['postpone', 'reset'].includes(action)) throw new Error('难记项处理方式不正确')
+      return withConfiguredConn(async (conn) => {
+        if (action === 'postpone') {
+          const [result] = await conn.execute(
+            `UPDATE memory_reviews r
+             INNER JOIN memory_plans p ON p.id = r.plan_id
+             INNER JOIN generation_history h ON h.id = r.history_id
+             SET r.status = 'postponed',
+                 r.reviewed_at = NULL,
+                 r.postponed_until = COALESCE(?, DATE_ADD(NOW(), INTERVAL 1 DAY))
+             WHERE p.enabled = 1
+               AND h.deleted_at IS NULL
+               AND p.lapse_count >= 5
+               AND r.status IN ('pending', 'postponed')`,
+            [postponedUntil],
+          )
+          return {
+            message: result.affectedRows ? `已推迟 ${result.affectedRows} 个难记复习节点` : '没有需要推迟的难记项',
+            data: await appData(payload.groupId ?? null),
+          }
+        }
+
+        const [result] = await conn.execute(
+          `UPDATE memory_plans p
+           INNER JOIN generation_history h ON h.id = p.history_id
+           SET p.lapse_count = 0,
+               p.state = 'review',
+               p.difficulty = LEAST(p.difficulty, 5.5),
+               p.stability_days = GREATEST(p.stability_days, 1)
+           WHERE p.enabled = 1
+             AND h.deleted_at IS NULL
+             AND p.lapse_count >= 5`,
+        )
+        return {
+          message: result.affectedRows ? `已重置 ${result.affectedRows} 个难记项` : '没有需要重置的难记项',
+          data: await appData(payload.groupId ?? null),
+        }
+      })
+    },
+
+    async adjust_memory_weights(payload) {
+      return withConfiguredConn(async (conn) => {
+        const [result] = await conn.execute(`
+          UPDATE memory_plans p
+          INNER JOIN generation_history h ON h.id = p.history_id
+          SET p.difficulty = LEAST(
+                10,
+                GREATEST(
+                  1,
+                  4
+                    + LEAST(p.lapse_count, 12) * 0.55
+                    + IF(p.review_count = 0, 0, p.lapse_count / p.review_count) * 2
+                    - LEAST(GREATEST(p.review_count - p.lapse_count, 0), 20) * 0.04
+                )
+              ),
+              p.stability_days = GREATEST(
+                0.15,
+                LEAST(
+                  365,
+                  p.stability_days * CASE
+                    WHEN p.lapse_count >= 5 THEN 0.85
+                    WHEN p.lapse_count >= 3 THEN 0.92
+                    WHEN p.lapse_count = 0 AND p.review_count >= 3 THEN 1.08
+                    ELSE 1
+                  END
+                )
+              )
+          WHERE p.enabled = 1 AND h.deleted_at IS NULL
+        `)
+        return {
+          message: result.affectedRows ? `已按错误次数重算 ${result.affectedRows} 个记忆权重` : '没有需要调整的记忆计划',
+          data: await appData(payload.groupId ?? null),
+        }
+      })
+    },
+
+    async export_memory_reviews() {
+      return withConfiguredConn(async (conn) => {
+        const [rows] = await conn.query(`
+          SELECT
+            DATE_FORMAT(l.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at,
+            COALESCE(g.name, h.source_label, '未分组') AS group_name,
+            COALESCE(h.result_name, h.source_label, '生成历史') AS source_name,
+            l.rating,
+            l.previous_state,
+            l.next_state,
+            l.previous_lapse_count,
+            p.lapse_count,
+            DATE_FORMAT(l.next_due_at, '%Y-%m-%d %H:%i:%s') AS next_due_at,
+            l.next_difficulty,
+            l.next_stability_days,
+            COALESCE(p.note, '') AS note,
+            CASE
+              WHEN CHAR_LENGTH(h.result) > 160 THEN CONCAT(SUBSTRING(h.result, 1, 160), '...')
+              ELSE h.result
+            END AS preview
+          FROM memory_review_logs l
+          INNER JOIN memory_plans p ON p.id = l.plan_id
+          INNER JOIN generation_history h ON h.id = l.history_id
+          LEFT JOIN material_groups g ON g.id = h.group_id
+          WHERE l.undone = 0 AND h.deleted_at IS NULL
+          ORDER BY l.reviewed_at DESC, l.id DESC
+        `)
+        const header = ['复习时间', '素材库', '来源', '评分', '上次阶段', '下次阶段', '之前忘记次数', '当前忘记次数', '下次复习', '难度', '稳定性天数', '备注', '内容预览']
+        const body = rows.map((row) => [
+          row.reviewed_at,
+          row.group_name,
+          row.source_name,
+          memoryRatingLabel(row.rating),
+          row.previous_state,
+          row.next_state,
+          row.previous_lapse_count,
+          row.lapse_count,
+          row.next_due_at,
+          Number(row.next_difficulty ?? 0).toFixed(2),
+          Number(row.next_stability_days ?? 0).toFixed(2),
+          row.note,
+          row.preview,
+        ])
+        const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '')
+        return {
+          fileName: `memory-reviews-${stamp}.csv`,
+          mimeType: 'text/csv;charset=utf-8',
+          content: `\uFEFF${[header, ...body].map((line) => line.map(csvCell).join(',')).join('\n')}`,
+        }
+      })
+    },
+
     // 中文注释：是什么：load_memory_timeline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_timeline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_memory_timeline(payload) {
       const historyId = Number(payload.historyId)
@@ -284,4 +444,9 @@ export function createMemoryRepository(ctx) {
   return {
     ...memoryCommands,
   }
+}
+
+function csvCell(value) {
+  const text = `${value ?? ''}`.replace(/\r?\n/g, ' ')
+  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }

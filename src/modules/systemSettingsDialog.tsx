@@ -23,6 +23,7 @@ export type SystemSettingsDialogProps = {
   operationJournal: OperationJournalEntry[]
   mediaConsistencyReport: MediaConsistencyReport | null
   tagStats: TagStat[]
+  initialTagSearch?: string
   onClose: () => void
   onDbConfigChange: (patch: Partial<DbConfig>) => void
   onTestDb: () => void | Promise<void>
@@ -59,6 +60,7 @@ export function SystemSettingsDialog({
   operationJournal,
   mediaConsistencyReport,
   tagStats,
+  initialTagSearch,
   onClose,
   onDbConfigChange,
   onTestDb,
@@ -210,6 +212,7 @@ export function SystemSettingsDialog({
             <TagCenterPanel
               busy={busy}
               initialTags={tagStats}
+              initialSearchTerm={initialTagSearch}
               statusOk={statusOk}
               onApplyAutoTagRules={onApplyAutoTagRules}
               onCleanupUnusedTags={onCleanupUnusedTags}

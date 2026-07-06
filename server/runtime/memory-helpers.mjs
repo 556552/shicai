@@ -24,7 +24,11 @@ const EMPTY_MEMORY_DATA = {
     dueCount: 0,
     overdueCount: 0,
     todayDueCount: 0,
+    leechCount: 0,
     completionRate: 0,
+    recallRate: 0,
+    currentStreak: 0,
+    longestStreak: 0,
     shouldNotify: false,
     notificationDate: '',
     notificationText: '',
@@ -34,6 +38,7 @@ const EMPTY_MEMORY_DATA = {
   dueReviews: [],
   upcomingReviews: [],
   dayCounts: [],
+  reviewDayCounts: [],
   progress: {
     groupStats: [],
     stateStats: [],
@@ -207,8 +212,9 @@ function historyMatchesMemoryRules(row, settings) {
   return planTags.some((tag) => tags.has(tag))
 }
 
-function memoryPauseSql(settings, planAlias = 'p') {
+function memoryPauseSql(settings, planAlias = 'p', historyAlias = 'h') {
   const pausedStates = normalizeMemoryPausedStates(settings.memoryPausedStates)
+  const pausedGroupIds = normalizeMemoryPlanGroupIds(settings.memoryPausedGroupIds)
   const clauses = []
   const params = []
   const stateValues = pausedStates.filter((state) => state !== 'leech')
@@ -219,10 +225,46 @@ function memoryPauseSql(settings, planAlias = 'p') {
   if (pausedStates.includes('leech')) {
     clauses.push(`${planAlias}.lapse_count < 5`)
   }
+  if (pausedGroupIds.length) {
+    clauses.push(`(${historyAlias}.group_id IS NULL OR ${historyAlias}.group_id NOT IN (${pausedGroupIds.map(() => '?').join(',')}))`)
+    params.push(...pausedGroupIds)
+  }
   return {
     sql: clauses.length ? `AND ${clauses.join(' AND ')}` : '',
     params,
   }
+}
+
+function dateKey(date) {
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function shiftedDateKey(key, days) {
+  const date = new Date(`${key}T00:00:00`)
+  date.setDate(date.getDate() + days)
+  return dateKey(date)
+}
+
+function memoryStreaks(dayRows) {
+  const dates = new Set(dayRows.map((row) => row.date).filter(Boolean))
+  let currentStreak = 0
+  let cursor = dateKey(new Date())
+  while (dates.has(cursor)) {
+    currentStreak += 1
+    cursor = shiftedDateKey(cursor, -1)
+  }
+
+  let longestStreak = 0
+  let activeStreak = 0
+  let previous = ''
+  for (const key of [...dates].sort()) {
+    activeStreak = previous && shiftedDateKey(previous, 1) === key ? activeStreak + 1 : 1
+    longestStreak = Math.max(longestStreak, activeStreak)
+    previous = key
+  }
+
+  return { currentStreak, longestStreak }
 }
 
 // 中文注释：是什么：memoryReviewSelectSql 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryReviewSelectSql 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -253,6 +295,7 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
       p.review_count,
       p.lapse_count,
       p.algorithm_version,
+      COALESCE(p.note, '') AS note,
       ROUND(
         100 * POW(
           1 + ${MEMORY_FORGETTING_FACTOR} * (
@@ -304,6 +347,7 @@ function mapMemoryReview(row) {
     reviewCount: Number(row.review_count),
     lapseCount: Number(row.lapse_count),
     algorithmVersion: row.algorithm_version,
+    note: row.note ?? '',
     retrievability: Number(row.retrievability),
     rating: row.rating,
     resultPreview: row.result_preview,
@@ -456,6 +500,30 @@ async function loadMemoryData(conn, settings) {
     ORDER BY day_date ASC
   `, pause.params)
 
+  const [reviewDayRows] = await conn.query(`
+    SELECT
+      DATE_FORMAT(DATE(l.reviewed_at), '%Y-%m-%d') AS date,
+      COUNT(*) AS count
+    FROM memory_review_logs l
+    INNER JOIN generation_history h ON h.id = l.history_id
+    WHERE l.undone = 0
+      AND h.deleted_at IS NULL
+      AND DATE(l.reviewed_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND CURDATE()
+    GROUP BY DATE(l.reviewed_at)
+    ORDER BY date ASC
+  `)
+
+  const [streakRows] = await conn.query(`
+    SELECT DATE_FORMAT(DATE(l.reviewed_at), '%Y-%m-%d') AS date
+    FROM memory_review_logs l
+    INNER JOIN generation_history h ON h.id = l.history_id
+    WHERE l.undone = 0
+      AND h.deleted_at IS NULL
+      AND DATE(l.reviewed_at) >= DATE_SUB(CURDATE(), INTERVAL 365 DAY)
+    GROUP BY DATE(l.reviewed_at)
+    ORDER BY date ASC
+  `)
+
   const [groupStatsRows] = await conn.query(`
     SELECT
       h.group_id,
@@ -495,6 +563,7 @@ async function loadMemoryData(conn, settings) {
   const dueCount = Number(totals.due_count ?? 0)
   const overdueCount = Number(totals.overdue_count ?? 0)
   const shouldNotify = Boolean(Number(totals.after_notify_time)) && dueCount > 0
+  const streaks = memoryStreaks(streakRows)
   const notificationText = shouldNotify
     ? `记忆提醒：今天有 ${dueCount} 条历史记录需要复习，其中 ${overdueCount} 条已逾期`
     : ''
@@ -511,6 +580,8 @@ async function loadMemoryData(conn, settings) {
       leechCount: Number(totals.leech_count ?? 0),
       dailyLimit: limit,
       pausedCount: Number(totals.paused_count ?? 0),
+      currentStreak: streaks.currentStreak,
+      longestStreak: streaks.longestStreak,
       recallRate: Number(totals.recall_rate ?? 0),
       completionRate: totalReviews ? Math.round((reviewedCount / totalReviews) * 100) : 0,
       shouldNotify,
@@ -521,6 +592,10 @@ async function loadMemoryData(conn, settings) {
     upcomingReviews: upcomingRows.map(mapMemoryReview),
     // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     dayCounts: dayRows.map((row) => ({
+      date: row.date,
+      count: Number(row.count),
+    })),
+    reviewDayCounts: reviewDayRows.map((row) => ({
       date: row.date,
       count: Number(row.count),
     })),

@@ -20,6 +20,22 @@ export function createMemoryCommands(ctx) {
       return service.undo_last_memory_review(payload, req)
     },
 
+    async update_memory_plan_note(payload, req) {
+      return service.update_memory_plan_note(payload, req)
+    },
+
+    async batch_handle_memory_leeches(payload, req) {
+      return service.batch_handle_memory_leeches(payload, req)
+    },
+
+    async adjust_memory_weights(payload, req) {
+      return service.adjust_memory_weights(payload, req)
+    },
+
+    async export_memory_reviews(payload, req) {
+      return service.export_memory_reviews(payload, req)
+    },
+
     async load_memory_timeline(payload, req) {
       return service.load_memory_timeline(payload, req)
     },

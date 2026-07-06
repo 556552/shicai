@@ -16,6 +16,10 @@ export function createAccessService(ctx) {
       return repository.load_app_data(payload, req)
     },
 
+    async global_search(payload, req) {
+      return repository.global_search(payload, req)
+    },
+
     async initialize_database(payload, req) {
       return repository.initialize_database(payload, req)
     },

@@ -10,6 +10,7 @@ export {
   MemoryFuturePanel,
   MemoryLeechPanel,
   MemoryProgressPanel,
+  MemoryReviewStatsPanel,
   MemorySettingsPanel,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
@@ -19,6 +20,7 @@ export {
 export type {
   MemoryFuturePanelProps,
   MemoryLeechPanelProps,
+  MemoryReviewStatsPanelProps,
   MemorySettingsPanelProps,
   MemoryUpcomingPanelProps,
 } from './memoryPanels'

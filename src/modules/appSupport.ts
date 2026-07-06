@@ -105,6 +105,7 @@ export type AppSettings = {
   memoryPlanGroupIds: number[]
   memoryPlanTags: string[]
   memoryPausedStates: MemoryPauseState[]
+  memoryPausedGroupIds: number[]
 }
 
 export type SmartSeparatorSettings = {

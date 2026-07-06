@@ -761,6 +761,7 @@ export async function createSchema(conn) {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       history_id BIGINT UNSIGNED NOT NULL,
       enabled TINYINT(1) NOT NULL DEFAULT 1,
+      note TEXT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
@@ -817,6 +818,7 @@ export async function createSchema(conn) {
   await addColumn('memory_plans', 'lapse_count INT UNSIGNED NOT NULL DEFAULT 0')
   await addColumn('memory_plans', 'last_reviewed_at DATETIME NULL')
   await addColumn('memory_plans', 'due_at DATETIME NULL')
+  await addColumn('memory_plans', 'note TEXT NULL')
   await addColumn(
     'memory_plans',
     `algorithm_version VARCHAR(40) NOT NULL DEFAULT '${MEMORY_ALGORITHM_VERSION}'`,
@@ -1367,6 +1369,13 @@ async function addTagManagementSchema(conn) {
   `)
 }
 
+// 中文注释：复习备注字段单独迁移，保证旧库升级后可直接保存卡片备注。
+async function addMemoryReviewManagementSchema(conn) {
+  await conn.query('ALTER TABLE memory_plans ADD COLUMN note TEXT NULL').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+  })
+}
+
 export const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1467,6 +1476,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 20,
     name: 'tag_management',
     up: addTagManagementSchema,
+  },
+  {
+    version: 21,
+    name: 'memory_review_management',
+    up: addMemoryReviewManagementSchema,
   },
 ]
 

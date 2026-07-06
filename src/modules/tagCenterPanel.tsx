@@ -59,6 +59,7 @@ type TagActionMode = 'rename' | 'merge' | 'delete' | 'meta'
 export type TagCenterPanelProps = {
   busy: boolean
   initialTags: TagStat[]
+  initialSearchTerm?: string
   onApplyAutoTagRules: () => Promise<boolean>
   onCleanupUnusedTags: () => Promise<boolean>
   onDeleteAutoTagRule: (id: number) => Promise<boolean>
@@ -117,6 +118,7 @@ function ruleLabel(rule: AutoTagRule) {
 export function TagCenterPanel({
   busy,
   initialTags,
+  initialSearchTerm = '',
   onApplyAutoTagRules,
   onCleanupUnusedTags,
   onDeleteAutoTagRule,
@@ -131,7 +133,10 @@ export function TagCenterPanel({
   statusOk,
 }: TagCenterPanelProps) {
   const [result, setResult] = useState<TagCenterResult>(() => resultFromStats(initialTags))
-  const [searchTerm, setSearchTerm] = useState('')
+  const [searchState, setSearchState] = useState(() => ({
+    initialSearchTerm,
+    value: initialSearchTerm,
+  }))
   const [source, setSource] = useState<TagCenterSource>('all')
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -145,13 +150,16 @@ export function TagCenterPanel({
   const [rulesLoading, setRulesLoading] = useState(false)
   const [ruleDraft, setRuleDraft] = useState<AutoTagRuleDraft>(DEFAULT_RULE_DRAFT)
   const [ruleTargetText, setRuleTargetText] = useState('')
+  const initialResult = useMemo(() => resultFromStats(initialTags), [initialTags])
+  const resolvedResult = result.tags.length ? result : initialResult
+  const searchTerm = searchState.initialSearchTerm === initialSearchTerm ? searchState.value : initialSearchTerm
   const disabled = busy || loading || rulesLoading || !statusOk
   const normalizedSearch = searchTerm.trim().replace(/^#+/, '').toLowerCase()
-  const displayedTags = useMemo(() => result.tags.filter((tag) => {
+  const displayedTags = useMemo(() => resolvedResult.tags.filter((tag) => {
     if (!tagMatchesSource(tag, source)) return false
     if (!normalizedSearch) return true
     return tag.name.includes(normalizedSearch)
-  }), [normalizedSearch, result.tags, source])
+  }), [normalizedSearch, resolvedResult.tags, source])
   const tagGroups = useMemo(() => {
     const groups = new Map<string, TagCenterEntry[]>()
     for (const tag of displayedTags) {
@@ -161,15 +169,13 @@ export function TagCenterPanel({
     return [...groups.entries()].sort(([left], [right]) => left.localeCompare(right, 'zh-Hans-CN'))
   }, [displayedTags])
   const groupOptions = useMemo(() => {
-    const groups = new Set(result.tags.map((tag) => tag.groupName?.trim()).filter(Boolean) as string[])
+    const groups = new Set(resolvedResult.tags.map((tag) => tag.groupName?.trim()).filter(Boolean) as string[])
     return [...groups].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
-  }, [result.tags])
-  const suggestionOptions = suggestions.length ? suggestions : result.tags
-
-  useEffect(() => {
-    if (result.tags.length || !initialTags.length) return
-    setResult(resultFromStats(initialTags))
-  }, [initialTags, result.tags.length])
+  }, [resolvedResult.tags])
+  const suggestionOptions = suggestions.length ? suggestions : resolvedResult.tags
+  function setSearchTerm(value: string) {
+    setSearchState({ initialSearchTerm, value })
+  }
 
   useEffect(() => {
     if (!statusOk) return
@@ -293,7 +299,7 @@ export function TagCenterPanel({
     await refreshTags()
   }
 
-  const totalUsage = result.summary.materialCount + result.summary.quoteCount
+  const totalUsage = resolvedResult.summary.materialCount + resolvedResult.summary.quoteCount
 
   return (
     <section className="system-settings-card tag-center-panel">
@@ -312,7 +318,7 @@ export function TagCenterPanel({
         <div>
           <span className="eyebrow">标签</span>
           <strong>全局标签管理</strong>
-          <small>统计 {result.total} 个标签 · 引用 {totalUsage} 次</small>
+          <small>统计 {resolvedResult.total} 个标签 · 引用 {totalUsage} 次</small>
         </div>
         <div className="tag-center-head-actions">
           <NativeButton className="native-action-button" type="button" onClick={() => void cleanupUnusedTags()} disabled={disabled}>
@@ -342,10 +348,10 @@ export function TagCenterPanel({
       </div>
 
       <div className="tag-center-summary" aria-label="标签统计">
-        <span><small>素材引用</small><strong>{result.summary.materialCount}</strong></span>
-        <span><small>语录引用</small><strong>{result.summary.quoteCount}</strong></span>
+        <span><small>素材引用</small><strong>{resolvedResult.summary.materialCount}</strong></span>
+        <span><small>语录引用</small><strong>{resolvedResult.summary.quoteCount}</strong></span>
         <span><small>当前显示</small><strong>{displayedTags.length}</strong></span>
-        <span><small>共同标签</small><strong>{result.tags.filter((tag) => tag.materialCount > 0 && tag.quoteCount > 0).length}</strong></span>
+        <span><small>共同标签</small><strong>{resolvedResult.tags.filter((tag) => tag.materialCount > 0 && tag.quoteCount > 0).length}</strong></span>
       </div>
 
       {errorMessage ? <div className="tag-center-error">{errorMessage}</div> : null}

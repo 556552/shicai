@@ -15,6 +15,8 @@ export type MemorySummary = {
   leechCount: number
   dailyLimit: number
   pausedCount: number
+  currentStreak: number
+  longestStreak: number
   recallRate: number
   completionRate: number
   shouldNotify: boolean
@@ -47,6 +49,7 @@ export type MemoryReview = {
   reviewCount: number
   lapseCount: number
   algorithmVersion: string
+  note: string
   retrievability: number
   rating: MemoryRating | null
   resultPreview: string
@@ -86,5 +89,6 @@ export type MemoryData = {
   dueReviews: MemoryReview[]
   upcomingReviews: MemoryReview[]
   dayCounts: MemoryDayCount[]
+  reviewDayCounts: MemoryDayCount[]
   progress: MemoryProgress
 }

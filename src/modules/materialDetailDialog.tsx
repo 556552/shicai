@@ -1,6 +1,6 @@
 import { History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { MaterialDetailViewer, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
@@ -73,11 +73,18 @@ export function MaterialDetailDialog({
   onOpenImage,
 }: MaterialDetailDialogProps) {
   const tags = materialTags(viewer.item)
-  const [noteDraft, setNoteDraft] = useState(viewer.item.note ?? '')
-
-  useEffect(() => {
-    setNoteDraft(viewer.item.note ?? '')
-  }, [viewer.item.id, viewer.item.note])
+  const sourceNote = viewer.item.note ?? ''
+  const [noteDraftState, setNoteDraftState] = useState(() => ({
+    itemId: viewer.item.id,
+    sourceNote,
+    value: sourceNote,
+  }))
+  const noteDraft = noteDraftState.itemId === viewer.item.id && noteDraftState.sourceNote === sourceNote
+    ? noteDraftState.value
+    : sourceNote
+  function setNoteDraft(value: string) {
+    setNoteDraftState({ itemId: viewer.item.id, sourceNote, value })
+  }
 
   return (
     <section

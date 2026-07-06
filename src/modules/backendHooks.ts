@@ -39,6 +39,7 @@ import type {
   SaveGenerationHistoryResult,
 } from './appSupport'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
+import type { GlobalSearchResponse } from './globalSearchTypes'
 
 type ImportSessionUpdatePayload = Partial<Pick<
   ImportTaskSession,
@@ -114,6 +115,12 @@ type SaveHistoryPayload = {
   ruleSnapshot: GenerationRuleSnapshot
 }
 
+type MemoryExportResult = {
+  fileName: string
+  mimeType: string
+  content: string
+}
+
 // 中文注释：是什么：useAccessBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useAccessBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useAccessBackend() {
   // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
@@ -136,6 +143,8 @@ export function useAppBackend() {
     // 中文注释：是什么：loadAppData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadAppData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     loadAppData: (groupId: number | null) =>
       callBackend<AppData>('load_app_data', { groupId }),
+    globalSearch: (query: string, limit = 8) =>
+      callBackend<GlobalSearchResponse>('global_search', { query, limit }),
     // 中文注释：是什么：saveAppSettings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveAppSettings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     saveAppSettings: (settings: AppSettings) =>
       callBackend<AppData>('save_app_settings', { settings }),
@@ -434,6 +443,14 @@ export function useMemoryBackend() {
     // 中文注释：是什么：undoLastMemoryReview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undoLastMemoryReview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     undoLastMemoryReview: (groupId: number | null) =>
       callBackend<MutationResult>('undo_last_memory_review', { groupId }),
+    updateMemoryPlanNote: (planId: number, note: string, groupId: number | null) =>
+      callBackend<MutationResult>('update_memory_plan_note', { planId, note, groupId }),
+    batchHandleMemoryLeeches: (action: 'postpone' | 'reset', postponedUntil: string | null, groupId: number | null) =>
+      callBackend<MutationResult>('batch_handle_memory_leeches', { action, postponedUntil, groupId }),
+    adjustMemoryWeights: (groupId: number | null) =>
+      callBackend<MutationResult>('adjust_memory_weights', { groupId }),
+    exportMemoryReviews: () =>
+      callBackend<MemoryExportResult>('export_memory_reviews'),
     // 中文注释：是什么：updateMemoryReviewStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateMemoryReviewStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     updateMemoryReviewStatus: (
       id: number,

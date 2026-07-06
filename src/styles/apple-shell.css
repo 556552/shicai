@@ -269,6 +269,105 @@ body,
   border-bottom: 1px solid var(--apple-separator);
 }
 
+.global-search-panel {
+  display: grid;
+  gap: 8px;
+}
+
+.global-search-panel .native-search-field {
+  width: 100%;
+}
+
+.global-search-results {
+  display: grid;
+  gap: 10px;
+  max-height: 360px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.global-search-status {
+  padding: 6px 10px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.global-search-group {
+  display: grid;
+  gap: 4px;
+}
+
+.global-search-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  font-weight: 760;
+}
+
+.global-search-group-title small {
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.global-search-row {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: transparent;
+  text-align: left;
+}
+
+.global-search-row:hover,
+.global-search-row:focus-visible {
+  background: var(--apple-surface-secondary);
+}
+
+.global-search-row > svg {
+  color: var(--apple-text-secondary);
+}
+
+.global-search-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.global-search-row-main strong,
+.global-search-row-main small,
+.global-search-row-main em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.global-search-row-main strong {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 760;
+}
+
+.global-search-row-main small,
+.global-search-row-main em {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 620;
+}
+
 .sidebar-system-launcher {
   flex: 0 0 auto;
   margin-top: auto;

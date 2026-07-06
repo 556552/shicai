@@ -150,6 +150,7 @@ import {
   GenerationBasicsPanel,
   GenerationOptionsPanel,
   GenerationPresetPanel,
+  type GlobalSearchResult,
   HISTORY_FAVORITES_KEY,
   HistoryInspector,
   HistoryPanel,
@@ -240,6 +241,7 @@ import {
   MemoryFuturePanel,
   MemoryLeechPanel,
   MemoryProgressPanel,
+  MemoryReviewStatsPanel,
   MemorySettingsPanel,
   memorySourceName,
   MemorySummaryGrid,
@@ -286,6 +288,7 @@ import {
   useDisplayBackend,
   useFileBackend,
   useGenerationBackend,
+  useGlobalSearch,
   useHistoryBackend,
   useImportBackend,
   useMaterialBackend,
@@ -1089,6 +1092,7 @@ function App() {
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
+  const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
@@ -1135,6 +1139,7 @@ function App() {
   const [memoryReviewDetail, setMemoryReviewDetail] = useState<HistoryResultDetail | null>(null)
   const [memoryAnswerVisible, setMemoryAnswerVisible] = useState(false)
   const [memoryStudyError, setMemoryStudyError] = useState('')
+  const [memoryNoteDraft, setMemoryNoteDraft] = useState('')
   const [memoryReviewVisibleLimit, setMemoryReviewVisibleLimit] = useState(MEMORY_REVIEW_PAGE_SIZE)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1156,6 +1161,11 @@ function App() {
   const complexDraftGroupRef = useRef<number | null>(null)
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
+  const applyHistoryDetailRef = useRef<(
+    entry: GenerationHistory,
+    detail: HistoryResultDetail,
+    fullscreen?: boolean,
+  ) => void>(applyHistoryDetail)
   const accessBackend = useAccessBackend()
   const appBackend = useAppBackend()
   const backgroundBackend = useBackgroundBackend()
@@ -1189,6 +1199,7 @@ function App() {
   const documentImportTriggerRef = useRef<HTMLElement | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
+  applyHistoryDetailRef.current = applyHistoryDetail
 
   confirmDialogKeyboardRef.current = {
     // 中文注释：是什么：confirm 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 confirm 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1721,7 +1732,7 @@ function App() {
         // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         .then((detail) => {
           if (cancelled) return
-          applyHistoryDetail(latestHistory, detail)
+          applyHistoryDetailRef.current(latestHistory, detail)
           setResultSource({
             historyId: latestHistory.id,
             label: `当前素材库上次历史：${historySourceName(latestHistory)} · ${latestHistory.createdAt}`,
@@ -2430,6 +2441,10 @@ function App() {
     () => Math.max(1, ...(data?.memory.dayCounts.map((day) => day.count) ?? [0])),
     [data?.memory.dayCounts],
   )
+  const maxMemoryReviewDayCount = useMemo(
+    () => Math.max(1, ...(data?.memory.reviewDayCounts.map((day) => day.count) ?? [0])),
+    [data?.memory.reviewDayCounts],
+  )
   // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const fallbackMemoryReviewItems = useMemo(() => {
     if (!activeMemoryReview || !memoryAnswerVisible) return []
@@ -2499,6 +2514,8 @@ function App() {
         ...runningImportSessions.slice(0, 3),
         ...recentImportSessions.slice(0, 5),
       ]
+  const globalSearch = useGlobalSearch(appBackend, statusOk, (error) => setNotice(errorMessage(error)))
+
   const importReportItems = useMemo(
     // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
     () => importReportSession?.items
@@ -5224,7 +5241,6 @@ function App() {
         previous: rollingPrevious,
       })
       selections.push(...batch.selections)
-      rollingPrevious = appendPreviousSelections(rollingPrevious, batch.selections)
       lastMeta = batch.meta
     }
 
@@ -6062,6 +6078,7 @@ function App() {
       setMemoryReviewDetail(detail)
       setMemoryAnswerVisible(false)
       setMemoryStudyError('')
+      setMemoryNoteDraft(review.note ?? '')
       setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
       setNotice('请先主动回忆，再显示内容')
     })
@@ -6074,6 +6091,7 @@ function App() {
     setMemoryReviewDetail(null)
     setMemoryAnswerVisible(false)
     setMemoryStudyError('')
+    setMemoryNoteDraft('')
     setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
   }
 
@@ -6132,6 +6150,55 @@ function App() {
       const result = await memoryBackend.backfillMemoryPlans(selectedGroupId)
       applyData(result.data)
       setNotice(result.message)
+    })
+  }
+
+  async function saveMemoryReviewNote() {
+    if (!activeMemoryReview) return
+    await runAction(async () => {
+      const result = await memoryBackend.updateMemoryPlanNote(activeMemoryReview.planId, memoryNoteDraft, selectedGroupId)
+      applyData(result.data)
+      setActiveMemoryReview((current) =>
+        current && current.planId === activeMemoryReview.planId
+          ? { ...current, note: memoryNoteDraft.trim() }
+          : current,
+      )
+      setMemoryActionNotice(result.message)
+      setNotice(result.message)
+    })
+  }
+
+  async function batchHandleMemoryLeeches(action: 'postpone' | 'reset') {
+    const postponedUntil = action === 'postpone'
+      ? nextMemoryNotifyDateTime(data?.settings.memoryNotifyTime)
+      : null
+    await runAction(async () => {
+      const result = await memoryBackend.batchHandleMemoryLeeches(action, postponedUntil, selectedGroupId)
+      applyData(result.data)
+      setMemoryActionNotice(result.message)
+      setNotice(result.message)
+    })
+  }
+
+  async function adjustMemoryWeights() {
+    await runAction(async () => {
+      const result = await memoryBackend.adjustMemoryWeights(selectedGroupId)
+      applyData(result.data)
+      setMemoryActionNotice(result.message)
+      setNotice(result.message)
+    })
+  }
+
+  async function exportMemoryReviews() {
+    await runAction(async () => {
+      const exported = await memoryBackend.exportMemoryReviews()
+      if (browserMode) {
+        const exportedName = downloadTextFileFromBrowser(exported.fileName, exported.content)
+        setNotice(`已下载复习结果：${exportedName}`)
+        return
+      }
+      const exportedPath = await fileBackend.exportTextFile(exported.fileName, exported.content)
+      if (exportedPath) setNotice(`已导出复习结果：${exportedPath}`)
     })
   }
 
@@ -6554,6 +6621,65 @@ function App() {
     setMobileView(mobileViewForWorkspace(module))
   }
 
+  async function openGlobalSearchResult(result: GlobalSearchResult) {
+    const query = (globalSearch.result?.query || globalSearch.query || result.title).trim().replace(/^#/, '')
+    setMaterialLibraryDialogOpen(false)
+    setBackgroundLibraryOpen(false)
+
+    if (result.kind === 'material') {
+      if (result.groupId && result.groupId !== selectedGroupId) {
+        const opened = await selectGroup(result.groupId)
+        if (!opened) return
+      }
+      setSearchTerm(query)
+      setMaterialSearchQuery(query)
+      setMaterialStatusFilter('all')
+      setMaterialTypeFilter('all')
+      setMaterialWeightFilter('all')
+      setMaterialTagFilter('')
+      setMaterialSourceFilter('')
+      updateActiveWorkspaceModule('materials')
+      setMobileView('materials')
+      setNotice(`已定位到素材：${result.title}`)
+      return
+    }
+
+    if (result.kind === 'quote') {
+      if (result.groupId) setSelectedQuoteGroupId(result.groupId)
+      setCurrentQuoteId(result.targetId)
+      setQuoteSearchTerm(query)
+      setQuoteStatusFilter('all')
+      setQuoteTagFilter('')
+      setQuoteManagerOpen(true)
+      setNotice(`已打开语录：${result.title}`)
+      return
+    }
+
+    if (result.kind === 'history') {
+      setHistorySearchTerm(query)
+      setHistorySearchQuery(query)
+      setHistoryGroupFilter(result.groupId ? `group:${result.groupId}` : 'all')
+      setHistoryDateFilter('')
+      setHistoryFavoriteOnly(false)
+      updateActiveWorkspaceModule('history')
+      setMobileView('history')
+      setNotice(`已定位到历史：${result.title}`)
+      return
+    }
+
+    if (result.kind === 'import') {
+      setImportTaskSearch(query || String(result.targetId))
+      updateActiveWorkspaceModule('imports')
+      setMobileView('imports')
+      setNotice(`已定位到导入任务：${result.title}`)
+      return
+    }
+
+    setSystemTagSearchTerm(query)
+    setMysqlSettingsOpen(true)
+    setNotice(`已打开标签中心：${result.title}`)
+  }
+
   // 中文注释：是什么：openMaterialLibrary 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openMaterialLibrary 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function openMaterialLibrary(groupId: number) {
     if (!statusOk || busy) return
@@ -6569,6 +6695,7 @@ function App() {
   // 中文注释：是什么：showMobileView 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 showMobileView 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function showMobileView(view: MobileView) {
     if (view === 'mysql') {
+      setSystemTagSearchTerm('')
       setMysqlSettingsOpen(true)
       return
     }
@@ -6802,7 +6929,12 @@ function App() {
               materialTotalCount={libraryMaterialTotalCount}
               backgroundTotalCount={backgroundAssetTotalCount}
               runningImportCount={runningImportSessions.length}
+              globalSearchBusy={globalSearch.loading}
+              globalSearchQuery={globalSearch.query}
+              globalSearchResult={globalSearch.result}
               onOpenModule={openWorkspaceModule}
+              onGlobalSearchQueryChange={globalSearch.setQuery}
+              onOpenGlobalSearchResult={openGlobalSearchResult}
             />
           )}
           footer={(
@@ -6811,7 +6943,10 @@ function App() {
               triggerRef={systemSettingsTriggerRef}
               onOpen={
                 /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                () => setMysqlSettingsOpen(true)}
+                () => {
+                  setSystemTagSearchTerm('')
+                  setMysqlSettingsOpen(true)
+                }}
             />
           )}
         />
@@ -8096,9 +8231,18 @@ function App() {
                 onRequestNotificationPermission={requestMemoryNotificationPermission}
                 onBackfillMemory={backfillMemory}
                 onUndoLastReview={undoLastMemoryReview}
+                onExportReviews={exportMemoryReviews}
+                onAdjustWeights={adjustMemoryWeights}
               />
 
-              <MemoryLeechPanel className="memory-leech-panel" reviews={leechReviews} onLoadTimeline={loadMemoryTimeline} />
+              <MemoryLeechPanel
+                className="memory-leech-panel"
+                reviews={leechReviews}
+                busy={busy}
+                onLoadTimeline={loadMemoryTimeline}
+                onBatchPostpone={() => batchHandleMemoryLeeches('postpone')}
+                onBatchReset={() => batchHandleMemoryLeeches('reset')}
+              />
               <MemorySummaryGrid summary={memorySummary} />
               <MemoryProgressPanel progress={data?.memory.progress} />
               <MemoryCurveCard />
@@ -8143,6 +8287,7 @@ function App() {
                             {review.effectiveDueAt}
                           </span>
                           <p className="memory-review-preview">{memoryReviewPreviewText(review)}</p>
+                          {review.note ? <p className="memory-review-note">{review.note}</p> : null}
                           <div className="memory-review-metrics">
                             <span>{memoryReviewStateLabel(review)}</span>
                             <span>记忆概率 {Math.round(review.retrievability)}%</span>
@@ -8223,6 +8368,12 @@ function App() {
                 className="memory-future-panel"
                 dayCounts={data?.memory.dayCounts ?? []}
                 maxCount={maxMemoryDayCount}
+              />
+
+              <MemoryReviewStatsPanel
+                className="memory-review-stats-panel"
+                dayCounts={data?.memory.reviewDayCounts ?? []}
+                maxCount={maxMemoryReviewDayCount}
               />
 
               <MemoryUpcomingPanel
@@ -8588,6 +8739,7 @@ function App() {
           operationJournal={operationJournal}
           mediaConsistencyReport={mediaConsistencyReport}
           tagStats={data?.tagStats ?? []}
+          initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
           onDbConfigChange={
             /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
@@ -9820,6 +9972,7 @@ function App() {
           busy={busy}
           answerVisible={memoryAnswerVisible}
           studyError={memoryStudyError}
+          noteDraft={memoryNoteDraft}
           visibleLimit={memoryReviewVisibleLimit}
           mediaPageSize={MEDIA_RESULT_PAGE_SIZE}
           textPageSize={MEMORY_REVIEW_PAGE_SIZE}
@@ -9831,6 +9984,8 @@ function App() {
           expandedKeys={expandedResultKeys}
           showDiagnostics={effectiveDisplayDiagnosticsVisible}
           onClose={closeMemoryReview}
+          onNoteDraftChange={setMemoryNoteDraft}
+          onSaveNote={saveMemoryReviewNote}
           onShowAnswer={
             /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             () => {

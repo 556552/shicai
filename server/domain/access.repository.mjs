@@ -6,6 +6,7 @@ export function createAccessRepository(ctx) {
     clearAccessFailures,
     ensureDatabase,
     errorMessage,
+    historyLikePattern,
     issueAccessToken,
     mergeStoredPassword,
     normalizeDesiredRetention,
@@ -56,6 +57,13 @@ export function createAccessRepository(ctx) {
         historyQuery: payload.historyQuery,
       })
     },
+
+    async global_search(payload) {
+      const query = `${payload.query ?? ''}`.trim().toLowerCase().slice(0, 120)
+      const limit = Math.min(12, Math.max(3, Math.floor(Number(payload.limit) || 8)))
+      if (!query) return emptyGlobalSearch(query)
+      return withConfiguredConn((conn) => loadGlobalSearchResults(conn, query, limit, historyLikePattern(query)))
+    },
   }
 
   const appConfigCommands = {
@@ -95,4 +103,239 @@ export function createAccessRepository(ctx) {
     ...appCommands,
     ...appConfigCommands,
   }
+}
+
+function emptyGlobalSearch(query) {
+  return {
+    query,
+    total: 0,
+    groups: globalSearchGroups({
+      material: [],
+      quote: [],
+      history: [],
+      import: [],
+      tag: [],
+    }),
+  }
+}
+
+async function loadGlobalSearchResults(conn, query, limit, keyword) {
+  const [materialRows] = await conn.query(
+    `SELECT
+       mi.id,
+       mi.group_id,
+       COALESCE(mi.title, '') AS title,
+       mi.value,
+       mi.item_type,
+       mg.name AS group_name,
+       DATE_FORMAT(mi.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(mi.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM material_items mi
+     INNER JOIN material_groups mg ON mg.id = mi.group_id
+     WHERE mi.deleted_at IS NULL
+       AND mg.deleted_at IS NULL
+       AND (
+         LOWER(COALESCE(mi.title, '')) LIKE ? ESCAPE '\\\\'
+         OR LOWER(mi.value) LIKE ? ESCAPE '\\\\'
+         OR LOWER(COALESCE(mi.tags_json, '')) LIKE ? ESCAPE '\\\\'
+         OR LOWER(COALESCE(mi.note, '')) LIKE ? ESCAPE '\\\\'
+         OR LOWER(mg.name) LIKE ? ESCAPE '\\\\'
+       )
+     ORDER BY mi.updated_at DESC, mi.id DESC
+     LIMIT ${limit}`,
+    [keyword, keyword, keyword, keyword, keyword],
+  )
+  const [quoteRows] = await conn.query(
+    `SELECT
+       qi.id,
+       qi.group_id,
+       qi.value,
+       qg.name AS group_name,
+       DATE_FORMAT(qi.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(qi.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM quote_items qi
+     INNER JOIN quote_groups qg ON qg.id = qi.group_id
+     WHERE qi.deleted_at IS NULL
+       AND qg.deleted_at IS NULL
+       AND (
+         LOWER(qi.value) LIKE ? ESCAPE '\\\\'
+         OR LOWER(COALESCE(qi.tags_json, '')) LIKE ? ESCAPE '\\\\'
+         OR LOWER(qg.name) LIKE ? ESCAPE '\\\\'
+       )
+     ORDER BY qi.updated_at DESC, qi.id DESC
+     LIMIT ${limit}`,
+    [keyword, keyword, keyword],
+  )
+  const [historyRows] = await conn.query(
+    `SELECT
+       h.id,
+       h.group_id,
+       COALESCE(h.result_name, '') AS result_name,
+       COALESCE(h.source_label, g.name, '历史记录') AS source_label,
+       h.result,
+       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+     FROM generation_history h
+     LEFT JOIN material_groups g ON g.id = h.group_id
+     WHERE h.deleted_at IS NULL
+       AND (
+         LOWER(COALESCE(h.result_name, '')) LIKE ? ESCAPE '\\\\'
+         OR LOWER(COALESCE(h.source_label, g.name, '')) LIKE ? ESCAPE '\\\\'
+         OR LOWER(h.result) LIKE ? ESCAPE '\\\\'
+         OR LOWER(COALESCE(h.rule_snapshot, '')) LIKE ? ESCAPE '\\\\'
+       )
+     ORDER BY h.created_at DESC, h.id DESC
+     LIMIT ${limit}`,
+    [keyword, keyword, keyword, keyword],
+  )
+  const [importRows] = await conn.query(
+    `SELECT
+       s.id,
+       s.target_group_id,
+       s.session_key,
+       s.status,
+       COALESCE(s.source_file_name, '') AS source_file_name,
+       COALESCE(g.name, '') AS group_name,
+       DATE_FORMAT(s.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM import_sessions s
+     LEFT JOIN material_groups g ON g.id = s.target_group_id
+     WHERE s.deleted_at IS NULL
+       AND (
+         CAST(s.id AS CHAR) LIKE ? ESCAPE '\\\\'
+         OR LOWER(s.session_key) LIKE ? ESCAPE '\\\\'
+         OR LOWER(s.status) LIKE ? ESCAPE '\\\\'
+         OR LOWER(COALESCE(s.source_file_name, '')) LIKE ? ESCAPE '\\\\'
+         OR LOWER(COALESCE(s.source_file_hash, '')) LIKE ? ESCAPE '\\\\'
+         OR LOWER(COALESCE(g.name, '')) LIKE ? ESCAPE '\\\\'
+         OR EXISTS (
+           SELECT 1 FROM import_items ii
+           WHERE ii.session_id = s.id
+             AND (
+               LOWER(ii.client_item_id) LIKE ? ESCAPE '\\\\'
+               OR LOWER(ii.status) LIKE ? ESCAPE '\\\\'
+               OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\\\'
+               OR LOWER(COALESCE(ii.text_content, ii.text_preview, '')) LIKE ? ESCAPE '\\\\'
+               OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+             )
+         )
+       )
+     ORDER BY s.updated_at DESC, s.id DESC
+     LIMIT ${limit}`,
+    [keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword],
+  )
+  const [tagRows] = await conn.query(
+    `SELECT
+       t.id,
+       t.name,
+       t.group_name,
+       t.color,
+       COUNT(it.item_id) AS total_count,
+       DATE_FORMAT(t.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM tags t
+     LEFT JOIN item_tags it ON it.tag_id = t.id
+     WHERE LOWER(t.name) LIKE ? ESCAPE '\\\\'
+        OR LOWER(COALESCE(t.group_name, '')) LIKE ? ESCAPE '\\\\'
+     GROUP BY t.id, t.name, t.group_name, t.color, t.updated_at
+     ORDER BY total_count DESC, t.name ASC
+     LIMIT ${limit}`,
+    [keyword, keyword],
+  )
+
+  const groups = globalSearchGroups({
+    material: materialRows.map((row) => globalSearchItem({
+      kind: 'material',
+      id: row.id,
+      groupId: row.group_id,
+      title: row.title || previewText(row.value, 48) || '未命名素材',
+      subtitle: `${row.group_name ?? '素材库'} · ${row.item_type ?? '素材'}`,
+      snippet: previewText(row.value, 140),
+      sourceLabel: row.group_name ?? '素材库',
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })),
+    quote: quoteRows.map((row) => globalSearchItem({
+      kind: 'quote',
+      id: row.id,
+      groupId: row.group_id,
+      title: previewText(row.value, 64) || '语录',
+      subtitle: row.group_name ?? '语录库',
+      snippet: previewText(row.value, 140),
+      sourceLabel: row.group_name ?? '语录库',
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })),
+    history: historyRows.map((row) => globalSearchItem({
+      kind: 'history',
+      id: row.id,
+      groupId: row.group_id,
+      title: row.result_name || row.source_label || '生成历史',
+      subtitle: row.source_label ?? '历史',
+      snippet: previewText(row.result, 140),
+      sourceLabel: row.source_label ?? '历史',
+      createdAt: row.created_at,
+      updatedAt: row.created_at,
+    })),
+    import: importRows.map((row) => globalSearchItem({
+      kind: 'import',
+      id: row.id,
+      groupId: row.target_group_id,
+      title: row.source_file_name || row.session_key || `导入任务 #${row.id}`,
+      subtitle: `${row.status ?? '任务'}${row.group_name ? ` · ${row.group_name}` : ''}`,
+      snippet: row.session_key,
+      sourceLabel: row.group_name || '导入任务',
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })),
+    tag: tagRows.map((row) => globalSearchItem({
+      kind: 'tag',
+      id: row.id,
+      groupId: null,
+      title: `#${row.name}`,
+      subtitle: row.group_name || '标签',
+      snippet: `引用 ${Number(row.total_count ?? 0)} 次`,
+      sourceLabel: row.group_name || '标签中心',
+      createdAt: null,
+      updatedAt: row.updated_at,
+    })),
+  })
+
+  return {
+    query,
+    total: groups.reduce((sum, group) => sum + group.count, 0),
+    groups,
+  }
+}
+
+function globalSearchGroups(resultsByKind) {
+  return [
+    { kind: 'material', label: '素材', items: resultsByKind.material },
+    { kind: 'quote', label: '语录', items: resultsByKind.quote },
+    { kind: 'history', label: '历史', items: resultsByKind.history },
+    { kind: 'import', label: '导入任务', items: resultsByKind.import },
+    { kind: 'tag', label: '标签', items: resultsByKind.tag },
+  ].map((group) => ({
+    ...group,
+    count: group.items.length,
+  }))
+}
+
+function globalSearchItem({ kind, id, groupId, title, subtitle, snippet, sourceLabel, createdAt, updatedAt }) {
+  return {
+    id: `${kind}:${Number(id)}`,
+    kind,
+    title: `${title ?? ''}`.trim(),
+    subtitle: `${subtitle ?? ''}`.trim(),
+    snippet: `${snippet ?? ''}`.trim(),
+    sourceLabel: `${sourceLabel ?? ''}`.trim(),
+    targetId: Number(id),
+    groupId: groupId === null || groupId === undefined ? null : Number(groupId),
+    createdAt: createdAt ?? null,
+    updatedAt: updatedAt ?? null,
+  }
+}
+
+function previewText(value, maxLength) {
+  const text = `${value ?? ''}`.replace(/\s+/g, ' ').trim()
+  if (text.length <= maxLength) return text
+  return `${text.slice(0, Math.max(1, maxLength - 1))}…`
 }

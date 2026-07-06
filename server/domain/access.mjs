@@ -16,6 +16,10 @@ export function createAccessCommands(ctx) {
       return service.load_app_data(payload, req)
     },
 
+    async global_search(payload, req) {
+      return service.global_search(payload, req)
+    },
+
     async initialize_database(payload, req) {
       return service.initialize_database(payload, req)
     },

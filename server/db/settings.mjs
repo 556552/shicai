@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = {
   memoryPlanGroupIds: [],
   memoryPlanTags: [],
   memoryPausedStates: [],
+  memoryPausedGroupIds: [],
 }
 
 export const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
@@ -153,6 +154,9 @@ export async function loadSettings(conn) {
   settings.memoryPausedStates = normalizeMemoryPausedStates(
     values.get('memory_paused_states') ?? settings.memoryPausedStates,
   )
+  settings.memoryPausedGroupIds = normalizeMemoryPlanGroupIds(
+    values.get('memory_paused_group_ids') ?? settings.memoryPausedGroupIds,
+  )
 
   if (settings.defaultGroupId === null) {
     const [groupRows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL ORDER BY id LIMIT 1')
@@ -185,6 +189,7 @@ export async function saveSettingsToDb(conn, settings) {
     ['memory_plan_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPlanGroupIds))],
     ['memory_plan_tags', JSON.stringify(normalizeMemoryPlanTags(settings.memoryPlanTags))],
     ['memory_paused_states', JSON.stringify(normalizeMemoryPausedStates(settings.memoryPausedStates))],
+    ['memory_paused_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPausedGroupIds))],
   ]
 
   for (const [key, value] of pairs) {
