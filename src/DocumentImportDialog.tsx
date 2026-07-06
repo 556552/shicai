@@ -165,7 +165,6 @@ type SmartDocumentSplitPreview = {
 
 const PDF_RENDER_SCALE = 1.55
 const PDF_INITIAL_RENDER_LIMIT = 1
-const PDF_BLANK_PAGE_DARK_RATIO = 0.0005
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const SMART_SLICE_BAND_HEIGHT = 18
 const SMART_SLICE_BLANK_DARK_RATIO = 0.012
@@ -3269,9 +3268,6 @@ export function DocumentImportDialog({
     context.fillStyle = PDF_RENDER_BACKGROUND
     context.fillRect(0, 0, canvas.width, canvas.height)
     await page.render({ background: PDF_RENDER_BACKGROUND, canvas, canvasContext: context, viewport }).promise
-    if (canvasDarkRatio(canvas) <= PDF_BLANK_PAGE_DARK_RATIO) {
-      throw new Error(`${name} 第 ${pageNumber} 页渲染为空白，请刷新页面后重新导入或降低渲染倍率`)
-    }
     const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
     const file = new File([blob], withImageExtension(`${safeBaseName(name)}-p${padNumber(pageNumber)}`, blob.type), {
       type: blob.type,
@@ -3640,24 +3636,6 @@ async function imageRectStats(sourceUrl: string, rect: CropRect) {
     if (gray < 245) dark += 1
   }
   return { darkRatio: dark / Math.max(1, pixels.length / 4) }
-}
-
-function canvasDarkRatio(canvas: HTMLCanvasElement) {
-  const sampleWidth = Math.min(160, canvas.width)
-  const sampleHeight = Math.min(160, canvas.height)
-  const sample = document.createElement('canvas')
-  sample.width = sampleWidth
-  sample.height = sampleHeight
-  const context = sample.getContext('2d')
-  if (!context || !sampleWidth || !sampleHeight) return 1
-  context.drawImage(canvas, 0, 0, sampleWidth, sampleHeight)
-  const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
-  let dark = 0
-  for (let offset = 0; offset < pixels.length; offset += 4) {
-    const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
-    if (gray < 245) dark += 1
-  }
-  return dark / Math.max(1, pixels.length / 4)
 }
 
 // 中文注释：是什么：canvasToImageBlob 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 canvasToImageBlob 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
