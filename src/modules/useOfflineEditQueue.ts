@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppData } from './appSupport'
+import type { AppData, PwaInstallPromptEvent } from './appSupport'
 import { errorMessage } from './appSupport'
 import {
   appendOfflineEditQueue,
@@ -12,6 +12,69 @@ import {
   type OfflineEditPayload,
   type OfflineEditQueueEntry,
 } from './offlineEditQueue'
+
+export type UseBrowserConnectivityOptions = {
+  browserMode: boolean
+  loadDataForGroup: (groupId: number | null) => Promise<unknown>
+  offlinePendingRef: { current: number }
+  selectedGroupId: number | null
+  setNotice: (message: string) => void
+}
+
+export function useBrowserConnectivity({
+  browserMode,
+  loadDataForGroup,
+  offlinePendingRef,
+  selectedGroupId,
+  setNotice,
+}: UseBrowserConnectivityOptions) {
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
+  const [pwaPrompt, setPwaPrompt] = useState<PwaInstallPromptEvent | null>(null)
+  const clearPwaPrompt = useCallback(() => setPwaPrompt(null), [])
+
+  useEffect(() => {
+    if (!browserMode) return
+
+    const handleOnline = () => {
+      setIsOnline(true)
+      setNotice(offlinePendingRef.current ? '网络已恢复，正在同步离线队列' : '网络已恢复，正在刷新数据')
+      void loadDataForGroup(selectedGroupId)
+    }
+    const handleOffline = () => {
+      setIsOnline(false)
+      setNotice('网络已断开，已进入离线浏览模式')
+    }
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault()
+      setPwaPrompt(event as PwaInstallPromptEvent)
+    }
+    const handleAppInstalled = () => {
+      setPwaPrompt(null)
+      setNotice('已安装到桌面')
+    }
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    window.addEventListener('appinstalled', handleAppInstalled)
+
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+      window.removeEventListener('appinstalled', handleAppInstalled)
+    }
+  }, [browserMode, loadDataForGroup, offlinePendingRef, selectedGroupId, setNotice])
+
+  return useMemo(() => ({
+    clearPwaPrompt,
+    isOnline,
+    pwaPrompt,
+    setIsOnline,
+  }), [clearPwaPrompt, isOnline, pwaPrompt])
+}
 
 type OfflineEditMaterialBackend = {
   addItems: (groupId: number, rawText: string, autoDeduplicate: boolean) => Promise<{ data: AppData }>

@@ -8,6 +8,7 @@ import {
 export function createAccessRepository(ctx) {
   const {
     DEFAULT_SETTINGS,
+    MEMORY_ALGORITHM_VERSION,
     actorLabel,
     appData,
     assertAccessNotLocked,
@@ -21,6 +22,7 @@ export function createAccessRepository(ctx) {
     mergeStoredPassword,
     mergedTagsJson,
     normalizeDesiredRetention,
+    normalizeMemoryAlgorithmMode,
     normalizeGroupDisplayConfig,
     groupExists,
     parseJsonObject,
@@ -285,8 +287,9 @@ export function createAccessRepository(ctx) {
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await saveSettingsToDb(conn, settings)
-        await conn.execute('UPDATE memory_plans SET desired_retention = ? WHERE enabled = 1', [
+        await conn.execute('UPDATE memory_plans SET desired_retention = ?, algorithm_version = ? WHERE enabled = 1', [
           normalizeDesiredRetention(settings.memoryDesiredRetention),
+          `${MEMORY_ALGORITHM_VERSION}:${normalizeMemoryAlgorithmMode(settings.memoryAlgorithmMode)}`,
         ])
         return appData(settings.defaultGroupId)
       })

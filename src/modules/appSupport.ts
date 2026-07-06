@@ -48,6 +48,7 @@ import type {
   ImportTaskSession as ImportTaskSessionBase,
 } from './importTypes'
 import type {
+  MemoryAlgorithmMode as MemoryAlgorithmModeBase,
   MemoryData as MemoryDataBase,
   MemoryPauseState as MemoryPauseStateBase,
   MemoryRating as MemoryRatingBase,
@@ -61,6 +62,7 @@ export type ImportReportFilter = ImportReportFilterBase
 export type ImportSessionStatus = ImportSessionStatusBase
 export type ImportTaskItem = ImportTaskItemBase
 export type ImportTaskSession = ImportTaskSessionBase
+export type MemoryAlgorithmMode = MemoryAlgorithmModeBase
 export type MemoryData = MemoryDataBase
 export type MemoryPauseState = MemoryPauseStateBase
 export type MemoryRating = MemoryRatingBase
@@ -101,6 +103,7 @@ export type AppSettings = {
   memoryAutoAddHistory: boolean
   memoryNotifyTime: string
   memoryMaxDailyReviews: number
+  memoryAlgorithmMode: MemoryAlgorithmMode
   memoryDesiredRetention: number
   memoryPlanGroupIds: number[]
   memoryPlanTags: string[]

@@ -1050,6 +1050,33 @@
   text-align: right;
 }
 
+.memory-rate-row {
+  grid-template-columns: 48px minmax(0, 1fr) 32px 68px;
+}
+
+.memory-rate-stack {
+  display: flex;
+}
+
+.memory-rate-stack i {
+  flex: 0 0 auto;
+}
+
+.memory-rate-stack .remembered {
+  background: var(--apple-green);
+}
+
+.memory-rate-stack .forgotten {
+  background: var(--apple-accent);
+}
+
+.memory-bar-row em {
+  color: var(--apple-text-secondary);
+  font-style: normal;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .memory-settings,
 .memory-section,
 .memory-curve-card,

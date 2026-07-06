@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   memoryAutoAddHistory: true,
   memoryNotifyTime: '19:00',
   memoryMaxDailyReviews: 50,
+  memoryAlgorithmMode: 'standard',
   memoryDesiredRetention: 0.9,
   memoryPlanGroupIds: [],
   memoryPlanTags: [],
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS = {
 export const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
 export const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
 const MEMORY_PAUSE_STATES = new Set(['learning', 'review', 'relearning', 'leech'])
+const MEMORY_ALGORITHM_MODES = new Set(['light', 'standard', 'intensive'])
 
 // 中文注释：是什么：通知时间归一化；为什么：设置可能来自旧数据、导入或接口 payload；用处：设置读取、保存和记忆提醒；目的：统一设置字段边界。
 export function normalizeNotifyTime(value) {
@@ -48,6 +50,11 @@ export function normalizeDailyReviewLimit(value) {
   const limit = Math.floor(safeNumber(value) ?? NaN)
   if (!Number.isFinite(limit)) return DEFAULT_SETTINGS.memoryMaxDailyReviews
   return Math.min(500, Math.max(10, limit))
+}
+
+export function normalizeMemoryAlgorithmMode(value) {
+  const mode = `${value ?? ''}`.trim()
+  return MEMORY_ALGORITHM_MODES.has(mode) ? mode : DEFAULT_SETTINGS.memoryAlgorithmMode
 }
 
 // 中文注释：是什么：期望记忆保持率归一化；为什么：记忆算法只支持安全范围内的小数；用处：设置保存和复习计划计算；目的：避免业务算法重复处理边界。
@@ -142,6 +149,9 @@ export async function loadSettings(conn) {
   settings.memoryMaxDailyReviews = normalizeDailyReviewLimit(
     values.get('memory_max_daily_reviews') ?? settings.memoryMaxDailyReviews,
   )
+  settings.memoryAlgorithmMode = normalizeMemoryAlgorithmMode(
+    values.get('memory_algorithm_mode') ?? settings.memoryAlgorithmMode,
+  )
   settings.memoryDesiredRetention = normalizeDesiredRetention(
     values.get('memory_desired_retention') ?? settings.memoryDesiredRetention,
   )
@@ -185,6 +195,7 @@ export async function saveSettingsToDb(conn, settings) {
       'memory_max_daily_reviews',
       normalizeDailyReviewLimit(settings.memoryMaxDailyReviews).toString(),
     ],
+    ['memory_algorithm_mode', normalizeMemoryAlgorithmMode(settings.memoryAlgorithmMode)],
     ['memory_desired_retention', normalizeDesiredRetention(settings.memoryDesiredRetention).toString()],
     ['memory_plan_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPlanGroupIds))],
     ['memory_plan_tags', JSON.stringify(normalizeMemoryPlanTags(settings.memoryPlanTags))],

@@ -793,6 +793,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .memory-rate-row {
+    grid-template-columns: 42px minmax(0, 1fr) 30px;
+  }
+
+  .memory-rate-row em {
+    grid-column: 2 / -1;
+    text-align: left;
+  }
+
   .material-library-create {
     width: 100%;
     flex-basis: auto;

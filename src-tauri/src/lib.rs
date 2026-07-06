@@ -107,6 +107,7 @@ struct AppSettings {
     memory_auto_add_history: bool,
     memory_notify_time: String,
     memory_max_daily_reviews: u64,
+    memory_algorithm_mode: String,
     memory_desired_retention: f64,
     memory_plan_group_ids: Vec<u64>,
     memory_plan_tags: Vec<String>,
@@ -131,6 +132,7 @@ impl Default for AppSettings {
             memory_auto_add_history: true,
             memory_notify_time: "19:00".to_string(),
             memory_max_daily_reviews: 50,
+            memory_algorithm_mode: "standard".to_string(),
             memory_desired_retention: 0.9,
             memory_plan_group_ids: Vec::new(),
             memory_plan_tags: Vec::new(),
@@ -482,6 +484,7 @@ struct MemorySummary {
     current_streak: u64,
     longest_streak: u64,
     recall_rate: u64,
+    forget_rate: u64,
     completion_rate: u64,
     should_notify: bool,
     notification_date: String,
@@ -528,6 +531,14 @@ struct MemoryReview {
 struct MemoryDayCount {
     date: String,
     count: u64,
+    #[serde(default)]
+    remembered_count: u64,
+    #[serde(default)]
+    forgotten_count: u64,
+    #[serde(default)]
+    recall_rate: u64,
+    #[serde(default)]
+    forget_rate: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -587,6 +598,7 @@ impl Default for MemoryData {
                 current_streak: 0,
                 longest_streak: 0,
                 recall_rate: 0,
+                forget_rate: 0,
                 completion_rate: 0,
                 should_notify: false,
                 notification_date: String::new(),
@@ -4661,6 +4673,13 @@ fn normalize_desired_retention(value: f64) -> f64 {
     (finite_memory_number(value, 0.9).clamp(0.8, 0.95) * 100.0).round() / 100.0
 }
 
+fn normalize_memory_algorithm_mode(value: &str) -> String {
+    match value.trim() {
+        "light" | "standard" | "intensive" => value.trim().to_string(),
+        _ => "standard".to_string(),
+    }
+}
+
 fn parse_settings_list(value: Option<String>) -> Vec<String> {
     let Some(raw) = value else {
         return Vec::new();
@@ -4731,6 +4750,7 @@ struct AdaptiveMemoryOutcome {
     state: &'static str,
     review_count: u64,
     lapse_count: u64,
+    algorithm_version: String,
 }
 
 // 中文注释：是什么：memory_retrievability 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memory_retrievability 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -4812,16 +4832,47 @@ fn memory_rating_label(rating: &str) -> &str {
     }
 }
 
+fn memory_algorithm_mode_from_version(value: &str) -> String {
+    normalize_memory_algorithm_mode(value.rsplit(':').next().unwrap_or(value))
+}
+
+fn memory_algorithm_version(mode: &str) -> String {
+    format!(
+        "{MEMORY_ALGORITHM_VERSION}:{}",
+        normalize_memory_algorithm_mode(mode)
+    )
+}
+
+fn memory_initial_outcome(mode: &str, rating: &str) -> (f64, f64, u64) {
+    match (mode, rating) {
+        ("light", "again") => (5.5, 0.25, 30),
+        ("light", "hard") => (5.0, 1.0, 2 * 60),
+        ("light", "easy") => (3.5, 5.0, 5 * 24 * 60),
+        ("light", _) => (4.5, 2.0, 2 * 24 * 60),
+        ("intensive", "again") => (6.5, 0.1, 10),
+        ("intensive", "hard") => (6.0, 0.35, 20),
+        ("intensive", "easy") => (4.5, 2.0, 2 * 24 * 60),
+        ("intensive", _) => (5.2, 0.75, 12 * 60),
+        (_, "again") => (6.0, 0.15, 10),
+        (_, "hard") => (5.5, 0.5, 30),
+        (_, "easy") => (4.0, 3.0, 3 * 24 * 60),
+        _ => (5.0, 1.0, 24 * 60),
+    }
+}
+
 // 中文注释：是什么：adaptive_memory_outcome 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 adaptive_memory_outcome 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[allow(clippy::too_many_arguments)]
 fn adaptive_memory_outcome(
     difficulty: f64,
     stability_days: f64,
     desired_retention: f64,
+    algorithm_version: &str,
     review_count: u64,
     lapse_count: u64,
     elapsed_days: f64,
     rating: &str,
 ) -> AdaptiveMemoryOutcome {
+    let algorithm_mode = memory_algorithm_mode_from_version(algorithm_version);
     let previous_difficulty = normalize_memory_difficulty(difficulty);
     let previous_stability = normalize_memory_stability_days(stability_days);
     let review_count = normalize_memory_counter(review_count);
@@ -4830,30 +4881,42 @@ fn adaptive_memory_outcome(
     let desired_retention = normalize_desired_retention(desired_retention);
 
     let (next_difficulty, next_stability, interval_minutes) = if review_count == 0 {
-        match rating {
-            "again" => (6.0, 0.15, 10),
-            "hard" => (5.5, 0.5, 30),
-            "easy" => (4.0, 3.0, 3 * 24 * 60),
-            _ => (5.0, 1.0, 24 * 60),
-        }
+        memory_initial_outcome(&algorithm_mode, rating)
     } else if rating == "again" {
+        let (difficulty_delta, stability_factor, min_stability, minutes) = match algorithm_mode.as_str() {
+            "light" => (0.55, 0.6, 0.25, 30),
+            "intensive" => (1.0, 0.35, 0.1, 10),
+            _ => (0.8, 0.45, 0.15, 10),
+        };
         (
-            (previous_difficulty + 0.8).min(10.0),
-            (previous_stability * 0.45).clamp(0.15, MAX_MEMORY_STABILITY_DAYS),
-            10,
+            (previous_difficulty + difficulty_delta).min(10.0),
+            (previous_stability * stability_factor).clamp(min_stability, MAX_MEMORY_STABILITY_DAYS),
+            minutes,
         )
     } else {
-        let difficulty_change = match rating {
-            "hard" => 0.3,
-            "easy" => -0.45,
+        let difficulty_change = match (algorithm_mode.as_str(), rating) {
+            ("light", "hard") => 0.2,
+            ("light", "easy") => -0.55,
+            ("light", _) => -0.2,
+            ("intensive", "hard") => 0.45,
+            ("intensive", "easy") => -0.3,
+            ("intensive", _) => -0.05,
+            (_, "hard") => 0.3,
+            (_, "easy") => -0.45,
             _ => -0.15,
         };
         let next_difficulty = (previous_difficulty + difficulty_change).clamp(1.0, 10.0);
         let recall_gap = (1.0 - retrievability).max(0.0);
         let ease = ((11.0 - next_difficulty) / 10.0).max(0.1);
-        let growth = match rating {
-            "hard" => 1.15 + 0.25 * recall_gap,
-            "easy" => 2.6 + 2.0 * recall_gap * ease,
+        let growth = match (algorithm_mode.as_str(), rating) {
+            ("light", "hard") => 1.3 + 0.35 * recall_gap,
+            ("light", "easy") => 3.0 + 2.2 * recall_gap * ease,
+            ("light", _) => 2.0 + 1.8 * recall_gap * ease,
+            ("intensive", "hard") => 1.05 + 0.2 * recall_gap,
+            ("intensive", "easy") => 2.1 + 1.6 * recall_gap * ease,
+            ("intensive", _) => 1.35 + 1.1 * recall_gap * ease,
+            (_, "hard") => 1.15 + 0.25 * recall_gap,
+            (_, "easy") => 2.6 + 2.0 * recall_gap * ease,
             _ => 1.7 + 1.5 * recall_gap * ease,
         };
         let next_stability = (previous_stability * growth)
@@ -4861,12 +4924,27 @@ fn adaptive_memory_outcome(
             .min(MAX_MEMORY_STABILITY_DAYS);
         let target_days =
             (next_stability / MEMORY_FORGETTING_FACTOR) * (desired_retention.powf(-2.0) - 1.0);
-        let modifier = match rating {
-            "hard" => 0.7,
-            "easy" => 1.2,
+        let modifier = match (algorithm_mode.as_str(), rating) {
+            ("light", "hard") => 0.85,
+            ("light", "easy") => 1.35,
+            ("light", _) => 1.15,
+            ("intensive", "hard") => 0.55,
+            ("intensive", "easy") => 1.0,
+            ("intensive", _) => 0.8,
+            (_, "hard") => 0.7,
+            (_, "easy") => 1.2,
             _ => 1.0,
         };
-        let minimum = if rating == "hard" { 30 } else { 24 * 60 };
+        let minimum = match (algorithm_mode.as_str(), rating) {
+            ("light", "hard") => 2 * 60,
+            ("light", "easy") => 3 * 24 * 60,
+            ("light", _) => 2 * 24 * 60,
+            ("intensive", "hard") => 20,
+            ("intensive", "easy") => 24 * 60,
+            ("intensive", _) => 12 * 60,
+            (_, "hard") => 30,
+            _ => 24 * 60,
+        };
         (
             next_difficulty,
             next_stability,
@@ -4893,6 +4971,7 @@ fn adaptive_memory_outcome(
         } else {
             lapse_count
         },
+        algorithm_version: memory_algorithm_version(&algorithm_mode),
     }
 }
 
@@ -4957,6 +5036,10 @@ fn load_settings(conn: &mut PooledConn) -> AppResult<AppSettings> {
         .and_then(|value| value.parse::<u64>().ok())
         .map(normalize_daily_review_limit)
         .unwrap_or(settings.memory_max_daily_reviews);
+    settings.memory_algorithm_mode = values
+        .remove("memory_algorithm_mode")
+        .map(|value| normalize_memory_algorithm_mode(&value))
+        .unwrap_or(settings.memory_algorithm_mode);
     settings.memory_desired_retention = values
         .remove("memory_desired_retention")
         .and_then(|value| value.parse::<f64>().ok())
@@ -5023,6 +5106,10 @@ fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResu
         (
             "memory_max_daily_reviews",
             normalize_daily_review_limit(settings.memory_max_daily_reviews).to_string(),
+        ),
+        (
+            "memory_algorithm_mode",
+            normalize_memory_algorithm_mode(&settings.memory_algorithm_mode),
         ),
         (
             "memory_desired_retention",
@@ -7485,7 +7572,7 @@ fn create_memory_plan_for_history(
         params! {
             "history_id" => history_id,
             "desired_retention" => normalize_desired_retention(settings.memory_desired_retention),
-            "algorithm_version" => MEMORY_ALGORITHM_VERSION,
+            "algorithm_version" => memory_algorithm_version(&settings.memory_algorithm_mode),
         },
     )
     .map_err(|err| format!("无法创建记忆计划：{err}"))?;
@@ -7547,6 +7634,46 @@ fn backfill_memory_plan_records(conn: &mut PooledConn) -> AppResult<u64> {
     Ok(count)
 }
 
+fn boost_history_material_weights(conn: &mut PooledConn, history_id: u64) -> AppResult<u64> {
+    let payload = conn
+        .exec_first::<Option<String>, _, _>(
+            "SELECT result_payload FROM generation_history WHERE id = :history_id AND deleted_at IS NULL",
+            params! { "history_id" => history_id },
+        )
+        .map_err(|err| format!("无法读取记忆素材快照：{err}"))?
+        .flatten();
+    let Some(payload) = payload else {
+        return Ok(0);
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&payload) else {
+        return Ok(0);
+    };
+    let Some(sequence) = value.get("sequence").and_then(|value| value.as_array()) else {
+        return Ok(0);
+    };
+    let ids = sequence
+        .iter()
+        .filter_map(|id| id.as_u64())
+        .filter(|id| *id > 0)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .take(200)
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let id_list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    conn.query_drop(format!(
+        r#"
+        UPDATE material_items
+        SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1)
+        WHERE id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
+        "#
+    ))
+    .map_err(|err| format!("无法提高难记素材抽取概率：{err}"))?;
+    Ok(conn.affected_rows())
+}
+
 // 中文注释：是什么：load_memory_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<MemoryData> {
     if !settings.memory_enabled {
@@ -7593,7 +7720,7 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
         format!("AND NOT ({})", pause_sql.trim_start_matches("AND "))
     };
     let totals = conn
-        .exec_first::<(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, String, u8), _, _>(
+        .exec_first::<Row, _, _>(
             format!(r#"
             SELECT
                 (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL) AS total_plans,
@@ -7606,28 +7733,26 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
                 (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND p.lapse_count >= 5) AS leech_count,
                 (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL {paused_count_sql}) AS paused_count,
                 (SELECT COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS recall_rate,
+                (SELECT COALESCE(ROUND(100 * AVG(l.rating = 'again')), 0) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS forget_rate,
                 DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS notification_date,
                 NOW() >= STR_TO_DATE(CONCAT(CURDATE(), ' ', :notify_time), '%Y-%m-%d %H:%i') AS after_notify_time
             "#),
             params! { "notify_time" => notify_time },
         )
-        .map_err(|err| format!("无法读取记忆统计：{err}"))?
-        .unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, String::new(), 0));
-
-    let (
-        total_plans,
-        total_reviews,
-        reviewed_count,
-        pending_count,
-        due_count,
-        overdue_count,
-        today_due_count,
-        leech_count,
-        paused_count,
-        recall_rate,
-        notification_date,
-        after_notify_time,
-    ) = totals;
+        .map_err(|err| format!("无法读取记忆统计：{err}"))?;
+    let total_plans = totals.as_ref().and_then(|row| row.get::<u64, _>("total_plans")).unwrap_or_default();
+    let total_reviews = totals.as_ref().and_then(|row| row.get::<u64, _>("total_reviews")).unwrap_or_default();
+    let reviewed_count = totals.as_ref().and_then(|row| row.get::<u64, _>("reviewed_count")).unwrap_or_default();
+    let pending_count = totals.as_ref().and_then(|row| row.get::<u64, _>("pending_count")).unwrap_or_default();
+    let due_count = totals.as_ref().and_then(|row| row.get::<u64, _>("due_count")).unwrap_or_default();
+    let overdue_count = totals.as_ref().and_then(|row| row.get::<u64, _>("overdue_count")).unwrap_or_default();
+    let today_due_count = totals.as_ref().and_then(|row| row.get::<u64, _>("today_due_count")).unwrap_or_default();
+    let leech_count = totals.as_ref().and_then(|row| row.get::<u64, _>("leech_count")).unwrap_or_default();
+    let paused_count = totals.as_ref().and_then(|row| row.get::<u64, _>("paused_count")).unwrap_or_default();
+    let recall_rate = totals.as_ref().and_then(|row| row.get::<u64, _>("recall_rate")).unwrap_or_default();
+    let forget_rate = totals.as_ref().and_then(|row| row.get::<u64, _>("forget_rate")).unwrap_or_default();
+    let notification_date = totals.as_ref().and_then(|row| row.get::<String, _>("notification_date")).unwrap_or_default();
+    let after_notify_time = totals.as_ref().and_then(|row| row.get::<u8, _>("after_notify_time")).unwrap_or_default();
 
     let day_counts = conn
         .query_map(
@@ -7649,7 +7774,14 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             GROUP BY day_date
             ORDER BY day_date ASC
             "#),
-            |(date, count)| MemoryDayCount { date, count },
+            |(date, count)| MemoryDayCount {
+                date,
+                count,
+                remembered_count: 0,
+                forgotten_count: 0,
+                recall_rate: 0,
+                forget_rate: 0,
+            },
         )
         .map_err(|err| format!("无法读取未来复习数量：{err}"))?;
     let review_day_counts = conn
@@ -7657,7 +7789,11 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             r#"
             SELECT
                 DATE_FORMAT(DATE(l.reviewed_at), '%Y-%m-%d') AS date,
-                COUNT(*) AS count
+                COUNT(*) AS count,
+                SUM(l.rating <> 'again') AS remembered_count,
+                SUM(l.rating = 'again') AS forgotten_count,
+                COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate,
+                COALESCE(ROUND(100 * AVG(l.rating = 'again')), 0) AS forget_rate
             FROM memory_review_logs l
             INNER JOIN generation_history h ON h.id = l.history_id
             WHERE l.undone = 0
@@ -7666,7 +7802,16 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             GROUP BY DATE(l.reviewed_at)
             ORDER BY date ASC
             "#,
-            |(date, count)| MemoryDayCount { date, count },
+            |(date, count, remembered_count, forgotten_count, recall_rate, forget_rate)| {
+                MemoryDayCount {
+                    date,
+                    count,
+                    remembered_count,
+                    forgotten_count,
+                    recall_rate,
+                    forget_rate,
+                }
+            },
         )
         .map_err(|err| format!("无法读取实际复习数量：{err}"))?;
     let streak_dates = conn
@@ -7760,6 +7905,7 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             current_streak,
             longest_streak,
             recall_rate,
+            forget_rate,
             completion_rate: (reviewed_count * 100).checked_div(total_reviews).unwrap_or_default(),
             should_notify,
             notification_date,
@@ -8873,6 +9019,7 @@ fn load_app_data(app: AppHandle, group_id: Option<u64>) -> AppData {
 
 // 中文注释：是什么：check_import_capacity 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 check_import_capacity 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn load_history(
     app: AppHandle,
     group_filter: Option<String>,
@@ -9219,8 +9366,11 @@ fn save_app_settings(app: AppHandle, settings: AppSettings) -> AppResult<AppData
     let mut conn = mysql_conn(&config)?;
     save_settings_to_db(&mut conn, &settings)?;
     conn.exec_drop(
-        "UPDATE memory_plans SET desired_retention = :retention WHERE enabled = 1",
-        params! { "retention" => normalize_desired_retention(settings.memory_desired_retention) },
+        "UPDATE memory_plans SET desired_retention = :retention, algorithm_version = :algorithm_version WHERE enabled = 1",
+        params! {
+            "retention" => normalize_desired_retention(settings.memory_desired_retention),
+            "algorithm_version" => memory_algorithm_version(&settings.memory_algorithm_mode),
+        },
     )
     .map_err(|err| format!("无法更新目标记忆率：{err}"))?;
     Ok(app_data(&app, settings.default_group_id))
@@ -11568,6 +11718,7 @@ fn rate_memory_review(
                 SELECT
                     r.plan_id, r.history_id, r.stage, r.status,
                     p.state, p.difficulty, p.stability_days, p.desired_retention,
+                    p.algorithm_version,
                     p.review_count, p.lapse_count,
                     DATE_FORMAT(p.due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at,
                     GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400 AS elapsed_days
@@ -11592,6 +11743,9 @@ fn rate_memory_review(
         let previous_difficulty: f64 = row.take("difficulty").unwrap_or(5.0);
         let previous_stability: f64 = row.take("stability_days").unwrap_or(1.0);
         let desired_retention: f64 = row.take("desired_retention").unwrap_or(0.9);
+        let algorithm_version: String = row
+            .take("algorithm_version")
+            .unwrap_or_else(|| MEMORY_ALGORITHM_VERSION.to_string());
         let previous_review_count: u64 = row.take("review_count").unwrap_or_default();
         let previous_lapse_count: u64 = row.take("lapse_count").unwrap_or_default();
         let previous_due_at: Option<String> = row
@@ -11602,6 +11756,7 @@ fn rate_memory_review(
             previous_difficulty,
             previous_stability,
             desired_retention,
+            &algorithm_version,
             previous_review_count,
             previous_lapse_count,
             elapsed_days,
@@ -11669,7 +11824,7 @@ fn rate_memory_review(
                 "review_count" => outcome.review_count,
                 "lapse_count" => outcome.lapse_count,
                 "interval_minutes" => outcome.interval_minutes,
-                "algorithm_version" => MEMORY_ALGORITHM_VERSION,
+                "algorithm_version" => &outcome.algorithm_version,
                 "plan_id" => plan_id,
             },
         )
@@ -11711,10 +11866,21 @@ fn rate_memory_review(
         )
         .map_err(|err| format!("无法记录记忆反馈：{err}"))?;
 
+        let boosted_items = if rating == "again" || outcome.lapse_count >= 3 {
+            boost_history_material_weights(&mut conn, history_id)?
+        } else {
+            0
+        };
+        let boost_text = if boosted_items > 0 {
+            format!("，已提高 {boosted_items} 个素材抽取概率")
+        } else {
+            String::new()
+        };
         Ok(format!(
-            "已记录“{}”，下次复习：{}后",
+            "已记录“{}”，下次复习：{}后{}",
             memory_rating_label(&rating),
-            outcome.interval_label
+            outcome.interval_label,
+            boost_text,
         ))
     })();
 
@@ -11978,11 +12144,55 @@ fn adjust_memory_weights(app: AppHandle, group_id: Option<u64>) -> AppResult<Mut
     )
     .map_err(|err| format!("无法重算记忆权重：{err}"))?;
     let count = conn.affected_rows();
+    let payload_rows: Vec<Option<String>> = conn
+        .query(
+            r#"
+            SELECT h.result_payload
+            FROM memory_plans p
+            INNER JOIN generation_history h ON h.id = p.history_id
+            WHERE p.enabled = 1
+                AND h.deleted_at IS NULL
+                AND p.lapse_count >= 3
+                AND h.result_payload IS NOT NULL
+            ORDER BY p.lapse_count DESC, p.updated_at DESC
+            LIMIT 500
+            "#,
+        )
+        .map_err(|err| format!("无法读取难记素材快照：{err}"))?;
+    let mut item_ids = HashSet::new();
+    for payload in payload_rows.into_iter().flatten() {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&payload) {
+            if let Some(sequence) = value.get("sequence").and_then(|value| value.as_array()) {
+                for id in sequence {
+                    if let Some(item_id) = id.as_u64().filter(|item_id| *item_id > 0) {
+                        item_ids.insert(item_id);
+                    }
+                }
+            }
+        }
+    }
+    let ids = item_ids.into_iter().take(500).collect::<Vec<_>>();
+    let mut boosted_items = 0;
+    for chunk in ids.chunks(100) {
+        if chunk.is_empty() {
+            continue;
+        }
+        let id_list = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        conn.query_drop(format!(
+            r#"
+            UPDATE material_items
+            SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1)
+            WHERE id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
+            "#
+        ))
+        .map_err(|err| format!("无法提升难记素材抽取概率：{err}"))?;
+        boosted_items += conn.affected_rows();
+    }
     Ok(MutationResult {
-        message: if count == 0 {
+        message: if count == 0 && boosted_items == 0 {
             "没有需要调整的记忆计划".to_string()
         } else {
-            format!("已按错误次数重算 {count} 个记忆权重")
+            format!("已重算 {count} 个记忆计划，并提升 {boosted_items} 个难记素材的抽取概率")
         },
         data: app_data(&app, group_id),
     })

@@ -7,6 +7,7 @@ export {
 } from './appSupport'
 export {
   MemoryCurveCard,
+  MemoryDueReviewPanel,
   MemoryFuturePanel,
   MemoryLeechPanel,
   MemoryProgressPanel,
@@ -16,8 +17,10 @@ export {
   MemoryUpcomingPanel,
   memoryReviewPreviewText,
   memoryReviewStateLabel,
+  useMemoryReviewOrder,
 } from './memoryPanels'
 export type {
+  MemoryDueReviewPanelProps,
   MemoryFuturePanelProps,
   MemoryLeechPanelProps,
   MemoryReviewStatsPanelProps,

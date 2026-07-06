@@ -3,6 +3,7 @@ import type { ExtendedOutputFormat } from '../random'
 export type MemoryPauseState = 'learning' | 'review' | 'relearning' | 'leech'
 export type MemoryState = 'learning' | 'review' | 'relearning'
 export type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
+export type MemoryAlgorithmMode = 'light' | 'standard' | 'intensive'
 
 export type MemorySummary = {
   totalPlans: number
@@ -18,6 +19,7 @@ export type MemorySummary = {
   currentStreak: number
   longestStreak: number
   recallRate: number
+  forgetRate: number
   completionRate: number
   shouldNotify: boolean
   notificationDate: string
@@ -60,6 +62,10 @@ export type MemoryReview = {
 export type MemoryDayCount = {
   date: string
   count: number
+  rememberedCount?: number
+  forgottenCount?: number
+  recallRate?: number
+  forgetRate?: number
 }
 
 export type MemoryProgressGroup = {

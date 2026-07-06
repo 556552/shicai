@@ -18,6 +18,33 @@ export function createMemoryRepository(ctx) {
     withConfiguredConn,
   } = ctx
 
+  async function boostHistoryMaterialWeights(conn, historyId) {
+    const [rows] = await conn.execute(
+      'SELECT result_payload FROM generation_history WHERE id = ? AND deleted_at IS NULL',
+      [historyId],
+    )
+    const itemIds = new Set()
+    try {
+      const payloadJson = JSON.parse(rows[0]?.result_payload ?? '')
+      for (const id of Array.isArray(payloadJson?.sequence) ? payloadJson.sequence : []) {
+        const itemId = Number(id)
+        if (Number.isFinite(itemId) && itemId > 0) itemIds.add(itemId)
+      }
+    } catch {
+      return 0
+    }
+    const ids = [...itemIds].slice(0, 200)
+    if (!ids.length) return 0
+    const placeholders = ids.map(() => '?').join(',')
+    const [result] = await conn.execute(
+      `UPDATE material_items
+       SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1)
+       WHERE id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL`,
+      ids,
+    )
+    return Number(result.affectedRows ?? 0)
+  }
+
   const memoryCommands = {
     // 中文注释：是什么：backfill_memory_plans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfill_memory_plans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async backfill_memory_plans(payload) {
@@ -101,6 +128,7 @@ export function createMemoryRepository(ctx) {
             `SELECT
                r.id, r.plan_id, r.history_id, r.stage, r.status,
                p.state, p.difficulty, p.stability_days, p.desired_retention,
+               p.algorithm_version,
                p.review_count, p.lapse_count,
                DATE_FORMAT(p.due_at, '%Y-%m-%d %H:%i:%s') AS previous_due_at,
                GREATEST(0, TIMESTAMPDIFF(SECOND, COALESCE(p.last_reviewed_at, p.created_at), NOW())) / 86400 AS elapsed_days
@@ -162,7 +190,7 @@ export function createMemoryRepository(ctx) {
               outcome.reviewCount,
               outcome.lapseCount,
               outcome.intervalMinutes,
-              MEMORY_ALGORITHM_VERSION,
+              outcome.algorithmVersion ?? MEMORY_ALGORITHM_VERSION,
               row.plan_id,
             ],
           )
@@ -193,9 +221,12 @@ export function createMemoryRepository(ctx) {
               outcome.intervalMinutes,
             ],
           )
+          const boostedItems = rating === 'again' || outcome.lapseCount >= 3
+            ? await boostHistoryMaterialWeights(conn, row.history_id)
+            : 0
           await conn.commit()
           return {
-            message: `已记录“${memoryRatingLabel(rating)}”，下次复习：${outcome.intervalLabel}后`,
+            message: `已记录“${memoryRatingLabel(rating)}”，下次复习：${outcome.intervalLabel}后${boostedItems ? `，已提高 ${boostedItems} 个素材抽取概率` : ''}`,
             data: await appData(payload.groupId ?? null),
           }
         } catch (error) {
@@ -365,8 +396,46 @@ export function createMemoryRepository(ctx) {
               )
           WHERE p.enabled = 1 AND h.deleted_at IS NULL
         `)
+        const [leechRows] = await conn.query(`
+          SELECT h.result_payload
+          FROM memory_plans p
+          INNER JOIN generation_history h ON h.id = p.history_id
+          WHERE p.enabled = 1
+            AND h.deleted_at IS NULL
+            AND p.lapse_count >= 3
+            AND h.result_payload IS NOT NULL
+          ORDER BY p.lapse_count DESC, p.updated_at DESC
+          LIMIT 500
+        `)
+        const itemIds = new Set()
+        for (const row of leechRows) {
+          try {
+            const payloadJson = JSON.parse(row.result_payload)
+            for (const id of Array.isArray(payloadJson?.sequence) ? payloadJson.sequence : []) {
+              const itemId = Number(id)
+              if (Number.isFinite(itemId) && itemId > 0) itemIds.add(itemId)
+            }
+          } catch {
+            // 旧历史可能没有结构化结果快照，跳过即可。
+          }
+        }
+        let boostedItems = 0
+        const ids = [...itemIds].slice(0, 500)
+        while (ids.length) {
+          const chunk = ids.splice(0, 100)
+          const placeholders = chunk.map(() => '?').join(',')
+          const [boostResult] = await conn.execute(
+            `UPDATE material_items
+             SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1)
+             WHERE id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL`,
+            chunk,
+          )
+          boostedItems += Number(boostResult.affectedRows ?? 0)
+        }
         return {
-          message: result.affectedRows ? `已按错误次数重算 ${result.affectedRows} 个记忆权重` : '没有需要调整的记忆计划',
+          message: result.affectedRows || boostedItems
+            ? `已重算 ${result.affectedRows} 个记忆计划，并提升 ${boostedItems} 个难记素材的抽取概率`
+            : '没有需要调整的记忆计划',
           data: await appData(payload.groupId ?? null),
         }
       })

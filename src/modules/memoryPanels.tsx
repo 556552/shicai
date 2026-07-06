@@ -1,9 +1,26 @@
-import { BarChart3, Bell, Brain, Clock3, Download, RotateCcw, SlidersHorizontal, Undo2 } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  Bell,
+  Brain,
+  CalendarDays,
+  Clock3,
+  Download,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
+  Undo2,
+  X,
+} from 'lucide-react'
+import { useMemo, useReducer } from 'react'
 import {
   memorySourceName,
   splitDisplayConfigList,
   type AppSettings,
   type MaterialGroup,
+  type MemoryAlgorithmMode,
   type MemoryData,
   type MemoryPauseState,
   type MemoryReview,
@@ -46,6 +63,221 @@ const MEMORY_PAUSE_OPTIONS: Array<{ value: MemoryPauseState; label: string; hint
   { value: 'relearning', label: '重新学习', hint: '刚忘记内容' },
   { value: 'leech', label: '难记项', hint: '忘记 5 次以上' },
 ]
+
+const MEMORY_ALGORITHM_OPTIONS: Array<{ value: MemoryAlgorithmMode; label: string; hint: string }> = [
+  { value: 'light', label: '轻量', hint: '较少复习，间隔增长更快' },
+  { value: 'standard', label: '标准', hint: '平衡负载和记忆保持' },
+  { value: 'intensive', label: '强化', hint: '更快重练，适合难点冲刺' },
+]
+
+const MEMORY_ALGORITHM_TEMPLATES: Array<{ label: string; daily: number; retention: number; mode: MemoryAlgorithmMode }> = [
+  { label: '轻量模板', daily: 20, retention: 0.85, mode: 'light' },
+  { label: '标准模板', daily: 50, retention: 0.9, mode: 'standard' },
+  { label: '强化模板', daily: 120, retention: 0.93, mode: 'intensive' },
+]
+
+type MemoryReviewOrderAction = {
+  type: 'move'
+  id: number
+  direction: -1 | 1
+  reviewIds: number[]
+}
+
+function memoryReviewOrderReducer(order: number[], action: MemoryReviewOrderAction) {
+  const reviewIds = [...new Set(action.reviewIds)]
+  const merged = [
+    ...order.filter((id) => reviewIds.includes(id)),
+    ...reviewIds.filter((id) => !order.includes(id)),
+  ]
+  const index = merged.indexOf(action.id)
+  const nextIndex = index + action.direction
+  if (index < 0 || nextIndex < 0 || nextIndex >= merged.length) return merged
+  const next = [...merged]
+  const moved = next[index]
+  next[index] = next[nextIndex]
+  next[nextIndex] = moved
+  return next
+}
+
+function applyMemoryReviewOrder(reviews: MemoryReview[], order: number[]) {
+  if (!order.length) return reviews
+  const byId = new Map(reviews.map((review) => [review.id, review]))
+  const ordered = order.map((id) => byId.get(id)).filter((review): review is MemoryReview => Boolean(review))
+  const orderedIds = new Set(ordered.map((review) => review.id))
+  return [...ordered, ...reviews.filter((review) => !orderedIds.has(review.id))]
+}
+
+export function useMemoryReviewOrder(reviews: MemoryReview[]) {
+  const [order, dispatch] = useReducer(memoryReviewOrderReducer, [])
+  const reviewIds = useMemo(() => reviews.map((review) => review.id), [reviews])
+  const orderedReviews = useMemo(() => applyMemoryReviewOrder(reviews, order), [order, reviews])
+  return {
+    orderedReviews,
+    moveReview: (id: number, direction: -1 | 1) => dispatch({ type: 'move', id, direction, reviewIds }),
+  }
+}
+
+export type MemoryDueReviewPanelProps = {
+  className?: string
+  reviews: MemoryReview[]
+  notice: string
+  notifyTime: string
+  busy: boolean
+  onRefresh: () => void | Promise<void>
+  onDismissNotice: () => void
+  onBeginReview: (review: MemoryReview) => void | Promise<void>
+  onLoadTimeline: (review: MemoryReview) => void | Promise<void>
+  onMoveReview: (id: number, direction: -1 | 1) => void
+  onUpdateReview: (review: MemoryReview, status: Extract<MemoryReview['status'], 'postponed' | 'skipped'>) => void | Promise<void>
+}
+
+// 中文注释：是什么：MemoryDueReviewPanel 的 React 组件函数；为什么：今日复习列表包含重排、推迟和暂停动作，集中在记忆模块能避免 App 继续膨胀；用处：渲染到期复习队列并转发领域动作；目的：让复习队列后续扩展排序、批量操作或筛选时更容易维护。
+export function MemoryDueReviewPanel({
+  className = '',
+  reviews,
+  notice,
+  notifyTime,
+  busy,
+  onRefresh,
+  onDismissNotice,
+  onBeginReview,
+  onLoadTimeline,
+  onMoveReview,
+  onUpdateReview,
+}: MemoryDueReviewPanelProps) {
+  const panelClassName = ['memory-section memory-due-panel', className].filter(Boolean).join(' ')
+
+  return (
+    <section className={panelClassName}>
+      <div className="memory-section-head">
+        <div>
+          <span className="eyebrow">今日与逾期</span>
+          <strong>{reviews.length} 条待处理</strong>
+        </div>
+        <NativeButton className="native-icon-action" title="刷新" type="button" onClick={onRefresh} disabled={busy}>
+          <RefreshCw size={17} />
+        </NativeButton>
+      </div>
+
+      <div className="memory-review-list">
+        {notice ? (
+          <div className="memory-action-notice" role="status">
+            <Clock3 size={16} />
+            <span>{notice}</span>
+            <NativeButton
+              className="native-icon-action quiet"
+              title="关闭提示"
+              aria-label="关闭提示"
+              type="button"
+              onClick={onDismissNotice}
+            >
+              <X size={15} />
+            </NativeButton>
+          </div>
+        ) : null}
+        {reviews.length ? (
+          reviews.map((review, index) => (
+            <article className="memory-review-row" key={review.id}>
+              <div className="memory-review-main">
+                <strong>{memorySourceName(review)}</strong>
+                <span>
+                  第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期 {review.effectiveDueAt}
+                </span>
+                <p className="memory-review-preview">{memoryReviewPreviewText(review)}</p>
+                {review.note ? <p className="memory-review-note">{review.note}</p> : null}
+                <div className="memory-review-metrics">
+                  <span>{memoryReviewStateLabel(review)}</span>
+                  <span>记忆概率 {Math.round(review.retrievability)}%</span>
+                  <span>难度 {review.difficulty.toFixed(1)}</span>
+                  <span>稳定性 {review.stabilityDays.toFixed(1)} 天</span>
+                  {review.lapseCount >= 5 ? <strong>难记项</strong> : null}
+                </div>
+              </div>
+              <div className="button-row memory-review-actions">
+                <NativeButton
+                  className="native-action-button primary"
+                  title="开始主动回忆"
+                  aria-label="开始主动回忆"
+                  type="button"
+                  onClick={() => void onBeginReview(review)}
+                  disabled={busy}
+                >
+                  <Play size={17} />
+                  <span>开始复习</span>
+                </NativeButton>
+                <NativeButton
+                  className="native-icon-action"
+                  title="查看完整复习时间轴"
+                  aria-label="查看完整复习时间轴"
+                  type="button"
+                  onClick={() => void onLoadTimeline(review)}
+                  disabled={busy}
+                >
+                  <CalendarDays size={17} />
+                </NativeButton>
+                <NativeButton
+                  className="native-icon-action"
+                  title="上移复习卡片"
+                  aria-label="上移复习卡片"
+                  type="button"
+                  onClick={() => onMoveReview(review.id, -1)}
+                  disabled={busy || index === 0}
+                >
+                  <ArrowUp size={17} />
+                </NativeButton>
+                <NativeButton
+                  className="native-icon-action"
+                  title="下移复习卡片"
+                  aria-label="下移复习卡片"
+                  type="button"
+                  onClick={() => onMoveReview(review.id, 1)}
+                  disabled={busy || index === reviews.length - 1}
+                >
+                  <ArrowDown size={17} />
+                </NativeButton>
+                <NativeButton
+                  className="native-action-button memory-postpone-button"
+                  title={`推迟到明天 ${notifyTime} 复习`}
+                  aria-label={`推迟到明天 ${notifyTime} 复习`}
+                  type="button"
+                  onClick={() => void onUpdateReview(review, 'postponed')}
+                  disabled={busy}
+                >
+                  <Clock3 size={17} />
+                  <span>明日 {notifyTime}</span>
+                </NativeButton>
+                <NativeButton
+                  className="native-action-button"
+                  title="暂停这条记忆"
+                  aria-label="暂停这条记忆"
+                  type="button"
+                  onClick={() => void onUpdateReview(review, 'skipped')}
+                  disabled={busy}
+                >
+                  <X size={17} />
+                  <span>暂停</span>
+                </NativeButton>
+              </div>
+            </article>
+          ))
+        ) : (
+          <NativeEmptyState
+            className="native-empty-state"
+            icon={<Brain size={22} />}
+            title="当前没有到期复习"
+            description="可以刷新数据，或把旧历史加入记忆后等待系统安排下一次复习。"
+            action={(
+              <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
+                <RefreshCw size={16} />
+                <span>刷新复习</span>
+              </NativeButton>
+            )}
+          />
+        )}
+      </div>
+    </section>
+  )
+}
 
 export type MemorySettingsPanelProps = {
   settings: AppSettings | null
@@ -160,6 +392,17 @@ export function MemorySettingsPanel({
           />
         </label>
         <label>
+          <span>复习算法</span>
+          <NativeMenu
+            value={settings?.memoryAlgorithmMode ?? 'standard'}
+            onChange={(event) => void onPersistSettings({ memoryAlgorithmMode: event.target.value as MemoryAlgorithmMode })}
+          >
+            {MEMORY_ALGORITHM_OPTIONS.map((option) => (
+              <option value={option.value} key={option.value}>{option.label} · {option.hint}</option>
+            ))}
+          </NativeMenu>
+        </label>
+        <label>
           <span>目标记忆率</span>
           <NativeMenu
             value={settings?.memoryDesiredRetention ?? 0.9}
@@ -175,17 +418,14 @@ export function MemorySettingsPanel({
         </label>
       </div>
       <div className="button-row">
-        {[
-          { label: '轻量模板', daily: 20, retention: 0.85 },
-          { label: '均衡模板', daily: 50, retention: 0.9 },
-          { label: '强化模板', daily: 120, retention: 0.93 },
-        ].map((template) => (
+        {MEMORY_ALGORITHM_TEMPLATES.map((template) => (
           <NativeButton
             className="native-action-button"
             key={template.label}
             type="button"
             onClick={() => void onPersistSettings({
               memoryMaxDailyReviews: template.daily,
+              memoryAlgorithmMode: template.mode,
               memoryDesiredRetention: template.retention,
             })}
             disabled={busy}
@@ -397,6 +637,10 @@ export function MemorySummaryGrid({ summary }: { summary: MemorySummary | undefi
         <strong>{summary?.recallRate ?? 0}%</strong>
       </div>
       <div className="memory-stat">
+        <span>遗忘率</span>
+        <strong>{summary?.forgetRate ?? 0}%</strong>
+      </div>
+      <div className="memory-stat">
         <span>难记项</span>
         <strong>{summary?.leechCount ?? 0}</strong>
       </div>
@@ -544,31 +788,38 @@ export function MemoryFuturePanel({ className, dayCounts, maxCount }: MemoryFutu
 
 export type MemoryReviewStatsPanelProps = {
   className?: string
-  dayCounts: Array<{ date: string; count: number }>
+  dayCounts: MemoryData['reviewDayCounts']
   maxCount: number
+  summary?: MemorySummary
 }
 
-export function MemoryReviewStatsPanel({ className, dayCounts, maxCount }: MemoryReviewStatsPanelProps) {
+export function MemoryReviewStatsPanel({ className, dayCounts, maxCount, summary }: MemoryReviewStatsPanelProps) {
   return (
     <section className={className ? `memory-section ${className}` : 'memory-section'}>
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">最近 30 天</span>
-          <strong>实际复习次数</strong>
+          <strong>正确率 {summary?.recallRate ?? 0}% · 遗忘率 {summary?.forgetRate ?? 0}% · 连续 {summary?.currentStreak ?? 0} 天</strong>
         </div>
         <BarChart3 size={18} />
       </div>
       <div className="memory-bars">
         {dayCounts.length ? (
-          dayCounts.map((day) => (
-            <div className="memory-bar-row" key={day.date}>
-              <span>{day.date.slice(5)}</span>
-              <div>
-                <i style={{ width: `${Math.max(6, (day.count / maxCount) * 100)}%` }} />
+          dayCounts.map((day) => {
+            const recallRate = day.recallRate ?? 0
+            const forgetRate = day.forgetRate ?? Math.max(0, 100 - recallRate)
+            return (
+              <div className="memory-bar-row memory-rate-row" key={day.date}>
+                <span>{day.date.slice(5)}</span>
+                <div className="memory-rate-stack" title={`记得 ${day.rememberedCount ?? 0} · 忘记 ${day.forgottenCount ?? 0}`}>
+                  <i className="remembered" style={{ width: `${Math.max(4, (day.count / maxCount) * recallRate)}%` }} />
+                  <i className="forgotten" style={{ width: `${Math.max(0, (day.count / maxCount) * forgetRate)}%` }} />
+                </div>
+                <strong>{day.count}</strong>
+                <em>{recallRate}% / {forgetRate}%</em>
               </div>
-              <strong>{day.count}</strong>
-            </div>
-          ))
+            )
+          })
         ) : (
           <NativeEmptyState
             className="native-empty-state"

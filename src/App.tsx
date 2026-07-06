@@ -7,7 +7,6 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
-  Clock3,
   Command as CommandIcon,
   Copy,
   Database,
@@ -247,9 +246,8 @@ import {
   MaterialToolsPanel,
   materialTypeLabel,
   materialsTextForGroup,
-  memoryReviewPreviewText,
-  memoryReviewStateLabel,
   MemoryCurveCard,
+  MemoryDueReviewPanel,
   MemoryFuturePanel,
   MemoryLeechPanel,
   MemoryProgressPanel,
@@ -258,6 +256,7 @@ import {
   memorySourceName,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
+  useMemoryReviewOrder,
   BackgroundAssetDetailDialog,
   BackgroundLibraryPanel,
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
@@ -322,7 +321,7 @@ import {
   writeStoredBoolean,
   writeStoredNumberSet,
 } from './modules'
-import { useOfflineEditQueue } from './modules/useOfflineEditQueue'
+import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflineEditQueue'
 import { liveRegionRole } from './modules/a11yStatus'
 
 import type {
@@ -372,7 +371,6 @@ import type {
   MobileView,
   MutationResult,
   OperationJournalEntry,
-  PwaInstallPromptEvent,
   QuoteClickResult,
   QuoteGroup,
   QuoteItem,
@@ -1150,11 +1148,6 @@ function App() {
   const [memoryTimeline, setMemoryTimeline] = useState<MemoryReview[]>([])
   const [memoryTimelineTitle, setMemoryTimelineTitle] = useState('')
   const [memoryActionNotice, setMemoryActionNotice] = useState('')
-  // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
-  const [isOnline, setIsOnline] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine,
-  )
-  const [pwaPrompt, setPwaPrompt] = useState<PwaInstallPromptEvent | null>(null)
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null)
   const [importSessions, setImportSessions] = useState<ImportTaskSession[]>([])
@@ -1181,6 +1174,7 @@ function App() {
   const globalSearchInputRef = useRef<HTMLInputElement | null>(null)
   const loadedMaterialQueryKeyRef = useRef('')
   const loadedHistoryQueryKeyRef = useRef('')
+  const offlinePendingRef = useRef(0)
   const saveCancelRequestedRef = useRef(false)
   const confirmDialogKeyboardRef = useRef({
     // 中文注释：是什么：confirm 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 confirm 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1385,6 +1379,13 @@ function App() {
       return false
     }
   }, [appBackend, applyData])
+  const { clearPwaPrompt, isOnline, pwaPrompt, setIsOnline } = useBrowserConnectivity({
+    browserMode,
+    loadDataForGroup,
+    offlinePendingRef,
+    selectedGroupId,
+    setNotice,
+  })
   const offlineEdits = useOfflineEditQueue({
     accessUnlocked: accessState === 'unlocked',
     browserMode,
@@ -1399,6 +1400,7 @@ function App() {
     setNotice,
   })
   const offlineEditStats = offlineEdits.stats
+  offlinePendingRef.current = offlineEditStats.pending
 
   // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   useEffect(() => {
@@ -1459,46 +1461,6 @@ function App() {
     // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
     return () => window.clearTimeout(timer)
   }, [historySearchTerm])
-
-  // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
-  useEffect(() => {
-    if (!browserMode) return
-
-    // 中文注释：是什么：handleOnline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleOnline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    const handleOnline = () => {
-      setIsOnline(true)
-      setNotice(offlineEditStats.pending ? '网络已恢复，正在同步离线队列' : '网络已恢复，正在刷新数据')
-      void loadDataForGroup(selectedGroupId)
-    }
-    // 中文注释：是什么：handleOffline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleOffline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    const handleOffline = () => {
-      setIsOnline(false)
-      setNotice('网络已断开，已进入离线浏览模式')
-    }
-    // 中文注释：是什么：handleBeforeInstallPrompt 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleBeforeInstallPrompt 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault()
-      setPwaPrompt(event as PwaInstallPromptEvent)
-    }
-    // 中文注释：是什么：handleAppInstalled 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleAppInstalled 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    const handleAppInstalled = () => {
-      setPwaPrompt(null)
-      setNotice('已安装到桌面')
-    }
-
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-    window.addEventListener('appinstalled', handleAppInstalled)
-
-    // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-      window.removeEventListener('appinstalled', handleAppInstalled)
-    }
-  }, [browserMode, loadDataForGroup, offlineEditStats.pending, selectedGroupId])
 
   // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   useEffect(() => {
@@ -2519,6 +2481,9 @@ function App() {
       (left, right) => right.lapseCount - left.lapseCount || timeValue(left.effectiveDueAt) - timeValue(right.effectiveDueAt),
     )
   }, [data?.memory.dueReviews, data?.memory.upcomingReviews])
+  const { orderedReviews: orderedMemoryDueReviews, moveReview: moveMemoryReview } = useMemoryReviewOrder(
+    data?.memory.dueReviews ?? [],
+  )
 
   // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   useEffect(() => {
@@ -6361,7 +6326,7 @@ function App() {
     }
     await pwaPrompt.prompt()
     const choice = await pwaPrompt.userChoice
-    setPwaPrompt(null)
+    clearPwaPrompt()
     setNotice(choice.outcome === 'accepted' ? '已开始安装应用' : '已取消安装')
   }
 
@@ -8812,122 +8777,18 @@ function App() {
               <MemoryProgressPanel progress={data?.memory.progress} />
               <MemoryCurveCard />
 
-              <section className="memory-section memory-due-panel">
-                <div className="memory-section-head">
-                  <div>
-                    <span className="eyebrow">今日与逾期</span>
-                    <strong>{data?.memory.dueReviews.length ?? 0} 条待处理</strong>
-                  </div>
-                  <NativeButton className="native-icon-action" title="刷新" onClick={refreshData} disabled={busy}>
-                    <RefreshCw size={17} />
-                  </NativeButton>
-                </div>
-
-                <div className="memory-review-list">
-                  {memoryActionNotice ? (
-                    <div className="memory-action-notice" role="status">
-                      <Clock3 size={16} />
-                      <span>{memoryActionNotice}</span>
-                      <NativeButton
-                        className="native-icon-action quiet"
-                        title="关闭提示"
-                        aria-label="关闭提示"
-                        onClick={
-                          /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                          () => setMemoryActionNotice('')}
-                      >
-                        <X size={15} />
-                      </NativeButton>
-                    </div>
-                  ) : null}
-                  {data?.memory.dueReviews.length ? (
-                    data.memory.dueReviews.map(
-                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                      (review) => (
-                      <article className="memory-review-row" key={review.id}>
-                        <div className="memory-review-main">
-                          <strong>{memorySourceName(review)}</strong>
-                          <span>
-                            第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期{' '}
-                            {review.effectiveDueAt}
-                          </span>
-                          <p className="memory-review-preview">{memoryReviewPreviewText(review)}</p>
-                          {review.note ? <p className="memory-review-note">{review.note}</p> : null}
-                          <div className="memory-review-metrics">
-                            <span>{memoryReviewStateLabel(review)}</span>
-                            <span>记忆概率 {Math.round(review.retrievability)}%</span>
-                            <span>难度 {review.difficulty.toFixed(1)}</span>
-                            <span>稳定性 {review.stabilityDays.toFixed(1)} 天</span>
-                            {review.lapseCount >= 5 ? <strong>难记项</strong> : null}
-                          </div>
-                        </div>
-                        <div className="button-row memory-review-actions">
-                          <NativeButton
-                            className="native-action-button primary"
-                            title="开始主动回忆"
-                            aria-label="开始主动回忆"
-                            onClick={
-                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                              () => beginMemoryReview(review)}
-                            disabled={busy}
-                          >
-                            <Play size={17} />
-                            <span>开始复习</span>
-                          </NativeButton>
-                          <NativeButton
-                            className="native-icon-action"
-                            title="查看完整复习时间轴"
-                            aria-label="查看完整复习时间轴"
-                            onClick={
-                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                              () => loadMemoryTimeline(review)}
-                            disabled={busy}
-                          >
-                            <CalendarDays size={17} />
-                          </NativeButton>
-                          <NativeButton
-                            className="native-action-button memory-postpone-button"
-                            title={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
-                            aria-label={`推迟到明天 ${data?.settings.memoryNotifyTime ?? '19:00'} 复习`}
-                            onClick={
-                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                              () => updateMemoryReview(review, 'postponed')}
-                            disabled={busy}
-                          >
-                            <Clock3 size={17} />
-                            <span>明日 {data?.settings.memoryNotifyTime ?? '19:00'}</span>
-                          </NativeButton>
-                          <NativeButton
-                            className="native-action-button"
-                            title="暂停这条记忆"
-                            aria-label="暂停这条记忆"
-                            onClick={
-                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                              () => updateMemoryReview(review, 'skipped')}
-                            disabled={busy}
-                          >
-                            <X size={17} />
-                            <span>暂停</span>
-                          </NativeButton>
-                        </div>
-                      </article>
-                    ))
-                  ) : (
-                    <NativeEmptyState
-                      className="native-empty-state"
-                      icon={<Brain size={22} />}
-                      title="当前没有到期复习"
-                      description="可以刷新数据，或把旧历史加入记忆后等待系统安排下一次复习。"
-                      action={(
-                        <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
-                          <RefreshCw size={16} />
-                          <span>刷新复习</span>
-                        </NativeButton>
-                      )}
-                    />
-                  )}
-                </div>
-              </section>
+              <MemoryDueReviewPanel
+                reviews={orderedMemoryDueReviews}
+                notice={memoryActionNotice}
+                notifyTime={data?.settings.memoryNotifyTime ?? '19:00'}
+                busy={busy}
+                onRefresh={refreshData}
+                onDismissNotice={() => setMemoryActionNotice('')}
+                onBeginReview={beginMemoryReview}
+                onLoadTimeline={loadMemoryTimeline}
+                onMoveReview={moveMemoryReview}
+                onUpdateReview={updateMemoryReview}
+              />
 
               <MemoryFuturePanel
                 className="memory-future-panel"
@@ -8939,6 +8800,7 @@ function App() {
                 className="memory-review-stats-panel"
                 dayCounts={data?.memory.reviewDayCounts ?? []}
                 maxCount={maxMemoryReviewDayCount}
+                summary={memorySummary}
               />
 
               <MemoryUpcomingPanel
