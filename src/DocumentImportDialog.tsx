@@ -786,7 +786,7 @@ export function DocumentImportDialog({
     appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
   }
 
-  async function sliceSourceCurrentPageToCurrentGallery(sourceId: string) {
+  async function addSourceCurrentPageToCurrentGallery(sourceId: string) {
     const source = pdfSources.find((entry) => entry.id === sourceId)
     if (!source) return setStatusText('PDF 来源不存在，请重新选择文档')
     const page = source.pages.find((entry) => entry.id === source.activePageId) ?? source.pages[0] ?? null
@@ -794,12 +794,12 @@ export function DocumentImportDialog({
     setActivePdfSourceId(source.id)
     setLoading(true)
     try {
-      setStatusText(`正在切片 ${source.fileName} 第 ${page.pageNumber} 页`)
-      const next = await slicePageByHeight(page, autoSliceHeight)
+      setStatusText(`正在加入 ${source.fileName} 第 ${page.pageNumber} 页`)
+      const next = [pageToPreviewItem(page)]
       const target = pdfGalleryTarget
       const message = target
-        ? `已将 ${source.fileName} 第 ${page.pageNumber} 页切出 ${next.length} 块并加入「${target.title}」`
-        : `已将 ${source.fileName} 第 ${page.pageNumber} 页切出 ${next.length} 块并创建当前多图素材`
+        ? `已将 ${source.fileName} 第 ${page.pageNumber} 页整页加入「${target.title}」`
+        : `已将 ${source.fileName} 第 ${page.pageNumber} 页整页创建为当前多图素材`
       addPreviewItemsToCurrentGallery(next, message)
     } catch (error) {
       setStatusText(errorMessage(error))
@@ -2143,7 +2143,7 @@ export function DocumentImportDialog({
         onCropPointerMove={handleCropPointerMove}
         onCropPointerUp={handleCropPointerUp}
         onPageThumbClick={handlePdfPageThumbClick}
-        onSliceCurrentPage={(sourceId) => { void sliceSourceCurrentPageToCurrentGallery(sourceId) }}
+        onAddCurrentPage={(sourceId) => { void addSourceCurrentPageToCurrentGallery(sourceId) }}
         source={source}
         viewScale={pdfViewScale}
       />

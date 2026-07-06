@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 const createdAt = '2026-06-27 09:00:00'
 
 // 中文注释：是什么：tinyPdfBuffer 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tinyPdfBuffer 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function tinyPdfBuffer(label: string, pageCount = 1) {
+function tinyPdfBuffer(label: string, pageCount = 1, pageHeight = 240) {
   const count = Math.max(1, pageCount)
   // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const pageIds = Array.from({ length: count }, (_, index) => 4 + index * 2)
@@ -17,9 +17,11 @@ function tinyPdfBuffer(label: string, pageCount = 1) {
   for (let index = 0; index < count; index += 1) {
     const pageId = 4 + index * 2
     const contentId = pageId + 1
-    const stream = `BT /F1 18 Tf 48 160 Td (${label} ${index + 1}) Tj ET`
+    const topY = Math.max(80, pageHeight - 80)
+    const bottomOffset = Math.max(80, topY - 40)
+    const stream = `BT /F1 18 Tf 48 ${topY} Td (${label} ${index + 1} top) Tj 0 -${bottomOffset} Td (${label} ${index + 1} bottom) Tj ET`
     objects.push(
-      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 240] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`,
+      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 ${pageHeight}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`,
       `${contentId} 0 obj\n<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream\nendobj\n`,
     )
   }
@@ -259,7 +261,7 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
 })
 
 // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
-test('can slice each PDF source current page into the active multi-image material', async ({ page }) => {
+test('can add each PDF source current full page into the active multi-image material', async ({ page }) => {
   await mockApp(page)
   // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
@@ -276,8 +278,8 @@ test('can slice each PDF source current page into the active multi-image materia
   const chooser = page.waitForEvent('filechooser')
   await dialog.getByRole('button', { name: /选择文档/ }).first().click()
   await (await chooser).setFiles([
-    { name: 'slice-a.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('Slice A') },
-    { name: 'slice-b.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('Slice B') },
+    { name: 'slice-a.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('Slice A', 1, 600) },
+    { name: 'slice-b.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('Slice B', 1, 600) },
   ])
 
   await expect(dialog.getByText(/2 个来源/)).toBeVisible({ timeout: 20_000 })
@@ -285,8 +287,8 @@ test('can slice each PDF source current page into the active multi-image materia
   await expect(sourcePanes).toHaveCount(2)
   await expect(sourcePanes.locator('.pdf-source-pane-actions')).toHaveCount(2)
 
-  const firstSourceSlice = sourcePanes.nth(0).getByRole('button', { name: /切 slice-a\.pdf 第 1 页到当前素材/ })
-  const secondSourceSlice = sourcePanes.nth(1).getByRole('button', { name: /切 slice-b\.pdf 第 1 页到当前素材/ })
+  const firstSourceSlice = sourcePanes.nth(0).getByRole('button', { name: /加入 slice-a\.pdf 第 1 页到当前素材/ })
+  const secondSourceSlice = sourcePanes.nth(1).getByRole('button', { name: /加入 slice-b\.pdf 第 1 页到当前素材/ })
   await expect(firstSourceSlice).toBeEnabled()
   await expect(secondSourceSlice).toBeEnabled()
   await sourcePanes.nth(1).getByRole('button', { name: '选择第 1 页' }).click()

@@ -1,5 +1,5 @@
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from 'react'
-import { ImagePlus, ListPlus } from 'lucide-react'
+import { ImagePlus } from 'lucide-react'
 import { NativeButton } from './ui/native'
 
 export type PdfSourcePanePage = {
@@ -37,7 +37,7 @@ type DocumentImportPdfSourcePaneProps = {
   onCropPointerMove: (event: ReactPointerEvent<HTMLDivElement>, page: PdfSourcePanePage) => void
   onCropPointerUp: () => void
   onPageThumbClick: (event: ReactMouseEvent<HTMLButtonElement>) => void
-  onSliceCurrentPage: (sourceId: string) => void
+  onAddCurrentPage: (sourceId: string) => void
   source: PdfSourcePaneSource
   viewScale: number
 }
@@ -54,7 +54,7 @@ export function DocumentImportPdfSourcePane({
   onCropPointerMove,
   onCropPointerUp,
   onPageThumbClick,
-  onSliceCurrentPage,
+  onAddCurrentPage,
   source,
   viewScale,
 }: DocumentImportPdfSourcePaneProps) {
@@ -97,14 +97,14 @@ export function DocumentImportPdfSourcePane({
           <strong>{sourcePage ? `${source.fileName} · 第 ${sourcePage.pageNumber} 页` : `${source.fileName} · 未渲染`}</strong>
         </div>
         <NativeButton
-          aria-label={sourcePage ? `切 ${source.fileName} 第 ${sourcePage.pageNumber} 页到当前素材` : `请先渲染 ${source.fileName} 当前页`}
+          aria-label={sourcePage ? `加入 ${source.fileName} 第 ${sourcePage.pageNumber} 页到当前素材` : `请先渲染 ${source.fileName} 当前页`}
           className="native-action-button"
           disabled={loading || !sourcePage}
-          leadingIcon={<ListPlus size={16} />}
-          onClick={() => onSliceCurrentPage(source.id)}
-          title={sourcePage ? `将 ${source.fileName} 第 ${sourcePage.pageNumber} 页切片加入当前素材` : `请先渲染 ${source.fileName} 当前页`}
+          leadingIcon={<ImagePlus size={16} />}
+          onClick={() => onAddCurrentPage(source.id)}
+          title={sourcePage ? `将 ${source.fileName} 第 ${sourcePage.pageNumber} 页整页加入当前素材` : `请先渲染 ${source.fileName} 当前页`}
         >
-          切当前页到当前素材
+          当前页加入当前素材
         </NativeButton>
       </div>
 
