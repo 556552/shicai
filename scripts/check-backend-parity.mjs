@@ -718,7 +718,11 @@ if (!serverClearHistoryBlock.includes('historyWhereClause')) {
 
 const tauriClearHistoryStart = tauriCommandDefinitionSource.indexOf('fn clear_history')
 if (tauriClearHistoryStart < 0) throw new Error('无法定位 Tauri clear_history command')
-const tauriClearHistoryBlock = tauriCommandDefinitionSource.slice(tauriClearHistoryStart, tauriClearHistoryStart + 3000)
+const tauriClearHistoryEnd = tauriCommandDefinitionSource.indexOf('\n\n#[tauri::command]', tauriClearHistoryStart + 1)
+const tauriClearHistoryBlock = tauriCommandDefinitionSource.slice(
+  tauriClearHistoryStart,
+  tauriClearHistoryEnd < 0 ? undefined : tauriClearHistoryEnd,
+)
 if (!tauriClearHistoryBlock.includes('history_where_clause')) {
   console.error('Tauri 清空历史必须复用历史筛选条件')
   process.exit(1)
