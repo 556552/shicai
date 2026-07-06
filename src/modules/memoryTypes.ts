@@ -1,0 +1,90 @@
+import type { ExtendedOutputFormat } from '../random'
+
+export type MemoryPauseState = 'learning' | 'review' | 'relearning' | 'leech'
+export type MemoryState = 'learning' | 'review' | 'relearning'
+export type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
+
+export type MemorySummary = {
+  totalPlans: number
+  totalReviews: number
+  reviewedCount: number
+  pendingCount: number
+  dueCount: number
+  overdueCount: number
+  todayDueCount: number
+  leechCount: number
+  dailyLimit: number
+  pausedCount: number
+  recallRate: number
+  completionRate: number
+  shouldNotify: boolean
+  notificationDate: string
+  notificationText: string
+}
+
+export type MemoryReview = {
+  id: number
+  planId: number
+  historyId: number
+  stage: number
+  intervalMinutes: number
+  intervalLabel: string
+  dueAt: string
+  status: 'pending' | 'reviewed' | 'skipped' | 'postponed'
+  reviewedAt: string | null
+  postponedUntil: string | null
+  effectiveDueAt: string
+  groupId: number | null
+  groupName: string | null
+  sourceLabel: string | null
+  countRequested: number
+  outputFormat: ExtendedOutputFormat
+  includeIndex: boolean
+  memoryState: MemoryState
+  difficulty: number
+  stabilityDays: number
+  desiredRetention: number
+  reviewCount: number
+  lapseCount: number
+  algorithmVersion: string
+  retrievability: number
+  rating: MemoryRating | null
+  resultPreview: string
+  resultLength: number
+  historyCreatedAt: string
+}
+
+export type MemoryDayCount = {
+  date: string
+  count: number
+}
+
+export type MemoryProgressGroup = {
+  groupId: number | null
+  groupName: string
+  totalPlans: number
+  dueCount: number
+  reviewedCount: number
+  recallRate: number
+}
+
+export type MemoryProgressState = {
+  state: MemoryState
+  totalPlans: number
+  dueCount: number
+  reviewedCount: number
+  recallRate: number
+}
+
+export type MemoryProgress = {
+  groupStats: MemoryProgressGroup[]
+  stateStats: MemoryProgressState[]
+}
+
+export type MemoryData = {
+  summary: MemorySummary
+  dueReviews: MemoryReview[]
+  upcomingReviews: MemoryReview[]
+  dayCounts: MemoryDayCount[]
+  progress: MemoryProgress
+}

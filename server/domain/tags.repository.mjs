@@ -1,5 +1,10 @@
+import { parseJsonStringArray } from '../utils/json.mjs'
+
 const TAG_NAME_PATTERN = /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$/
+const TAG_COLOR_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 const TAG_CENTER_MAX_LIMIT = 500
+const AUTO_TAG_SOURCE_TYPES = new Set(['all', 'material', 'quote'])
+const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
 
 export function createTagsRepository(ctx) {
   const {
@@ -17,6 +22,13 @@ export function createTagsRepository(ctx) {
       return withConfiguredConn((conn) => loadTagCenter(conn, payload))
     },
 
+    async load_tag_suggestions(payload = {}) {
+      return withConfiguredConn(async (conn) => {
+        const result = await loadTagCenter(conn, { ...payload, source: 'all', limit: payload.limit ?? 40 })
+        return result.tags
+      })
+    },
+
     async rename_tag(payload = {}, req) {
       const name = normalizeTagName(payload.name, '原标签')
       const newName = normalizeTagName(payload.newName, '新标签')
@@ -31,6 +43,9 @@ export function createTagsRepository(ctx) {
           const changedItemCount = await rewriteAffectedItems(conn, affectedItems, (tags) =>
             normalizeTags(tags.map((tag) => tag === name ? newName : tag)),
           )
+          const changedRuleCount = await rewriteAutoTagRuleTargets(conn, normalizeTags, (tags) =>
+            tags.map((tag) => tag === name ? newName : tag),
+          )
           await writeOperationJournal(conn, {
             action: 'rename_tag',
             targetType: 'tag',
@@ -38,7 +53,7 @@ export function createTagsRepository(ctx) {
             reversible: false,
             summary: `标签 #${name} 已重命名为 #${newName}`,
             before: { name },
-            after: { name: newName, changedItemCount },
+            after: { name: newName, changedItemCount, changedRuleCount },
           })
           await conn.commit()
           return { message: `标签已重命名：#${newName}`, data: await appData(payload.groupId ?? null) }
@@ -57,10 +72,17 @@ export function createTagsRepository(ctx) {
         await conn.beginTransaction()
         try {
           await assertTagExists(conn, sourceName)
-          await conn.execute('INSERT IGNORE INTO tags (name) VALUES (?)', [targetName])
+          await conn.execute(
+            `INSERT IGNORE INTO tags (name, color, group_name)
+             SELECT ?, color, group_name FROM tags WHERE name = ?`,
+            [targetName, sourceName],
+          )
           const affectedItems = await loadAffectedTagItems(conn, [sourceName], normalizeTags)
           const changedItemCount = await rewriteAffectedItems(conn, affectedItems, (tags) =>
             normalizeTags(tags.map((tag) => tag === sourceName ? targetName : tag)),
+          )
+          const changedRuleCount = await rewriteAutoTagRuleTargets(conn, normalizeTags, (tags) =>
+            tags.map((tag) => tag === sourceName ? targetName : tag),
           )
           await conn.execute('DELETE FROM tags WHERE name = ?', [sourceName])
           await writeOperationJournal(conn, {
@@ -70,7 +92,7 @@ export function createTagsRepository(ctx) {
             reversible: false,
             summary: `标签 #${sourceName} 已合并到 #${targetName}`,
             before: { name: sourceName },
-            after: { name: targetName, changedItemCount },
+            after: { name: targetName, changedItemCount, changedRuleCount },
           })
           await conn.commit()
           return { message: `标签已合并到 #${targetName}`, data: await appData(payload.groupId ?? null) }
@@ -91,6 +113,9 @@ export function createTagsRepository(ctx) {
           const changedItemCount = await rewriteAffectedItems(conn, affectedItems, (tags) =>
             normalizeTags(tags.filter((tag) => tag !== name)),
           )
+          const changedRuleCount = await rewriteAutoTagRuleTargets(conn, normalizeTags, (tags) =>
+            tags.filter((tag) => tag !== name),
+          )
           await conn.execute('DELETE FROM tags WHERE name = ?', [name])
           await writeOperationJournal(conn, {
             action: 'delete_tag',
@@ -98,11 +123,192 @@ export function createTagsRepository(ctx) {
             actorLabel: actorLabel(req, payload),
             reversible: false,
             summary: `标签 #${name} 已删除`,
-            before: { name, changedItemCount },
+            before: { name, changedItemCount, changedRuleCount },
             after: { deleted: true },
           })
           await conn.commit()
           return { message: `标签已删除：#${name}`, data: await appData(payload.groupId ?? null) }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
+    async update_tag_meta(payload = {}, req) {
+      const name = normalizeTagName(payload.name, '标签')
+      const color = normalizeTagColor(payload.color)
+      const groupName = normalizeTagGroup(payload.groupName ?? payload.group_name)
+      return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          await assertTagExists(conn, name)
+          await conn.execute('UPDATE tags SET color = ?, group_name = ? WHERE name = ?', [color, groupName, name])
+          await writeOperationJournal(conn, {
+            action: 'update_tag_meta',
+            targetType: 'tag',
+            actorLabel: actorLabel(req, payload),
+            reversible: false,
+            summary: `标签 #${name} 元信息已更新`,
+            before: { name },
+            after: { color, groupName },
+          })
+          await conn.commit()
+          return { message: `标签元信息已更新：#${name}`, data: await appData(payload.groupId ?? null) }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
+    async cleanup_unused_tags(payload = {}, req) {
+      return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          const [invalidResult] = await conn.query(`
+            DELETE it FROM item_tags it
+            LEFT JOIN material_items mi ON mi.id = it.item_id AND it.target_type = 'material' AND mi.deleted_at IS NULL
+            LEFT JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
+            LEFT JOIN quote_items qi ON qi.id = it.item_id AND it.target_type = 'quote' AND qi.deleted_at IS NULL
+            LEFT JOIN quote_groups qg ON qg.id = qi.group_id AND qg.deleted_at IS NULL
+            WHERE (it.target_type = 'material' AND (mi.id IS NULL OR mg.id IS NULL))
+               OR (it.target_type = 'quote' AND (qi.id IS NULL OR qg.id IS NULL))
+               OR it.target_type NOT IN ('material', 'quote')
+          `)
+          const [tagResult] = await conn.query(`
+            DELETE t FROM tags t
+            LEFT JOIN item_tags it ON it.tag_id = t.id
+            WHERE it.tag_id IS NULL
+          `)
+          const deletedCount = Number(tagResult.affectedRows ?? 0)
+          const staleReferenceCount = Number(invalidResult.affectedRows ?? 0)
+          await writeOperationJournal(conn, {
+            action: 'cleanup_unused_tags',
+            targetType: 'tag',
+            actorLabel: actorLabel(req, payload),
+            reversible: false,
+            summary: `已清理 ${deletedCount} 个未使用标签`,
+            before: { staleReferenceCount },
+            after: { deletedCount },
+          })
+          await conn.commit()
+          return {
+            message: `已清理 ${deletedCount} 个未使用标签`,
+            data: await appData(payload.groupId ?? null),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
+    async list_auto_tag_rules() {
+      return withConfiguredConn((conn) => loadAutoTagRules(conn))
+    },
+
+    async save_auto_tag_rule(payload = {}, req) {
+      const rule = normalizeAutoTagRulePayload(payload, normalizeTags)
+      return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          if (rule.id) {
+            if (!(await autoTagRuleExists(conn, rule.id))) throw new Error('自动打标签规则不存在')
+            const [result] = await conn.execute(
+              `UPDATE auto_tag_rules
+               SET name = ?, source_type = ?, match_mode = ?, pattern = ?, target_tags_json = ?, enabled = ?, priority = ?
+               WHERE id = ?`,
+              [
+                rule.name,
+                rule.sourceType,
+                rule.matchMode,
+                rule.pattern,
+                JSON.stringify(rule.targetTags),
+                rule.enabled ? 1 : 0,
+                rule.priority,
+                rule.id,
+              ],
+            )
+          } else {
+            const [result] = await conn.execute(
+              `INSERT INTO auto_tag_rules (name, source_type, match_mode, pattern, target_tags_json, enabled, priority)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              [
+                rule.name,
+                rule.sourceType,
+                rule.matchMode,
+                rule.pattern,
+                JSON.stringify(rule.targetTags),
+                rule.enabled ? 1 : 0,
+                rule.priority,
+              ],
+            )
+            rule.id = Number(result.insertId)
+          }
+          await writeOperationJournal(conn, {
+            action: 'save_auto_tag_rule',
+            targetType: 'tag',
+            actorLabel: actorLabel(req, payload),
+            reversible: false,
+            summary: `自动打标签规则已保存：${rule.name}`,
+            before: { id: payload.id ?? null },
+            after: { ...rule },
+          })
+          await conn.commit()
+          return { message: `自动打标签规则已保存：${rule.name}`, data: await appData(payload.groupId ?? null) }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
+    async delete_auto_tag_rule(payload = {}, req) {
+      const id = normalizePositiveId(payload.id, '自动打标签规则')
+      return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.execute('DELETE FROM auto_tag_rules WHERE id = ?', [id])
+          if (!Number(result.affectedRows ?? 0)) throw new Error('自动打标签规则不存在')
+          await writeOperationJournal(conn, {
+            action: 'delete_auto_tag_rule',
+            targetType: 'tag',
+            actorLabel: actorLabel(req, payload),
+            reversible: false,
+            summary: `自动打标签规则已删除：${id}`,
+            before: { id },
+            after: { deleted: true },
+          })
+          await conn.commit()
+          return { message: '自动打标签规则已删除', data: await appData(payload.groupId ?? null) }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
+    async apply_auto_tag_rules(payload = {}, req) {
+      return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          const rules = (await loadAutoTagRules(conn)).filter((rule) => rule.enabled && rule.targetTags.length)
+          const result = await applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags)
+          await writeOperationJournal(conn, {
+            action: 'apply_auto_tag_rules',
+            targetType: 'tag',
+            actorLabel: actorLabel(req, payload),
+            reversible: false,
+            summary: `自动打标签已应用到 ${result.changedItemCount} 条内容`,
+            before: { ruleCount: rules.length },
+            after: result,
+          })
+          await conn.commit()
+          return {
+            message: `自动打标签已应用到 ${result.changedItemCount} 条内容`,
+            data: await appData(payload.groupId ?? null),
+          }
         } catch (error) {
           await conn.rollback()
           throw error
@@ -135,6 +341,8 @@ async function loadTagCenter(conn, payload = {}) {
     SELECT
       t.id,
       t.name,
+      t.color,
+      t.group_name,
       COUNT(DISTINCT CASE WHEN it.target_type = 'material' AND mg.id IS NOT NULL THEN mi.id END) AS material_count,
       COUNT(DISTINCT CASE WHEN it.target_type = 'quote' AND qg.id IS NOT NULL THEN qi.id END) AS quote_count,
       COUNT(DISTINCT CASE WHEN it.target_type = 'material' AND mg.id IS NOT NULL THEN mi.group_id END) AS material_group_count,
@@ -146,13 +354,14 @@ async function loadTagCenter(conn, payload = {}) {
     LEFT JOIN quote_items qi ON qi.id = it.item_id AND it.target_type = 'quote' AND qi.deleted_at IS NULL
     LEFT JOIN quote_groups qg ON qg.id = qi.group_id AND qg.deleted_at IS NULL
     ${searchSql}
-    GROUP BY t.id, t.name
+    GROUP BY t.id, t.name, t.color, t.group_name
   `
   const sourceHaving = {
     all: '1 = 1',
     material: 'material_count > 0',
     quote: 'quote_count > 0',
     mixed: 'material_count > 0 AND quote_count > 0',
+    unused: 'material_count = 0 AND quote_count = 0',
   }[query.source] ?? '1 = 1'
   const filteredSql = `
     SELECT *
@@ -184,11 +393,84 @@ async function loadTagCenter(conn, payload = {}) {
   }
 }
 
+async function loadAutoTagRules(conn) {
+  const [rows] = await conn.query(`
+    SELECT id, name, source_type, match_mode, pattern, target_tags_json, enabled, priority, created_at, updated_at
+    FROM auto_tag_rules
+    ORDER BY priority ASC, id ASC
+  `)
+  return rows.map(autoTagRuleRow)
+}
+
+async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags) {
+  let changedItemCount = 0
+  let addedTagCount = 0
+  const targets = [
+    {
+      targetType: 'material',
+      sql: `
+        SELECT i.id, i.title, i.value, i.tags_json
+        FROM material_items i
+        INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
+        WHERE i.deleted_at IS NULL
+      `,
+    },
+    {
+      targetType: 'quote',
+      sql: `
+        SELECT i.id, NULL AS title, i.value, i.tags_json
+        FROM quote_items i
+        INNER JOIN quote_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
+        WHERE i.deleted_at IS NULL
+      `,
+    },
+  ]
+
+  for (const target of targets) {
+    const targetRules = rules.filter((rule) => rule.sourceType === 'all' || rule.sourceType === target.targetType)
+    if (!targetRules.length) continue
+    const [rows] = await conn.query(target.sql)
+    for (const row of rows) {
+      const currentTags = normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value)
+      const tagsToAdd = []
+      for (const rule of targetRules) {
+        if (autoTagRuleMatches(rule, row, currentTags)) tagsToAdd.push(...rule.targetTags)
+      }
+      if (!tagsToAdd.length) continue
+      const nextTags = normalizeTags([...currentTags, ...tagsToAdd])
+      if (sameTags(currentTags, nextTags)) continue
+      const table = target.targetType === 'quote' ? 'quote_items' : 'material_items'
+      await conn.execute(`UPDATE ${table} SET tags_json = ? WHERE id = ?`, [JSON.stringify(nextTags), row.id])
+      await syncItemTags(conn, target.targetType, Number(row.id), nextTags)
+      changedItemCount += 1
+      addedTagCount += nextTags.length - currentTags.length
+    }
+  }
+
+  return { changedItemCount, addedTagCount, ruleCount: rules.length }
+}
+
+async function rewriteAutoTagRuleTargets(conn, normalizeTags, transformTags) {
+  const [rows] = await conn.query('SELECT id, target_tags_json FROM auto_tag_rules')
+  let changedRuleCount = 0
+  for (const row of rows) {
+    const currentTags = normalizeTags(parseJsonStringArray(row.target_tags_json))
+    const nextTags = normalizeTags(transformTags(currentTags))
+    if (sameTags(currentTags, nextTags)) continue
+    await conn.execute('UPDATE auto_tag_rules SET target_tags_json = ? WHERE id = ?', [JSON.stringify(nextTags), row.id])
+    changedRuleCount += 1
+  }
+  return changedRuleCount
+}
+
 function tagCenterRow(row) {
   const materialCount = Number(row.material_count ?? 0)
   const quoteCount = Number(row.quote_count ?? 0)
   return {
+    id: Number(row.id),
     name: row.name,
+    color: row.color ?? null,
+    groupName: row.group_name ?? null,
     materialCount,
     quoteCount,
     materialGroupCount: Number(row.material_group_count ?? 0),
@@ -197,8 +479,34 @@ function tagCenterRow(row) {
   }
 }
 
+function autoTagRuleRow(row) {
+  return {
+    id: Number(row.id),
+    name: row.name,
+    sourceType: row.source_type || 'all',
+    matchMode: row.match_mode || 'contains',
+    pattern: row.pattern ?? '',
+    targetTags: parseJsonStringArray(row.target_tags_json),
+    enabled: Number(row.enabled ?? 0) !== 0,
+    priority: Number(row.priority ?? 100),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+function autoTagRuleMatches(rule, item, currentTags) {
+  if (rule.matchMode === 'tagless') return currentTags.length === 0
+  const pattern = `${rule.pattern ?? ''}`.trim().toLowerCase()
+  if (!pattern) return false
+  const text = `${item.title ?? ''}\n${item.value ?? ''}`.toLowerCase()
+  if (rule.matchMode === 'starts_with') return text.startsWith(pattern)
+  if (rule.matchMode === 'ends_with') return text.endsWith(pattern)
+  if (rule.matchMode === 'equals') return text.trim() === pattern
+  return text.includes(pattern)
+}
+
 function normalizeTagCenterQuery(payload) {
-  const source = ['all', 'material', 'quote', 'mixed'].includes(payload.source)
+  const source = ['all', 'material', 'quote', 'mixed', 'unused'].includes(payload.source)
     ? payload.source
     : 'all'
   return {
@@ -214,8 +522,87 @@ function normalizeTagName(value, label) {
   return name
 }
 
+function normalizeTagColor(value) {
+  const text = `${value ?? ''}`.trim()
+  if (!text) return null
+  const normalized = text.startsWith('#') ? text : `#${text}`
+  if (!TAG_COLOR_PATTERN.test(normalized)) throw new Error('标签颜色格式不正确')
+  return normalized.toLowerCase()
+}
+
+function normalizeTagGroup(value) {
+  const groupName = `${value ?? ''}`.trim()
+  if (!groupName) return null
+  if (groupName.length > 64) throw new Error('标签分组不能超过 64 个字符')
+  return groupName
+}
+
+function normalizeAutoTagRulePayload(payload, normalizeTags) {
+  const id = payload.id === undefined || payload.id === null || payload.id === ''
+    ? null
+    : normalizePositiveId(payload.id, '自动打标签规则')
+  const name = `${payload.name ?? ''}`.trim()
+  if (!name || name.length > 120) throw new Error('规则名称不能为空且不能超过 120 个字符')
+  const sourceType = normalizeAutoTagSource(payload.sourceType ?? payload.source_type)
+  const matchMode = normalizeAutoTagMatchMode(payload.matchMode ?? payload.match_mode)
+  const pattern = normalizeAutoTagPattern(payload.pattern, matchMode)
+  const targetTags = normalizeAutoTagTargets(payload.targetTags ?? payload.target_tags, normalizeTags)
+  const priority = Math.max(0, Math.min(10000, Math.trunc(Number(payload.priority ?? 100))))
+  return {
+    id,
+    name,
+    sourceType,
+    matchMode,
+    pattern,
+    targetTags,
+    enabled: payload.enabled !== false && Number(payload.enabled ?? 1) !== 0,
+    priority: Number.isFinite(priority) ? priority : 100,
+  }
+}
+
+function normalizeAutoTagSource(value) {
+  const sourceType = `${value ?? 'all'}`.trim()
+  return AUTO_TAG_SOURCE_TYPES.has(sourceType) ? sourceType : 'all'
+}
+
+function normalizeAutoTagMatchMode(value) {
+  const matchMode = `${value ?? 'contains'}`.trim()
+  return AUTO_TAG_MATCH_MODES.has(matchMode) ? matchMode : 'contains'
+}
+
+function normalizeAutoTagPattern(value, matchMode) {
+  const pattern = `${value ?? ''}`.trim()
+  if (matchMode !== 'tagless' && !pattern) throw new Error('匹配内容不能为空')
+  if (pattern.length > 240) throw new Error('匹配内容不能超过 240 个字符')
+  return matchMode === 'tagless' ? '' : pattern
+}
+
+function normalizeAutoTagTargets(value, normalizeTags) {
+  const rawValues = Array.isArray(value)
+    ? value
+    : `${value ?? ''}`.split(/[\s,，;；]+/)
+  const tags = normalizeTags(rawValues.map((tag) => `${tag}`.trim().replace(/^#+/, '')).filter(Boolean))
+  if (!tags.length) throw new Error('目标标签不能为空')
+  return tags
+}
+
+function normalizePositiveId(value, label) {
+  const id = Number(value)
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`${label}编号不正确`)
+  return id
+}
+
+function sameTags(left, right) {
+  return left.length === right.length && left.every((tag, index) => tag === right[index])
+}
+
 async function tagExists(conn, name) {
   const [rows] = await conn.execute('SELECT id FROM tags WHERE name = ? LIMIT 1', [name])
+  return Boolean(rows.length)
+}
+
+async function autoTagRuleExists(conn, id) {
+  const [rows] = await conn.execute('SELECT id FROM auto_tag_rules WHERE id = ? LIMIT 1', [id])
   return Boolean(rows.length)
 }
 

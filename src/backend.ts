@@ -56,6 +56,8 @@ const RETRYABLE_COMMANDS = new Set([
   'load_operation_journal',
   'load_recycle_bin',
   'load_tag_center',
+  'load_tag_suggestions',
+  'list_auto_tag_rules',
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',

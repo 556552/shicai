@@ -194,6 +194,7 @@ docker image prune -f
 - `17 quote_click_stats`：为语录增加点击次数和最后点击时间统计字段。
 - `18 active_group_name_indexes`：让素材库和语录库名称只在未删除状态下保持唯一，避免回收站记录永久占用名称。
 - `19 material_library_management`：为素材库归档、素材备注、收藏和置顶补充字段与索引。
+- `20 tag_management`：为标签补充颜色、分组和自动打标签规则表。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
 

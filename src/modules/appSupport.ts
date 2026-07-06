@@ -38,6 +38,41 @@ import type {
   ResultDensity,
   ResultPayloadMeta,
 } from '../resultTypes'
+import type {
+  ImportCapacityResult as ImportCapacityResultBase,
+  ImportCleanupScope as ImportCleanupScopeBase,
+  ImportItemStatus as ImportItemStatusBase,
+  ImportReportFilter as ImportReportFilterBase,
+  ImportSessionStatus as ImportSessionStatusBase,
+  ImportTaskItem as ImportTaskItemBase,
+  ImportTaskSession as ImportTaskSessionBase,
+} from './importTypes'
+import type {
+  MemoryData as MemoryDataBase,
+  MemoryPauseState as MemoryPauseStateBase,
+  MemoryRating as MemoryRatingBase,
+  MemoryReview as MemoryReviewBase,
+} from './memoryTypes'
+
+export type ImportCapacityResult = ImportCapacityResultBase
+export type ImportCleanupScope = ImportCleanupScopeBase
+export type ImportItemStatus = ImportItemStatusBase
+export type ImportReportFilter = ImportReportFilterBase
+export type ImportSessionStatus = ImportSessionStatusBase
+export type ImportTaskItem = ImportTaskItemBase
+export type ImportTaskSession = ImportTaskSessionBase
+export type MemoryData = MemoryDataBase
+export type MemoryPauseState = MemoryPauseStateBase
+export type MemoryRating = MemoryRatingBase
+export type MemoryReview = MemoryReviewBase
+export type {
+  MemoryDayCount,
+  MemoryProgress,
+  MemoryProgressGroup,
+  MemoryProgressState,
+  MemoryState,
+  MemorySummary,
+} from './memoryTypes'
 
 export type DbConfig = {
   host: string
@@ -67,6 +102,9 @@ export type AppSettings = {
   memoryNotifyTime: string
   memoryMaxDailyReviews: number
   memoryDesiredRetention: number
+  memoryPlanGroupIds: number[]
+  memoryPlanTags: string[]
+  memoryPausedStates: MemoryPauseState[]
 }
 
 export type SmartSeparatorSettings = {
@@ -189,12 +227,15 @@ export type QuoteItem = {
 export type QuoteClickResult = Pick<QuoteItem, 'id' | 'clickCount' | 'lastClickedAt'>
 
 export type TagStat = {
+  id?: number
   name: string
+  color?: string | null
+  groupName?: string | null
   materialCount: number
   quoteCount: number
 }
 
-export type TagCenterSource = 'all' | 'material' | 'quote' | 'mixed'
+export type TagCenterSource = 'all' | 'material' | 'quote' | 'mixed' | 'unused'
 
 export type TagCenterQuery = {
   limit?: number
@@ -439,66 +480,6 @@ export type GenerationPreset = {
   updatedAt: string
 }
 
-export type MemorySummary = {
-  totalPlans: number
-  totalReviews: number
-  reviewedCount: number
-  pendingCount: number
-  dueCount: number
-  overdueCount: number
-  todayDueCount: number
-  leechCount: number
-  recallRate: number
-  completionRate: number
-  shouldNotify: boolean
-  notificationDate: string
-  notificationText: string
-}
-
-export type MemoryReview = {
-  id: number
-  planId: number
-  historyId: number
-  stage: number
-  intervalMinutes: number
-  intervalLabel: string
-  dueAt: string
-  status: 'pending' | 'reviewed' | 'skipped' | 'postponed'
-  reviewedAt: string | null
-  postponedUntil: string | null
-  effectiveDueAt: string
-  groupId: number | null
-  groupName: string | null
-  sourceLabel: string | null
-  countRequested: number
-  outputFormat: ExtendedOutputFormat
-  includeIndex: boolean
-  memoryState: 'learning' | 'review' | 'relearning'
-  difficulty: number
-  stabilityDays: number
-  desiredRetention: number
-  reviewCount: number
-  lapseCount: number
-  algorithmVersion: string
-  retrievability: number
-  rating: MemoryRating | null
-  resultPreview: string
-  resultLength: number
-  historyCreatedAt: string
-}
-
-export type MemoryDayCount = {
-  date: string
-  count: number
-}
-
-export type MemoryData = {
-  summary: MemorySummary
-  dueReviews: MemoryReview[]
-  upcomingReviews: MemoryReview[]
-  dayCounts: MemoryDayCount[]
-}
-
 export type AppData = {
   dbConfig: DbConfig
   status: ConnectionStatus
@@ -520,96 +501,6 @@ export type MutationResult = {
   message: string
   data: AppData
 }
-
-export type ImportCapacityResult = {
-  ok: boolean
-  freeBytes: number
-  totalBytes: number
-  materialBytes?: number
-  stagingBytes: number
-  requiredBytes: number
-  watermarkBytes: number
-  quotaBytes?: number
-  warning: string
-}
-
-export type ImportSessionStatus =
-  | 'pending'
-  | 'preparing'
-  | 'queued'
-  | 'running'
-  | 'paused'
-  | 'cancelled'
-  | 'failed'
-  | 'completed'
-  | 'rolled_back'
-
-export type ImportItemStatus =
-  | 'draft'
-  | 'rendered'
-  | 'compressed'
-  | 'uploaded'
-  | 'saved'
-  | 'skipped'
-  | 'failed'
-  | 'rolled_back'
-
-export type ImportTaskItem = {
-  id: number
-  sessionId: number
-  clientItemId: string
-  targetGroupId: number | null
-  status: ImportItemStatus
-  itemType: string
-  title: string
-  textPreview: string
-  tags: string[]
-  sourceMeta: Record<string, unknown> | null
-  materialItemId: number | null
-  stagingFilePath: string
-  errorMessage: string
-  retryCount: number
-  sortOrder: number
-  updatedAt: string
-}
-
-export type ImportTaskSession = {
-  id: number
-  sessionKey: string
-  targetGroupId: number | null
-  targetGroupName: string | null
-  status: ImportSessionStatus
-  sourceType: string
-  sourceFileName: string
-  sourceFileSize: number
-  sourceFileHash: string
-  config: Record<string, unknown> | null
-  targetPolicy: Record<string, unknown> | null
-  priority: number
-  lockedBy: string | null
-  lockedAt: string | null
-  heartbeatAt: string | null
-  nextRetryAt: string | null
-  retryCount: number
-  totalCount: number
-  preparedCount: number
-  uploadedCount: number
-  savedCount: number
-  skippedCount: number
-  failedCount: number
-  estimatedBytes: number
-  checkpoint: Record<string, unknown> | null
-  errorMessage: string
-  startedAt: string | null
-  completedAt: string | null
-  deletedAt: string | null
-  createdAt: string
-  updatedAt: string
-  items: ImportTaskItem[]
-}
-
-export type ImportReportFilter = 'all' | ImportItemStatus | 'pending'
-export type ImportCleanupScope = 'finished' | 'failed' | 'all'
 
 export type LastSave = {
   groupId: number
@@ -711,7 +602,6 @@ export type ImportResult = {
 export type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
 export type MobileView = 'groups' | 'materials' | 'backgrounds' | 'imports' | RightTab
 export type AccessState = 'checking' | 'locked' | 'unlocked'
-export type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
 
 export type ConfirmAction = {
   eyebrow: string

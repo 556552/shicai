@@ -9,6 +9,7 @@ export {
   MemoryCurveCard,
   MemoryFuturePanel,
   MemoryLeechPanel,
+  MemoryProgressPanel,
   MemorySettingsPanel,
   MemorySummaryGrid,
   MemoryUpcomingPanel,
@@ -23,7 +24,10 @@ export type {
 } from './memoryPanels'
 export type {
   MemoryData,
+  MemoryPauseState,
+  MemoryProgress,
   MemoryRating,
   MemoryReview,
+  MemoryState,
   MemorySummary,
 } from './appSupport'

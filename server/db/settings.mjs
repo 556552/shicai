@@ -15,10 +15,14 @@ export const DEFAULT_SETTINGS = {
   memoryNotifyTime: '19:00',
   memoryMaxDailyReviews: 50,
   memoryDesiredRetention: 0.9,
+  memoryPlanGroupIds: [],
+  memoryPlanTags: [],
+  memoryPausedStates: [],
 }
 
 export const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
 export const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
+const MEMORY_PAUSE_STATES = new Set(['learning', 'review', 'relearning', 'leech'])
 
 // 中文注释：是什么：通知时间归一化；为什么：设置可能来自旧数据、导入或接口 payload；用处：设置读取、保存和记忆提醒；目的：统一设置字段边界。
 export function normalizeNotifyTime(value) {
@@ -49,6 +53,39 @@ export function normalizeDailyReviewLimit(value) {
 export function normalizeDesiredRetention(value) {
   const retention = finiteSettingsNumber(value, DEFAULT_SETTINGS.memoryDesiredRetention)
   return Math.min(0.95, Math.max(0.8, Math.round(retention * 100) / 100))
+}
+
+function parseSettingsList(value) {
+  if (Array.isArray(value)) return value
+  const text = `${value ?? ''}`.trim()
+  if (!text) return []
+  try {
+    const parsed = JSON.parse(text)
+    if (Array.isArray(parsed)) return parsed
+  } catch {
+    return text.split(/[\n,，、;；|]/)
+  }
+  return []
+}
+
+export function normalizeMemoryPlanGroupIds(value) {
+  return [...new Set(parseSettingsList(value)
+    .map((item) => Math.floor(Number(item)))
+    .filter((item) => Number.isFinite(item) && item > 0))]
+    .slice(0, 80)
+}
+
+export function normalizeMemoryPlanTags(value) {
+  return [...new Set(parseSettingsList(value)
+    .map((item) => `${item ?? ''}`.trim().replace(/^#/, '').toLowerCase())
+    .filter(Boolean))]
+    .slice(0, 80)
+}
+
+export function normalizeMemoryPausedStates(value) {
+  return [...new Set(parseSettingsList(value)
+    .map((item) => `${item ?? ''}`.trim())
+    .filter((item) => MEMORY_PAUSE_STATES.has(item)))]
 }
 
 function finiteSettingsNumber(value, fallback) {
@@ -107,6 +144,15 @@ export async function loadSettings(conn) {
   settings.memoryDesiredRetention = normalizeDesiredRetention(
     values.get('memory_desired_retention') ?? settings.memoryDesiredRetention,
   )
+  settings.memoryPlanGroupIds = normalizeMemoryPlanGroupIds(
+    values.get('memory_plan_group_ids') ?? settings.memoryPlanGroupIds,
+  )
+  settings.memoryPlanTags = normalizeMemoryPlanTags(
+    values.get('memory_plan_tags') ?? settings.memoryPlanTags,
+  )
+  settings.memoryPausedStates = normalizeMemoryPausedStates(
+    values.get('memory_paused_states') ?? settings.memoryPausedStates,
+  )
 
   if (settings.defaultGroupId === null) {
     const [groupRows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL ORDER BY id LIMIT 1')
@@ -136,6 +182,9 @@ export async function saveSettingsToDb(conn, settings) {
       normalizeDailyReviewLimit(settings.memoryMaxDailyReviews).toString(),
     ],
     ['memory_desired_retention', normalizeDesiredRetention(settings.memoryDesiredRetention).toString()],
+    ['memory_plan_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPlanGroupIds))],
+    ['memory_plan_tags', JSON.stringify(normalizeMemoryPlanTags(settings.memoryPlanTags))],
+    ['memory_paused_states', JSON.stringify(normalizeMemoryPausedStates(settings.memoryPausedStates))],
   ]
 
   for (const [key, value] of pairs) {

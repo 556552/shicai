@@ -9,10 +9,13 @@ async function createFormalTagSchema(conn) {
     CREATE TABLE IF NOT EXISTS tags (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       name VARCHAR(64) NOT NULL,
+      color VARCHAR(20) NULL,
+      group_name VARCHAR(64) NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
-      UNIQUE KEY uniq_tags_name (name)
+      UNIQUE KEY uniq_tags_name (name),
+      KEY idx_tags_group_name (group_name, name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
   await conn.query(`
@@ -28,6 +31,23 @@ async function createFormalTagSchema(conn) {
         FOREIGN KEY (tag_id)
         REFERENCES tags(id)
         ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS auto_tag_rules (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(120) NOT NULL,
+      source_type VARCHAR(20) NOT NULL DEFAULT 'all',
+      match_mode VARCHAR(20) NOT NULL DEFAULT 'contains',
+      pattern VARCHAR(240) NULL,
+      target_tags_json LONGTEXT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      priority INT NOT NULL DEFAULT 100,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_auto_tag_rules_enabled (enabled, source_type, priority, id),
+      KEY idx_auto_tag_rules_name (name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 }
@@ -1312,6 +1332,41 @@ async function addMaterialLibraryManagementSchema(conn) {
   await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_pinned (pinned, updated_at, id)')
 }
 
+// 中文注释：标签元信息和自动打标签规则集中迁移，保持既有数据库可渐进升级。
+async function addTagManagementSchema(conn) {
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addColumn('ALTER TABLE tags ADD COLUMN color VARCHAR(20) NULL')
+  await addColumn('ALTER TABLE tags ADD COLUMN group_name VARCHAR(64) NULL')
+  await addIndex('ALTER TABLE tags ADD KEY idx_tags_group_name (group_name, name)')
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS auto_tag_rules (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(120) NOT NULL,
+      source_type VARCHAR(20) NOT NULL DEFAULT 'all',
+      match_mode VARCHAR(20) NOT NULL DEFAULT 'contains',
+      pattern VARCHAR(240) NULL,
+      target_tags_json LONGTEXT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      priority INT NOT NULL DEFAULT 100,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_auto_tag_rules_enabled (enabled, source_type, priority, id),
+      KEY idx_auto_tag_rules_name (name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 export const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1407,6 +1462,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 19,
     name: 'material_library_management',
     up: addMaterialLibraryManagementSchema,
+  },
+  {
+    version: 20,
+    name: 'tag_management',
+    up: addTagManagementSchema,
   },
 ]
 

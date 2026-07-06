@@ -154,7 +154,10 @@ async function rebuildTagIndex(conn) {
 async function loadTagStats(conn) {
   const [rows] = await conn.query(`
     SELECT
+      t.id,
       t.name,
+      t.color,
+      t.group_name,
       SUM(CASE WHEN it.target_type = 'material' AND mi.id IS NOT NULL THEN 1 ELSE 0 END) AS material_count,
       SUM(CASE WHEN it.target_type = 'quote' AND qi.id IS NOT NULL THEN 1 ELSE 0 END) AS quote_count
     FROM tags t
@@ -165,14 +168,17 @@ async function loadTagStats(conn) {
     LEFT JOIN quote_groups qg ON qg.id = qi.group_id AND qg.deleted_at IS NULL
     WHERE (it.target_type = 'material' AND mg.id IS NOT NULL)
        OR (it.target_type = 'quote' AND qg.id IS NOT NULL)
-    GROUP BY t.id, t.name
+    GROUP BY t.id, t.name, t.color, t.group_name
     HAVING material_count > 0 OR quote_count > 0
     ORDER BY material_count + quote_count DESC, t.name ASC
     LIMIT 200
   `)
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rows.map((row) => ({
+    id: Number(row.id),
     name: row.name,
+    color: row.color ?? null,
+    groupName: row.group_name ?? null,
     materialCount: Number(row.material_count ?? 0),
     quoteCount: Number(row.quote_count ?? 0),
   }))

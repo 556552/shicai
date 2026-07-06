@@ -1,4 +1,13 @@
-import { loadSettings, normalizeDailyReviewLimit, normalizeDesiredRetention, normalizeNotifyTime } from '../db/settings.mjs'
+import {
+  loadSettings,
+  normalizeDailyReviewLimit,
+  normalizeDesiredRetention,
+  normalizeMemoryPausedStates,
+  normalizeMemoryPlanGroupIds,
+  normalizeMemoryPlanTags,
+  normalizeNotifyTime,
+} from '../db/settings.mjs'
+import { parseJsonObject } from '../utils/json.mjs'
 import { MEMORY_ALGORITHM_VERSION } from './schema.mjs'
 
 const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
@@ -19,10 +28,16 @@ const EMPTY_MEMORY_DATA = {
     shouldNotify: false,
     notificationDate: '',
     notificationText: '',
+    dailyLimit: 50,
+    pausedCount: 0,
   },
   dueReviews: [],
   upcomingReviews: [],
   dayCounts: [],
+  progress: {
+    groupStats: [],
+    stateStats: [],
+  },
 }
 // 中文注释：是什么：normalizeMemoryRating 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryRating 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryRating(value) {
@@ -163,6 +178,53 @@ function normalizeMemoryStatus(status) {
   throw new Error('复习状态不正确')
 }
 
+function normalizedMemoryRuleTag(value) {
+  return `${value ?? ''}`.trim().replace(/^#/, '').toLowerCase()
+}
+
+function memoryRuleTags(snapshot) {
+  const source = snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? snapshot : {}
+  const tags = [
+    source.randomTagFilter,
+    ...(Array.isArray(source.tags) ? source.tags : []),
+  ]
+  const quotaText = `${source.randomTagQuotaText ?? ''}`.trim()
+  if (quotaText) {
+    for (const part of quotaText.split(/[,\n，、;；|]/)) {
+      const [tag] = part.split(/[=:：]/)
+      tags.push(tag)
+    }
+  }
+  return new Set(tags.map(normalizedMemoryRuleTag).filter(Boolean))
+}
+
+function historyMatchesMemoryRules(row, settings) {
+  const groupIds = normalizeMemoryPlanGroupIds(settings.memoryPlanGroupIds)
+  if (groupIds.length && !groupIds.includes(Number(row.group_id))) return false
+  const planTags = normalizeMemoryPlanTags(settings.memoryPlanTags)
+  if (!planTags.length) return true
+  const tags = memoryRuleTags(parseJsonObject(row.rule_snapshot))
+  return planTags.some((tag) => tags.has(tag))
+}
+
+function memoryPauseSql(settings, planAlias = 'p') {
+  const pausedStates = normalizeMemoryPausedStates(settings.memoryPausedStates)
+  const clauses = []
+  const params = []
+  const stateValues = pausedStates.filter((state) => state !== 'leech')
+  if (stateValues.length) {
+    clauses.push(`${planAlias}.state NOT IN (${stateValues.map(() => '?').join(',')})`)
+    params.push(...stateValues)
+  }
+  if (pausedStates.includes('leech')) {
+    clauses.push(`${planAlias}.lapse_count < 5`)
+  }
+  return {
+    sql: clauses.length ? `AND ${clauses.join(' AND ')}` : '',
+    params,
+  }
+}
+
 // 中文注释：是什么：memoryReviewSelectSql 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryReviewSelectSql 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
   return `
@@ -251,13 +313,35 @@ function mapMemoryReview(row) {
 }
 
 // 中文注释：是什么：createMemoryPlanForHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createMemoryPlanForHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function createMemoryPlanForHistory(conn, historyId, desiredRetention = 0.9) {
+function memoryPlanSettings(settingsOrRetention) {
+  if (settingsOrRetention && typeof settingsOrRetention === 'object') {
+    return {
+      desiredRetention: normalizeDesiredRetention(settingsOrRetention.memoryDesiredRetention),
+      memoryPlanGroupIds: normalizeMemoryPlanGroupIds(settingsOrRetention.memoryPlanGroupIds),
+      memoryPlanTags: normalizeMemoryPlanTags(settingsOrRetention.memoryPlanTags),
+    }
+  }
+  return {
+    desiredRetention: normalizeDesiredRetention(settingsOrRetention),
+    memoryPlanGroupIds: [],
+    memoryPlanTags: [],
+  }
+}
+
+async function createMemoryPlanForHistory(conn, historyId, settingsOrRetention = 0.9) {
+  const planSettings = memoryPlanSettings(settingsOrRetention)
+  const [historyRows] = await conn.execute(
+    'SELECT id, group_id, rule_snapshot FROM generation_history WHERE id = ? AND deleted_at IS NULL',
+    [historyId],
+  )
+  const history = historyRows[0]
+  if (!history || !historyMatchesMemoryRules(history, planSettings)) return false
   const [insertResult] = await conn.execute(
     `INSERT IGNORE INTO memory_plans
       (history_id, desired_retention, due_at, algorithm_version)
      SELECT ?, ?, DATE_ADD(created_at, INTERVAL 10 MINUTE), ?
      FROM generation_history WHERE id = ? AND deleted_at IS NULL`,
-    [historyId, normalizeDesiredRetention(desiredRetention), MEMORY_ALGORITHM_VERSION, historyId],
+    [historyId, planSettings.desiredRetention, MEMORY_ALGORITHM_VERSION, historyId],
   )
   const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE history_id = ?', [
     historyId,
@@ -274,12 +358,13 @@ async function createMemoryPlanForHistory(conn, historyId, desiredRetention = 0.
       [planId, historyId, historyId],
     )
   }
+  return Boolean(insertResult.affectedRows)
 }
 
 // 中文注释：是什么：backfillMemoryPlans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfillMemoryPlans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function backfillMemoryPlans(conn) {
   const [rows] = await conn.query(`
-    SELECT h.id
+    SELECT h.id, h.group_id, h.rule_snapshot
     FROM generation_history h
     LEFT JOIN memory_plans p ON p.history_id = h.id
     WHERE p.id IS NULL AND h.deleted_at IS NULL
@@ -287,11 +372,15 @@ async function backfillMemoryPlans(conn) {
   `)
 
   const settings = await loadSettings(conn)
+  let count = 0
   for (const row of rows) {
-    await createMemoryPlanForHistory(conn, Number(row.id), settings.memoryDesiredRetention)
+    if (historyMatchesMemoryRules(row, settings)) {
+      const created = await createMemoryPlanForHistory(conn, Number(row.id), settings)
+      if (created) count += 1
+    }
   }
 
-  return rows.length
+  return count
 }
 
 // 中文注释：是什么：loadMemoryData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMemoryData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -299,11 +388,13 @@ async function loadMemoryData(conn, settings) {
   if (!settings.memoryEnabled) return EMPTY_MEMORY_DATA
   const limit = normalizeDailyReviewLimit(settings.memoryMaxDailyReviews)
   const notifyTime = normalizeNotifyTime(settings.memoryNotifyTime)
+  const pause = memoryPauseSql(settings)
 
   const [dueRows] = await conn.query(
     memoryReviewSelectSql(
       `AND r.status IN ('pending', 'postponed')
        AND COALESCE(r.postponed_until, r.due_at) <= NOW()
+       ${pause.sql}
        AND r.id = (
          SELECT r2.id FROM memory_reviews r2
          WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
@@ -312,11 +403,13 @@ async function loadMemoryData(conn, settings) {
       'ORDER BY p.lapse_count DESC, COALESCE(r.postponed_until, r.due_at) ASC',
       `LIMIT ${limit}`,
     ),
+    pause.params,
   )
   const [upcomingRows] = await conn.query(
     memoryReviewSelectSql(
       `AND r.status IN ('pending', 'postponed')
        AND COALESCE(r.postponed_until, r.due_at) > NOW()
+       ${pause.sql}
        AND r.id = (
          SELECT r2.id FROM memory_reviews r2
          WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
@@ -325,6 +418,7 @@ async function loadMemoryData(conn, settings) {
       'ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC',
       'LIMIT 20',
     ),
+    pause.params,
   )
 
   const [[totals]] = await conn.query(`
@@ -332,15 +426,16 @@ async function loadMemoryData(conn, settings) {
       (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL) AS total_plans,
       (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS total_reviews,
       (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS reviewed_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed')) AS pending_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW()) AS due_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE()) AS overdue_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE()) AS today_due_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') ${pause.sql}) AS pending_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() ${pause.sql}) AS due_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE() ${pause.sql}) AS overdue_count,
+      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE() ${pause.sql}) AS today_due_count,
       (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND p.lapse_count >= 5) AS leech_count,
+      (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL ${pause.sql ? `AND NOT (${pause.sql.replace(/^AND /, '')})` : 'AND 0 = 1'}) AS paused_count,
       (SELECT COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS recall_rate,
       DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS notification_date,
       NOW() >= STR_TO_DATE(CONCAT(CURDATE(), ' ', ?), '%Y-%m-%d %H:%i') AS after_notify_time
-  `, [notifyTime])
+  `, [...pause.params, ...pause.params, ...pause.params, ...pause.params, ...pause.params, notifyTime])
 
   const [dayRows] = await conn.query(`
     SELECT
@@ -354,10 +449,45 @@ async function loadMemoryData(conn, settings) {
       WHERE p.enabled = 1
         AND h.deleted_at IS NULL
         AND r.status IN ('pending', 'postponed')
+        ${pause.sql}
         AND DATE(COALESCE(r.postponed_until, r.due_at)) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 29 DAY)
     ) AS due_days
     GROUP BY day_date
     ORDER BY day_date ASC
+  `, pause.params)
+
+  const [groupStatsRows] = await conn.query(`
+    SELECT
+      h.group_id,
+      COALESCE(g.name, h.source_label, '未分组') AS group_name,
+      COUNT(DISTINCT p.id) AS total_plans,
+      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() ${pause.sql} THEN r.plan_id END) AS due_count,
+      COUNT(DISTINCT l.id) AS reviewed_count,
+      COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate
+    FROM memory_plans p
+    INNER JOIN generation_history h ON h.id = p.history_id
+    LEFT JOIN material_groups g ON g.id = h.group_id
+    LEFT JOIN memory_reviews r ON r.plan_id = p.id
+    LEFT JOIN memory_review_logs l ON l.plan_id = p.id AND l.undone = 0
+    WHERE p.enabled = 1 AND h.deleted_at IS NULL
+    GROUP BY h.group_id, group_name
+    ORDER BY total_plans DESC, group_name ASC
+    LIMIT 12
+  `, pause.params)
+  const [stateStatsRows] = await conn.query(`
+    SELECT
+      p.state,
+      COUNT(DISTINCT p.id) AS total_plans,
+      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() THEN r.plan_id END) AS due_count,
+      COUNT(DISTINCT l.id) AS reviewed_count,
+      COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate
+    FROM memory_plans p
+    INNER JOIN generation_history h ON h.id = p.history_id
+    LEFT JOIN memory_reviews r ON r.plan_id = p.id
+    LEFT JOIN memory_review_logs l ON l.plan_id = p.id AND l.undone = 0
+    WHERE p.enabled = 1 AND h.deleted_at IS NULL
+    GROUP BY p.state
+    ORDER BY FIELD(p.state, 'learning', 'relearning', 'review'), p.state
   `)
 
   const totalReviews = Number(totals.total_reviews ?? 0)
@@ -379,6 +509,8 @@ async function loadMemoryData(conn, settings) {
       overdueCount,
       todayDueCount: Number(totals.today_due_count ?? 0),
       leechCount: Number(totals.leech_count ?? 0),
+      dailyLimit: limit,
+      pausedCount: Number(totals.paused_count ?? 0),
       recallRate: Number(totals.recall_rate ?? 0),
       completionRate: totalReviews ? Math.round((reviewedCount / totalReviews) * 100) : 0,
       shouldNotify,
@@ -392,6 +524,23 @@ async function loadMemoryData(conn, settings) {
       date: row.date,
       count: Number(row.count),
     })),
+    progress: {
+      groupStats: groupStatsRows.map((row) => ({
+        groupId: row.group_id === null ? null : Number(row.group_id),
+        groupName: row.group_name,
+        totalPlans: Number(row.total_plans ?? 0),
+        dueCount: Number(row.due_count ?? 0),
+        reviewedCount: Number(row.reviewed_count ?? 0),
+        recallRate: Number(row.recall_rate ?? 0),
+      })),
+      stateStats: stateStatsRows.map((row) => ({
+        state: row.state,
+        totalPlans: Number(row.total_plans ?? 0),
+        dueCount: Number(row.due_count ?? 0),
+        reviewedCount: Number(row.reviewed_count ?? 0),
+        recallRate: Number(row.recall_rate ?? 0),
+      })),
+    },
   }
 }
 

@@ -9,7 +9,7 @@ import type {
 } from './appSupport'
 import { OpsGovernancePanel } from './opsPanel'
 import { TagCenterPanel } from './tagCenterPanel'
-import type { TagCenterQuery, TagCenterResult } from './tagCenterTypes'
+import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import { NativeButton, NativeTextField } from '../ui/native'
 
 export type SystemSettingsDialogProps = {
@@ -27,10 +27,17 @@ export type SystemSettingsDialogProps = {
   onDbConfigChange: (patch: Partial<DbConfig>) => void
   onTestDb: () => void | Promise<void>
   onInitializeDb: () => void | Promise<void>
+  onApplyAutoTagRules: () => Promise<boolean>
+  onCleanupUnusedTags: () => Promise<boolean>
+  onDeleteAutoTagRule: (id: number) => Promise<boolean>
   onLoadTagCenter: (query: TagCenterQuery) => Promise<TagCenterResult>
+  onLoadTagSuggestions: (searchTerm: string) => Promise<TagCenterEntry[]>
+  onListAutoTagRules: () => Promise<AutoTagRule[]>
   onRenameTag: (name: string, newName: string) => Promise<boolean>
   onMergeTags: (sourceName: string, targetName: string) => Promise<boolean>
   onDeleteTag: (name: string) => Promise<boolean>
+  onSaveAutoTagRule: (rule: AutoTagRuleDraft) => Promise<boolean>
+  onUpdateTagMeta: (name: string, color: string | null, groupName: string | null) => Promise<boolean>
   onExportBackup: () => void | Promise<void>
   onImportBackup: () => void | Promise<void>
   onRefreshOpsStatus: () => void | Promise<void>
@@ -56,10 +63,17 @@ export function SystemSettingsDialog({
   onDbConfigChange,
   onTestDb,
   onInitializeDb,
+  onApplyAutoTagRules,
+  onCleanupUnusedTags,
+  onDeleteAutoTagRule,
   onLoadTagCenter,
+  onLoadTagSuggestions,
+  onListAutoTagRules,
   onRenameTag,
   onMergeTags,
   onDeleteTag,
+  onSaveAutoTagRule,
+  onUpdateTagMeta,
   onExportBackup,
   onImportBackup,
   onRefreshOpsStatus,
@@ -197,10 +211,17 @@ export function SystemSettingsDialog({
               busy={busy}
               initialTags={tagStats}
               statusOk={statusOk}
+              onApplyAutoTagRules={onApplyAutoTagRules}
+              onCleanupUnusedTags={onCleanupUnusedTags}
+              onDeleteAutoTagRule={onDeleteAutoTagRule}
               onLoadTagCenter={onLoadTagCenter}
+              onLoadTagSuggestions={onLoadTagSuggestions}
+              onListAutoTagRules={onListAutoTagRules}
               onRenameTag={onRenameTag}
               onMergeTags={onMergeTags}
               onDeleteTag={onDeleteTag}
+              onSaveAutoTagRule={onSaveAutoTagRule}
+              onUpdateTagMeta={onUpdateTagMeta}
             />
 
             <section className="system-settings-card system-settings-data-card">

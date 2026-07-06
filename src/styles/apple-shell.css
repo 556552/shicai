@@ -559,10 +559,13 @@ body,
 }
 
 .tag-center-head,
+.tag-center-head-actions,
 .tag-center-toolbar,
 .tag-center-row,
 .tag-center-row-actions,
-.tag-center-editor {
+.tag-center-editor,
+.tag-center-rules-head,
+.tag-center-rule-row {
   min-width: 0;
   display: flex;
   align-items: center;
@@ -571,6 +574,12 @@ body,
 
 .tag-center-head {
   justify-content: space-between;
+}
+
+.tag-center-head-actions {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 .tag-center-head > div {
@@ -652,6 +661,22 @@ body,
   padding-right: 2px;
 }
 
+.tag-center-group {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.tag-center-group-title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
 .tag-center-row {
   justify-content: space-between;
   padding: 10px;
@@ -675,8 +700,20 @@ body,
 }
 
 .tag-center-row-main strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--apple-text);
   font-size: 13px;
+}
+
+.tag-center-color {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border: 1px solid var(--apple-separator);
+  border-radius: 999px;
+  background: var(--apple-surface-secondary);
 }
 
 .tag-center-row-main small {
@@ -686,6 +723,95 @@ body,
 
 .tag-center-row-actions {
   flex: 0 0 auto;
+}
+
+.tag-center-rules {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1px solid var(--apple-separator);
+}
+
+.tag-center-rules-head {
+  justify-content: space-between;
+}
+
+.tag-center-rules-head > div:first-child {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.tag-center-rule-form {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(140px, 1.2fr) 112px 112px minmax(150px, 1fr) minmax(150px, 1fr) 96px auto auto auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.tag-center-rule-toggle {
+  min-height: var(--apple-touch-height);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.tag-center-rule-list {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.tag-center-rule-row {
+  justify-content: space-between;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.tag-center-rule-row > div:first-child {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.tag-center-rule-row strong,
+.tag-center-rule-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-center-rule-row strong {
+  color: var(--apple-text);
+  font-size: 13px;
+}
+
+.tag-center-rule-row small,
+.tag-center-rule-status {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.tag-center-rule-status {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid var(--apple-separator);
+  border-radius: 999px;
+}
+
+.tag-center-rule-status.active {
+  color: var(--apple-green);
+  border-color: color-mix(in srgb, var(--apple-green) 28%, transparent);
 }
 
 .access-shell {
@@ -1428,6 +1554,10 @@ body,
   flex-wrap: wrap;
 }
 
+.workspace-module-memory .memory-rule-panel {
+  grid-column: 1 / -1;
+}
+
 .workspace-module-memory .memory-summary-grid {
   grid-column: 1 / -1;
 }
@@ -1456,6 +1586,11 @@ body,
 .workspace-module-memory .memory-future-panel {
   grid-column: 2;
   grid-row: 5;
+}
+
+.workspace-module-memory .memory-progress-panel {
+  grid-column: 1 / -1;
+  grid-row: 6;
 }
 
 .workspace-module-memory .memory-upcoming-panel {
@@ -1503,6 +1638,10 @@ body,
     grid-column: 1 / -1;
     justify-content: flex-start;
   }
+
+  .workspace-module-memory .memory-rule-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 1280px) {
@@ -1522,6 +1661,7 @@ body,
   .workspace-module-memory .memory-due-panel,
   .workspace-module-memory .memory-leech-panel,
   .workspace-module-memory .memory-curve-card,
+  .workspace-module-memory .memory-progress-panel,
   .workspace-module-memory .memory-future-panel,
   .workspace-module-memory .memory-upcoming-panel {
     grid-column: 1 / -1;

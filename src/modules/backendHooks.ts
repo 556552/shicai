@@ -38,7 +38,7 @@ import type {
   RecycleEntry,
   SaveGenerationHistoryResult,
 } from './appSupport'
-import type { TagCenterQuery, TagCenterResult } from './tagCenterTypes'
+import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 
 type ImportSessionUpdatePayload = Partial<Pick<
   ImportTaskSession,
@@ -201,12 +201,26 @@ export function useTagBackend() {
   return useMemo(() => ({
     loadTagCenter: (query: TagCenterQuery) =>
       callBackend<TagCenterResult>('load_tag_center', query),
+    loadTagSuggestions: (searchTerm: string, limit = 40) =>
+      callBackend<TagCenterEntry[]>('load_tag_suggestions', { searchTerm, limit }),
     renameTag: (name: string, newName: string, groupId: number | null) =>
       callBackend<MutationResult>('rename_tag', { name, newName, groupId }),
     mergeTags: (sourceName: string, targetName: string, groupId: number | null) =>
       callBackend<MutationResult>('merge_tags', { sourceName, targetName, groupId }),
     deleteTag: (name: string, groupId: number | null) =>
       callBackend<MutationResult>('delete_tag', { name, groupId }),
+    updateTagMeta: (name: string, color: string | null, groupName: string | null, groupId: number | null) =>
+      callBackend<MutationResult>('update_tag_meta', { name, color, groupName, groupId }),
+    cleanupUnusedTags: (groupId: number | null) =>
+      callBackend<MutationResult>('cleanup_unused_tags', { groupId }),
+    listAutoTagRules: () =>
+      callBackend<AutoTagRule[]>('list_auto_tag_rules'),
+    saveAutoTagRule: (rule: AutoTagRuleDraft, groupId: number | null) =>
+      callBackend<MutationResult>('save_auto_tag_rule', { ...rule, groupId }),
+    deleteAutoTagRule: (id: number, groupId: number | null) =>
+      callBackend<MutationResult>('delete_auto_tag_rule', { id, groupId }),
+    applyAutoTagRules: (groupId: number | null) =>
+      callBackend<MutationResult>('apply_auto_tag_rules', { groupId }),
   }), [])
 }
 

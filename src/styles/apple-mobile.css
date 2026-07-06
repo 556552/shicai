@@ -553,9 +553,12 @@
   }
 
   .tag-center-head,
+  .tag-center-head-actions,
   .tag-center-toolbar,
   .tag-center-row,
-  .tag-center-editor {
+  .tag-center-editor,
+  .tag-center-rules-head,
+  .tag-center-rule-row {
     align-items: stretch;
     flex-direction: column;
   }
@@ -573,6 +576,17 @@
 
   .tag-center-row-actions {
     justify-content: flex-start;
+  }
+
+  .tag-center-rule-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tag-center-rule-row .tag-center-row-actions,
+  .tag-center-head-actions {
+    flex-direction: row;
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
 
   .governance-head,
@@ -732,6 +746,11 @@
   .ambient-workbench .import-task-list,
   .ambient-workbench .memory-review-list {
     padding-bottom: calc(var(--mobile-nav-height) + 10px + env(safe-area-inset-bottom));
+  }
+
+  .ambient-workbench .memory-rule-panel,
+  .ambient-workbench .memory-progress-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .material-library-create {

@@ -239,6 +239,7 @@ import {
   MemoryCurveCard,
   MemoryFuturePanel,
   MemoryLeechPanel,
+  MemoryProgressPanel,
   MemorySettingsPanel,
   memorySourceName,
   MemorySummaryGrid,
@@ -360,6 +361,7 @@ import type {
   ServerOpsStatus,
   SmartSeparatorPreviewState,
   SmartSeparatorSettings,
+  AutoTagRuleDraft,
   TagCenterQuery,
   UploadProgress,
 } from './modules'
@@ -504,25 +506,26 @@ type AdvancedRandomState = {
   randomTypeQuotaText: string
   recentHistoryExcludeCount: number
 }
-type AdvancedRandomAction =
-  | { type: 'setGroupQuotas'; value: StateUpdate<Record<number, number>> }
-  | { type: 'setRandomTagFilter'; value: string }
-  | { type: 'setRandomTypeFilter'; value: '' | MaterialItem['itemType'] }
-  | { type: 'setRandomTagQuotaText'; value: string }
-  | { type: 'setRandomTypeQuotaText'; value: string }
-  | { type: 'setRecentHistoryExcludeCount'; value: number }
-
 type ResultDraftState = {
   resultRows: ResultDraftRow[]
   resultEditMode: boolean
   resultSetName: string
+  resultText: string
+  resultCount: number
+  resultDisplayFormat: ExtendedOutputFormat
+  resultDisplayIncludeIndex: boolean
+  resultMediaPayload: MediaHistoryPayload | null
+  resultMediaAssets: MaterialAsset[]
   resultRuleSnapshot: GenerationRuleSnapshot | null
+  resultMediaVisibleLimit: number
+  resultSource: ResultSource | null
+  resultDensity: ResultDensity
+  resultDisplayMode: ResultDisplayMode
 }
-type ResultDraftAction =
-  | { type: 'setRows'; value: StateUpdate<ResultDraftRow[]> }
-  | { type: 'setEditMode'; value: StateUpdate<boolean> }
-  | { type: 'setName'; value: string }
-  | { type: 'setRuleSnapshot'; value: GenerationRuleSnapshot | null }
+type ObjectStateAction<State extends object> = {
+  key: keyof State
+  value: StateUpdate<State[keyof State]>
+}
 
 const DEFAULT_ADVANCED_RANDOM_STATE: AdvancedRandomState = {
   groupQuotas: {},
@@ -537,33 +540,33 @@ const DEFAULT_RESULT_DRAFT_STATE: ResultDraftState = {
   resultRows: [],
   resultEditMode: false,
   resultSetName: '',
+  resultText: '',
+  resultCount: 0,
+  resultDisplayFormat: 'lines',
+  resultDisplayIncludeIndex: false,
+  resultMediaPayload: null,
+  resultMediaAssets: [],
   resultRuleSnapshot: null,
+  resultMediaVisibleLimit: MEDIA_RESULT_PAGE_SIZE,
+  resultSource: null,
+  resultDensity: 'standard',
+  resultDisplayMode: 'auto',
 }
 
-// 中文注释：是什么：高级随机规则的集中状态；为什么：标签、类型、配额和近期排除需要一起参与随机池诊断；用处：替代分散 useState；目的：守住 App 结构预算并降低后续扩展成本。
-function advancedRandomStateReducer(
-  state: AdvancedRandomState,
-  action: AdvancedRandomAction,
-): AdvancedRandomState {
-  if (action.type === 'setGroupQuotas') return { ...state, groupQuotas: applyStateUpdate(state.groupQuotas, action.value) }
-  if (action.type === 'setRandomTagFilter') return { ...state, randomTagFilter: action.value }
-  if (action.type === 'setRandomTypeFilter') return { ...state, randomTypeFilter: action.value }
-  if (action.type === 'setRandomTagQuotaText') return { ...state, randomTagQuotaText: action.value }
-  if (action.type === 'setRandomTypeQuotaText') return { ...state, randomTypeQuotaText: action.value }
-  if (action.type === 'setRecentHistoryExcludeCount') return { ...state, recentHistoryExcludeCount: action.value }
-  return state
+// 中文注释：是什么：objectStateReducer 的函数实现；为什么：同域页面状态字段较多，需要复用 setState 语义；用处：把对象字段更新集中到单个 reducer；目的：降低 App 顶层 useState 数量并减少重复 action。
+function objectStateReducer<State extends object>(state: State, action: ObjectStateAction<State>): State {
+  const currentValue = state[action.key]
+  const nextValue = applyStateUpdate(currentValue, action.value as StateUpdate<typeof currentValue>)
+  if (Object.is(currentValue, nextValue)) return state
+  return { ...state, [action.key]: nextValue }
 }
 
-// 中文注释：是什么：结果集编辑状态的集中 reducer；为什么：行锁定、名称和规则快照需要同步更新；用处：生成、历史回放和结果保存；目的：避免结果编辑继续增加 App 顶层 useState 数量。
-function resultDraftStateReducer(
-  state: ResultDraftState,
-  action: ResultDraftAction,
-): ResultDraftState {
-  if (action.type === 'setRows') return { ...state, resultRows: applyStateUpdate(state.resultRows, action.value) }
-  if (action.type === 'setEditMode') return { ...state, resultEditMode: applyStateUpdate(state.resultEditMode, action.value) }
-  if (action.type === 'setName') return { ...state, resultSetName: action.value }
-  if (action.type === 'setRuleSnapshot') return { ...state, resultRuleSnapshot: action.value }
-  return state
+function updateObjectState<State extends object, Key extends keyof State>(
+  dispatch: (action: ObjectStateAction<State>) => void,
+  key: Key,
+  value: StateUpdate<State[Key]>,
+) {
+  dispatch({ key, value: value as StateUpdate<State[keyof State]> })
 }
 const WORKSPACE_MODULES = new Set<WorkspaceModule>([
   'generator',
@@ -936,7 +939,7 @@ function App() {
   const [useMixedGroups, setUseMixedGroups] = useState(false)
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const [advancedRandomState, dispatchAdvancedRandomState] = useReducer(
-    advancedRandomStateReducer,
+    objectStateReducer<AdvancedRandomState>,
     DEFAULT_ADVANCED_RANDOM_STATE,
   )
   const groupQuotas = advancedRandomState.groupQuotas
@@ -967,62 +970,104 @@ function App() {
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
   const [resultDraftState, dispatchResultDraftState] = useReducer(
-    resultDraftStateReducer,
+    objectStateReducer<ResultDraftState>,
     DEFAULT_RESULT_DRAFT_STATE,
   )
-  const resultRows = resultDraftState.resultRows
-  const resultEditMode = resultDraftState.resultEditMode
-  const resultSetName = resultDraftState.resultSetName
-  const resultRuleSnapshot = resultDraftState.resultRuleSnapshot
-  const [resultText, setResultText] = useState('')
-  const [resultCount, setResultCount] = useState(0)
-  const [resultDisplayFormat, setResultDisplayFormat] = useState<ExtendedOutputFormat>('lines')
-  const [resultDisplayIncludeIndex, setResultDisplayIncludeIndex] = useState(false)
-  const [resultMediaPayload, setResultMediaPayload] = useState<MediaHistoryPayload | null>(null)
-  const [resultMediaAssets, setResultMediaAssets] = useState<MaterialAsset[]>([])
-  const [resultMediaVisibleLimit, setResultMediaVisibleLimit] = useState(MEDIA_RESULT_PAGE_SIZE)
-  const [resultSource, setResultSource] = useState<ResultSource | null>(null)
-  const [resultDensity, setResultDensity] = useState<ResultDensity>('standard')
-  const [resultDisplayMode, setResultDisplayMode] = useState<ResultDisplayMode>('auto')
+  const {
+    resultRows,
+    resultEditMode,
+    resultSetName,
+    resultText,
+    resultCount,
+    resultDisplayFormat,
+    resultDisplayIncludeIndex,
+    resultMediaPayload,
+    resultMediaAssets,
+    resultRuleSnapshot,
+    resultMediaVisibleLimit,
+    resultSource,
+    resultDensity,
+    resultDisplayMode,
+  } = resultDraftState
 
-  function setGroupQuotas(value: StateUpdate<Record<number, number>>) {
-    dispatchAdvancedRandomState({ type: 'setGroupQuotas', value })
+  function setGroupQuotas(value: StateUpdate<AdvancedRandomState['groupQuotas']>) {
+    updateObjectState(dispatchAdvancedRandomState, 'groupQuotas', value)
   }
 
-  function setRandomTagFilter(value: string) {
-    dispatchAdvancedRandomState({ type: 'setRandomTagFilter', value })
+  function setRandomTagFilter(value: StateUpdate<AdvancedRandomState['randomTagFilter']>) {
+    updateObjectState(dispatchAdvancedRandomState, 'randomTagFilter', value)
   }
 
-  function setRandomTypeFilter(value: '' | MaterialItem['itemType']) {
-    dispatchAdvancedRandomState({ type: 'setRandomTypeFilter', value })
+  function setRandomTypeFilter(value: StateUpdate<AdvancedRandomState['randomTypeFilter']>) {
+    updateObjectState(dispatchAdvancedRandomState, 'randomTypeFilter', value)
   }
 
-  function setRandomTagQuotaText(value: string) {
-    dispatchAdvancedRandomState({ type: 'setRandomTagQuotaText', value })
+  function setRandomTagQuotaText(value: StateUpdate<AdvancedRandomState['randomTagQuotaText']>) {
+    updateObjectState(dispatchAdvancedRandomState, 'randomTagQuotaText', value)
   }
 
-  function setRandomTypeQuotaText(value: string) {
-    dispatchAdvancedRandomState({ type: 'setRandomTypeQuotaText', value })
+  function setRandomTypeQuotaText(value: StateUpdate<AdvancedRandomState['randomTypeQuotaText']>) {
+    updateObjectState(dispatchAdvancedRandomState, 'randomTypeQuotaText', value)
   }
 
-  function setRecentHistoryExcludeCount(value: number) {
-    dispatchAdvancedRandomState({ type: 'setRecentHistoryExcludeCount', value })
+  function setRecentHistoryExcludeCount(value: StateUpdate<AdvancedRandomState['recentHistoryExcludeCount']>) {
+    updateObjectState(dispatchAdvancedRandomState, 'recentHistoryExcludeCount', value)
   }
 
-  function setResultRows(value: StateUpdate<ResultDraftRow[]>) {
-    dispatchResultDraftState({ type: 'setRows', value })
+  function setResultRows(value: StateUpdate<ResultDraftState['resultRows']>) {
+    updateObjectState(dispatchResultDraftState, 'resultRows', value)
   }
 
-  function setResultEditMode(value: StateUpdate<boolean>) {
-    dispatchResultDraftState({ type: 'setEditMode', value })
+  function setResultEditMode(value: StateUpdate<ResultDraftState['resultEditMode']>) {
+    updateObjectState(dispatchResultDraftState, 'resultEditMode', value)
   }
 
-  function setResultSetName(value: string) {
-    dispatchResultDraftState({ type: 'setName', value })
+  function setResultSetName(value: StateUpdate<ResultDraftState['resultSetName']>) {
+    updateObjectState(dispatchResultDraftState, 'resultSetName', value)
   }
 
-  function setResultRuleSnapshot(value: GenerationRuleSnapshot | null) {
-    dispatchResultDraftState({ type: 'setRuleSnapshot', value })
+  function setResultText(value: StateUpdate<ResultDraftState['resultText']>) {
+    updateObjectState(dispatchResultDraftState, 'resultText', value)
+  }
+
+  function setResultCount(value: StateUpdate<ResultDraftState['resultCount']>) {
+    updateObjectState(dispatchResultDraftState, 'resultCount', value)
+  }
+
+  function setResultDisplayFormat(value: StateUpdate<ResultDraftState['resultDisplayFormat']>) {
+    updateObjectState(dispatchResultDraftState, 'resultDisplayFormat', value)
+  }
+
+  function setResultDisplayIncludeIndex(value: StateUpdate<ResultDraftState['resultDisplayIncludeIndex']>) {
+    updateObjectState(dispatchResultDraftState, 'resultDisplayIncludeIndex', value)
+  }
+
+  function setResultMediaPayload(value: StateUpdate<ResultDraftState['resultMediaPayload']>) {
+    updateObjectState(dispatchResultDraftState, 'resultMediaPayload', value)
+  }
+
+  function setResultMediaAssets(value: StateUpdate<ResultDraftState['resultMediaAssets']>) {
+    updateObjectState(dispatchResultDraftState, 'resultMediaAssets', value)
+  }
+
+  function setResultRuleSnapshot(value: StateUpdate<ResultDraftState['resultRuleSnapshot']>) {
+    updateObjectState(dispatchResultDraftState, 'resultRuleSnapshot', value)
+  }
+
+  function setResultMediaVisibleLimit(value: StateUpdate<ResultDraftState['resultMediaVisibleLimit']>) {
+    updateObjectState(dispatchResultDraftState, 'resultMediaVisibleLimit', value)
+  }
+
+  function setResultSource(value: StateUpdate<ResultDraftState['resultSource']>) {
+    updateObjectState(dispatchResultDraftState, 'resultSource', value)
+  }
+
+  function setResultDensity(value: StateUpdate<ResultDraftState['resultDensity']>) {
+    updateObjectState(dispatchResultDraftState, 'resultDensity', value)
+  }
+
+  function setResultDisplayMode(value: StateUpdate<ResultDraftState['resultDisplayMode']>) {
+    updateObjectState(dispatchResultDraftState, 'resultDisplayMode', value)
   }
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(() =>
@@ -3315,6 +3360,10 @@ function App() {
     return tagBackend.loadTagCenter(query)
   }
 
+  async function loadTagSuggestions(searchTerm: string) {
+    return tagBackend.loadTagSuggestions(searchTerm, 40)
+  }
+
   async function renameTag(name: string, newName: string) {
     return runAction(async () => {
       const result = await tagBackend.renameTag(name, newName, selectedGroupId)
@@ -3334,6 +3383,50 @@ function App() {
   async function deleteTag(name: string) {
     return runAction(async () => {
       const result = await tagBackend.deleteTag(name, selectedGroupId)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function updateTagMeta(name: string, color: string | null, groupName: string | null) {
+    return runAction(async () => {
+      const result = await tagBackend.updateTagMeta(name, color, groupName, selectedGroupId)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function cleanupUnusedTags() {
+    return runAction(async () => {
+      const result = await tagBackend.cleanupUnusedTags(selectedGroupId)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function listAutoTagRules() {
+    return tagBackend.listAutoTagRules()
+  }
+
+  async function saveAutoTagRule(rule: AutoTagRuleDraft) {
+    return runAction(async () => {
+      const result = await tagBackend.saveAutoTagRule(rule, selectedGroupId)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function deleteAutoTagRule(id: number) {
+    return runAction(async () => {
+      const result = await tagBackend.deleteAutoTagRule(id, selectedGroupId)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function applyAutoTagRules() {
+    return runAction(async () => {
+      const result = await tagBackend.applyAutoTagRules(selectedGroupId)
       applyData(result.data)
       setNotice(result.message)
     })
@@ -7995,6 +8088,8 @@ function App() {
               </div>
               <MemorySettingsPanel
                 settings={data?.settings ?? null}
+                groups={data?.groups ?? []}
+                tagOptions={materialTagOptions}
                 statusOk={statusOk}
                 busy={busy}
                 onPersistSettings={persistSettings}
@@ -8005,6 +8100,7 @@ function App() {
 
               <MemoryLeechPanel className="memory-leech-panel" reviews={leechReviews} onLoadTimeline={loadMemoryTimeline} />
               <MemorySummaryGrid summary={memorySummary} />
+              <MemoryProgressPanel progress={data?.memory.progress} />
               <MemoryCurveCard />
 
               <section className="memory-section memory-due-panel">
@@ -8500,10 +8596,17 @@ function App() {
             (current) => ({ ...current, ...patch }))}
           onTestDb={testDb}
           onInitializeDb={initializeDb}
+          onApplyAutoTagRules={applyAutoTagRules}
+          onCleanupUnusedTags={cleanupUnusedTags}
+          onDeleteAutoTagRule={deleteAutoTagRule}
           onLoadTagCenter={loadTagCenter}
+          onLoadTagSuggestions={loadTagSuggestions}
+          onListAutoTagRules={listAutoTagRules}
           onRenameTag={renameTag}
           onMergeTags={mergeTags}
           onDeleteTag={deleteTag}
+          onSaveAutoTagRule={saveAutoTagRule}
+          onUpdateTagMeta={updateTagMeta}
           onExportBackup={exportBackup}
           onImportBackup={importBackup}
           onRefreshOpsStatus={refreshOpsStatus}

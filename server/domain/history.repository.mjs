@@ -91,11 +91,7 @@ export function createHistoryRepository(ctx) {
           )
           const settings = await loadSettings(conn)
           if (settings.memoryEnabled && settings.memoryAutoAddHistory) {
-            await createMemoryPlanForHistory(
-              conn,
-              historyId,
-              settings.memoryDesiredRetention,
-            )
+            await createMemoryPlanForHistory(conn, historyId, settings)
           }
           await conn.commit()
           if (resultPayload) clearMediaRuntimeCaches('history')

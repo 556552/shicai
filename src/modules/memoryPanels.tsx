@@ -1,7 +1,11 @@
 import { BarChart3, Bell, Brain, Clock3, Undo2 } from 'lucide-react'
 import {
   memorySourceName,
+  splitDisplayConfigList,
   type AppSettings,
+  type MaterialGroup,
+  type MemoryData,
+  type MemoryPauseState,
   type MemoryReview,
   type MemorySummary,
 } from './appSupport'
@@ -36,8 +40,17 @@ export function memoryReviewStateLabel(review: MemoryReview) {
   return '长期复习'
 }
 
+const MEMORY_PAUSE_OPTIONS: Array<{ value: MemoryPauseState; label: string; hint: string }> = [
+  { value: 'learning', label: '学习中', hint: '新加入内容' },
+  { value: 'review', label: '长期复习', hint: '稳定复习' },
+  { value: 'relearning', label: '重新学习', hint: '刚忘记内容' },
+  { value: 'leech', label: '难记项', hint: '忘记 5 次以上' },
+]
+
 export type MemorySettingsPanelProps = {
   settings: AppSettings | null
+  groups: MaterialGroup[]
+  tagOptions: string[]
   statusOk: boolean
   busy: boolean
   onPersistSettings: (partial: Partial<AppSettings>) => void | Promise<void>
@@ -49,6 +62,8 @@ export type MemorySettingsPanelProps = {
 // 中文注释：是什么：MemorySettingsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemorySettingsPanel({
   settings,
+  groups,
+  tagOptions,
   statusOk,
   busy,
   onPersistSettings,
@@ -56,11 +71,38 @@ export function MemorySettingsPanel({
   onBackfillMemory,
   onUndoLastReview,
 }: MemorySettingsPanelProps) {
+  const planGroupIds = settings?.memoryPlanGroupIds ?? []
+  const planGroupSet = new Set(planGroupIds)
+  const planTags = settings?.memoryPlanTags ?? []
+  const planTagSet = new Set(planTags)
+  const pausedStateSet = new Set(settings?.memoryPausedStates ?? [])
+  const updatePlanGroup = (groupId: number, checked: boolean) => {
+    const nextIds = checked
+      ? [...planGroupIds, groupId]
+      : planGroupIds.filter((id) => id !== groupId)
+    void onPersistSettings({ memoryPlanGroupIds: [...new Set(nextIds)] })
+  }
+  const updatePausedState = (state: MemoryPauseState, checked: boolean) => {
+    const current = settings?.memoryPausedStates ?? []
+    const nextStates = checked
+      ? [...current, state]
+      : current.filter((item) => item !== state)
+    void onPersistSettings({ memoryPausedStates: [...new Set(nextStates)] })
+  }
+  const toggleQuickTag = (tag: string) => {
+    const normalized = tag.trim().replace(/^#/, '').toLowerCase()
+    if (!normalized) return
+    const nextTags = planTagSet.has(normalized)
+      ? planTags.filter((item) => item !== normalized)
+      : [...planTags, normalized]
+    void onPersistSettings({ memoryPlanTags: [...new Set(nextTags)] })
+  }
+
   return (
     <section className="memory-settings">
       <div>
         <span className="eyebrow">个人记忆</span>
-        <strong>主动回忆，自适应间隔，19 点汇总</strong>
+        <strong>主动回忆，自适应间隔，每日上限 {settings?.memoryMaxDailyReviews ?? 50}</strong>
       </div>
       <div className="memory-setting-grid">
         <label className="native-toggle">
@@ -119,6 +161,67 @@ export function MemorySettingsPanel({
             <option value={0.95}>高强度 95%</option>
           </NativeMenu>
         </label>
+      </div>
+      <div className="memory-rule-panel" aria-label="复习规则">
+        <div>
+          <span>计划素材库</span>
+          <small>{planGroupIds.length ? `已选择 ${planGroupIds.length} 个素材库` : '未选择时覆盖全部素材库'}</small>
+          <div className="memory-chip-grid">
+            {groups.map((group) => (
+              <label className="memory-chip" key={group.id}>
+                <NativeTextField
+                  type="checkbox"
+                  checked={planGroupSet.has(group.id)}
+                  onChange={(event) => updatePlanGroup(group.id, event.target.checked)}
+                />
+                <span>{group.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div>
+          <span>计划标签</span>
+          <small>只为命中随机规则标签的历史生成复习计划，留空表示不限标签</small>
+          <NativeTextField
+            value={planTags.join('，')}
+            placeholder="例如：高频，错题，面试"
+            onChange={(event) => void onPersistSettings({ memoryPlanTags: splitDisplayConfigList(event.target.value) })}
+          />
+          {tagOptions.length ? (
+            <div className="memory-chip-grid">
+              {tagOptions.slice(0, 12).map((tag) => {
+                const normalized = tag.trim().replace(/^#/, '').toLowerCase()
+                return (
+                  <NativeButton
+                    className={planTagSet.has(normalized) ? 'memory-chip active' : 'memory-chip'}
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleQuickTag(tag)}
+                  >
+                    <span>#{tag}</span>
+                  </NativeButton>
+                )
+              })}
+            </div>
+          ) : null}
+        </div>
+        <div>
+          <span>暂停类别</span>
+          <small>暂停后不进入今日和未来待复习，不删除历史计划</small>
+          <div className="memory-chip-grid">
+            {MEMORY_PAUSE_OPTIONS.map((option) => (
+              <label className="memory-chip" key={option.value}>
+                <NativeTextField
+                  type="checkbox"
+                  checked={pausedStateSet.has(option.value)}
+                  onChange={(event) => updatePausedState(option.value, event.target.checked)}
+                />
+                <span>{option.label}</span>
+                <em>{option.hint}</em>
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
       <div className="button-row">
         <NativeButton className="native-action-button" onClick={onRequestNotificationPermission}>
@@ -219,9 +322,56 @@ export function MemorySummaryGrid({ summary }: { summary: MemorySummary | undefi
         <strong>{summary?.leechCount ?? 0}</strong>
       </div>
       <div className="memory-stat">
-        <span>已反馈</span>
-        <strong>{summary?.reviewedCount ?? 0}</strong>
+        <span>已暂停</span>
+        <strong>{summary?.pausedCount ?? 0}</strong>
       </div>
+    </section>
+  )
+}
+
+export function MemoryProgressPanel({ progress }: { progress: MemoryData['progress'] | undefined }) {
+  const groupStats = progress?.groupStats ?? []
+  const stateStats = progress?.stateStats ?? []
+  return (
+    <section className="memory-section memory-progress-panel">
+      <div className="memory-section-head">
+        <div>
+          <span className="eyebrow">学习进度</span>
+          <strong>按素材库与复习阶段统计</strong>
+        </div>
+        <BarChart3 size={18} />
+      </div>
+      {groupStats.length || stateStats.length ? (
+        <div className="memory-progress-grid">
+          <div>
+            <span className="memory-progress-title">素材库</span>
+            {groupStats.map((row) => (
+              <div className="memory-progress-row" key={`${row.groupId ?? 'mixed'}-${row.groupName}`}>
+                <strong>{row.groupName || '未分组'}</strong>
+                <small>{row.totalPlans} 个计划 · {row.dueCount} 个到期 · {row.reviewedCount} 次反馈</small>
+                <em>{row.recallRate}%</em>
+              </div>
+            ))}
+          </div>
+          <div>
+            <span className="memory-progress-title">阶段</span>
+            {stateStats.map((row) => (
+              <div className="memory-progress-row" key={row.state}>
+                <strong>{row.state === 'learning' ? '学习中' : row.state === 'relearning' ? '重新学习' : '长期复习'}</strong>
+                <small>{row.totalPlans} 个计划 · {row.dueCount} 个到期 · {row.reviewedCount} 次反馈</small>
+                <em>{row.recallRate}%</em>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <NativeEmptyState
+          className="native-empty-state"
+          icon={<BarChart3 size={22} />}
+          title="暂无学习进度"
+          description="生成复习计划并完成反馈后，会显示各素材库和阶段的掌握情况。"
+        />
+      )}
     </section>
   )
 }
