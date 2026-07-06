@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react'
 import type { HistoryResultDetail, MemoryRating, MemoryReview } from './appSupport'
 import { memoryRatingLabel, memorySourceName } from './appSupport'
 import { MediaResultGrid, TextResultPreview } from '../resultView'
-import { NativeButton } from '../ui/native'
+import { DialogPortal, NativeButton } from '../ui/native'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type TextResultPreviewProps = ComponentProps<typeof TextResultPreview>
@@ -228,6 +228,7 @@ export function MemoryTimelineDialog({
   onClose,
 }: MemoryTimelineDialogProps) {
   return (
+    <DialogPortal>
     <section className="confirm-overlay" role="dialog" aria-modal="true" aria-label="完整复习时间轴">
       <div className="confirm-dialog memory-timeline-dialog">
         <div className="memory-section-head">
@@ -262,5 +263,6 @@ export function MemoryTimelineDialog({
         </div>
       </div>
     </section>
+    </DialogPortal>
   )
 }

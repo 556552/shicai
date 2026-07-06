@@ -47,6 +47,7 @@ export function SmartSeparatorPreviewDialog({
   const previewBlocks = result.blockDetails.slice(0, 80)
 
   return (
+    <DialogPortal>
     <section className="confirm-overlay smart-separator-overlay" role="dialog" aria-modal="true" aria-label="智能分隔预览">
       <div className="confirm-dialog smart-separator-dialog">
         <header className="smart-separator-header">
@@ -147,6 +148,7 @@ export function SmartSeparatorPreviewDialog({
         </div>
       </div>
     </section>
+    </DialogPortal>
   )
 }
 
@@ -223,6 +225,7 @@ export function ImportPreviewDialog({
   const counts = importPreviewCounts(preview.rows)
   const acceptedCount = importAcceptedCount(preview, counts)
   return (
+    <DialogPortal>
     <section
       className="confirm-overlay"
       role="dialog"
@@ -286,5 +289,6 @@ export function ImportPreviewDialog({
         </div>
       </div>
     </section>
+    </DialogPortal>
   )
 }
