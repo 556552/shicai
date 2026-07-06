@@ -56,6 +56,7 @@ import {
 } from './ui/native'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
+import { MAX_IMAGES_PER_MATERIAL } from './modules/appSupport'
 import { batchSliceImageWithWorker } from './modules/importImageWorkerClient'
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
@@ -187,7 +188,6 @@ const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
 const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
 const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
-const MAX_IMAGES_PER_MATERIAL = 30
 const PDF_VIEW_SCALE_PRESETS = [0.01, 0.05, 0.1, 0.14, 0.2, 0.3, 0.4, 0.5]
 const PDF_MIN_VIEW_SCALE = PDF_VIEW_SCALE_PRESETS[0]
 const PDF_MAX_VIEW_SCALE = 2.5

@@ -154,6 +154,7 @@ import {
   ImportsInspector,
   MAX_COMPLEX_BATCH_BYTES,
   MAX_COMPLEX_MATERIAL_ITEMS,
+  MAX_IMAGES_PER_MATERIAL,
   MAX_GENERATION_COUNT,
   MaterialsInspector,
   MaterialDetailDialog,
@@ -3163,13 +3164,13 @@ function App() {
       )
       for (const file of accepted) {
         const key = `${file.name}:${file.size}:${file.lastModified}`
-        if (!existing.has(key) && next.length < 30) {
+        if (!existing.has(key) && next.length < MAX_IMAGES_PER_MATERIAL) {
           existing.add(key)
           next.push(file)
         }
       }
-      if (accepted.length && next.length >= 30) {
-        setNotice('单条素材最多选择 30 张图片')
+      if (accepted.length && next.length >= MAX_IMAGES_PER_MATERIAL) {
+        setNotice(`单条素材最多选择 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
       }
       return next
     })
@@ -3354,7 +3355,7 @@ function App() {
     if (warning) setNotice(warning)
     // 中文注释：是什么：setComplexEditorNewImages 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setComplexEditorNewImages 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     setComplexEditorNewImages((current) => {
-      const available = Math.max(0, 30 - complexEditorAssets.length)
+      const available = Math.max(0, MAX_IMAGES_PER_MATERIAL - complexEditorAssets.length)
       const next = [...current]
       const existing = new Set(
         // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -3368,7 +3369,7 @@ function App() {
         }
       }
       if (accepted.length && next.length >= available) {
-        setNotice('单条素材最多保留 30 张图片')
+        setNotice(`单条素材最多保留 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
       }
       return next
     })

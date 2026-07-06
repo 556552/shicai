@@ -822,6 +822,7 @@ export const MAX_GENERATION_COUNT = 10000
 // Keep user-provided weights bounded before they reach sorting and random selection paths.
 const MAX_RANDOM_WEIGHT = 1_000_000
 export const MAX_COMPLEX_MATERIAL_ITEMS = 2500
+export const MAX_IMAGES_PER_MATERIAL = 1000
 export const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
 export const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
 export const MEDIA_RESULT_PAGE_SIZE = 40
