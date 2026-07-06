@@ -61,6 +61,7 @@ const tauriCommandModuleSources = await Promise.all([
   '../src-tauri/src/tag_commands.rs',
   '../src-tauri/src/config_templates.rs',
   '../src-tauri/src/file_commands.rs',
+  '../src-tauri/src/backup_commands.rs',
 ].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))
 const tauriCommandDefinitionSource = [tauriSource, ...tauriCommandModuleSources].join('\n')
 const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
@@ -179,8 +180,13 @@ for (const path of [
   'src/randomEngine.ts',
   'src/displayEngine.ts',
   'src-tauri/src/lib.rs',
+  'src-tauri/src/bootstrap.rs',
+  'src-tauri/src/import_commands.rs',
+  'src-tauri/src/global_search.rs',
   'src-tauri/src/tag_commands.rs',
   'src-tauri/src/config_templates.rs',
+  'src-tauri/src/file_commands.rs',
+  'src-tauri/src/backup_commands.rs',
   'src-tauri/tauri.conf.json',
   'scripts/validate-ops.sh',
   'docs/operations.md',

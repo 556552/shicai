@@ -85,12 +85,30 @@ function renderGeneratedFile({
     `}\n`
 }
 
-function assertContract({ browserCommands, frontendCommands, tauriCommands }) {
+function assertNonEmpty(label, values) {
+  if (values.length) return
+  throw new Error(`${label} 不能为空`)
+}
+
+function assertKnownCommands(label, values, knownCommands) {
+  const unknown = values.filter((command) => !knownCommands.has(command))
+  if (!unknown.length) return
+  throw new Error(`${label} 未注册：${unknown.join(', ')}`)
+}
+
+function assertContract({ browserCommands, frontendCommands, publicCommands, retryableCommands, tauriCommands }) {
   const backendCommands = new Set([...browserCommands, ...tauriCommands])
+  assertNonEmpty('浏览器命令', browserCommands)
+  assertNonEmpty('Tauri 命令', tauriCommands)
+  assertNonEmpty('前端命令', frontendCommands)
+  assertNonEmpty('可重试命令', retryableCommands)
+  assertNonEmpty('公开命令', publicCommands)
   const missing = frontendCommands.filter((command) => !backendCommands.has(command))
   if (missing.length) {
     throw new Error(`命令缺少后端注册：${missing.join(', ')}`)
   }
+  assertKnownCommands('可重试命令', retryableCommands, backendCommands)
+  assertKnownCommands('公开命令', publicCommands, backendCommands)
 }
 
 const frontendCommands = sorted(extractFrontendCommands())
@@ -106,7 +124,7 @@ const generated = renderGeneratedFile({
   tauriCommands,
 })
 
-assertContract({ browserCommands, frontendCommands, tauriCommands })
+assertContract({ browserCommands, frontendCommands, publicCommands, retryableCommands, tauriCommands })
 
 if (process.argv.includes('--check')) {
   const current = readFileSync(outputPath, 'utf8')

@@ -18,8 +18,9 @@ mod global_search;
 mod tag_commands;
 mod config_templates;
 mod file_commands;
+mod backup_commands;
 
-type AppResult<T> = Result<T, String>;
+pub(crate) type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
 const MAX_RANDOM_WEIGHT: f64 = 1_000_000.0;
 const DEFAULT_MATERIAL_PAGE_SIZE: u64 = 200;
@@ -53,7 +54,7 @@ static BACKGROUND_SUMMARY_CACHE: OnceLock<Mutex<Option<BackgroundAssetSummary>>>
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct DbConfig {
+pub(crate) struct DbConfig {
     host: String,
     port: u16,
     user: String,
@@ -599,7 +600,7 @@ impl Default for MemoryData {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AppData {
+pub(crate) struct AppData {
     db_config: DbConfig,
     status: ConnectionStatus,
     settings: AppSettings,
@@ -651,9 +652,9 @@ impl<T> PagedResult<T> {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct MutationResult {
-    message: String,
-    data: AppData,
+pub(crate) struct MutationResult {
+    pub(crate) message: String,
+    pub(crate) data: AppData,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1350,7 +1351,7 @@ struct BackupMemoryReviewLog {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct BackupData {
+pub(crate) struct BackupData {
     version: u64,
     exported_at: String,
     #[serde(default)]
@@ -1391,7 +1392,7 @@ fn db_config_path(app: &AppHandle) -> AppResult<PathBuf> {
 }
 
 // 中文注释：是什么：read_db_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 read_db_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn read_db_config(app: &AppHandle) -> DbConfig {
+pub(crate) fn read_db_config(app: &AppHandle) -> DbConfig {
     db_config_path(app)
         .ok()
         .and_then(|path| fs::read_to_string(path).ok())
@@ -3060,7 +3061,7 @@ fn mysql_opts(config: &DbConfig, include_database: bool) -> OptsBuilder {
 }
 
 // 中文注释：是什么：mysql_conn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mysql_conn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn mysql_conn(config: &DbConfig) -> AppResult<PooledConn> {
+pub(crate) fn mysql_conn(config: &DbConfig) -> AppResult<PooledConn> {
     validate_config(config)?;
     let pool = Pool::new(mysql_opts(config, true))
         .map_err(|err| format!("无法创建 MySQL 连接池：{err}"))?;
@@ -8022,7 +8023,7 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
 }
 
 // 中文注释：是什么：app_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 app_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn app_data(app: &AppHandle, requested_group_id: Option<u64>) -> AppData {
+pub(crate) fn app_data(app: &AppHandle, requested_group_id: Option<u64>) -> AppData {
     let config = read_db_config(app);
     match connected_app_data(config.clone(), requested_group_id) {
         Ok(data) => data,
@@ -8086,7 +8087,7 @@ fn unique_group_name(name: &str, used_names: &mut HashSet<String>) -> AppResult<
 
 // 中文注释：是什么：create_backup_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_backup_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[allow(clippy::type_complexity)]
-fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<BackupData> {
+pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<BackupData> {
     let settings = load_settings(conn)?;
     let estimated_asset_bytes = conn
         .query_first::<u64, _>(
@@ -8494,7 +8495,7 @@ fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<Backu
 }
 
 // 中文注释：是什么：restore_backup_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restore_backup_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn restore_backup_data(
+pub(crate) fn restore_backup_data(
     app: &AppHandle,
     conn: &mut PooledConn,
     backup: BackupData,
@@ -12437,26 +12438,6 @@ fn clear_history(
         }
     }
     Ok(app_data(&app, group_id))
-}
-
-// 中文注释：是什么：create_backup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_backup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn create_backup(app: AppHandle) -> AppResult<BackupData> {
-    let config = read_db_config(&app);
-    let mut conn = mysql_conn(&config)?;
-    create_backup_data(&app, &mut conn)
-}
-
-// 中文注释：是什么：restore_backup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restore_backup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn restore_backup(app: AppHandle, backup: BackupData) -> AppResult<MutationResult> {
-    let config = read_db_config(&app);
-    let mut conn = mysql_conn(&config)?;
-    let default_group_id = restore_backup_data(&app, &mut conn, backup)?;
-    Ok(MutationResult {
-        message: "备份已恢复".to_string(),
-        data: app_data(&app, default_group_id),
-    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

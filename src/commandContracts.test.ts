@@ -88,4 +88,42 @@ describe('command contracts', () => {
     })).toThrow(/素材状态/)
     expect(() => validateCommandPayload('global_search', { limit: 1000 })).toThrow(/搜索数量/)
   })
+
+  it('validates shared material mutation schemas', () => {
+    expect(commandHasSharedSchema('create_group')).toBe(true)
+    expect(commandHasSharedSchema('batch_update_items')).toBe(true)
+    expect(validateCommandPayload('rename_group', { id: '2', name: '  重要素材  ' })).toMatchObject({
+      id: 2,
+      name: '重要素材',
+    })
+    expect(validateCommandPayload('batch_update_items', {
+      ids: ['3', 4],
+      enabled: 'false',
+      groupId: '',
+    })).toMatchObject({
+      ids: [3, 4],
+      enabled: false,
+      groupId: null,
+    })
+    expect(validateCommandPayload('update_item', {
+      id: '7',
+      value: 'A',
+      enabled: '1',
+      weight: 1_000_001,
+    })).toMatchObject({
+      id: 7,
+      enabled: true,
+      weight: 1_000_000,
+    })
+    expect(validateCommandPayload('batch_replace_items', {
+      ids: [8],
+      groupId: null,
+      findText: 'A',
+      replaceText: '  ',
+    })).toMatchObject({
+      replaceText: '  ',
+    })
+    expect(() => validateCommandPayload('create_group', { name: '' })).toThrow(/素材库名称/)
+    expect(() => validateCommandPayload('batch_delete_items', { ids: [] })).toThrow(/素材列表/)
+  })
 })

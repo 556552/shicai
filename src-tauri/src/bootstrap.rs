@@ -110,8 +110,8 @@ pub(crate) fn run() {
             crate::load_memory_timeline,
             crate::delete_history,
             crate::clear_history,
-            crate::create_backup,
-            crate::restore_backup,
+            crate::backup_commands::create_backup,
+            crate::backup_commands::restore_backup,
             crate::file_commands::import_text_file,
             crate::file_commands::export_text_file
         ])

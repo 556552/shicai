@@ -1,6 +1,7 @@
 const MAX_GENERATION_COUNT = 10_000
 const MAX_TEXT_LENGTH = 200_000
 const MAX_ARRAY_LENGTH = 5_000
+const MAX_RANDOM_WEIGHT = 1_000_000
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const MATERIAL_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'favorite', 'pinned'])
@@ -39,6 +40,29 @@ function optionalNumber(value, label, fallback = undefined) {
   return number
 }
 
+function booleanValue(value, label, fallback = undefined) {
+  if (value === undefined || value === null || value === '') {
+    if (fallback === undefined) throw new Error(`${label} 必须是布尔值`)
+    return fallback
+  }
+  if (typeof value === 'boolean') return value
+  if (value === 1 || value === '1' || value === 'true') return true
+  if (value === 0 || value === '0' || value === 'false') return false
+  throw new Error(`${label} 必须是布尔值`)
+}
+
+function optionalBoolean(value, label) {
+  return value === undefined || value === null || value === ''
+    ? undefined
+    : booleanValue(value, label)
+}
+
+function normalizedWeightValue(value, label = '权重', fallback = 1) {
+  const number = optionalNumber(value, label, fallback)
+  if (!Number.isFinite(number) || number < 0) return 0
+  return Math.round(Math.min(number, MAX_RANDOM_WEIGHT) * 1000) / 1000
+}
+
 function positiveInteger(value, label, fallback = undefined) {
   const number = optionalNumber(value, label, fallback)
   if (number === undefined) return undefined
@@ -66,6 +90,13 @@ function objectArray(value, label, limit = MAX_ARRAY_LENGTH) {
   if (!Array.isArray(value)) throw new Error(`${label} 必须是数组`)
   if (value.length > limit) throw new Error(`${label} 数量过多`)
   return value.map((item) => plainObject(item, label))
+}
+
+function positiveIntegerArray(value, label, limit = MAX_ARRAY_LENGTH, min = 0) {
+  if (!Array.isArray(value)) throw new Error(`${label} 必须是数组`)
+  if (value.length < min) throw new Error(`${label} 不能为空`)
+  if (value.length > limit) throw new Error(`${label} 数量过多`)
+  return value.map((item) => positiveInteger(item, label))
 }
 
 function objectOrEmpty(value, label) {
@@ -289,6 +320,140 @@ function validateGroupIdsPayload(payload) {
   }
 }
 
+function validateCreateGroup(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    name: requiredString(source.name, '素材库名称', 80),
+  }
+}
+
+function validateCopyGroup(payload) {
+  const source = validateIdPayload(payload, 'id', '素材库 ID')
+  return {
+    ...source,
+    name: optionalString(source.name, '素材库名称', 80),
+  }
+}
+
+function validateRenameGroup(payload) {
+  const source = validateIdPayload(payload, 'id', '素材库 ID')
+  return {
+    ...source,
+    name: requiredString(source.name, '素材库名称', 80),
+  }
+}
+
+function validateArchiveGroup(payload) {
+  const source = validateIdPayload(payload, 'id', '素材库 ID')
+  return {
+    ...source,
+    archived: booleanValue(source.archived, '归档状态', true),
+  }
+}
+
+function validateAddItems(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: positiveInteger(source.groupId, '素材库 ID'),
+    rawText: requiredString(source.rawText, '素材内容'),
+    autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
+  }
+}
+
+function validateUpdateItem(payload) {
+  const source = validateIdPayload(payload, 'id', '素材 ID')
+  return {
+    ...source,
+    value: requiredString(source.value, '素材内容'),
+    enabled: booleanValue(source.enabled, '启用状态', true),
+    weight: normalizedWeightValue(source.weight),
+  }
+}
+
+function validateUpdateItemMeta(payload) {
+  const source = validateIdPayload(payload, 'id', '素材 ID')
+  return {
+    ...source,
+    note: optionalString(source.note, '素材备注', 2000),
+    favorite: optionalBoolean(source.favorite, '收藏状态'),
+    pinned: optionalBoolean(source.pinned, '置顶状态'),
+  }
+}
+
+function validateBatchItems(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    ids: positiveIntegerArray(source.ids, '素材列表', MAX_ARRAY_LENGTH, 1),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateBatchUpdateItems(payload) {
+  const source = validateBatchItems(payload)
+  return {
+    ...source,
+    enabled: booleanValue(source.enabled, '启用状态', true),
+  }
+}
+
+function validateBatchReplaceItems(payload) {
+  const source = validateBatchItems(payload)
+  const replaceText = source.replaceText === undefined || source.replaceText === null
+    ? ''
+    : `${source.replaceText}`
+  if (replaceText.length > 2000) throw new Error('替换内容过长')
+  return {
+    ...source,
+    findText: requiredString(source.findText, '查找内容', 2000),
+    replaceText,
+  }
+}
+
+function validateBatchUpdateItemWeights(payload) {
+  const source = validateBatchItems(payload)
+  return {
+    ...source,
+    weight: normalizedWeightValue(source.weight),
+  }
+}
+
+function validateMoveItems(payload) {
+  const source = validateBatchItems(payload)
+  return {
+    ...source,
+    targetGroupId: positiveInteger(source.targetGroupId, '目标素材库 ID'),
+  }
+}
+
+function validateMoveItemsToNewGroup(payload) {
+  const source = validateBatchItems(payload)
+  return {
+    ...source,
+    name: requiredString(source.name, '素材库名称', 80),
+  }
+}
+
+function validateMergeGroups(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    sourceGroupIds: positiveIntegerArray(source.sourceGroupIds, '来源素材库列表', 200, 1),
+    targetGroupId: positiveInteger(source.targetGroupId, '目标素材库 ID'),
+    archiveSources: booleanValue(source.archiveSources, '归档来源素材库', true),
+  }
+}
+
+function validateSaveGroupDisplayConfig(payload) {
+  const source = validateIdPayload(payload, 'id', '素材库 ID')
+  return {
+    ...source,
+    displayConfig: objectOrEmpty(source.displayConfig, '展示配置'),
+  }
+}
+
 function validateListImportSessions(payload) {
   const source = plainObject(payload)
   return {
@@ -330,8 +495,19 @@ function validateOperationJournal(payload) {
 }
 
 const COMMAND_PAYLOAD_SCHEMAS = {
+  add_items: validateAddItems,
+  archive_group: validateArchiveGroup,
+  batch_delete_items: validateBatchItems,
+  batch_replace_items: validateBatchReplaceItems,
+  batch_update_item_weights: validateBatchUpdateItemWeights,
+  batch_update_items: validateBatchUpdateItems,
   create_import_session: validateCreateImportSession,
+  clear_group_items: (payload) => validateIdPayload(payload, 'groupId', '素材库 ID'),
   clear_random_stats: validateGroupIdPayload,
+  copy_group: validateCopyGroup,
+  create_group: validateCreateGroup,
+  delete_group: (payload) => validateIdPayload(payload, 'id', '素材库 ID'),
+  delete_item: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   generate_random_selection: validateGenerateRandomSelection,
   get_material_detail: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   global_search: validateGlobalSearch,
@@ -348,7 +524,14 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_random_stats: validateGroupIdPayload,
   load_recycle_bin: (payload) => validateLimitedList(payload, '回收站数量', 80, 500),
   load_tag_suggestions: validateTagSuggestions,
+  merge_groups: validateMergeGroups,
+  move_items: validateMoveItems,
+  move_items_to_new_group: validateMoveItemsToNewGroup,
   record_display_observation: validateDisplayObservation,
+  rename_group: validateRenameGroup,
+  save_group_display_config: validateSaveGroupDisplayConfig,
+  update_item: validateUpdateItem,
+  update_item_meta: validateUpdateItemMeta,
   update_import_session: validateUpdateImportSession,
 }
 

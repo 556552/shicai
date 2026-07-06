@@ -1,0 +1,68 @@
+import type { AppData, BackupData } from './appSupport'
+import type { BackgroundAssetSummary } from './backgrounds'
+
+export type BackupPreviewCounts = {
+  materialGroups: number
+  materialItems: number
+  materialAssets: number
+  quoteGroups: number
+  quoteItems: number
+  history: number
+  backgroundAssets: number
+  memoryPlans: number
+}
+
+export type RestorePreviewContext = {
+  data: AppData | null
+  backgroundSummary: Pick<BackgroundAssetSummary, 'total'>
+}
+
+export function backupPreviewCounts(backup: BackupData): BackupPreviewCounts {
+  const groups = Array.isArray(backup.groups) ? backup.groups : []
+  const quoteGroups = Array.isArray(backup.quoteGroups) ? backup.quoteGroups : []
+  const history = Array.isArray(backup.history) ? backup.history : []
+  return {
+    materialGroups: groups.length,
+    materialItems: groups.reduce((total, group) => total + (Array.isArray(group.items) ? group.items.length : 0), 0),
+    materialAssets: groups.reduce((total, group) =>
+      total + (Array.isArray(group.items)
+        ? group.items.reduce((itemTotal, item) => itemTotal + (Array.isArray(item.assets) ? item.assets.length : 0), 0)
+        : 0), 0),
+    quoteGroups: quoteGroups.length,
+    quoteItems: quoteGroups.reduce((total, group) => total + (Array.isArray(group.items) ? group.items.length : 0), 0),
+    history: history.length,
+    backgroundAssets: Array.isArray(backup.backgroundAssets) ? backup.backgroundAssets.length : 0,
+    memoryPlans: Array.isArray(backup.memoryPlans) ? backup.memoryPlans.length : 0,
+  }
+}
+
+export function currentBackupPreviewCounts(
+  data: AppData | null,
+  backgroundSummary: Pick<BackgroundAssetSummary, 'total'>,
+): BackupPreviewCounts {
+  return {
+    materialGroups: data?.groups.length ?? 0,
+    materialItems: data?.groups.reduce((total, group) => total + Number(group.itemCount ?? 0), 0) ?? 0,
+    materialAssets: data?.items.reduce((total, item) => total + Number(item.assetCount ?? 0), 0) ?? 0,
+    quoteGroups: data?.quoteGroups.length ?? 0,
+    quoteItems: data?.quoteItems.length ?? 0,
+    history: data?.historyPage?.total ?? data?.history.length ?? 0,
+    backgroundAssets: backgroundSummary.total,
+    memoryPlans: data?.memory.summary.totalPlans ?? 0,
+  }
+}
+
+export function restorePreviewDescription(
+  backup: BackupData,
+  fileName: string,
+  context: RestorePreviewContext,
+) {
+  const incoming = backupPreviewCounts(backup)
+  const current = currentBackupPreviewCounts(context.data, context.backgroundSummary)
+  const warnings = backup.warnings?.length ? `；备份警告 ${backup.warnings.length} 条` : ''
+  return [
+    `${fileName} 将覆盖当前数据${warnings}。`,
+    `素材库 ${current.materialGroups} -> ${incoming.materialGroups}，素材 ${current.materialItems} -> ${incoming.materialItems}，图片 ${current.materialAssets} -> ${incoming.materialAssets}。`,
+    `语录库 ${current.quoteGroups} -> ${incoming.quoteGroups}，语录 ${current.quoteItems} -> ${incoming.quoteItems}，历史 ${current.history} -> ${incoming.history}，记忆计划 ${current.memoryPlans} -> ${incoming.memoryPlans}。`,
+  ].join(' ')
+}
