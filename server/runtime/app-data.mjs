@@ -298,16 +298,19 @@ async function loadDisplayFeedbackStats(conn) {
       o.preferred_mode,
       o.quality_score,
       o.risk_flags_json
-    FROM display_observations o
+    FROM (
+      SELECT event_type, item_key, kind, preferred_mode, quality_score, risk_flags_json
+      FROM display_observations
+      WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${DISPLAY_FEEDBACK_WINDOW_DAYS} DAY)
+      ORDER BY id DESC
+      LIMIT 2000
+    ) o
     INNER JOIN material_items i ON i.deleted_at IS NULL AND (
       o.item_key = CONCAT('material:', i.id)
       OR o.item_key = CONCAT('item:', i.id)
       OR (o.item_key LIKE 'media-%-%' AND CAST(SUBSTRING_INDEX(o.item_key, '-', -1) AS UNSIGNED) = i.id)
     )
     INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
-    WHERE o.created_at >= DATE_SUB(NOW(), INTERVAL ${DISPLAY_FEEDBACK_WINDOW_DAYS} DAY)
-    ORDER BY o.id DESC
-    LIMIT 2000
   `)
   const statsByGroup = new Map()
   for (const row of rows) {
