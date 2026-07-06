@@ -640,6 +640,23 @@ test.describe('native visual acceptance', () => {
     })
     expect(materialLayoutIssues).toEqual([])
 
+    await materialDialog.getByRole('button', { name: '全选' }).click()
+    await expect(materialDialog.locator('.batch-tools')).toBeVisible()
+    await materialDialog.locator('.batch-tools').getByRole('button', { name: /^删除$/ }).click()
+    const deleteConfirm = page.locator('.confirm-overlay').filter({ hasText: '批量删除素材' })
+    await expect(deleteConfirm).toBeVisible()
+    const confirmLayerReport = await page.evaluate(() => {
+      const confirm = document.querySelector<HTMLElement>('.confirm-overlay')
+      const material = document.querySelector<HTMLElement>('.material-library-dialog-overlay')
+      if (!confirm || !material) return 'confirm or material dialog missing'
+      const confirmZ = Number(getComputedStyle(confirm).zIndex)
+      const materialZ = Number(getComputedStyle(material).zIndex)
+      return confirmZ > materialZ ? '' : `confirm z-index ${confirmZ} <= material z-index ${materialZ}`
+    })
+    expect(confirmLayerReport).toBe('')
+    await deleteConfirm.getByRole('button', { name: '取消' }).click()
+    await expect(deleteConfirm).toBeHidden()
+
     await materialDialog.getByRole('button', { name: '复杂素材', exact: true }).click()
     // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const complexLayoutIssues = await page.evaluate(() => {

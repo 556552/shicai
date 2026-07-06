@@ -14,6 +14,7 @@ import {
   type SmartSeparatorSettings,
 } from './appSupport'
 import {
+  DialogPortal,
   NativeButton,
   NativeMenu,
   NativeTextField
@@ -170,6 +171,7 @@ export function ConfirmDialog({
   onConfirm: () => void
 }) {
   return (
+    <DialogPortal>
     <section
       className="confirm-overlay"
       role="dialog"
@@ -200,6 +202,7 @@ export function ConfirmDialog({
         </div>
       </div>
     </section>
+    </DialogPortal>
   )
 }
 
