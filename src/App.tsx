@@ -337,6 +337,7 @@ import {
   writeFullscreenBackgroundMotionPreference,
   writeLocalStorageItem,
   writeStoredWorkspaceModule,
+  yieldToMainThread,
 } from './modules/appRuntime'
 import {
   BACKGROUND_ASSET_PAGE_SIZE,
@@ -462,9 +463,6 @@ type PoolRiskState = {
   uniqueCount: number
   warnings: string[]
   errors: string[]
-}
-function yieldToMainThread() {
-  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
 }
 function App() {
   const [data, setData] = useState<AppData | null>(null)

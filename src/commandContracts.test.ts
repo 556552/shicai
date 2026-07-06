@@ -126,4 +126,76 @@ describe('command contracts', () => {
     expect(() => validateCommandPayload('create_group', { name: '' })).toThrow(/素材库名称/)
     expect(() => validateCommandPayload('batch_delete_items', { ids: [] })).toThrow(/素材列表/)
   })
+
+  it('validates shared quote, history, memory, and background schemas', () => {
+    expect(commandHasSharedSchema('update_quote')).toBe(true)
+    expect(commandHasSharedSchema('save_generation_history')).toBe(true)
+    expect(commandHasSharedSchema('rate_memory_review')).toBe(true)
+    expect(validateCommandPayload('update_quote', {
+      id: '5',
+      value: '  保留空格  ',
+      enabled: 'true',
+      weight: 2.3456,
+      pinned: '0',
+      materialGroupId: '',
+    })).toMatchObject({
+      id: 5,
+      value: '  保留空格  ',
+      enabled: true,
+      weight: 2.346,
+      pinned: false,
+      materialGroupId: null,
+    })
+    expect(validateCommandPayload('save_generation_history', {
+      groupId: null,
+      countRequested: '3',
+      allowRepeat: false,
+      outputFormat: 'template',
+      includeIndex: '1',
+      result: '  A\nB  ',
+      resultItemIds: ['1', 2],
+      resultMeta: null,
+      ruleSnapshot: { count: 3 },
+    })).toMatchObject({
+      countRequested: 3,
+      includeIndex: true,
+      result: '  A\nB  ',
+      resultItemIds: [1, 2],
+      resultMeta: null,
+    })
+    expect(validateCommandPayload('rate_memory_review', {
+      id: 9,
+      rating: 'again',
+      requestId: 'review-1',
+      groupId: '2',
+    })).toMatchObject({
+      rating: 'again',
+      groupId: 2,
+    })
+    expect(validateCommandPayload('update_background_asset', {
+      id: 4,
+      title: ' 背景 ',
+      enabled: 'false',
+      weight: -1,
+      tags: [' 展示 '],
+    })).toMatchObject({
+      title: '背景',
+      enabled: false,
+      weight: 0,
+      tags: ['展示'],
+    })
+    expect(() => validateCommandPayload('save_generation_history', {
+      countRequested: 1,
+      allowRepeat: true,
+      outputFormat: 'bad',
+      includeIndex: false,
+      result: 'A',
+      resultItemIds: [],
+    })).toThrow(/输出格式/)
+    expect(() => validateCommandPayload('rate_memory_review', {
+      id: 1,
+      rating: 'bad',
+      requestId: 'review-1',
+    })).toThrow(/记忆反馈/)
+  })
 })

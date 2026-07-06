@@ -12,6 +12,10 @@ const HISTORY_SORT_MODES = new Set(['newest', 'oldest', 'count_desc', 'length_de
 const BACKGROUND_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled'])
 const BACKGROUND_MOTION_FILTERS = new Set(['all', 'still', 'slow', 'soft'])
 const BACKGROUND_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'title_asc'])
+const OUTPUT_FORMATS = new Set(['lines', 'comma', 'space', 'tab', 'table', 'template'])
+const MEMORY_REVIEW_STATUSES = new Set(['pending', 'reviewed', 'skipped', 'postponed'])
+const MEMORY_RATINGS = new Set(['again', 'hard', 'good', 'easy'])
+const MEMORY_LEECH_ACTIONS = new Set(['postpone', 'reset'])
 
 function plainObject(value, label = 'payload') {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -30,6 +34,19 @@ function optionalString(value, label, maxLength = MAX_TEXT_LENGTH) {
 function requiredString(value, label, maxLength = MAX_TEXT_LENGTH) {
   const text = optionalString(value, label, maxLength)
   if (!text) throw new Error(`${label} 不能为空`)
+  return text
+}
+
+function optionalText(value, label, maxLength = MAX_TEXT_LENGTH) {
+  if (value === undefined || value === null) return undefined
+  const text = `${value}`
+  if (text.length > maxLength) throw new Error(`${label} 过长`)
+  return text
+}
+
+function requiredText(value, label, maxLength = MAX_TEXT_LENGTH) {
+  const text = optionalText(value, label, maxLength)
+  if (!text?.trim()) throw new Error(`${label} 不能为空`)
   return text
 }
 
@@ -454,6 +471,181 @@ function validateSaveGroupDisplayConfig(payload) {
   }
 }
 
+function validateQuoteGroup(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    name: requiredString(source.name, '语录库名称', 80),
+    materialGroupId: nullablePositiveInteger(source.materialGroupId, '当前素材库 ID'),
+  }
+}
+
+function validateQuoteGroupWithId(payload) {
+  const source = validateIdPayload(payload, 'id', '语录库 ID')
+  return {
+    ...source,
+    name: source.name === undefined ? undefined : requiredString(source.name, '语录库名称', 80),
+    materialGroupId: nullablePositiveInteger(source.materialGroupId, '当前素材库 ID'),
+  }
+}
+
+function validateRenameQuoteGroup(payload) {
+  const source = validateQuoteGroupWithId(payload)
+  return {
+    ...source,
+    name: requiredString(source.name, '语录库名称', 80),
+  }
+}
+
+function validateAddQuotes(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: positiveInteger(source.groupId, '语录库 ID'),
+    rawText: requiredText(source.rawText, '语录内容'),
+    autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
+    materialGroupId: nullablePositiveInteger(source.materialGroupId, '当前素材库 ID'),
+  }
+}
+
+function validateQuoteIdPayload(payload) {
+  const source = validateIdPayload(payload, 'id', '语录 ID')
+  return {
+    ...source,
+    materialGroupId: nullablePositiveInteger(source.materialGroupId, '当前素材库 ID'),
+  }
+}
+
+function validateUpdateQuote(payload) {
+  const source = validateQuoteIdPayload(payload)
+  return {
+    ...source,
+    value: requiredText(source.value, '语录内容'),
+    enabled: booleanValue(source.enabled, '启用状态', true),
+    weight: normalizedWeightValue(source.weight),
+    pinned: booleanValue(source.pinned, '置顶状态', false),
+  }
+}
+
+function validateSaveGenerationHistory(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    sourceLabel: optionalString(source.sourceLabel, '历史来源', 120),
+    resultName: optionalString(source.resultName, '结果名称', 120),
+    resultSet: optionalBoolean(source.resultSet, '结果集状态'),
+    favorite: optionalBoolean(source.favorite, '收藏状态'),
+    countRequested: boundedInteger(source.countRequested, '生成数量', 1, MAX_GENERATION_COUNT, 1),
+    allowRepeat: booleanValue(source.allowRepeat, '允许重复', true),
+    outputFormat: allowedValue(source.outputFormat, OUTPUT_FORMATS, '输出格式', 'lines'),
+    includeIndex: booleanValue(source.includeIndex, '包含序号', false),
+    result: requiredText(source.result, '生成结果'),
+    resultItemIds: positiveIntegerArray(source.resultItemIds ?? [], '结果素材列表', MAX_ARRAY_LENGTH, 0),
+    resultMeta: source.resultMeta == null ? source.resultMeta : objectOrEmpty(source.resultMeta, '结果媒体元信息'),
+    ruleSnapshot: source.ruleSnapshot == null ? source.ruleSnapshot : objectOrEmpty(source.ruleSnapshot, '随机规则快照'),
+  }
+}
+
+function validateSavePreset(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    name: requiredString(source.name, '预设名称', 80),
+    countRequested: boundedInteger(source.countRequested, '生成数量', 1, MAX_GENERATION_COUNT, 1),
+    allowRepeat: booleanValue(source.allowRepeat, '允许重复', true),
+    outputFormat: allowedValue(source.outputFormat, OUTPUT_FORMATS, '输出格式', 'lines'),
+    outputTemplate: optionalText(source.outputTemplate, '输出模板', 5000) ?? '',
+    includeIndex: booleanValue(source.includeIndex, '包含序号', false),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateHistoryMutation(payload) {
+  const source = validateIdPayload(payload, 'id', '历史 ID')
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validatePresetMutation(payload) {
+  const source = validateIdPayload(payload, 'id', '预设 ID')
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateToggleHistoryFavorite(payload) {
+  const source = validateHistoryMutation(payload)
+  return {
+    ...source,
+    favorite: booleanValue(source.favorite, '收藏状态', false),
+  }
+}
+
+function validateMemoryReviewStatus(payload) {
+  const source = validateIdPayload(payload, 'id', '复习 ID')
+  return {
+    ...source,
+    status: allowedValue(source.status, MEMORY_REVIEW_STATUSES, '复习状态', 'pending'),
+    postponedUntil: optionalString(source.postponedUntil, '推迟时间', 40),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateRateMemoryReview(payload) {
+  const source = validateIdPayload(payload, 'id', '复习 ID')
+  return {
+    ...source,
+    rating: allowedValue(source.rating, MEMORY_RATINGS, '记忆反馈', 'good'),
+    requestId: requiredString(source.requestId, '复习请求编号', 64),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateUpdateMemoryPlanNote(payload) {
+  const source = validateIdPayload(payload, 'planId', '记忆计划 ID')
+  return {
+    ...source,
+    note: optionalText(source.note, '记忆笔记', 2000) ?? '',
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateBatchHandleMemoryLeeches(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    action: allowedValue(source.action, MEMORY_LEECH_ACTIONS, '难记项处理方式', 'postpone'),
+    postponedUntil: optionalString(source.postponedUntil, '推迟时间', 40),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validatePickBackgroundAsset(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    seed: optionalString(source.seed, '随机种子', 200) ?? '',
+    previousId: nullablePositiveInteger(source.previousId, '上一张背景 ID'),
+  }
+}
+
+function validateUpdateBackgroundAsset(payload) {
+  const source = validateIdPayload(payload, 'id', '背景图片 ID')
+  return {
+    ...source,
+    title: optionalString(source.title, '背景标题', 120),
+    enabled: optionalBoolean(source.enabled, '启用状态'),
+    weight: source.weight === undefined ? undefined : normalizedWeightValue(source.weight),
+    motionPreset: optionalString(source.motionPreset, '背景动效', 40),
+    palette: source.palette === undefined ? undefined : objectOrEmpty(source.palette, '背景色板'),
+    tags: source.tags === undefined ? undefined : stringArray(source.tags, '背景标签', 100),
+  }
+}
+
 function validateListImportSessions(payload) {
   const source = plainObject(payload)
   return {
@@ -496,18 +688,29 @@ function validateOperationJournal(payload) {
 
 const COMMAND_PAYLOAD_SCHEMAS = {
   add_items: validateAddItems,
+  add_quotes: validateAddQuotes,
+  adjust_memory_weights: validateGroupIdPayload,
   archive_group: validateArchiveGroup,
+  backfill_memory_plans: validateGroupIdPayload,
+  batch_handle_memory_leeches: validateBatchHandleMemoryLeeches,
   batch_delete_items: validateBatchItems,
   batch_replace_items: validateBatchReplaceItems,
   batch_update_item_weights: validateBatchUpdateItemWeights,
   batch_update_items: validateBatchUpdateItems,
+  clear_history: validateHistoryPage,
   create_import_session: validateCreateImportSession,
   clear_group_items: (payload) => validateIdPayload(payload, 'groupId', '素材库 ID'),
   clear_random_stats: validateGroupIdPayload,
   copy_group: validateCopyGroup,
   create_group: validateCreateGroup,
+  create_quote_group: validateQuoteGroup,
+  delete_background_asset: (payload) => validateIdPayload(payload, 'id', '背景图片 ID'),
   delete_group: (payload) => validateIdPayload(payload, 'id', '素材库 ID'),
+  delete_history: validateHistoryMutation,
   delete_item: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
+  delete_preset: validatePresetMutation,
+  delete_quote: validateQuoteIdPayload,
+  delete_quote_group: validateQuoteGroupWithId,
   generate_random_selection: validateGenerateRandomSelection,
   get_material_detail: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   global_search: validateGlobalSearch,
@@ -518,6 +721,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_history_page: validateHistoryPage,
   load_history_result: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
   load_items_for_groups: validateGroupIdsPayload,
+  load_memory_timeline: (payload) => validateIdPayload(payload, 'historyId', '历史 ID'),
   load_material_page: validateMaterialPage,
   load_material_versions: validateMaterialVersions,
   load_operation_journal: validateOperationJournal,
@@ -527,12 +731,24 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   merge_groups: validateMergeGroups,
   move_items: validateMoveItems,
   move_items_to_new_group: validateMoveItemsToNewGroup,
+  pick_background_asset: validatePickBackgroundAsset,
+  rate_memory_review: validateRateMemoryReview,
+  record_quote_click: (payload) => validateIdPayload(payload, 'id', '语录 ID'),
   record_display_observation: validateDisplayObservation,
   rename_group: validateRenameGroup,
+  rename_quote_group: validateRenameQuoteGroup,
+  save_generation_history: validateSaveGenerationHistory,
   save_group_display_config: validateSaveGroupDisplayConfig,
+  save_preset: validateSavePreset,
+  toggle_history_favorite: validateToggleHistoryFavorite,
+  undo_last_memory_review: validateGroupIdPayload,
+  update_background_asset: validateUpdateBackgroundAsset,
+  update_memory_plan_note: validateUpdateMemoryPlanNote,
+  update_memory_review_status: validateMemoryReviewStatus,
   update_item: validateUpdateItem,
   update_item_meta: validateUpdateItemMeta,
   update_import_session: validateUpdateImportSession,
+  update_quote: validateUpdateQuote,
 }
 
 export function validateCommandPayload(command, payload = {}) {

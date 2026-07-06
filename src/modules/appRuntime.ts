@@ -40,6 +40,10 @@ export function writeStoredWorkspaceModule(module: WorkspaceModule) {
   writeLocalStorageItem(WORKSPACE_MODULE_KEY, module)
 }
 
+export function yieldToMainThread() {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+}
+
 export function mobileViewForWorkspace(module: WorkspaceModule): MobileView {
   return module
 }

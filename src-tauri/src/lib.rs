@@ -19,6 +19,7 @@ mod tag_commands;
 mod config_templates;
 mod file_commands;
 mod backup_commands;
+mod system_commands;
 
 pub(crate) type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
@@ -78,7 +79,7 @@ impl Default for DbConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
-struct AppSettings {
+pub(crate) struct AppSettings {
     default_group_id: Option<u64>,
     default_allow_repeat: bool,
     default_output_format: String,
@@ -129,7 +130,7 @@ impl Default for AppSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ConnectionStatus {
+pub(crate) struct ConnectionStatus {
     ok: bool,
     message: String,
 }
@@ -9366,18 +9367,14 @@ fn pick_background_asset(
     load_background_asset_by_id(&app, &mut conn, selected_id)
 }
 
-// 中文注释：是什么：initialize_database 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 initialize_database 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn initialize_database(app: AppHandle, config: DbConfig) -> AppResult<AppData> {
+pub(crate) fn initialize_database_data(app: AppHandle, config: DbConfig) -> AppResult<AppData> {
     let config = merge_saved_password(&app, config);
     ensure_database(&config)?;
     write_db_config(&app, &config)?;
     Ok(app_data(&app, None))
 }
 
-// 中文注释：是什么：test_connection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 test_connection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn test_connection(app: AppHandle, config: DbConfig) -> ConnectionStatus {
+pub(crate) fn test_connection_status(app: AppHandle, config: DbConfig) -> ConnectionStatus {
     let config = merge_saved_password(&app, config);
     match test_mysql_connection(&config) {
         Ok(message) => ConnectionStatus { ok: true, message },
@@ -9388,9 +9385,7 @@ fn test_connection(app: AppHandle, config: DbConfig) -> ConnectionStatus {
     }
 }
 
-// 中文注释：是什么：save_app_settings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_app_settings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn save_app_settings(app: AppHandle, settings: AppSettings) -> AppResult<AppData> {
+pub(crate) fn save_app_settings_data(app: AppHandle, settings: AppSettings) -> AppResult<AppData> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     save_settings_to_db(&mut conn, &settings)?;
