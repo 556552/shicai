@@ -144,10 +144,13 @@ export async function createSchema(conn) {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       name VARCHAR(120) NOT NULL,
       display_config_json LONGTEXT NULL,
+      archived TINYINT(1) NOT NULL DEFAULT 0,
+      archived_at TIMESTAMP NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
-      UNIQUE KEY uniq_material_group_name (name)
+      UNIQUE KEY uniq_material_group_name (name),
+      KEY idx_material_groups_archived (archived, id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
@@ -156,6 +159,21 @@ export async function createSchema(conn) {
     // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_groups ADD COLUMN archived TINYINT(1) NOT NULL DEFAULT 0')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_groups ADD COLUMN archived_at TIMESTAMP NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_groups ADD KEY idx_material_groups_archived (archived, id)')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
 
   await conn.query(`
@@ -169,6 +187,9 @@ export async function createSchema(conn) {
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       weight DOUBLE NOT NULL DEFAULT 1,
       content_hash CHAR(64) NULL,
+      note TEXT NULL,
+      favorite TINYINT(1) NOT NULL DEFAULT 0,
+      pinned TINYINT(1) NOT NULL DEFAULT 0,
       source_meta_json LONGTEXT NULL,
       import_session_id BIGINT UNSIGNED NULL,
       client_request_id VARCHAR(80) NULL,
@@ -181,6 +202,8 @@ export async function createSchema(conn) {
       KEY idx_material_items_type (item_type),
       KEY idx_material_items_content_hash (content_hash),
       KEY idx_material_items_import_session (import_session_id),
+      KEY idx_material_items_favorite (favorite, updated_at, id),
+      KEY idx_material_items_pinned (pinned, updated_at, id),
       UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index),
       CONSTRAINT fk_material_items_group
         FOREIGN KEY (group_id)
@@ -269,6 +292,21 @@ export async function createSchema(conn) {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
+    .query('ALTER TABLE material_items ADD COLUMN note TEXT NULL')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD COLUMN favorite TINYINT(1) NOT NULL DEFAULT 0')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD COLUMN pinned TINYINT(1) NOT NULL DEFAULT 0')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)')
     // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
@@ -283,6 +321,16 @@ export async function createSchema(conn) {
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)')
     // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD KEY idx_material_items_favorite (favorite, updated_at, id)')
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE material_items ADD KEY idx_material_items_pinned (pinned, updated_at, id)')
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -1241,6 +1289,29 @@ async function addQuoteClickStatsSchema(conn) {
   await addColumn('last_clicked_at TIMESTAMP NULL')
 }
 
+// 中文注释：素材库管理扩展列集中迁移，已有部署启动时自动补齐。
+async function addMaterialLibraryManagementSchema(conn) {
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addColumn('ALTER TABLE material_groups ADD COLUMN archived TINYINT(1) NOT NULL DEFAULT 0')
+  await addColumn('ALTER TABLE material_groups ADD COLUMN archived_at TIMESTAMP NULL')
+  await addColumn('ALTER TABLE material_items ADD COLUMN note TEXT NULL')
+  await addColumn('ALTER TABLE material_items ADD COLUMN favorite TINYINT(1) NOT NULL DEFAULT 0')
+  await addColumn('ALTER TABLE material_items ADD COLUMN pinned TINYINT(1) NOT NULL DEFAULT 0')
+  await addIndex('ALTER TABLE material_groups ADD KEY idx_material_groups_archived (archived, id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_favorite (favorite, updated_at, id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_pinned (pinned, updated_at, id)')
+}
+
 export const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1331,6 +1402,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 18,
     name: 'active_group_name_indexes',
     up: addActiveGroupNameIndexes,
+  },
+  {
+    version: 19,
+    name: 'material_library_management',
+    up: addMaterialLibraryManagementSchema,
   },
 ]
 

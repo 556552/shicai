@@ -22,6 +22,7 @@ import type {
   ImportSessionStatus,
   ImportTaskSession,
   MaterialDetail,
+  MaterialItemMetaPatch,
   MaterialItem,
   MaterialQueryPayload,
   MaterialVersionEntry,
@@ -293,15 +294,23 @@ export function useMaterialBackend() {
     // 中文注释：是什么：batchUpdateItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batchUpdateItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     batchUpdateItems: (ids: number[], enabled: boolean, groupId: number | null) =>
       callBackend<MutationResult>('batch_update_items', { ids, enabled, groupId }),
+    batchReplaceItems: (ids: number[], groupId: number | null, findText: string, replaceText: string) =>
+      callBackend<MutationResult>('batch_replace_items', { ids, groupId, findText, replaceText }),
+    batchUpdateItemWeights: (ids: number[], groupId: number | null, weight: number) =>
+      callBackend<MutationResult>('batch_update_item_weights', { ids, groupId, weight }),
     // 中文注释：是什么：clearGroupItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearGroupItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     clearGroupItems: (groupId: number) =>
       callBackend<MutationResult>('clear_group_items', { groupId }),
     // 中文注释：是什么：createGroup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createGroup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     createGroup: (name: string) =>
       callBackend<MutationResult>('create_group', { name }),
+    copyGroup: (id: number, name?: string) =>
+      callBackend<MutationResult>('copy_group', { id, name }),
     // 中文注释：是什么：deleteGroup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleteGroup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     deleteGroup: (id: number) =>
       callBackend<MutationResult>('delete_group', { id }),
+    archiveGroup: (id: number, archived = true) =>
+      callBackend<MutationResult>('archive_group', { id, archived }),
     // 中文注释：是什么：deleteItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleteItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     deleteItem: (id: number) =>
       callBackend<MutationResult>('delete_item', { id }),
@@ -320,6 +329,10 @@ export function useMaterialBackend() {
     // 中文注释：是什么：moveItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moveItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     moveItems: (ids: number[], targetGroupId: number, groupId: number | null) =>
       callBackend<MutationResult>('move_items', { ids, targetGroupId, groupId }),
+    mergeGroups: (sourceGroupIds: number[], targetGroupId: number, archiveSources = true) =>
+      callBackend<MutationResult>('merge_groups', { sourceGroupIds, targetGroupId, archiveSources }),
+    moveItemsToNewGroup: (ids: number[], groupId: number | null, name: string) =>
+      callBackend<MutationResult>('move_items_to_new_group', { ids, groupId, name }),
     // 中文注释：是什么：renameGroup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renameGroup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     renameGroup: (id: number, name: string) =>
       callBackend<MutationResult>('rename_group', { id, name }),
@@ -332,6 +345,8 @@ export function useMaterialBackend() {
     // 中文注释：是什么：updateItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     updateItem: (id: number, value: string, enabled: boolean, weight: number) =>
       callBackend<MutationResult>('update_item', { id, value, enabled, weight }),
+    updateItemMeta: (id: number, patch: MaterialItemMetaPatch) =>
+      callBackend<MutationResult>('update_item_meta', { id, ...patch }),
   }), [])
 }
 

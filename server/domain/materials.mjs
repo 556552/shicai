@@ -32,6 +32,18 @@ export function createMaterialsCommands(ctx) {
       return service.create_group(payload, req)
     },
 
+    async copy_group(payload, req) {
+      return service.copy_group(payload, req)
+    },
+
+    async archive_group(payload, req) {
+      return service.archive_group(payload, req)
+    },
+
+    async merge_groups(payload, req) {
+      return service.merge_groups(payload, req)
+    },
+
     async rename_group(payload, req) {
       return service.rename_group(payload, req)
     },
@@ -84,12 +96,28 @@ export function createMaterialsCommands(ctx) {
       return service.batch_update_items(payload, req)
     },
 
+    async batch_replace_items(payload, req) {
+      return service.batch_replace_items(payload, req)
+    },
+
+    async batch_update_item_weights(payload, req) {
+      return service.batch_update_item_weights(payload, req)
+    },
+
     async batch_delete_items(payload, req) {
       return service.batch_delete_items(payload, req)
     },
 
     async move_items(payload, req) {
       return service.move_items(payload, req)
+    },
+
+    async move_items_to_new_group(payload, req) {
+      return service.move_items_to_new_group(payload, req)
+    },
+
+    async update_item_meta(payload, req) {
+      return service.update_item_meta(payload, req)
     },
 
     async clear_group_items(payload, req) {

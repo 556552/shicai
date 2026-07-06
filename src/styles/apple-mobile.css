@@ -664,13 +664,20 @@
   }
 
   .random-diagnostic-head,
+  .display-feedback-head,
   .fairness-section-head {
     align-items: stretch;
     flex-direction: column;
   }
 
+  .display-feedback-summary,
   .fairness-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .display-feedback-list > span {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
   }
 
   .random-table-head {

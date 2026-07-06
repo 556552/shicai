@@ -253,7 +253,7 @@ export function MediaResultGrid({
         index,
         item,
         displayInput: {
-          id: `media-${index}-${itemId}`,
+          id: `material:${itemId}`,
           index,
           title: item.title,
           text: item.text || itemAssets[0]?.fileName || '',

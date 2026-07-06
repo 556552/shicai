@@ -368,7 +368,7 @@
   gap: 8px;
   align-items: start;
   padding: 7px 8px;
-  border-radius: 7px;
+  border-radius: var(--apple-radius-control);
   color: var(--apple-text);
 }
 

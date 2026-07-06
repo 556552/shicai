@@ -1,10 +1,11 @@
-import { History, Pencil, RefreshCw, RotateCcw, Settings, X } from 'lucide-react'
+import { History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
-import type { MaterialDetailViewer, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
-import { materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
+import { useEffect, useState } from 'react'
+import type { MaterialDetailViewer, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
+import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTextArea } from '../ui/native'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 export type MaterialDetailMode = 'preview' | 'versions'
@@ -27,6 +28,7 @@ export type MaterialDetailDialogProps = {
   onDialogKeyDown: KeyboardEventHandler<HTMLElement>
   onClose: () => void
   onEdit: () => void
+  onUpdateMeta: (patch: MaterialItemMetaPatch) => void | Promise<void>
   onRetry: () => void | Promise<void>
   onModeChange: (mode: MaterialDetailMode) => void
   onReloadVersions: () => void | Promise<void>
@@ -58,6 +60,7 @@ export function MaterialDetailDialog({
   onDialogKeyDown,
   onClose,
   onEdit,
+  onUpdateMeta,
   onRetry,
   onModeChange,
   onReloadVersions,
@@ -70,6 +73,11 @@ export function MaterialDetailDialog({
   onOpenImage,
 }: MaterialDetailDialogProps) {
   const tags = materialTags(viewer.item)
+  const [noteDraft, setNoteDraft] = useState(viewer.item.note ?? '')
+
+  useEffect(() => {
+    setNoteDraft(viewer.item.note ?? '')
+  }, [viewer.item.id, viewer.item.note])
 
   return (
     <section
@@ -120,6 +128,24 @@ export function MaterialDetailDialog({
               <span>编辑</span>
             </NativeButton>
             <NativeButton
+              className={viewer.item.favorite ? 'native-icon-action active' : 'native-icon-action'}
+              type="button"
+              title={viewer.item.favorite ? '取消收藏' : '收藏素材'}
+              aria-pressed={Boolean(viewer.item.favorite)}
+              onClick={() => void onUpdateMeta({ favorite: !viewer.item.favorite })}
+            >
+              <Star size={17} fill={viewer.item.favorite ? 'currentColor' : 'none'} />
+            </NativeButton>
+            <NativeButton
+              className={viewer.item.pinned ? 'native-icon-action active' : 'native-icon-action'}
+              type="button"
+              title={viewer.item.pinned ? '取消置顶' : '置顶素材'}
+              aria-pressed={Boolean(viewer.item.pinned)}
+              onClick={() => void onUpdateMeta({ pinned: !viewer.item.pinned })}
+            >
+              <Pin size={17} fill={viewer.item.pinned ? 'currentColor' : 'none'} />
+            </NativeButton>
+            <NativeButton
               className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
               type="button"
               onClick={onToggleDiagnostics}
@@ -160,25 +186,85 @@ export function MaterialDetailDialog({
               onRestoreVersion={onRestoreVersion}
               restoreVersionDisabledReason={restoreVersionDisabledReason}
             />
-          ) : payload ? (
-            <MediaResultGrid
-              payload={payload}
-              assets={viewer.assets}
-              visibleLimit={1}
-              density="standard"
-              displayMode="auto"
-              displayConfig={displayConfig}
-              displayConfigs={displayConfigs}
-              expandedKeys={expandedKeys}
-              showDiagnostics={showDiagnostics}
-              onCopyDisplay={onCopyDisplay}
-              onToggleExpanded={onToggleExpanded}
-              fullscreen
-              onOpenImage={onOpenImage}
-            />
-          ) : null}
+          ) : (
+            <div className="material-detail-preview-stack">
+              <MaterialMetaPanel
+                viewer={viewer}
+                noteDraft={noteDraft}
+                onNoteDraftChange={setNoteDraft}
+                onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
+              />
+              {payload ? (
+                <MediaResultGrid
+                  payload={payload}
+                  assets={viewer.assets}
+                  visibleLimit={1}
+                  density="standard"
+                  displayMode="auto"
+                  displayConfig={displayConfig}
+                  displayConfigs={displayConfigs}
+                  expandedKeys={expandedKeys}
+                  showDiagnostics={showDiagnostics}
+                  onCopyDisplay={onCopyDisplay}
+                  onToggleExpanded={onToggleExpanded}
+                  fullscreen
+                  onOpenImage={onOpenImage}
+                />
+	              ) : null}
+	            </div>
+	          )}
         </div>
       </div>
+    </section>
+  )
+}
+
+type MaterialMetaPanelProps = {
+  viewer: MaterialDetailViewer
+  noteDraft: string
+  onNoteDraftChange: (value: string) => void
+  onSaveNote: () => void
+}
+
+function MaterialMetaPanel({
+  viewer,
+  noteDraft,
+  onNoteDraftChange,
+  onSaveNote,
+}: MaterialMetaPanelProps) {
+  const details = materialSourceDetails(viewer.item)
+  const noteChanged = noteDraft !== (viewer.item.note ?? '')
+
+  return (
+    <section className="material-source-panel" aria-label="素材来源详情">
+      <div className="material-source-panel-head">
+        <div>
+          <strong>来源详情</strong>
+          <small>{materialSourceLabel(viewer.item)}</small>
+        </div>
+        <NativeButton className="native-action-button" type="button" onClick={onSaveNote} disabled={!noteChanged}>
+          <Save size={16} />
+          <span>保存备注</span>
+        </NativeButton>
+      </div>
+      <NativeTextArea
+        className="material-note-field"
+        value={noteDraft}
+        onChange={(event) => onNoteDraftChange(event.target.value)}
+        placeholder="素材备注"
+      />
+      {details.length ? (
+        <dl className="material-source-details">
+          {details.map((entry) => (
+            <div key={`${entry.key}:${entry.value}`}>
+              <dt>{entry.key}</dt>
+              <dd>{entry.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <small className="material-source-empty">暂无导入来源元数据</small>
+      )}
     </section>
   )
 }

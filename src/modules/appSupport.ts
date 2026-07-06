@@ -86,6 +86,9 @@ export type MaterialGroup = {
   id: number
   name: string
   displayConfig: MaterialGroupDisplayConfig
+  displayFeedback?: DisplayConfigFeedback | null
+  archived?: boolean
+  archivedAt?: string | null
   createdAt: string
   updatedAt: string
   itemCount: number
@@ -102,6 +105,9 @@ export type MaterialItem = {
   enabled: boolean
   weight: number
   contentHash: string | null
+  note?: string | null
+  favorite?: boolean
+  pinned?: boolean
   sourceMeta?: Record<string, unknown> | null
   importSessionId?: number | null
   assetCount: number
@@ -186,6 +192,29 @@ export type TagStat = {
   name: string
   materialCount: number
   quoteCount: number
+}
+
+export type TagCenterSource = 'all' | 'material' | 'quote' | 'mixed'
+
+export type TagCenterQuery = {
+  limit?: number
+  searchTerm?: string
+  source?: TagCenterSource
+}
+
+export type TagCenterEntry = TagStat & {
+  materialGroupCount: number
+  quoteGroupCount: number
+  totalCount: number
+}
+
+export type TagCenterResult = {
+  tags: TagCenterEntry[]
+  total: number
+  summary: {
+    materialCount: number
+    quoteCount: number
+  }
 }
 
 export type GenerationHistory = {
@@ -623,10 +652,11 @@ export type ResultSource = {
   label: string
 }
 
-export type MaterialStatusFilter = 'all' | 'enabled' | 'disabled'
+export type MaterialStatusFilter = 'all' | 'enabled' | 'disabled' | 'favorite' | 'pinned'
 export type MaterialTypeFilter = 'all' | MediaHistoryItem['itemType'] | 'multiline'
 export type MaterialWeightFilter = 'all' | 'zero' | 'positive' | 'heavy'
 export type MaterialSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'type_asc'
+export type MaterialItemMetaPatch = Partial<Pick<MaterialItem, 'note' | 'favorite' | 'pinned'>>
 export type HistorySortMode = 'newest' | 'oldest' | 'count_desc' | 'length_desc'
 export type PageMeta = {
   total: number
@@ -644,6 +674,7 @@ export type MaterialQueryPayload = {
   typeFilter: MaterialTypeFilter
   weightFilter: MaterialWeightFilter
   tagFilter: string
+  sourceFilter?: string
   sortMode: MaterialSortMode
   limit?: number
   offset?: number
@@ -1120,6 +1151,35 @@ export function splitDisplayConfigList(value: string) {
 export type DisplayConfigIssue = {
   level: 'warning' | 'error'
   message: string
+}
+
+export type DisplayConfigSuggestionAction =
+  | 'set_table_mode'
+  | 'set_field_mapping'
+  | 'enable_reader'
+  | 'enable_raw_fallback'
+  | 'enable_diagnostics'
+
+export type DisplayConfigSuggestion = {
+  code: string
+  level: 'info' | 'warning'
+  title: string
+  message: string
+  action?: DisplayConfigSuggestionAction
+}
+
+export type DisplayConfigFeedback = {
+  observationWindowDays: number
+  totalCount: number
+  feedbackCount: number
+  expandCount: number
+  copyCount: number
+  lowQualityCount: number
+  averageScore: number
+  topPreferredMode: string | null
+  topKind: string | null
+  topRiskFlags: Array<{ flag: string; count: number }>
+  suggestions: DisplayConfigSuggestion[]
 }
 
 // 中文注释：是什么：validateDisplayConfigDraft 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 validateDisplayConfigDraft 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -2310,9 +2370,35 @@ export function importReportSearchMatches(item: ImportTaskItem, term: string) {
 export function materialSourceSearchText(item: MaterialItem) {
   return [
     item.importSessionId,
+    materialSourceLabel(item),
     JSON.stringify(item.sourceMeta ?? {}),
   // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   ].filter((value) => value !== undefined && value !== null).join(' ')
+}
+
+export function materialSourceLabel(item: Pick<MaterialItem, 'sourceMeta' | 'importSessionId'>) {
+  const meta = item.sourceMeta && typeof item.sourceMeta === 'object' && !Array.isArray(item.sourceMeta)
+    ? item.sourceMeta
+    : {}
+  const sourceLabel = safeText(meta.sourceLabel).trim()
+  if (sourceLabel) return sourceLabel
+  const sourceFileName = safeText(meta.sourceFileName).trim()
+  if (sourceFileName) return sourceFileName
+  const fileName = safeText(meta.fileName).trim()
+  if (fileName) return fileName
+  if (item.importSessionId) return `导入任务 #${item.importSessionId}`
+  return '手动添加'
+}
+
+export function materialSourceDetails(item: Pick<MaterialItem, 'sourceMeta' | 'importSessionId'>) {
+  const meta = item.sourceMeta && typeof item.sourceMeta === 'object' && !Array.isArray(item.sourceMeta)
+    ? item.sourceMeta
+    : {}
+  const entries = Object.entries(meta)
+    .filter(([, value]) => value !== undefined && value !== null && `${value}`.trim())
+    .map(([key, value]) => ({ key, value: typeof value === 'object' ? JSON.stringify(value) : `${value}` }))
+  if (item.importSessionId) entries.unshift({ key: 'importSessionId', value: `${item.importSessionId}` })
+  return entries
 }
 
 // 中文注释：是什么：importItemStatusCounts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importItemStatusCounts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

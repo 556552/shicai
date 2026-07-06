@@ -51,6 +51,42 @@ export function createMaterialsRepository(ctx) {
     writeOperationJournal,
   } = ctx
 
+  const copyNameCandidate = (baseName, index) => {
+    const suffix = index <= 1 ? ' 副本' : ` 副本 ${index}`
+    return `${baseName}`.slice(0, Math.max(1, 120 - suffix.length)) + suffix
+  }
+
+  const nextMaterialGroupCopyName = async (conn, baseName) => {
+    const [rows] = await conn.query('SELECT name FROM material_groups WHERE deleted_at IS NULL')
+    const used = new Set(rows.map((row) => `${row.name}`))
+    let index = 1
+    let name = copyNameCandidate(baseName, index)
+    while (used.has(name)) {
+      index += 1
+      name = copyNameCandidate(baseName, index)
+    }
+    return name
+  }
+
+  const selectedMaterialIds = async (conn, ids, groupId) => {
+    const itemIds = uniquePositiveIds(ids)
+    if (!itemIds.length) return []
+    const placeholders = itemIds.map(() => '?').join(',')
+    const safeGroupId = Number(groupId)
+    const hasGroupId = Number.isFinite(safeGroupId) && safeGroupId > 0
+    const [rows] = await conn.query(
+      `SELECT id FROM material_items WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
+      hasGroupId ? [...itemIds, safeGroupId] : itemIds,
+    )
+    return rows.map((row) => Number(row.id)).filter(Boolean)
+  }
+
+  const replaceText = (value, findText, replaceValue) => {
+    const source = `${value ?? ''}`
+    if (!findText) return source
+    return source.split(findText).join(replaceValue)
+  }
+
   const opsCommands = {
     // 中文注释：是什么：load_recycle_bin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_recycle_bin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_recycle_bin(payload) {
@@ -173,6 +209,211 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
+    async copy_group(payload, req) {
+      const id = Number(payload.id)
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const [groupRows] = await conn.execute(
+          'SELECT id, name, display_config_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
+          [id],
+        )
+        if (!groupRows.length) throw new Error('素材库不存在')
+        const name = `${payload.name ?? ''}`.trim()
+          ? nonEmptyName(payload.name, '素材库名称')
+          : await nextMaterialGroupCopyName(conn, groupRows[0].name)
+        await conn.beginTransaction()
+        try {
+          const [groupResult] = await conn.execute(
+            'INSERT INTO material_groups (name, display_config_json) VALUES (?, ?)',
+            [name, groupRows[0].display_config_json ?? null],
+          )
+          const targetGroupId = Number(groupResult.insertId)
+          const [items] = await conn.execute(
+            `SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                    source_meta_json, import_session_id, note, favorite, pinned
+             FROM material_items
+             WHERE group_id = ? AND deleted_at IS NULL
+             ORDER BY id ASC`,
+            [id],
+          )
+          const copiedIds = []
+          for (const item of items) {
+            const [itemResult] = await conn.execute(
+              `INSERT INTO material_items
+                (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                 source_meta_json, import_session_id, note, favorite, pinned)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                targetGroupId,
+                item.item_type,
+                item.title,
+                item.value,
+                item.tags_json,
+                Number(item.enabled) !== 0 ? 1 : 0,
+                Number(item.weight ?? 1),
+                item.content_hash,
+                item.source_meta_json,
+                item.import_session_id,
+                item.note,
+                Number(item.favorite ?? 0) !== 0 ? 1 : 0,
+                Number(item.pinned ?? 0) !== 0 ? 1 : 0,
+              ],
+            )
+            const newItemId = Number(itemResult.insertId)
+            copiedIds.push(newItemId)
+            const [assets] = await conn.execute(
+              `SELECT asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                      source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
+               FROM material_assets
+               WHERE item_id = ?
+               ORDER BY sort_order ASC, id ASC`,
+              [item.id],
+            )
+            if (assets.length) {
+              await conn.query(
+                `INSERT INTO material_assets
+                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                   source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                 VALUES ?`,
+                [assets.map((asset) => [
+                  newItemId,
+                  asset.asset_type,
+                  asset.file_name,
+                  asset.file_path,
+                  asset.mime_type,
+                  Number(asset.file_size ?? 0),
+                  asset.content_hash,
+                  asset.source_meta_json,
+                  asset.thumbnail_path,
+                  asset.thumbnail_mime_type,
+                  Number(asset.thumbnail_size ?? 0),
+                  Number(asset.sort_order ?? 0),
+                ])],
+              )
+            }
+          }
+          await syncMaterialGroupTags(conn, targetGroupId)
+          await writeOperationJournal(conn, {
+            action: 'copy_group',
+            targetType: 'material_group',
+            actorLabel: actor,
+            summary: `复制素材库：${groupRows[0].name} -> ${name}`,
+            before: { groupId: id },
+            after: { groupId: targetGroupId, itemIds: copiedIds },
+          })
+          await conn.commit()
+          return {
+            message: `已复制素材库：${name}`,
+            data: await appData(targetGroupId),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
+    async archive_group(payload, req) {
+      const id = Number(payload.id)
+      const archived = payload.archived !== false
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const [groupRows] = await conn.execute(
+          'SELECT id, name, archived FROM material_groups WHERE id = ? AND deleted_at IS NULL',
+          [id],
+        )
+        if (!groupRows.length) throw new Error('素材库不存在')
+        let fallbackGroupId = id
+        if (archived) {
+          const [countRows] = await conn.query(
+            'SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL AND archived = 0',
+          )
+          if (Number(countRows[0]?.count ?? 0) <= 1 && Number(groupRows[0].archived ?? 0) === 0) {
+            throw new Error('至少需要保留一个未归档素材库')
+          }
+          const [fallbackRows] = await conn.execute(
+            'SELECT id FROM material_groups WHERE id <> ? AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1',
+            [id],
+          )
+          fallbackGroupId = fallbackRows[0]?.id ? Number(fallbackRows[0].id) : null
+        }
+        await conn.beginTransaction()
+        try {
+          await conn.execute(
+            'UPDATE material_groups SET archived = ?, archived_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id = ? AND deleted_at IS NULL',
+            [archived ? 1 : 0, archived ? 1 : 0, id],
+          )
+          const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
+          if (archived && Number(settings.defaultGroupId) === id) {
+            await saveSettingsToDb(conn, { ...settings, defaultGroupId: fallbackGroupId })
+          }
+          await writeOperationJournal(conn, {
+            action: archived ? 'archive_group' : 'unarchive_group',
+            targetType: 'material_group',
+            actorLabel: actor,
+            reversible: false,
+            summary: `${archived ? '归档' : '取消归档'}素材库：${groupRows[0].name}`,
+            payload: { groupId: id, archived },
+          })
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        return {
+          message: archived ? '素材库已归档' : '素材库已取消归档',
+          data: await appData(archived ? fallbackGroupId : id),
+        }
+      })
+    },
+
+    async merge_groups(payload, req) {
+      const sourceGroupIds = uniquePositiveIds(payload.sourceGroupIds).filter((id) => id !== Number(payload.targetGroupId))
+      const targetGroupId = Number(payload.targetGroupId)
+      if (!sourceGroupIds.length) throw new Error('请选择要合并的素材库')
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        if (!(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
+        const placeholders = sourceGroupIds.map(() => '?').join(',')
+        const [sourceRows] = await conn.query(
+          `SELECT id, name FROM material_groups WHERE id IN (${placeholders}) AND deleted_at IS NULL AND archived = 0`,
+          sourceGroupIds,
+        )
+        if (sourceRows.length !== sourceGroupIds.length) throw new Error('源素材库不存在')
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.query(
+            `UPDATE material_items SET group_id = ? WHERE group_id IN (${placeholders}) AND deleted_at IS NULL`,
+            [targetGroupId, ...sourceGroupIds],
+          )
+          if (payload.archiveSources !== false) {
+            await conn.query(
+              `UPDATE material_groups SET archived = 1, archived_at = CURRENT_TIMESTAMP WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+              sourceGroupIds,
+            )
+          }
+          await syncMaterialGroupTags(conn, targetGroupId)
+          await writeOperationJournal(conn, {
+            action: 'merge_groups',
+            targetType: 'material_group',
+            actorLabel: actor,
+            reversible: false,
+            summary: `合并 ${sourceGroupIds.length} 个素材库到 ${targetGroupId}`,
+            payload: { sourceGroupIds, targetGroupId, archiveSources: payload.archiveSources !== false },
+            after: { movedCount: Number(result.affectedRows ?? 0) },
+          })
+          await conn.commit()
+          return {
+            message: `已合并 ${Number(result.affectedRows ?? 0)} 条素材`,
+            data: await appData(targetGroupId),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
     // 中文注释：是什么：rename_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async rename_group(payload) {
       const id = Number(payload.id)
@@ -242,15 +483,15 @@ export function createMaterialsRepository(ctx) {
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL')
+        const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL AND archived = 0')
         if (Number(countRows[0]?.count ?? 0) <= 1) throw new Error('至少需要保留一个素材库')
         const [fallbackRows] = await conn.execute(
-          'SELECT id FROM material_groups WHERE id <> ? AND deleted_at IS NULL ORDER BY id LIMIT 1',
+          'SELECT id FROM material_groups WHERE id <> ? AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1',
           [id],
         )
         const fallbackGroupId = fallbackRows[0]?.id ? Number(fallbackRows[0].id) : null
         const [groupRows] = await conn.execute(
-          'SELECT id, name FROM material_groups WHERE id = ? AND deleted_at IS NULL',
+          'SELECT id, name FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
           [id],
         )
         if (!groupRows.length) throw new Error('素材库不存在')
@@ -794,6 +1035,95 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
+    async batch_replace_items(payload, req) {
+      const findText = `${payload.findText ?? ''}`
+      const replaceValue = `${payload.replaceText ?? ''}`
+      if (!findText) throw new Error('请输入要查找的内容')
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const ids = await selectedMaterialIds(conn, payload.ids, payload.groupId)
+        if (!ids.length) throw new Error('请先选择素材')
+        const before = await loadMaterialSnapshots(conn, ids)
+        let updatedCount = 0
+        const changedIds = []
+        await conn.beginTransaction()
+        try {
+          for (const item of before) {
+            const nextTitle = item.title === null ? null : replaceText(item.title, findText, replaceValue).slice(0, 200)
+            const nextValue = replaceText(item.value, findText, replaceValue)
+            if (nextTitle === item.title && nextValue === item.value) continue
+            const tags = extractTags(nextTitle ?? '', nextValue)
+            await conn.execute(
+              `UPDATE material_items
+               SET title = ?, value = ?, tags_json = ?,
+                   content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END
+               WHERE id = ? AND deleted_at IS NULL`,
+              [nextTitle, nextValue, JSON.stringify(tags), nextValue, item.id],
+            )
+            await syncItemTags(conn, 'material', item.id, tags)
+            changedIds.push(item.id)
+            updatedCount += 1
+          }
+          const after = changedIds.length ? await loadMaterialSnapshots(conn, changedIds) : []
+          for (const item of after) {
+            const previous = before.find((snapshot) => snapshot.id === item.id) ?? null
+            await writeDataVersion(conn, 'material_item', item.id, 'batch_replace_items', previous, item, null, actor)
+          }
+          await writeOperationJournal(conn, {
+            action: 'batch_replace_items',
+            targetType: 'material_item',
+            actorLabel: actor,
+            summary: `批量替换 ${updatedCount} 条素材`,
+            payload: { groupId: payload.groupId ?? null, findText },
+            before: { itemIds: ids },
+            after: { updatedCount },
+          })
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        return {
+          message: `已替换 ${updatedCount} 条素材`,
+          data: await appData(payload.groupId ?? null),
+        }
+      })
+    },
+
+    async batch_update_item_weights(payload, req) {
+      const weight = normalizedWeight(payload.weight ?? 1)
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const ids = await selectedMaterialIds(conn, payload.ids, payload.groupId)
+        if (!ids.length) throw new Error('请先选择素材')
+        const placeholders = ids.map(() => '?').join(',')
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.query(
+            `UPDATE material_items SET weight = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+            [weight, ...ids],
+          )
+          await writeOperationJournal(conn, {
+            action: 'batch_update_item_weights',
+            targetType: 'material_item',
+            actorLabel: actor,
+            summary: `批量调整权重 ${Number(result.affectedRows ?? 0)} 条素材`,
+            payload: { groupId: payload.groupId ?? null, weight },
+            before: { itemIds: ids },
+            after: { weight, updatedCount: Number(result.affectedRows ?? 0) },
+          })
+          await conn.commit()
+          return {
+            message: `已调整 ${Number(result.affectedRows ?? 0)} 条素材权重`,
+            data: await appData(payload.groupId ?? null),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
     // 中文注释：是什么：batch_delete_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_delete_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async batch_delete_items(payload, req) {
       const ids = uniquePositiveIds(payload.ids)
@@ -858,6 +1188,86 @@ export function createMaterialsRepository(ctx) {
         return {
           message: `已移动 ${Number(result.affectedRows ?? 0)} 条素材`,
           data: await appData(payload.groupId ?? null),
+        }
+      })
+    },
+
+    async move_items_to_new_group(payload, req) {
+      const ids = uniquePositiveIds(payload.ids)
+      const name = nonEmptyName(payload.name, '素材库名称')
+      if (!ids.length) throw new Error('请先选择素材')
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const selectedIds = await selectedMaterialIds(conn, ids, payload.groupId)
+        if (!selectedIds.length) throw new Error('请先选择素材')
+        const placeholders = selectedIds.map(() => '?').join(',')
+        await conn.beginTransaction()
+        try {
+          const [groupResult] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', [name])
+          const targetGroupId = Number(groupResult.insertId)
+          const [result] = await conn.query(
+            `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+            [targetGroupId, ...selectedIds],
+          )
+          await syncMaterialGroupTags(conn, targetGroupId)
+          await writeOperationJournal(conn, {
+            action: 'move_items_to_new_group',
+            targetType: 'material_item',
+            actorLabel: actor,
+            summary: `移动 ${Number(result.affectedRows ?? 0)} 条素材到新素材库：${name}`,
+            payload: { sourceGroupId: payload.groupId ?? null, targetGroupId },
+            before: { itemIds: selectedIds },
+            after: { targetGroupId, movedCount: Number(result.affectedRows ?? 0) },
+          })
+          await conn.commit()
+          return {
+            message: `已移动 ${Number(result.affectedRows ?? 0)} 条素材到 ${name}`,
+            data: await appData(targetGroupId),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
+    async update_item_meta(payload, req) {
+      const id = Number(payload.id)
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const groupId = await itemGroupId(conn, id)
+        const before = await loadMaterialSnapshots(conn, [id])
+        const fields = []
+        const values = []
+        if (Object.hasOwn(payload, 'note')) {
+          fields.push('note = ?')
+          values.push(`${payload.note ?? ''}`.trim().slice(0, 2000) || null)
+        }
+        if (Object.hasOwn(payload, 'favorite')) {
+          fields.push('favorite = ?')
+          values.push(payload.favorite ? 1 : 0)
+        }
+        if (Object.hasOwn(payload, 'pinned')) {
+          fields.push('pinned = ?')
+          values.push(payload.pinned ? 1 : 0)
+        }
+        if (!fields.length) throw new Error('没有可更新的素材信息')
+        await conn.beginTransaction()
+        try {
+          await conn.execute(
+            `UPDATE material_items SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`,
+            [...values, id],
+          )
+          const after = await loadMaterialSnapshots(conn, [id])
+          await writeDataVersion(conn, 'material_item', id, 'update_item_meta', before[0] ?? null, after[0] ?? null, null, actor)
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        return {
+          message: '素材信息已更新',
+          data: await appData(groupId),
         }
       })
     },

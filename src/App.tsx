@@ -28,6 +28,7 @@ import {
   Settings,
   Shuffle,
   Sparkles,
+  Star,
   Trash2,
   Upload,
   Undo2,
@@ -227,6 +228,7 @@ import {
   MaterialLibraryDialog,
   materialPayloadFromItem,
   materialRandomCandidates,
+  materialSourceLabel,
   materialSourceSearchText,
   materialTags,
   MaterialToolsPanel,
@@ -332,6 +334,7 @@ import type {
   MaterialQueryPayload,
   MaterialInputMode,
   MaterialItem,
+  MaterialItemMetaPatch,
   MaterialSortMode,
   MaterialStatusFilter,
   MaterialTypeFilter,
@@ -362,6 +365,11 @@ import type {
 } from './modules'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
+type StateUpdate<T> = T | ((current: T) => T)
+
+function applyStateUpdate<T>(current: T, update: StateUpdate<T>) {
+  return typeof update === 'function' ? (update as (current: T) => T)(current) : update
+}
 
 type MaterialDetailVersionState = {
   mode: MaterialDetailMode
@@ -488,6 +496,75 @@ type PoolRiskState = {
   warnings: string[]
   errors: string[]
 }
+type AdvancedRandomState = {
+  groupQuotas: Record<number, number>
+  randomTagFilter: string
+  randomTypeFilter: '' | MaterialItem['itemType']
+  randomTagQuotaText: string
+  randomTypeQuotaText: string
+  recentHistoryExcludeCount: number
+}
+type AdvancedRandomAction =
+  | { type: 'setGroupQuotas'; value: StateUpdate<Record<number, number>> }
+  | { type: 'setRandomTagFilter'; value: string }
+  | { type: 'setRandomTypeFilter'; value: '' | MaterialItem['itemType'] }
+  | { type: 'setRandomTagQuotaText'; value: string }
+  | { type: 'setRandomTypeQuotaText'; value: string }
+  | { type: 'setRecentHistoryExcludeCount'; value: number }
+
+type ResultDraftState = {
+  resultRows: ResultDraftRow[]
+  resultEditMode: boolean
+  resultSetName: string
+  resultRuleSnapshot: GenerationRuleSnapshot | null
+}
+type ResultDraftAction =
+  | { type: 'setRows'; value: StateUpdate<ResultDraftRow[]> }
+  | { type: 'setEditMode'; value: StateUpdate<boolean> }
+  | { type: 'setName'; value: string }
+  | { type: 'setRuleSnapshot'; value: GenerationRuleSnapshot | null }
+
+const DEFAULT_ADVANCED_RANDOM_STATE: AdvancedRandomState = {
+  groupQuotas: {},
+  randomTagFilter: '',
+  randomTypeFilter: '',
+  randomTagQuotaText: '',
+  randomTypeQuotaText: '',
+  recentHistoryExcludeCount: 0,
+}
+
+const DEFAULT_RESULT_DRAFT_STATE: ResultDraftState = {
+  resultRows: [],
+  resultEditMode: false,
+  resultSetName: '',
+  resultRuleSnapshot: null,
+}
+
+// 中文注释：是什么：高级随机规则的集中状态；为什么：标签、类型、配额和近期排除需要一起参与随机池诊断；用处：替代分散 useState；目的：守住 App 结构预算并降低后续扩展成本。
+function advancedRandomStateReducer(
+  state: AdvancedRandomState,
+  action: AdvancedRandomAction,
+): AdvancedRandomState {
+  if (action.type === 'setGroupQuotas') return { ...state, groupQuotas: applyStateUpdate(state.groupQuotas, action.value) }
+  if (action.type === 'setRandomTagFilter') return { ...state, randomTagFilter: action.value }
+  if (action.type === 'setRandomTypeFilter') return { ...state, randomTypeFilter: action.value }
+  if (action.type === 'setRandomTagQuotaText') return { ...state, randomTagQuotaText: action.value }
+  if (action.type === 'setRandomTypeQuotaText') return { ...state, randomTypeQuotaText: action.value }
+  if (action.type === 'setRecentHistoryExcludeCount') return { ...state, recentHistoryExcludeCount: action.value }
+  return state
+}
+
+// 中文注释：是什么：结果集编辑状态的集中 reducer；为什么：行锁定、名称和规则快照需要同步更新；用处：生成、历史回放和结果保存；目的：避免结果编辑继续增加 App 顶层 useState 数量。
+function resultDraftStateReducer(
+  state: ResultDraftState,
+  action: ResultDraftAction,
+): ResultDraftState {
+  if (action.type === 'setRows') return { ...state, resultRows: applyStateUpdate(state.resultRows, action.value) }
+  if (action.type === 'setEditMode') return { ...state, resultEditMode: applyStateUpdate(state.resultEditMode, action.value) }
+  if (action.type === 'setName') return { ...state, resultSetName: action.value }
+  if (action.type === 'setRuleSnapshot') return { ...state, resultRuleSnapshot: action.value }
+  return state
+}
 const WORKSPACE_MODULES = new Set<WorkspaceModule>([
   'generator',
   'history',
@@ -548,6 +625,7 @@ function materialQueryKey(query: MaterialQueryPayload) {
     query.typeFilter,
     query.weightFilter,
     query.tagFilter,
+    query.sourceFilter ?? '',
     query.sortMode,
     query.limit,
     query.offset,
@@ -563,6 +641,7 @@ function defaultMaterialQueryKey(groupId: number | null) {
     typeFilter: 'all',
     weightFilter: 'all',
     tagFilter: '',
+    sourceFilter: '',
     sortMode: 'updated_desc',
     limit: MATERIAL_PAGE_SIZE,
     offset: 0,
@@ -831,6 +910,7 @@ function App() {
   const [materialTypeFilter, setMaterialTypeFilter] = useState<MaterialTypeFilter>('all')
   const [materialWeightFilter, setMaterialWeightFilter] = useState<MaterialWeightFilter>('all')
   const [materialTagFilter, setMaterialTagFilter] = useState('')
+  const [materialSourceFilter, setMaterialSourceFilter] = useState('')
   const [materialSortMode, setMaterialSortMode] = useState<MaterialSortMode>('updated_desc')
   const [materialPageLoading, setMaterialPageLoading] = useState(false)
   const [materialReloadKey, setMaterialReloadKey] = useState(0)
@@ -840,7 +920,12 @@ function App() {
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(() => new Set())
   const [moveTargetGroupId, setMoveTargetGroupId] = useState<number | null>(null)
+  const [mergeTargetGroupId, setMergeTargetGroupId] = useState<number | null>(null)
   const [batchTagValue, setBatchTagValue] = useState('')
+  const [batchReplaceFind, setBatchReplaceFind] = useState('')
+  const [batchReplaceValue, setBatchReplaceValue] = useState('')
+  const [batchWeightValue, setBatchWeightValue] = useState('1')
+  const [moveNewGroupName, setMoveNewGroupName] = useState('')
   const [lastSave, setLastSave] = useState<LastSave | null>(null)
   const [generationCount, setGenerationCount] = useState(100)
   const [allowRepeat, setAllowRepeat] = useState(true)
@@ -850,7 +935,16 @@ function App() {
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [useMixedGroups, setUseMixedGroups] = useState(false)
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
-  const [groupQuotas, setGroupQuotas] = useState<Record<number, number>>({})
+  const [advancedRandomState, dispatchAdvancedRandomState] = useReducer(
+    advancedRandomStateReducer,
+    DEFAULT_ADVANCED_RANDOM_STATE,
+  )
+  const groupQuotas = advancedRandomState.groupQuotas
+  const randomTagFilter = advancedRandomState.randomTagFilter
+  const randomTypeFilter = advancedRandomState.randomTypeFilter
+  const randomTagQuotaText = advancedRandomState.randomTagQuotaText
+  const randomTypeQuotaText = advancedRandomState.randomTypeQuotaText
+  const recentHistoryExcludeCount = advancedRandomState.recentHistoryExcludeCount
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
   const [randomSeed, setRandomSeed] = useState('')
@@ -861,11 +955,6 @@ function App() {
   const [randomPityAfterMisses, setRandomPityAfterMisses] = useState(8)
   const [randomLongMissedBoost, setRandomLongMissedBoost] = useState(0.2)
   const [randomMaxBoost, setRandomMaxBoost] = useState(3)
-  const [randomTagFilter, setRandomTagFilter] = useState('')
-  const [randomTypeFilter, setRandomTypeFilter] = useState<'' | MaterialItem['itemType']>('')
-  const [randomTagQuotaText, setRandomTagQuotaText] = useState('')
-  const [randomTypeQuotaText, setRandomTypeQuotaText] = useState('')
-  const [recentHistoryExcludeCount, setRecentHistoryExcludeCount] = useState(0)
   const [excludePreviousResult, setExcludePreviousResult] = useState(false)
   const [randomExcludeScope, setRandomExcludeScope] = useState<RandomExcludeScope>('itemId')
   const [randomStatsRows, setRandomStatsRows] = useState<RandomStatsRow[]>([])
@@ -877,20 +966,64 @@ function App() {
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
-  const [resultRows, setResultRows] = useState<ResultDraftRow[]>([])
-  const [resultEditMode, setResultEditMode] = useState(false)
-  const [resultSetName, setResultSetName] = useState('')
+  const [resultDraftState, dispatchResultDraftState] = useReducer(
+    resultDraftStateReducer,
+    DEFAULT_RESULT_DRAFT_STATE,
+  )
+  const resultRows = resultDraftState.resultRows
+  const resultEditMode = resultDraftState.resultEditMode
+  const resultSetName = resultDraftState.resultSetName
+  const resultRuleSnapshot = resultDraftState.resultRuleSnapshot
   const [resultText, setResultText] = useState('')
   const [resultCount, setResultCount] = useState(0)
   const [resultDisplayFormat, setResultDisplayFormat] = useState<ExtendedOutputFormat>('lines')
   const [resultDisplayIncludeIndex, setResultDisplayIncludeIndex] = useState(false)
   const [resultMediaPayload, setResultMediaPayload] = useState<MediaHistoryPayload | null>(null)
   const [resultMediaAssets, setResultMediaAssets] = useState<MaterialAsset[]>([])
-  const [resultRuleSnapshot, setResultRuleSnapshot] = useState<GenerationRuleSnapshot | null>(null)
   const [resultMediaVisibleLimit, setResultMediaVisibleLimit] = useState(MEDIA_RESULT_PAGE_SIZE)
   const [resultSource, setResultSource] = useState<ResultSource | null>(null)
   const [resultDensity, setResultDensity] = useState<ResultDensity>('standard')
   const [resultDisplayMode, setResultDisplayMode] = useState<ResultDisplayMode>('auto')
+
+  function setGroupQuotas(value: StateUpdate<Record<number, number>>) {
+    dispatchAdvancedRandomState({ type: 'setGroupQuotas', value })
+  }
+
+  function setRandomTagFilter(value: string) {
+    dispatchAdvancedRandomState({ type: 'setRandomTagFilter', value })
+  }
+
+  function setRandomTypeFilter(value: '' | MaterialItem['itemType']) {
+    dispatchAdvancedRandomState({ type: 'setRandomTypeFilter', value })
+  }
+
+  function setRandomTagQuotaText(value: string) {
+    dispatchAdvancedRandomState({ type: 'setRandomTagQuotaText', value })
+  }
+
+  function setRandomTypeQuotaText(value: string) {
+    dispatchAdvancedRandomState({ type: 'setRandomTypeQuotaText', value })
+  }
+
+  function setRecentHistoryExcludeCount(value: number) {
+    dispatchAdvancedRandomState({ type: 'setRecentHistoryExcludeCount', value })
+  }
+
+  function setResultRows(value: StateUpdate<ResultDraftRow[]>) {
+    dispatchResultDraftState({ type: 'setRows', value })
+  }
+
+  function setResultEditMode(value: StateUpdate<boolean>) {
+    dispatchResultDraftState({ type: 'setEditMode', value })
+  }
+
+  function setResultSetName(value: string) {
+    dispatchResultDraftState({ type: 'setName', value })
+  }
+
+  function setResultRuleSnapshot(value: GenerationRuleSnapshot | null) {
+    dispatchResultDraftState({ type: 'setRuleSnapshot', value })
+  }
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(() =>
     readStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, false),
@@ -1106,6 +1239,8 @@ function App() {
     setSelectedGroupId(next.activeGroupId)
     setSelectedItemIds(new Set())
     setMoveTargetGroupId(null)
+    setMergeTargetGroupId(null)
+    setMoveNewGroupName('')
     // 中文注释：是什么：setGroupRatios 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setGroupRatios 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     setGroupRatios((current) => {
       const nextRatios = { ...current }
@@ -1863,6 +1998,11 @@ function App() {
       ? uniqueTags(data.tagStats.filter((tag) => tag.materialCount > 0).map((tag) => tag.name))
       : uniqueTags(currentItems.flatMap(materialTags)),
     [currentItems, data?.tagStats],
+  )
+
+  const materialSourceOptions = useMemo(
+    () => uniqueTags(currentItems.map(materialSourceLabel).filter(Boolean)),
+    [currentItems],
   )
 
   // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
@@ -3400,6 +3540,58 @@ function App() {
     })
   }
 
+  async function copyMaterialGroup(group = selectedGroup) {
+    if (!group) return
+    await runAction(async () => {
+      const result = await materialBackend.copyGroup(group.id)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function archiveMaterialGroup(group = selectedGroup) {
+    if (!group) return
+    await runAction(async () => {
+      const result = await materialBackend.archiveGroup(group.id, true)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  function requestArchiveGroup(group = selectedGroup) {
+    if (!group) return
+    requestConfirm({
+      eyebrow: '归档素材库',
+      title: group.name,
+      description: '归档后素材库会从当前列表隐藏，素材和历史记录不会被删除。',
+      confirmText: '确认归档',
+      danger: true,
+      onConfirm: () => archiveMaterialGroup(group),
+    })
+  }
+
+  async function mergeSelectedGroup() {
+    if (!selectedGroup || mergeTargetGroupId === null) return
+    await runAction(async () => {
+      const result = await materialBackend.mergeGroups([selectedGroup.id], mergeTargetGroupId, true)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  function requestMergeSelectedGroup() {
+    if (!selectedGroup || mergeTargetGroupId === null) return
+    const target = materialLibraryGroups.find((group) => group.id === mergeTargetGroupId)
+    requestConfirm({
+      eyebrow: '合并素材库',
+      title: `${selectedGroup.name} -> ${target?.name ?? mergeTargetGroupId}`,
+      description: '合并会把当前素材库的素材移动到目标素材库，并归档当前素材库。',
+      confirmText: '确认合并',
+      danger: true,
+      onConfirm: mergeSelectedGroup,
+    })
+  }
+
   // 中文注释：是什么：addMaterials 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addMaterials 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function addMaterials() {
     if (selectedGroupId === null) {
@@ -4577,6 +4769,18 @@ function App() {
     })
   }
 
+  async function updateMaterialMeta(item: MaterialItem, patch: MaterialItemMetaPatch) {
+    await runAction(async () => {
+      const result = await materialBackend.updateItemMeta(item.id, patch)
+      applyData(result.data)
+      setMaterialDetailViewer((current) => {
+        if (!current || current.item.id !== item.id) return current
+        return { ...current, item: { ...current.item, ...patch } }
+      })
+      setNotice(result.message)
+    })
+  }
+
   // 中文注释：是什么：deleteItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleteItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function deleteItem(item: MaterialItem) {
     // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -4633,6 +4837,36 @@ function App() {
     })
   }
 
+  async function batchReplaceItems() {
+    const ids = [...selectedItemIds]
+    const findText = batchReplaceFind.trim()
+    if (!ids.length || !findText) return
+    await runAction(async () => {
+      const result = await materialBackend.batchReplaceItems(ids, selectedGroupId, findText, batchReplaceValue)
+      setSelectedItemIds(new Set())
+      setBatchReplaceFind('')
+      setBatchReplaceValue('')
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function batchUpdateItemWeights() {
+    const ids = [...selectedItemIds]
+    const weight = Number(batchWeightValue)
+    if (!ids.length || !Number.isFinite(weight)) {
+      setNotice('请输入有效权重')
+      return
+    }
+    await runAction(async () => {
+      const result = await materialBackend.batchUpdateItemWeights(ids, selectedGroupId, weight)
+      setSelectedItemIds(new Set())
+      setBatchWeightValue('')
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
   // 中文注释：是什么：requestBatchDeleteItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestBatchDeleteItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function requestBatchDeleteItems() {
     const ids = [...selectedItemIds]
@@ -4662,6 +4896,19 @@ function App() {
     await runAction(async () => {
       const result = await materialBackend.moveItems(ids, moveTargetGroupId, selectedGroupId)
       setSelectedItemIds(new Set())
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function moveSelectedItemsToNewGroup() {
+    const ids = [...selectedItemIds]
+    const name = moveNewGroupName.trim()
+    if (!ids.length || !name) return
+    await runAction(async () => {
+      const result = await materialBackend.moveItemsToNewGroup(ids, selectedGroupId, name)
+      setSelectedItemIds(new Set())
+      setMoveNewGroupName('')
       applyData(result.data)
       setNotice(result.message)
     })
@@ -7021,22 +7268,41 @@ function App() {
             materialWeightFilter={materialWeightFilter}
             materialTagFilter={materialTagFilter}
             materialTagOptions={materialTagOptions}
+            materialSourceFilter={materialSourceFilter}
+            materialSourceOptions={materialSourceOptions}
             materialSortMode={materialSortMode}
             moveTargetGroupId={moveTargetGroupId}
+            mergeTargetGroupId={mergeTargetGroupId}
             batchTagValue={batchTagValue}
+            batchReplaceFind={batchReplaceFind}
+            batchReplaceValue={batchReplaceValue}
+            batchWeightValue={batchWeightValue}
+            moveNewGroupName={moveNewGroupName}
             onSearchTermChange={setSearchTerm}
             onStatusFilterChange={setMaterialStatusFilter}
             onTypeFilterChange={setMaterialTypeFilter}
             onWeightFilterChange={setMaterialWeightFilter}
             onTagFilterChange={setMaterialTagFilter}
+            onSourceFilterChange={setMaterialSourceFilter}
             onSortModeChange={setMaterialSortMode}
             onSelectAllFiltered={selectAllFilteredItems}
+            onCopyGroup={() => void copyMaterialGroup()}
+            onArchiveGroup={() => requestArchiveGroup()}
+            onMergeTargetGroupChange={setMergeTargetGroupId}
+            onMergeGroup={requestMergeSelectedGroup}
             onRequestClearGroupItems={requestClearGroupItems}
             onBatchUpdateItems={batchUpdateItems}
             onMoveTargetGroupChange={setMoveTargetGroupId}
             onMoveSelectedItems={moveSelectedItems}
+            onMoveNewGroupNameChange={setMoveNewGroupName}
+            onMoveSelectedItemsToNewGroup={moveSelectedItemsToNewGroup}
             onBatchTagValueChange={setBatchTagValue}
             onTagSelectedItems={tagSelectedItems}
+            onBatchReplaceFindChange={setBatchReplaceFind}
+            onBatchReplaceValueChange={setBatchReplaceValue}
+            onBatchReplaceItems={batchReplaceItems}
+            onBatchWeightValueChange={setBatchWeightValue}
+            onBatchUpdateItemWeights={batchUpdateItemWeights}
             onRequestBatchDeleteItems={requestBatchDeleteItems}
             onClearSelectedItems={
               /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
@@ -7063,6 +7329,7 @@ function App() {
                       setMaterialTypeFilter('all')
                       setMaterialWeightFilter('all')
                       setMaterialTagFilter('')
+                      setMaterialSourceFilter('')
                     }}
                   >
                     <RefreshCw size={16} />
@@ -7145,14 +7412,16 @@ function App() {
                         {materialTypeLabel(item)}
                         {item.assetCount ? ` · ${item.assetCount} 张图片` : ''} · 权重{' '}
                         {normalizedWeight(item.weight)}
-                        {materialTags(item).length
-                          ? ` · ${materialTags(item).map(
-                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                            (tag) => `#${tag}`).join(' ')}`
-                          : ''}
-                      </small>
-                    </div>
-                  )}
+	                        {materialTags(item).length
+	                          ? ` · ${materialTags(item).map(
+	                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+	                            (tag) => `#${tag}`).join(' ')}`
+	                          : ''}
+	                        {` · ${materialSourceLabel(item)}`}
+	                      </small>
+	                      {item.note?.trim() ? <small className="material-note-line">{item.note.trim()}</small> : null}
+	                    </div>
+	                  )}
 
                   {editingItemId === item.id ? (
                     <NativeTextField
@@ -7192,16 +7461,30 @@ function App() {
                       </>
                     ) : (
                       <>
-                        <NativeButton
-                          className="native-icon-action compact"
-                          title={isComplexMaterial(item) ? '编辑并预览复杂素材' : '编辑'}
+	                        <NativeButton
+	                          className="native-icon-action compact"
+	                          title={isComplexMaterial(item) ? '编辑并预览复杂素材' : '编辑'}
                           onClick={
                             /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                             () => beginMaterialEdit(item)}
-                        >
-                          <Pencil size={15} />
-                        </NativeButton>
-                        <NativeButton
+	                        >
+	                          <Pencil size={15} />
+	                        </NativeButton>
+	                        <NativeButton
+	                          className={item.favorite ? 'native-icon-action compact active' : 'native-icon-action compact'}
+	                          title={item.favorite ? '取消收藏' : '收藏'}
+	                          onClick={() => void updateMaterialMeta(item, { favorite: !item.favorite })}
+	                        >
+	                          <Star size={15} fill={item.favorite ? 'currentColor' : 'none'} />
+	                        </NativeButton>
+	                        <NativeButton
+	                          className={item.pinned ? 'native-icon-action compact active' : 'native-icon-action compact'}
+	                          title={item.pinned ? '取消置顶' : '置顶'}
+	                          onClick={() => void updateMaterialMeta(item, { pinned: !item.pinned })}
+	                        >
+	                          <Pin size={15} fill={item.pinned ? 'currentColor' : 'none'} />
+	                        </NativeButton>
+	                        <NativeButton
                           className="native-icon-action compact danger"
                           title="删除"
                           onClick={
@@ -7980,6 +8263,7 @@ function App() {
                 <DisplayConfigInspectorPanel
                   groupName={selectedGroup.name}
                   config={activeGroupDisplayConfig}
+                  feedback={selectedGroup.displayFeedback ?? null}
                   issues={activeDisplayConfigIssues}
                   statusOk={statusOk}
                   busy={busy}
@@ -8509,6 +8793,7 @@ function App() {
           onDialogKeyDown={handleMaterialDetailKeyDown}
           onClose={closeMaterialDetailViewer}
           onEdit={editMaterialFromDetail}
+          onUpdateMeta={(patch) => updateMaterialMeta(materialDetailViewer.item, patch)}
           onRetry={retryMaterialDetailViewer}
           onModeChange={changeMaterialDetailMode}
           onReloadVersions={

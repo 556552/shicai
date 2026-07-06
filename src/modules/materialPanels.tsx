@@ -1,4 +1,4 @@
-import { Check, Layers, Plus, Trash2, X } from 'lucide-react'
+import { Archive, Check, Copy, FolderPlus, GitMerge, Layers, Plus, Replace, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type {
   MaterialGroup,
@@ -22,6 +22,8 @@ const materialStatusOptions: NativeSelectOption<MaterialStatusFilter>[] = [
   { value: 'all', label: '全部状态' },
   { value: 'enabled', label: '仅启用' },
   { value: 'disabled', label: '仅停用' },
+  { value: 'favorite', label: '仅收藏' },
+  { value: 'pinned', label: '仅置顶' },
 ]
 
 const materialTypeOptions: NativeSelectOption<MaterialTypeFilter>[] = [
@@ -136,22 +138,41 @@ export type MaterialToolsPanelProps = {
   materialWeightFilter: MaterialWeightFilter
   materialTagFilter: string
   materialTagOptions: string[]
+  materialSourceFilter: string
+  materialSourceOptions: string[]
   materialSortMode: MaterialSortMode
   moveTargetGroupId: number | null
+  mergeTargetGroupId: number | null
   batchTagValue: string
+  batchReplaceFind: string
+  batchReplaceValue: string
+  batchWeightValue: string
+  moveNewGroupName: string
   onSearchTermChange: (value: string) => void
   onStatusFilterChange: (value: MaterialStatusFilter) => void
   onTypeFilterChange: (value: MaterialTypeFilter) => void
   onWeightFilterChange: (value: MaterialWeightFilter) => void
   onTagFilterChange: (value: string) => void
+  onSourceFilterChange: (value: string) => void
   onSortModeChange: (value: MaterialSortMode) => void
+  onCopyGroup: () => void | Promise<void>
+  onArchiveGroup: () => void | Promise<void>
+  onMergeTargetGroupChange: (groupId: number | null) => void
+  onMergeGroup: () => void | Promise<void>
   onSelectAllFiltered: () => void
   onRequestClearGroupItems: () => void
   onBatchUpdateItems: (enabled: boolean) => void | Promise<void>
   onMoveTargetGroupChange: (groupId: number | null) => void
   onMoveSelectedItems: () => void | Promise<void>
+  onMoveNewGroupNameChange: (value: string) => void
+  onMoveSelectedItemsToNewGroup: () => void | Promise<void>
   onBatchTagValueChange: (value: string) => void
   onTagSelectedItems: () => void | Promise<void>
+  onBatchReplaceFindChange: (value: string) => void
+  onBatchReplaceValueChange: (value: string) => void
+  onBatchReplaceItems: () => void | Promise<void>
+  onBatchWeightValueChange: (value: string) => void
+  onBatchUpdateItemWeights: () => void | Promise<void>
   onRequestBatchDeleteItems: () => void
   onClearSelectedItems: () => void
 }
@@ -171,22 +192,41 @@ export function MaterialToolsPanel({
   materialWeightFilter,
   materialTagFilter,
   materialTagOptions,
+  materialSourceFilter,
+  materialSourceOptions,
   materialSortMode,
   moveTargetGroupId,
+  mergeTargetGroupId,
   batchTagValue,
+  batchReplaceFind,
+  batchReplaceValue,
+  batchWeightValue,
+  moveNewGroupName,
   onSearchTermChange,
   onStatusFilterChange,
   onTypeFilterChange,
   onWeightFilterChange,
   onTagFilterChange,
+  onSourceFilterChange,
   onSortModeChange,
+  onCopyGroup,
+  onArchiveGroup,
+  onMergeTargetGroupChange,
+  onMergeGroup,
   onSelectAllFiltered,
   onRequestClearGroupItems,
   onBatchUpdateItems,
   onMoveTargetGroupChange,
   onMoveSelectedItems,
+  onMoveNewGroupNameChange,
+  onMoveSelectedItemsToNewGroup,
   onBatchTagValueChange,
   onTagSelectedItems,
+  onBatchReplaceFindChange,
+  onBatchReplaceValueChange,
+  onBatchReplaceItems,
+  onBatchWeightValueChange,
+  onBatchUpdateItemWeights,
   onRequestBatchDeleteItems,
   onClearSelectedItems,
 }: MaterialToolsPanelProps) {
@@ -194,6 +234,10 @@ export function MaterialToolsPanel({
     { value: '', label: '全部标签' },
     // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     ...materialTagOptions.map((tag) => ({ value: tag, label: `#${tag}` })),
+  ]
+  const sourceFilterOptions: NativeSelectOption<string>[] = [
+    { value: '', label: '全部来源' },
+    ...materialSourceOptions.map((source) => ({ value: source, label: source })),
   ]
 
   return (
@@ -245,6 +289,15 @@ export function MaterialToolsPanel({
         />
         <NativeSelectField
           className="material-filter-field"
+          label="来源"
+          onChange={onSourceFilterChange}
+          options={sourceFilterOptions}
+          selectClassName="filter-select"
+          title="导入来源筛选"
+          value={materialSourceFilter}
+        />
+        <NativeSelectField
+          className="material-filter-field"
           label="排序"
           onChange={onSortModeChange}
           options={materialSortOptions}
@@ -259,6 +312,47 @@ export function MaterialToolsPanel({
         >
           <Check size={17} />
           <span>全选</span>
+        </NativeButton>
+        <NativeButton
+          className="native-action-button"
+          onClick={onCopyGroup}
+          disabled={!selectedGroupId || !statusOk || busy}
+        >
+          <Copy size={17} />
+          <span>复制库</span>
+        </NativeButton>
+        <NativeMenu
+          value={mergeTargetGroupId ?? ''}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onMergeTargetGroupChange(Number(event.target.value) || null)}
+          disabled={!selectedGroupId || busy}
+          title="合并到素材库"
+        >
+          <option value="">合并到</option>
+          {groups
+            .filter((group) => group.id !== selectedGroupId)
+            .map((group) => (
+              <option value={group.id} key={group.id}>
+                {group.name}
+              </option>
+            ))}
+        </NativeMenu>
+        <NativeButton
+          className="native-action-button"
+          onClick={onMergeGroup}
+          disabled={!selectedGroupId || mergeTargetGroupId === null || busy}
+        >
+          <GitMerge size={17} />
+          <span>合并</span>
+        </NativeButton>
+        <NativeButton
+          className="native-action-button danger-text"
+          onClick={onArchiveGroup}
+          disabled={!selectedGroupId || !statusOk || busy}
+        >
+          <Archive size={17} />
+          <span>归档</span>
         </NativeButton>
         <NativeButton
           className="native-icon-action danger"
@@ -315,6 +409,23 @@ export function MaterialToolsPanel({
             </NativeButton>
             <NativeTextField
               className="native-inline-input tag-input"
+              value={moveNewGroupName}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onMoveNewGroupNameChange(event.target.value)}
+              placeholder="新素材库名"
+              title="把已选素材移动到新素材库"
+            />
+            <NativeButton
+              className="native-action-button"
+              onClick={onMoveSelectedItemsToNewGroup}
+              disabled={!moveNewGroupName.trim() || busy}
+            >
+              <FolderPlus size={17} />
+              <span>移到新库</span>
+            </NativeButton>
+            <NativeTextField
+              className="native-inline-input tag-input"
               value={batchTagValue}
               onChange={
                 /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
@@ -329,6 +440,52 @@ export function MaterialToolsPanel({
             >
               <Plus size={17} />
               <span>打标签</span>
+            </NativeButton>
+            <NativeTextField
+              className="native-inline-input tag-input"
+              value={batchReplaceFind}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onBatchReplaceFindChange(event.target.value)}
+              placeholder="查找"
+              title="批量查找文本"
+            />
+            <NativeTextField
+              className="native-inline-input tag-input"
+              value={batchReplaceValue}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onBatchReplaceValueChange(event.target.value)}
+              placeholder="替换为"
+              title="批量替换文本"
+            />
+            <NativeButton
+              className="native-action-button"
+              onClick={onBatchReplaceItems}
+              disabled={!batchReplaceFind || busy}
+            >
+              <Replace size={17} />
+              <span>替换</span>
+            </NativeButton>
+            <NativeTextField
+              className="native-inline-input weight-edit"
+              type="number"
+              min={0}
+              step={0.1}
+              value={batchWeightValue}
+              onChange={
+                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                (event) => onBatchWeightValueChange(event.target.value)}
+              placeholder="权重"
+              title="批量设置权重"
+            />
+            <NativeButton
+              className="native-action-button"
+              onClick={onBatchUpdateItemWeights}
+              disabled={!batchWeightValue.trim() || busy}
+            >
+              <SlidersHorizontal size={17} />
+              <span>权重</span>
             </NativeButton>
             <NativeButton
               className="native-action-button danger-text"

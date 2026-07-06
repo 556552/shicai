@@ -10,7 +10,7 @@ function materialLikePattern(value) {
 }
 // 中文注释：是什么：groupExists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 groupExists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function groupExists(conn, groupId) {
-  const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ? AND deleted_at IS NULL', [
+  const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0', [
     groupId,
   ])
   return Number(rows[0]?.count ?? 0) > 0
@@ -22,7 +22,7 @@ async function itemGroupId(conn, itemId) {
     `SELECT i.group_id
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
-     WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL`,
+     WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0`,
     [itemId],
   )
   if (!rows.length) throw new Error('素材不存在')
@@ -36,7 +36,7 @@ async function resolveActiveGroupId(conn, requestedGroupId, settings) {
     return settings.defaultGroupId
   }
 
-  const [rows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL ORDER BY id LIMIT 1')
+  const [rows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1')
   return rows[0]?.id ? Number(rows[0].id) : null
 }
 
@@ -63,6 +63,9 @@ function mapMaterialItem(row) {
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
     contentHash: row.content_hash,
+    note: row.note ?? null,
+    favorite: Number(row.favorite ?? 0) !== 0,
+    pinned: Number(row.pinned ?? 0) !== 0,
     sourceMeta: parseJsonObject(row.source_meta_json),
     importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
     assetCount: Number(row.asset_count ?? 0),
@@ -86,6 +89,9 @@ async function loadItems(conn, groupId) {
       enabled,
       weight,
       content_hash,
+      note,
+      favorite,
+      pinned,
       source_meta_json,
       import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
@@ -120,6 +126,9 @@ async function loadItemsForGroups(conn, groupIds) {
       enabled,
       weight,
       content_hash,
+      note,
+      favorite,
+      pinned,
       source_meta_json,
       import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
@@ -127,6 +136,7 @@ async function loadItemsForGroups(conn, groupIds) {
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items
     WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL
+      AND EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)
     ORDER BY group_id ASC, id DESC
     `,
     ids,
@@ -141,10 +151,11 @@ function normalizeMaterialQuery(payload = {}) {
   return {
     groupId: Number.isFinite(groupId) && groupId > 0 ? groupId : null,
     searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
-    statusFilter: ['enabled', 'disabled'].includes(payload.statusFilter) ? payload.statusFilter : 'all',
+    statusFilter: ['enabled', 'disabled', 'favorite', 'pinned'].includes(payload.statusFilter) ? payload.statusFilter : 'all',
     typeFilter: ['text', 'multiline', 'image', 'gallery', 'mixed'].includes(payload.typeFilter) ? payload.typeFilter : 'all',
     weightFilter: ['zero', 'positive', 'heavy'].includes(payload.weightFilter) ? payload.weightFilter : 'all',
     tagFilter: `${payload.tagFilter ?? ''}`.trim().replace(/^#+/, '').toLowerCase().slice(0, 64),
+    sourceFilter: `${payload.sourceFilter ?? ''}`.trim().toLowerCase().slice(0, 120),
     sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'type_asc'].includes(payload.sortMode)
       ? payload.sortMode
       : 'updated_desc',
@@ -155,11 +166,12 @@ function normalizeMaterialQuery(payload = {}) {
 
 // 中文注释：是什么：materialOrderBy 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialOrderBy 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function materialOrderBy(sortMode) {
-  if (sortMode === 'created_desc') return 'i.created_at DESC, i.id DESC'
-  if (sortMode === 'weight_desc') return 'i.weight DESC, i.updated_at DESC, i.id DESC'
-  if (sortMode === 'weight_asc') return 'i.weight ASC, i.updated_at DESC, i.id DESC'
-  if (sortMode === 'type_asc') return 'i.item_type ASC, i.updated_at DESC, i.id DESC'
-  return 'i.updated_at DESC, i.id DESC'
+  const prefix = 'i.pinned DESC, i.favorite DESC, '
+  if (sortMode === 'created_desc') return `${prefix}i.created_at DESC, i.id DESC`
+  if (sortMode === 'weight_desc') return `${prefix}i.weight DESC, i.updated_at DESC, i.id DESC`
+  if (sortMode === 'weight_asc') return `${prefix}i.weight ASC, i.updated_at DESC, i.id DESC`
+  if (sortMode === 'type_asc') return `${prefix}i.item_type ASC, i.updated_at DESC, i.id DESC`
+  return `${prefix}i.updated_at DESC, i.id DESC`
 }
 
 // 中文注释：是什么：materialWhereClause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 materialWhereClause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -167,7 +179,7 @@ function materialWhereClause(filters = {}) {
   const query = normalizeMaterialQuery(filters)
   const conditions = [
     'i.deleted_at IS NULL',
-    'EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL)',
+    'EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL AND g.archived = 0)',
   ]
   const params = []
 
@@ -178,6 +190,8 @@ function materialWhereClause(filters = {}) {
   }
   if (query.statusFilter === 'enabled') conditions.push('i.enabled = 1')
   if (query.statusFilter === 'disabled') conditions.push('i.enabled = 0')
+  if (query.statusFilter === 'favorite') conditions.push('i.favorite = 1')
+  if (query.statusFilter === 'pinned') conditions.push('i.pinned = 1')
   if (query.typeFilter === 'multiline') {
     conditions.push("(i.item_type = 'text' AND (i.value LIKE ? OR i.value LIKE ?))")
     params.push('%\n%', '%\r%')
@@ -196,6 +210,14 @@ function materialWhereClause(filters = {}) {
       WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name = ?
     )`)
     params.push(query.tagFilter)
+  }
+  if (query.sourceFilter) {
+    const sourceKeyword = materialLikePattern(query.sourceFilter)
+    conditions.push(`(
+      LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+      OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
+    )`)
+    params.push(sourceKeyword, sourceKeyword)
   }
   if (query.searchTerm) {
     const keyword = materialLikePattern(query.searchTerm)
@@ -247,6 +269,9 @@ async function loadMaterialPage(conn, filters = {}) {
       i.enabled,
       i.weight,
       i.content_hash,
+      i.note,
+      i.favorite,
+      i.pinned,
       i.source_meta_json,
       i.import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
@@ -276,6 +301,9 @@ async function loadMaterialItem(conn, id) {
       i.enabled,
       i.weight,
       i.content_hash,
+      i.note,
+      i.favorite,
+      i.pinned,
       i.source_meta_json,
       i.import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
@@ -283,7 +311,7 @@ async function loadMaterialItem(conn, id) {
       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items i
     INNER JOIN material_groups g ON g.id = i.group_id
-    WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+    WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0
     LIMIT 1
     `,
     [id],
@@ -338,7 +366,7 @@ async function loadMaterialSnapshots(conn, ids) {
   const [itemRows] = await conn.query(
     `SELECT
        i.id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.tags_json,
-       i.enabled, i.weight, i.content_hash, i.source_meta_json, i.import_session_id,
+       i.enabled, i.weight, i.content_hash, i.note, i.favorite, i.pinned, i.source_meta_json, i.import_session_id,
        i.client_request_id, i.client_request_hash, i.client_request_index,
        ${deletedAtSelect('i')},
        DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -392,6 +420,9 @@ async function loadMaterialSnapshots(conn, ids) {
     enabled: Number(row.enabled) !== 0,
     weight: Number(row.weight ?? 1),
     contentHash: row.content_hash,
+    note: row.note ?? null,
+    favorite: Number(row.favorite ?? 0) !== 0,
+    pinned: Number(row.pinned ?? 0) !== 0,
     sourceMeta: parseJsonObject(row.source_meta_json),
     importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
     clientRequestId: row.client_request_id,

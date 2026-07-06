@@ -19,7 +19,9 @@ import {
   parseFieldMappings,
   splitDisplayConfigList,
   updateDisplayFieldSourceDetail,
+  type DisplayConfigFeedback,
   type DisplayConfigIssue,
+  type DisplayConfigSuggestionAction,
   type MaterialGroup,
   type MemorySummary,
 } from './appSupport'
@@ -34,6 +36,7 @@ import { NativeButton, NativeInspectorSection, NativeMenu, NativeTextField } fro
 export type DisplayConfigInspectorPanelProps = {
   groupName: string
   config: MaterialGroupDisplayConfig
+  feedback?: DisplayConfigFeedback | null
   issues: DisplayConfigIssue[]
   statusOk: boolean
   busy: boolean
@@ -42,10 +45,69 @@ export type DisplayConfigInspectorPanelProps = {
   onUpdateConfig: (updater: (config: MaterialGroupDisplayConfig) => MaterialGroupDisplayConfig) => void
 }
 
+function displaySuggestionActionLabel(action: DisplayConfigSuggestionAction) {
+  if (action === 'set_table_mode') return '切到表格'
+  if (action === 'set_field_mapping') return '套用字段'
+  if (action === 'enable_reader') return '开启阅读'
+  if (action === 'enable_raw_fallback') return '开启兜底'
+  return '开启诊断'
+}
+
+function displayFeedbackModeLabel(mode: string | null) {
+  if (!mode) return ''
+  if (mode === 'reader') return '阅读'
+  if ((['auto', 'card', 'list', 'table', 'raw'] as string[]).includes(mode)) return displayModeLabel(mode as ResultDisplayMode)
+  return mode
+}
+
+function applyDisplaySuggestionAction(
+  action: DisplayConfigSuggestionAction,
+  onUpdateConfig: DisplayConfigInspectorPanelProps['onUpdateConfig'],
+) {
+  onUpdateConfig((current) => {
+    const editable = editableDisplayConfig(current)
+    if (action === 'set_table_mode') {
+      return {
+        ...editable,
+        defaultMode: 'table',
+      }
+    }
+    if (action === 'set_field_mapping') {
+      const tablePreset = DISPLAY_PRESETS.find((preset) => preset.id === 'table')?.config ?? {}
+      return {
+        ...editable,
+        defaultMode: 'table',
+        presetId: 'table',
+        fieldLabels: editable.fieldLabels?.length ? editable.fieldLabels : tablePreset.fieldLabels ?? ['编号', '名称', '分类', '动作', '结果'],
+      }
+    }
+    if (action === 'enable_reader') {
+      return {
+        ...editable,
+        preferReaderForLongText: true,
+      }
+    }
+    if (action === 'enable_raw_fallback') {
+      return {
+        ...editable,
+        forceRawWhenLowConfidence: true,
+      }
+    }
+    return {
+      ...editable,
+      featureFlags: {
+        ...editable.featureFlags,
+        diagnostics: true,
+      },
+    }
+  })
+}
+
 // 中文注释：是什么：DisplayConfigInspectorPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function DisplayConfigInspectorPanel({
   groupName,
   config,
+  feedback,
   issues,
   statusOk,
   busy,
@@ -78,6 +140,67 @@ export function DisplayConfigInspectorPanel({
           <Save size={16} />
           <span>保存</span>
         </NativeButton>
+      </div>
+      <div className="display-feedback-panel">
+        <div className="display-feedback-head">
+          <div>
+            <strong>展示质量建议</strong>
+            <small>{feedback?.totalCount ? `近 ${feedback.observationWindowDays} 天 ${feedback.totalCount} 次反馈` : '暂无展示反馈'}</small>
+          </div>
+          {feedback?.topPreferredMode ? <em>{displayFeedbackModeLabel(feedback.topPreferredMode)}</em> : null}
+        </div>
+        {feedback?.totalCount ? (
+          <>
+            <div className="display-feedback-summary">
+              <span>
+                <small>平均分</small>
+                <strong>{feedback.averageScore}</strong>
+              </span>
+              <span>
+                <small>低分</small>
+                <strong>{feedback.lowQualityCount}</strong>
+              </span>
+              <span>
+                <small>展开</small>
+                <strong>{feedback.expandCount}</strong>
+              </span>
+              <span>
+                <small>复制 / 反馈</small>
+                <strong>{feedback.copyCount} / {feedback.feedbackCount}</strong>
+              </span>
+            </div>
+            {feedback.suggestions.length ? (
+              <div className="display-feedback-list">
+                {feedback.suggestions.map((suggestion) => (
+                  <span className={suggestion.level} key={suggestion.code}>
+                    <strong>{suggestion.title}</strong>
+                    <em>{suggestion.message}</em>
+                    {suggestion.action ? (
+                      <NativeButton
+                        className="native-action-button"
+                        type="button"
+                        onClick={() => applyDisplaySuggestionAction(suggestion.action!, onUpdateConfig)}
+                        disabled={!statusOk || busy}
+                      >
+                        <Sparkles size={15} />
+                        <span>{displaySuggestionActionLabel(suggestion.action)}</span>
+                      </NativeButton>
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <small className="display-feedback-empty">当前反馈未指向明确配置调整。</small>
+            )}
+            {feedback.topRiskFlags.length ? (
+              <small className="display-feedback-risk">
+                高频风险：{feedback.topRiskFlags.map((item) => `${item.flag} ${item.count}`).join('，')}
+              </small>
+            ) : null}
+          </>
+        ) : (
+          <small className="display-feedback-empty">产生复制、展开或问题反馈后会在这里汇总。</small>
+        )}
       </div>
       <div className="display-config-grid">
         <label>

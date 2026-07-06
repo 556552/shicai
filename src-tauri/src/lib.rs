@@ -306,6 +306,8 @@ struct MaterialGroup {
     id: u64,
     name: String,
     display_config: MaterialGroupDisplayConfig,
+    archived: bool,
+    archived_at: Option<String>,
     created_at: String,
     updated_at: String,
     item_count: u64,
@@ -324,6 +326,9 @@ struct MaterialItem {
     enabled: bool,
     weight: f64,
     content_hash: Option<String>,
+    note: Option<String>,
+    favorite: bool,
+    pinned: bool,
     source_meta: Option<serde_json::Value>,
     import_session_id: Option<u64>,
     asset_count: u64,
@@ -759,6 +764,7 @@ struct MaterialQuery {
     type_filter: String,
     weight_filter: String,
     tag_filter: String,
+    source_filter: String,
     sort_mode: String,
     limit: u64,
     offset: u64,
@@ -3007,10 +3013,13 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             name VARCHAR(120) NOT NULL,
             display_config_json LONGTEXT NULL,
+            archived TINYINT(1) NOT NULL DEFAULT 0,
+            archived_at TIMESTAMP NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
-            UNIQUE KEY uniq_material_group_name (name)
+            UNIQUE KEY uniq_material_group_name (name),
+            KEY idx_material_groups_archived (archived, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         "#,
     )
@@ -3020,6 +3029,9 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         "material_groups",
         "display_config_json LONGTEXT NULL",
     )?;
+    add_column_if_missing(conn, "material_groups", "archived TINYINT(1) NOT NULL DEFAULT 0")?;
+    add_column_if_missing(conn, "material_groups", "archived_at TIMESTAMP NULL")?;
+    add_index_if_missing(conn, "material_groups", "KEY idx_material_groups_archived (archived, id)")?;
 
     conn.query_drop(
         r#"
@@ -3033,6 +3045,9 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             enabled TINYINT(1) NOT NULL DEFAULT 1,
             weight DOUBLE NOT NULL DEFAULT 1,
             content_hash CHAR(64) NULL,
+            note TEXT NULL,
+            favorite TINYINT(1) NOT NULL DEFAULT 0,
+            pinned TINYINT(1) NOT NULL DEFAULT 0,
             source_meta_json LONGTEXT NULL,
             import_session_id BIGINT UNSIGNED NULL,
             client_request_id VARCHAR(80) NULL,
@@ -3045,6 +3060,8 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             KEY idx_material_items_type (item_type),
             KEY idx_material_items_content_hash (content_hash),
             KEY idx_material_items_import_session (import_session_id),
+            KEY idx_material_items_favorite (favorite, updated_at, id),
+            KEY idx_material_items_pinned (pinned, updated_at, id),
             UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index),
             CONSTRAINT fk_material_items_group
                 FOREIGN KEY (group_id)
@@ -3108,8 +3125,13 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         "client_request_index INT UNSIGNED NULL",
     )?;
     add_column_if_missing(conn, "material_items", "tags_json LONGTEXT NULL")?;
+    add_column_if_missing(conn, "material_items", "note TEXT NULL")?;
+    add_column_if_missing(conn, "material_items", "favorite TINYINT(1) NOT NULL DEFAULT 0")?;
+    add_column_if_missing(conn, "material_items", "pinned TINYINT(1) NOT NULL DEFAULT 0")?;
     add_column_if_missing(conn, "material_items", "source_meta_json LONGTEXT NULL")?;
     add_column_if_missing(conn, "material_items", "import_session_id BIGINT UNSIGNED NULL")?;
+    add_index_if_missing(conn, "material_items", "KEY idx_material_items_favorite (favorite, updated_at, id)")?;
+    add_index_if_missing(conn, "material_items", "KEY idx_material_items_pinned (pinned, updated_at, id)")?;
     match conn.query_drop("ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)")
     {
         Ok(()) => {}
@@ -3701,6 +3723,8 @@ const QUOTE_CLICK_STATS_SCHEMA_VERSION: u64 = 17;
 const QUOTE_CLICK_STATS_SCHEMA_NAME: &str = "quote_click_stats";
 const ACTIVE_GROUP_NAME_SCHEMA_VERSION: u64 = 18;
 const ACTIVE_GROUP_NAME_SCHEMA_NAME: &str = "active_group_name_indexes";
+const MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_VERSION: u64 = 19;
+const MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_NAME: &str = "material_library_management";
 
 // 中文注释：是什么：ensure_schema_migrations_table 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensure_schema_migrations_table 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
@@ -3851,6 +3875,18 @@ fn add_quote_click_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
         "click_count BIGINT UNSIGNED NOT NULL DEFAULT 0",
     )?;
     add_column_if_missing(conn, "quote_items", "last_clicked_at TIMESTAMP NULL")
+}
+
+// 中文注释：是什么：add_material_library_management_schema 的函数实现；为什么：素材库归档和素材元信息需要兼容既有桌面数据库；用处：补齐归档、备注、收藏和置顶字段；目的：保持 Browser/Tauri schema 一致。
+fn add_material_library_management_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "material_groups", "archived TINYINT(1) NOT NULL DEFAULT 0")?;
+    add_column_if_missing(conn, "material_groups", "archived_at TIMESTAMP NULL")?;
+    add_column_if_missing(conn, "material_items", "note TEXT NULL")?;
+    add_column_if_missing(conn, "material_items", "favorite TINYINT(1) NOT NULL DEFAULT 0")?;
+    add_column_if_missing(conn, "material_items", "pinned TINYINT(1) NOT NULL DEFAULT 0")?;
+    add_index_if_missing(conn, "material_groups", "KEY idx_material_groups_archived (archived, id)")?;
+    add_index_if_missing(conn, "material_items", "KEY idx_material_items_favorite (favorite, updated_at, id)")?;
+    add_index_if_missing(conn, "material_items", "KEY idx_material_items_pinned (pinned, updated_at, id)")
 }
 
 // 中文注释：是什么：add_import_queue_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_import_queue_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -4313,6 +4349,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             ACTIVE_GROUP_NAME_SCHEMA_NAME,
         )?;
     }
+    if !schema_migration_exists(conn, MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_VERSION)? {
+        add_material_library_management_schema(conn)?;
+        record_schema_migration(
+            conn,
+            MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_VERSION,
+            MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_NAME,
+        )?;
+    }
     Ok(())
 }
 
@@ -4730,20 +4774,34 @@ fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
             g.id,
             g.name,
             g.display_config_json,
+            g.archived,
+            DATE_FORMAT(g.archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
             DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
             COUNT(i.id) AS item_count,
             SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END) AS enabled_count
         FROM material_groups g
         LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
-        WHERE g.deleted_at IS NULL
-        GROUP BY g.id, g.name, g.display_config_json, g.created_at, g.updated_at
+        WHERE g.deleted_at IS NULL AND g.archived = 0
+        GROUP BY g.id, g.name, g.display_config_json, g.archived, g.archived_at, g.created_at, g.updated_at
         ORDER BY g.id ASC
         "#,
-        |(id, name, display_config_json, created_at, updated_at, item_count, enabled_count)| MaterialGroup {
+        |(id, name, display_config_json, archived, archived_at, created_at, updated_at, item_count, enabled_count): (
+            u64,
+            String,
+            Option<String>,
+            u8,
+            Option<String>,
+            String,
+            String,
+            u64,
+            u64,
+        )| MaterialGroup {
             id,
             name,
             display_config: parse_group_display_config(display_config_json),
+            archived: archived != 0,
+            archived_at,
             created_at,
             updated_at,
             item_count,
@@ -4757,7 +4815,7 @@ fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
 fn group_exists(conn: &mut PooledConn, group_id: u64) -> AppResult<bool> {
     let count = conn
         .exec_first::<u64, _, _>(
-            "SELECT COUNT(*) FROM material_groups WHERE id = :id AND deleted_at IS NULL",
+            "SELECT COUNT(*) FROM material_groups WHERE id = :id AND deleted_at IS NULL AND archived = 0",
             params! { "id" => group_id },
         )
         .map_err(|err| format!("无法读取素材库：{err}"))?
@@ -4949,7 +5007,7 @@ fn item_group_id(conn: &mut PooledConn, item_id: u64) -> AppResult<u64> {
         SELECT i.group_id
         FROM material_items i
         INNER JOIN material_groups g ON g.id = i.group_id
-        WHERE i.id = :id AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+        WHERE i.id = :id AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0
         "#,
         params! { "id" => item_id },
     )
@@ -4975,7 +5033,9 @@ fn resolve_active_group_id(
         }
     }
 
-    conn.query_first::<u64, _>("SELECT id FROM material_groups ORDER BY id LIMIT 1")
+    conn.query_first::<u64, _>(
+        "SELECT id FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1"
+    )
         .map_err(|err| format!("无法读取默认素材库：{err}"))
 }
 
@@ -4997,6 +5057,9 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
             enabled,
             weight,
             content_hash,
+            note,
+            favorite,
+            pinned,
             source_meta_json,
             import_session_id,
             (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
@@ -5004,7 +5067,11 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
         FROM material_items
         WHERE group_id = :group_id AND deleted_at IS NULL
-        ORDER BY id DESC
+            AND EXISTS (
+                SELECT 1 FROM material_groups g
+                WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+            )
+        ORDER BY pinned DESC, favorite DESC, id DESC
         "#,
         params! { "group_id" => group_id },
         material_item_from_row,
@@ -5040,6 +5107,9 @@ fn load_items_for_group_ids(
             enabled,
             weight,
             content_hash,
+            note,
+            favorite,
+            pinned,
             source_meta_json,
             import_session_id,
             (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
@@ -5049,9 +5119,9 @@ fn load_items_for_group_ids(
         WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
             AND EXISTS (
                 SELECT 1 FROM material_groups g
-                WHERE g.id = material_items.group_id AND g.deleted_at IS NULL
+                WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
             )
-        ORDER BY group_id ASC, id DESC
+        ORDER BY group_id ASC, pinned DESC, favorite DESC, id DESC
         "#
     );
 
@@ -5840,6 +5910,9 @@ fn material_item_from_row(mut row: Row) -> MaterialItem {
         enabled: row.take::<u8, _>("enabled").unwrap_or_default() != 0,
         weight: row.take("weight").unwrap_or(1.0),
         content_hash: row.take("content_hash"),
+        note: row.take("note"),
+        favorite: row.take::<u8, _>("favorite").unwrap_or_default() != 0,
+        pinned: row.take::<u8, _>("pinned").unwrap_or_default() != 0,
         source_meta: parse_json_object_value(row.take("source_meta_json")),
         import_session_id: row.take("import_session_id"),
         asset_count: row.take("asset_count").unwrap_or_default(),
@@ -5856,6 +5929,7 @@ fn normalize_material_query(
     type_filter: Option<String>,
     weight_filter: Option<String>,
     tag_filter: Option<String>,
+    source_filter: Option<String>,
     sort_mode: Option<String>,
     limit: Option<u64>,
     offset: Option<u64>,
@@ -5863,6 +5937,8 @@ fn normalize_material_query(
     let status_filter = match status_filter.unwrap_or_else(|| "all".to_string()).as_str() {
         "enabled" => "enabled",
         "disabled" => "disabled",
+        "favorite" => "favorite",
+        "pinned" => "pinned",
         _ => "all",
     }
     .to_string();
@@ -5911,6 +5987,13 @@ fn normalize_material_query(
             .chars()
             .take(64)
             .collect(),
+        source_filter: source_filter
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase()
+            .chars()
+            .take(120)
+            .collect(),
         sort_mode,
         limit: page_limit(limit, DEFAULT_MATERIAL_PAGE_SIZE, MAX_MATERIAL_PAGE_SIZE),
         offset: page_offset(offset),
@@ -5920,11 +6003,11 @@ fn normalize_material_query(
 // 中文注释：是什么：material_order_by 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_order_by 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_order_by(sort_mode: &str) -> &'static str {
     match sort_mode {
-        "created_desc" => "i.created_at DESC, i.id DESC",
-        "weight_desc" => "i.weight DESC, i.updated_at DESC, i.id DESC",
-        "weight_asc" => "i.weight ASC, i.updated_at DESC, i.id DESC",
-        "type_asc" => "i.item_type ASC, i.updated_at DESC, i.id DESC",
-        _ => "i.updated_at DESC, i.id DESC",
+        "created_desc" => "i.pinned DESC, i.favorite DESC, i.created_at DESC, i.id DESC",
+        "weight_desc" => "i.pinned DESC, i.favorite DESC, i.weight DESC, i.updated_at DESC, i.id DESC",
+        "weight_asc" => "i.pinned DESC, i.favorite DESC, i.weight ASC, i.updated_at DESC, i.id DESC",
+        "type_asc" => "i.pinned DESC, i.favorite DESC, i.item_type ASC, i.updated_at DESC, i.id DESC",
+        _ => "i.pinned DESC, i.favorite DESC, i.updated_at DESC, i.id DESC",
     }
 }
 
@@ -5932,7 +6015,7 @@ fn material_order_by(sort_mode: &str) -> &'static str {
 fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
     let mut conditions = vec![
         "i.deleted_at IS NULL".to_string(),
-        "EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL)".to_string(),
+        "EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL AND g.archived = 0)".to_string(),
     ];
     let mut params = Vec::new();
 
@@ -5946,6 +6029,10 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
         conditions.push("i.enabled = 1".to_string());
     } else if query.status_filter == "disabled" {
         conditions.push("i.enabled = 0".to_string());
+    } else if query.status_filter == "favorite" {
+        conditions.push("i.favorite = 1".to_string());
+    } else if query.status_filter == "pinned" {
+        conditions.push("i.pinned = 1".to_string());
     }
     if query.type_filter == "multiline" {
         conditions.push("(i.item_type = 'text' AND (i.value LIKE ? OR i.value LIKE ?))".to_string());
@@ -5974,6 +6061,26 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
             "#.to_string(),
         );
         params.push(Value::from(query.tag_filter.clone()));
+    }
+    if !query.source_filter.is_empty() {
+        let keyword = history_like_pattern(&query.source_filter);
+        if matches!(query.source_filter.as_str(), "manual" | "手动添加") {
+            conditions.push(
+                "(i.import_session_id IS NULL AND (i.source_meta_json IS NULL OR i.source_meta_json = ''))"
+                    .to_string(),
+            );
+        } else {
+            conditions.push(
+                r#"
+                (
+                    LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\'
+                    OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\'
+                )
+                "#.to_string(),
+            );
+            params.push(Value::from(keyword.clone()));
+            params.push(Value::from(keyword));
+        }
     }
     if !query.search_term.is_empty() {
         let keyword = history_like_pattern(&query.search_term);
@@ -6316,6 +6423,9 @@ fn load_material_page_rows(conn: &mut PooledConn, query: &MaterialQuery) -> AppR
                     i.enabled,
                     i.weight,
                     i.content_hash,
+                    i.note,
+                    i.favorite,
+                    i.pinned,
                     i.source_meta_json,
                     i.import_session_id,
                     (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
@@ -7083,6 +7193,7 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
         &mut conn,
         &normalize_material_query(
             active_group_id,
+            None,
             None,
             None,
             None,
@@ -9682,6 +9793,7 @@ fn load_material_page(
     type_filter: Option<String>,
     weight_filter: Option<String>,
     tag_filter: Option<String>,
+    source_filter: Option<String>,
     sort_mode: Option<String>,
     limit: Option<u64>,
     offset: Option<u64>,
@@ -9695,6 +9807,7 @@ fn load_material_page(
         type_filter,
         weight_filter,
         tag_filter,
+        source_filter,
         sort_mode,
         limit,
         offset,
@@ -9980,6 +10093,166 @@ fn create_group(app: AppHandle, name: String) -> AppResult<MutationResult> {
     })
 }
 
+// 中文注释：复制素材库时复用附件文件路径，只复制素材记录和附件引用，避免大图库执行重复文件写入。
+fn material_group_copy_name(conn: &mut PooledConn, base_name: &str) -> AppResult<String> {
+    let trimmed = non_empty_name(base_name, "素材库名称")?;
+    let copy_base = format!("{trimmed} 副本");
+    let exists = |conn: &mut PooledConn, name: &str| -> AppResult<bool> {
+        Ok(conn
+            .exec_first::<u64, _, _>(
+                "SELECT COUNT(*) FROM material_groups WHERE name = :name AND deleted_at IS NULL",
+                params! { "name" => name },
+            )
+            .map_err(|err| format!("无法检查素材库名称：{err}"))?
+            .unwrap_or_default()
+            > 0)
+    };
+    if !exists(conn, &copy_base)? {
+        return Ok(copy_base);
+    }
+    for index in 2..1000 {
+        let candidate = format!("{copy_base} {index}");
+        if !exists(conn, &candidate)? {
+            return Ok(candidate);
+        }
+    }
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    Ok(format!("{copy_base} {millis}"))
+}
+
+#[tauri::command]
+fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let (source_name, display_config_json) = conn
+        .exec_first::<(String, Option<String>), _, _>(
+            "SELECT name, display_config_json FROM material_groups WHERE id = :id AND deleted_at IS NULL AND archived = 0",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取素材库：{err}"))?
+        .ok_or_else(|| "素材库不存在".to_string())?;
+    let target_name = match name {
+        Some(value) if !value.trim().is_empty() => non_empty_name(&value, "素材库名称")?,
+        _ => material_group_copy_name(&mut conn, &source_name)?,
+    };
+    begin_transaction(&mut conn, "无法开始复制素材库事务")?;
+    let result: AppResult<u64> = (|| {
+        conn.exec_drop(
+            "INSERT INTO material_groups (name, display_config_json) VALUES (:name, :display_config_json)",
+            params! { "name" => &target_name, "display_config_json" => display_config_json },
+        )
+        .map_err(|err| format!("无法复制素材库：{err}"))?;
+        let new_group_id = conn.last_insert_id();
+        let items: Vec<Row> = conn
+            .exec(
+                r#"
+                SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                    note, favorite, pinned, source_meta_json, import_session_id
+                FROM material_items
+                WHERE group_id = :group_id AND deleted_at IS NULL
+                ORDER BY id ASC
+                "#,
+                params! { "group_id" => id },
+            )
+            .map_err(|err| format!("无法读取待复制素材：{err}"))?;
+        for mut item in items {
+            let source_item_id = item.take::<u64, _>("id").unwrap_or_default();
+            conn.exec_drop(
+                r#"
+                INSERT INTO material_items
+                    (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                        note, favorite, pinned, source_meta_json, import_session_id)
+                VALUES
+                    (:group_id, :item_type, :title, :value, :tags_json, :enabled, :weight, :content_hash,
+                        :note, :favorite, :pinned, :source_meta_json, :import_session_id)
+                "#,
+                params! {
+                    "group_id" => new_group_id,
+                    "item_type" => item.take::<String, _>("item_type").unwrap_or_else(|| "text".to_string()),
+                    "title" => item.take::<Option<String>, _>("title").flatten(),
+                    "value" => item.take::<String, _>("value").unwrap_or_default(),
+                    "tags_json" => item.take::<Option<String>, _>("tags_json").flatten(),
+                    "enabled" => item.take::<u8, _>("enabled").unwrap_or(1),
+                    "weight" => item.take::<f64, _>("weight").unwrap_or(1.0),
+                    "content_hash" => item.take::<Option<String>, _>("content_hash").flatten(),
+                    "note" => item.take::<Option<String>, _>("note").flatten(),
+                    "favorite" => item.take::<u8, _>("favorite").unwrap_or_default(),
+                    "pinned" => item.take::<u8, _>("pinned").unwrap_or_default(),
+                    "source_meta_json" => item.take::<Option<String>, _>("source_meta_json").flatten(),
+                    "import_session_id" => item.take::<Option<u64>, _>("import_session_id").flatten(),
+                },
+            )
+            .map_err(|err| format!("无法复制素材：{err}"))?;
+            let new_item_id = conn.last_insert_id();
+            let assets: Vec<Row> = conn
+                .exec(
+                    r#"
+                    SELECT asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                        thumbnail_path, thumbnail_mime_type, thumbnail_size, source_meta_json, sort_order
+                    FROM material_assets
+                    WHERE item_id = :item_id
+                    ORDER BY sort_order ASC, id ASC
+                    "#,
+                    params! { "item_id" => source_item_id },
+                )
+                .map_err(|err| format!("无法读取素材附件：{err}"))?;
+            for mut asset in assets {
+                conn.exec_drop(
+                    r#"
+                    INSERT INTO material_assets
+                        (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                            thumbnail_path, thumbnail_mime_type, thumbnail_size, source_meta_json, sort_order)
+                    VALUES
+                        (:item_id, :asset_type, :file_name, :file_path, :mime_type, :file_size, :content_hash,
+                            :thumbnail_path, :thumbnail_mime_type, :thumbnail_size, :source_meta_json, :sort_order)
+                    "#,
+                    params! {
+                        "item_id" => new_item_id,
+                        "asset_type" => asset.take::<String, _>("asset_type").unwrap_or_else(|| "image".to_string()),
+                        "file_name" => asset.take::<String, _>("file_name").unwrap_or_default(),
+                        "file_path" => asset.take::<String, _>("file_path").unwrap_or_default(),
+                        "mime_type" => asset.take::<String, _>("mime_type").unwrap_or_default(),
+                        "file_size" => asset.take::<u64, _>("file_size").unwrap_or_default(),
+                        "content_hash" => asset.take::<Option<String>, _>("content_hash").flatten(),
+                        "thumbnail_path" => asset.take::<Option<String>, _>("thumbnail_path").flatten(),
+                        "thumbnail_mime_type" => asset.take::<Option<String>, _>("thumbnail_mime_type").flatten(),
+                        "thumbnail_size" => asset.take::<Option<u64>, _>("thumbnail_size").flatten(),
+                        "source_meta_json" => asset.take::<Option<String>, _>("source_meta_json").flatten(),
+                        "sort_order" => asset.take::<u64, _>("sort_order").unwrap_or_default(),
+                    },
+                )
+                .map_err(|err| format!("无法复制素材附件：{err}"))?;
+            }
+        }
+        write_operation_journal(
+            &mut conn,
+            "copy_group",
+            "material_group",
+            &format!("复制素材库：{source_name} -> {target_name}"),
+            Some(serde_json::json!({ "sourceGroupId": id, "targetGroupId": new_group_id })),
+            None,
+            None,
+        )?;
+        Ok(new_group_id)
+    })();
+    match result {
+        Ok(new_group_id) => {
+            commit_transaction(&mut conn, "无法提交复制素材库事务")?;
+            Ok(MutationResult {
+                message: format!("已复制素材库：{target_name}"),
+                data: app_data(&app, Some(new_group_id)),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
 // 中文注释：是什么：rename_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn rename_group(app: AppHandle, id: u64, name: String) -> AppResult<MutationResult> {
@@ -10026,6 +10299,173 @@ fn save_group_display_config(
     })
 }
 
+#[tauri::command]
+fn archive_group(app: AppHandle, id: u64, archived: bool) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_name = conn
+        .exec_first::<String, _, _>(
+            "SELECT name FROM material_groups WHERE id = :id AND deleted_at IS NULL",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取素材库：{err}"))?
+        .ok_or_else(|| "素材库不存在".to_string())?;
+    if archived {
+        let active_count = conn
+            .query_first::<u64, _>(
+                "SELECT COUNT(*) FROM material_groups WHERE deleted_at IS NULL AND archived = 0",
+            )
+            .map_err(|err| format!("无法读取素材库数量：{err}"))?
+            .unwrap_or_default();
+        if active_count <= 1 {
+            return Err("至少需要保留一个未归档素材库".to_string());
+        }
+    }
+    begin_transaction(&mut conn, "无法开始归档素材库事务")?;
+    let result: AppResult<Option<u64>> = (|| {
+        conn.exec_drop(
+            r#"
+            UPDATE material_groups
+            SET archived = :archived,
+                archived_at = CASE WHEN :archived = 1 THEN CURRENT_TIMESTAMP ELSE NULL END
+            WHERE id = :id AND deleted_at IS NULL
+            "#,
+            params! { "archived" => if archived { 1 } else { 0 }, "id" => id },
+        )
+        .map_err(|err| format!("无法更新素材库归档状态：{err}"))?;
+        let mut settings = load_settings(&mut conn).unwrap_or_default();
+        let fallback_group_id = if archived {
+            conn.exec_first::<u64, _, _>(
+                "SELECT id FROM material_groups WHERE id <> :id AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1",
+                params! { "id" => id },
+            )
+            .map_err(|err| format!("无法读取备用素材库：{err}"))?
+        } else {
+            Some(id)
+        };
+        if archived && settings.default_group_id == Some(id) {
+            settings.default_group_id = fallback_group_id;
+            save_settings_to_db(&mut conn, &settings)?;
+        }
+        let summary = if archived {
+            format!("归档素材库：{group_name}")
+        } else {
+            format!("取消归档素材库：{group_name}")
+        };
+        write_operation_journal(
+            &mut conn,
+            if archived { "archive_group" } else { "unarchive_group" },
+            "material_group",
+            &summary,
+            Some(serde_json::json!({ "groupId": id, "archived": archived })),
+            None,
+            None,
+        )?;
+        Ok(fallback_group_id)
+    })();
+    match result {
+        Ok(fallback_group_id) => {
+            commit_transaction(&mut conn, "无法提交归档素材库事务")?;
+            Ok(MutationResult {
+                message: if archived {
+                    "素材库已归档".to_string()
+                } else {
+                    "素材库已取消归档".to_string()
+                },
+                data: app_data(&app, fallback_group_id),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+fn merge_groups(
+    app: AppHandle,
+    source_group_ids: Vec<u64>,
+    target_group_id: u64,
+    archive_sources: bool,
+) -> AppResult<MutationResult> {
+    let source_group_ids = unique_ids(source_group_ids)
+        .into_iter()
+        .filter(|id| *id != target_group_id)
+        .collect::<Vec<_>>();
+    if source_group_ids.is_empty() {
+        return Err("请选择要合并的来源素材库".to_string());
+    }
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, target_group_id)? {
+        return Err("目标素材库不存在".to_string());
+    }
+    let source_id_list = id_list(&source_group_ids);
+    let existing_source_count = conn
+        .query_first::<u64, _>(format!(
+            "SELECT COUNT(*) FROM material_groups WHERE id IN ({source_id_list}) AND deleted_at IS NULL AND archived = 0"
+        ))
+        .map_err(|err| format!("无法读取来源素材库：{err}"))?
+        .unwrap_or_default();
+    if existing_source_count != source_group_ids.len() as u64 {
+        return Err("部分来源素材库不存在或已归档".to_string());
+    }
+    begin_transaction(&mut conn, "无法开始合并素材库事务")?;
+    let result: AppResult<u64> = (|| {
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET group_id = :target_group_id WHERE group_id IN ({source_id_list}) AND deleted_at IS NULL"
+            ),
+            params! { "target_group_id" => target_group_id },
+        )
+        .map_err(|err| format!("无法合并素材：{err}"))?;
+        let moved_count = conn.affected_rows();
+        if archive_sources {
+            conn.query_drop(format!(
+                "UPDATE material_groups SET archived = 1, archived_at = CURRENT_TIMESTAMP WHERE id IN ({source_id_list}) AND deleted_at IS NULL"
+            ))
+            .map_err(|err| format!("无法归档来源素材库：{err}"))?;
+            let mut settings = load_settings(&mut conn).unwrap_or_default();
+            if settings
+                .default_group_id
+                .is_some_and(|default_id| source_group_ids.contains(&default_id))
+            {
+                settings.default_group_id = Some(target_group_id);
+                save_settings_to_db(&mut conn, &settings)?;
+            }
+        }
+        write_operation_journal(
+            &mut conn,
+            "merge_groups",
+            "material_group",
+            &format!("合并素材库 {} 个到 #{target_group_id}", source_group_ids.len()),
+            Some(serde_json::json!({
+                "sourceGroupIds": source_group_ids,
+                "targetGroupId": target_group_id,
+                "archiveSources": archive_sources,
+                "movedCount": moved_count,
+            })),
+            None,
+            None,
+        )?;
+        Ok(moved_count)
+    })();
+    match result {
+        Ok(moved_count) => {
+            commit_transaction(&mut conn, "无法提交合并素材库事务")?;
+            Ok(MutationResult {
+                message: format!("已合并 {moved_count} 条素材"),
+                data: app_data(&app, Some(target_group_id)),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
 // 中文注释：是什么：record_display_observation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_display_observation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn record_display_observation(app: AppHandle, payload: DisplayObservationPayload) -> AppResult<bool> {
@@ -10066,7 +10506,7 @@ fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let group_count = conn
-        .query_first::<u64, _>("SELECT COUNT(*) FROM material_groups WHERE deleted_at IS NULL")
+        .query_first::<u64, _>("SELECT COUNT(*) FROM material_groups WHERE deleted_at IS NULL AND archived = 0")
         .map_err(|err| format!("无法读取素材库数量：{err}"))?
         .unwrap_or(0);
     if group_count <= 1 {
@@ -10074,12 +10514,12 @@ fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     }
     let fallback_group_id = conn
         .exec_first::<u64, _, _>(
-            "SELECT id FROM material_groups WHERE id <> :id AND deleted_at IS NULL ORDER BY id LIMIT 1",
+            "SELECT id FROM material_groups WHERE id <> :id AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1",
             params! { "id" => id },
         )
         .map_err(|err| format!("无法读取备用素材库：{err}"))?;
     let group_name = conn.exec_first::<String, _, _>(
-        "SELECT name FROM material_groups WHERE id = :id AND deleted_at IS NULL",
+        "SELECT name FROM material_groups WHERE id = :id AND deleted_at IS NULL AND archived = 0",
         params! { "id" => id },
     )
     .map_err(|err| format!("无法读取素材库：{err}"))?
@@ -10753,6 +11193,9 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
                 i.enabled,
                 i.weight,
                 i.content_hash,
+                i.note,
+                i.favorite,
+                i.pinned,
                 i.source_meta_json,
                 i.import_session_id,
                 (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
@@ -10760,7 +11203,7 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
                 DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
             FROM material_items i
             INNER JOIN material_groups g ON g.id = i.group_id
-            WHERE i.id = :id AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+            WHERE i.id = :id AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0
             LIMIT 1
             "#,
             params! { "id" => id },
@@ -11055,6 +11498,51 @@ fn update_item(
     })
 }
 
+#[tauri::command]
+fn update_item_meta(
+    app: AppHandle,
+    id: u64,
+    note: Option<String>,
+    favorite: Option<bool>,
+    pinned: Option<bool>,
+) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_id = item_group_id(&mut conn, id)?;
+    if note.is_none() && favorite.is_none() && pinned.is_none() {
+        return Ok(MutationResult {
+            message: "素材元信息无变化".to_string(),
+            data: app_data(&app, Some(group_id)),
+        });
+    }
+    let note_present = note.is_some();
+    let normalized_note = note.and_then(|value| {
+        let value = value.trim().chars().take(2000).collect::<String>();
+        if value.is_empty() { None } else { Some(value) }
+    });
+    conn.exec_drop(
+        r#"
+        UPDATE material_items
+        SET note = IF(:note_present = 1, :note_value, note),
+            favorite = COALESCE(:favorite_value, favorite),
+            pinned = COALESCE(:pinned_value, pinned)
+        WHERE id = :id AND deleted_at IS NULL
+        "#,
+        params! {
+            "note_present" => if note_present { 1 } else { 0 },
+            "note_value" => normalized_note,
+            "favorite_value" => favorite.map(|value| if value { 1 } else { 0 }),
+            "pinned_value" => pinned.map(|value| if value { 1 } else { 0 }),
+            "id" => id,
+        },
+    )
+    .map_err(|err| format!("无法更新素材元信息：{err}"))?;
+    Ok(MutationResult {
+        message: "素材元信息已更新".to_string(),
+        data: app_data(&app, Some(group_id)),
+    })
+}
+
 // 中文注释：是什么：delete_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> {
@@ -11114,10 +11602,57 @@ fn first_selected_group_id(conn: &mut PooledConn, ids: &[u64]) -> AppResult<Opti
     }
 
     conn.query_first::<u64, _>(format!(
-        "SELECT group_id FROM material_items WHERE id IN ({}) AND deleted_at IS NULL LIMIT 1",
+        r#"
+        SELECT i.group_id
+        FROM material_items i
+        INNER JOIN material_groups g ON g.id = i.group_id
+        WHERE i.id IN ({}) AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0
+        LIMIT 1
+        "#,
         id_list(ids)
     ))
     .map_err(|err| format!("无法读取已选素材：{err}"))
+}
+
+fn selected_material_ids(
+    conn: &mut PooledConn,
+    ids: &[u64],
+    group_id: Option<u64>,
+) -> AppResult<Vec<u64>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list = id_list(ids);
+    let base_where = format!(
+        r#"
+        i.id IN ({list}) AND i.deleted_at IS NULL
+            AND EXISTS (
+                SELECT 1 FROM material_groups g
+                WHERE g.id = i.group_id AND g.deleted_at IS NULL AND g.archived = 0
+            )
+        "#
+    );
+    if let Some(group_id) = group_id {
+        conn.exec_map(
+            format!("SELECT i.id FROM material_items i WHERE {base_where} AND i.group_id = :group_id"),
+            params! { "group_id" => group_id },
+            |id| id,
+        )
+    } else {
+        conn.query_map(
+            format!("SELECT i.id FROM material_items i WHERE {base_where}"),
+            |id| id,
+        )
+    }
+    .map_err(|err| format!("无法读取已选素材：{err}"))
+}
+
+fn replace_text_value(value: &str, find_text: &str, replace_text: &str) -> String {
+    if find_text.is_empty() {
+        value.to_string()
+    } else {
+        value.replace(find_text, replace_text)
+    }
 }
 
 // 中文注释：是什么：batch_update_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_update_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -11168,6 +11703,142 @@ fn batch_update_items(
             if enabled { "启用" } else { "停用" },
             affected_rows
         ),
+        data: app_data(&app, active_group_id),
+    })
+}
+
+#[tauri::command]
+fn batch_replace_items(
+    app: AppHandle,
+    ids: Vec<u64>,
+    group_id: Option<u64>,
+    find_text: String,
+    replace_text: Option<String>,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    let find_text = find_text.trim().to_string();
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+    if find_text.is_empty() {
+        return Err("请输入要查找的内容".to_string());
+    }
+    let replace_text = replace_text.unwrap_or_default();
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let active_group_id = group_id.or(first_selected_group_id(&mut conn, &ids)?);
+    let selected_ids = selected_material_ids(&mut conn, &ids, group_id)?;
+    if selected_ids.is_empty() {
+        return Ok(MutationResult {
+            message: "没有可替换的素材".to_string(),
+            data: app_data(&app, active_group_id),
+        });
+    }
+    let rows: Vec<Row> = conn
+        .query(format!(
+            "SELECT id, title, value FROM material_items WHERE id IN ({}) AND deleted_at IS NULL",
+            id_list(&selected_ids)
+        ))
+        .map_err(|err| format!("无法读取待替换素材：{err}"))?;
+    let mut changed_ids = Vec::new();
+    begin_transaction(&mut conn, "无法开始批量替换素材事务")?;
+    let result: AppResult<()> = (|| {
+        for mut row in rows {
+            let id = row.take::<u64, _>("id").unwrap_or_default();
+            let title = row.take::<Option<String>, _>("title").flatten();
+            let value = row.take::<String, _>("value").unwrap_or_default();
+            let next_title = title
+                .as_ref()
+                .map(|title| replace_text_value(title, &find_text, &replace_text));
+            let next_value = replace_text_value(&value, &find_text, &replace_text);
+            if next_title == title && next_value == value {
+                continue;
+            }
+            conn.exec_drop(
+                r#"
+                UPDATE material_items
+                SET title = :title,
+                    value = :value,
+                    tags_json = :tags_json,
+                    content_hash = SHA2(CONCAT(item_type, ':', :value), 256)
+                WHERE id = :id AND deleted_at IS NULL
+                "#,
+                params! {
+                    "title" => &next_title,
+                    "value" => &next_value,
+                    "tags_json" => tags_json(&[next_title.as_deref().unwrap_or(""), next_value.as_str()]),
+                    "id" => id,
+                },
+            )
+            .map_err(|err| format!("无法批量替换素材：{err}"))?;
+            sync_item_tags(
+                &mut conn,
+                "material",
+                id,
+                &extract_tags(&[next_title.as_deref().unwrap_or(""), next_value.as_str()]),
+            )?;
+            changed_ids.push(id);
+        }
+        write_operation_journal(
+            &mut conn,
+            "batch_replace_items",
+            "material_item",
+            &format!("批量查找替换 {} 条素材", changed_ids.len()),
+            Some(serde_json::json!({
+                "groupId": group_id,
+                "findText": find_text,
+                "replaceText": replace_text,
+            })),
+            Some(serde_json::json!({ "itemIds": selected_ids })),
+            Some(serde_json::json!({ "itemIds": changed_ids.clone() })),
+        )
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交批量替换素材事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
+    Ok(MutationResult {
+        message: format!("已替换 {} 条素材", changed_ids.len()),
+        data: app_data(&app, active_group_id),
+    })
+}
+
+#[tauri::command]
+fn batch_update_item_weights(
+    app: AppHandle,
+    ids: Vec<u64>,
+    group_id: Option<u64>,
+    weight: f64,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+    let weight = normalized_weight(weight);
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let active_group_id = group_id.or(first_selected_group_id(&mut conn, &ids)?);
+    let selected_ids = selected_material_ids(&mut conn, &ids, group_id)?;
+    if selected_ids.is_empty() {
+        return Ok(MutationResult {
+            message: "没有可更新的素材".to_string(),
+            data: app_data(&app, active_group_id),
+        });
+    }
+    conn.exec_drop(
+        format!(
+            "UPDATE material_items SET weight = :weight WHERE id IN ({}) AND deleted_at IS NULL",
+            id_list(&selected_ids)
+        ),
+        params! { "weight" => weight },
+    )
+    .map_err(|err| format!("无法批量调整权重：{err}"))?;
+    let affected_rows = conn.affected_rows();
+    Ok(MutationResult {
+        message: format!("已调整 {} 条素材权重", affected_rows),
         data: app_data(&app, active_group_id),
     })
 }
@@ -11290,6 +11961,70 @@ fn move_items(
         message: format!("已移动 {} 条素材", affected_rows),
         data: app_data(&app, group_id.or(Some(target_group_id))),
     })
+}
+
+#[tauri::command]
+fn move_items_to_new_group(
+    app: AppHandle,
+    ids: Vec<u64>,
+    group_id: Option<u64>,
+    name: String,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    let name = non_empty_name(&name, "素材库名称")?;
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let selected_ids = selected_material_ids(&mut conn, &ids, group_id)?;
+    if selected_ids.is_empty() {
+        return Ok(MutationResult {
+            message: "没有可移动的素材".to_string(),
+            data: app_data(&app, group_id),
+        });
+    }
+    begin_transaction(&mut conn, "无法开始移动到新素材库事务")?;
+    let result: AppResult<(u64, u64)> = (|| {
+        conn.exec_drop(
+            "INSERT INTO material_groups (name) VALUES (:name)",
+            params! { "name" => &name },
+        )
+        .map_err(|err| format!("无法创建素材库：{err}"))?;
+        let new_group_id = conn.last_insert_id();
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL",
+                id_list(&selected_ids)
+            ),
+            params! { "target_group_id" => new_group_id },
+        )
+        .map_err(|err| format!("无法移动素材：{err}"))?;
+        let moved_count = conn.affected_rows();
+        write_operation_journal(
+            &mut conn,
+            "move_items_to_new_group",
+            "material_item",
+            &format!("移动 {moved_count} 条素材到新素材库：{name}"),
+            Some(serde_json::json!({ "sourceGroupId": group_id, "targetGroupId": new_group_id })),
+            Some(serde_json::json!({ "itemIds": selected_ids })),
+            None,
+        )?;
+        Ok((new_group_id, moved_count))
+    })();
+    match result {
+        Ok((new_group_id, moved_count)) => {
+            commit_transaction(&mut conn, "无法提交移动到新素材库事务")?;
+            Ok(MutationResult {
+                message: format!("已移动 {moved_count} 条素材到新素材库"),
+                data: app_data(&app, Some(new_group_id)),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
 }
 
 // 中文注释：是什么：clear_group_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_group_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -12167,8 +12902,11 @@ pub fn run() {
             test_connection,
             save_app_settings,
             create_group,
+            copy_group,
             rename_group,
             save_group_display_config,
+            archive_group,
+            merge_groups,
             record_display_observation,
             delete_group,
             create_quote_group,
@@ -12187,10 +12925,14 @@ pub fn run() {
             get_material_detail,
             update_complex_item,
             update_item,
+            update_item_meta,
             delete_item,
             batch_update_items,
+            batch_replace_items,
+            batch_update_item_weights,
             batch_delete_items,
             move_items,
+            move_items_to_new_group,
             clear_group_items,
             save_generation_history,
             save_preset,
