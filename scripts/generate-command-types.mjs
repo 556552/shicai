@@ -96,7 +96,7 @@ function assertContract({ browserCommands, frontendCommands, tauriCommands }) {
 const frontendCommands = sorted(extractFrontendCommands())
 const browserCommands = sorted(await extractBrowserCommands())
 const tauriCommands = sorted(extractTauriCommands())
-const retryableCommands = sorted(extractStringSet(read('src/backend.ts'), 'RETRYABLE_COMMANDS'))
+const retryableCommands = sorted(extractStringSet(read('shared/commandMetadata.mjs'), 'RETRYABLE_COMMAND_NAMES'))
 const publicCommands = sorted(extractStringSet(read('server/runtime/access.mjs'), 'PUBLIC_COMMANDS'))
 const generated = renderGeneratedFile({
   browserCommands,

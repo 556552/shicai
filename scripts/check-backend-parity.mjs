@@ -54,6 +54,7 @@ const serverDomainLayerSources = await Promise.all(serverDomainLayerFiles.map(as
   source: await readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
 })))
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+const tauriBootstrapSource = await readFile(new URL('../src-tauri/src/bootstrap.rs', import.meta.url), 'utf8')
 const tauriCommandModuleSources = await Promise.all([
   '../src-tauri/src/import_commands.rs',
   '../src-tauri/src/global_search.rs',
@@ -64,6 +65,7 @@ const tauriCommandDefinitionSource = [tauriSource, ...tauriCommandModuleSources]
 const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
 const backendSource = await readFile(new URL('../src/backend.ts', import.meta.url), 'utf8')
 const backendHooksSource = await readFile(new URL('../src/modules/backendHooks.ts', import.meta.url), 'utf8')
+const commandMetadataSource = await readFile(new URL('../shared/commandMetadata.mjs', import.meta.url), 'utf8')
 const frontendSources = await readSourceFiles(new URL('../src/', import.meta.url))
 const packageSource = await readFile(new URL('../package.json', import.meta.url), 'utf8')
 const workflowSource = await readFile(new URL('../.github/workflows/structure-governance.yml', import.meta.url), 'utf8')
@@ -273,16 +275,15 @@ assertSameList(
   registeredCommandDomainNames.sort(),
 )
 
-const handlerMatch = tauriSource.match(/tauri::generate_handler!\[([\s\S]*?)\]/)
+const handlerMatch = tauriBootstrapSource.match(/tauri::generate_handler!\[([\s\S]*?)\]/)
 if (!handlerMatch) {
   throw new Error('无法定位 Tauri generate_handler 列表')
 }
 
-const tauriCommandNames = handlerMatch[1]
-  .split(',')
+const tauriCommandNames = [...handlerMatch[1].matchAll(/(?:crate::(?:[a-z0-9_]+::)*)?([a-z0-9_]+)\s*,?/g)]
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  .map((name) => name.trim())
-  .filter(Boolean)
+  .map((match) => match[1])
+  .filter((name) => name !== 'crate')
 assertNoDuplicates('Tauri generate_handler', tauriCommandNames)
 const tauriCommands = new Set(tauriCommandNames)
 
@@ -444,15 +445,15 @@ for (const name of frontendBackendCommands) {
   }
 }
 
-const retryableBlock = backendSource.match(/const RETRYABLE_COMMANDS = new Set\(\[([\s\S]*?)\]\)/)?.[1]
+const retryableBlock = commandMetadataSource.match(/RETRYABLE_COMMAND_NAMES\s*=\s*\[([\s\S]*?)\]/)?.[1]
 if (!retryableBlock) {
-  throw new Error('无法读取 RETRYABLE_COMMANDS')
+  throw new Error('无法读取 RETRYABLE_COMMAND_NAMES')
 }
 const retryableCommands = new Set(
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   [...retryableBlock.matchAll(/['"]([a-z_]+)['"]/g)].map((match) => match[1]),
 )
-assertAllKnown('RETRYABLE_COMMANDS', retryableCommands, serverCommands, '浏览器服务 commands')
+assertAllKnown('RETRYABLE_COMMAND_NAMES', retryableCommands, serverCommands, '浏览器服务 commands')
 
 const missingInTauri = [...serverCommands]
   // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。

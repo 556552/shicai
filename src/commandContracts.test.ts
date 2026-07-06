@@ -20,6 +20,11 @@ describe('command contracts', () => {
   it('keeps retryable commands inside the generated backend command union', () => {
     const commandSet = new Set<string>(BACKEND_COMMAND_NAMES)
 
+    expect(RETRYABLE_BACKEND_COMMAND_NAMES).toEqual(expect.arrayContaining([
+      'load_app_data',
+      'global_search',
+      'generate_random_selection',
+    ]))
     expect(RETRYABLE_BACKEND_COMMAND_NAMES.every((command) => commandSet.has(command))).toBe(true)
     expect(isBackendCommandName('load_app_data')).toBe(true)
     expect(isBackendCommandName('missing_command')).toBe(false)
