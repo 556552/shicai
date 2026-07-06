@@ -46,6 +46,12 @@ import {
   type SmartSeparatorMode,
   type SmartSeparatorResult,
 } from './documentImport'
+import {
+  readDocumentImportPresets,
+  writeDocumentImportPresets,
+  type DocumentImportPreset,
+  type ImageOutputFormat,
+} from './documentImportPresets'
 import { loadPdfDocument, type PdfDocumentLike } from './pdfDocumentLoader'
 import {
   DialogPortal,
@@ -143,21 +149,6 @@ type ImportReport = {
 }
 
 type PreviewFilter = 'all' | 'selected' | 'unselected' | 'text' | 'image' | 'duplicate' | 'warning'
-type ImageOutputFormat = 'image/webp' | 'image/jpeg' | 'image/png'
-
-type DocumentImportPreset = {
-  id: string
-  name: string
-  splitOptions: DocumentSplitOptions
-  renderScale: number
-  imageOutputFormat: ImageOutputFormat
-  imageQuality: number
-  autoSliceHeight: number
-  skipBlankSlices: boolean
-  trimBlankMargins: boolean
-  titleTemplate: string
-  version: number
-}
 
 type SmartDocumentSplitPreview = {
   signature: string
@@ -175,7 +166,6 @@ const SMART_SLICE_PADDING = 18
 const PDF_RENDER_BACKGROUND = 'white'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
-const IMPORT_PRESETS_KEY = 'random-token-studio-document-import-presets'
 const MAX_DOCUMENT_IMPORT_ITEMS = 2500
 const DOCUMENT_IMPORT_MAX_FILE_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES)
 const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES)
@@ -235,7 +225,7 @@ export function DocumentImportDialog({
   const [presetName, setPresetName] = useState('')
   const [selectedPreset, setSelectedPreset] = useState('')
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
-  const [importPresets, setImportPresets] = useState<DocumentImportPreset[]>(() => readImportPresets())
+  const [importPresets, setImportPresets] = useState<DocumentImportPreset[]>(() => readDocumentImportPresets())
   const [lastReport, setLastReport] = useState<ImportReport | null>(null)
   const [defaultTargetGroupId, setDefaultTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
   const [rangeStart, setRangeStart] = useState(1)
@@ -1647,7 +1637,7 @@ export function DocumentImportDialog({
     // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const next = [preset, ...importPresets.filter((entry) => entry.id !== preset.id)].slice(0, 20)
     setImportPresets(next)
-    writeImportPresets(next)
+    writeDocumentImportPresets(next)
     setSelectedPreset(preset.id)
     setPresetName(preset.name)
     setStatusText(`已保存预设：${preset.name}`)
@@ -4010,18 +4000,6 @@ function selectedPresetName(presets: DocumentImportPreset[], presetId: string) {
   return presets.find((preset) => preset.id === presetId)?.name ?? ''
 }
 
-// 中文注释：是什么：readImportPresets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readImportPresets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function readImportPresets(): DocumentImportPreset[] {
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(IMPORT_PRESETS_KEY) ?? '[]')
-    if (!Array.isArray(parsed)) return []
-    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    return parsed.map(normalizeImportPreset).filter((preset): preset is DocumentImportPreset => Boolean(preset))
-  } catch {
-    return []
-  }
-}
-
 // 中文注释：是什么：writeLocalStorageItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeLocalStorageItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeLocalStorageItem(key: string, value: string) {
   try {
@@ -4029,38 +4007,6 @@ function writeLocalStorageItem(key: string, value: string) {
   } catch {
     // 导入预设和报告属于辅助信息，存储失败时不应影响当前导入流程。
   }
-}
-
-// 中文注释：是什么：normalizeImportPreset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportPreset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function normalizeImportPreset(value: unknown): DocumentImportPreset | null {
-  if (!value || typeof value !== 'object') return null
-  const source = value as Partial<DocumentImportPreset>
-  const splitOptions = source.splitOptions && typeof source.splitOptions === 'object'
-    ? { ...DEFAULT_DOCUMENT_SPLIT_OPTIONS, ...source.splitOptions }
-    : DEFAULT_DOCUMENT_SPLIT_OPTIONS
-  return {
-    id: `${source.id ?? randomId()}`,
-    name: `${source.name ?? '文档拆分预设'}`.slice(0, 40),
-    splitOptions,
-    renderScale: clampNumber(Number(source.renderScale ?? PDF_RENDER_SCALE), 0.8, 3),
-    imageOutputFormat: isImageOutputFormat(source.imageOutputFormat) ? source.imageOutputFormat : 'image/webp',
-    imageQuality: clampNumber(Number(source.imageQuality ?? 0.9), 0.5, 1),
-    autoSliceHeight: Math.max(MIN_CROP_SIZE, Math.round(Number(source.autoSliceHeight ?? DEFAULT_AUTO_SLICE_HEIGHT))),
-    skipBlankSlices: source.skipBlankSlices !== false,
-    trimBlankMargins: source.trimBlankMargins !== false,
-    titleTemplate: `${source.titleTemplate ?? '{文件名}-第{页码}页-{类型}{序号}'}`,
-    version: Number(source.version ?? 1),
-  }
-}
-
-// 中文注释：是什么：isImageOutputFormat 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isImageOutputFormat 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function isImageOutputFormat(value: unknown): value is ImageOutputFormat {
-  return value === 'image/webp' || value === 'image/jpeg' || value === 'image/png'
-}
-
-// 中文注释：是什么：writeImportPresets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeImportPresets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function writeImportPresets(presets: DocumentImportPreset[]) {
-  writeLocalStorageItem(IMPORT_PRESETS_KEY, JSON.stringify(presets))
 }
 
 // 中文注释：是什么：writeImportReport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeImportReport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

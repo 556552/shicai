@@ -12,6 +12,8 @@ import type {
   AppSettings,
   BackupData,
   ConnectionStatus,
+  DataDiagnostics,
+  DiagnosticBundleExport,
   DbConfig,
   GenerationHistory,
   GenerationRuleSnapshot,
@@ -40,6 +42,7 @@ import type {
 } from './appSupport'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { GlobalSearchResponse } from './globalSearchTypes'
+import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
 
 type ImportSessionUpdatePayload = Partial<Pick<
   ImportTaskSession,
@@ -154,6 +157,33 @@ export function useAppBackend() {
   }), [])
 }
 
+// 中文注释：模板中心统一读写随机、展示和导入配置，业务组件不直接依赖具体后端命令名。
+export function useConfigTemplateBackend() {
+  return useMemo(() => ({
+    loadConfigTemplates: () =>
+      callBackend<ConfigTemplate[]>('load_config_templates'),
+    saveConfigTemplate: (
+      templateType: ConfigTemplateType,
+      name: string,
+      description: string | null,
+      config: Record<string, unknown>,
+      sourceGroupId: number | null,
+    ) => callBackend<ConfigTemplateMutationResult>('save_config_template', {
+      templateType,
+      name,
+      description,
+      config,
+      sourceGroupId,
+    }),
+    copyConfigTemplate: (id: number) =>
+      callBackend<ConfigTemplateMutationResult>('copy_config_template', { id }),
+    deleteConfigTemplate: (id: number) =>
+      callBackend<ConfigTemplateMutationResult>('delete_config_template', { id }),
+    applyConfigTemplate: (id: number, targetGroupId: number | null, groupId: number | null) =>
+      callBackend<MutationResult>('apply_config_template', { id, targetGroupId, groupId }),
+  }), [])
+}
+
 // 中文注释：是什么：useFileBackend 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useFileBackend 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
 export function useFileBackend() {
   // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
@@ -187,6 +217,10 @@ export function useOpsBackend() {
     // 中文注释：是什么：loadOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     loadOperationJournal: (limit = 100) =>
       callBackend<OperationJournalEntry[]>('load_operation_journal', { limit }),
+    loadDataDiagnostics: (duplicateLimit = 40) =>
+      callBackend<DataDiagnostics>('load_data_diagnostics', { duplicateLimit }),
+    exportDiagnosticBundle: () =>
+      callBackend<DiagnosticBundleExport>('export_diagnostic_bundle'),
     // 中文注释：是什么：loadRecycleBin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadRecycleBin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     loadRecycleBin: (limit = 160) =>
       callBackend<RecycleEntry[]>('load_recycle_bin', { limit }),

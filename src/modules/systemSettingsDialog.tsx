@@ -1,6 +1,9 @@
 import { Database, FileText, RefreshCw, Settings, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import type {
+  DataDiagnostics,
   DbConfig,
+  MaterialGroup,
   MediaConsistencyReport,
   OperationJournalEntry,
   RecycleEntry,
@@ -9,8 +12,45 @@ import type {
 } from './appSupport'
 import { OpsGovernancePanel } from './opsPanel'
 import { TagCenterPanel } from './tagCenterPanel'
+import { TemplateCenterPanel } from './templateCenterPanel'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
+import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
 import { NativeButton, NativeTextField } from '../ui/native'
+
+type DbConfigProfile = {
+  id: string
+  name: string
+  config: DbConfig
+  createdAt: string
+  updatedAt: string
+}
+
+const DB_CONFIG_PROFILES_KEY = 'random-token-studio-db-config-profiles'
+
+function loadDbConfigProfiles(): DbConfigProfile[] {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(DB_CONFIG_PROFILES_KEY) || '[]')
+    return Array.isArray(value) ? value.filter((profile) => profile?.id && profile?.config) : []
+  } catch {
+    return []
+  }
+}
+
+function saveDbConfigProfiles(profiles: DbConfigProfile[]) {
+  try {
+    window.localStorage.setItem(DB_CONFIG_PROFILES_KEY, JSON.stringify(profiles))
+  } catch {
+    // 配置档案只是本机便捷入口，保存失败不阻断数据库连接。
+  }
+}
+
+function dbConfigProfileId(config: DbConfig) {
+  return [config.host.trim(), config.port, config.user.trim(), config.database.trim()].join('|')
+}
+
+function dbConfigProfileName(config: DbConfig) {
+  return `${config.user || 'user'}@${config.host || 'host'}:${config.port || 3306}/${config.database || 'database'}`
+}
 
 export type SystemSettingsDialogProps = {
   busy: boolean
@@ -22,7 +62,12 @@ export type SystemSettingsDialogProps = {
   recycleBin: RecycleEntry[]
   operationJournal: OperationJournalEntry[]
   mediaConsistencyReport: MediaConsistencyReport | null
+  dataDiagnostics: DataDiagnostics | null
   tagStats: TagStat[]
+  groups: MaterialGroup[]
+  selectedGroupId: number | null
+  configTemplates: ConfigTemplate[]
+  activeTemplateType: ConfigTemplateType
   initialTagSearch?: string
   onClose: () => void
   onDbConfigChange: (patch: Partial<DbConfig>) => void
@@ -39,10 +84,18 @@ export type SystemSettingsDialogProps = {
   onDeleteTag: (name: string) => Promise<boolean>
   onSaveAutoTagRule: (rule: AutoTagRuleDraft) => Promise<boolean>
   onUpdateTagMeta: (name: string, color: string | null, groupName: string | null) => Promise<boolean>
+  onApplyConfigTemplate: (template: ConfigTemplate, targetGroupId: number | null) => Promise<boolean>
+  onCopyConfigTemplate: (template: ConfigTemplate) => Promise<boolean>
+  onDeleteConfigTemplate: (template: ConfigTemplate) => Promise<boolean>
+  onRefreshConfigTemplates: () => void | Promise<void>
+  onSaveCurrentConfigTemplate: (templateType: ConfigTemplateType, name: string) => Promise<boolean>
+  onTemplateTypeChange: (templateType: ConfigTemplateType) => void
   onExportBackup: () => void | Promise<void>
   onImportBackup: () => void | Promise<void>
+  onExportDiagnosticBundle: () => void | Promise<void>
   onRefreshOpsStatus: () => void | Promise<void>
   onRefreshGovernance: () => void | Promise<void>
+  onRunDataDiagnostics: () => void | Promise<void>
   onRunMediaConsistencyCheck: () => void | Promise<void>
   onRestoreRecycleEntry: (entry: RecycleEntry) => void | Promise<void>
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
@@ -59,7 +112,12 @@ export function SystemSettingsDialog({
   recycleBin,
   operationJournal,
   mediaConsistencyReport,
+  dataDiagnostics,
   tagStats,
+  groups,
+  selectedGroupId,
+  configTemplates,
+  activeTemplateType,
   initialTagSearch,
   onClose,
   onDbConfigChange,
@@ -76,14 +134,51 @@ export function SystemSettingsDialog({
   onDeleteTag,
   onSaveAutoTagRule,
   onUpdateTagMeta,
+  onApplyConfigTemplate,
+  onCopyConfigTemplate,
+  onDeleteConfigTemplate,
+  onRefreshConfigTemplates,
+  onSaveCurrentConfigTemplate,
+  onTemplateTypeChange,
   onExportBackup,
   onImportBackup,
+  onExportDiagnosticBundle,
   onRefreshOpsStatus,
   onRefreshGovernance,
+  onRunDataDiagnostics,
   onRunMediaConsistencyCheck,
   onRestoreRecycleEntry,
   onUndoOperationEntry,
 }: SystemSettingsDialogProps) {
+  const [dbProfileName, setDbProfileName] = useState('')
+  const [dbProfiles, setDbProfiles] = useState<DbConfigProfile[]>(loadDbConfigProfiles)
+  const activeProfileId = useMemo(() => dbConfigProfileId(dbConfig), [dbConfig])
+
+  function persistDbProfiles(next: DbConfigProfile[]) {
+    setDbProfiles(next)
+    saveDbConfigProfiles(next)
+  }
+
+  function saveCurrentDbProfile() {
+    const now = new Date().toISOString()
+    const id = activeProfileId
+    const name = (dbProfileName.trim() || dbConfigProfileName(dbConfig)).slice(0, 80)
+    const existing = dbProfiles.find((profile) => profile.id === id)
+    const nextProfile: DbConfigProfile = {
+      id,
+      name,
+      config: dbConfig,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+    persistDbProfiles([nextProfile, ...dbProfiles.filter((profile) => profile.id !== id)].slice(0, 20))
+    setDbProfileName('')
+  }
+
+  function deleteDbProfile(id: string) {
+    persistDbProfiles(dbProfiles.filter((profile) => profile.id !== id))
+  }
+
   return (
     <section
       className="system-settings-overlay"
@@ -197,6 +292,45 @@ export function SystemSettingsDialog({
                 </label>
               </div>
 
+              <div className="db-profile-box">
+                <div className="db-profile-save">
+                  <NativeTextField
+                    aria-label="配置名称"
+                    placeholder={dbConfigProfileName(dbConfig)}
+                    value={dbProfileName}
+                    onChange={(event) => setDbProfileName(event.target.value)}
+                  />
+                  <NativeButton className="native-action-button" type="button" onClick={saveCurrentDbProfile} disabled={busy}>
+                    <span>保存配置</span>
+                  </NativeButton>
+                </div>
+                {dbProfiles.length ? (
+                  <div className="db-profile-list" aria-label="MySQL 配置档案">
+                    {dbProfiles.map((profile) => (
+                      <div className="db-profile-row" key={profile.id}>
+                        <span>
+                          <strong>{profile.name}</strong>
+                          <small>{profile.config.host}:{profile.config.port}/{profile.config.database}</small>
+                        </span>
+                        <div className="button-row">
+                          <NativeButton
+                            className="native-action-button compact"
+                            type="button"
+                            onClick={() => onDbConfigChange(profile.config)}
+                            disabled={busy || profile.id === activeProfileId}
+                          >
+                            <span>{profile.id === activeProfileId ? '当前' : '应用'}</span>
+                          </NativeButton>
+                          <NativeButton className="native-action-button compact danger-text" type="button" onClick={() => deleteDbProfile(profile.id)} disabled={busy}>
+                            <span>删除</span>
+                          </NativeButton>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
               <div className="button-row stretch system-settings-actions">
                 <NativeButton className="native-action-button" onClick={onTestDb} disabled={busy}>
                   <RefreshCw size={17} />
@@ -225,6 +359,21 @@ export function SystemSettingsDialog({
               onDeleteTag={onDeleteTag}
               onSaveAutoTagRule={onSaveAutoTagRule}
               onUpdateTagMeta={onUpdateTagMeta}
+            />
+
+            <TemplateCenterPanel
+              activeType={activeTemplateType}
+              busy={busy}
+              groups={groups}
+              selectedGroupId={selectedGroupId}
+              statusOk={statusOk}
+              templates={configTemplates}
+              onApplyTemplate={onApplyConfigTemplate}
+              onCopyTemplate={onCopyConfigTemplate}
+              onDeleteTemplate={onDeleteConfigTemplate}
+              onRefreshTemplates={onRefreshConfigTemplates}
+              onSaveCurrentTemplate={onSaveCurrentConfigTemplate}
+              onTypeChange={onTemplateTypeChange}
             />
 
             <section className="system-settings-card system-settings-data-card">
@@ -274,10 +423,13 @@ export function SystemSettingsDialog({
               recycleBin={recycleBin}
               operationJournal={operationJournal}
               mediaConsistencyReport={mediaConsistencyReport}
+              dataDiagnostics={dataDiagnostics}
               onExportBackup={onExportBackup}
               onImportBackup={onImportBackup}
+              onExportDiagnosticBundle={onExportDiagnosticBundle}
               onRefreshOpsStatus={onRefreshOpsStatus}
               onRefreshGovernance={onRefreshGovernance}
+              onRunDataDiagnostics={onRunDataDiagnostics}
               onRunMediaConsistencyCheck={onRunMediaConsistencyCheck}
               onRestoreRecycleEntry={onRestoreRecycleEntry}
               onUndoOperationEntry={onUndoOperationEntry}

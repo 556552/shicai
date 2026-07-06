@@ -20,6 +20,26 @@ export function createAccessCommands(ctx) {
       return service.global_search(payload, req)
     },
 
+    async load_config_templates(payload, req) {
+      return service.load_config_templates(payload, req)
+    },
+
+    async save_config_template(payload, req) {
+      return service.save_config_template(payload, req)
+    },
+
+    async copy_config_template(payload, req) {
+      return service.copy_config_template(payload, req)
+    },
+
+    async delete_config_template(payload, req) {
+      return service.delete_config_template(payload, req)
+    },
+
+    async apply_config_template(payload, req) {
+      return service.apply_config_template(payload, req)
+    },
+
     async initialize_database(payload, req) {
       return service.initialize_database(payload, req)
     },

@@ -4,7 +4,7 @@ import { databaseHealth } from '../db/connection.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { backgroundUploadDir, materialUploadDir } from '../media/assets.mjs'
-import { appendJsonLog } from './access.mjs'
+import { appendJsonLog, summarizeAccessFailures } from './access.mjs'
 import { withConfiguredConn } from './schema.mjs'
 import {
   OPS_ALERT_MIN_INTERVAL_MS,
@@ -366,6 +366,261 @@ async function displayObservationStatus() {
   }
 }
 
+function numberValue(value) {
+  return Number(value ?? 0) || 0
+}
+
+function qualityIssue(severity, code, label, count, suggestion) {
+  return {
+    severity,
+    code,
+    label,
+    count: numberValue(count),
+    suggestion,
+  }
+}
+
+async function latestMediaReportForDiagnostics(conn) {
+  const [rows] = await conn.query(`
+    SELECT status, referenced_file_count, checked_file_count, missing_count, orphan_count, report_json,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+    FROM media_consistency_reports
+    ORDER BY id DESC
+    LIMIT 1
+  `)
+  if (!rows.length) {
+    return {
+      status: 'pending',
+      referencedFileCount: 0,
+      checkedFileCount: 0,
+      missingCount: 0,
+      orphanCount: 0,
+      sizeMismatchCount: 0,
+      checkedAt: null,
+    }
+  }
+  const parsed = parseJsonObject(rows[0].report_json) ?? {}
+  return {
+    status: rows[0].status,
+    referencedFileCount: numberValue(rows[0].referenced_file_count),
+    checkedFileCount: numberValue(rows[0].checked_file_count),
+    missingCount: numberValue(rows[0].missing_count),
+    orphanCount: numberValue(rows[0].orphan_count),
+    sizeMismatchCount: numberValue(parsed.sizeMismatchCount),
+    checkedAt: rows[0].created_at,
+    missingFiles: Array.isArray(parsed.missingFiles) ? parsed.missingFiles.slice(0, 20) : [],
+    orphanFiles: Array.isArray(parsed.orphanFiles) ? parsed.orphanFiles.slice(0, 20) : [],
+    sizeMismatches: Array.isArray(parsed.sizeMismatches) ? parsed.sizeMismatches.slice(0, 20) : [],
+  }
+}
+
+async function loadDuplicateMaterialReport(conn, limit = 40) {
+  const safeLimit = Math.max(5, Math.min(100, Math.trunc(Number(limit) || 40)))
+  const [materialRows] = await conn.query(`
+    SELECT duplicate_key, COUNT(*) AS item_count, COUNT(DISTINCT group_id) AS group_count,
+      MIN(value_preview) AS preview,
+      GROUP_CONCAT(sample ORDER BY id SEPARATOR '\n') AS sample_text
+    FROM (
+      SELECT i.id, i.group_id,
+        COALESCE(NULLIF(i.content_hash, ''), LOWER(TRIM(i.value))) AS duplicate_key,
+        SUBSTRING(i.value, 1, 120) AS value_preview,
+        CONCAT('#', i.id, ' · ', g.name, ' · ', COALESCE(NULLIF(i.title, ''), SUBSTRING(i.value, 1, 60))) AS sample
+      FROM material_items i
+      INNER JOIN material_groups g ON g.id = i.group_id
+      WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL AND TRIM(COALESCE(i.value, '')) <> ''
+    ) duplicate_source
+    GROUP BY duplicate_key
+    HAVING COUNT(*) > 1
+    ORDER BY item_count DESC, group_count DESC
+    LIMIT ${safeLimit}
+  `)
+  const [quoteRows] = await conn.query(`
+    SELECT duplicate_key, COUNT(*) AS item_count, COUNT(DISTINCT group_id) AS group_count,
+      MIN(value_preview) AS preview,
+      GROUP_CONCAT(sample ORDER BY id SEPARATOR '\n') AS sample_text
+    FROM (
+      SELECT q.id, q.group_id, LOWER(TRIM(q.value)) AS duplicate_key,
+        SUBSTRING(q.value, 1, 120) AS value_preview,
+        CONCAT('#', q.id, ' · ', g.name, ' · ', SUBSTRING(q.value, 1, 70)) AS sample
+      FROM quote_items q
+      INNER JOIN quote_groups g ON g.id = q.group_id
+      WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL AND TRIM(COALESCE(q.value, '')) <> ''
+    ) duplicate_source
+    GROUP BY duplicate_key
+    HAVING COUNT(*) > 1
+    ORDER BY item_count DESC, group_count DESC
+    LIMIT ${safeLimit}
+  `)
+  const groups = [
+    ...materialRows.map((row) => ({
+      source: 'material',
+      duplicateKey: row.duplicate_key,
+      itemCount: numberValue(row.item_count),
+      groupCount: numberValue(row.group_count),
+      preview: row.preview ?? '',
+      samples: `${row.sample_text ?? ''}`.split('\n').filter(Boolean).slice(0, 8),
+    })),
+    ...quoteRows.map((row) => ({
+      source: 'quote',
+      duplicateKey: row.duplicate_key,
+      itemCount: numberValue(row.item_count),
+      groupCount: numberValue(row.group_count),
+      preview: row.preview ?? '',
+      samples: `${row.sample_text ?? ''}`.split('\n').filter(Boolean).slice(0, 8),
+    })),
+  ].sort((left, right) => right.itemCount - left.itemCount).slice(0, safeLimit)
+  return {
+    totalGroups: groups.length,
+    duplicateItemCount: groups.reduce((total, group) => total + group.itemCount, 0),
+    groups,
+  }
+}
+
+async function loadDataQualityReport(conn) {
+  const [[groupCounts]] = await conn.query(`
+    SELECT
+      COUNT(*) AS total_count,
+      SUM(deleted_at IS NULL) AS active_count,
+      SUM(deleted_at IS NULL AND archived = 1) AS archived_count,
+      SUM(deleted_at IS NOT NULL) AS deleted_count
+    FROM material_groups
+  `)
+  const [[materialCounts]] = await conn.query(`
+    SELECT
+      COUNT(*) AS active_count,
+      SUM(i.enabled = 0) AS disabled_count,
+      SUM(i.weight <= 0) AS zero_weight_count,
+      SUM(TRIM(COALESCE(i.value, '')) = '' AND COALESCE(a.asset_count, 0) = 0) AS empty_count,
+      SUM(i.import_session_id IS NOT NULL) AS imported_count
+    FROM material_items i
+    INNER JOIN material_groups g ON g.id = i.group_id
+    LEFT JOIN (
+      SELECT item_id, COUNT(*) AS asset_count
+      FROM material_assets
+      GROUP BY item_id
+    ) a ON a.item_id = i.id
+    WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+  `)
+  const [[quoteCounts]] = await conn.query(`
+    SELECT
+      COUNT(*) AS active_count,
+      SUM(q.enabled = 0) AS disabled_count,
+      SUM(q.weight <= 0) AS zero_weight_count,
+      SUM(TRIM(COALESCE(q.value, '')) = '') AS empty_count
+    FROM quote_items q
+    INNER JOIN quote_groups g ON g.id = q.group_id
+    WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
+  `)
+  const [[historyCounts]] = await conn.query(`
+    SELECT
+      COUNT(*) AS active_count,
+      SUM(TRIM(COALESCE(result, '')) = '') AS empty_count,
+      SUM(result_payload IS NOT NULL) AS media_result_count
+    FROM generation_history
+    WHERE deleted_at IS NULL
+  `)
+  const [[emptyGroupCounts]] = await conn.query(`
+    SELECT COUNT(*) AS empty_count
+    FROM (
+      SELECT g.id, COUNT(i.id) AS item_count
+      FROM material_groups g
+      LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+      WHERE g.deleted_at IS NULL AND g.archived = 0
+      GROUP BY g.id
+      HAVING COUNT(i.id) = 0
+    ) empty_groups
+  `)
+  const [[recycleCounts]] = await conn.query(`
+    SELECT
+      (SELECT COUNT(*) FROM material_groups WHERE deleted_at IS NOT NULL) +
+      (SELECT COUNT(*) FROM material_items WHERE deleted_at IS NOT NULL) +
+      (SELECT COUNT(*) FROM quote_groups WHERE deleted_at IS NOT NULL) +
+      (SELECT COUNT(*) FROM quote_items WHERE deleted_at IS NOT NULL) +
+      (SELECT COUNT(*) FROM generation_history WHERE deleted_at IS NOT NULL) AS total_count
+  `)
+  const duplicates = await loadDuplicateMaterialReport(conn, 40)
+  const media = await latestMediaReportForDiagnostics(conn)
+  const accessFailures = summarizeAccessFailures()
+  const issues = [
+    qualityIssue('warning', 'empty_material', '空素材', materialCounts.empty_count, '批量删除或补全文字、图片内容'),
+    qualityIssue('info', 'disabled_material', '已停用素材', materialCounts.disabled_count, '确认停用是否符合当前素材库策略'),
+    qualityIssue('info', 'zero_weight_material', '零权重素材', materialCounts.zero_weight_count, '如需参与随机请批量调整权重'),
+    qualityIssue('warning', 'empty_group', '空素材库', emptyGroupCounts.empty_count, '归档或合并长期空素材库'),
+    qualityIssue('warning', 'empty_quote', '空语录', quoteCounts.empty_count, '清理空语录避免随机结果异常'),
+    qualityIssue('warning', 'duplicate_content', '重复素材/语录', duplicates.totalGroups, '在重复检测报告中合并或删除重复项'),
+    qualityIssue('critical', 'missing_media', '缺失媒体文件', media.missingCount, '从备份恢复文件，或删除失效媒体引用'),
+    qualityIssue('warning', 'media_size_mismatch', '媒体大小异常', media.sizeMismatchCount, '重新上传文件或重新生成缩略图'),
+    qualityIssue('info', 'recycle_entries', '回收站条目', recycleCounts.total_count, '确认后恢复或保留，避免误删长期未处理'),
+    qualityIssue('warning', 'access_failures', '访问失败记录', accessFailures.length, '检查是否有异常来源或密码输入错误'),
+  ].filter((issue) => issue.count > 0)
+  const penalty = issues.reduce((total, issue) => {
+    if (issue.severity === 'critical') return total + 18
+    if (issue.severity === 'warning') return total + 8
+    return total + 3
+  }, 0)
+  return {
+    score: Math.max(0, 100 - penalty),
+    checkedAt: new Date().toISOString(),
+    summary: {
+      materialGroups: {
+        total: numberValue(groupCounts.total_count),
+        active: numberValue(groupCounts.active_count),
+        archived: numberValue(groupCounts.archived_count),
+        deleted: numberValue(groupCounts.deleted_count),
+      },
+      materialItems: {
+        active: numberValue(materialCounts.active_count),
+        disabled: numberValue(materialCounts.disabled_count),
+        zeroWeight: numberValue(materialCounts.zero_weight_count),
+        empty: numberValue(materialCounts.empty_count),
+        imported: numberValue(materialCounts.imported_count),
+      },
+      quoteItems: {
+        active: numberValue(quoteCounts.active_count),
+        disabled: numberValue(quoteCounts.disabled_count),
+        zeroWeight: numberValue(quoteCounts.zero_weight_count),
+        empty: numberValue(quoteCounts.empty_count),
+      },
+      history: {
+        active: numberValue(historyCounts.active_count),
+        empty: numberValue(historyCounts.empty_count),
+        mediaResults: numberValue(historyCounts.media_result_count),
+      },
+      recycleEntries: numberValue(recycleCounts.total_count),
+    },
+    issues,
+  }
+}
+
+async function loadDataDiagnostics(conn, options = {}) {
+  const quality = await loadDataQualityReport(conn)
+  const duplicates = await loadDuplicateMaterialReport(conn, options.duplicateLimit)
+  const media = await latestMediaReportForDiagnostics(conn)
+  return {
+    checkedAt: new Date().toISOString(),
+    quality,
+    duplicates,
+    media,
+    accessFailures: summarizeAccessFailures(),
+  }
+}
+
+async function createDiagnosticBundle(conn, options = {}) {
+  const diagnostics = await loadDataDiagnostics(conn, options)
+  const status = await opsStatus()
+  const content = {
+    exportedAt: new Date().toISOString(),
+    service: 'random-token-studio',
+    status,
+    diagnostics,
+  }
+  return {
+    fileName: `random-token-diagnostic-${new Date().toISOString().slice(0, 10)}.json`,
+    mimeType: 'application/json',
+    content: JSON.stringify(content, null, 2),
+  }
+}
+
 // 中文注释：是什么：writeBackupStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeBackupStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeBackupStatus(status) {
   await mkdir(dataDir, { recursive: true })
@@ -466,6 +721,7 @@ async function opsStatus() {
     imageStorage,
     mediaConsistency,
     displayObservations,
+    accessFailures: summarizeAccessFailures(),
     logs: {
       accessLogPath,
       errorLogPath,
@@ -479,6 +735,8 @@ async function opsStatus() {
 }
 
 export {
+  createDiagnosticBundle,
+  loadDataDiagnostics,
   notifyOpsAlerts,
   opsStatus,
   runMediaConsistencyCheck,

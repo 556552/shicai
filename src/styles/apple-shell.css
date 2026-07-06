@@ -824,6 +824,117 @@ body,
   flex: 0 0 auto;
 }
 
+.template-center-panel {
+  gap: 12px;
+}
+
+.template-center-head,
+.template-center-actions,
+.template-center-toolbar,
+.template-center-save,
+.template-center-row,
+.template-center-row-actions {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.template-center-head,
+.template-center-row {
+  justify-content: space-between;
+}
+
+.template-center-actions,
+.template-center-row-actions {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.template-center-toolbar {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.template-center-tabs {
+  flex: 1 1 260px;
+}
+
+.template-center-toolbar .native-select-field {
+  flex: 0 0 180px;
+}
+
+.template-center-save .native-field-shell {
+  flex: 1 1 220px;
+}
+
+.template-center-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.template-center-summary span {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.template-center-summary small,
+.template-center-row-main small {
+  min-width: 0;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-center-summary strong {
+  color: var(--apple-text);
+  font-size: 15px;
+}
+
+.template-center-list {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 280px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.template-center-row {
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.template-center-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.template-center-row-main strong {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--apple-text);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tag-center-rules {
   min-width: 0;
   display: grid;
@@ -2161,6 +2272,108 @@ body,
 .governance-issue-type.size {
   color: var(--apple-blue);
   background: var(--apple-blue-soft);
+}
+
+.governance-issue-type.critical {
+  color: var(--apple-red);
+  background: var(--apple-red-soft);
+}
+
+.governance-issue-type.warning {
+  color: var(--apple-orange);
+  background: var(--apple-yellow-soft);
+}
+
+.governance-issue-type.info {
+  color: var(--apple-blue);
+  background: var(--apple-blue-soft);
+}
+
+.governance-list.compact {
+  max-height: 260px;
+}
+
+.governance-media-summary.quality {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.backup-policy-grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.backup-policy-grid label {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.backup-policy-grid .native-checkbox {
+  min-width: 0;
+  align-self: center;
+}
+
+.backup-policy-summary {
+  min-width: 0;
+  grid-column: 1 / -1;
+  padding: 8px 9px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--apple-surface-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.db-profile-box {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.db-profile-save,
+.db-profile-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.db-profile-list {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.db-profile-row {
+  padding: 8px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.db-profile-row > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.db-profile-row strong,
+.db-profile-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-profile-row small {
+  color: var(--apple-text-secondary);
 }
 
 .access-shell {

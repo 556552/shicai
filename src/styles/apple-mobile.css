@@ -558,23 +558,32 @@
   .tag-center-row,
   .tag-center-editor,
   .tag-center-rules-head,
-  .tag-center-rule-row {
+  .tag-center-rule-row,
+  .template-center-head,
+  .template-center-actions,
+  .template-center-toolbar,
+  .template-center-save,
+  .template-center-row {
     align-items: stretch;
     flex-direction: column;
   }
 
   .tag-center-toolbar .native-search-field,
   .tag-center-toolbar .native-select-field,
-  .tag-center-editor .native-field-shell {
+  .tag-center-editor .native-field-shell,
+  .template-center-toolbar .native-select-field,
+  .template-center-save .native-field-shell {
     width: 100%;
     flex: 1 1 auto;
   }
 
-  .tag-center-summary {
+  .tag-center-summary,
+  .template-center-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .tag-center-row-actions {
+  .tag-center-row-actions,
+  .template-center-row-actions {
     justify-content: flex-start;
   }
 
@@ -583,7 +592,9 @@
   }
 
   .tag-center-rule-row .tag-center-row-actions,
-  .tag-center-head-actions {
+  .tag-center-head-actions,
+  .template-center-actions,
+  .template-center-row-actions {
     flex-direction: row;
     justify-content: flex-start;
     flex-wrap: wrap;
@@ -602,8 +613,15 @@
     flex: 1 1 auto;
   }
 
-  .governance-media-summary {
+  .governance-media-summary,
+  .governance-media-summary.quality,
+  .backup-policy-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .db-profile-save,
+  .db-profile-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .governance-row {

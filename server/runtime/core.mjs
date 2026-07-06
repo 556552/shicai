@@ -110,6 +110,8 @@ import {
   restoreBackupZip as restoreBackupZipArchive,
 } from './backup-zip.mjs'
 import {
+  createDiagnosticBundle,
+  loadDataDiagnostics,
   notifyOpsAlerts,
   opsStatus,
   runMediaConsistencyCheck,
@@ -1738,6 +1740,7 @@ export function createServerCommandContext() {
   clearMediaRuntimeCaches,
   clearRandomStatsRows,
   createBackupData,
+  createDiagnosticBundle,
   createHistoryMediaSnapshot,
   createMemoryPlanForHistory,
   decodeImageUpload,
@@ -1764,6 +1767,7 @@ export function createServerCommandContext() {
   loadHistorySnapshots,
   loadImportAssets,
   loadImportSession,
+  loadDataDiagnostics,
   loadItems,
   loadItemsForGroups,
   loadMaterialItem,

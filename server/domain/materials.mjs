@@ -16,6 +16,14 @@ export function createMaterialsCommands(ctx) {
       return service.load_operation_journal(payload, req)
     },
 
+    async load_data_diagnostics(payload, req) {
+      return service.load_data_diagnostics(payload, req)
+    },
+
+    async export_diagnostic_bundle(payload, req) {
+      return service.export_diagnostic_bundle(payload, req)
+    },
+
     async undo_operation(payload, req) {
       return service.undo_operation(payload, req)
     },

@@ -66,6 +66,10 @@ import {
   type DocumentSaveResult,
 } from './documentImport'
 import {
+  DEFAULT_DOCUMENT_IMPORT_PRESET_CONFIG,
+  upsertDocumentImportPreset,
+} from './documentImportPresets'
+import {
   createDocumentOcrJobPlan,
   documentOcrQualitySummaryText,
 } from './documentOcr'
@@ -285,6 +289,7 @@ import {
   useAccessBackend,
   useAppBackend,
   useBackgroundBackend,
+  useConfigTemplateBackend,
   useDisplayBackend,
   useFileBackend,
   useGenerationBackend,
@@ -318,6 +323,7 @@ import type {
   ComplexMaterialDraft,
   ComplexSaveDraft,
   ConfirmAction,
+  DataDiagnostics,
   DbConfig,
   GenerationHistory,
   GenerationPreset,
@@ -365,6 +371,8 @@ import type {
   SmartSeparatorPreviewState,
   SmartSeparatorSettings,
   AutoTagRuleDraft,
+  ConfigTemplate,
+  ConfigTemplateType,
   TagCenterQuery,
   UploadProgress,
 } from './modules'
@@ -374,6 +382,45 @@ type StateUpdate<T> = T | ((current: T) => T)
 
 function applyStateUpdate<T>(current: T, update: StateUpdate<T>) {
   return typeof update === 'function' ? (update as (current: T) => T)(current) : update
+}
+
+const TEMPLATE_OUTPUT_FORMATS = new Set<ExtendedOutputFormat>(['lines', 'comma', 'space', 'tab', 'table', 'template'])
+const TEMPLATE_RANDOM_WEIGHT_MODES = new Set<RandomWeightMode>(['item', 'groupRatio', 'equal'])
+const TEMPLATE_RANDOM_FAIRNESS_MODES = new Set<RandomFairnessMode>(['off', 'cooldown', 'decay', 'pity', 'balanced'])
+const TEMPLATE_RANDOM_EXCLUDE_SCOPES = new Set<RandomExcludeScope>(['itemId', 'uniqueKey', 'both'])
+const TEMPLATE_MATERIAL_ITEM_TYPES = new Set<MaterialItem['itemType']>(['text', 'image', 'gallery', 'mixed'])
+
+function templateRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
+function templateString(value: unknown, fallback = '') {
+  return typeof value === 'string' ? value : fallback
+}
+
+function templateBoolean(value: unknown, fallback: boolean) {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function templateNumber(value: unknown, fallback: number, min?: number, max?: number) {
+  const next = Number(value)
+  if (!Number.isFinite(next)) return fallback
+  return Math.min(max ?? next, Math.max(min ?? next, next))
+}
+
+function templateNumberRecord(value: unknown) {
+  const source = templateRecord(value)
+  return Object.fromEntries(
+    Object.entries(source)
+      .map(([key, entry]) => [Number(key), normalizedWeight(Number(entry))] as const)
+      .filter(([key, entry]) => Number.isFinite(key) && entry > 0),
+  )
+}
+
+function templateNumberList(value: unknown) {
+  return Array.isArray(value)
+    ? value.map((entry) => Number(entry)).filter((entry) => Number.isFinite(entry) && entry > 0)
+    : []
 }
 
 type MaterialDetailVersionState = {
@@ -845,6 +892,7 @@ function App() {
   const [recycleBin, setRecycleBin] = useState<RecycleEntry[]>([])
   const [operationJournal, setOperationJournal] = useState<OperationJournalEntry[]>([])
   const [mediaConsistencyReport, setMediaConsistencyReport] = useState<MediaConsistencyReport | null>(null)
+  const [dataDiagnostics, setDataDiagnostics] = useState<DataDiagnostics | null>(null)
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null)
   const [newGroupName, setNewGroupName] = useState('')
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
@@ -1093,6 +1141,8 @@ function App() {
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
+  const [configTemplates, setConfigTemplates] = useState<ConfigTemplate[]>([])
+  const [activeTemplateType, setActiveTemplateType] = useState<ConfigTemplateType>('random')
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
@@ -1169,6 +1219,7 @@ function App() {
   const accessBackend = useAccessBackend()
   const appBackend = useAppBackend()
   const backgroundBackend = useBackgroundBackend()
+  const configTemplateBackend = useConfigTemplateBackend()
   const displayBackend = useDisplayBackend()
   const fileBackend = useFileBackend()
   const generationBackend = useGenerationBackend()
@@ -2491,6 +2542,23 @@ function App() {
 
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
+  const refreshConfigTemplates = useCallback(async () => {
+    if (!statusOk) {
+      setConfigTemplates([])
+      return false
+    }
+    try {
+      setConfigTemplates(await configTemplateBackend.loadConfigTemplates())
+      return true
+    } catch (error) {
+      setNotice(errorMessage(error))
+      return false
+    }
+  }, [configTemplateBackend, statusOk])
+
+  useEffect(() => {
+    void refreshConfigTemplates()
+  }, [refreshConfigTemplates])
   const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
   const pollingImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running']
   // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -3449,6 +3517,125 @@ function App() {
     })
   }
 
+  function currentRandomTemplateConfig(): Record<string, unknown> {
+    return {
+      version: 1,
+      ...randomRuleSnapshot(generationCount, useMixedGroups ? null : selectedGroupId, randomSeed.trim()),
+    }
+  }
+
+  function currentImportTemplateConfig(): Record<string, unknown> {
+    return {
+      ...DEFAULT_DOCUMENT_IMPORT_PRESET_CONFIG,
+      selectedTargetGroupId: selectedGroupId,
+      version: 1,
+    }
+  }
+
+  async function saveCurrentConfigTemplate(templateType: ConfigTemplateType, name: string) {
+    return runAction(async () => {
+      let config: Record<string, unknown>
+      let sourceGroupId: number | null = selectedGroupId
+      if (templateType === 'random') {
+        config = currentRandomTemplateConfig()
+      } else if (templateType === 'display') {
+        if (!selectedGroup || !activeGroupDisplayConfig) throw new Error('请先选择素材库')
+        sourceGroupId = selectedGroup.id
+        config = editableDisplayConfig(activeGroupDisplayConfig) as Record<string, unknown>
+      } else {
+        config = currentImportTemplateConfig()
+      }
+      const result = await configTemplateBackend.saveConfigTemplate(templateType, name, null, config, sourceGroupId)
+      setConfigTemplates(result.templates)
+      setNotice(result.message)
+    })
+  }
+
+  async function copyConfigTemplate(template: ConfigTemplate) {
+    return runAction(async () => {
+      const result = await configTemplateBackend.copyConfigTemplate(template.id)
+      setConfigTemplates(result.templates)
+      setNotice(result.message)
+    })
+  }
+
+  async function deleteConfigTemplate(template: ConfigTemplate) {
+    return runAction(async () => {
+      const result = await configTemplateBackend.deleteConfigTemplate(template.id)
+      setConfigTemplates(result.templates)
+      setNotice(result.message)
+    })
+  }
+
+  function applyRandomTemplateConfig(config: Record<string, unknown>) {
+    const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
+    const nextOutputFormat = templateString(config.outputFormat, outputFormat) as ExtendedOutputFormat
+    const nextWeightMode = templateString(config.randomWeightMode, randomWeightMode) as RandomWeightMode
+    const nextFairnessMode = templateString(
+      config.randomFairnessMode,
+      templateString(templateRecord(config.randomFairnessConfig).mode, randomFairnessMode),
+    ) as RandomFairnessMode
+    const nextExcludeScope = templateString(config.randomExcludeScope, randomExcludeScope) as RandomExcludeScope
+    const nextTypeFilter = templateString(config.randomTypeFilter, '') as MaterialItem['itemType'] | ''
+    const fairnessConfig = templateRecord(config.randomFairnessConfig)
+    const nextGroupRatios = templateNumberRecord(config.groupRatios)
+    const nextActiveGroupIds = templateNumberList(config.activeMixedGroupIds).filter((id) => knownGroupIds.has(id))
+    setGenerationCount(Math.floor(templateNumber(config.countRequested, generationCount, 1, MAX_GENERATION_COUNT)))
+    setAllowRepeat(templateBoolean(config.allowRepeat, allowRepeat))
+    setIncludeIndex(templateBoolean(config.includeIndex, includeIndex))
+    setOutputFormat(TEMPLATE_OUTPUT_FORMATS.has(nextOutputFormat) ? nextOutputFormat : outputFormat)
+    setOutputTemplate(templateString(config.outputTemplate, outputTemplate) || DEFAULT_TEMPLATE)
+    setUseMixedGroups(templateBoolean(config.useMixedGroups, useMixedGroups))
+    setGroupRatios(nextGroupRatios)
+    setRandomSeed(templateString(config.randomSeed, ''))
+    setRandomWeightMode(TEMPLATE_RANDOM_WEIGHT_MODES.has(nextWeightMode) ? nextWeightMode : randomWeightMode)
+    setRandomFairnessMode(TEMPLATE_RANDOM_FAIRNESS_MODES.has(nextFairnessMode) ? nextFairnessMode : randomFairnessMode)
+    setRandomCooldownRounds(Math.floor(templateNumber(fairnessConfig.cooldownRounds, randomCooldownRounds, 0, 200)))
+    setRandomRecentPenalty(templateNumber(fairnessConfig.recentPenalty, randomRecentPenalty, 0, 1))
+    setRandomPityAfterMisses(Math.floor(templateNumber(fairnessConfig.pityAfterMisses, randomPityAfterMisses, 1, 10000)))
+    setRandomLongMissedBoost(templateNumber(fairnessConfig.longMissedBoost, randomLongMissedBoost, 0, 10))
+    setRandomMaxBoost(templateNumber(fairnessConfig.maxBoost, randomMaxBoost, 1, 100))
+    setRandomTagFilter(templateString(config.randomTagFilter, ''))
+    setRandomTypeFilter(nextTypeFilter && TEMPLATE_MATERIAL_ITEM_TYPES.has(nextTypeFilter) ? nextTypeFilter : '')
+    setRandomTagQuotaText(templateString(config.randomTagQuotaText, ''))
+    setRandomTypeQuotaText(templateString(config.randomTypeQuotaText, ''))
+    setGroupQuotas(templateNumberRecord(config.randomGroupQuotas))
+    setRecentHistoryExcludeCount(Math.floor(templateNumber(config.recentHistoryExcludeCount, 0, 0, 200)))
+    setExcludePreviousResult(templateBoolean(config.excludePreviousResult, false))
+    setRandomExcludeScope(TEMPLATE_RANDOM_EXCLUDE_SCOPES.has(nextExcludeScope) ? nextExcludeScope : randomExcludeScope)
+    setSelectedMixedGroupIds(new Set(
+      nextActiveGroupIds.length
+        ? nextActiveGroupIds
+        : Object.keys(nextGroupRatios).map(Number).filter((id) => knownGroupIds.has(id)),
+    ))
+  }
+
+  async function applyConfigTemplate(template: ConfigTemplate, targetGroupId: number | null) {
+    if (template.templateType === 'display') {
+      return runAction(async () => {
+        const result = await configTemplateBackend.applyConfigTemplate(template.id, targetGroupId, selectedGroupId)
+        applyData(result.data)
+        setNotice(result.message)
+      })
+    }
+    if (template.templateType === 'random') {
+      if (targetGroupId && targetGroupId !== selectedGroupId && !(await selectGroup(targetGroupId))) return false
+      applyRandomTemplateConfig(template.config)
+      updateActiveWorkspaceModule('generator')
+      setMobileView('generator')
+      setNotice('随机模板已应用')
+      return true
+    }
+    const installed = upsertDocumentImportPreset(template.name, template.config)
+    if (!installed) {
+      setNotice('导入模板格式无效')
+      return false
+    }
+    openDocumentImport()
+    setNotice(`导入模板已安装：${installed.name}`)
+    return true
+  }
+
   // 中文注释：是什么：restoreRecycleEntry 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreRecycleEntry 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function restoreRecycleEntry(entry: RecycleEntry) {
     // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -3480,6 +3667,30 @@ function App() {
       const status = await loadOpsStatusFromBrowser<ServerOpsStatus>()
       setOpsStatus(status)
       setNotice(`媒体巡检完成：缺失 ${report.missingCount}，孤儿 ${report.orphanCount}`)
+    })
+  }
+
+  async function runDataDiagnostics() {
+    if (!browserMode) {
+      setNotice('数据体检当前用于浏览器服务器模式')
+      return
+    }
+    await runAction(async () => {
+      const report = await opsBackend.loadDataDiagnostics(60)
+      setDataDiagnostics(report)
+      setNotice(`数据体检完成：${report.quality.score} 分，重复组 ${report.duplicates.totalGroups}`)
+    })
+  }
+
+  async function exportDiagnosticBundle() {
+    if (!browserMode) {
+      setNotice('诊断包当前用于浏览器服务器模式')
+      return
+    }
+    await runAction(async () => {
+      const exported = await opsBackend.exportDiagnosticBundle()
+      const exportedName = downloadTextFileFromBrowser(exported.fileName, exported.content)
+      setNotice(`已下载诊断包：${exportedName}`)
     })
   }
 
@@ -6212,6 +6423,49 @@ function App() {
     })
   }
 
+  function backupPreviewCounts(backup: BackupData) {
+    const groups = Array.isArray(backup.groups) ? backup.groups : []
+    const quoteGroups = Array.isArray(backup.quoteGroups) ? backup.quoteGroups : []
+    const history = Array.isArray(backup.history) ? backup.history : []
+    return {
+      materialGroups: groups.length,
+      materialItems: groups.reduce((total, group) => total + (Array.isArray(group.items) ? group.items.length : 0), 0),
+      materialAssets: groups.reduce((total, group) =>
+        total + (Array.isArray(group.items)
+          ? group.items.reduce((itemTotal, item) => itemTotal + (Array.isArray(item.assets) ? item.assets.length : 0), 0)
+          : 0), 0),
+      quoteGroups: quoteGroups.length,
+      quoteItems: quoteGroups.reduce((total, group) => total + (Array.isArray(group.items) ? group.items.length : 0), 0),
+      history: history.length,
+      backgroundAssets: Array.isArray(backup.backgroundAssets) ? backup.backgroundAssets.length : 0,
+      memoryPlans: Array.isArray(backup.memoryPlans) ? backup.memoryPlans.length : 0,
+    }
+  }
+
+  function currentPreviewCounts() {
+    return {
+      materialGroups: data?.groups.length ?? 0,
+      materialItems: data?.groups.reduce((total, group) => total + Number(group.itemCount ?? 0), 0) ?? 0,
+      materialAssets: data?.items.reduce((total, item) => total + Number(item.assetCount ?? 0), 0) ?? 0,
+      quoteGroups: data?.quoteGroups.length ?? 0,
+      quoteItems: data?.quoteItems.length ?? 0,
+      history: data?.historyPage?.total ?? data?.history.length ?? 0,
+      backgroundAssets: backgroundSummary.total,
+      memoryPlans: data?.memory.summary.totalPlans ?? 0,
+    }
+  }
+
+  function restorePreviewDescription(backup: BackupData, fileName: string) {
+    const incoming = backupPreviewCounts(backup)
+    const current = currentPreviewCounts()
+    const warnings = backup.warnings?.length ? `；备份警告 ${backup.warnings.length} 条` : ''
+    return [
+      `${fileName} 将覆盖当前数据${warnings}。`,
+      `素材库 ${current.materialGroups} -> ${incoming.materialGroups}，素材 ${current.materialItems} -> ${incoming.materialItems}，图片 ${current.materialAssets} -> ${incoming.materialAssets}。`,
+      `语录库 ${current.quoteGroups} -> ${incoming.quoteGroups}，语录 ${current.quoteItems} -> ${incoming.quoteItems}，历史 ${current.history} -> ${incoming.history}，记忆计划 ${current.memoryPlans} -> ${incoming.memoryPlans}。`,
+    ].join(' ')
+  }
+
   // 中文注释：是什么：exportBackup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 exportBackup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function exportBackup() {
     if (browserMode) {
@@ -6251,14 +6505,7 @@ function App() {
 
   // 中文注释：是什么：importBackup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importBackup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function importBackup() {
-    requestConfirm({
-      eyebrow: '恢复备份',
-      title: '覆盖当前数据',
-      description: '导入备份会覆盖当前素材库、素材、历史、语录、记忆和设置。请确认已经导出当前数据后再继续。',
-      confirmText: '确认恢复',
-      danger: true,
-      onConfirm: restoreBackupFromFile,
-    })
+    await restoreBackupFromFile()
   }
 
   // 中文注释：是什么：restoreBackupFromFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreBackupFromFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -6273,7 +6520,32 @@ function App() {
         },
       )
       if (!imported) return
-      await restoreBrowserBackupImport(imported)
+      if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
+        requestConfirm({
+          eyebrow: '恢复预览',
+          title: '确认恢复完整备份',
+          description: `${imported.fileName} 是完整 ZIP 备份，将覆盖当前素材库、素材、历史、语录、记忆、媒体文件和设置。`,
+          confirmText: '确认覆盖恢复',
+          danger: true,
+          onConfirm: () => restoreBrowserBackupImport(imported),
+        })
+        return
+      }
+      let backup: BackupData
+      try {
+        backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
+      } catch {
+        setNotice('备份文件格式不正确')
+        return
+      }
+      requestConfirm({
+        eyebrow: '恢复预览',
+        title: '确认恢复备份',
+        description: restorePreviewDescription(backup, imported.fileName),
+        confirmText: '确认覆盖恢复',
+        danger: true,
+        onConfirm: () => restoreParsedBackup(backup),
+      })
       return
     }
 
@@ -6289,6 +6561,19 @@ function App() {
         throw new Error('备份文件格式不正确')
       }
 
+      requestConfirm({
+        eyebrow: '恢复预览',
+        title: '确认恢复备份',
+        description: restorePreviewDescription(backup, imported.fileName),
+        confirmText: '确认覆盖恢复',
+        danger: true,
+        onConfirm: () => restoreParsedBackup(backup),
+      })
+    })
+  }
+
+  async function restoreParsedBackup(backup: BackupData) {
+    await runAction(async () => {
       const result = await opsBackend.restoreBackup(backup)
       applyData(result.data)
       await refreshBackgroundAssetsAfterRestore()
@@ -8738,7 +9023,12 @@ function App() {
           recycleBin={recycleBin}
           operationJournal={operationJournal}
           mediaConsistencyReport={mediaConsistencyReport}
+          dataDiagnostics={dataDiagnostics}
           tagStats={data?.tagStats ?? []}
+          groups={data?.groups ?? []}
+          selectedGroupId={selectedGroupId}
+          configTemplates={configTemplates}
+          activeTemplateType={activeTemplateType}
           initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
           onDbConfigChange={
@@ -8759,10 +9049,18 @@ function App() {
           onDeleteTag={deleteTag}
           onSaveAutoTagRule={saveAutoTagRule}
           onUpdateTagMeta={updateTagMeta}
+          onApplyConfigTemplate={applyConfigTemplate}
+          onCopyConfigTemplate={copyConfigTemplate}
+          onDeleteConfigTemplate={deleteConfigTemplate}
+          onRefreshConfigTemplates={() => void refreshConfigTemplates()}
+          onSaveCurrentConfigTemplate={saveCurrentConfigTemplate}
+          onTemplateTypeChange={setActiveTemplateType}
           onExportBackup={exportBackup}
           onImportBackup={importBackup}
+          onExportDiagnosticBundle={exportDiagnosticBundle}
           onRefreshOpsStatus={refreshOpsStatus}
           onRefreshGovernance={refreshGovernanceData}
+          onRunDataDiagnostics={runDataDiagnostics}
           onRunMediaConsistencyCheck={runMediaConsistencyCheck}
           onRestoreRecycleEntry={restoreRecycleEntry}
           onUndoOperationEntry={undoOperationEntry}

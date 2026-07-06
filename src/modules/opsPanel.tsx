@@ -1,6 +1,7 @@
 import { Download, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
+  type DataDiagnostics,
   formatFileSize,
   type MediaConsistencyReport,
   type OperationJournalEntry,
@@ -14,12 +15,30 @@ import {
   NativeSearchField,
   NativeSegmentedControl,
   NativeSelectField,
+  NativeTextField,
 } from '../ui/native'
 
-type GovernanceView = 'recycle' | 'journal' | 'media'
+type GovernanceView = 'quality' | 'recycle' | 'journal' | 'media'
 type RecycleTargetFilter = 'all' | 'material_group' | 'material_item' | 'quote_group' | 'quote_item' | 'history'
 type OperationStatusFilter = 'all' | 'reversible' | 'active' | 'undone' | 'blocked'
 type MediaIssueFilter = 'all' | 'missing' | 'orphan' | 'size'
+
+type BackupPolicy = {
+  enabled: boolean
+  frequencyHours: number
+  retentionCopies: number
+  includeMedia: boolean
+  verifyBeforeRestore: boolean
+}
+
+const BACKUP_POLICY_STORAGE_KEY = 'random-token-studio-backup-policy'
+const DEFAULT_BACKUP_POLICY: BackupPolicy = {
+  enabled: true,
+  frequencyHours: 24,
+  retentionCopies: 7,
+  includeMedia: true,
+  verifyBeforeRestore: true,
+}
 
 type MediaIssue = {
   detail: string
@@ -38,10 +57,13 @@ export type OpsGovernancePanelProps = {
   recycleBin: RecycleEntry[]
   operationJournal: OperationJournalEntry[]
   mediaConsistencyReport: MediaConsistencyReport | null
+  dataDiagnostics: DataDiagnostics | null
   onExportBackup: () => void | Promise<void>
   onImportBackup: () => void | Promise<void>
+  onExportDiagnosticBundle: () => void | Promise<void>
   onRefreshOpsStatus: () => void | Promise<void>
   onRefreshGovernance: () => void | Promise<void>
+  onRunDataDiagnostics: () => void | Promise<void>
   onRunMediaConsistencyCheck: () => void | Promise<void>
   onRestoreRecycleEntry: (entry: RecycleEntry) => void | Promise<void>
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
@@ -141,6 +163,42 @@ function mediaIssueTypeLabel(type: MediaIssue['type']) {
   return '大小异常'
 }
 
+function loadBackupPolicy() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(BACKUP_POLICY_STORAGE_KEY) || 'null')
+    return {
+      ...DEFAULT_BACKUP_POLICY,
+      ...(saved && typeof saved === 'object' ? saved : {}),
+    }
+  } catch {
+    return DEFAULT_BACKUP_POLICY
+  }
+}
+
+function saveBackupPolicy(policy: BackupPolicy) {
+  try {
+    window.localStorage.setItem(BACKUP_POLICY_STORAGE_KEY, JSON.stringify(policy))
+  } catch {
+    // 本地策略保存失败不影响备份与恢复主流程。
+  }
+}
+
+function clampPolicyNumber(value: number, fallback: number, min: number, max: number) {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.trunc(value)))
+}
+
+function qualitySeverityLabel(severity: string) {
+  if (severity === 'critical') return '高'
+  if (severity === 'warning') return '中'
+  return '低'
+}
+
+function duplicateSourceLabel(source: string) {
+  if (source === 'quote') return '语录'
+  return '素材'
+}
+
 // 中文注释：是什么：OpsGovernancePanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function OpsGovernancePanel({
   statusOk,
@@ -150,19 +208,24 @@ export function OpsGovernancePanel({
   recycleBin,
   operationJournal,
   mediaConsistencyReport,
+  dataDiagnostics,
   onExportBackup,
   onImportBackup,
+  onExportDiagnosticBundle,
   onRefreshOpsStatus,
   onRefreshGovernance,
+  onRunDataDiagnostics,
   onRunMediaConsistencyCheck,
   onRestoreRecycleEntry,
   onUndoOperationEntry,
 }: OpsGovernancePanelProps) {
-  const [activeView, setActiveView] = useState<GovernanceView>('recycle')
+  const [activeView, setActiveView] = useState<GovernanceView>('quality')
   const [query, setQuery] = useState('')
   const [recycleFilter, setRecycleFilter] = useState<RecycleTargetFilter>('all')
   const [operationFilter, setOperationFilter] = useState<OperationStatusFilter>('all')
+  const [operationActionFilter, setOperationActionFilter] = useState('all')
   const [mediaFilter, setMediaFilter] = useState<MediaIssueFilter>('all')
+  const [backupPolicy, setBackupPolicy] = useState<BackupPolicy>(loadBackupPolicy)
   const [selectedRecycleKeys, setSelectedRecycleKeys] = useState<Set<string>>(() => new Set())
   const [selectedOperationKeys, setSelectedOperationKeys] = useState<Set<string>>(() => new Set())
   const databaseStatus = opsStatus?.database
@@ -173,6 +236,10 @@ export function OpsGovernancePanel({
   const recentDisplayObservations = displayObservations?.recent ?? []
   const normalizedQuery = query.trim().toLowerCase()
   const issues = useMemo(() => mediaIssues(mediaConsistencyReport), [mediaConsistencyReport])
+  const operationActions = useMemo(
+    () => [...new Set(operationJournal.map((entry) => entry.action).filter(Boolean))].sort(),
+    [operationJournal],
+  )
   const filteredRecycleEntries = useMemo(() => recycleBin.filter((entry) => {
     if (recycleFilter !== 'all' && entry.targetType !== recycleFilter) return false
     return includesQuery(recycleSearchText(entry), normalizedQuery)
@@ -182,12 +249,19 @@ export function OpsGovernancePanel({
     if (operationFilter === 'active' && entry.status !== 'active') return false
     if (operationFilter === 'undone' && entry.status !== 'undone') return false
     if (operationFilter === 'blocked' && (canUndoOperation(entry) || entry.status === 'undone')) return false
+    if (operationActionFilter !== 'all' && entry.action !== operationActionFilter) return false
     return includesQuery(operationSearchText(entry), normalizedQuery)
-  }), [normalizedQuery, operationFilter, operationJournal])
+  }), [normalizedQuery, operationActionFilter, operationFilter, operationJournal])
   const filteredMediaIssues = useMemo(() => issues.filter((issue) => {
     if (mediaFilter !== 'all' && issue.type !== mediaFilter) return false
     return includesQuery([mediaIssueTypeLabel(issue.type), issue.label, issue.detail].join(' '), normalizedQuery)
   }), [issues, mediaFilter, normalizedQuery])
+  const filteredQualityIssues = useMemo(() => (dataDiagnostics?.quality.issues ?? []).filter((issue) =>
+    includesQuery([qualitySeverityLabel(issue.severity), issue.label, issue.code, issue.suggestion].join(' '), normalizedQuery),
+  ), [dataDiagnostics, normalizedQuery])
+  const filteredDuplicateGroups = useMemo(() => (dataDiagnostics?.duplicates.groups ?? []).filter((group) =>
+    includesQuery([duplicateSourceLabel(group.source), group.preview, ...group.samples].join(' '), normalizedQuery),
+  ), [dataDiagnostics, normalizedQuery])
   const selectedRecycleEntries = recycleBin.filter((entry) => selectedRecycleKeys.has(recycleKey(entry)))
   const selectedOperationEntries = operationJournal.filter((entry) =>
     selectedOperationKeys.has(operationKey(entry)) && canUndoOperation(entry),
@@ -256,6 +330,14 @@ export function OpsGovernancePanel({
     setSelectedOperationKeys(new Set())
   }
 
+  function updateBackupPolicy(patch: Partial<BackupPolicy>) {
+    setBackupPolicy((current) => {
+      const next = { ...current, ...patch }
+      saveBackupPolicy(next)
+      return next
+    })
+  }
+
   return (
     <>
       <div className="backup-panel">
@@ -273,6 +355,50 @@ export function OpsGovernancePanel({
             <span>导入恢复</span>
           </NativeButton>
         </div>
+        <div className="backup-policy-grid" aria-label="备份策略">
+          <NativeCheckbox
+            checked={backupPolicy.enabled}
+            label={<span>启用策略提醒</span>}
+            onChange={(event) => updateBackupPolicy({ enabled: event.target.checked })}
+          />
+          <NativeCheckbox
+            checked={backupPolicy.includeMedia}
+            label={<span>包含媒体文件</span>}
+            onChange={(event) => updateBackupPolicy({ includeMedia: event.target.checked })}
+          />
+          <label>
+            <span>间隔小时</span>
+            <NativeTextField
+              min={1}
+              max={720}
+              type="number"
+              value={backupPolicy.frequencyHours}
+              onChange={(event) => updateBackupPolicy({
+                frequencyHours: clampPolicyNumber(Number(event.target.value), DEFAULT_BACKUP_POLICY.frequencyHours, 1, 720),
+              })}
+            />
+          </label>
+          <label>
+            <span>保留份数</span>
+            <NativeTextField
+              min={1}
+              max={90}
+              type="number"
+              value={backupPolicy.retentionCopies}
+              onChange={(event) => updateBackupPolicy({
+                retentionCopies: clampPolicyNumber(Number(event.target.value), DEFAULT_BACKUP_POLICY.retentionCopies, 1, 90),
+              })}
+            />
+          </label>
+          <NativeCheckbox
+            checked={backupPolicy.verifyBeforeRestore}
+            label={<span>恢复前差异预览</span>}
+            onChange={(event) => updateBackupPolicy({ verifyBeforeRestore: event.target.checked })}
+          />
+          <span className="backup-policy-summary">
+            {backupPolicy.enabled ? `每 ${backupPolicy.frequencyHours} 小时检查 · 保留 ${backupPolicy.retentionCopies} 份` : '策略提醒已关闭'}
+          </span>
+        </div>
       </div>
 
       <div className="ops-panel">
@@ -287,6 +413,12 @@ export function OpsGovernancePanel({
             </NativeButton>
             <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy || !statusOk}>
               <span>刷新治理</span>
+            </NativeButton>
+            <NativeButton className="native-action-button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk || !browserMode}>
+              <span>数据体检</span>
+            </NativeButton>
+            <NativeButton className="native-icon-action" title="导出诊断包" onClick={onExportDiagnosticBundle} disabled={busy || !statusOk || !browserMode}>
+              <Download size={17} />
             </NativeButton>
             <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
               <span>媒体巡检</span>
@@ -341,7 +473,7 @@ export function OpsGovernancePanel({
                 <div>
                   <span className="eyebrow">治理中心</span>
                   <strong>数据治理</strong>
-                  <small>回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条</small>
+                  <small>体检 {dataDiagnostics ? `${dataDiagnostics.quality.score} 分` : '未执行'} · 回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条</small>
                 </div>
                 <NativeSegmentedControl<GovernanceView>
                   className="governance-tabs"
@@ -349,6 +481,7 @@ export function OpsGovernancePanel({
                   onChange={setActiveView}
                   value={activeView}
                   options={[
+                    { value: 'quality', label: '体检' },
                     { value: 'recycle', label: '回收站' },
                     { value: 'journal', label: '操作日志' },
                     { value: 'media', label: '媒体巡检' },
@@ -378,18 +511,29 @@ export function OpsGovernancePanel({
                   />
                 ) : null}
                 {activeView === 'journal' ? (
-                  <NativeSelectField<OperationStatusFilter>
-                    label="状态"
-                    onChange={setOperationFilter}
-                    options={[
-                      { label: '全部', value: 'all' },
-                      { label: '可撤销', value: 'reversible' },
-                      { label: '活跃', value: 'active' },
-                      { label: '已撤销', value: 'undone' },
-                      { label: '不可撤销', value: 'blocked' },
-                    ]}
-                    value={operationFilter}
-                  />
+                  <>
+                    <NativeSelectField<OperationStatusFilter>
+                      label="状态"
+                      onChange={setOperationFilter}
+                      options={[
+                        { label: '全部', value: 'all' },
+                        { label: '可撤销', value: 'reversible' },
+                        { label: '活跃', value: 'active' },
+                        { label: '已撤销', value: 'undone' },
+                        { label: '不可撤销', value: 'blocked' },
+                      ]}
+                      value={operationFilter}
+                    />
+                    <NativeSelectField<string>
+                      label="动作"
+                      onChange={setOperationActionFilter}
+                      options={[
+                        { label: '全部', value: 'all' },
+                        ...operationActions.map((action) => ({ label: action, value: action })),
+                      ]}
+                      value={operationActionFilter}
+                    />
+                  </>
                 ) : null}
                 {activeView === 'media' ? (
                   <NativeSelectField<MediaIssueFilter>
@@ -405,6 +549,90 @@ export function OpsGovernancePanel({
                   />
                 ) : null}
               </div>
+
+              {activeView === 'quality' ? (
+                <div className="governance-pane">
+                  {dataDiagnostics ? (
+                    <>
+                      <div className="governance-media-summary quality">
+                        <span>体检 {dataDiagnostics.quality.score} 分</span>
+                        <span>问题 {dataDiagnostics.quality.issues.length}</span>
+                        <span>重复组 {dataDiagnostics.duplicates.totalGroups}</span>
+                        <span>重复项 {dataDiagnostics.duplicates.duplicateItemCount}</span>
+                        <span>访问失败 {dataDiagnostics.accessFailures.length}</span>
+                      </div>
+
+                      <div className="governance-actions">
+                        <NativeButton className="native-action-button" type="button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk || !browserMode}>
+                          <RefreshCw size={15} />
+                          <span>重新体检</span>
+                        </NativeButton>
+                        <NativeButton className="native-action-button" type="button" onClick={onExportDiagnosticBundle} disabled={busy || !statusOk || !browserMode}>
+                          <Download size={15} />
+                          <span>导出诊断包</span>
+                        </NativeButton>
+                      </div>
+
+                      {filteredQualityIssues.length ? (
+                        <div className="governance-list compact">
+                          {filteredQualityIssues.map((issue) => (
+                            <article className="governance-row media" key={issue.code}>
+                              <span className={`governance-issue-type ${issue.severity}`}>{qualitySeverityLabel(issue.severity)}</span>
+                              <div className="governance-row-main">
+                                <strong>{issue.label} ×{issue.count}</strong>
+                                <small>{issue.suggestion}</small>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <NativeEmptyState title="没有匹配的体检问题" description={`最近体检 ${dataDiagnostics.checkedAt.slice(0, 16)}`} />
+                      )}
+
+                      <div className="ops-list">
+                        <strong>媒体缺失修复向导</strong>
+                        <span>先执行媒体巡检，确认引用、磁盘文件和大小是否一致。</span>
+                        <span>缺失 {dataDiagnostics.media.missingCount} 个：优先从最近备份恢复 uploads 文件；确认素材已废弃时再删除引用。</span>
+                        <span>孤儿 {dataDiagnostics.media.orphanCount} 个：确认没有业务引用后，可在维护窗口清理磁盘文件。</span>
+                        <span>大小异常 {dataDiagnostics.media.sizeMismatchCount} 个：重新上传原图或重新生成缩略图后再巡检。</span>
+                      </div>
+
+                      {filteredDuplicateGroups.length ? (
+                        <div className="ops-list">
+                          <strong>重复素材检测报告</strong>
+                          {filteredDuplicateGroups.slice(0, 8).map((group) => (
+                            <span key={`${group.source}:${group.duplicateKey}`}>
+                              {duplicateSourceLabel(group.source)} · {group.itemCount} 条 · 跨 {group.groupCount} 库 · {group.preview || group.samples[0] || '无预览'}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <NativeEmptyState title="没有匹配的重复记录" description="重复报告会按正文或内容哈希聚合素材和语录。" />
+                      )}
+
+                      {dataDiagnostics.accessFailures.length ? (
+                        <div className="ops-list">
+                          <strong>访问失败记录</strong>
+                          {dataDiagnostics.accessFailures.map((entry) => (
+                            <span key={entry.key}>{entry.key} · 失败 {entry.count} 次 · {entry.locked ? '已临时锁定' : `${entry.retryAfterSeconds} 秒后过期`}</span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <NativeEmptyState
+                      title="尚未执行数据体检"
+                      description="体检会检查空内容、重复素材、媒体异常、回收站积压和访问失败。"
+                      action={
+                        <NativeButton className="native-action-button" type="button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk || !browserMode}>
+                          <Search size={15} />
+                          <span>开始体检</span>
+                        </NativeButton>
+                      }
+                    />
+                  )}
+                </div>
+              ) : null}
 
               {activeView === 'recycle' ? (
                 <div className="governance-pane">

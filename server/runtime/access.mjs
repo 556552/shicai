@@ -38,6 +38,8 @@ const READ_COMMANDS = new Set([
   'pick_background_asset',
   'load_operation_journal',
   'load_recycle_bin',
+  'load_data_diagnostics',
+  'export_diagnostic_bundle',
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',
@@ -213,6 +215,21 @@ function clearAccessFailures(req) {
   accessFailures.delete(accessClientKey(req))
 }
 
+function summarizeAccessFailures(limit = 20) {
+  const now = Date.now()
+  return [...accessFailures.entries()]
+    .filter(([, entry]) => Number(entry.expiresAt) > now)
+    .sort((left, right) => Number(right[1].count ?? 0) - Number(left[1].count ?? 0))
+    .slice(0, Math.max(1, Math.min(100, Number(limit) || 20)))
+    .map(([key, entry]) => ({
+      key,
+      count: Number(entry.count ?? 0),
+      locked: Number(entry.count ?? 0) >= ACCESS_MAX_FAILURES,
+      retryAfterSeconds: Math.max(0, Math.ceil((Number(entry.expiresAt) - now) / 1000)),
+      expiresAt: new Date(Number(entry.expiresAt)).toISOString(),
+    }))
+}
+
 // 中文注释：是什么：requestAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestAccessToken(req) {
   const header = req.headers['x-access-token']
@@ -368,6 +385,7 @@ export {
   requestOriginAllowed,
   responseCorsOrigin,
   setAccessCookie,
+  summarizeAccessFailures,
   verifyAccessPassword,
   verifyAccessToken,
 }

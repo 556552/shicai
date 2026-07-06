@@ -9,6 +9,7 @@ export type {
   AccessVerification,
   BackupData,
   ConnectionStatus,
+  DataDiagnostics,
   DbConfig,
   MediaConsistencyReport,
   MutationResult,

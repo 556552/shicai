@@ -29,7 +29,7 @@ pub(crate) fn stage_import_item_asset(
     let required_bytes = image.bytes.len() as u64
         + image.thumbnail.as_ref().map(|thumbnail| thumbnail.bytes.len() as u64).unwrap_or_default();
     let status = import_storage_status(&app, required_bytes)?;
-    if status.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(true) == false {
+    if !status.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(true) {
         return Err(status.get("warning").and_then(serde_json::Value::as_str).unwrap_or("磁盘剩余空间不足").to_string());
     }
 

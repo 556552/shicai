@@ -52,6 +52,30 @@ async function createFormalTagSchema(conn) {
   `)
 }
 
+// 中文注释：配置模板统一承接随机、展示和导入策略，避免三类配置继续分散到不同入口。
+async function createConfigTemplateSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS config_templates (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      template_type VARCHAR(20) NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      description VARCHAR(500) NULL,
+      config_json LONGTEXT NOT NULL,
+      source_group_id BIGINT UNSIGNED NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_config_templates_type_name (template_type, name),
+      KEY idx_config_templates_type_updated (template_type, updated_at),
+      KEY idx_config_templates_source_group (source_group_id),
+      CONSTRAINT fk_config_templates_source_group
+        FOREIGN KEY (source_group_id)
+        REFERENCES material_groups(id)
+        ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 // 中文注释：是什么：迁移阶段独立重建标签索引；为什么：schema 层不能反向依赖 core 的运行时上下文；用处：formal_tag_index 迁移；目的：保持迁移可单独加载执行。
 function extractTagsForMigration(...parts) {
   const tags = new Set()
@@ -688,6 +712,8 @@ export async function createSchema(conn) {
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
+
+  await createConfigTemplateSchema(conn)
 
   await conn.query(`
     CREATE TABLE IF NOT EXISTS quote_groups (
@@ -1376,6 +1402,11 @@ async function addMemoryReviewManagementSchema(conn) {
   })
 }
 
+// 中文注释：配置模板中心独立迁移，旧库升级后即可复用随机、展示和导入策略。
+async function addConfigTemplateCenterSchema(conn) {
+  await createConfigTemplateSchema(conn)
+}
+
 export const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1481,6 +1512,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 21,
     name: 'memory_review_management',
     up: addMemoryReviewManagementSchema,
+  },
+  {
+    version: 22,
+    name: 'config_template_center',
+    up: addConfigTemplateCenterSchema,
   },
 ]
 

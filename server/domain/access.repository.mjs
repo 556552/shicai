@@ -10,6 +10,9 @@ export function createAccessRepository(ctx) {
     issueAccessToken,
     mergeStoredPassword,
     normalizeDesiredRetention,
+    normalizeGroupDisplayConfig,
+    groupExists,
+    parseJsonObject,
     recordAccessFailure,
     requestAccessToken,
     saveSettingsToDb,
@@ -63,6 +66,89 @@ export function createAccessRepository(ctx) {
       const limit = Math.min(12, Math.max(3, Math.floor(Number(payload.limit) || 8)))
       if (!query) return emptyGlobalSearch(query)
       return withConfiguredConn((conn) => loadGlobalSearchResults(conn, query, limit, historyLikePattern(query)))
+    },
+
+    async load_config_templates() {
+      return withConfiguredConn((conn) => loadConfigTemplates(conn, parseJsonObject))
+    },
+
+    async save_config_template(payload) {
+      const templateType = normalizeConfigTemplateType(payload.templateType ?? payload.template_type)
+      const name = normalizeConfigTemplateName(payload.name)
+      const description = normalizeConfigTemplateDescription(payload.description)
+      const config = normalizeConfigTemplateConfig(templateType, payload.config, normalizeGroupDisplayConfig)
+      const sourceGroupId = normalizeConfigTemplateGroupId(payload.sourceGroupId ?? payload.source_group_id)
+      return withConfiguredConn(async (conn) => {
+        if (sourceGroupId !== null && !(await groupExists(conn, sourceGroupId))) throw new Error('来源素材库不存在')
+        await conn.execute(
+          `INSERT INTO config_templates
+             (template_type, name, description, config_json, source_group_id)
+           VALUES (?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             description = VALUES(description),
+             config_json = VALUES(config_json),
+             source_group_id = VALUES(source_group_id)`,
+          [templateType, name, description, JSON.stringify(config), sourceGroupId],
+        )
+        return configTemplateMutation(conn, parseJsonObject, '模板已保存')
+      })
+    },
+
+    async copy_config_template(payload) {
+      const id = Number(payload.id)
+      if (!Number.isFinite(id) || id <= 0) throw new Error('模板不存在')
+      return withConfiguredConn(async (conn) => {
+        const [rows] = await conn.execute('SELECT * FROM config_templates WHERE id = ? LIMIT 1', [id])
+        const source = rows[0]
+        if (!source) throw new Error('模板不存在')
+        const name = await nextConfigTemplateCopyName(conn, source.template_type, source.name)
+        await conn.execute(
+          `INSERT INTO config_templates
+             (template_type, name, description, config_json, source_group_id)
+           VALUES (?, ?, ?, ?, ?)`,
+          [source.template_type, name, source.description ?? null, source.config_json, source.source_group_id ?? null],
+        )
+        return configTemplateMutation(conn, parseJsonObject, '模板已复制')
+      })
+    },
+
+    async delete_config_template(payload) {
+      const id = Number(payload.id)
+      if (!Number.isFinite(id) || id <= 0) throw new Error('模板不存在')
+      return withConfiguredConn(async (conn) => {
+        const [result] = await conn.execute('DELETE FROM config_templates WHERE id = ?', [id])
+        if (!result.affectedRows) throw new Error('模板不存在')
+        return configTemplateMutation(conn, parseJsonObject, '模板已删除')
+      })
+    },
+
+    async apply_config_template(payload) {
+      const id = Number(payload.id)
+      const targetGroupId = normalizeConfigTemplateGroupId(payload.targetGroupId ?? payload.target_group_id)
+      const fallbackGroupId = normalizeConfigTemplateGroupId(payload.groupId ?? payload.group_id)
+      if (!Number.isFinite(id) || id <= 0) throw new Error('模板不存在')
+      return withConfiguredConn(async (conn) => {
+        const [rows] = await conn.execute('SELECT * FROM config_templates WHERE id = ? LIMIT 1', [id])
+        const row = rows[0]
+        if (!row) throw new Error('模板不存在')
+        if (row.template_type === 'display') {
+          if (targetGroupId === null) throw new Error('请选择要应用的素材库')
+          if (!(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
+          const config = normalizeConfigTemplateConfig('display', parseJsonObject(row.config_json), normalizeGroupDisplayConfig)
+          await conn.execute(
+            'UPDATE material_groups SET display_config_json = ? WHERE id = ?',
+            [JSON.stringify(config), targetGroupId],
+          )
+          return {
+            message: '展示模板已应用',
+            data: await appData(targetGroupId),
+          }
+        }
+        return {
+          message: row.template_type === 'random' ? '随机模板已准备应用' : '导入模板已准备应用',
+          data: await appData(targetGroupId ?? fallbackGroupId),
+        }
+      })
     },
   }
 
@@ -338,4 +424,88 @@ function previewText(value, maxLength) {
   const text = `${value ?? ''}`.replace(/\s+/g, ' ').trim()
   if (text.length <= maxLength) return text
   return `${text.slice(0, Math.max(1, maxLength - 1))}…`
+}
+
+const CONFIG_TEMPLATE_TYPES = new Set(['random', 'display', 'import'])
+
+function normalizeConfigTemplateType(value) {
+  const type = `${value ?? ''}`.trim()
+  if (!CONFIG_TEMPLATE_TYPES.has(type)) throw new Error('模板类型不支持')
+  return type
+}
+
+function normalizeConfigTemplateName(value) {
+  const name = `${value ?? ''}`.trim().replace(/\s+/g, ' ').slice(0, 120)
+  if (!name) throw new Error('模板名称不能为空')
+  return name
+}
+
+function normalizeConfigTemplateDescription(value) {
+  const description = `${value ?? ''}`.trim().slice(0, 500)
+  return description || null
+}
+
+function normalizeConfigTemplateGroupId(value) {
+  if (value === null || value === undefined || value === '') return null
+  const id = Number(value)
+  if (!Number.isFinite(id) || id <= 0) return null
+  return Math.floor(id)
+}
+
+function normalizeConfigTemplateConfig(templateType, value, normalizeGroupDisplayConfig) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  if (templateType === 'display') return normalizeGroupDisplayConfig(source)
+  return JSON.parse(JSON.stringify(source))
+}
+
+async function loadConfigTemplates(conn, parseJsonObject) {
+  const [rows] = await conn.query(`
+    SELECT
+      id,
+      template_type,
+      name,
+      description,
+      config_json,
+      source_group_id,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM config_templates
+    ORDER BY FIELD(template_type, 'random', 'display', 'import'), updated_at DESC, id DESC
+  `)
+  return rows.map((row) => configTemplateFromRow(row, parseJsonObject))
+}
+
+function configTemplateFromRow(row, parseJsonObject) {
+  return {
+    id: Number(row.id),
+    templateType: normalizeConfigTemplateType(row.template_type),
+    name: `${row.name ?? ''}`,
+    description: row.description ?? null,
+    config: parseJsonObject(row.config_json) ?? {},
+    sourceGroupId: row.source_group_id === null || row.source_group_id === undefined
+      ? null
+      : Number(row.source_group_id),
+    createdAt: row.created_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  }
+}
+
+async function configTemplateMutation(conn, parseJsonObject, message) {
+  return {
+    message,
+    templates: await loadConfigTemplates(conn, parseJsonObject),
+  }
+}
+
+async function nextConfigTemplateCopyName(conn, templateType, sourceName) {
+  const baseName = `${sourceName ?? '配置模板'}`.replace(/\s+副本(?:\s+\d+)?$/, '').slice(0, 100) || '配置模板'
+  for (let index = 1; index <= 100; index += 1) {
+    const name = index === 1 ? `${baseName} 副本` : `${baseName} 副本 ${index}`
+    const [rows] = await conn.execute(
+      'SELECT id FROM config_templates WHERE template_type = ? AND name = ? LIMIT 1',
+      [templateType, name],
+    )
+    if (!rows.length) return name
+  }
+  return `${baseName} 副本 ${Date.now()}`
 }

@@ -20,6 +20,26 @@ export function createAccessService(ctx) {
       return repository.global_search(payload, req)
     },
 
+    async load_config_templates(payload, req) {
+      return repository.load_config_templates(payload, req)
+    },
+
+    async save_config_template(payload, req) {
+      return repository.save_config_template(payload, req)
+    },
+
+    async copy_config_template(payload, req) {
+      return repository.copy_config_template(payload, req)
+    },
+
+    async delete_config_template(payload, req) {
+      return repository.delete_config_template(payload, req)
+    },
+
+    async apply_config_template(payload, req) {
+      return repository.apply_config_template(payload, req)
+    },
+
     async initialize_database(payload, req) {
       return repository.initialize_database(payload, req)
     },

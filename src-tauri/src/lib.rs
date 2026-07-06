@@ -15,6 +15,11 @@ use tauri::{AppHandle, Manager};
 mod import_commands;
 mod global_search;
 mod tag_commands;
+mod config_templates;
+use config_templates::{
+    apply_config_template, copy_config_template, delete_config_template, load_config_templates,
+    save_config_template,
+};
 use global_search::global_search;
 use import_commands::{
     cancel_import_session, check_import_capacity, cleanup_import_session_staging,
@@ -3101,6 +3106,33 @@ fn drop_index_if_exists(conn: &mut PooledConn, table: &str, index: &str) -> AppR
     }
 }
 
+// 中文注释：配置模板表统一保存随机、展示和导入策略，桌面端与浏览器端保持同一数据契约。
+fn create_config_template_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS config_templates (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            template_type VARCHAR(20) NOT NULL,
+            name VARCHAR(120) NOT NULL,
+            description VARCHAR(500) NULL,
+            config_json LONGTEXT NOT NULL,
+            source_group_id BIGINT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_config_templates_type_name (template_type, name),
+            KEY idx_config_templates_type_updated (template_type, updated_at),
+            KEY idx_config_templates_source_group (source_group_id),
+            CONSTRAINT fk_config_templates_source_group
+                FOREIGN KEY (source_group_id)
+                REFERENCES material_groups(id)
+                ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建配置模板表：{err}"))
+}
+
 // 中文注释：是什么：create_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -3552,6 +3584,8 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(err) => return Err(format!("无法更新规则预设模板字段：{err}")),
     }
 
+    create_config_template_schema(conn)?;
+
     conn.query_drop(
         r#"
         CREATE TABLE IF NOT EXISTS quote_groups (
@@ -3827,6 +3861,8 @@ const TAG_MANAGEMENT_SCHEMA_VERSION: u64 = 20;
 const TAG_MANAGEMENT_SCHEMA_NAME: &str = "tag_management";
 const MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION: u64 = 21;
 const MEMORY_REVIEW_MANAGEMENT_SCHEMA_NAME: &str = "memory_review_management";
+const CONFIG_TEMPLATE_CENTER_SCHEMA_VERSION: u64 = 22;
+const CONFIG_TEMPLATE_CENTER_SCHEMA_NAME: &str = "config_template_center";
 
 // 中文注释：是什么：ensure_schema_migrations_table 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensure_schema_migrations_table 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
@@ -3887,6 +3923,11 @@ fn add_display_config_schema(conn: &mut PooledConn) -> AppResult<()> {
         "material_groups",
         "display_config_json LONGTEXT NULL",
     )
+}
+
+// 中文注释：旧库升级时补齐配置模板中心表，避免桌面端缺少模板保存入口。
+fn add_config_template_center_schema(conn: &mut PooledConn) -> AppResult<()> {
+    create_config_template_schema(conn)
 }
 
 // 中文注释：是什么：add_complex_request_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_complex_request_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -4501,6 +4542,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION,
             MEMORY_REVIEW_MANAGEMENT_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, CONFIG_TEMPLATE_CENTER_SCHEMA_VERSION)? {
+        add_config_template_center_schema(conn)?;
+        record_schema_migration(
+            conn,
+            CONFIG_TEMPLATE_CENTER_SCHEMA_VERSION,
+            CONFIG_TEMPLATE_CENTER_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -12167,6 +12216,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_app_data,
             global_search,
+            load_config_templates,
+            save_config_template,
+            copy_config_template,
+            delete_config_template,
+            apply_config_template,
             check_import_capacity,
             list_import_sessions,
             create_import_session,

@@ -392,6 +392,7 @@ export type ServerOpsStatus = {
       createdAt: string
     }>
   }
+  accessFailures?: AccessFailureRecord[]
   alerts?: Array<{
     code: string
     level: string
@@ -402,6 +403,62 @@ export type ServerOpsStatus = {
     errorLogPath: string
     auditLogPath?: string
   }
+}
+
+export type AccessFailureRecord = {
+  key: string
+  count: number
+  locked: boolean
+  retryAfterSeconds: number
+  expiresAt: string
+}
+
+export type DataQualityIssue = {
+  severity: 'critical' | 'warning' | 'info' | string
+  code: string
+  label: string
+  count: number
+  suggestion: string
+}
+
+export type DuplicateContentGroup = {
+  source: 'material' | 'quote' | string
+  duplicateKey: string
+  itemCount: number
+  groupCount: number
+  preview: string
+  samples: string[]
+}
+
+export type DataDiagnostics = {
+  checkedAt: string
+  quality: {
+    score: number
+    checkedAt: string
+    summary: {
+      materialGroups: { total: number; active: number; archived: number; deleted: number }
+      materialItems: { active: number; disabled: number; zeroWeight: number; empty: number; imported: number }
+      quoteItems: { active: number; disabled: number; zeroWeight: number; empty: number }
+      history: { active: number; empty: number; mediaResults: number }
+      recycleEntries: number
+    }
+    issues: DataQualityIssue[]
+  }
+  duplicates: {
+    totalGroups: number
+    duplicateItemCount: number
+    groups: DuplicateContentGroup[]
+  }
+  media: Omit<MediaConsistencyReport, 'checkedAt'> & {
+    checkedAt: string | null
+  }
+  accessFailures: AccessFailureRecord[]
+}
+
+export type DiagnosticBundleExport = {
+  fileName: string
+  mimeType: string
+  content: string
 }
 
 export type RandomStatsRow = {
