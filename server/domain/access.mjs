@@ -20,6 +20,10 @@ export function createAccessCommands(ctx) {
       return service.revoke_access_sessions(payload, req)
     },
 
+    async save_access_mode(payload, req) {
+      return service.save_access_mode(payload, req)
+    },
+
     async issue_api_token(payload, req) {
       return service.issue_api_token(payload, req)
     },

@@ -19,6 +19,8 @@ import {
 } from './runtime/config.mjs'
 import {
   PUBLIC_COMMANDS,
+  accessReadOnly,
+  assertCommandWritable,
   getAccessConfig,
   initializeAccessConfig,
   logAccess,
@@ -41,6 +43,7 @@ import {
   errorMessage,
   notifyOpsAlerts,
   opsStatus,
+  publicHealthStatus,
   repairMissingImportMaterialAssetsOnce,
   restoreBackupZip,
   runImportQueueOnce,
@@ -124,11 +127,7 @@ const server = http.createServer(async (req, res) => {
       const status = await opsStatus()
       // 中文注释：是什么：runBackgroundTask 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runBackgroundTask 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
-      sendJson(res, 200, {
-        ok: status.ok,
-        service: 'random-token-studio',
-        time: status.time,
-      })
+      sendJson(res, 200, await publicHealthStatus(status))
       return
     }
 
@@ -173,6 +172,10 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
+      if (accessReadOnly()) {
+        sendJson(res, 403, { error: '当前处于只读访问模式，恢复备份已被禁用' })
+        return
+      }
       const body = await readRawBody(req, MAX_ZIP_RESTORE_BYTES)
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const result = await withConfiguredConn(async (conn) => {
@@ -202,6 +205,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
+      assertCommandWritable(command)
 
       const payload = await readJsonBody(req)
       const result = await handler(payload, req)

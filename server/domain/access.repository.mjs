@@ -29,6 +29,7 @@ export function createAccessRepository(ctx) {
     recordAccessFailure,
     requestAccessToken,
     revokeAccessSessions,
+    saveAccessMode,
     saveSettingsToDb,
     sha256,
     syncMaterialGroupTags,
@@ -46,6 +47,7 @@ export function createAccessRepository(ctx) {
       return {
         required: Boolean(ctx.accessConfig?.required),
         authenticated: verifyAccessToken(requestAccessToken(req), req),
+        readOnly: Boolean(ctx.accessConfig?.readOnly),
       }
     },
 
@@ -74,6 +76,10 @@ export function createAccessRepository(ctx) {
 
     async revoke_access_sessions(payload, req) {
       return revokeAccessSessions(req, payload)
+    },
+
+    async save_access_mode(payload) {
+      return saveAccessMode(payload)
     },
 
     async issue_api_token(_payload, req) {

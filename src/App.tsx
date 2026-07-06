@@ -3740,6 +3740,13 @@ function App() {
     })
   }
 
+  async function saveAccessMode(readOnly: boolean) {
+    return runAction(async () => {
+      const result = await accessBackend.saveAccessMode(readOnly)
+      setNotice(result.message)
+    })
+  }
+
   // 中文注释：是什么：persistSettings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 persistSettings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function persistSettings(partial: Partial<AppSettings>) {
     if (!data?.status.ok) return
@@ -9230,6 +9237,7 @@ function App() {
           onUndoOperationEntry={undoOperationEntry}
           onLoadAccessAudit={loadAccessAudit}
           onRevokeAccessSessions={revokeAccessSessions}
+          onSaveAccessMode={saveAccessMode}
         />
       ) : null}
 

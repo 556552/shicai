@@ -71,6 +71,7 @@ export type OpsGovernancePanelProps = {
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
   onLoadAccessAudit: () => Promise<AccessAuditState>
   onRevokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) => Promise<boolean>
+  onSaveAccessMode: (readOnly: boolean) => Promise<boolean>
 }
 
 // 中文注释：是什么：recycleTypeLabel 的函数实现；为什么：治理中心需要把数据库 target_type 转成用户可读分类；用处：回收站筛选、行信息和批量恢复；目的：避免多处重复写类型映射。
@@ -260,6 +261,7 @@ export function OpsGovernancePanel({
   onUndoOperationEntry,
   onLoadAccessAudit,
   onRevokeAccessSessions,
+  onSaveAccessMode,
 }: OpsGovernancePanelProps) {
   const [activeView, setActiveView] = useState<GovernanceView>('quality')
   const [query, setQuery] = useState('')
@@ -279,6 +281,9 @@ export function OpsGovernancePanel({
   const databaseStatus = opsStatus?.database
   const diskStatus = opsStatus?.disk
   const backupStatus = opsStatus?.backup ?? null
+  const remoteBackupStatus = opsStatus?.remoteBackup
+  const versionStatus = opsStatus?.version
+  const migrationStatus = opsStatus?.migration
   const displayObservations = opsStatus?.displayObservations
   const displayRiskFlags = displayObservations?.topRiskFlags ?? []
   const recentDisplayObservations = displayObservations?.recent ?? []
@@ -410,6 +415,11 @@ export function OpsGovernancePanel({
     if (ok) await refreshAccessAudit()
   }
 
+  async function toggleAccessReadOnly() {
+    const ok = await onSaveAccessMode(!accessAudit?.access?.readOnly)
+    if (ok) await refreshAccessAudit()
+  }
+
   function updateBackupPolicy(patch: Partial<BackupPolicy>) {
     setBackupPolicy((current) => {
       const next = { ...current, ...patch }
@@ -419,12 +429,18 @@ export function OpsGovernancePanel({
   }
 
   useEffect(() => {
-    if (activeView !== 'access' || !statusOk) return
+    if (activeView !== 'access' || !statusOk || !browserMode) return
     const refreshTimer = window.setTimeout(() => {
       void refreshAccessAudit()
     })
     return () => window.clearTimeout(refreshTimer)
-  }, [activeView, refreshAccessAudit, statusOk])
+  }, [activeView, browserMode, refreshAccessAudit, statusOk])
+
+  useEffect(() => {
+    if (browserMode || activeView !== 'access') return
+    const resetTimer = window.setTimeout(() => setActiveView('quality'), 0)
+    return () => window.clearTimeout(resetTimer)
+  }, [activeView, browserMode])
 
   return (
     <>
@@ -540,6 +556,21 @@ export function OpsGovernancePanel({
                 <em>{backupStatus ? `${backupStatus.kind} · 图片 ${formatFileSize(backupStatus.assetBytes ?? 0)}` : '请先执行一次备份'}</em>
               </div>
               <div>
+                <span>异地备份</span>
+                <strong>{remoteBackupStatus?.enabled ? (remoteBackupStatus.ok ? '正常' : '待检查') : '未配置'}</strong>
+                <em>{remoteBackupStatus?.enabled ? `${remoteBackupStatus.destination || '远端'} · ${remoteBackupStatus.successfulAt?.slice(0, 16) ?? '未成功'}` : remoteBackupStatus?.message ?? '可通过 BACKUP_REMOTE_DEST 配置'}</em>
+              </div>
+              <div>
+                <span>版本升级</span>
+                <strong>{versionStatus?.upgradeAvailable ? `可升级 ${versionStatus.latestKnown}` : versionStatus?.current ?? '未知'}</strong>
+                <em>{versionStatus?.upgradeAvailable ? '请按维护窗口升级' : versionStatus?.message ?? '未配置升级源'}</em>
+              </div>
+              <div>
+                <span>数据库迁移</span>
+                <strong>{migrationStatus?.ok ? `v${migrationStatus.currentVersion}` : '待处理'}</strong>
+                <em>{migrationStatus ? `已应用 ${migrationStatus.appliedCount} · 待处理 ${migrationStatus.pendingCount}` : '未读取迁移状态'}</em>
+              </div>
+              <div>
                 <span>图片存储</span>
                 <strong>{formatFileSize(opsStatus.imageStorage?.totalBytes ?? 0)}</strong>
                 <em>{opsStatus.imageStorage?.ok ? `${opsStatus.imageStorage.fileCount} 个去重文件` : opsStatus.imageStorage?.message ?? '未读取'}</em>
@@ -573,7 +604,7 @@ export function OpsGovernancePanel({
                     { value: 'recycle', label: '回收站' },
                     { value: 'journal', label: '操作日志' },
                     { value: 'media', label: '媒体巡检' },
-                    { value: 'access', label: '权限审计' },
+                    { value: 'access', label: '权限审计', disabled: !browserMode, title: browserMode ? undefined : '权限审计仅支持浏览器服务器模式' },
                   ]}
                 />
               </div>
@@ -836,6 +867,7 @@ export function OpsGovernancePanel({
               {activeView === 'access' ? (
                 <div className="governance-pane">
                   <div className="governance-media-summary">
+                    <span>{accessAudit?.access?.readOnly ? '只读模式' : '可写模式'}</span>
                     <span>会话 {accessAudit?.sessions.length ?? 0}</span>
                     <span>其他设备 {otherAccessSessionCount}</span>
                     <span>失败记录 {accessAudit?.failures.length ?? 0}</span>
@@ -849,6 +881,9 @@ export function OpsGovernancePanel({
                     <NativeButton className="native-action-button primary" type="button" onClick={() => void revokeAccessSession('others')} disabled={busy || accessAuditLoading || !otherAccessSessionCount}>
                       <LogOut size={15} />
                       <span>登出其他设备</span>
+                    </NativeButton>
+                    <NativeButton className="native-action-button" type="button" onClick={() => void toggleAccessReadOnly()} disabled={busy || accessAuditLoading || !accessAudit}>
+                      <span>{accessAudit?.access?.readOnly ? '关闭只读' : '开启只读'}</span>
                     </NativeButton>
                   </div>
 
@@ -959,6 +994,33 @@ export function OpsGovernancePanel({
                   <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
                     {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} · {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
                   </span>
+                ))}
+              </div>
+            ) : null}
+
+            {remoteBackupStatus ? (
+              <div className="ops-list">
+                <strong>异地备份状态</strong>
+                <span>{remoteBackupStatus.enabled ? `${remoteBackupStatus.provider} · ${remoteBackupStatus.destination || '远端已配置'}` : '未启用异地备份'}</span>
+                <span>{remoteBackupStatus.message}{remoteBackupStatus.lagHours !== null ? ` · 滞后 ${remoteBackupStatus.lagHours} 小时` : ''}</span>
+              </div>
+            ) : null}
+
+            {versionStatus ? (
+              <div className="ops-list">
+                <strong>版本升级提示</strong>
+                <span>当前 {versionStatus.current}{versionStatus.latestKnown ? ` · 最新 ${versionStatus.latestKnown}` : ' · 未配置最新版本'}</span>
+                <span>{versionStatus.upgradeAvailable ? '建议先备份，再在维护窗口执行升级和迁移。' : versionStatus.message}</span>
+              </div>
+            ) : null}
+
+            {migrationStatus ? (
+              <div className="ops-list">
+                <strong>迁移报告</strong>
+                <span>当前 v{migrationStatus.currentVersion} / 最新 v{migrationStatus.latestVersion} · 已应用 {migrationStatus.appliedCount} · 待处理 {migrationStatus.pendingCount}</span>
+                {migrationStatus.message ? <span>{migrationStatus.message}</span> : null}
+                {migrationStatus.migrations.slice(-5).map((migration) => (
+                  <span key={migration.version}>v{migration.version} · {migration.name} · {migration.status === 'applied' ? `已应用 ${migration.appliedAt?.slice(0, 16) ?? ''}` : '待处理'}</span>
                 ))}
               </div>
             ) : null}

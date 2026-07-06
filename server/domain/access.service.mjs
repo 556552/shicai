@@ -20,6 +20,10 @@ export function createAccessService(ctx) {
       return repository.revoke_access_sessions(payload, req)
     },
 
+    async save_access_mode(payload, req) {
+      return repository.save_access_mode(payload, req)
+    },
+
     async issue_api_token(payload, req) {
       return repository.issue_api_token(payload, req)
     },

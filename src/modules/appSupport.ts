@@ -323,6 +323,29 @@ export type ServerOpsStatus = {
   startedAt: string
   time: string
   uptimeSeconds: number
+  version?: {
+    current: string
+    latestKnown: string | null
+    upgradeAvailable: boolean
+    releaseNotesUrl: string | null
+    checkedAt: string
+    message: string
+  }
+  migration?: {
+    ok: boolean
+    currentVersion: number
+    latestVersion: number
+    pendingCount: number
+    appliedCount: number
+    latestAppliedAt: string | null
+    message?: string
+    migrations: Array<{
+      version: number
+      name: string
+      status: string
+      appliedAt: string | null
+    }>
+  }
   database: {
     ok: boolean
     latencyMs?: number
@@ -343,6 +366,16 @@ export type ServerOpsStatus = {
     assetBytes: number
     warningCount: number
   } | null
+  remoteBackup?: {
+    enabled: boolean
+    ok: boolean
+    provider: string
+    destination: string
+    successfulAt: string | null
+    checkedAt: string | null
+    lagHours: number | null
+    message: string
+  }
   backupFiles?: Array<{
     name: string
     path: string
@@ -710,6 +743,7 @@ export function materialAssetImageSrc(asset: MaterialAsset | null | undefined, p
 export type AccessStatus = {
   required: boolean
   authenticated: boolean
+  readOnly?: boolean
 }
 
 export type AccessVerification = {

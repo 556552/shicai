@@ -44,7 +44,7 @@ import type {
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { GlobalSearchResponse } from './globalSearchTypes'
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
-import type { AccessAuditState, AccessSessionMutationResult, AccessSessionRevokeMode } from './accessAuditTypes'
+import type { AccessAuditState, AccessModeMutationResult, AccessSessionMutationResult, AccessSessionRevokeMode } from './accessAuditTypes'
 import type {
   IssueApiTokenResult,
   OpenCapabilitiesState,
@@ -156,6 +156,8 @@ export function useAccessBackend() {
       callBackend<AccessAuditState>('load_access_audit'),
     revokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) =>
       callBackend<AccessSessionMutationResult>('revoke_access_sessions', { mode, sessionId }),
+    saveAccessMode: (readOnly: boolean) =>
+      callBackend<AccessModeMutationResult>('save_access_mode', { readOnly }),
   }), [])
 }
 

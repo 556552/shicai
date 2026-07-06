@@ -107,6 +107,7 @@ function applyMemoryReviewOrder(reviews: MemoryReview[], order: number[]) {
   return [...ordered, ...reviews.filter((review) => !orderedIds.has(review.id))]
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useMemoryReviewOrder(reviews: MemoryReview[]) {
   const [order, dispatch] = useReducer(memoryReviewOrderReducer, [])
   const reviewIds = useMemo(() => reviews.map((review) => review.id), [reviews])

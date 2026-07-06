@@ -58,6 +58,8 @@ import {
 } from './config.mjs'
 import {
   PUBLIC_COMMANDS,
+  accessReadOnly,
+  assertCommandWritable,
   accessClientKey,
   assertAccessNotLocked,
   clearAccessFailures,
@@ -75,6 +77,7 @@ import {
   requestOriginAllowed,
   responseCorsOrigin,
   revokeAccessSessions,
+  saveAccessMode,
   setAccessCookie,
   verifyAccessPassword,
   verifyAccessToken,
@@ -117,6 +120,7 @@ import {
   loadDataDiagnostics,
   notifyOpsAlerts,
   opsStatus,
+  publicHealthStatus,
   runMediaConsistencyCheck,
   writeBackupStatus,
 } from './ops.mjs'
@@ -1762,7 +1766,9 @@ export function createServerCommandContext() {
   get accessConfig() {
     return getAccessConfig()
   },
+  accessReadOnly,
   actorLabel,
+  assertCommandWritable,
   adaptiveMemoryOutcome,
   appData,
   assertAccessNotLocked,
@@ -1873,6 +1879,7 @@ export function createServerCommandContext() {
   requestAccessToken,
   resolveImportStagingPath,
   revokeAccessSessions,
+  saveAccessMode,
   restoreBackupData,
   restoreRecycleEntry,
   runMediaConsistencyCheck,
@@ -1911,6 +1918,8 @@ export {
   PORT,
   PUBLIC_COMMANDS,
   SECURITY_HEADERS,
+  accessReadOnly,
+  assertCommandWritable,
   actorLabel,
   appData,
   cleanupExpiredImportStaging,
@@ -1923,6 +1932,7 @@ export {
   mimeTypes,
   notifyOpsAlerts,
   opsStatus,
+  publicHealthStatus,
   repairMissingImportMaterialAssetsOnce,
   requestAccessToken,
   requestId,

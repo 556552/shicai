@@ -415,6 +415,7 @@ const browserOnly = new Set([
   'verify_access',
   'load_access_audit',
   'revoke_access_sessions',
+  'save_access_mode',
   'issue_api_token',
   'load_open_capabilities',
   'save_open_capabilities',

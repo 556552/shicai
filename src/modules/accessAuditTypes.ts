@@ -31,6 +31,14 @@ export type AccessLockedSource = {
 export type AccessAuditState = {
   generatedAt: string
   currentSessionId: string | null
+  access?: {
+    required: boolean
+    readOnly: boolean
+    source: string
+    sessionTtlMs: number
+    maxFailures: number
+    failureWindowMs: number
+  }
   sessions: AccessSessionEntry[]
   failures: AccessFailureEntry[]
   lockedSources: AccessLockedSource[]
@@ -40,5 +48,10 @@ export type AccessSessionRevokeMode = 'others' | 'session'
 
 export type AccessSessionMutationResult = {
   revokedCount: number
+  message: string
+}
+
+export type AccessModeMutationResult = {
+  readOnly: boolean
   message: string
 }

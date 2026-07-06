@@ -14,6 +14,7 @@ export const accessLogPath = path.join(logsDir, 'access.log')
 export const errorLogPath = path.join(logsDir, 'error.log')
 export const auditLogPath = path.join(logsDir, 'audit.log')
 export const backupStatePath = path.join(dataDir, 'backup-status.json')
+export const remoteBackupStatePath = path.join(dataDir, 'remote-backup-status.json')
 export const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
 export const openCapabilitiesPath = path.join(dataDir, 'open-capabilities.json')
 export const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
@@ -41,11 +42,15 @@ export const ACCESS_SESSION_HISTORY_LIMIT = readNumberEnv('ACCESS_SESSION_HISTOR
 export const ACCESS_FAILURE_HISTORY_LIMIT = readNumberEnv('ACCESS_FAILURE_HISTORY_LIMIT', 120, { integer: true, min: 1, max: 1000 })
 export const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
 export const ACCESS_PASSWORD_ITERATIONS = 120000
+export const ACCESS_READ_ONLY_DEFAULT = /^(1|true|yes)$/i.test(process.env.ACCESS_READ_ONLY ?? '')
 export const CONTENT_SECURITY_POLICY = `${process.env.CONTENT_SECURITY_POLICY ?? ''}`.trim()
 
 export const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
 export const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })
 export const OPS_BACKUP_MAX_AGE_HOURS = readNumberEnv('OPS_BACKUP_MAX_AGE_HOURS', 48, { min: 1 })
+export const BACKUP_REMOTE_DEST = `${process.env.BACKUP_REMOTE_DEST ?? ''}`.trim()
+export const APP_LATEST_VERSION = `${process.env.APP_LATEST_VERSION ?? ''}`.trim()
+export const APP_RELEASE_NOTES_URL = `${process.env.APP_RELEASE_NOTES_URL ?? ''}`.trim()
 
 export const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',

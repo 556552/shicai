@@ -9,6 +9,7 @@ import {
   ACCESS_MAX_FAILURES,
   ACCESS_PASSWORD_ALGORITHM,
   ACCESS_PASSWORD_ITERATIONS,
+  ACCESS_READ_ONLY_DEFAULT,
   ACCESS_SESSION_HISTORY_LIMIT,
   ACCESS_TOKEN_TTL_MS,
   MAX_LOG_BYTES,
@@ -30,16 +31,25 @@ export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
 const READ_COMMANDS = new Set([
   'access_status',
   'load_access_audit',
+  'load_open_capabilities',
   'load_history',
   'load_history_page',
   'load_app_data',
+  'load_config_templates',
   'load_history_detail',
   'load_history_result',
   'load_material_page',
   'load_material_versions',
   'load_items_for_groups',
+  'get_material_detail',
+  'check_import_capacity',
+  'list_import_sessions',
+  'get_import_item_asset',
   'list_background_assets',
   'pick_background_asset',
+  'load_tag_center',
+  'load_tag_suggestions',
+  'list_auto_tag_rules',
   'load_operation_journal',
   'load_recycle_bin',
   'load_data_diagnostics',
@@ -47,7 +57,18 @@ const READ_COMMANDS = new Set([
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',
+  'load_analytics_report',
+  'test_open_webhook',
   'test_connection',
+])
+const READ_ONLY_ADMIN_COMMANDS = new Set([
+  'create_backup',
+  'export_diagnostic_bundle',
+  'export_memory_reviews',
+  'global_search',
+  'issue_api_token',
+  'revoke_access_sessions',
+  'save_access_mode',
 ])
 
 // 中文注释：是什么：legacyHashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 legacyHashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -82,6 +103,7 @@ function createAccessConfig(password, source) {
   return {
     required: true,
     source,
+    readOnly: ACCESS_READ_ONLY_DEFAULT,
     salt,
     algorithm: ACCESS_PASSWORD_ALGORITHM,
     iterations: ACCESS_PASSWORD_ITERATIONS,
@@ -93,10 +115,12 @@ function createAccessConfig(password, source) {
 // 中文注释：是什么：normalizeStoredAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeStoredAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeStoredAccessConfig(value) {
   if (!value || typeof value !== 'object') return null
+  const readOnly = typeof value.readOnly === 'boolean' ? value.readOnly : ACCESS_READ_ONLY_DEFAULT
   if (value.required === false) {
     return {
       required: false,
       source: `${value.source ?? 'file'}`.slice(0, 40),
+      readOnly,
     }
   }
   if (value.required !== true) return null
@@ -112,6 +136,7 @@ function normalizeStoredAccessConfig(value) {
   return {
     required: true,
     source: `${value.source ?? 'file'}`.slice(0, 40),
+    readOnly,
     salt,
     algorithm,
     ...(iterations ? { iterations } : {}),
@@ -120,23 +145,33 @@ function normalizeStoredAccessConfig(value) {
   }
 }
 
-// 中文注释：是什么：readAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function readAccessConfig() {
-  const envPassword = process.env.MOBILE_ACCESS_PASSWORD
-  if (envPassword) {
-    return createAccessConfig(envPassword, 'env')
-  }
-
+async function readStoredAccessConfig({ warn = true } = {}) {
   try {
     const content = await readFile(accessPath, 'utf8')
     const normalized = normalizeStoredAccessConfig(JSON.parse(content))
     if (normalized) return normalized
-    console.warn('[config] server-data/access.json 无效，已重新生成手机访问密码')
+    if (warn) console.warn('[config] server-data/access.json 无效，已重新生成手机访问密码')
   } catch (error) {
-    if (error?.code !== 'ENOENT') {
+    if (warn && error?.code !== 'ENOENT') {
       console.warn(`[config] 无法读取访问配置，已重新生成手机访问密码：${errorMessage(error)}`)
     }
   }
+  return null
+}
+
+// 中文注释：是什么：readAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function readAccessConfig() {
+  const envPassword = process.env.MOBILE_ACCESS_PASSWORD
+  if (envPassword) {
+    const stored = await readStoredAccessConfig({ warn: false })
+    return {
+      ...createAccessConfig(envPassword, 'env'),
+      readOnly: stored?.readOnly ?? ACCESS_READ_ONLY_DEFAULT,
+    }
+  }
+
+  const stored = await readStoredAccessConfig()
+  if (stored) return stored
 
   const password = randomBytes(4).toString('hex')
   const config = createAccessConfig(password, 'generated')
@@ -330,6 +365,14 @@ function loadAccessAudit(req, options = {}) {
   return {
     generatedAt: new Date().toISOString(),
     currentSessionId: currentAccessSessionId(req),
+    access: {
+      required: Boolean(accessConfig?.required),
+      readOnly: accessReadOnly(),
+      source: `${accessConfig?.source ?? 'unknown'}`.slice(0, 40),
+      sessionTtlMs: ACCESS_TOKEN_TTL_MS,
+      maxFailures: ACCESS_MAX_FAILURES,
+      failureWindowMs: ACCESS_FAILURE_WINDOW_MS,
+    },
     sessions: summarizeAccessSessions(req, options.sessionLimit),
     failures: summarizeAccessFailureRecords(options.failureLimit),
     lockedSources: summarizeAccessFailures(options.lockedLimit),
@@ -356,6 +399,48 @@ function revokeAccessSessions(req, options = {}) {
   return {
     revokedCount,
     message: revokedCount ? `已登出 ${revokedCount} 个会话` : '没有需要登出的会话',
+  }
+}
+
+function commandAllowedInReadOnly(command) {
+  const name = `${command ?? ''}`
+  return (
+    PUBLIC_COMMANDS.has(name) ||
+    READ_COMMANDS.has(name) ||
+    READ_ONLY_ADMIN_COMMANDS.has(name)
+  )
+}
+
+function assertCommandWritable(command) {
+  if (!accessReadOnly() || commandAllowedInReadOnly(command)) return
+  const error = new Error('当前处于只读访问模式，写入类操作已被管理员禁用')
+  error.statusCode = 403
+  throw error
+}
+
+function accessReadOnly() {
+  return Boolean(accessConfig?.readOnly)
+}
+
+async function persistAccessConfig(config) {
+  const { generatedPassword: _generatedPassword, ...persisted } = config ?? {}
+  await mkdir(dataDir, { recursive: true })
+  await writeFile(accessPath, `${JSON.stringify(persisted, null, 2)}\n`)
+}
+
+async function saveAccessMode(options = {}) {
+  if (!accessConfig) accessConfig = await readAccessConfig()
+  const readOnly = Boolean(options.readOnly ?? options.read_only)
+  accessConfig = {
+    ...accessConfig,
+    readOnly,
+    source: accessConfig.source === 'env' ? 'env' : `${accessConfig.source ?? 'file'}`.slice(0, 40),
+    updatedAt: new Date().toISOString(),
+  }
+  await persistAccessConfig(accessConfig)
+  return {
+    readOnly,
+    message: readOnly ? '只读访问模式已开启' : '只读访问模式已关闭',
   }
 }
 
@@ -445,7 +530,7 @@ function logError(error, req, requestIdValue) {
 
 // 中文注释：是什么：logAudit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logAudit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function logAudit(req, command, requestIdValue) {
-  if (READ_COMMANDS.has(command)) return
+  if (commandAllowedInReadOnly(command) && !READ_ONLY_ADMIN_COMMANDS.has(command)) return
   void appendJsonLog(auditLogPath, {
     time: new Date().toISOString(),
     requestId: requestIdValue,
@@ -500,9 +585,12 @@ export function getAccessConfig() {
 
 export {
   accessClientKey,
+  accessReadOnly,
   appendJsonLog,
+  assertCommandWritable,
   assertAccessNotLocked,
   clearAccessFailures,
+  commandAllowedInReadOnly,
   issueAccessToken,
   loadAccessAudit,
   logAccess,
@@ -515,6 +603,7 @@ export {
   requestIpAllowed,
   requestOriginAllowed,
   responseCorsOrigin,
+  saveAccessMode,
   setAccessCookie,
   summarizeAccessFailures,
   verifyAccessPassword,

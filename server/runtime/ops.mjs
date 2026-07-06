@@ -6,7 +6,11 @@ import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { backgroundUploadDir, materialUploadDir } from '../media/assets.mjs'
 import { appendJsonLog, summarizeAccessFailures } from './access.mjs'
 import { withConfiguredConn } from './schema.mjs'
+import { SCHEMA_MIGRATIONS } from './schema.mjs'
 import {
+  APP_LATEST_VERSION,
+  APP_RELEASE_NOTES_URL,
+  BACKUP_REMOTE_DEST,
   OPS_ALERT_MIN_INTERVAL_MS,
   OPS_ALERT_WEBHOOK_URL,
   OPS_BACKUP_MAX_AGE_HOURS,
@@ -18,6 +22,8 @@ import {
   dataDir,
   errorLogPath,
   logsDir,
+  projectRoot,
+  remoteBackupStatePath,
 } from './config.mjs'
 
 const startedAt = new Date().toISOString()
@@ -72,6 +78,169 @@ async function readBackupFiles() {
       .slice(0, 20)
   } catch {
     return []
+  }
+}
+
+function maskRemoteDestination(value) {
+  const text = `${value ?? ''}`.trim()
+  if (!text) return ''
+  try {
+    const url = new URL(text)
+    const host = url.host || 'remote'
+    const pathParts = url.pathname.split('/').filter(Boolean)
+    const tail = pathParts.length ? `/${pathParts.at(-1)}` : ''
+    return `${url.protocol}//${host}${tail}`
+  } catch {
+    const sanitized = text.replace(/\/\/[^/@\s]+@/, '//***@')
+    const parts = sanitized.split(/[/:]/).filter(Boolean)
+    return parts.length > 1 ? `${parts[0]}...${parts.at(-1)}` : '已配置'
+  }
+}
+
+async function readRemoteBackupStatus() {
+  const configured = Boolean(BACKUP_REMOTE_DEST)
+  try {
+    const raw = parseJsonObject(await readFile(remoteBackupStatePath, 'utf8')) ?? {}
+    const successfulAt = raw.successfulAt ? `${raw.successfulAt}` : null
+    const checkedAt = raw.checkedAt ? `${raw.checkedAt}` : successfulAt
+    const lagHours = successfulAt
+      ? Math.max(0, Math.round(((Date.now() - Date.parse(successfulAt)) / 36e5) * 10) / 10)
+      : null
+    return {
+      enabled: Boolean(raw.enabled ?? configured),
+      ok: Boolean(raw.ok ?? raw.successfulAt),
+      provider: `${raw.provider ?? 'custom'}`.slice(0, 40),
+      destination: maskRemoteDestination(raw.destination ?? BACKUP_REMOTE_DEST),
+      successfulAt,
+      checkedAt,
+      lagHours,
+      message: `${raw.message ?? (successfulAt ? '异地备份状态已上报' : '未找到异地备份成功记录')}`.slice(0, 240),
+    }
+  } catch {
+    return {
+      enabled: configured,
+      ok: !configured,
+      provider: configured ? 'custom' : 'none',
+      destination: maskRemoteDestination(BACKUP_REMOTE_DEST),
+      successfulAt: null,
+      checkedAt: null,
+      lagHours: null,
+      message: configured ? '已配置异地备份目标，但尚未上报成功状态' : '未配置异地备份目标',
+    }
+  }
+}
+
+let packageInfoCache = null
+
+async function readPackageInfo() {
+  if (packageInfoCache) return packageInfoCache
+  try {
+    const raw = parseJsonObject(await readFile(path.join(projectRoot, 'package.json'), 'utf8')) ?? {}
+    packageInfoCache = {
+      name: `${raw.name ?? 'random-token-studio'}`,
+      version: `${raw.version ?? '0.0.0'}`,
+    }
+  } catch {
+    packageInfoCache = { name: 'random-token-studio', version: '0.0.0' }
+  }
+  return packageInfoCache
+}
+
+function compareVersions(left, right) {
+  const leftParts = `${left ?? ''}`.split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0)
+  const rightParts = `${right ?? ''}`.split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0)
+  for (let index = 0; index < Math.max(leftParts.length, rightParts.length); index += 1) {
+    const delta = (leftParts[index] ?? 0) - (rightParts[index] ?? 0)
+    if (delta) return delta
+  }
+  return 0
+}
+
+async function versionReport() {
+  const pkg = await readPackageInfo()
+  const latestKnown = APP_LATEST_VERSION || null
+  const upgradeAvailable = Boolean(latestKnown && compareVersions(pkg.version, latestKnown) < 0)
+  return {
+    current: pkg.version,
+    latestKnown,
+    upgradeAvailable,
+    releaseNotesUrl: APP_RELEASE_NOTES_URL || null,
+    checkedAt: new Date().toISOString(),
+    message: upgradeAvailable ? `发现新版本 ${latestKnown}` : '当前没有配置新版本提示',
+  }
+}
+
+async function migrationReport() {
+  try {
+    return await withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query('SELECT version, name, applied_at FROM schema_migrations ORDER BY version ASC')
+      const applied = new Map(rows.map((row) => [Number(row.version), row]))
+      const migrations = SCHEMA_MIGRATIONS.map((migration) => {
+        const row = applied.get(Number(migration.version))
+        return {
+          version: migration.version,
+          name: migration.name,
+          status: row ? 'applied' : 'pending',
+          appliedAt: row?.applied_at ? new Date(row.applied_at).toISOString() : null,
+        }
+      })
+      const pending = migrations.filter((migration) => migration.status === 'pending')
+      const latest = SCHEMA_MIGRATIONS.at(-1)
+      const appliedVersions = [...applied.keys()].filter(Number.isFinite)
+      return {
+        ok: !pending.length,
+        currentVersion: appliedVersions.length ? Math.max(...appliedVersions) : 0,
+        latestVersion: latest?.version ?? 0,
+        pendingCount: pending.length,
+        appliedCount: migrations.length - pending.length,
+        latestAppliedAt: rows.at(-1)?.applied_at ? new Date(rows.at(-1).applied_at).toISOString() : null,
+        migrations,
+      }
+    })
+  } catch (error) {
+    return {
+      ok: false,
+      currentVersion: 0,
+      latestVersion: SCHEMA_MIGRATIONS.at(-1)?.version ?? 0,
+      pendingCount: 0,
+      appliedCount: 0,
+      latestAppliedAt: null,
+      migrations: [],
+      message: errorMessage(error),
+    }
+  }
+}
+
+async function readRecentLogLines(filePath, limit = 80) {
+  try {
+    const content = await readFile(filePath, 'utf8')
+    return content
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .slice(-Math.max(1, Math.min(200, Number(limit) || 80)))
+      .map((line) => parseJsonObject(line) ?? line.slice(0, 1200))
+  } catch {
+    return []
+  }
+}
+
+function sanitizedEnvironment() {
+  return {
+    nodeVersion: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    pid: process.pid,
+    uptimeSeconds: Math.round(process.uptime()),
+    memoryUsage: process.memoryUsage(),
+    env: {
+      backupDirConfigured: Boolean(process.env.BACKUP_DIR),
+      remoteBackupConfigured: Boolean(BACKUP_REMOTE_DEST),
+      accessReadOnlyDefault: /^(1|true|yes)$/i.test(process.env.ACCESS_READ_ONLY ?? ''),
+      trustProxyHeaders: /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? ''),
+      latestVersionConfigured: Boolean(APP_LATEST_VERSION),
+      opsAlertWebhookConfigured: Boolean(OPS_ALERT_WEBHOOK_URL),
+    },
   }
 }
 
@@ -611,8 +780,17 @@ async function createDiagnosticBundle(conn, options = {}) {
   const content = {
     exportedAt: new Date().toISOString(),
     service: 'random-token-studio',
+    version: status.version,
+    environment: sanitizedEnvironment(),
+    health: await publicHealthStatus(status),
+    migration: status.migration,
     status,
     diagnostics,
+    logs: {
+      access: await readRecentLogLines(accessLogPath, 80),
+      error: await readRecentLogLines(errorLogPath, 80),
+      audit: await readRecentLogLines(auditLogPath, 80),
+    },
   }
   return {
     fileName: `random-token-diagnostic-${new Date().toISOString().slice(0, 10)}.json`,
@@ -650,6 +828,15 @@ function buildOpsAlerts(status) {
       level: 'warning',
       message: `媒体巡检异常：缺失 ${status.mediaConsistency.missingCount ?? 0}，孤儿 ${status.mediaConsistency.orphanCount ?? 0}`,
     })
+  }
+  if (status.remoteBackup?.enabled && !status.remoteBackup.ok) {
+    alerts.push({ code: 'remote_backup_unhealthy', level: 'warning', message: status.remoteBackup.message ?? '异地备份状态异常' })
+  }
+  if (status.version?.upgradeAvailable) {
+    alerts.push({ code: 'upgrade_available', level: 'info', message: `有新版本可升级：${status.version.latestKnown}` })
+  }
+  if (status.migration && !status.migration.ok) {
+    alerts.push({ code: 'migration_pending', level: 'warning', message: `数据库迁移待处理：${status.migration.pendingCount ?? 0} 项` })
   }
   return alerts
 }
@@ -692,29 +879,72 @@ async function notifyOpsAlerts(status) {
   await writeFile(alertStatePath, `${JSON.stringify({ key, sentAtMs: now }, null, 2)}\n`).catch(() => undefined)
 }
 
+async function publicHealthStatus(sourceStatus = null) {
+  const status = sourceStatus ?? await opsStatus()
+  return {
+    ok: Boolean(status.ok),
+    service: status.service,
+    version: status.version?.current ?? '0.0.0',
+    time: status.time,
+    uptimeSeconds: status.uptimeSeconds,
+    checks: {
+      database: {
+        ok: Boolean(status.database?.ok),
+        status: status.database?.ok ? 'ok' : 'error',
+      },
+      disk: {
+        ok: Boolean(status.disk?.ok),
+        status: status.disk?.ok ? 'ok' : 'warning',
+        usedPercent: Number(status.disk?.usedPercent ?? 0),
+      },
+      backup: {
+        ok: Boolean(status.backup?.successfulAt),
+        status: status.backup?.successfulAt ? 'ok' : 'missing',
+      },
+      remoteBackup: {
+        ok: Boolean(status.remoteBackup?.ok),
+        status: status.remoteBackup?.enabled ? (status.remoteBackup.ok ? 'ok' : 'warning') : 'disabled',
+      },
+      migration: {
+        ok: Boolean(status.migration?.ok),
+        status: status.migration?.ok ? 'ok' : 'pending',
+        currentVersion: status.migration?.currentVersion ?? 0,
+        latestVersion: status.migration?.latestVersion ?? 0,
+      },
+    },
+    alertCount: status.alerts?.length ?? 0,
+  }
+}
+
 // 中文注释：是什么：opsStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 opsStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function opsStatus() {
-  const [database, disk, backup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations] = await Promise.all([
+  const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, version, migration] = await Promise.all([
     databaseHealth(),
     // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
+    readRemoteBackupStatus(),
     readBackupFiles(),
     readRestoreDrills(),
     readAlertHistory(),
     imageStorageStatus(),
     latestMediaConsistencyReport(),
     displayObservationStatus(),
+    versionReport(),
+    migrationReport(),
   ])
   const status = {
-    ok: Boolean(database.ok && disk.ok),
+    ok: Boolean(database.ok && disk.ok && (!remoteBackup.enabled || remoteBackup.ok) && migration.ok),
     service: 'random-token-studio',
     startedAt,
     time: new Date().toISOString(),
     uptimeSeconds: Math.round(process.uptime()),
+    version,
+    migration,
     database,
     disk,
     backup,
+    remoteBackup,
     backupFiles,
     restoreDrills,
     alertHistory,
@@ -739,6 +969,7 @@ export {
   loadDataDiagnostics,
   notifyOpsAlerts,
   opsStatus,
+  publicHealthStatus,
   runMediaConsistencyCheck,
   writeBackupStatus,
 }

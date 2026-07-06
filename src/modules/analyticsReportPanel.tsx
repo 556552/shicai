@@ -73,14 +73,14 @@ export function AnalyticsReportPanel({ busy, browserMode, statusOk }: AnalyticsR
   }, [analyticsBackend, canLoad, rangeDays])
 
   useEffect(() => {
-    if (!canLoad) {
-      requestIdRef.current += 1
-      setReport(null)
-      setError('')
-      setLoading(false)
-      return
-    }
     const loadTimer = window.setTimeout(() => {
+      if (!canLoad) {
+        requestIdRef.current += 1
+        setReport(null)
+        setError('')
+        setLoading(false)
+        return
+      }
       void loadReport()
     }, 0)
     return () => {
