@@ -20,6 +20,26 @@ export function createAccessService(ctx) {
       return repository.revoke_access_sessions(payload, req)
     },
 
+    async issue_api_token(payload, req) {
+      return repository.issue_api_token(payload, req)
+    },
+
+    async load_open_capabilities(payload, req) {
+      return repository.load_open_capabilities(payload, req)
+    },
+
+    async save_open_capabilities(payload, req) {
+      return repository.save_open_capabilities(payload, req)
+    },
+
+    async test_open_webhook(payload, req) {
+      return repository.test_open_webhook(payload, req)
+    },
+
+    async bookmark_save(payload, req) {
+      return repository.bookmark_save(payload, req)
+    },
+
     async load_app_data(payload, req) {
       return repository.load_app_data(payload, req)
     },

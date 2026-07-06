@@ -18,6 +18,8 @@ import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
 import { AutomationPanel } from './automationPanel'
 import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
+import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
+import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { NativeButton, NativeTextField } from '../ui/native'
 
 type DbConfigProfile = {
@@ -72,6 +74,8 @@ export type SystemSettingsDialogProps = {
   configTemplates: ConfigTemplate[]
   activeTemplateType: ConfigTemplateType
   automationTasks: Record<AutomationTaskKind, AutomationTaskConfig>
+  openApiToken: string
+  openCapabilitySettings: OpenCapabilitySettings
   memoryDueCount: number
   initialTagSearch?: string
   onClose: () => void
@@ -97,6 +101,13 @@ export type SystemSettingsDialogProps = {
   onTemplateTypeChange: (templateType: ConfigTemplateType) => void
   onUpdateAutomationTask: (kind: AutomationTaskKind, patch: AutomationTaskPatch) => void
   onRunAutomationTask: (kind: AutomationTaskKind) => void | Promise<boolean>
+  onCopyOpenCapabilityText: (value: string) => void
+  onExportOpenCapability: (format: OpenExportFormat) => void | Promise<void>
+  onImportOpenCapability: (kind: OpenImportKind) => void | Promise<void>
+  onIssueOpenApiToken: () => void | Promise<void>
+  onSaveOpenCapabilitySettings: () => void | Promise<void>
+  onOpenCapabilitySettingsChange: (settings: OpenCapabilitySettings) => void
+  onTestOpenWebhook: () => void | Promise<void>
   onExportBackup: () => void | Promise<void>
   onImportBackup: () => void | Promise<void>
   onExportDiagnosticBundle: () => void | Promise<void>
@@ -128,6 +139,8 @@ export function SystemSettingsDialog({
   configTemplates,
   activeTemplateType,
   automationTasks,
+  openApiToken,
+  openCapabilitySettings,
   memoryDueCount,
   initialTagSearch,
   onClose,
@@ -153,6 +166,13 @@ export function SystemSettingsDialog({
   onTemplateTypeChange,
   onUpdateAutomationTask,
   onRunAutomationTask,
+  onCopyOpenCapabilityText,
+  onExportOpenCapability,
+  onImportOpenCapability,
+  onIssueOpenApiToken,
+  onSaveOpenCapabilitySettings,
+  onOpenCapabilitySettingsChange,
+  onTestOpenWebhook,
   onExportBackup,
   onImportBackup,
   onExportDiagnosticBundle,
@@ -399,6 +419,22 @@ export function SystemSettingsDialog({
               memoryDueCount={memoryDueCount}
               onUpdateTask={onUpdateAutomationTask}
               onRunTask={onRunAutomationTask}
+            />
+
+            <OpenCapabilitiesPanel
+              apiToken={openApiToken}
+              browserAddress={browserAddress}
+              browserMode={browserMode}
+              busy={busy}
+              settings={openCapabilitySettings}
+              statusOk={statusOk}
+              onCopyText={onCopyOpenCapabilityText}
+              onExport={onExportOpenCapability}
+              onImport={onImportOpenCapability}
+              onIssueApiToken={onIssueOpenApiToken}
+              onSaveSettings={onSaveOpenCapabilitySettings}
+              onSettingsChange={onOpenCapabilitySettingsChange}
+              onTestWebhook={onTestOpenWebhook}
             />
 
             <section className="system-settings-card system-settings-data-card">

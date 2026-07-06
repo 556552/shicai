@@ -15,6 +15,7 @@ export const errorLogPath = path.join(logsDir, 'error.log')
 export const auditLogPath = path.join(logsDir, 'audit.log')
 export const backupStatePath = path.join(dataDir, 'backup-status.json')
 export const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
+export const openCapabilitiesPath = path.join(dataDir, 'open-capabilities.json')
 export const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
 export const MAX_LOG_BYTES = 10 * 1024 * 1024
 

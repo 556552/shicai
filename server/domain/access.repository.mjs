@@ -1,6 +1,14 @@
+import { ACCESS_TOKEN_TTL_MS } from '../runtime/config.mjs'
+import {
+  loadOpenCapabilitySettings,
+  saveOpenCapabilitySettings,
+  testOpenWebhook,
+} from '../runtime/open-capabilities.mjs'
+
 export function createAccessRepository(ctx) {
   const {
     DEFAULT_SETTINGS,
+    actorLabel,
     appData,
     assertAccessNotLocked,
     clearAccessFailures,
@@ -8,8 +16,10 @@ export function createAccessRepository(ctx) {
     errorMessage,
     historyLikePattern,
     issueAccessToken,
+    jsonText,
     loadAccessAudit,
     mergeStoredPassword,
+    mergedTagsJson,
     normalizeDesiredRetention,
     normalizeGroupDisplayConfig,
     groupExists,
@@ -18,10 +28,13 @@ export function createAccessRepository(ctx) {
     requestAccessToken,
     revokeAccessSessions,
     saveSettingsToDb,
+    sha256,
+    syncMaterialGroupTags,
     testMysqlConnection,
     verifyAccessPassword,
     verifyAccessToken,
     withConfiguredConn,
+    writeOperationJournal,
     writeDbConfig,
   } = ctx
 
@@ -59,6 +72,92 @@ export function createAccessRepository(ctx) {
 
     async revoke_access_sessions(payload, req) {
       return revokeAccessSessions(req, payload)
+    },
+
+    async issue_api_token(_payload, req) {
+      const token = issueAccessToken(req)
+      return {
+        token,
+        headerName: 'x-access-token',
+        expiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_MS).toISOString(),
+        message: 'API token 已签发',
+      }
+    },
+
+    async load_open_capabilities() {
+      return {
+        settings: await loadOpenCapabilitySettings(),
+      }
+    },
+
+    async save_open_capabilities(payload) {
+      const settings = await saveOpenCapabilitySettings(payload.settings)
+      return {
+        settings,
+        message: '开放能力设置已保存',
+      }
+    },
+
+    async test_open_webhook(payload) {
+      return testOpenWebhook(payload.settings ?? await loadOpenCapabilitySettings())
+    },
+
+    async bookmark_save(payload, req) {
+      const source = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}
+      const title = `${source.title ?? ''}`.trim().slice(0, 180) || '网页摘录'
+      const url = `${source.url ?? ''}`.trim().slice(0, 2048)
+      const selection = `${source.selection ?? ''}`.trim()
+      const text = `${selection || source.text || source.html || ''}`.trim()
+      if (!text && !url) throw new Error('没有可保存的网页文本')
+      const value = text || url
+      const sourceMeta = {
+        source: 'bookmarklet',
+        title,
+        url,
+        savedAt: new Date().toISOString(),
+      }
+      const tags = Array.isArray(source.tags) ? source.tags : ['web']
+      return withConfiguredConn(async (conn) => {
+        const requestedGroupId = Number(source.groupId)
+        const [groups] = Number.isFinite(requestedGroupId) && requestedGroupId > 0
+          ? await conn.execute('SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1', [requestedGroupId])
+          : await conn.execute('SELECT id FROM material_groups WHERE archived = 0 AND deleted_at IS NULL ORDER BY id ASC LIMIT 1')
+        const groupId = Number(groups[0]?.id)
+        if (!groupId) throw new Error('请先创建可用素材库')
+        const contentHash = sha256(JSON.stringify({ source: 'bookmarklet', url, value }))
+        const [existing] = await conn.execute(
+          'SELECT id FROM material_items WHERE group_id = ? AND content_hash = ? AND deleted_at IS NULL LIMIT 1',
+          [groupId, contentHash],
+        )
+        if (existing.length) {
+          return {
+            itemId: Number(existing[0].id),
+            message: '网页文本已存在',
+            data: await appData(groupId),
+          }
+        }
+        const [result] = await conn.execute(
+          `INSERT INTO material_items
+            (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json)
+           VALUES (?, 'text', ?, ?, ?, 1, 1, ?, ?)`,
+          [groupId, title, value, mergedTagsJson(tags, title, value), contentHash, jsonText(sourceMeta)],
+        )
+        const itemId = Number(result.insertId)
+        await syncMaterialGroupTags(conn, groupId)
+        await writeOperationJournal(conn, {
+          action: 'bookmark_save',
+          targetType: 'material_item',
+          actorLabel: actorLabel(req, source),
+          summary: `保存网页文本：${title}`,
+          payload: { groupId, url },
+          after: { itemIds: [itemId] },
+        })
+        return {
+          itemId,
+          message: '网页文本已保存',
+          data: await appData(groupId),
+        }
+      })
     },
   }
 

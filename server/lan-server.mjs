@@ -48,6 +48,7 @@ import {
   writeRestoreOperationJournal,
 } from './runtime/core.mjs'
 import { lanUrls, readJsonBody, readRawBody, sendBinary, sendJson, serveStatic } from './runtime/http.mjs'
+import { notifyOpenWebhook } from './runtime/open-capabilities.mjs'
 
 // 中文注释：是什么：mergeCommandDomains 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergeCommandDomains 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mergeCommandDomains(domains) {
@@ -91,7 +92,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    if (!requestOriginAllowed(req)) {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+    const bookmarkToken = url.pathname === '/api/bookmark_save' ? `${url.searchParams.get('token') ?? ''}` : ''
+    const bookmarkOriginAllowed =
+      req.method === 'POST' &&
+      Boolean(bookmarkToken) &&
+      verifyAccessToken(bookmarkToken, req)
+    if (bookmarkOriginAllowed && req.headers.origin) {
+      res.corsOrigin = req.headers.origin
+    }
+    if (!bookmarkOriginAllowed && !requestOriginAllowed(req)) {
       sendJson(res, 403, { error: '请求来源不允许' })
       return
     }
@@ -100,7 +110,6 @@ const server = http.createServer(async (req, res) => {
       return
     }
 
-    const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/media/')) {
       if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
@@ -186,7 +195,7 @@ const server = http.createServer(async (req, res) => {
       if (
         getAccessConfig()?.required &&
         !PUBLIC_COMMANDS.has(command) &&
-        !verifyAccessToken(requestAccessToken(req), req)
+        !verifyAccessToken(bookmarkToken || requestAccessToken(req), req)
       ) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
@@ -198,6 +207,11 @@ const server = http.createServer(async (req, res) => {
         setAccessCookie(res, result.token)
       }
       logAudit(req, command, requestIdValue)
+      runBackgroundTask('open-webhook', () => notifyOpenWebhook(command, {
+        actor: actorLabel(req, payload),
+        command,
+        requestId: requestIdValue,
+      }))
       sendJson(res, 200, result)
       return
     }

@@ -16,6 +16,7 @@ const serverRuntimeFiles = [
   'server/runtime/import-queue.mjs',
   'server/runtime/ops.mjs',
   'server/runtime/backup-zip.mjs',
+  'server/runtime/open-capabilities.mjs',
   'server/runtime/http.mjs',
 ]
 const serverRuntimeSources = await Promise.all(serverRuntimeFiles.map(async (file) => ({
@@ -412,6 +413,10 @@ const browserOnly = new Set([
   'verify_access',
   'load_access_audit',
   'revoke_access_sessions',
+  'issue_api_token',
+  'load_open_capabilities',
+  'save_open_capabilities',
+  'test_open_webhook',
   'load_material_versions',
   'load_data_diagnostics',
   'load_operation_journal',
@@ -420,6 +425,7 @@ const browserOnly = new Set([
   'restore_recycle_entry',
   'run_media_consistency_check',
   'undo_operation',
+  'bookmark_save',
 ])
 const tauriOnly = new Set(['import_text_file', 'export_text_file'])
 

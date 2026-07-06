@@ -1,0 +1,29 @@
+export type OpenExportFormat = 'obsidian' | 'notion' | 'anki' | 'templates_rules_json'
+
+export type OpenImportKind = 'markdown_frontmatter' | 'templates_rules_json'
+
+export type OpenWebhookSettings = {
+  enabled: boolean
+  url: string
+  secret: string
+  events: string[]
+}
+
+export type OpenCapabilitySettings = {
+  webhook: OpenWebhookSettings
+}
+
+export type OpenCapabilitiesState = {
+  settings: OpenCapabilitySettings
+}
+
+export type IssueApiTokenResult = {
+  message: string
+  token: string
+}
+
+export type OpenWebhookTestResult = {
+  message: string
+  ok: boolean
+  status?: number | null
+}

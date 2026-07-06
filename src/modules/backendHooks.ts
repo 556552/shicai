@@ -11,6 +11,7 @@ import type {
   AppData,
   AppSettings,
   BackupData,
+  ComplexMaterialPayload,
   ConnectionStatus,
   DataDiagnostics,
   DiagnosticBundleExport,
@@ -44,6 +45,12 @@ import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, Tag
 import type { GlobalSearchResponse } from './globalSearchTypes'
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
 import type { AccessAuditState, AccessSessionMutationResult, AccessSessionRevokeMode } from './accessAuditTypes'
+import type {
+  IssueApiTokenResult,
+  OpenCapabilitiesState,
+  OpenCapabilitySettings,
+  OpenWebhookTestResult,
+} from './openCapabilitiesTypes'
 
 export type OperationJournalQuery = {
   limit?: number
@@ -148,6 +155,20 @@ export function useAccessBackend() {
       callBackend<AccessAuditState>('load_access_audit'),
     revokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) =>
       callBackend<AccessSessionMutationResult>('revoke_access_sessions', { mode, sessionId }),
+  }), [])
+}
+
+// 中文注释：开放能力命令仅服务浏览器 HTTP 场景，前端统一从这里签发 token 和保存 Webhook。
+export function useOpenCapabilitiesBackend() {
+  return useMemo(() => ({
+    issueApiToken: () =>
+      callBackend<IssueApiTokenResult>('issue_api_token'),
+    loadOpenCapabilities: () =>
+      callBackend<OpenCapabilitiesState>('load_open_capabilities'),
+    saveOpenCapabilities: (settings: OpenCapabilitySettings) =>
+      callBackend<OpenCapabilitiesState & { message: string }>('save_open_capabilities', { settings }),
+    testOpenWebhook: (settings: OpenCapabilitySettings) =>
+      callBackend<OpenWebhookTestResult>('test_open_webhook', { settings }),
   }), [])
 }
 
@@ -363,6 +384,8 @@ export function useMaterialBackend() {
     // 中文注释：是什么：addItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     addItems: (groupId: number, rawText: string, autoDeduplicate: boolean) =>
       callBackend<MutationResult>('add_items', { groupId, rawText, autoDeduplicate }),
+    addComplexItems: (groupId: number, entries: ComplexMaterialPayload[], autoDeduplicate = true) =>
+      callBackend<MutationResult>('add_complex_items', { groupId, entries, autoDeduplicate }),
     // 中文注释：是什么：batchDeleteItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batchDeleteItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     batchDeleteItems: (ids: number[], groupId: number | null) =>
       callBackend<MutationResult>('batch_delete_items', { ids, groupId }),

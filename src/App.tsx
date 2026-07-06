@@ -59,7 +59,9 @@ import {
   isBrowserRuntime,
   loadOpsStatusFromBrowser,
   pickBinaryFileFromBrowser,
+  pickTextFileFromBrowser,
   restoreBackupZipFromBrowser,
+  savedAccessToken,
   saveAccessToken,
 } from './backend'
 import {
@@ -195,10 +197,15 @@ import {
   createSmartSeparatorPreview,
   csvCell,
   dateStamp,
+  defaultOpenCapabilitySettings,
   editableDisplayConfig,
   enrichImportItemsWithWorker,
   errorMessage,
   estimateComplexDrafts,
+  exportAnkiTsv,
+  exportNotionCsv,
+  exportObsidianMarkdown,
+  exportTemplatesRulesJson,
   focusableElements,
   formatFileSize,
   formatQuoteSaveNotice,
@@ -231,6 +238,7 @@ import {
   materialListTooltip,
   MaterialGroupPanel,
   MaterialLibraryDialog,
+  materialEntriesFromMarkdown,
   materialPayloadFromItem,
   materialRandomCandidates,
   materialSourceLabel,
@@ -269,7 +277,9 @@ import {
   normalizeSmartSeparatorSettings,
   normalizeTagInput,
   normalizedWeight,
+  openCapabilityFileName,
   optimizedImageUpload,
+  parseTemplatesRulesJson,
   parseMaterialLines,
   previewImagesFromAssets,
   quoteTags,
@@ -302,6 +312,7 @@ import {
   useMaterialBackend,
   useMemoryBackend,
   useOpsBackend,
+  useOpenCapabilitiesBackend,
   useQuoteBackend,
   useRandomSelectionBackend,
   useTagBackend,
@@ -377,6 +388,9 @@ import type {
   AutoTagRuleDraft,
   TagCenterQuery,
   UploadProgress,
+  OpenCapabilitySettings,
+  OpenExportFormat,
+  OpenImportKind,
 } from './modules'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
@@ -1106,6 +1120,8 @@ function App() {
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
+  const [openApiToken, setOpenApiToken] = useState(() => savedAccessToken())
+  const [openCapabilitySettings, setOpenCapabilitySettings] = useState<OpenCapabilitySettings>(defaultOpenCapabilitySettings)
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
@@ -1192,6 +1208,7 @@ function App() {
   const materialBackend = useMaterialBackend()
   const memoryBackend = useMemoryBackend()
   const opsBackend = useOpsBackend()
+  const openCapabilitiesBackend = useOpenCapabilitiesBackend()
   const quoteBackend = useQuoteBackend()
   const randomSelectionBackend = useRandomSelectionBackend()
   const tagBackend = useTagBackend()
@@ -2526,6 +2543,20 @@ function App() {
 
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
+  useEffect(() => {
+    if (!browserMode || !statusOk) return
+    let cancelled = false
+    openCapabilitiesBackend.loadOpenCapabilities()
+      .then((result) => {
+        if (!cancelled) setOpenCapabilitySettings(result.settings)
+      })
+      .catch((error) => {
+        if (!cancelled) setNotice(errorMessage(error))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [browserMode, openCapabilitiesBackend, statusOk])
   const templateCenter = useConfigTemplateCenter({
     activeGroupDisplayConfig,
     backend: configTemplateBackend,
@@ -3548,6 +3579,128 @@ function App() {
       const result = await tagBackend.applyAutoTagRules(selectedGroupId)
       applyData(result.data)
       setNotice(result.message)
+    })
+  }
+
+  function copyOpenCapabilityText(value: string) {
+    if (!value || value === '<API_TOKEN>') {
+      setNotice('请先签发 API token')
+      return
+    }
+    copyTextWithTemporaryTextarea(value)
+    setNotice('已复制到剪贴板')
+  }
+
+  async function issueOpenApiToken() {
+    if (!browserMode) {
+      setNotice('HTTP API token 仅浏览器服务模式可用')
+      return
+    }
+    await runAction(async () => {
+      const result = await openCapabilitiesBackend.issueApiToken()
+      saveAccessToken(result.token)
+      setOpenApiToken(result.token)
+      setNotice(result.message)
+    })
+  }
+
+  async function saveOpenCapabilitySettings() {
+    if (!browserMode) {
+      setNotice('Webhook 设置仅浏览器服务模式可用')
+      return
+    }
+    await runAction(async () => {
+      const result = await openCapabilitiesBackend.saveOpenCapabilities(openCapabilitySettings)
+      setOpenCapabilitySettings(result.settings)
+      setNotice(result.message)
+    })
+  }
+
+  async function testOpenWebhook() {
+    if (!browserMode) {
+      setNotice('Webhook 测试仅浏览器服务模式可用')
+      return
+    }
+    await runAction(async () => {
+      const result = await openCapabilitiesBackend.testOpenWebhook(openCapabilitySettings)
+      setNotice(result.message)
+    })
+  }
+
+  async function exportOpenCapability(format: OpenExportFormat) {
+    if (!data) {
+      setNotice('请先初始化数据库')
+      return
+    }
+    await runAction(async () => {
+      let content = ''
+      if (format === 'obsidian') content = exportObsidianMarkdown(data)
+      else if (format === 'notion') content = exportNotionCsv(data)
+      else if (format === 'anki') content = exportAnkiTsv(data)
+      else content = exportTemplatesRulesJson(templateCenter.templates, await tagBackend.listAutoTagRules())
+      const fileName = openCapabilityFileName(format)
+      if (browserMode) {
+        const exportedName = downloadTextFileFromBrowser(fileName, content)
+        setNotice(`已导出 ${exportedName}`)
+        return
+      }
+      const exportedPath = await fileBackend.exportTextFile(fileName, content)
+      if (exportedPath) setNotice(`已导出到 ${exportedPath}`)
+    })
+  }
+
+  async function readOpenCapabilityImportFile(kind: OpenImportKind) {
+    if (browserMode) {
+      return pickTextFileFromBrowser(
+        kind === 'markdown_frontmatter'
+          ? '.md,.markdown,.txt,text/markdown,text/plain'
+          : '.json,application/json,text/plain',
+      )
+    }
+    return fileBackend.importTextFile()
+  }
+
+  async function importOpenCapability(kind: OpenImportKind) {
+    await runAction(async () => {
+      const imported = await readOpenCapabilityImportFile(kind)
+      if (!imported) return
+      if (kind === 'markdown_frontmatter') {
+        if (selectedGroupId === null) throw new Error('请先选择要导入的素材库')
+        const entries = materialEntriesFromMarkdown(imported.content, imported.fileName)
+        if (!entries.length) throw new Error('Markdown 文件中没有可导入内容')
+        const result = await materialBackend.addComplexItems(selectedGroupId, entries, true)
+        applyData(result.data)
+        setNotice(`已导入 ${entries.length} 条 Markdown 素材`)
+        return
+      }
+
+      const bundle = parseTemplatesRulesJson(imported.content)
+      for (const template of bundle.templates) {
+        await configTemplateBackend.saveConfigTemplate(
+          template.templateType,
+          template.name,
+          template.description,
+          template.config,
+          template.sourceGroupId,
+        )
+      }
+      let latestData: AppData | null = null
+      for (const rule of bundle.autoTagRules) {
+        const draft: AutoTagRuleDraft = {
+          name: rule.name,
+          sourceType: rule.sourceType,
+          matchMode: rule.matchMode,
+          pattern: rule.pattern,
+          targetTags: rule.targetTags,
+          enabled: rule.enabled,
+          priority: rule.priority,
+        }
+        const result = await tagBackend.saveAutoTagRule(draft, selectedGroupId)
+        latestData = result.data
+      }
+      if (latestData) applyData(latestData)
+      await templateCenter.refresh()
+      setNotice(`已导入模板 ${bundle.templates.length} 个，自动打标签规则 ${bundle.autoTagRules.length} 条`)
     })
   }
 
@@ -9164,6 +9317,8 @@ function App() {
           configTemplates={templateCenter.templates}
           activeTemplateType={templateCenter.activeType}
           automationTasks={automationCenter.tasks}
+          openApiToken={openApiToken}
+          openCapabilitySettings={openCapabilitySettings}
           memoryDueCount={data?.memory.dueReviews.length ?? 0}
           initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
@@ -9193,6 +9348,13 @@ function App() {
           onTemplateTypeChange={templateCenter.setActiveType}
           onUpdateAutomationTask={automationCenter.updateTask}
           onRunAutomationTask={automationCenter.runNow}
+          onCopyOpenCapabilityText={copyOpenCapabilityText}
+          onExportOpenCapability={exportOpenCapability}
+          onImportOpenCapability={importOpenCapability}
+          onIssueOpenApiToken={issueOpenApiToken}
+          onSaveOpenCapabilitySettings={saveOpenCapabilitySettings}
+          onOpenCapabilitySettingsChange={setOpenCapabilitySettings}
+          onTestOpenWebhook={testOpenWebhook}
           onExportBackup={exportBackup}
           onImportBackup={importBackup}
           onExportDiagnosticBundle={exportDiagnosticBundle}

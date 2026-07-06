@@ -20,6 +20,26 @@ export function createAccessCommands(ctx) {
       return service.revoke_access_sessions(payload, req)
     },
 
+    async issue_api_token(payload, req) {
+      return service.issue_api_token(payload, req)
+    },
+
+    async load_open_capabilities(payload, req) {
+      return service.load_open_capabilities(payload, req)
+    },
+
+    async save_open_capabilities(payload, req) {
+      return service.save_open_capabilities(payload, req)
+    },
+
+    async test_open_webhook(payload, req) {
+      return service.test_open_webhook(payload, req)
+    },
+
+    async bookmark_save(payload, req) {
+      return service.bookmark_save(payload, req)
+    },
+
     async load_app_data(payload, req) {
       return service.load_app_data(payload, req)
     },

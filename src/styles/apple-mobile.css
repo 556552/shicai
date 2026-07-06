@@ -624,6 +624,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .open-capabilities-grid,
+  .open-capability-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .open-capability-title,
+  .open-capability-token,
+  .open-capability-actions {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .open-capability-token .native-action-button,
+  .open-capability-actions .native-action-button {
+    flex: 1 1 150px;
+  }
+
   .db-profile-save,
   .db-profile-row {
     grid-template-columns: minmax(0, 1fr);

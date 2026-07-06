@@ -2617,6 +2617,97 @@ body,
   justify-self: end;
 }
 
+.open-capabilities-panel {
+  gap: 12px;
+}
+
+.open-capabilities-head {
+  align-items: flex-start;
+}
+
+.open-capabilities-grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.open-capability-block {
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.open-capability-title,
+.open-capability-token,
+.open-capability-actions {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.open-capability-title {
+  justify-content: space-between;
+}
+
+.open-capability-title strong {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--apple-text);
+  font-size: 13px;
+}
+
+.open-capability-title svg {
+  flex: 0 0 auto;
+  color: var(--apple-blue);
+}
+
+.open-capability-token .native-field-shell,
+.open-capability-token .native-text-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.open-capability-form-grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.open-capability-form-grid label {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.open-capability-form-grid .wide {
+  grid-column: 1 / -1;
+}
+
+.open-capability-note {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.open-capability-block .native-text-area {
+  min-height: 76px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.open-capability-actions {
+  flex-wrap: wrap;
+}
+
 .db-profile-box {
   min-width: 0;
   display: grid;
