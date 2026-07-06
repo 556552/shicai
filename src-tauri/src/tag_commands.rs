@@ -628,7 +628,7 @@ pub(crate) fn rename_tag(
         if tag_exists(&mut conn, &new_name)? {
             return Err(format!("标签已存在：#{new_name}"));
         }
-        let affected_items = load_affected_tag_items(&mut conn, &[name.clone()])?;
+        let affected_items = load_affected_tag_items(&mut conn, std::slice::from_ref(&name))?;
         conn.exec_drop(
             "UPDATE tags SET name = :new_name WHERE name = :name",
             params! { "new_name" => &new_name, "name" => &name },
@@ -708,7 +708,7 @@ pub(crate) fn merge_tags(
             params! { "target_name" => &target_name, "source_name" => &source_name },
         )
         .map_err(|err| format!("无法创建目标标签：{err}"))?;
-        let affected_items = load_affected_tag_items(&mut conn, &[source_name.clone()])?;
+        let affected_items = load_affected_tag_items(&mut conn, std::slice::from_ref(&source_name))?;
         let changed_count = rewrite_affected_tag_items(&mut conn, &affected_items, |tags| {
             normalize_backup_tags(
                 &tags
@@ -764,7 +764,7 @@ pub(crate) fn delete_tag(app: AppHandle, name: String, group_id: Option<u64>) ->
     begin_transaction(&mut conn, "无法开始标签删除事务")?;
     let result: AppResult<String> = (|| {
         assert_tag_exists(&mut conn, &name)?;
-        let affected_items = load_affected_tag_items(&mut conn, &[name.clone()])?;
+        let affected_items = load_affected_tag_items(&mut conn, std::slice::from_ref(&name))?;
         let changed_count = rewrite_affected_tag_items(&mut conn, &affected_items, |tags| {
             normalize_backup_tags(
                 &tags
@@ -923,6 +923,7 @@ pub(crate) fn list_auto_tag_rules(app: AppHandle) -> AppResult<Vec<AutoTagRule>>
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn save_auto_tag_rule(
     app: AppHandle,
     id: Option<u64>,

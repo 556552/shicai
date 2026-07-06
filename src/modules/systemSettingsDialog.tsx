@@ -15,6 +15,7 @@ import { TagCenterPanel } from './tagCenterPanel'
 import { TemplateCenterPanel } from './templateCenterPanel'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
+import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
 import { NativeButton, NativeTextField } from '../ui/native'
 
 type DbConfigProfile = {
@@ -99,6 +100,8 @@ export type SystemSettingsDialogProps = {
   onRunMediaConsistencyCheck: () => void | Promise<void>
   onRestoreRecycleEntry: (entry: RecycleEntry) => void | Promise<void>
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
+  onLoadAccessAudit: () => Promise<AccessAuditState>
+  onRevokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) => Promise<boolean>
 }
 
 // 中文注释：是什么：SystemSettingsDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
@@ -149,6 +152,8 @@ export function SystemSettingsDialog({
   onRunMediaConsistencyCheck,
   onRestoreRecycleEntry,
   onUndoOperationEntry,
+  onLoadAccessAudit,
+  onRevokeAccessSessions,
 }: SystemSettingsDialogProps) {
   const [dbProfileName, setDbProfileName] = useState('')
   const [dbProfiles, setDbProfiles] = useState<DbConfigProfile[]>(loadDbConfigProfiles)
@@ -433,6 +438,8 @@ export function SystemSettingsDialog({
               onRunMediaConsistencyCheck={onRunMediaConsistencyCheck}
               onRestoreRecycleEntry={onRestoreRecycleEntry}
               onUndoOperationEntry={onUndoOperationEntry}
+              onLoadAccessAudit={onLoadAccessAudit}
+              onRevokeAccessSessions={onRevokeAccessSessions}
             />
           </aside>
         </div>

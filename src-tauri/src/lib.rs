@@ -2659,6 +2659,7 @@ fn save_restored_material_asset(
 }
 
 // 中文注释：是什么：load_backup_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_backup_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[allow(clippy::too_many_arguments)]
 fn load_backup_asset(
     app: &AppHandle,
     file_name: String,
@@ -3854,6 +3855,8 @@ const MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION: u64 = 21;
 const MEMORY_REVIEW_MANAGEMENT_SCHEMA_NAME: &str = "memory_review_management";
 const CONFIG_TEMPLATE_CENTER_SCHEMA_VERSION: u64 = 22;
 const CONFIG_TEMPLATE_CENTER_SCHEMA_NAME: &str = "config_template_center";
+const SEARCH_FULLTEXT_SCHEMA_VERSION: u64 = 23;
+const SEARCH_FULLTEXT_SCHEMA_NAME: &str = "search_fulltext_indexes";
 
 // 中文注释：是什么：ensure_schema_migrations_table 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensure_schema_migrations_table 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
@@ -3919,6 +3922,26 @@ fn add_display_config_schema(conn: &mut PooledConn) -> AppResult<()> {
 // 中文注释：旧库升级时补齐配置模板中心表，避免桌面端缺少模板保存入口。
 fn add_config_template_center_schema(conn: &mut PooledConn) -> AppResult<()> {
     create_config_template_schema(conn)
+}
+
+// 中文注释：全局搜索先走 MySQL 全文索引，拼音首字母和模糊匹配由搜索模块做轻量补偿。
+fn add_search_fulltext_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "generation_history", "result_name VARCHAR(160) NULL")?;
+    add_index_if_missing(
+        conn,
+        "material_items",
+        "FULLTEXT KEY ftx_material_global_search (title, value, tags_json, note)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "quote_items",
+        "FULLTEXT KEY ftx_quote_global_search (value, tags_json)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "generation_history",
+        "FULLTEXT KEY ftx_history_global_search (result_name, source_label, result, rule_snapshot)",
+    )
 }
 
 // 中文注释：是什么：add_complex_request_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_complex_request_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -4543,6 +4566,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             CONFIG_TEMPLATE_CENTER_SCHEMA_NAME,
         )?;
     }
+    if !schema_migration_exists(conn, SEARCH_FULLTEXT_SCHEMA_VERSION)? {
+        add_search_fulltext_schema(conn)?;
+        record_schema_migration(
+            conn,
+            SEARCH_FULLTEXT_SCHEMA_VERSION,
+            SEARCH_FULLTEXT_SCHEMA_NAME,
+        )?;
+    }
     Ok(())
 }
 
@@ -4647,7 +4678,7 @@ fn parse_settings_list(value: Option<String>) -> Vec<String> {
             })
             .collect();
     }
-    text.split(|value| matches!(value, '\n' | ',' | '，' | '、' | ';' | '；' | '|'))
+    text.split(['\n', ',', '，', '、', ';', '；', '|'])
         .map(|item| item.trim().to_string())
         .filter(|item| !item.is_empty())
         .collect()
@@ -6191,6 +6222,7 @@ fn material_item_from_row(mut row: Row) -> MaterialItem {
 }
 
 // 中文注释：是什么：normalize_material_query 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_material_query 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[allow(clippy::too_many_arguments)]
 fn normalize_material_query(
     group_id: Option<u64>,
     search_term: Option<String>,
@@ -6719,6 +6751,7 @@ fn load_material_page_rows(conn: &mut PooledConn, query: &MaterialQuery) -> AppR
 }
 
 // 中文注释：是什么：normalize_history_query 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_history_query 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[allow(clippy::too_many_arguments)]
 fn normalize_history_query(
     group_filter: Option<String>,
     selected_group_id: Option<u64>,
@@ -7031,6 +7064,7 @@ fn load_quote_groups(conn: &mut PooledConn) -> AppResult<Vec<QuoteGroup>> {
 }
 
 // 中文注释：是什么：load_quote_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_quote_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[allow(clippy::type_complexity)]
 fn load_quote_items(conn: &mut PooledConn) -> AppResult<Vec<QuoteItem>> {
     conn.query_map(
         r#"
@@ -7133,9 +7167,9 @@ fn memory_rule_tags(snapshot: Option<&serde_json::Value>) -> HashSet<String> {
         }
     }
     if let Some(quota_text) = snapshot.and_then(|value| value.get("randomTagQuotaText")).and_then(|value| value.as_str()) {
-        for part in quota_text.split(|value| matches!(value, '\n' | ',' | '，' | '、' | ';' | '；' | '|')) {
+        for part in quota_text.split(['\n', ',', '，', '、', ';', '；', '|']) {
             let tag = part
-                .split(|value| matches!(value, '=' | ':' | '：'))
+                .split(['=', ':', '：'])
                 .next()
                 .unwrap_or_default();
             tags.push(tag.to_string());
@@ -7707,11 +7741,7 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             current_streak,
             longest_streak,
             recall_rate,
-            completion_rate: if total_reviews == 0 {
-                0
-            } else {
-                (reviewed_count * 100) / total_reviews
-            },
+            completion_rate: (reviewed_count * 100).checked_div(total_reviews).unwrap_or_default(),
             should_notify,
             notification_date,
             notification_text: if should_notify {
@@ -7861,6 +7891,7 @@ fn unique_group_name(name: &str, used_names: &mut HashSet<String>) -> AppResult<
 }
 
 // 中文注释：是什么：create_backup_data 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_backup_data 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[allow(clippy::type_complexity)]
 fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<BackupData> {
     let settings = load_settings(conn)?;
     let estimated_asset_bytes = conn
@@ -8848,6 +8879,7 @@ fn load_history(
 
 // 中文注释：是什么：load_history_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn load_history_page(
     app: AppHandle,
     group_filter: Option<String>,
@@ -8876,6 +8908,7 @@ fn load_history_page(
 
 // 中文注释：是什么：load_material_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn load_material_page(
     app: AppHandle,
     group_id: Option<u64>,
@@ -8933,6 +8966,7 @@ fn list_background_assets(
 
 // 中文注释：是什么：upload_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upload_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn upload_background_asset(
     app: AppHandle,
     title: Option<String>,
@@ -9001,6 +9035,7 @@ fn upload_background_asset(
 
 // 中文注释：是什么：update_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn update_background_asset(
     app: AppHandle,
     id: u64,
@@ -10267,6 +10302,7 @@ fn add_complex_items(
 
 // 中文注释：是什么：get_material_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_material_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::type_complexity)]
 fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -10341,6 +10377,7 @@ fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
 
 // 中文注释：是什么：update_complex_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_complex_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update_complex_item(
     app: AppHandle,
     id: u64,
@@ -11163,6 +11200,7 @@ fn clear_group_items(app: AppHandle, group_id: u64) -> AppResult<MutationResult>
 
 // 中文注释：是什么：save_generation_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_generation_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn save_generation_history(
     app: AppHandle,
     group_id: Option<u64>,
@@ -11250,6 +11288,7 @@ fn save_generation_history(
 
 // 中文注释：是什么：save_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn save_preset(
     app: AppHandle,
     name: String,
@@ -11327,6 +11366,7 @@ fn load_history_result(app: AppHandle, id: u64) -> AppResult<String> {
 
 // 中文注释：是什么：load_history_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::type_complexity)]
 fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -12009,7 +12049,7 @@ fn export_memory_reviews(app: AppHandle) -> AppResult<MemoryExportResult> {
 }
 
 fn csv_cell(value: &str) -> String {
-    let text = value.replace('\r', " ").replace('\n', " ");
+    let text = value.replace(['\r', '\n'], " ");
     if text.contains(',') || text.contains('"') || text.contains('\n') {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
@@ -12058,6 +12098,7 @@ fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<A
 
 // 中文注释：是什么：clear_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn clear_history(
     app: AppHandle,
     group_id: Option<u64>,

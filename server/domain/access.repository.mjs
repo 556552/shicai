@@ -8,6 +8,7 @@ export function createAccessRepository(ctx) {
     errorMessage,
     historyLikePattern,
     issueAccessToken,
+    loadAccessAudit,
     mergeStoredPassword,
     normalizeDesiredRetention,
     normalizeGroupDisplayConfig,
@@ -15,6 +16,7 @@ export function createAccessRepository(ctx) {
     parseJsonObject,
     recordAccessFailure,
     requestAccessToken,
+    revokeAccessSessions,
     saveSettingsToDb,
     testMysqlConnection,
     verifyAccessPassword,
@@ -28,7 +30,7 @@ export function createAccessRepository(ctx) {
     async access_status(_payload, req) {
       return {
         required: Boolean(ctx.accessConfig?.required),
-        authenticated: verifyAccessToken(requestAccessToken(req)),
+        authenticated: verifyAccessToken(requestAccessToken(req), req),
       }
     },
 
@@ -36,19 +38,27 @@ export function createAccessRepository(ctx) {
     async verify_access(payload, req) {
       assertAccessNotLocked(req)
       if (!ctx.accessConfig?.required) {
-        return { token: issueAccessToken(), message: '无需访问密码' }
+        return { token: issueAccessToken(req), message: '无需访问密码' }
       }
       if (!verifyAccessPassword(payload.password)) {
-        recordAccessFailure(req)
+        recordAccessFailure(req, 'password')
         const error = new Error('访问密码不正确')
         error.statusCode = 401
         throw error
       }
       clearAccessFailures(req)
       return {
-        token: issueAccessToken(),
+        token: issueAccessToken(req),
         message: '验证成功',
       }
+    },
+
+    async load_access_audit(payload, req) {
+      return loadAccessAudit(req, payload)
+    },
+
+    async revoke_access_sessions(payload, req) {
+      return revokeAccessSessions(req, payload)
     },
   }
 
@@ -62,10 +72,10 @@ export function createAccessRepository(ctx) {
     },
 
     async global_search(payload) {
-      const query = `${payload.query ?? ''}`.trim().toLowerCase().slice(0, 120)
+      const parsed = parseGlobalSearchQuery(payload.query)
       const limit = Math.min(12, Math.max(3, Math.floor(Number(payload.limit) || 8)))
-      if (!query) return emptyGlobalSearch(query)
-      return withConfiguredConn((conn) => loadGlobalSearchResults(conn, query, limit, historyLikePattern(query)))
+      if (!parsed.query) return emptyGlobalSearch(parsed)
+      return withConfiguredConn((conn) => loadGlobalSearchResults(conn, parsed, limit, historyLikePattern))
     },
 
     async load_config_templates() {
@@ -191,10 +201,11 @@ export function createAccessRepository(ctx) {
   }
 }
 
-function emptyGlobalSearch(query) {
+function emptyGlobalSearch(parsed) {
   return {
-    query,
+    query: parsed.query,
     total: 0,
+    syntax: globalSearchSyntaxPayload(parsed),
     groups: globalSearchGroups({
       material: [],
       quote: [],
@@ -205,126 +216,52 @@ function emptyGlobalSearch(query) {
   }
 }
 
-async function loadGlobalSearchResults(conn, query, limit, keyword) {
-  const [materialRows] = await conn.query(
-    `SELECT
-       mi.id,
-       mi.group_id,
-       COALESCE(mi.title, '') AS title,
-       mi.value,
-       mi.item_type,
-       mg.name AS group_name,
-       DATE_FORMAT(mi.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-       DATE_FORMAT(mi.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-     FROM material_items mi
-     INNER JOIN material_groups mg ON mg.id = mi.group_id
-     WHERE mi.deleted_at IS NULL
-       AND mg.deleted_at IS NULL
-       AND (
-         LOWER(COALESCE(mi.title, '')) LIKE ? ESCAPE '\\\\'
-         OR LOWER(mi.value) LIKE ? ESCAPE '\\\\'
-         OR LOWER(COALESCE(mi.tags_json, '')) LIKE ? ESCAPE '\\\\'
-         OR LOWER(COALESCE(mi.note, '')) LIKE ? ESCAPE '\\\\'
-         OR LOWER(mg.name) LIKE ? ESCAPE '\\\\'
-       )
-     ORDER BY mi.updated_at DESC, mi.id DESC
-     LIMIT ${limit}`,
-    [keyword, keyword, keyword, keyword, keyword],
+async function loadGlobalSearchResults(conn, parsed, limit, historyLikePattern) {
+  const candidateLimit = Math.min(500, Math.max(120, limit * 32))
+  const materialRows = rankGlobalSearchRows(
+    mergeGlobalSearchRows(
+      await loadMaterialSearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
+      await loadMaterialSearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    ),
+    parsed,
+    (row) => [row.title, row.value, row.tags_json, row.note, row.item_type, row.group_name].join(' '),
+    limit,
   )
-  const [quoteRows] = await conn.query(
-    `SELECT
-       qi.id,
-       qi.group_id,
-       qi.value,
-       qg.name AS group_name,
-       DATE_FORMAT(qi.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-       DATE_FORMAT(qi.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-     FROM quote_items qi
-     INNER JOIN quote_groups qg ON qg.id = qi.group_id
-     WHERE qi.deleted_at IS NULL
-       AND qg.deleted_at IS NULL
-       AND (
-         LOWER(qi.value) LIKE ? ESCAPE '\\\\'
-         OR LOWER(COALESCE(qi.tags_json, '')) LIKE ? ESCAPE '\\\\'
-         OR LOWER(qg.name) LIKE ? ESCAPE '\\\\'
-       )
-     ORDER BY qi.updated_at DESC, qi.id DESC
-     LIMIT ${limit}`,
-    [keyword, keyword, keyword],
+  const quoteRows = rankGlobalSearchRows(
+    mergeGlobalSearchRows(
+      await loadQuoteSearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
+      await loadQuoteSearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    ),
+    parsed,
+    (row) => [row.value, row.tags_json, row.group_name].join(' '),
+    limit,
   )
-  const [historyRows] = await conn.query(
-    `SELECT
-       h.id,
-       h.group_id,
-       COALESCE(h.result_name, '') AS result_name,
-       COALESCE(h.source_label, g.name, '历史记录') AS source_label,
-       h.result,
-       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
-     FROM generation_history h
-     LEFT JOIN material_groups g ON g.id = h.group_id
-     WHERE h.deleted_at IS NULL
-       AND (
-         LOWER(COALESCE(h.result_name, '')) LIKE ? ESCAPE '\\\\'
-         OR LOWER(COALESCE(h.source_label, g.name, '')) LIKE ? ESCAPE '\\\\'
-         OR LOWER(h.result) LIKE ? ESCAPE '\\\\'
-         OR LOWER(COALESCE(h.rule_snapshot, '')) LIKE ? ESCAPE '\\\\'
-       )
-     ORDER BY h.created_at DESC, h.id DESC
-     LIMIT ${limit}`,
-    [keyword, keyword, keyword, keyword],
+  const historyRows = rankGlobalSearchRows(
+    mergeGlobalSearchRows(
+      await loadHistorySearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
+      await loadHistorySearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    ),
+    parsed,
+    (row) => [row.result_name, row.source_label, row.result, row.rule_snapshot].join(' '),
+    limit,
   )
-  const [importRows] = await conn.query(
-    `SELECT
-       s.id,
-       s.target_group_id,
-       s.session_key,
-       s.status,
-       COALESCE(s.source_file_name, '') AS source_file_name,
-       COALESCE(g.name, '') AS group_name,
-       DATE_FORMAT(s.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-       DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-     FROM import_sessions s
-     LEFT JOIN material_groups g ON g.id = s.target_group_id
-     WHERE s.deleted_at IS NULL
-       AND (
-         CAST(s.id AS CHAR) LIKE ? ESCAPE '\\\\'
-         OR LOWER(s.session_key) LIKE ? ESCAPE '\\\\'
-         OR LOWER(s.status) LIKE ? ESCAPE '\\\\'
-         OR LOWER(COALESCE(s.source_file_name, '')) LIKE ? ESCAPE '\\\\'
-         OR LOWER(COALESCE(s.source_file_hash, '')) LIKE ? ESCAPE '\\\\'
-         OR LOWER(COALESCE(g.name, '')) LIKE ? ESCAPE '\\\\'
-         OR EXISTS (
-           SELECT 1 FROM import_items ii
-           WHERE ii.session_id = s.id
-             AND (
-               LOWER(ii.client_item_id) LIKE ? ESCAPE '\\\\'
-               OR LOWER(ii.status) LIKE ? ESCAPE '\\\\'
-               OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\\\'
-               OR LOWER(COALESCE(ii.text_content, ii.text_preview, '')) LIKE ? ESCAPE '\\\\'
-               OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
-             )
-         )
-       )
-     ORDER BY s.updated_at DESC, s.id DESC
-     LIMIT ${limit}`,
-    [keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword],
+  const importRows = rankGlobalSearchRows(
+    mergeGlobalSearchRows(
+      await loadImportSearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
+      await loadImportSearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    ),
+    parsed,
+    (row) => [row.id, row.session_key, row.status, row.source_file_name, row.group_name, row.match_text].join(' '),
+    limit,
   )
-  const [tagRows] = await conn.query(
-    `SELECT
-       t.id,
-       t.name,
-       t.group_name,
-       t.color,
-       COUNT(it.item_id) AS total_count,
-       DATE_FORMAT(t.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-     FROM tags t
-     LEFT JOIN item_tags it ON it.tag_id = t.id
-     WHERE LOWER(t.name) LIKE ? ESCAPE '\\\\'
-        OR LOWER(COALESCE(t.group_name, '')) LIKE ? ESCAPE '\\\\'
-     GROUP BY t.id, t.name, t.group_name, t.color, t.updated_at
-     ORDER BY total_count DESC, t.name ASC
-     LIMIT ${limit}`,
-    [keyword, keyword],
+  const tagRows = rankGlobalSearchRows(
+    mergeGlobalSearchRows(
+      await loadTagSearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
+      await loadTagSearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    ),
+    parsed,
+    (row) => [row.name, row.group_name].join(' '),
+    limit,
   )
 
   const groups = globalSearchGroups({
@@ -386,10 +323,509 @@ async function loadGlobalSearchResults(conn, query, limit, keyword) {
   })
 
   return {
-    query,
+    query: parsed.query,
     total: groups.reduce((sum, group) => sum + group.count, 0),
+    syntax: globalSearchSyntaxPayload(parsed),
     groups,
   }
+}
+
+async function loadMaterialSearchRows(conn, parsed, limit, withText, historyLikePattern) {
+  if (!globalSearchKindAllowed(parsed, 'material')) return []
+  const conditions = ['mi.deleted_at IS NULL', 'mg.deleted_at IS NULL']
+  const params = []
+  const typeFilter = globalSearchMaterialTypeFilter(parsed)
+  if (typeFilter) {
+    conditions.push('LOWER(mi.item_type) = ?')
+    params.push(typeFilter)
+  }
+  addGlobalSearchWeightFilter(conditions, params, 'mi.weight', parsed)
+  addGlobalSearchTagFilters(conditions, params, 'mi.tags_json', parsed, historyLikePattern)
+  const textCondition = withText
+    ? globalSearchTextCondition(
+      [
+        "COALESCE(mi.title, '')",
+        'mi.value',
+        "COALESCE(mi.tags_json, '')",
+        "COALESCE(mi.note, '')",
+        'mg.name',
+      ],
+      'title, value, tags_json, note',
+      parsed.terms,
+      historyLikePattern,
+    )
+    : null
+  if (textCondition) {
+    conditions.push(textCondition.sql)
+    params.push(...textCondition.params)
+  }
+  const [rows] = await conn.query(
+    `SELECT
+       mi.id,
+       mi.group_id,
+       COALESCE(mi.title, '') AS title,
+       mi.value,
+       mi.item_type,
+       mi.weight,
+       COALESCE(mi.tags_json, '') AS tags_json,
+       COALESCE(mi.note, '') AS note,
+       mg.name AS group_name,
+       DATE_FORMAT(mi.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(mi.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM material_items mi
+     INNER JOIN material_groups mg ON mg.id = mi.group_id
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY mi.updated_at DESC, mi.id DESC
+     LIMIT ${limit}`,
+    params,
+  )
+  return rows
+}
+
+async function loadQuoteSearchRows(conn, parsed, limit, withText, historyLikePattern) {
+  if (!globalSearchKindAllowed(parsed, 'quote')) return []
+  const conditions = ['qi.deleted_at IS NULL', 'qg.deleted_at IS NULL']
+  const params = []
+  addGlobalSearchWeightFilter(conditions, params, 'qi.weight', parsed)
+  addGlobalSearchTagFilters(conditions, params, 'qi.tags_json', parsed, historyLikePattern)
+  const textCondition = withText
+    ? globalSearchTextCondition(
+      ['qi.value', "COALESCE(qi.tags_json, '')", 'qg.name'],
+      'value, tags_json',
+      parsed.terms,
+      historyLikePattern,
+    )
+    : null
+  if (textCondition) {
+    conditions.push(textCondition.sql)
+    params.push(...textCondition.params)
+  }
+  const [rows] = await conn.query(
+    `SELECT
+       qi.id,
+       qi.group_id,
+       qi.value,
+       qi.weight,
+       COALESCE(qi.tags_json, '') AS tags_json,
+       qg.name AS group_name,
+       DATE_FORMAT(qi.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(qi.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM quote_items qi
+     INNER JOIN quote_groups qg ON qg.id = qi.group_id
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY qi.updated_at DESC, qi.id DESC
+     LIMIT ${limit}`,
+    params,
+  )
+  return rows
+}
+
+async function loadHistorySearchRows(conn, parsed, limit, withText, historyLikePattern) {
+  if (!globalSearchKindAllowed(parsed, 'history')) return []
+  const conditions = ['h.deleted_at IS NULL']
+  const params = []
+  const textCondition = withText
+    ? globalSearchTextCondition(
+      [
+        "COALESCE(h.result_name, '')",
+        "COALESCE(h.source_label, g.name, '')",
+        'h.result',
+        "COALESCE(h.rule_snapshot, '')",
+      ],
+      'result_name, source_label, result, rule_snapshot',
+      parsed.terms,
+      historyLikePattern,
+    )
+    : null
+  if (textCondition) {
+    conditions.push(textCondition.sql)
+    params.push(...textCondition.params)
+  }
+  const [rows] = await conn.query(
+    `SELECT
+       h.id,
+       h.group_id,
+       COALESCE(h.result_name, '') AS result_name,
+       COALESCE(h.source_label, g.name, '历史记录') AS source_label,
+       h.result,
+       COALESCE(h.rule_snapshot, '') AS rule_snapshot,
+       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+     FROM generation_history h
+     LEFT JOIN material_groups g ON g.id = h.group_id
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY h.created_at DESC, h.id DESC
+     LIMIT ${limit}`,
+    params,
+  )
+  return rows
+}
+
+async function loadImportSearchRows(conn, parsed, limit, withText, historyLikePattern) {
+  if (!globalSearchKindAllowed(parsed, 'import')) return []
+  const conditions = ['s.deleted_at IS NULL']
+  const params = []
+  if (withText && parsed.terms.length) {
+    const termClauses = []
+    for (const term of parsed.terms) {
+      const keyword = historyLikePattern(term)
+      termClauses.push(`(
+        CAST(s.id AS CHAR) LIKE ? ESCAPE '\\\\'
+        OR LOWER(s.session_key) LIKE ? ESCAPE '\\\\'
+        OR LOWER(s.status) LIKE ? ESCAPE '\\\\'
+        OR LOWER(COALESCE(s.source_file_name, '')) LIKE ? ESCAPE '\\\\'
+        OR LOWER(COALESCE(s.source_file_hash, '')) LIKE ? ESCAPE '\\\\'
+        OR LOWER(COALESCE(g.name, '')) LIKE ? ESCAPE '\\\\'
+        OR EXISTS (
+          SELECT 1 FROM import_items ii
+          WHERE ii.session_id = s.id
+            AND (
+              LOWER(ii.client_item_id) LIKE ? ESCAPE '\\\\'
+              OR LOWER(ii.status) LIKE ? ESCAPE '\\\\'
+              OR LOWER(COALESCE(ii.title, '')) LIKE ? ESCAPE '\\\\'
+              OR LOWER(COALESCE(ii.text_content, ii.text_preview, '')) LIKE ? ESCAPE '\\\\'
+              OR LOWER(COALESCE(ii.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+            )
+        )
+      )`)
+      params.push(keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword, keyword)
+    }
+    conditions.push(termClauses.join(' AND '))
+  }
+  const [rows] = await conn.query(
+    `SELECT
+       s.id,
+       s.target_group_id,
+       s.session_key,
+       s.status,
+       COALESCE(s.source_file_name, '') AS source_file_name,
+       COALESCE(g.name, '') AS group_name,
+       COALESCE((
+         SELECT CONCAT_WS(' ', ii.client_item_id, ii.status, ii.title, ii.text_preview, ii.source_meta_json)
+         FROM import_items ii
+         WHERE ii.session_id = s.id
+         ORDER BY ii.id ASC
+         LIMIT 1
+       ), '') AS match_text,
+       DATE_FORMAT(s.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+       DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM import_sessions s
+     LEFT JOIN material_groups g ON g.id = s.target_group_id
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY s.updated_at DESC, s.id DESC
+     LIMIT ${limit}`,
+    params,
+  )
+  return rows
+}
+
+async function loadTagSearchRows(conn, parsed, limit, withText, historyLikePattern) {
+  if (!globalSearchKindAllowed(parsed, 'tag')) return []
+  const conditions = []
+  const params = []
+  for (const tag of parsed.tags) {
+    const keyword = historyLikePattern(tag)
+    conditions.push("(LOWER(t.name) LIKE ? ESCAPE '\\\\' OR LOWER(COALESCE(t.group_name, '')) LIKE ? ESCAPE '\\\\')")
+    params.push(keyword, keyword)
+  }
+  const textCondition = withText
+    ? globalSearchTextCondition(['t.name', "COALESCE(t.group_name, '')"], null, parsed.terms, historyLikePattern)
+    : null
+  if (textCondition) {
+    conditions.push(textCondition.sql)
+    params.push(...textCondition.params)
+  }
+  const [rows] = await conn.query(
+    `SELECT
+       t.id,
+       t.name,
+       t.group_name,
+       t.color,
+       COUNT(it.item_id) AS total_count,
+       DATE_FORMAT(t.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+     FROM tags t
+     LEFT JOIN item_tags it ON it.tag_id = t.id
+     ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+     GROUP BY t.id, t.name, t.group_name, t.color, t.updated_at
+     ORDER BY total_count DESC, t.name ASC
+     LIMIT ${limit}`,
+    params,
+  )
+  return rows
+}
+
+const GLOBAL_SEARCH_KINDS = ['material', 'quote', 'history', 'import', 'tag']
+const GLOBAL_SEARCH_KIND_ALIASES = new Map([
+  ['material', 'material'],
+  ['materials', 'material'],
+  ['素材', 'material'],
+  ['素材库', 'material'],
+  ['quote', 'quote'],
+  ['quotes', 'quote'],
+  ['语录', 'quote'],
+  ['语录库', 'quote'],
+  ['history', 'history'],
+  ['历史', 'history'],
+  ['import', 'import'],
+  ['imports', 'import'],
+  ['导入', 'import'],
+  ['导入任务', 'import'],
+  ['tag', 'tag'],
+  ['tags', 'tag'],
+  ['标签', 'tag'],
+])
+const GLOBAL_SEARCH_MATERIAL_TYPES = new Set(['text', 'image', 'gallery', 'mixed'])
+const GLOBAL_SEARCH_PINYIN_BOUNDARIES = [
+  ['a', '阿'],
+  ['b', '八'],
+  ['c', '嚓'],
+  ['d', '咑'],
+  ['e', '妸'],
+  ['f', '发'],
+  ['g', '旮'],
+  ['h', '哈'],
+  ['j', '讥'],
+  ['k', '咔'],
+  ['l', '垃'],
+  ['m', '妈'],
+  ['n', '拏'],
+  ['o', '噢'],
+  ['p', '妑'],
+  ['q', '七'],
+  ['r', '呥'],
+  ['s', '仨'],
+  ['t', '他'],
+  ['w', '哇'],
+  ['x', '夕'],
+  ['y', '丫'],
+  ['z', '帀'],
+]
+let globalSearchPinyinCollator = null
+
+function parseGlobalSearchQuery(value) {
+  const query = `${value ?? ''}`.trim().slice(0, 160)
+  const parsed = {
+    query,
+    terms: [],
+    tags: [],
+    kinds: [],
+    typeFilter: null,
+    weight: null,
+  }
+  for (const token of tokenizeGlobalSearchQuery(query)) {
+    const normalized = normalizeGlobalSearchToken(token)
+    if (!normalized) continue
+    const tagMatch = normalized.match(/^(?:tag|标签):(.+)$/i)
+    if (tagMatch?.[1]) {
+      parsed.tags.push(tagMatch[1].replace(/^#/, '').trim())
+      continue
+    }
+    const typeMatch = normalized.match(/^(?:type|类型):(.+)$/i)
+    if (typeMatch?.[1]) {
+      parsed.typeFilter = typeMatch[1].replace(/^#/, '').trim()
+      continue
+    }
+    const kindMatch = normalized.match(/^(?:kind|module|模块):(.+)$/i)
+    if (kindMatch?.[1]) {
+      const kind = GLOBAL_SEARCH_KIND_ALIASES.get(kindMatch[1].trim())
+      if (kind && !parsed.kinds.includes(kind)) parsed.kinds.push(kind)
+      continue
+    }
+    const weightMatch = normalized.match(/^weight:?(>=|<=|>|<|=)(-?\d+(?:\.\d+)?)$/i)
+    if (weightMatch) {
+      parsed.weight = { operator: weightMatch[1], value: Number(weightMatch[2]) }
+      continue
+    }
+    parsed.terms.push(normalized.replace(/^#/, ''))
+  }
+  parsed.terms = [...new Set(parsed.terms.filter(Boolean))]
+  parsed.tags = [...new Set(parsed.tags.filter(Boolean))]
+  return parsed
+}
+
+function tokenizeGlobalSearchQuery(query) {
+  const tokens = []
+  let current = ''
+  let quote = ''
+  for (const char of query) {
+    if ((char === '"' || char === "'") && !quote) {
+      quote = char
+      continue
+    }
+    if (quote && char === quote) {
+      quote = ''
+      if (current.trim()) tokens.push(current.trim())
+      current = ''
+      continue
+    }
+    if (!quote && /\s/.test(char)) {
+      if (current.trim()) tokens.push(current.trim())
+      current = ''
+      continue
+    }
+    current += char
+  }
+  if (current.trim()) tokens.push(current.trim())
+  return tokens
+}
+
+function normalizeGlobalSearchToken(token) {
+  return `${token ?? ''}`.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function globalSearchSyntaxPayload(parsed) {
+  return {
+    terms: parsed.terms,
+    tags: parsed.tags,
+    kinds: parsed.kinds,
+    typeFilter: parsed.typeFilter,
+    weight: parsed.weight,
+  }
+}
+
+function globalSearchKindAllowed(parsed, kind) {
+  if (parsed.kinds.length && !parsed.kinds.includes(kind)) return false
+  const typeKind = parsed.typeFilter ? GLOBAL_SEARCH_KIND_ALIASES.get(parsed.typeFilter) : null
+  if (typeKind && typeKind !== kind) return false
+  if (parsed.weight && kind !== 'material' && kind !== 'quote') return false
+  if (parsed.tags.length && kind !== 'material' && kind !== 'quote' && kind !== 'tag') return false
+  if (globalSearchMaterialTypeFilter(parsed) && kind !== 'material') return false
+  return GLOBAL_SEARCH_KINDS.includes(kind)
+}
+
+function globalSearchMaterialTypeFilter(parsed) {
+  if (!parsed.typeFilter || GLOBAL_SEARCH_KIND_ALIASES.has(parsed.typeFilter)) return ''
+  return GLOBAL_SEARCH_MATERIAL_TYPES.has(parsed.typeFilter) ? parsed.typeFilter : parsed.typeFilter.slice(0, 40)
+}
+
+function addGlobalSearchWeightFilter(conditions, params, column, parsed) {
+  if (!parsed.weight || !Number.isFinite(parsed.weight.value)) return
+  conditions.push(`${column} ${parsed.weight.operator} ?`)
+  params.push(parsed.weight.value)
+}
+
+function addGlobalSearchTagFilters(conditions, params, column, parsed, historyLikePattern) {
+  for (const tag of parsed.tags) {
+    conditions.push(`LOWER(COALESCE(${column}, '')) LIKE ? ESCAPE '\\\\'`)
+    params.push(historyLikePattern(tag))
+  }
+}
+
+function globalSearchTextCondition(columns, fulltextColumns, terms, historyLikePattern) {
+  if (!terms.length) return null
+  const params = []
+  const clauses = terms.map((term) => {
+    const keyword = historyLikePattern(term)
+    const pieces = columns.map((column) => `LOWER(${column}) LIKE ? ESCAPE '\\\\'`)
+    params.push(...columns.map(() => keyword))
+    const booleanQuery = fulltextColumns ? globalSearchBooleanQuery(term) : ''
+    if (booleanQuery) {
+      pieces.push(`MATCH(${fulltextColumns}) AGAINST (? IN BOOLEAN MODE)`)
+      params.push(booleanQuery)
+    }
+    return `(${pieces.join(' OR ')})`
+  })
+  return { sql: `(${clauses.join(' AND ')})`, params }
+}
+
+function globalSearchBooleanQuery(term) {
+  const value = normalizeGlobalSearchToken(term).replace(/[^\p{L}\p{N}_]+/gu, '')
+  if (value.length < 2) return ''
+  return `+${value}*`
+}
+
+function mergeGlobalSearchRows(...rowGroups) {
+  const seen = new Set()
+  const rows = []
+  for (const group of rowGroups) {
+    for (const row of group) {
+      const key = String(row.id)
+      if (seen.has(key)) continue
+      seen.add(key)
+      rows.push(row)
+    }
+  }
+  return rows
+}
+
+function rankGlobalSearchRows(rows, parsed, textForRow, limit) {
+  return rows
+    .map((row, index) => ({
+      row,
+      index,
+      score: globalSearchScore(textForRow(row), parsed.terms),
+    }))
+    .filter((item) => !parsed.terms.length || item.score > 0)
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .slice(0, limit)
+    .map((item) => item.row)
+}
+
+function globalSearchScore(value, terms) {
+  if (!terms.length) return 1
+  const source = `${value ?? ''}`
+  const text = normalizeSearchText(source)
+  const compactText = text.replace(/\s+/g, '')
+  const initials = globalSearchPinyinInitials(source).replace(/\s+/g, '')
+  let score = 0
+  for (const term of terms) {
+    const needle = normalizeSearchText(term).replace(/\s+/g, '')
+    if (!needle) continue
+    if (text.includes(needle) || compactText.includes(needle)) {
+      score += 12 + Math.min(8, needle.length)
+      continue
+    }
+    if (/^[a-z0-9]+$/i.test(needle) && initials.includes(needle)) {
+      score += 9 + Math.min(6, needle.length)
+      continue
+    }
+    if (needle.length >= 2 && fuzzySubsequence(compactText, needle)) {
+      score += 3
+      continue
+    }
+    return 0
+  }
+  return score
+}
+
+function normalizeSearchText(value) {
+  return `${value ?? ''}`
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function globalSearchPinyinInitials(value) {
+  return [...`${value ?? ''}`].map(globalSearchPinyinInitial).join('')
+}
+
+function globalSearchPinyinInitial(char) {
+  if (/^[a-z0-9]$/i.test(char)) return char.toLowerCase()
+  if (/\s/.test(char)) return ' '
+  if (!/[\u3400-\u9fff]/u.test(char)) return ''
+  if (!globalSearchPinyinCollator) globalSearchPinyinCollator = new Intl.Collator('zh-Hans-u-co-pinyin')
+  let initial = 'z'
+  for (const [letter, boundary] of GLOBAL_SEARCH_PINYIN_BOUNDARIES) {
+    if (globalSearchPinyinCollator.compare(char, boundary) >= 0) {
+      initial = letter
+    } else {
+      break
+    }
+  }
+  return initial
+}
+
+function fuzzySubsequence(text, needle) {
+  let cursor = 0
+  let gap = 0
+  for (const char of needle) {
+    const index = text.indexOf(char, cursor)
+    if (index < 0) return false
+    gap += index - cursor
+    cursor = index + 1
+  }
+  return gap <= Math.max(2, needle.length * 2)
 }
 
 function globalSearchGroups(resultsByKind) {

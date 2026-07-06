@@ -4,10 +4,12 @@ import { errorMessage } from '../utils/errors.mjs'
 import {
   ACCESS_ALLOWED_IPS,
   ACCESS_CONTROL_ALLOW_ORIGIN,
+  ACCESS_FAILURE_HISTORY_LIMIT,
   ACCESS_FAILURE_WINDOW_MS,
   ACCESS_MAX_FAILURES,
   ACCESS_PASSWORD_ALGORITHM,
   ACCESS_PASSWORD_ITERATIONS,
+  ACCESS_SESSION_HISTORY_LIMIT,
   ACCESS_TOKEN_TTL_MS,
   MAX_LOG_BYTES,
   TRUST_PROXY_HEADERS,
@@ -21,11 +23,13 @@ import {
 
 const sessionTokens = new Map()
 const accessFailures = new Map()
+const accessFailureRecords = []
 let accessConfig = null
 
 export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
 const READ_COMMANDS = new Set([
   'access_status',
+  'load_access_audit',
   'load_history',
   'load_history_page',
   'load_app_data',
@@ -151,21 +155,93 @@ function verifyAccessPassword(password) {
 }
 
 // 中文注释：是什么：issueAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 issueAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function issueAccessToken() {
+function issueAccessToken(req) {
   const token = randomBytes(32).toString('hex')
-  sessionTokens.set(token, Date.now() + ACCESS_TOKEN_TTL_MS)
+  const now = Date.now()
+  purgeAccessSessions(now)
+  sessionTokens.set(token, {
+    id: accessSessionId(token),
+    createdAt: now,
+    lastSeenAt: now,
+    expiresAt: now + ACCESS_TOKEN_TTL_MS,
+    ip: req ? accessClientKey(req) : 'local',
+    userAgent: req ? requestUserAgent(req) : '',
+  })
+  trimAccessSessions()
   return token
 }
 
 // 中文注释：是什么：verifyAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function verifyAccessToken(token) {
-  const expiresAt = token ? sessionTokens.get(token) : null
-  if (!expiresAt) return false
-  if (expiresAt < Date.now()) {
+function verifyAccessToken(token, req) {
+  const session = token ? sessionTokens.get(token) : null
+  if (!session) return false
+  const now = Date.now()
+  const expiresAt = typeof session === 'number' ? session : session.expiresAt
+  if (expiresAt < now) {
     sessionTokens.delete(token)
     return false
   }
+  if (typeof session === 'object') {
+    session.lastSeenAt = now
+    if (req) {
+      session.ip = accessClientKey(req)
+      session.userAgent = requestUserAgent(req)
+    }
+  }
   return true
+}
+
+function accessSessionId(token) {
+  return createHash('sha256').update(token).digest('hex').slice(0, 18)
+}
+
+function requestUserAgent(req) {
+  const header = req.headers['user-agent']
+  return `${Array.isArray(header) ? header[0] : header ?? ''}`.slice(0, 220)
+}
+
+function purgeAccessSessions(now = Date.now()) {
+  for (const [token, session] of sessionTokens.entries()) {
+    const expiresAt = typeof session === 'number' ? session : session.expiresAt
+    if (Number(expiresAt) < now) sessionTokens.delete(token)
+  }
+}
+
+function trimAccessSessions() {
+  if (sessionTokens.size <= ACCESS_SESSION_HISTORY_LIMIT) return
+  const entries = [...sessionTokens.entries()]
+    .sort((left, right) => Number(left[1]?.lastSeenAt ?? left[1]) - Number(right[1]?.lastSeenAt ?? right[1]))
+  for (const [token] of entries.slice(0, sessionTokens.size - ACCESS_SESSION_HISTORY_LIMIT)) {
+    sessionTokens.delete(token)
+  }
+}
+
+function currentAccessSessionId(req) {
+  const token = requestAccessToken(req)
+  return token && sessionTokens.has(token) ? accessSessionId(token) : null
+}
+
+function summarizeAccessSessions(req, limit = 50) {
+  purgeAccessSessions()
+  const safeLimit = Math.max(1, Math.min(ACCESS_SESSION_HISTORY_LIMIT, Number(limit) || 50))
+  const currentSessionId = currentAccessSessionId(req)
+  return [...sessionTokens.values()]
+    .map((session) => {
+      const normalized = typeof session === 'number'
+        ? { id: '', createdAt: session, lastSeenAt: session, expiresAt: session, ip: '', userAgent: '' }
+        : session
+      return {
+        id: normalized.id,
+        current: normalized.id === currentSessionId,
+        ip: normalized.ip || '',
+        userAgent: normalized.userAgent || '',
+        createdAt: new Date(Number(normalized.createdAt)).toISOString(),
+        lastSeenAt: new Date(Number(normalized.lastSeenAt)).toISOString(),
+        expiresAt: new Date(Number(normalized.expiresAt)).toISOString(),
+      }
+    })
+    .sort((left, right) => Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt))
+    .slice(0, safeLimit)
 }
 
 // 中文注释：是什么：trustedForwardedHeader 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trustedForwardedHeader 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -202,12 +278,27 @@ function assertAccessNotLocked(req) {
 }
 
 // 中文注释：是什么：recordAccessFailure 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recordAccessFailure 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function recordAccessFailure(req) {
+function recordAccessFailure(req, reason = 'password') {
   const info = accessFailureInfo(req)
+  const count = info.count + 1
   accessFailures.set(info.key, {
-    count: info.count + 1,
+    count,
     expiresAt: info.expiresAt,
   })
+  accessFailureRecords.unshift({
+    id: `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`,
+    createdAt: new Date().toISOString(),
+    ip: info.key,
+    userAgent: requestUserAgent(req),
+    reason: `${reason || 'password'}`.slice(0, 80),
+    count,
+    locked: count >= ACCESS_MAX_FAILURES,
+    retryAfterSeconds: Math.max(0, Math.ceil((Number(info.expiresAt) - Date.now()) / 1000)),
+    expiresAt: new Date(Number(info.expiresAt)).toISOString(),
+  })
+  if (accessFailureRecords.length > ACCESS_FAILURE_HISTORY_LIMIT) {
+    accessFailureRecords.length = ACCESS_FAILURE_HISTORY_LIMIT
+  }
 }
 
 // 中文注释：是什么：clearAccessFailures 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearAccessFailures 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -228,6 +319,44 @@ function summarizeAccessFailures(limit = 20) {
       retryAfterSeconds: Math.max(0, Math.ceil((Number(entry.expiresAt) - now) / 1000)),
       expiresAt: new Date(Number(entry.expiresAt)).toISOString(),
     }))
+}
+
+function summarizeAccessFailureRecords(limit = 80) {
+  const safeLimit = Math.max(1, Math.min(ACCESS_FAILURE_HISTORY_LIMIT, Number(limit) || 80))
+  return accessFailureRecords.slice(0, safeLimit)
+}
+
+function loadAccessAudit(req, options = {}) {
+  return {
+    generatedAt: new Date().toISOString(),
+    currentSessionId: currentAccessSessionId(req),
+    sessions: summarizeAccessSessions(req, options.sessionLimit),
+    failures: summarizeAccessFailureRecords(options.failureLimit),
+    lockedSources: summarizeAccessFailures(options.lockedLimit),
+  }
+}
+
+function revokeAccessSessions(req, options = {}) {
+  purgeAccessSessions()
+  const currentToken = requestAccessToken(req)
+  const currentId = currentToken ? accessSessionId(currentToken) : null
+  const mode = options.mode === 'session' ? 'session' : 'others'
+  const targetSessionId = `${options.sessionId ?? options.session_id ?? ''}`
+  let revokedCount = 0
+  for (const [token, session] of sessionTokens.entries()) {
+    const sessionId = typeof session === 'object' ? session.id : accessSessionId(token)
+    const shouldRevoke =
+      mode === 'session'
+        ? sessionId === targetSessionId && sessionId !== currentId
+        : sessionId !== currentId
+    if (!shouldRevoke) continue
+    sessionTokens.delete(token)
+    revokedCount += 1
+  }
+  return {
+    revokedCount,
+    message: revokedCount ? `已登出 ${revokedCount} 个会话` : '没有需要登出的会话',
+  }
 }
 
 // 中文注释：是什么：requestAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -375,10 +504,12 @@ export {
   assertAccessNotLocked,
   clearAccessFailures,
   issueAccessToken,
+  loadAccessAudit,
   logAccess,
   logAudit,
   logError,
   recordAccessFailure,
+  revokeAccessSessions,
   requestAccessToken,
   requestId,
   requestIpAllowed,

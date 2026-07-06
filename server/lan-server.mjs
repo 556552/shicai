@@ -102,7 +102,7 @@ const server = http.createServer(async (req, res) => {
 
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/media/')) {
-      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req))) {
+      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
@@ -122,7 +122,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/ops_status' && req.method === 'GET') {
-      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req))) {
+      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
@@ -134,7 +134,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/download_backup_zip' && req.method === 'GET') {
-      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req))) {
+      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
@@ -158,7 +158,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/restore_backup_zip' && req.method === 'POST') {
-      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req))) {
+      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
@@ -186,7 +186,7 @@ const server = http.createServer(async (req, res) => {
       if (
         getAccessConfig()?.required &&
         !PUBLIC_COMMANDS.has(command) &&
-        !verifyAccessToken(requestAccessToken(req))
+        !verifyAccessToken(requestAccessToken(req), req)
       ) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return

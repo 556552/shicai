@@ -12,6 +12,14 @@ export function createAccessCommands(ctx) {
       return service.verify_access(payload, req)
     },
 
+    async load_access_audit(payload, req) {
+      return service.load_access_audit(payload, req)
+    },
+
+    async revoke_access_sessions(payload, req) {
+      return service.revoke_access_sessions(payload, req)
+    },
+
     async load_app_data(payload, req) {
       return service.load_app_data(payload, req)
     },

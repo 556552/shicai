@@ -63,6 +63,7 @@ import {
   getAccessConfig,
   initializeAccessConfig,
   issueAccessToken,
+  loadAccessAudit,
   logAccess,
   logAudit,
   logError,
@@ -72,6 +73,7 @@ import {
   requestIpAllowed,
   requestOriginAllowed,
   responseCorsOrigin,
+  revokeAccessSessions,
   setAccessCookie,
   verifyAccessPassword,
   verifyAccessToken,
@@ -695,16 +697,51 @@ async function restoreRecycleEntry(conn, targetType, targetId) {
   throw new Error('不支持的回收站类型')
 }
 
-// 中文注释：是什么：loadOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function loadOperationJournal(conn, limit = 30) {
-  const safeLimit = boundedPositiveInteger(limit, 30, 100)
+// 中文注释：操作日志支持后端筛选，避免日志较多时前端只能过滤当前页。
+async function loadOperationJournal(conn, query = 30) {
+  const options = typeof query === 'object' && query ? query : { limit: query }
+  const safeLimit = boundedPositiveInteger(options.limit, 30, 200)
+  const where = []
+  const params = []
+  const actorQuery = optionalLabel(options.actorQuery ?? options.actor_query)
+  const targetType = optionalLabel(options.targetType ?? options.target_type)
+  const action = optionalLabel(options.action)
+  const status = optionalLabel(options.status)
+  const from = optionalLabel(options.from)
+  const to = optionalLabel(options.to)
+  if (actorQuery) {
+    where.push('actor_label LIKE ?')
+    params.push(`%${actorQuery}%`)
+  }
+  if (targetType && targetType !== 'all') {
+    where.push('target_type = ?')
+    params.push(targetType)
+  }
+  if (action && action !== 'all') {
+    where.push('action = ?')
+    params.push(action)
+  }
+  if (status && status !== 'all') {
+    where.push('status = ?')
+    params.push(status)
+  }
+  if (from) {
+    where.push('created_at >= ?')
+    params.push(from)
+  }
+  if (to) {
+    where.push('created_at <= ?')
+    params.push(to)
+  }
   const [rows] = await conn.query(
     `SELECT id, operation_key, action, target_type, actor_label, reversible, status, summary,
        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
        DATE_FORMAT(undone_at, '%Y-%m-%d %H:%i:%s') AS undone_at
      FROM operation_journal
+     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
      ORDER BY created_at DESC, id DESC
      LIMIT ${safeLimit}`,
+    params,
   )
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rows.map((row) => ({
@@ -1767,6 +1804,7 @@ export function createServerCommandContext() {
   loadHistorySnapshots,
   loadImportAssets,
   loadImportSession,
+  loadAccessAudit,
   loadDataDiagnostics,
   loadItems,
   loadItemsForGroups,
@@ -1832,6 +1870,7 @@ export function createServerCommandContext() {
   removeUnreferencedMaterialFiles,
   requestAccessToken,
   resolveImportStagingPath,
+  revokeAccessSessions,
   restoreBackupData,
   restoreRecycleEntry,
   runMediaConsistencyCheck,

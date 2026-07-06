@@ -1,5 +1,5 @@
-import { Download, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Download, LogOut, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   type DataDiagnostics,
   formatFileSize,
@@ -8,6 +8,7 @@ import {
   type RecycleEntry,
   type ServerOpsStatus,
 } from './appSupport'
+import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
 import {
   NativeButton,
   NativeCheckbox,
@@ -18,9 +19,10 @@ import {
   NativeTextField,
 } from '../ui/native'
 
-type GovernanceView = 'quality' | 'recycle' | 'journal' | 'media'
+type GovernanceView = 'quality' | 'recycle' | 'journal' | 'media' | 'access'
 type RecycleTargetFilter = 'all' | 'material_group' | 'material_item' | 'quote_group' | 'quote_item' | 'history'
 type OperationStatusFilter = 'all' | 'reversible' | 'active' | 'undone' | 'blocked'
+type OperationTimeFilter = 'all' | 'today' | '24h' | '7d' | '30d'
 type MediaIssueFilter = 'all' | 'missing' | 'orphan' | 'size'
 
 type BackupPolicy = {
@@ -67,6 +69,8 @@ export type OpsGovernancePanelProps = {
   onRunMediaConsistencyCheck: () => void | Promise<void>
   onRestoreRecycleEntry: (entry: RecycleEntry) => void | Promise<void>
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
+  onLoadAccessAudit: () => Promise<AccessAuditState>
+  onRevokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) => Promise<boolean>
 }
 
 // 中文注释：是什么：recycleTypeLabel 的函数实现；为什么：治理中心需要把数据库 target_type 转成用户可读分类；用处：回收站筛选、行信息和批量恢复；目的：避免多处重复写类型映射。
@@ -127,6 +131,42 @@ function operationSearchText(entry: OperationJournalEntry) {
     entry.createdAt,
     entry.undoneAt,
   ].filter(Boolean).join(' ')
+}
+
+function operationTargetLabel(targetType: string) {
+  const recycleLabel = recycleTypeLabel(targetType)
+  if (recycleLabel !== targetType) return recycleLabel
+  if (targetType === 'backup') return '备份'
+  if (targetType === 'tag') return '标签'
+  if (targetType === 'random') return '随机'
+  if (targetType === 'settings') return '设置'
+  return targetType
+}
+
+function entryTimeMs(value: string | null) {
+  if (!value) return 0
+  const parsed = Date.parse(value.includes('T') ? value : value.replace(' ', 'T'))
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function matchesOperationTime(entry: OperationJournalEntry, filter: OperationTimeFilter) {
+  if (filter === 'all') return true
+  const createdAt = entryTimeMs(entry.createdAt)
+  if (!createdAt) return false
+  const now = Date.now()
+  if (filter === 'today') return new Date(createdAt).toDateString() === new Date(now).toDateString()
+  const hours = filter === '24h' ? 24 : filter === '7d' ? 24 * 7 : 24 * 30
+  return createdAt >= now - hours * 60 * 60 * 1000
+}
+
+function compactAuditText(value: string, maxLength = 96) {
+  const normalized = value.trim()
+  return normalized.length > maxLength ? `${normalized.slice(0, maxLength - 1)}…` : normalized
+}
+
+function accessFailureReasonLabel(reason: string) {
+  if (reason === 'password') return '密码错误'
+  return reason || '访问失败'
 }
 
 function mediaIssues(report: MediaConsistencyReport | null): MediaIssue[] {
@@ -218,16 +258,24 @@ export function OpsGovernancePanel({
   onRunMediaConsistencyCheck,
   onRestoreRecycleEntry,
   onUndoOperationEntry,
+  onLoadAccessAudit,
+  onRevokeAccessSessions,
 }: OpsGovernancePanelProps) {
   const [activeView, setActiveView] = useState<GovernanceView>('quality')
   const [query, setQuery] = useState('')
   const [recycleFilter, setRecycleFilter] = useState<RecycleTargetFilter>('all')
   const [operationFilter, setOperationFilter] = useState<OperationStatusFilter>('all')
   const [operationActionFilter, setOperationActionFilter] = useState('all')
+  const [operationTargetFilter, setOperationTargetFilter] = useState('all')
+  const [operationTimeFilter, setOperationTimeFilter] = useState<OperationTimeFilter>('all')
+  const [operationActorQuery, setOperationActorQuery] = useState('')
   const [mediaFilter, setMediaFilter] = useState<MediaIssueFilter>('all')
   const [backupPolicy, setBackupPolicy] = useState<BackupPolicy>(loadBackupPolicy)
   const [selectedRecycleKeys, setSelectedRecycleKeys] = useState<Set<string>>(() => new Set())
   const [selectedOperationKeys, setSelectedOperationKeys] = useState<Set<string>>(() => new Set())
+  const [accessAudit, setAccessAudit] = useState<AccessAuditState | null>(null)
+  const [accessAuditLoading, setAccessAuditLoading] = useState(false)
+  const [accessAuditError, setAccessAuditError] = useState('')
   const databaseStatus = opsStatus?.database
   const diskStatus = opsStatus?.disk
   const backupStatus = opsStatus?.backup ?? null
@@ -235,9 +283,14 @@ export function OpsGovernancePanel({
   const displayRiskFlags = displayObservations?.topRiskFlags ?? []
   const recentDisplayObservations = displayObservations?.recent ?? []
   const normalizedQuery = query.trim().toLowerCase()
+  const normalizedOperationActorQuery = operationActorQuery.trim().toLowerCase()
   const issues = useMemo(() => mediaIssues(mediaConsistencyReport), [mediaConsistencyReport])
   const operationActions = useMemo(
     () => [...new Set(operationJournal.map((entry) => entry.action).filter(Boolean))].sort(),
+    [operationJournal],
+  )
+  const operationTargets = useMemo(
+    () => [...new Set(operationJournal.map((entry) => entry.targetType).filter(Boolean))].sort(),
     [operationJournal],
   )
   const filteredRecycleEntries = useMemo(() => recycleBin.filter((entry) => {
@@ -250,12 +303,21 @@ export function OpsGovernancePanel({
     if (operationFilter === 'undone' && entry.status !== 'undone') return false
     if (operationFilter === 'blocked' && (canUndoOperation(entry) || entry.status === 'undone')) return false
     if (operationActionFilter !== 'all' && entry.action !== operationActionFilter) return false
+    if (operationTargetFilter !== 'all' && entry.targetType !== operationTargetFilter) return false
+    if (!matchesOperationTime(entry, operationTimeFilter)) return false
+    if (normalizedOperationActorQuery && !includesQuery(entry.actorLabel ?? '', normalizedOperationActorQuery)) return false
     return includesQuery(operationSearchText(entry), normalizedQuery)
-  }), [normalizedQuery, operationActionFilter, operationFilter, operationJournal])
+  }), [normalizedOperationActorQuery, normalizedQuery, operationActionFilter, operationFilter, operationJournal, operationTargetFilter, operationTimeFilter])
   const filteredMediaIssues = useMemo(() => issues.filter((issue) => {
     if (mediaFilter !== 'all' && issue.type !== mediaFilter) return false
     return includesQuery([mediaIssueTypeLabel(issue.type), issue.label, issue.detail].join(' '), normalizedQuery)
   }), [issues, mediaFilter, normalizedQuery])
+  const filteredAccessSessions = useMemo(() => (accessAudit?.sessions ?? []).filter((session) =>
+    includesQuery([session.id, session.ip, session.userAgent, session.createdAt, session.lastSeenAt, session.expiresAt].join(' '), normalizedQuery),
+  ), [accessAudit, normalizedQuery])
+  const filteredAccessFailures = useMemo(() => (accessAudit?.failures ?? []).filter((entry) =>
+    includesQuery([entry.ip, entry.userAgent, entry.reason, entry.createdAt, entry.expiresAt, entry.count].join(' '), normalizedQuery),
+  ), [accessAudit, normalizedQuery])
   const filteredQualityIssues = useMemo(() => (dataDiagnostics?.quality.issues ?? []).filter((issue) =>
     includesQuery([qualitySeverityLabel(issue.severity), issue.label, issue.code, issue.suggestion].join(' '), normalizedQuery),
   ), [dataDiagnostics, normalizedQuery])
@@ -270,6 +332,7 @@ export function OpsGovernancePanel({
   const visibleOperationKeys = filteredOperationEntries.filter(canUndoOperation).map(operationKey)
   const allVisibleRecycleSelected = Boolean(visibleRecycleKeys.length && visibleRecycleKeys.every((key) => selectedRecycleKeys.has(key)))
   const allVisibleOperationSelected = Boolean(visibleOperationKeys.length && visibleOperationKeys.every((key) => selectedOperationKeys.has(key)))
+  const otherAccessSessionCount = accessAudit?.sessions.filter((session) => !session.current).length ?? 0
 
   function toggleRecycleSelection(entry: RecycleEntry) {
     const key = recycleKey(entry)
@@ -330,6 +393,23 @@ export function OpsGovernancePanel({
     setSelectedOperationKeys(new Set())
   }
 
+  async function refreshAccessAudit() {
+    setAccessAuditLoading(true)
+    setAccessAuditError('')
+    try {
+      setAccessAudit(await onLoadAccessAudit())
+    } catch (error) {
+      setAccessAuditError(error instanceof Error ? error.message : '权限审计读取失败')
+    } finally {
+      setAccessAuditLoading(false)
+    }
+  }
+
+  async function revokeAccessSession(mode: AccessSessionRevokeMode, sessionId?: string) {
+    const ok = await onRevokeAccessSessions(mode, sessionId)
+    if (ok) await refreshAccessAudit()
+  }
+
   function updateBackupPolicy(patch: Partial<BackupPolicy>) {
     setBackupPolicy((current) => {
       const next = { ...current, ...patch }
@@ -337,6 +417,11 @@ export function OpsGovernancePanel({
       return next
     })
   }
+
+  useEffect(() => {
+    if (activeView !== 'access' || !statusOk) return
+    void refreshAccessAudit()
+  }, [activeView, statusOk])
 
   return (
     <>
@@ -473,7 +558,7 @@ export function OpsGovernancePanel({
                 <div>
                   <span className="eyebrow">治理中心</span>
                   <strong>数据治理</strong>
-                  <small>体检 {dataDiagnostics ? `${dataDiagnostics.quality.score} 分` : '未执行'} · 回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条</small>
+                  <small>体检 {dataDiagnostics ? `${dataDiagnostics.quality.score} 分` : '未执行'} · 回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条 · 会话 {accessAudit?.sessions.length ?? 0} 个</small>
                 </div>
                 <NativeSegmentedControl<GovernanceView>
                   className="governance-tabs"
@@ -485,6 +570,7 @@ export function OpsGovernancePanel({
                     { value: 'recycle', label: '回收站' },
                     { value: 'journal', label: '操作日志' },
                     { value: 'media', label: '媒体巡检' },
+                    { value: 'access', label: '权限审计' },
                   ]}
                 />
               </div>
@@ -532,6 +618,33 @@ export function OpsGovernancePanel({
                         ...operationActions.map((action) => ({ label: action, value: action })),
                       ]}
                       value={operationActionFilter}
+                    />
+                    <NativeSelectField<string>
+                      label="目标"
+                      onChange={setOperationTargetFilter}
+                      options={[
+                        { label: '全部', value: 'all' },
+                        ...operationTargets.map((target) => ({ label: operationTargetLabel(target), value: target })),
+                      ]}
+                      value={operationTargetFilter}
+                    />
+                    <NativeSelectField<OperationTimeFilter>
+                      label="时间"
+                      onChange={setOperationTimeFilter}
+                      options={[
+                        { label: '全部', value: 'all' },
+                        { label: '今天', value: 'today' },
+                        { label: '24 小时', value: '24h' },
+                        { label: '7 天', value: '7d' },
+                        { label: '30 天', value: '30d' },
+                      ]}
+                      value={operationTimeFilter}
+                    />
+                    <NativeSearchField
+                      aria-label="操作人或 IP"
+                      onChange={(event) => setOperationActorQuery(event.target.value)}
+                      placeholder="操作人/IP"
+                      value={operationActorQuery}
                     />
                   </>
                 ) : null}
@@ -717,6 +830,81 @@ export function OpsGovernancePanel({
                 </div>
               ) : null}
 
+              {activeView === 'access' ? (
+                <div className="governance-pane">
+                  <div className="governance-media-summary">
+                    <span>会话 {accessAudit?.sessions.length ?? 0}</span>
+                    <span>其他设备 {otherAccessSessionCount}</span>
+                    <span>失败记录 {accessAudit?.failures.length ?? 0}</span>
+                    <span>锁定来源 {accessAudit?.lockedSources.filter((entry) => entry.locked).length ?? 0}</span>
+                  </div>
+                  <div className="governance-actions">
+                    <NativeButton className="native-action-button" type="button" onClick={() => void refreshAccessAudit()} disabled={busy || accessAuditLoading || !statusOk}>
+                      <RefreshCw size={15} />
+                      <span>{accessAuditLoading ? '读取中' : '刷新审计'}</span>
+                    </NativeButton>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => void revokeAccessSession('others')} disabled={busy || accessAuditLoading || !otherAccessSessionCount}>
+                      <LogOut size={15} />
+                      <span>登出其他设备</span>
+                    </NativeButton>
+                  </div>
+
+                  {accessAuditError ? (
+                    <NativeEmptyState title="权限审计读取失败" description={accessAuditError} />
+                  ) : accessAudit ? (
+                    <>
+                      {filteredAccessSessions.length ? (
+                        <div className="governance-list">
+                          {filteredAccessSessions.map((session) => (
+                            <article className="governance-row" key={session.id}>
+                              <div className="governance-row-main">
+                                <strong>{session.current ? '当前会话' : session.ip || '未知来源'}</strong>
+                                <small>{session.ip || '未知 IP'} · 最近 {session.lastSeenAt.slice(0, 16)} · 过期 {session.expiresAt.slice(0, 16)}</small>
+                                <small>{compactAuditText(session.userAgent || '未知浏览器')}</small>
+                              </div>
+                              {session.current ? (
+                                <span className="governance-row-state">当前</span>
+                              ) : (
+                                <NativeButton className="native-action-button compact" type="button" onClick={() => void revokeAccessSession('session', session.id)} disabled={busy || accessAuditLoading}>
+                                  <LogOut size={14} />
+                                  <span>登出</span>
+                                </NativeButton>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <NativeEmptyState title="没有匹配的会话" description="调整搜索条件后再查看。" />
+                      )}
+
+                      {filteredAccessFailures.length ? (
+                        <div className="ops-list">
+                          <strong>访问失败记录</strong>
+                          {filteredAccessFailures.slice(0, 20).map((entry) => (
+                            <span key={entry.id}>
+                              {entry.createdAt.slice(0, 16)} · {entry.ip || '未知 IP'} · {accessFailureReasonLabel(entry.reason)} {entry.count} 次 · {entry.locked ? '已临时锁定' : `${entry.retryAfterSeconds} 秒后过期`} · {compactAuditText(entry.userAgent || '未知浏览器', 72)}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <NativeEmptyState title="暂无访问失败记录" description="密码错误或被锁定的来源会显示在这里。" />
+                      )}
+
+                      {accessAudit.lockedSources.length ? (
+                        <div className="ops-list">
+                          <strong>锁定来源</strong>
+                          {accessAudit.lockedSources.map((entry) => (
+                            <span key={entry.key}>{entry.key} · 失败 {entry.count} 次 · {entry.locked ? '已临时锁定' : `${entry.retryAfterSeconds} 秒后过期`}</span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <NativeEmptyState title="尚未读取权限审计" description="刷新后会显示会话、失败记录和临时锁定来源。" />
+                  )}
+                </div>
+              ) : null}
+
               {activeView === 'media' ? (
                 <div className="governance-pane">
                   <div className="governance-media-summary">
@@ -754,6 +942,7 @@ export function OpsGovernancePanel({
                   )}
                 </div>
               ) : null}
+
             </section>
 
             {displayObservations?.ok && displayObservations.totalCount ? (

@@ -12,6 +12,14 @@ export function createAccessService(ctx) {
       return repository.verify_access(payload, req)
     },
 
+    async load_access_audit(payload, req) {
+      return repository.load_access_audit(payload, req)
+    },
+
+    async revoke_access_sessions(payload, req) {
+      return repository.revoke_access_sessions(payload, req)
+    },
+
     async load_app_data(payload, req) {
       return repository.load_app_data(payload, req)
     },

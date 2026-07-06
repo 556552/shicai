@@ -1,7 +1,7 @@
-import { ArrowRight, Brain, History, ImagePlus, Layers, Quote, Settings, Shuffle, Tags, Upload } from 'lucide-react'
+import { ArrowRight, Brain, History, ImagePlus, Layers, Quote, Save, Settings, Shuffle, Tags, Upload, X } from 'lucide-react'
 import type { Ref } from 'react'
 import { NativeButton, NativeSearchField } from '../ui/native'
-import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult } from './globalSearchTypes'
+import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult, SavedGlobalSearch } from './globalSearchTypes'
 
 export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
 
@@ -16,8 +16,12 @@ export type WorkspaceNavigationProps = {
   globalSearchBusy: boolean
   globalSearchQuery: string
   globalSearchResult: GlobalSearchResponse | null
+  globalSearchRecent: string[]
+  globalSearchSaved: SavedGlobalSearch[]
   onOpenModule: (module: WorkspaceModule) => void
   onGlobalSearchQueryChange: (value: string) => void
+  onSaveGlobalSearch: () => void
+  onRemoveSavedGlobalSearch: (id: string) => void
   onOpenGlobalSearchResult: (result: GlobalSearchResult) => void
 }
 
@@ -46,21 +50,84 @@ export function WorkspaceNavigation({
   globalSearchBusy,
   globalSearchQuery,
   globalSearchResult,
+  globalSearchRecent,
+  globalSearchSaved,
   onOpenModule,
   onGlobalSearchQueryChange,
+  onSaveGlobalSearch,
+  onRemoveSavedGlobalSearch,
   onOpenGlobalSearchResult,
 }: WorkspaceNavigationProps) {
   const visibleGlobalSearchGroups = globalSearchResult?.groups.filter((group) => group.count > 0) ?? []
+  const hasGlobalSearchShortcuts = !globalSearchQuery.trim() && (globalSearchRecent.length > 0 || globalSearchSaved.length > 0)
 
   return (
     <nav className="workspace-module-nav" aria-label="工作区模块">
       <div className="global-search-panel" aria-label="全局搜索">
-        <NativeSearchField
-          aria-label="全局搜索"
-          value={globalSearchQuery}
-          onChange={(event) => onGlobalSearchQueryChange(event.target.value)}
-          placeholder="全局搜索"
-        />
+        <div className="global-search-field-row">
+          <NativeSearchField
+            aria-label="全局搜索"
+            value={globalSearchQuery}
+            onChange={(event) => onGlobalSearchQueryChange(event.target.value)}
+            placeholder="搜索 / tag:xxx type:image"
+          />
+          <NativeButton
+            className="global-search-icon-button"
+            type="button"
+            title="保存搜索条件"
+            aria-label="保存搜索条件"
+            disabled={!globalSearchQuery.trim()}
+            onClick={onSaveGlobalSearch}
+          >
+            <Save size={15} />
+          </NativeButton>
+        </div>
+        {hasGlobalSearchShortcuts ? (
+          <div className="global-search-shortcuts">
+            {globalSearchSaved.length > 0 ? (
+              <section className="global-search-shortcut-group" aria-label="保存搜索">
+                <span>保存</span>
+                {globalSearchSaved.map((item) => (
+                  <div className="global-search-saved-chip" key={item.id}>
+                    <NativeButton
+                      className="global-search-chip"
+                      type="button"
+                      title={item.query}
+                      onClick={() => onGlobalSearchQueryChange(item.query)}
+                    >
+                      {item.name}
+                    </NativeButton>
+                    <NativeButton
+                      className="global-search-chip-remove"
+                      type="button"
+                      title="删除保存条件"
+                      aria-label={`删除保存条件 ${item.name}`}
+                      onClick={() => onRemoveSavedGlobalSearch(item.id)}
+                    >
+                      <X size={12} />
+                    </NativeButton>
+                  </div>
+                ))}
+              </section>
+            ) : null}
+            {globalSearchRecent.length > 0 ? (
+              <section className="global-search-shortcut-group" aria-label="最近搜索">
+                <span>最近</span>
+                {globalSearchRecent.map((item) => (
+                  <NativeButton
+                    className="global-search-chip"
+                    type="button"
+                    key={item}
+                    title={item}
+                    onClick={() => onGlobalSearchQueryChange(item)}
+                  >
+                    {item}
+                  </NativeButton>
+                ))}
+              </section>
+            ) : null}
+          </div>
+        ) : null}
         {globalSearchQuery.trim() ? (
           <div className="global-search-results" aria-live="polite">
             {globalSearchBusy ? <span className="global-search-status">搜索中</span> : null}

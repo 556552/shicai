@@ -410,6 +410,8 @@ function assertRuntimeOnly(label, names, presentSet, absentSet, presentLabel, ab
 const browserOnly = new Set([
   'access_status',
   'verify_access',
+  'load_access_audit',
+  'revoke_access_sessions',
   'load_material_versions',
   'load_data_diagnostics',
   'load_operation_journal',

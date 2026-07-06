@@ -1,5 +1,5 @@
 import { Copy, Database, FileInput, RefreshCw, Save, Settings2, Shuffle, Trash2, Upload } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { MaterialGroup } from './appSupport'
 import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
 import {
@@ -72,13 +72,9 @@ export function TemplateCenterPanel({
     [groups],
   )
   const disabled = busy || panelBusy || !statusOk
-  const targetGroupId = Number(targetGroupValue) || selectedGroupId || groups[0]?.id || null
-
-  useEffect(() => {
-    if (!targetGroupValue && (selectedGroupId || groups[0]?.id)) {
-      setTargetGroupValue(`${selectedGroupId ?? groups[0]?.id}`)
-    }
-  }, [groups, selectedGroupId, targetGroupValue])
+  const defaultTargetGroupValue = `${selectedGroupId ?? groups[0]?.id ?? ''}`
+  const effectiveTargetGroupValue = targetGroupValue || defaultTargetGroupValue
+  const targetGroupId = Number(effectiveTargetGroupValue) || selectedGroupId || groups[0]?.id || null
 
   async function runTemplateAction(action: () => Promise<boolean>) {
     setPanelBusy(true)
@@ -135,7 +131,7 @@ export function TemplateCenterPanel({
             label="目标素材库"
             onChange={setTargetGroupValue}
             options={groupOptions}
-            value={targetGroupValue}
+            value={effectiveTargetGroupValue}
           />
         ) : null}
       </div>

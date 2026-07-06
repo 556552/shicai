@@ -167,7 +167,10 @@ export function useConfigTemplateCenter({
   }, [backend, setNotice, statusOk])
 
   useEffect(() => {
-    void refresh()
+    const refreshTimer = window.setTimeout(() => {
+      void refresh()
+    })
+    return () => window.clearTimeout(refreshTimer)
   }, [refresh])
 
   function applyRandomConfig(config: Record<string, unknown>) {

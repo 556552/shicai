@@ -3571,6 +3571,17 @@ function App() {
     })
   }
 
+  async function loadAccessAudit() {
+    return accessBackend.loadAccessAudit()
+  }
+
+  async function revokeAccessSessions(mode: 'others' | 'session', sessionId?: string) {
+    return runAction(async () => {
+      const result = await accessBackend.revokeAccessSessions(mode, sessionId)
+      setNotice(result.message)
+    })
+  }
+
   // 中文注释：是什么：persistSettings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 persistSettings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function persistSettings(partial: Partial<AppSettings>) {
     if (!data?.status.ok) return
@@ -6783,8 +6794,22 @@ function App() {
     setMobileView(mobileViewForWorkspace(module))
   }
 
+  function globalSearchNavigationQuery(result: GlobalSearchResult) {
+    const syntaxTerms = globalSearch.result?.syntax?.terms ?? []
+    const rawQuery = syntaxTerms.length
+      ? syntaxTerms.join(' ')
+      : (globalSearch.result?.query || globalSearch.query || result.title)
+    const cleaned = rawQuery
+      .replace(/(^|\s)(tag|标签|type|类型|kind|module|模块):("[^"]+"|'[^']+'|\S+)/gi, ' ')
+      .replace(/(^|\s)weight(?:>=|<=|>|<|=)-?\d+(?:\.\d+)?/gi, ' ')
+      .trim()
+      .replace(/^#/, '')
+    return cleaned || result.title.replace(/^#/, '')
+  }
+
   async function openGlobalSearchResult(result: GlobalSearchResult) {
-    const query = (globalSearch.result?.query || globalSearch.query || result.title).trim().replace(/^#/, '')
+    const query = globalSearchNavigationQuery(result)
+    const syntax = globalSearch.result?.syntax
     setMaterialLibraryDialogOpen(false)
     setBackgroundLibraryOpen(false)
 
@@ -6796,9 +6821,13 @@ function App() {
       setSearchTerm(query)
       setMaterialSearchQuery(query)
       setMaterialStatusFilter('all')
-      setMaterialTypeFilter('all')
+      setMaterialTypeFilter(
+        syntax?.typeFilter === 'image' || syntax?.typeFilter === 'gallery' || syntax?.typeFilter === 'text' || syntax?.typeFilter === 'mixed'
+          ? syntax.typeFilter
+          : 'all',
+      )
       setMaterialWeightFilter('all')
-      setMaterialTagFilter('')
+      setMaterialTagFilter(syntax?.tags[0] ?? '')
       setMaterialSourceFilter('')
       updateActiveWorkspaceModule('materials')
       setMobileView('materials')
@@ -6811,7 +6840,7 @@ function App() {
       setCurrentQuoteId(result.targetId)
       setQuoteSearchTerm(query)
       setQuoteStatusFilter('all')
-      setQuoteTagFilter('')
+      setQuoteTagFilter(syntax?.tags[0] ?? '')
       setQuoteManagerOpen(true)
       setNotice(`已打开语录：${result.title}`)
       return
@@ -7094,8 +7123,12 @@ function App() {
               globalSearchBusy={globalSearch.loading}
               globalSearchQuery={globalSearch.query}
               globalSearchResult={globalSearch.result}
+              globalSearchRecent={globalSearch.recentSearches}
+              globalSearchSaved={globalSearch.savedSearches}
               onOpenModule={openWorkspaceModule}
               onGlobalSearchQueryChange={globalSearch.setQuery}
+              onSaveGlobalSearch={globalSearch.saveCurrentSearch}
+              onRemoveSavedGlobalSearch={globalSearch.removeSavedSearch}
               onOpenGlobalSearchResult={openGlobalSearchResult}
             />
           )}
@@ -8941,6 +8974,8 @@ function App() {
           onRunMediaConsistencyCheck={runMediaConsistencyCheck}
           onRestoreRecycleEntry={restoreRecycleEntry}
           onUndoOperationEntry={undoOperationEntry}
+          onLoadAccessAudit={loadAccessAudit}
+          onRevokeAccessSessions={revokeAccessSessions}
         />
       ) : null}
 

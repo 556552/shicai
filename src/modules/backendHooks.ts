@@ -43,6 +43,17 @@ import type {
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { GlobalSearchResponse } from './globalSearchTypes'
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
+import type { AccessAuditState, AccessSessionMutationResult, AccessSessionRevokeMode } from './accessAuditTypes'
+
+export type OperationJournalQuery = {
+  limit?: number
+  from?: string
+  to?: string
+  actorQuery?: string
+  targetType?: string
+  action?: string
+  status?: string
+}
 
 type ImportSessionUpdatePayload = Partial<Pick<
   ImportTaskSession,
@@ -133,6 +144,10 @@ export function useAccessBackend() {
     // 中文注释：是什么：verifyAccess 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccess 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     verifyAccess: (password: string) =>
       callBackend<AccessVerification>('verify_access', { password }),
+    loadAccessAudit: () =>
+      callBackend<AccessAuditState>('load_access_audit'),
+    revokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) =>
+      callBackend<AccessSessionMutationResult>('revoke_access_sessions', { mode, sessionId }),
   }), [])
 }
 
@@ -215,8 +230,11 @@ export function useOpsBackend() {
     createBackup: () =>
       callBackend<BackupData>('create_backup'),
     // 中文注释：是什么：loadOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    loadOperationJournal: (limit = 100) =>
-      callBackend<OperationJournalEntry[]>('load_operation_journal', { limit }),
+    loadOperationJournal: (query: number | OperationJournalQuery = 100) =>
+      callBackend<OperationJournalEntry[]>(
+        'load_operation_journal',
+        typeof query === 'number' ? { limit: query } : query,
+      ),
     loadDataDiagnostics: (duplicateLimit = 40) =>
       callBackend<DataDiagnostics>('load_data_diagnostics', { duplicateLimit }),
     exportDiagnosticBundle: () =>

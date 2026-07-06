@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GlobalSearchResponse } from './globalSearchTypes'
+import type { GlobalSearchResponse, SavedGlobalSearch } from './globalSearchTypes'
 
 export type GlobalSearchBackend = {
   globalSearch: (query: string, limit?: number) => Promise<GlobalSearchResponse>
 }
+
+const RECENT_GLOBAL_SEARCHES_KEY = 'random-token-studio:global-search:recent'
+const SAVED_GLOBAL_SEARCHES_KEY = 'random-token-studio:global-search:saved'
+const MAX_RECENT_SEARCHES = 8
+const MAX_SAVED_SEARCHES = 16
 
 export function useGlobalSearch(
   backend: GlobalSearchBackend,
@@ -11,6 +16,8 @@ export function useGlobalSearch(
   onError: (error: unknown) => void,
 ) {
   const [query, setQuery] = useState('')
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readStringList(RECENT_GLOBAL_SEARCHES_KEY))
+  const [savedSearches, setSavedSearches] = useState<SavedGlobalSearch[]>(() => readSavedSearches())
   const [searchState, setSearchState] = useState<{
     keyword: string
     result: GlobalSearchResponse | null
@@ -34,7 +41,10 @@ export function useGlobalSearch(
       setSearchState({ keyword, result: null, loading: true })
       backend.globalSearch(keyword, 8)
         .then((next) => {
-          if (!cancelled) setSearchState({ keyword, result: next, loading: false })
+          if (!cancelled) {
+            rememberRecentSearch(keyword, setRecentSearches)
+            setSearchState({ keyword, result: next, loading: false })
+          }
         })
         .catch((error) => {
           if (cancelled) return
@@ -49,5 +59,101 @@ export function useGlobalSearch(
     }
   }, [backend, keyword])
 
-  return { loading, query, result, setQuery }
+  const saveCurrentSearch = (name?: string) => {
+    const keyword = query.trim()
+    if (!keyword) return
+    const now = new Date().toISOString()
+    setSavedSearches((current) => {
+      const next = [
+        {
+          id: existingSavedSearchId(current, keyword) ?? searchStorageId(),
+          name: (name || keyword).trim().slice(0, 48) || keyword,
+          query: keyword,
+          createdAt: now,
+        },
+        ...current.filter((item) => item.query !== keyword),
+      ].slice(0, MAX_SAVED_SEARCHES)
+      writeStorageJson(SAVED_GLOBAL_SEARCHES_KEY, next)
+      return next
+    })
+  }
+
+  const removeSavedSearch = (id: string) => {
+    setSavedSearches((current) => {
+      const next = current.filter((item) => item.id !== id)
+      writeStorageJson(SAVED_GLOBAL_SEARCHES_KEY, next)
+      return next
+    })
+  }
+
+  return {
+    loading,
+    query,
+    result,
+    recentSearches,
+    savedSearches,
+    setQuery,
+    saveCurrentSearch,
+    removeSavedSearch,
+  }
+}
+
+function readStringList(key: string) {
+  const value = readStorageJson(key)
+  if (!Array.isArray(value)) return []
+  return value.map((item) => `${item ?? ''}`.trim()).filter(Boolean).slice(0, MAX_RECENT_SEARCHES)
+}
+
+function readSavedSearches() {
+  const value = readStorageJson(SAVED_GLOBAL_SEARCHES_KEY)
+  if (!Array.isArray(value)) return []
+  return value.map(normalizeSavedSearch).filter(Boolean).slice(0, MAX_SAVED_SEARCHES) as SavedGlobalSearch[]
+}
+
+function normalizeSavedSearch(value: unknown): SavedGlobalSearch | null {
+  if (!value || typeof value !== 'object') return null
+  const item = value as Partial<SavedGlobalSearch>
+  const query = `${item.query ?? ''}`.trim()
+  if (!query) return null
+  return {
+    id: `${item.id ?? searchStorageId()}`,
+    name: `${item.name ?? query}`.trim().slice(0, 48) || query,
+    query,
+    createdAt: `${item.createdAt ?? new Date().toISOString()}`,
+  }
+}
+
+function rememberRecentSearch(keyword: string, setRecentSearches: (updater: (current: string[]) => string[]) => void) {
+  setRecentSearches((current) => {
+    const next = [keyword, ...current.filter((item) => item !== keyword)].slice(0, MAX_RECENT_SEARCHES)
+    writeStorageJson(RECENT_GLOBAL_SEARCHES_KEY, next)
+    return next
+  })
+}
+
+function existingSavedSearchId(items: SavedGlobalSearch[], query: string) {
+  return items.find((item) => item.query === query)?.id ?? null
+}
+
+function readStorageJson(key: string) {
+  if (typeof window === 'undefined') return null
+  try {
+    return JSON.parse(window.localStorage.getItem(key) || 'null')
+  } catch {
+    return null
+  }
+}
+
+function writeStorageJson(key: string, value: unknown) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // 中文注释：本地存储不可用时不阻断搜索，仅放弃最近/保存条件持久化。
+  }
+}
+
+function searchStorageId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
