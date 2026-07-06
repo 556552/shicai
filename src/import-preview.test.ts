@@ -6,9 +6,26 @@ import {
   mergeTaggedText,
   type ImportPreviewState,
 } from './importPreview'
+import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
 
 // 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 describe('import preview helpers', () => {
+  it.each(IMPORT_PREVIEW_FIXTURES)('matches import fixture: $name', (fixture) => {
+    const rows = buildImportPreviewRows(fixture.values, fixture.existing)
+    const preview = (strategy: ImportPreviewState['strategy']): ImportPreviewState => ({
+      target: 'materials',
+      fileName: `${fixture.name}.txt`,
+      rows,
+      strategy,
+    })
+
+    expect(rows.map((row) => row.status)).toEqual(fixture.expectedStatuses)
+    expect(importAcceptedCount(preview('skip'))).toBe(fixture.expectedAccepted.skip)
+    expect(importAcceptedCount(preview('keep'))).toBe(fixture.expectedAccepted.keep)
+    expect(importAcceptedCount(preview('merge'))).toBe(fixture.expectedAccepted.merge)
+    expect(importAcceptedCount(preview('replace'))).toBe(fixture.expectedAccepted.replace)
+  })
+
   // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('matches existing rows by text identity while allowing new tags', () => {
     const rows = buildImportPreviewRows(

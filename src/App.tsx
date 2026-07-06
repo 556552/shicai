@@ -37,7 +37,6 @@ import {
   Unlock,
   X,
 } from 'lucide-react'
-import qrcode from 'qrcode-generator'
 import {
   type ClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -326,20 +325,14 @@ import {
 } from './modules'
 import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflineEditQueue'
 import { liveRegionRole } from './modules/a11yStatus'
+import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import {
-  DEFAULT_WORKSPACE_MODULE_ORDER,
   STARTER_MATERIAL_EXAMPLES,
   STARTER_MATERIAL_GROUP_NAME,
   STARTER_QUOTE_GROUP_NAME,
   STARTER_QUOTE_LINES,
-  moveWorkspaceModuleInOrder,
   normalizeThemeMode,
-  readRecentOpenEntries,
-  readStoredWorkspaceModuleOrder,
-  rememberRecentOpenEntry,
   workspaceModuleLabel,
-  writeRecentOpenEntries,
-  writeStoredWorkspaceModuleOrder,
   type RecentOpenEntry,
   type UserThemeMode,
 } from './modules/userExperience'
@@ -657,18 +650,6 @@ function readStoredWorkspaceModule(): WorkspaceModule {
 function writeStoredWorkspaceModule(module: WorkspaceModule) {
   if (typeof window === 'undefined') return
   writeLocalStorageItem(WORKSPACE_MODULE_KEY, module)
-}
-
-function mobileAccessQrSvg(value: string) {
-  if (!value.trim()) return ''
-  try {
-    const qr = qrcode(0, 'M')
-    qr.addData(value)
-    qr.make()
-    return qr.createSvgTag({ scalable: true, margin: 2, cellSize: 4 })
-  } catch {
-    return ''
-  }
 }
 
 // 中文注释：是什么：mobileViewForWorkspace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mobileViewForWorkspace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1153,8 +1134,6 @@ function App() {
   const [openApiToken, setOpenApiToken] = useState(() => savedAccessToken())
   const [openCapabilitySettings, setOpenCapabilitySettings] = useState<OpenCapabilitySettings>(defaultOpenCapabilitySettings)
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
-  const [workspaceModuleOrder, setWorkspaceModuleOrder] = useState<WorkspaceModule[]>(readStoredWorkspaceModuleOrder)
-  const [recentOpenEntries, setRecentOpenEntries] = useState<RecentOpenEntry[]>(readRecentOpenEntries)
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
@@ -1260,10 +1239,21 @@ function App() {
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
   const themeMode = normalizeThemeMode(data?.settings.theme)
-  const browserAccessQrSvg = useMemo(
-    () => browserMode ? mobileAccessQrSvg(browserAddress) : '',
-    [browserAddress, browserMode],
-  )
+  const {
+    browserAccessQrSvg,
+    moveWorkspaceModulePreference,
+    recentOpenEntries,
+    rememberRecentOpen,
+    resetWorkspaceModulePreference,
+    toggleThemeMode,
+    updateThemeMode,
+    workspaceModuleOrder,
+  } = useExperiencePreferences({
+    browserAddress,
+    browserMode,
+    themeMode,
+    onThemeModeChange: updateThemeModeSetting,
+  })
   applyHistoryDetailRef.current = applyHistoryDetail
 
   confirmDialogKeyboardRef.current = {
@@ -1282,15 +1272,6 @@ function App() {
       setConfirmAction(null)
     },
   }
-
-  useEffect(() => {
-    const root = document.documentElement
-    if (themeMode === 'system') {
-      root.removeAttribute('data-theme')
-      return
-    }
-    root.setAttribute('data-theme', themeMode)
-  }, [themeMode])
 
   // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const focusAfterStateUpdate = useCallback((element: HTMLElement | null) => {
@@ -3815,37 +3796,8 @@ function App() {
     }
   }
 
-  function rememberRecentOpen(entry: Omit<RecentOpenEntry, 'openedAt'>) {
-    setRecentOpenEntries((current) => {
-      const next = rememberRecentOpenEntry(current, {
-        ...entry,
-        openedAt: new Date().toISOString(),
-      })
-      writeRecentOpenEntries(next)
-      return next
-    })
-  }
-
-  function updateThemeMode(mode: UserThemeMode) {
+  function updateThemeModeSetting(mode: UserThemeMode) {
     void persistSettings({ theme: mode })
-  }
-
-  function toggleThemeMode() {
-    const nextMode: UserThemeMode = themeMode === 'dark' ? 'light' : themeMode === 'light' ? 'system' : 'dark'
-    updateThemeMode(nextMode)
-  }
-
-  function moveWorkspaceModulePreference(module: WorkspaceModule, direction: -1 | 1) {
-    setWorkspaceModuleOrder((current) => {
-      const next = moveWorkspaceModuleInOrder(current, module, direction)
-      writeStoredWorkspaceModuleOrder(next)
-      return next
-    })
-  }
-
-  function resetWorkspaceModulePreference() {
-    setWorkspaceModuleOrder(DEFAULT_WORKSPACE_MODULE_ORDER)
-    writeStoredWorkspaceModuleOrder(DEFAULT_WORKSPACE_MODULE_ORDER)
   }
 
   function setUndoableBatchNotice(message: string) {
@@ -3969,7 +3921,6 @@ function App() {
       let materialGroup = nextData?.groups.find((group) => group.name === STARTER_MATERIAL_GROUP_NAME)
       if (!materialGroup) {
         const created = await materialBackend.createGroup(STARTER_MATERIAL_GROUP_NAME)
-        nextData = created.data
         materialGroup = created.data.groups.find((group) => group.name === STARTER_MATERIAL_GROUP_NAME)
           ?? created.data.groups.find((group) => group.id === created.data.activeGroupId)
       }

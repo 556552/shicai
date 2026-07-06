@@ -12,28 +12,11 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
+mod bootstrap;
 mod import_commands;
 mod global_search;
 mod tag_commands;
 mod config_templates;
-use config_templates::{
-    apply_config_template, copy_config_template, delete_config_template, load_config_templates,
-    save_config_template,
-};
-use global_search::global_search;
-use import_commands::{
-    cancel_import_session, check_import_capacity, cleanup_import_session_staging,
-    cleanup_import_sessions, commit_import_session, create_import_session,
-    enqueue_import_session, get_import_item_asset, list_import_sessions, pause_import_session,
-    retry_failed_import_items, retry_import_item, rollback_import_session, stage_import_item_asset,
-    start_import_queue, update_import_items, update_import_session, update_import_session_priority,
-    upsert_import_items,
-};
-use tag_commands::{
-    apply_auto_tag_rules, cleanup_unused_tags, delete_auto_tag_rule, delete_tag,
-    list_auto_tag_rules, load_tag_center, load_tag_suggestions, merge_tags, rename_tag,
-    save_auto_tag_rule, update_tag_meta,
-};
 
 type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
@@ -12513,121 +12496,5 @@ fn export_text_file(file_name: String, content: String) -> AppResult<Option<Stri
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 // 中文注释：是什么：run 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 run 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 pub fn run() {
-    tauri::Builder::default()
-        .setup(|app| {
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
-            start_import_queue(app.handle().clone());
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            load_app_data,
-            global_search,
-            load_config_templates,
-            save_config_template,
-            copy_config_template,
-            delete_config_template,
-            apply_config_template,
-            check_import_capacity,
-            list_import_sessions,
-            create_import_session,
-            stage_import_item_asset,
-            get_import_item_asset,
-            cleanup_import_session_staging,
-            cleanup_import_sessions,
-            enqueue_import_session,
-            update_import_session_priority,
-            pause_import_session,
-            cancel_import_session,
-            retry_failed_import_items,
-            retry_import_item,
-            commit_import_session,
-            upsert_import_items,
-            update_import_session,
-            update_import_items,
-            rollback_import_session,
-            load_tag_center,
-            load_tag_suggestions,
-            rename_tag,
-            merge_tags,
-            delete_tag,
-            update_tag_meta,
-            cleanup_unused_tags,
-            list_auto_tag_rules,
-            save_auto_tag_rule,
-            delete_auto_tag_rule,
-            apply_auto_tag_rules,
-            load_history,
-            load_history_page,
-            load_material_page,
-            list_background_assets,
-            pick_background_asset,
-            upload_background_asset,
-            update_background_asset,
-            delete_background_asset,
-            initialize_database,
-            test_connection,
-            save_app_settings,
-            create_group,
-            copy_group,
-            rename_group,
-            save_group_display_config,
-            archive_group,
-            merge_groups,
-            record_display_observation,
-            delete_group,
-            create_quote_group,
-            rename_quote_group,
-            delete_quote_group,
-            add_quotes,
-            update_quote,
-            record_quote_click,
-            delete_quote,
-            load_items_for_groups,
-            generate_random_selection,
-            load_random_stats,
-            clear_random_stats,
-            add_items,
-            add_complex_items,
-            get_material_detail,
-            update_complex_item,
-            update_item,
-            update_item_meta,
-            delete_item,
-            batch_update_items,
-            batch_replace_items,
-            batch_update_item_weights,
-            batch_delete_items,
-            move_items,
-            move_items_to_new_group,
-            clear_group_items,
-            save_generation_history,
-            save_preset,
-            delete_preset,
-            load_history_result,
-            load_history_detail,
-            toggle_history_favorite,
-            backfill_memory_plans,
-            update_memory_review_status,
-            rate_memory_review,
-            undo_last_memory_review,
-            update_memory_plan_note,
-            batch_handle_memory_leeches,
-            adjust_memory_weights,
-            export_memory_reviews,
-            load_memory_timeline,
-            delete_history,
-            clear_history,
-            create_backup,
-            restore_backup,
-            import_text_file,
-            export_text_file
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    bootstrap::run();
 }

@@ -1,5 +1,6 @@
 import http from 'node:http'
 import { serveMediaAsset } from './media/assets.mjs'
+import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
 import { createImportsCommands } from './domain/imports.mjs'
 import { createMaterialsCommands } from './domain/materials.mjs'
@@ -207,7 +208,7 @@ const server = http.createServer(async (req, res) => {
       }
       assertCommandWritable(command)
 
-      const payload = await readJsonBody(req)
+      const payload = validateCommandPayload(command, await readJsonBody(req))
       const result = await handler(payload, req)
       if (command === 'verify_access' && result?.token) {
         setAccessCookie(res, result.token)

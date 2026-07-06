@@ -1,4 +1,9 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import {
+  RETRYABLE_BACKEND_COMMAND_NAMES,
+  type BackendCommandName,
+} from './contracts/generatedCommands'
+import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 
 type Payload = Record<string, unknown>
 
@@ -41,36 +46,7 @@ const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
 const TAURI_ASSET_PREFIX = 'tauri-asset:'
 const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 let accessToken = ''
-const RETRYABLE_COMMANDS = new Set([
-  'access_status',
-  'load_analytics_report',
-  'load_open_capabilities',
-  'load_access_audit',
-  'load_history',
-  'load_history_page',
-  'load_app_data',
-  'load_config_templates',
-  'load_history_detail',
-  'load_history_result',
-  'global_search',
-  'load_material_page',
-  'load_material_versions',
-  'load_items_for_groups',
-  'load_data_diagnostics',
-  'export_diagnostic_bundle',
-  'list_background_assets',
-  'pick_background_asset',
-  'load_operation_journal',
-  'load_recycle_bin',
-  'load_tag_center',
-  'load_tag_suggestions',
-  'list_auto_tag_rules',
-  'generate_random_selection',
-  'load_random_stats',
-  'load_memory_timeline',
-  'export_memory_reviews',
-  'test_connection',
-])
+const RETRYABLE_COMMANDS = new Set<BackendCommandName>(RETRYABLE_BACKEND_COMMAND_NAMES)
 
 // 中文注释：是什么：authorizedHeaders 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 authorizedHeaders 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function authorizedHeaders(extra: Record<string, string> = {}) {
@@ -193,9 +169,10 @@ export function clearAccessToken() {
 }
 
 // 中文注释：是什么：callBackend 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 callBackend 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-export async function callBackend<T>(command: string, payload: Payload = {}) {
+export async function callBackend<T>(command: BackendCommandName, payload: Payload = {}) {
+  const validatedPayload = validateCommandPayload(command, payload)
   if (isTauriRuntime()) {
-    return invoke<T>(command, payload)
+    return invoke<T>(command, validatedPayload)
   }
 
   const id = requestId()
@@ -214,7 +191,7 @@ export async function callBackend<T>(command: string, payload: Payload = {}) {
         method: 'POST',
         headers,
         credentials: 'include',
-        body: JSON.stringify(payload),
+        body: JSON.stringify(validatedPayload),
         signal: timeout?.signal,
       })
     } catch (error) {

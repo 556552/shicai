@@ -8,6 +8,7 @@ import {
   type RandomCandidate,
 } from './randomEngine'
 import { normalizedWeight } from './modules/appSupport'
+import { RANDOM_ENGINE_FIXTURES } from './randomFixtures'
 
 type TestItem = {
   id: number
@@ -25,6 +26,17 @@ const candidates: RandomCandidate<TestItem>[] = [
 
 // 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 describe('random engine', () => {
+  it.each(RANDOM_ENGINE_FIXTURES)('matches random fixture: $name', (fixture) => {
+    const result = generateRandomSelection(fixture.rule, fixture.candidates, fixture.previous)
+
+    if (fixture.expectedItemIds) {
+      expect(result.itemIds).toEqual(fixture.expectedItemIds)
+    }
+    if (fixture.expectedDiagnostics) {
+      expect(result.diagnostics).toMatchObject(fixture.expectedDiagnostics)
+    }
+  })
+
   // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('generates repeatable selections with a fixed seed', () => {
     const rule = { count: 3, allowRepeat: true, seed: 'same' }

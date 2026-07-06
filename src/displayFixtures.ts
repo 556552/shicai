@@ -190,10 +190,43 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
     expectedMode: 'reader',
   },
   {
+    name: 'nested json config',
+    input: {
+      id: 'nested-json-config',
+      index: 16,
+      text: '{"display":{"mode":"table","fields":["title","status"]},"rules":[{"id":"safe","enabled":true}]}',
+      itemType: 'text',
+    },
+    expectedKind: 'code',
+    expectedMode: 'raw',
+  },
+  {
+    name: 'markdown checklist',
+    input: {
+      id: 'markdown-checklist',
+      index: 17,
+      text: '- [x] 读取导入任务\n- [ ] 重试失败项\n- [ ] 导出恢复报告',
+      itemType: 'text',
+    },
+    expectedKind: 'code',
+    expectedMode: 'reader',
+  },
+  {
+    name: 'wide operations table',
+    input: {
+      id: 'wide-operations-table',
+      index: 18,
+      text: '阶段\t输入\t处理\t输出\t失败恢复\n导入\tPDF\t拆分并清洗\t预览行\t保留草稿\n保存\t预览行\t批量写入\t素材项\t回滚会话',
+      itemType: 'text',
+    },
+    expectedKind: 'table',
+    expectedMode: 'table',
+  },
+  {
     name: 'mixed material',
     input: {
       id: 'mixed-material',
-      index: 16,
+      index: 19,
       title: '图文素材',
       text: '带图片的说明文本',
       itemType: 'mixed',
@@ -206,7 +239,7 @@ export const DISPLAY_FIXTURES: DisplayFixture[] = [
     name: 'missing material',
     input: {
       id: 'missing-material',
-      index: 17,
+      index: 20,
       missing: true,
     },
     expectedKind: 'missing',
