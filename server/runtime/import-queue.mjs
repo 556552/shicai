@@ -1,12 +1,12 @@
 import os from 'node:os'
 import { errorMessage } from '../utils/errors.mjs'
-import { boundedPositiveInteger } from '../utils/numbers.mjs'
+import { boundedPositiveInteger, readNumberEnv } from '../utils/numbers.mjs'
 import { withConfiguredConn } from './schema.mjs'
 import { loadImportSession } from './import-staging.mjs'
 
 let importQueueRunning = false
 const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
-const IMPORT_QUEUE_BATCH_LIMIT = 30
+const IMPORT_QUEUE_BATCH_LIMIT = readNumberEnv('RTS_IMPORT_QUEUE_BATCH_LIMIT', 80, { integer: true, min: 1, max: 1000 })
 const importQueueWorkerHost = os.hostname().replace(/[^A-Za-z0-9_.-]/g, '_')
 const importQueueWorkerId = `lan-${importQueueWorkerHost}-${process.pid}`.slice(0, 80)
 

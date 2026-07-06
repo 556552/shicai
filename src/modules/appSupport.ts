@@ -2051,13 +2051,14 @@ export async function enrichImportItemsWithWorker<T extends Record<string, unkno
   if (typeof Worker === 'undefined' || !globalThis.crypto?.subtle) return items
   try {
     const worker = new Worker(new URL('../importWorker.ts', import.meta.url), { type: 'module' })
+    const imageCount = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
     // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const result = await new Promise<Array<{ contentHash: string; originalSize: number }>>((resolve, reject) => {
       // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const timer = window.setTimeout(() => {
         worker.terminate()
         reject(new Error('导入分析超时'))
-      }, 30_000)
+      }, Math.max(30_000, imageCount * 3_000))
       // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       worker.onmessage = (event: MessageEvent<{ type: string; items: Array<{ contentHash: string; originalSize: number }> }>) => {
         window.clearTimeout(timer)

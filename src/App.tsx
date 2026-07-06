@@ -3725,6 +3725,7 @@ function App() {
         phase: `正在暂存第 ${progress.batchIndex + 1}/${progress.batchTotal} 批`,
         cancelable: true,
       })
+      await yieldToMainThread()
     }
     return uploadedImages
   }

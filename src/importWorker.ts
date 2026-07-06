@@ -44,7 +44,24 @@ type AnalyzeImageRectRequest = {
   trim: boolean
 }
 
-type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequest | AnalyzeImageRectRequest
+type BatchSliceImageRequest = {
+  type: 'batchSliceImage'
+  file: File
+  rects: Array<{
+    x: number
+    y: number
+    width: number
+    height: number
+  }>
+  fileNamePrefix: string
+  mimeType: string
+  quality: number
+  trim: boolean
+  skipBlank: boolean
+  blankDarkRatio: number
+}
+
+type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequest | AnalyzeImageRectRequest | BatchSliceImageRequest
 
 // 中文注释：是什么：sha256Hex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sha256Hex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function sha256Hex(value: string | ArrayBuffer) {
@@ -89,6 +106,10 @@ async function handleRequest(request: unknown) {
     }
     if (type === 'analyzeImageRect') {
       await analyzeImageRect(request as AnalyzeImageRectRequest)
+      return
+    }
+    if (type === 'batchSliceImage') {
+      await batchSliceImage(request as BatchSliceImageRequest)
       return
     }
     throw new Error('导入 Worker 请求类型无效')
@@ -256,6 +277,90 @@ async function analyzeImageRect(request: AnalyzeImageRectRequest) {
     })
   } finally {
     bitmap.close()
+  }
+}
+
+// 中文注释：批量切片复用同一次图片解码，避免大页 PDF 切片时为每个切片反复创建 Worker 和 bitmap。
+async function batchSliceImage(request: BatchSliceImageRequest) {
+  const file = safeGet(request, 'file')
+  if (!isFile(file)) throw new Error('图片文件无效')
+  const rects = Array.isArray(safeGet(request, 'rects')) ? safeGet(request, 'rects') as unknown[] : []
+  const mimeType = normalizeImageMimeType(safeGet(request, 'mimeType'), file.type || 'image/webp')
+  const quality = clampNumber(safeNumber(safeGet(request, 'quality')) ?? 0.92, 0.1, 1)
+  const trim = Boolean(safeGet(request, 'trim'))
+  const skipBlank = Boolean(safeGet(request, 'skipBlank'))
+  const blankDarkRatio = clampNumber(safeNumber(safeGet(request, 'blankDarkRatio')) ?? 0.006, 0, 1)
+  const fileNamePrefix = safeText(safeGet(request, 'fileNamePrefix')) || file.name.replace(/\.[^.]+$/, '') || 'slice'
+  const bitmap = await createImageBitmap(file)
+  try {
+    const slices = []
+    for (const [index, sourceRect] of rects.entries()) {
+      const baseRect = normalizeCropRect(sourceRect, bitmap.width, bitmap.height)
+      const analysis = analyzeBitmapRect(bitmap, baseRect, trim)
+      const rect = analysis.trimRect
+      if (skipBlank && analysis.darkRatio < blankDarkRatio) continue
+      const canvas = new OffscreenCanvas(rect.width, rect.height)
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('当前环境不支持 Worker 图片裁剪')
+      context.drawImage(
+        bitmap,
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+        0,
+        0,
+        rect.width,
+        rect.height,
+      )
+      const blob = await canvas.convertToBlob({ type: mimeType, quality })
+      slices.push({
+        blob,
+        fileName: replaceImageExtension(`${fileNamePrefix}-${String(index + 1).padStart(3, '0')}`, blob.type || mimeType),
+        mimeType: blob.type || mimeType,
+        rect,
+        sourceIndex: index,
+      })
+    }
+    self.postMessage({ type: 'batchSlicedImage', slices })
+  } finally {
+    bitmap.close()
+  }
+}
+
+function analyzeBitmapRect(bitmap: ImageBitmap, rect: ReturnType<typeof normalizeCropRect>, trim: boolean) {
+  const sampleWidth = Math.min(trim ? 260 : 120, rect.width)
+  const sampleHeight = Math.min(trim ? 260 : 120, rect.height)
+  const canvas = new OffscreenCanvas(sampleWidth, sampleHeight)
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return { darkRatio: 1, trimRect: rect }
+  context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, sampleWidth, sampleHeight)
+  const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
+  let dark = 0
+  let minX = sampleWidth
+  let minY = sampleHeight
+  let maxX = 0
+  let maxY = 0
+  for (let y = 0; y < sampleHeight; y += 1) {
+    for (let x = 0; x < sampleWidth; x += 1) {
+      const offset = (y * sampleWidth + x) * 4
+      const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
+      if (gray < 245) {
+        dark += 1
+        if (trim) {
+          minX = Math.min(minX, x)
+          minY = Math.min(minY, y)
+          maxX = Math.max(maxX, x)
+          maxY = Math.max(maxY, y)
+        }
+      }
+    }
+  }
+  return {
+    darkRatio: dark / Math.max(1, sampleWidth * sampleHeight),
+    trimRect: trim && minX <= maxX && minY <= maxY
+      ? scaledTrimRect(rect, sampleWidth, sampleHeight, minX, minY, maxX, maxY)
+      : rect,
   }
 }
 

@@ -56,6 +56,7 @@ import {
 } from './ui/native'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
+import { batchSliceImageWithWorker } from './modules/importImageWorkerClient'
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
 
@@ -165,8 +166,6 @@ type SmartDocumentSplitPreview = {
 const PDF_RENDER_SCALE = 1.55
 const PDF_INITIAL_RENDER_LIMIT = 1
 const PDF_BLANK_PAGE_DARK_RATIO = 0.0005
-const PDF_PREVIEW_IMAGE_FORMAT: ImageOutputFormat = 'image/webp'
-const PDF_PREVIEW_IMAGE_QUALITY = 0.9
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const SMART_SLICE_BAND_HEIGHT = 18
 const SMART_SLICE_BLANK_DARK_RATIO = 0.012
@@ -1935,7 +1934,6 @@ export function DocumentImportDialog({
     }
   }
 
-  // 中文注释：是什么：slicePageByHeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 slicePageByHeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function slicePageByHeight(page: PdfPageImage, heightValue: number) {
     const sliceHeight = Math.max(MIN_CROP_SIZE, Math.round(heightValue || DEFAULT_AUTO_SLICE_HEIGHT))
     const baseRects: CropRect[] = []
@@ -1945,7 +1943,6 @@ export function DocumentImportDialog({
     }
     const batchItems = await slicePageByHeightWithWorker(page, baseRects, sliceHeight)
     if (batchItems) return batchItems
-
     const next: DocumentPreviewItem[] = []
     let sliceIndex = 1
     for (const baseRect of baseRects) {
@@ -1970,28 +1967,13 @@ export function DocumentImportDialog({
   }
 
   async function slicePageByHeightWithWorker(page: PdfPageImage, baseRects: CropRect[], sliceHeight: number) {
-    const slices = await batchSliceImageWithWorker(
-      page.file,
-      baseRects,
-      `${safeBaseName(page.sourceFileName)}-p${padNumber(page.pageNumber)}-slice`,
-      imageOutputFormat,
-      imageQuality,
-      trimBlankMargins,
-      skipBlankSlices,
-    )
+    const slices = await batchSliceImageWithWorker(page.file, baseRects, `${safeBaseName(page.sourceFileName)}-p${padNumber(page.pageNumber)}-slice`, imageOutputFormat, imageQuality, trimBlankMargins, skipBlankSlices)
     if (!slices) return null
-    return slices.map((slice, index) => croppedPageFileToPreviewItem(
-      page,
-      slice.rect,
-      `切片 ${index + 1}`,
-      slice.file,
-      {
-        sliceMode: 'fixed_height',
-        sliceIndex: index + 1,
-        sliceHeight,
-        sourceSliceIndex: slice.sourceIndex + 1,
-      },
-    ))
+    return slices.map((slice, index) => croppedPageFileToPreviewItem(page, slice.rect, `切片 ${index + 1}`, slice.file, {
+      sliceMode: 'fixed_height',
+      sliceIndex: index + 1,
+      sliceHeight,
+    }))
   }
 
   // 中文注释：是什么：slicePageByWhitespace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 slicePageByWhitespace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -3293,7 +3275,7 @@ export function DocumentImportDialog({
     if (canvasDarkRatio(canvas) <= PDF_BLANK_PAGE_DARK_RATIO) {
       throw new Error(`${name} 第 ${pageNumber} 页渲染为空白，请刷新页面后重新导入或降低渲染倍率`)
     }
-    const blob = await canvasToImageBlob(canvas, PDF_PREVIEW_IMAGE_FORMAT, PDF_PREVIEW_IMAGE_QUALITY)
+    const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
     const file = new File([blob], withImageExtension(`${safeBaseName(name)}-p${padNumber(pageNumber)}`, blob.type), {
       type: blob.type,
     })
@@ -3518,76 +3500,6 @@ async function cropImageFileWithWorker(
     return new File([result.blob], withImageExtension(result.fileName, result.mimeType), {
       type: result.mimeType,
     })
-  } catch {
-    return null
-  }
-}
-
-async function batchSliceImageWithWorker(
-  file: File,
-  rects: CropRect[],
-  fileNamePrefix: string,
-  mimeType: ImageOutputFormat,
-  quality: number,
-  trim: boolean,
-  skipBlank: boolean,
-) {
-  if (!rects.length) return []
-  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
-    return null
-  }
-  try {
-    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
-    const result = await new Promise<Array<{ blob: Blob; fileName: string; mimeType: string; rect: CropRect; sourceIndex: number }>>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('图片批量切片超时'))
-      }, Math.max(45_000, rects.length * 5_000))
-      worker.onmessage = (event: MessageEvent<{
-        type: string
-        slices?: Array<{ blob: Blob; fileName?: string; mimeType?: string; rect?: CropRect; sourceIndex?: number }>
-        message?: string
-      }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        if (event.data.type === 'error') {
-          reject(new Error(event.data.message || '图片批量切片失败'))
-          return
-        }
-        if (event.data.type !== 'batchSlicedImage' || !Array.isArray(event.data.slices)) {
-          reject(new Error('图片批量切片返回异常'))
-          return
-        }
-        resolve(event.data.slices.map((slice) => ({
-          blob: slice.blob,
-          fileName: slice.fileName ?? fileNamePrefix,
-          mimeType: slice.mimeType ?? slice.blob.type,
-          rect: slice.rect ?? rects[slice.sourceIndex ?? 0],
-          sourceIndex: slice.sourceIndex ?? 0,
-        })))
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error ?? new Error(event.message))
-      }
-      worker.postMessage({
-        type: 'batchSliceImage',
-        file,
-        rects,
-        fileNamePrefix,
-        mimeType,
-        quality,
-        trim,
-        skipBlank,
-        blankDarkRatio: 0.006,
-      })
-    })
-    return result.map((slice) => ({
-      file: new File([slice.blob], withImageExtension(slice.fileName, slice.mimeType), { type: slice.mimeType }),
-      rect: slice.rect,
-      sourceIndex: slice.sourceIndex,
-    }))
   } catch {
     return null
   }
