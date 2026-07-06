@@ -41,6 +41,32 @@ sha256_file() {
   fi
 }
 
+write_remote_backup_status() {
+  local ok="$1"
+  local message="$2"
+  local successful_at="${3:-}"
+  mkdir -p server-data
+  REMOTE_STATUS_OK="${ok}" \
+  REMOTE_STATUS_MESSAGE="${message}" \
+  REMOTE_STATUS_SUCCESSFUL_AT="${successful_at}" \
+  REMOTE_STATUS_DESTINATION="${BACKUP_REMOTE_DEST}" \
+  node --input-type=module <<'NODE'
+import { writeFileSync } from 'node:fs'
+
+const destination = process.env.REMOTE_STATUS_DESTINATION || ''
+const payload = {
+  enabled: Boolean(destination),
+  ok: process.env.REMOTE_STATUS_OK === 'true',
+  provider: 'rsync',
+  destination,
+  successfulAt: process.env.REMOTE_STATUS_SUCCESSFUL_AT || null,
+  checkedAt: new Date().toISOString(),
+  message: process.env.REMOTE_STATUS_MESSAGE || '',
+}
+writeFileSync('server-data/remote-backup-status.json', `${JSON.stringify(payload, null, 2)}\n`)
+NODE
+}
+
 mysql_batch() {
   docker exec -i "${DB_CONTAINER}" sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --batch --skip-column-names "$1"' sh "${DB_NAME}"
 }
@@ -187,9 +213,15 @@ sha256_file "${ARCHIVE_PATH}" > "${ARCHIVE_PATH}.sha256"
 if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
   if ! command -v rsync >/dev/null 2>&1; then
     echo "BACKUP_REMOTE_DEST 已配置，但 rsync 未安装"
+    write_remote_backup_status false "BACKUP_REMOTE_DEST 已配置，但 rsync 未安装"
     exit 1
   fi
-  rsync -az "${ARCHIVE_PATH}" "${ARCHIVE_PATH}.sha256" "${BACKUP_REMOTE_DEST%/}/"
+  if rsync -az "${ARCHIVE_PATH}" "${ARCHIVE_PATH}.sha256" "${BACKUP_REMOTE_DEST%/}/"; then
+    write_remote_backup_status true "异地备份上传成功" "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+  else
+    write_remote_backup_status false "异地备份上传失败"
+    exit 1
+  fi
 fi
 
 mkdir -p server-data
