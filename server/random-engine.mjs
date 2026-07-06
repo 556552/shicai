@@ -38,6 +38,7 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
     weightMode: normalizedRule.weightMode,
     fairnessMode: normalizedRule.fairness.enabled ? normalizedRule.fairness.mode : 'off',
     excludeScope: normalizedRule.excludeScope,
+    filters: compactCandidateFilters(normalizedRule.filters),
     mixedMode: normalizedRule.weightMode === 'groupRatio',
     candidateCount: prepared.pool.length,
     uniqueCandidateCount: prepared.uniquePool.length,
@@ -131,6 +132,7 @@ function normalizeRule(rule = DEFAULT_RANDOM_RULE) {
     seed: candidateText(safeRule.seed).trim() || undefined,
     weightMode: ['item', 'groupRatio', 'equal'].includes(safeRule.weightMode) ? safeRule.weightMode : 'item',
     groupRatios: normalizeGroupRatios(safeRule.groupRatios),
+    filters: normalizeCandidateFilters(safeRule.filters),
     excludePrevious: Boolean(safeRule.excludePrevious),
     excludeScope: ['itemId', 'uniqueKey', 'both'].includes(safeRule.excludeScope) ? safeRule.excludeScope : 'itemId',
     fairness,
@@ -166,6 +168,7 @@ function prepareRandomPool(rule, candidates, previous) {
     inputCount: safeCandidates.length,
     disabledCount: 0,
     emptyValueCount: 0,
+    filterExcludedCount: 0,
     zeroWeightCount: 0,
     groupRatioExcludedCount: 0,
     previousExcludedCount: 0,
@@ -189,6 +192,10 @@ function prepareRandomPool(rule, candidates, previous) {
       }
       if (!candidateText(candidate.value).trim()) {
         diagnostics.emptyValueCount += 1
+        return false
+      }
+      if (!candidateMatchesFilters(candidate, rule.filters)) {
+        diagnostics.filterExcludedCount += 1
         return false
       }
       return true
@@ -260,6 +267,7 @@ function groupWeightTotals(candidates, rule) {
   for (const candidate of candidates) {
     if (!isRecord(candidate)) continue
     if (candidate.enabled === false || !candidateText(candidate.value).trim()) continue
+    if (!candidateMatchesFilters(candidate, rule.filters)) continue
     const groupRatio = groupRatioFor(rule, candidate.groupId)
     const weight = normalizeRandomWeight(candidate.weight ?? 1)
     if (groupRatio <= 0 || weight <= 0) continue
@@ -467,6 +475,52 @@ function normalizeGroupRatios(value) {
     if (Number.isFinite(groupId)) ratios[groupId] = normalizeRandomWeight(ratio)
   })
   return Object.keys(ratios).length ? ratios : undefined
+}
+
+// 中文注释：是什么：归一化随机池过滤条件；为什么：服务端随机需要和前端引擎使用一致的规则格式；用处：标签、类型、素材库配额和池检查；目的：让生成结果在不同运行环境中可复现。
+function normalizeCandidateFilters(value) {
+  const source = isRecord(value) ? value : {}
+  return {
+    tags: normalizeFilterTexts(source.tags),
+    itemTypes: normalizeFilterTexts(source.itemTypes),
+    groupIds: normalizeFilterGroupIds(source.groupIds),
+    tagMatch: source.tagMatch === 'all' ? 'all' : 'any',
+  }
+}
+
+function normalizeFilterTexts(value) {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.map((item) => candidateText(item).trim().replace(/^#+/, '').toLowerCase()).filter(Boolean))]
+}
+
+function normalizeFilterGroupIds(value) {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.map(safeNumber).filter((id) => Number.isFinite(id) && id > 0))]
+}
+
+function compactCandidateFilters(filters) {
+  const compact = {}
+  if (filters.tags.length) compact.tags = filters.tags
+  if (filters.itemTypes.length) compact.itemTypes = filters.itemTypes
+  if (filters.groupIds.length) compact.groupIds = filters.groupIds
+  if (filters.tags.length && filters.tagMatch === 'all') compact.tagMatch = 'all'
+  return Object.keys(compact).length ? compact : undefined
+}
+
+function candidateMatchesFilters(candidate, filters) {
+  if (filters.groupIds.length && !filters.groupIds.includes(normalizedGroupId(candidate.groupId) ?? 0)) return false
+  const itemType = candidateText(candidate.itemType || recordValue(candidate.item, 'itemType')).trim().toLowerCase()
+  if (filters.itemTypes.length && !filters.itemTypes.includes(itemType)) return false
+  if (!filters.tags.length) return true
+
+  const candidateTags = new Set([
+    ...normalizeFilterTexts(candidate.tags),
+    ...normalizeFilterTexts(recordValue(candidate.item, 'tags')),
+  ])
+  if (!candidateTags.size) return false
+  return filters.tagMatch === 'all'
+    ? filters.tags.every((tag) => candidateTags.has(tag))
+    : filters.tags.some((tag) => candidateTags.has(tag))
 }
 
 // 中文注释：是什么：recordValue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recordValue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

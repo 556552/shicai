@@ -202,6 +202,8 @@ function materialRandomCandidates(items) {
     weight: item.weight,
     enabled: item.enabled,
     uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
+    tags: Array.isArray(item.tags) ? item.tags : [],
+    itemType: item.itemType,
     item,
   }))
 }
@@ -224,10 +226,28 @@ function normalizeRandomRulePayload(rule = {}) {
     seed: optionalLabel(source.seed) ?? undefined,
     weightMode: allowedValue(source.weightMode, ['item', 'groupRatio', 'equal'], 'item'),
     groupRatios,
+    filters: normalizeRandomFiltersPayload(source.filters),
     excludePrevious: Boolean(source.excludePrevious),
     excludeScope: allowedValue(source.excludeScope, ['itemId', 'uniqueKey', 'both'], 'itemId'),
     fairness: normalizeRandomFairnessPayload(source.fairness),
     engine: 'server',
+  }
+}
+
+// 中文注释：是什么：随机过滤 payload 归一化；为什么：浏览器传入的标签、类型和素材库条件需要先收敛；用处：服务端随机和配额抽取；目的：避免非法值进入共享随机引擎。
+function normalizeRandomFiltersPayload(filters = {}) {
+  const source = objectOrEmpty(filters)
+  const textList = (value) => Array.isArray(value)
+    ? [...new Set(value.map((item) => optionalLabel(item)?.replace(/^#+/, '').toLowerCase()).filter(Boolean))]
+    : []
+  const groupIds = Array.isArray(source.groupIds)
+    ? [...new Set(source.groupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+    : []
+  return {
+    tags: textList(source.tags),
+    itemTypes: textList(source.itemTypes),
+    groupIds,
+    tagMatch: source.tagMatch === 'all' ? 'all' : 'any',
   }
 }
 

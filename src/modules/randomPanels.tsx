@@ -167,6 +167,12 @@ export type RandomRulePanelProps = {
   randomSeed: string
   randomWeightMode: RandomWeightMode
   useMixedGroups: boolean
+  tagOptions: string[]
+  randomTagFilter: string
+  randomTypeFilter: string
+  randomTagQuotaText: string
+  randomTypeQuotaText: string
+  recentHistoryExcludeCount: number
   excludePreviousResult: boolean
   randomExcludeScope: RandomExcludeScope
   randomFairnessMode: RandomFairnessMode
@@ -178,6 +184,11 @@ export type RandomRulePanelProps = {
   candidateText: string
   onRandomSeedChange: (value: string) => void
   onRandomWeightModeChange: (value: RandomWeightMode) => void
+  onRandomTagFilterChange: (value: string) => void
+  onRandomTypeFilterChange: (value: '' | 'text' | 'image' | 'gallery' | 'mixed') => void
+  onRandomTagQuotaTextChange: (value: string) => void
+  onRandomTypeQuotaTextChange: (value: string) => void
+  onRecentHistoryExcludeCountChange: (value: number) => void
   onExcludePreviousResultChange: (value: boolean) => void
   onRandomExcludeScopeChange: (value: RandomExcludeScope) => void
   onRandomFairnessModeChange: (value: RandomFairnessMode) => void
@@ -193,6 +204,12 @@ export function RandomRulePanel({
   randomSeed,
   randomWeightMode,
   useMixedGroups,
+  tagOptions,
+  randomTagFilter,
+  randomTypeFilter,
+  randomTagQuotaText,
+  randomTypeQuotaText,
+  recentHistoryExcludeCount,
   excludePreviousResult,
   randomExcludeScope,
   randomFairnessMode,
@@ -204,6 +221,11 @@ export function RandomRulePanel({
   candidateText,
   onRandomSeedChange,
   onRandomWeightModeChange,
+  onRandomTagFilterChange,
+  onRandomTypeFilterChange,
+  onRandomTagQuotaTextChange,
+  onRandomTypeQuotaTextChange,
+  onRecentHistoryExcludeCountChange,
   onExcludePreviousResultChange,
   onRandomExcludeScopeChange,
   onRandomFairnessModeChange,
@@ -288,6 +310,71 @@ export function RandomRulePanel({
             </option>
           ))}
         </NativeMenu>
+      </label>
+      <label>
+        <span>标签过滤</span>
+        <NativeMenu
+          value={randomTagFilter}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onRandomTagFilterChange(event.target.value)}
+        >
+          <option value="">全部标签</option>
+          {tagOptions.map(
+            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (tag) => (
+            <option value={tag} key={tag}>
+              #{tag}
+            </option>
+          ))}
+        </NativeMenu>
+      </label>
+      <label>
+        <span>类型过滤</span>
+        <NativeMenu
+          value={randomTypeFilter}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onRandomTypeFilterChange(event.target.value as '' | 'text' | 'image' | 'gallery' | 'mixed')}
+        >
+          <option value="">全部类型</option>
+          <option value="text">文本</option>
+          <option value="image">单图</option>
+          <option value="gallery">多图</option>
+          <option value="mixed">图文</option>
+        </NativeMenu>
+      </label>
+      <label>
+        <span>标签配额</span>
+        <NativeTextField
+          value={randomTagQuotaText}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关流程；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onRandomTagQuotaTextChange(event.target.value)}
+          placeholder="重点=2, 示例=1"
+        />
+      </label>
+      <label>
+        <span>类型配额</span>
+        <NativeTextField
+          value={randomTypeQuotaText}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关流程；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onRandomTypeQuotaTextChange(event.target.value)}
+          placeholder="text=3, image=1"
+        />
+      </label>
+      <label>
+        <span>最近 N 次排除</span>
+        <NativeTextField
+          type="number"
+          min={0}
+          max={50}
+          value={recentHistoryExcludeCount}
+          onChange={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (event) => onRecentHistoryExcludeCountChange(Number(event.target.value))}
+        />
       </label>
       {randomFairnessMode === 'cooldown' || randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
         <label>
@@ -443,6 +530,44 @@ export function RandomStatsPanel({
   )
 }
 
+export type RandomPoolStatusPanelProps = {
+  availableCount: number
+  uniqueCount: number
+  quotaSummary: string
+  warnings: string[]
+  errors: string[]
+}
+
+// 中文注释：是什么：RandomPoolStatusPanel 的 React 组件函数；为什么：生成前需要直接显示可用池和规则风险；用处：生成设置侧栏；目的：把冲突检查结果集中展示，避免生成按钮才报错。
+export function RandomPoolStatusPanel({
+  availableCount,
+  uniqueCount,
+  quotaSummary,
+  warnings,
+  errors,
+}: RandomPoolStatusPanelProps) {
+  return (
+    <div className={errors.length ? 'random-pool-status has-error' : 'random-pool-status'}>
+      <div className="random-pool-status-head">
+        <div>
+          <strong>可用池 {availableCount} 条</strong>
+          <small>去重后 {uniqueCount} 条{quotaSummary ? ` · ${quotaSummary}` : ''}</small>
+        </div>
+      </div>
+      {errors.map(
+        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+        (message) => (
+        <small className="random-risk error" key={message}>{message}</small>
+      ))}
+      {warnings.map(
+        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+        (message) => (
+        <small className="random-risk warning" key={message}>{message}</small>
+      ))}
+    </div>
+  )
+}
+
 export type RandomSimulationPanelProps = {
   rows: RandomSimulationRow[]
   running: boolean
@@ -512,9 +637,11 @@ export type MixedGroupsPanelProps = {
   useMixedGroups: boolean
   selectedMixedGroupIds: Set<number>
   groupRatios: Record<number, number>
+  groupQuotas: Record<number, number>
   onUseMixedGroupsChange: (value: boolean) => void
   onMixedGroupSelectionChange: (groupId: number, selected: boolean) => void
   onGroupRatioChange: (groupId: number, ratio: number) => void
+  onGroupQuotaChange: (groupId: number, count: number) => void
 }
 
 // 中文注释：是什么：MixedGroupsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
@@ -523,9 +650,11 @@ export function MixedGroupsPanel({
   useMixedGroups,
   selectedMixedGroupIds,
   groupRatios,
+  groupQuotas,
   onUseMixedGroupsChange,
   onMixedGroupSelectionChange,
   onGroupRatioChange,
+  onGroupQuotaChange,
 }: MixedGroupsPanelProps) {
   return (
     <div className="mix-panel">
@@ -564,6 +693,16 @@ export function MixedGroupsPanel({
                 onChange={
                   /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                   (event) => onGroupRatioChange(group.id, Number(event.target.value))}
+              />
+              <NativeTextField
+                type="number"
+                min={0}
+                step={1}
+                value={groupQuotas[group.id] ?? 0}
+                title="素材库配额"
+                onChange={
+                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (event) => onGroupQuotaChange(group.id, Number(event.target.value))}
               />
             </label>
           ))}

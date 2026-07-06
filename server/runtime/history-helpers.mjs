@@ -62,10 +62,11 @@ function historyWhereClause(filters = {}) {
     const keyword = historyLikePattern(query.searchTerm)
     conditions.push(`(
       LOWER(COALESCE(h.source_label, g.name, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(h.result_name, '')) LIKE ? ESCAPE '\\\\'
       OR LOWER(h.result) LIKE ? ESCAPE '\\\\'
       OR LOWER(h.output_format) LIKE ? ESCAPE '\\\\'
     )`)
-    params.push(keyword, keyword, keyword)
+    params.push(keyword, keyword, keyword, keyword)
   }
 
   return {
@@ -92,6 +93,8 @@ function mapHistoryRow(row) {
     groupId: row.group_id === null ? null : Number(row.group_id),
     groupName: row.name,
     sourceLabel: row.source_label,
+    resultName: row.result_name,
+    resultSet: Number(row.result_set ?? 0) !== 0,
     countRequested: Number(row.count_requested),
     allowRepeat: Number(row.allow_repeat) !== 0,
     outputFormat: row.output_format,
@@ -114,6 +117,8 @@ async function loadHistory(conn, filters = {}) {
       h.group_id,
       g.name,
       h.source_label,
+      h.result_name,
+      h.result_set,
       h.count_requested,
       h.allow_repeat,
       h.output_format,
@@ -157,6 +162,8 @@ async function loadHistoryPage(conn, filters = {}) {
       h.group_id,
       g.name,
       h.source_label,
+      h.result_name,
+      h.result_set,
       h.count_requested,
       h.allow_repeat,
       h.output_format,
@@ -186,7 +193,7 @@ async function loadHistorySnapshots(conn, ids) {
   const historyIds = uniquePositiveIds(ids)
   if (!historyIds.length) return []
   const [rows] = await conn.query(
-    `SELECT h.id, h.group_id, g.name AS group_name, h.source_label, h.count_requested,
+    `SELECT h.id, h.group_id, g.name AS group_name, h.source_label, h.result_name, h.result_set, h.count_requested,
        h.allow_repeat, h.output_format, h.include_index, h.result, h.result_payload,
        h.rule_snapshot, h.favorite, ${deletedAtSelect('h')},
        DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
@@ -204,6 +211,8 @@ async function loadHistorySnapshots(conn, ids) {
     groupId: row.group_id === null ? null : Number(row.group_id),
     groupName: row.group_name,
     sourceLabel: row.source_label,
+    resultName: row.result_name,
+    resultSet: Number(row.result_set ?? 0) !== 0,
     countRequested: Number(row.count_requested ?? 0),
     allowRepeat: Number(row.allow_repeat) !== 0,
     outputFormat: row.output_format,
@@ -250,6 +259,7 @@ function normalizeResultMeta(meta) {
     weightMode: optionalLabel(meta.weightMode) ?? undefined,
     fairnessMode: optionalLabel(meta.fairnessMode) ?? undefined,
     excludeScope: optionalLabel(meta.excludeScope) ?? undefined,
+    filters: normalizeResultFilters(meta.filters),
     candidateCount: Number.isFinite(Number(meta.candidateCount)) ? Number(meta.candidateCount) : undefined,
     uniqueCandidateCount: Number.isFinite(Number(meta.uniqueCandidateCount)) ? Number(meta.uniqueCandidateCount) : undefined,
     sourceGroupCount: Number.isFinite(Number(meta.sourceGroupCount)) ? Number(meta.sourceGroupCount) : undefined,
@@ -260,6 +270,24 @@ function normalizeResultMeta(meta) {
     selectionPoolSnapshot: normalizeRandomPoolSnapshot(meta.selectionPoolSnapshot),
     ...(Object.keys(diagnostics).length ? { diagnostics } : {}),
   }
+}
+
+function normalizeResultFilters(filters) {
+  if (!filters || typeof filters !== 'object') return undefined
+  const normalizeTextList = (value) => Array.isArray(value)
+    ? [...new Set(value.map((item) => optionalLabel(item)?.replace(/^#+/, '').toLowerCase()).filter(Boolean))]
+    : []
+  const tags = normalizeTextList(filters.tags)
+  const itemTypes = normalizeTextList(filters.itemTypes)
+  const groupIds = Array.isArray(filters.groupIds)
+    ? [...new Set(filters.groupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+    : []
+  const result = {}
+  if (tags.length) result.tags = tags
+  if (itemTypes.length) result.itemTypes = itemTypes
+  if (groupIds.length) result.groupIds = groupIds
+  if (tags.length && filters.tagMatch === 'all') result.tagMatch = 'all'
+  return Object.keys(result).length ? result : undefined
 }
 
 // 中文注释：是什么：normalizeRandomPoolSnapshot 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomPoolSnapshot 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

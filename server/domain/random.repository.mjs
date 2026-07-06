@@ -27,6 +27,7 @@ export function createRandomRepository(ctx) {
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         let items
+        let resolvedGroupId = null
         if (requestedGroupIds.length) {
           items = await loadItemsForGroups(conn, requestedGroupIds)
         } else {
@@ -34,9 +35,19 @@ export function createRandomRepository(ctx) {
           const groupId = Number.isFinite(requestedGroupId) && requestedGroupId > 0
             ? requestedGroupId
             : settings.defaultGroupId
+          resolvedGroupId = groupId
           items = await loadItems(conn, groupId)
         }
         const previous = normalizeRandomPreviousPayload(payload.previous)
+        const recentItemIds = await loadRecentHistoryItemIds(conn, {
+          groupId: resolvedGroupId,
+          groupIds: requestedGroupIds,
+          limit: payload.recentHistoryLimit,
+          candidateIds: items.map((item) => item.id),
+        })
+        if (recentItemIds.length) {
+          previous.selectedItemIds = [...new Set([...(previous.selectedItemIds ?? []), ...recentItemIds])]
+        }
         // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         previous.statsByItemId = await loadRandomItemStats(conn, items.map((item) => item.id))
         return generateRandomSelection(rule, materialRandomCandidates(items), previous)
@@ -58,5 +69,50 @@ export function createRandomRepository(ctx) {
 
   return {
     ...randomCommands,
+  }
+}
+
+// 中文注释：是什么：读取最近 N 次生成涉及的素材 ID；为什么：生成规则需要跨会话排除近期结果；用处：generate_random_selection；目的：让“最近 N 次排除”在服务端完整素材池下生效。
+async function loadRecentHistoryItemIds(conn, { groupId, groupIds, limit, candidateIds }) {
+  const recentLimit = Math.min(50, Math.max(0, Math.floor(Number(limit) || 0)))
+  const candidateIdSet = new Set((candidateIds ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))
+  if (!recentLimit || !candidateIdSet.size) return []
+
+  const conditions = ['h.deleted_at IS NULL', 'h.result_payload IS NOT NULL']
+  const params = []
+  if (Array.isArray(groupIds) && groupIds.length) {
+    conditions.push(`(h.group_id IN (${groupIds.map(() => '?').join(',')}) OR h.source_label IS NOT NULL)`)
+    params.push(...groupIds)
+  } else if (Number.isFinite(Number(groupId)) && Number(groupId) > 0) {
+    conditions.push('h.group_id = ?')
+    params.push(Number(groupId))
+  }
+
+  const [rows] = await conn.query(
+    `SELECT h.result_payload
+     FROM generation_history h
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY h.created_at DESC, h.id DESC
+     LIMIT ${recentLimit}`,
+    params,
+  )
+  const selected = []
+  for (const row of rows) {
+    const sequence = parseResultPayloadSequence(row.result_payload)
+    for (const id of sequence) {
+      if (candidateIdSet.has(id)) selected.push(id)
+    }
+  }
+  return [...new Set(selected)]
+}
+
+function parseResultPayloadSequence(value) {
+  try {
+    const payload = JSON.parse(value)
+    return Array.isArray(payload?.sequence)
+      ? payload.sequence.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+      : []
+  } catch {
+    return []
   }
 }

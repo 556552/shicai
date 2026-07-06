@@ -438,6 +438,7 @@
 .preset-panel,
 .rule-panel,
 .random-diagnostic-panel,
+.random-pool-status,
 .mix-panel,
 .display-config-panel,
 .backup-panel,
@@ -467,6 +468,7 @@
 .generator-page > .option-grid,
 .generator-page > .rule-panel,
 .generator-page > .random-diagnostic-panel,
+.generator-page > .random-pool-status,
 .generator-page > .mix-panel,
 .generator-page > .display-config-panel {
   background:
@@ -478,6 +480,45 @@
 .generator-page .display-config-head,
 .generator-page .panel-heading {
   border-color: var(--apple-separator);
+}
+
+.random-pool-status {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--apple-separator);
+}
+
+.random-pool-status.has-error {
+  border-color: color-mix(in srgb, var(--apple-accent-pressed), transparent 45%);
+}
+
+.random-pool-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.random-pool-status-head strong,
+.random-pool-status-head small,
+.random-risk {
+  display: block;
+}
+
+.random-pool-status-head small,
+.random-risk {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.random-risk.error {
+  color: var(--apple-accent-pressed);
+}
+
+.random-risk.warning {
+  color: var(--apple-orange);
 }
 
 .generator-page .generate-button {

@@ -503,6 +503,8 @@ export async function createSchema(conn) {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       group_id BIGINT UNSIGNED NULL,
       source_label VARCHAR(120) NULL,
+      result_name VARCHAR(160) NULL,
+      result_set TINYINT(1) NOT NULL DEFAULT 0,
       count_requested INT UNSIGNED NOT NULL,
       allow_repeat TINYINT(1) NOT NULL,
       output_format VARCHAR(40) NOT NULL,
@@ -524,6 +526,18 @@ export async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN source_label VARCHAR(120) NULL')
+    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE generation_history ADD COLUMN result_name VARCHAR(160) NULL')
+    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+    .catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  await conn
+    .query('ALTER TABLE generation_history ADD COLUMN result_set TINYINT(1) NOT NULL DEFAULT 0')
     // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error

@@ -42,6 +42,12 @@ export type ResultPayloadMeta = {
   weightMode?: string
   fairnessMode?: string
   excludeScope?: string
+  filters?: {
+    tags?: string[]
+    itemTypes?: string[]
+    groupIds?: number[]
+    tagMatch?: 'all' | 'any'
+  }
   poolHash?: string
   poolSnapshot?: ResultPoolSnapshotMeta
   selectionPoolSnapshot?: ResultPoolSnapshotMeta

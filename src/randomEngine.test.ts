@@ -68,6 +68,29 @@ describe('random engine', () => {
   })
 
   // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+  it('filters candidates by tag, type and group before selection', () => {
+    const scopedCandidates: RandomCandidate<TestItem>[] = [
+      { ...material(1, 1, 'A', 1), tags: ['vip'], itemType: 'image' },
+      { ...material(2, 2, 'B', 1), tags: ['vip'], itemType: 'text' },
+      { ...material(3, 2, 'C', 1), tags: ['vip'], itemType: 'image' },
+      { ...material(4, 2, 'D', 1), tags: ['other'], itemType: 'image' },
+    ]
+    const rule = {
+      count: 1,
+      allowRepeat: false,
+      seed: 'filtered',
+      filters: { tags: ['vip'], itemTypes: ['image'], groupIds: [2] },
+    }
+    const pool = inspectRandomSelectionPool(rule, scopedCandidates)
+    const result = generateRandomSelection(rule, scopedCandidates)
+
+    expect(pool.candidateCount).toBe(1)
+    expect(result.itemIds).toEqual([3])
+    expect(result.diagnostics.filterExcludedCount).toBe(3)
+    expect(result.meta.filters).toEqual({ tags: ['vip'], itemTypes: ['image'], groupIds: [2] })
+  })
+
+  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps equal mode available when source weights are zero', () => {
     const result = generateRandomSelection(
       { count: 2, allowRepeat: false, seed: 'equal', weightMode: 'equal' },

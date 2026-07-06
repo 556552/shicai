@@ -203,8 +203,9 @@ export function HistoryPanel({
               >
                 <div className="history-row-main">
                   <div>
-                    <strong>{entry.sourceLabel ?? entry.groupName ?? '未知来源'}</strong>
+                    <strong>{entry.resultName || entry.sourceLabel || entry.groupName || '未知来源'}</strong>
                     <span>
+                      {entry.resultSet ? '结果集 · ' : ''}
                       {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
                       {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
                       {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符

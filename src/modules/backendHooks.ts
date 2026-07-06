@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { callBackend } from '../backend'
 import type { ExtendedOutputFormat } from '../random'
-import type { RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
+import type { RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
 import type { ResultPayloadMeta } from '../resultTypes'
 import type { BackgroundAsset, BackgroundAssetPage, BackgroundAssetPatch, BackgroundQueryPayload } from './backgrounds'
@@ -443,7 +443,7 @@ export function useRandomSelectionBackend() {
       groupId: number | null
       groupIds?: number[]
       rule: RandomSelectionRule
-      previous: { selectedItemIds: number[]; selectedUniqueKeys: string[] }
+      previous: RandomPreviousState
       recentHistoryLimit?: number
     }) => callBackend<RandomSelectionResult<MaterialItem>>('generate_random_selection', payload),
   }), [])

@@ -16,6 +16,7 @@ import {
   ImagePlus,
   Layers,
   ListPlus,
+  Lock,
   Maximize2,
   Pencil,
   Pin,
@@ -30,6 +31,7 @@ import {
   Trash2,
   Upload,
   Undo2,
+  Unlock,
   X,
 } from 'lucide-react'
 import {
@@ -82,9 +84,12 @@ import {
 import {
   generateRandomSelection,
   inspectRandomSelectionPool,
+  type RandomCandidateFilters,
   type RandomExcludeScope,
   type RandomFairnessMode,
   type RandomFairnessRule,
+  type RandomPreviousState,
+  type RandomSelection,
   type RandomSelectionResult,
   type RandomSelectionRule,
   type RandomWeightMode,
@@ -166,6 +171,7 @@ import {
   MemoryStudyDialog,
   MemoryTimelineDialog,
   MixedGroupsPanel,
+  RandomPoolStatusPanel,
   RandomRulePanel,
   RandomSimulationPanel,
   RandomStatsPanel,
@@ -453,8 +459,32 @@ const IMPORT_SESSION_IDLE_POLL_MS = 30000
 const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
 const FULLSCREEN_BACKGROUND_MOTION_KEY = 'random-token-studio-fullscreen-background-motion'
 const WORKSPACE_MODULE_KEY = 'random-token-studio-workspace-module'
+const MATERIAL_TYPE_OPTIONS: Array<{ value: MaterialItem['itemType']; label: string }> = [
+  { value: 'text', label: '文本' },
+  { value: 'image', label: '单图' },
+  { value: 'gallery', label: '多图' },
+  { value: 'mixed', label: '图文' },
+]
 
 type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
+type ResultDraftRow = {
+  key: string
+  selection: RandomSelection<MaterialItem>
+  value: string
+  locked: boolean
+}
+type RandomQuotaRule = {
+  scope: 'group' | 'tag' | 'type'
+  value: string | number
+  count: number
+  label: string
+}
+type PoolRiskState = {
+  availableCount: number
+  uniqueCount: number
+  warnings: string[]
+  errors: string[]
+}
 const WORKSPACE_MODULES = new Set<WorkspaceModule>([
   'generator',
   'history',
@@ -563,6 +593,51 @@ function defaultHistoryQueryKey(groupId: number | null) {
     limit: HISTORY_PAGE_SIZE,
     offset: 0,
   })
+}
+
+function normalizedFilterText(value: unknown) {
+  return `${value ?? ''}`.trim().replace(/^#+/, '').toLowerCase()
+}
+
+function parseQuotaText(text: string, scope: 'tag' | 'type'): RandomQuotaRule[] {
+  return text
+    .split(/[\n,，;；]+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map<RandomQuotaRule | null>((part) => {
+      const [rawValue, rawCount] = part.split(/[=:：]/)
+      const value = normalizedFilterText(rawValue)
+      const count = Math.max(0, Math.floor(Number(rawCount) || 0))
+      if (!value || !count) return null
+      const typeLabel = MATERIAL_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? value
+      return {
+        scope,
+        value,
+        count,
+        label: scope === 'tag' ? `#${value}` : typeLabel,
+      } satisfies RandomQuotaRule
+    })
+    .filter((item): item is RandomQuotaRule => item !== null)
+}
+
+function positiveQuotaEntries(quotas: Record<number, number>) {
+  return Object.entries(quotas)
+    .map(([groupId, count]) => [Number(groupId), Math.max(0, Math.floor(Number(count) || 0))] as const)
+    .filter(([groupId, count]) => Number.isFinite(groupId) && groupId > 0 && count > 0)
+}
+
+function resultDraftRowsFromSelections(selections: RandomSelection<MaterialItem>[], locked = false): ResultDraftRow[] {
+  return selections.map((selection, index) => ({
+    key: `${selection.id}:${selection.uniqueKey}:${index}:${Date.now()}`,
+    selection,
+    value: selection.value,
+    locked,
+  }))
+}
+
+function generatedResultName(sourceName: string, count: number) {
+  const stamp = dateStamp().replaceAll('-', '').replaceAll(':', '').replace(/\s+/g, '-')
+  return `${sourceName || '生成结果'}-${count}条-${stamp}`
 }
 
 // 中文注释：是什么：defaultBackgroundQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 defaultBackgroundQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -772,6 +847,7 @@ function App() {
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [useMixedGroups, setUseMixedGroups] = useState(false)
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
+  const [groupQuotas, setGroupQuotas] = useState<Record<number, number>>({})
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
   const [randomSeed, setRandomSeed] = useState('')
@@ -782,6 +858,11 @@ function App() {
   const [randomPityAfterMisses, setRandomPityAfterMisses] = useState(8)
   const [randomLongMissedBoost, setRandomLongMissedBoost] = useState(0.2)
   const [randomMaxBoost, setRandomMaxBoost] = useState(3)
+  const [randomTagFilter, setRandomTagFilter] = useState('')
+  const [randomTypeFilter, setRandomTypeFilter] = useState<'' | MaterialItem['itemType']>('')
+  const [randomTagQuotaText, setRandomTagQuotaText] = useState('')
+  const [randomTypeQuotaText, setRandomTypeQuotaText] = useState('')
+  const [recentHistoryExcludeCount, setRecentHistoryExcludeCount] = useState(0)
   const [excludePreviousResult, setExcludePreviousResult] = useState(false)
   const [randomExcludeScope, setRandomExcludeScope] = useState<RandomExcludeScope>('itemId')
   const [randomStatsRows, setRandomStatsRows] = useState<RandomStatsRow[]>([])
@@ -793,12 +874,16 @@ function App() {
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
+  const [resultRows, setResultRows] = useState<ResultDraftRow[]>([])
+  const [resultEditMode, setResultEditMode] = useState(false)
+  const [resultSetName, setResultSetName] = useState('')
   const [resultText, setResultText] = useState('')
   const [resultCount, setResultCount] = useState(0)
   const [resultDisplayFormat, setResultDisplayFormat] = useState<ExtendedOutputFormat>('lines')
   const [resultDisplayIncludeIndex, setResultDisplayIncludeIndex] = useState(false)
   const [resultMediaPayload, setResultMediaPayload] = useState<MediaHistoryPayload | null>(null)
   const [resultMediaAssets, setResultMediaAssets] = useState<MaterialAsset[]>([])
+  const [resultRuleSnapshot, setResultRuleSnapshot] = useState<GenerationRuleSnapshot | null>(null)
   const [resultMediaVisibleLimit, setResultMediaVisibleLimit] = useState(MEDIA_RESULT_PAGE_SIZE)
   const [resultSource, setResultSource] = useState<ResultSource | null>(null)
   const [resultDensity, setResultDensity] = useState<ResultDensity>('standard')
@@ -1025,6 +1110,14 @@ function App() {
         nextRatios[group.id] ??= 1
       })
       return nextRatios
+    })
+    setGroupQuotas((current) => {
+      const knownIds = new Set(next.groups.map((group) => group.id))
+      return Object.fromEntries(
+        Object.entries(current)
+          .map(([groupId, count]) => [Number(groupId), Math.max(0, Math.floor(Number(count) || 0))] as const)
+          .filter(([groupId, count]) => knownIds.has(groupId) && count > 0),
+      )
     })
     // 中文注释：是什么：setSelectedMixedGroupIds 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setSelectedMixedGroupIds 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     setSelectedMixedGroupIds((current) => {
@@ -1854,6 +1947,126 @@ function App() {
     randomPityAfterMisses,
     randomRecentPenalty,
   ])
+  const randomBaseFilters = useMemo<RandomCandidateFilters>(() => {
+    const tags = randomTagFilter ? [normalizedFilterText(randomTagFilter)] : []
+    const itemTypes = randomTypeFilter ? [randomTypeFilter] : []
+    return {
+      ...(tags.length ? { tags } : {}),
+      ...(itemTypes.length ? { itemTypes } : {}),
+    }
+  }, [randomTagFilter, randomTypeFilter])
+  const activeMixedGroupIds = useMemo(() => {
+    if (!data) return []
+    return data.groups
+      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .filter((group) => selectedMixedGroupIds.has(group.id) && normalizedWeight(groupRatios[group.id] ?? 1) > 0)
+      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+      .map((group) => group.id)
+  }, [data, groupRatios, selectedMixedGroupIds])
+  const randomQuotaRules = useMemo<RandomQuotaRule[]>(() => {
+    const groupRules = useMixedGroups
+      ? positiveQuotaEntries(groupQuotas)
+          .filter(([groupId]) => activeMixedGroupIds.includes(groupId))
+          .map(([groupId, count]) => ({
+            scope: 'group' as const,
+            value: groupId,
+            count,
+            label: data?.groups.find((group) => group.id === groupId)?.name ?? `素材库 ${groupId}`,
+          }))
+      : []
+    return [
+      ...groupRules,
+      ...parseQuotaText(randomTagQuotaText, 'tag'),
+      ...parseQuotaText(randomTypeQuotaText, 'type'),
+    ]
+  }, [activeMixedGroupIds, data?.groups, groupQuotas, randomTagQuotaText, randomTypeQuotaText, useMixedGroups])
+  const randomQuotaTotal = randomQuotaRules.reduce((sum, rule) => sum + rule.count, 0)
+  const randomQuotaSummary = randomQuotaRules.length
+    ? `配额 ${randomQuotaRules.map((rule) => `${rule.label} ${rule.count}`).join('、')}`
+    : ''
+  const randomRuleForInspection = useMemo<RandomSelectionRule>(() => ({
+    count: Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1)),
+    allowRepeat,
+    weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
+    groupRatios: useMixedGroups ? groupRatios : undefined,
+    filters: randomBaseFilters,
+    excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
+    excludeScope: randomExcludeScope,
+    fairness: randomFairnessRule,
+  }), [
+    allowRepeat,
+    excludePreviousResult,
+    generationCount,
+    groupRatios,
+    randomBaseFilters,
+    randomExcludeScope,
+    randomFairnessRule,
+    randomWeightMode,
+    recentHistoryExcludeCount,
+    useMixedGroups,
+  ])
+  const randomPoolRisk = useMemo<PoolRiskState>(() => {
+    const warnings: string[] = []
+    const errors: string[] = []
+    const requestedCount = Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1))
+    const serverReady = data?.status.ok ?? false
+    if (requestedCount > MAX_GENERATION_COUNT) errors.push(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
+    if (randomQuotaTotal > requestedCount) errors.push(`配额合计 ${randomQuotaTotal} 条，超过生成数量 ${requestedCount} 条`)
+    if (recentHistoryExcludeCount > 0 && !serverReady) warnings.push('最近 N 次排除需要服务端历史，离线时只会排除本次会话结果')
+
+    if (useMixedGroups) {
+      const activeGroups = (data?.groups ?? []).filter((group) => activeMixedGroupIds.includes(group.id))
+      const availableCount = activeGroups.reduce((sum, group) => sum + (group.enabledCount ?? 0), 0)
+      if (!activeGroups.length) errors.push('请至少选择一个混合素材库')
+      if (randomQuotaRules.some((rule) => rule.scope !== 'group')) warnings.push('标签/类型配额会在服务端素材池中校验')
+      if (!allowRepeat && requestedCount > availableCount && !randomQuotaRules.length) warnings.push('不重复数量可能超过混合素材库可用池')
+      return { availableCount, uniqueCount: availableCount, warnings, errors }
+    }
+
+    const previousState = {
+      selectedItemIds: [...lastGeneratedItemIds],
+      selectedUniqueKeys: [...lastGeneratedUniqueKeys],
+    }
+    try {
+      const inspected = inspectRandomSelectionPool(
+        randomRuleForInspection,
+        materialRandomCandidates(enabledItems),
+        previousState,
+      )
+      const hasPartialMaterialPage = Boolean(data?.materialPage?.hasMore)
+      if (hasPartialMaterialPage) warnings.push('当前只载入部分素材，服务端生成会使用完整素材池')
+      if (!allowRepeat && requestedCount > inspected.uniqueCandidateCount) {
+        if (hasPartialMaterialPage) warnings.push(`已载入素材去重后只有 ${inspected.uniqueCandidateCount} 条，完整素材池会在服务端校验`)
+        else errors.push(`不重复模式最多生成 ${inspected.uniqueCandidateCount} 条`)
+      }
+      if (inspected.diagnostics.filterExcludedCount > 0) warnings.push(`过滤条件排除了 ${inspected.diagnostics.filterExcludedCount} 条素材`)
+      if (inspected.diagnostics.previousExcludedCount > 0) warnings.push(`排除规则已移除 ${inspected.diagnostics.previousExcludedCount} 条近期素材`)
+      return {
+        availableCount: inspected.candidateCount,
+        uniqueCount: inspected.uniqueCandidateCount,
+        warnings,
+        errors,
+      }
+    } catch (error) {
+      errors.push(errorMessage(error))
+      return { availableCount: 0, uniqueCount: 0, warnings, errors }
+    }
+  }, [
+    activeMixedGroupIds,
+    allowRepeat,
+    data?.groups,
+    data?.materialPage?.hasMore,
+    data?.status.ok,
+    enabledItems,
+    generationCount,
+    lastGeneratedItemIds,
+    lastGeneratedUniqueKeys,
+    randomQuotaRules,
+    randomQuotaTotal,
+    randomRuleForInspection,
+    recentHistoryExcludeCount,
+    useMixedGroups,
+  ])
 
   const availableUniqueValueCount = useMemo(
     // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
@@ -1864,7 +2077,8 @@ function App() {
           allowRepeat: false,
           weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
           groupRatios: useMixedGroups ? groupRatios : undefined,
-          excludePrevious: excludePreviousResult,
+          filters: randomBaseFilters,
+          excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
           excludeScope: randomExcludeScope,
           fairness: randomFairnessRule,
         },
@@ -1880,9 +2094,11 @@ function App() {
       groupRatios,
       lastGeneratedItemIds,
       lastGeneratedUniqueKeys,
+      randomBaseFilters,
       randomExcludeScope,
       randomFairnessRule,
       randomWeightMode,
+      recentHistoryExcludeCount,
       useMixedGroups,
     ],
   )
@@ -1922,14 +2138,6 @@ function App() {
   }, [materialLibraryGroups.length])
 
   // 中文注释：是什么：useMemo 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useMemo 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
-  const activeMixedGroupIds = useMemo(() => {
-    if (!data) return []
-    return data.groups
-      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      .filter((group) => selectedMixedGroupIds.has(group.id) && normalizedWeight(groupRatios[group.id] ?? 1) > 0)
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      .map((group) => group.id)
-  }, [data, groupRatios, selectedMixedGroupIds])
   const randomCandidateSummary = useMixedGroups
     ? `混合素材库 ${activeMixedGroupIds.length} 个`
     : data?.materialPage
@@ -2874,17 +3082,21 @@ function App() {
       .filter(Boolean) ?? []
     setExpandedResultKeys(new Set())
     setResultText(detail.text)
+    setResultRows([])
+    setResultEditMode(false)
+    setResultSetName(entry.resultName || generatedResultName(historySourceName(entry), entry.countRequested))
     setResultCount(detail.payload?.sequence.length ?? entry.countRequested)
     setResultDisplayFormat(entry.outputFormat)
     setResultDisplayIncludeIndex(entry.includeIndex)
     setResultMediaPayload(detail.payload)
     setResultMediaAssets(detail.payload ? detail.assets : [])
+    setResultRuleSnapshot(entry.ruleSnapshot ?? null)
     setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
     setLastGeneratedItemIds(new Set(detail.payload?.sequence ?? []))
     setLastGeneratedUniqueKeys(new Set(historyUniqueKeys))
     setResultSource({
       historyId: entry.id,
-      label: `历史记录：${historySourceName(entry)} · ${entry.createdAt}`,
+      label: `${entry.resultSet ? '结果集' : '历史记录'}：${entry.resultName || historySourceName(entry)} · ${entry.createdAt}`,
     })
     if (fullscreen) setIsResultFullscreen(true)
   }
@@ -4479,6 +4691,233 @@ function App() {
     })
   }
 
+  function randomRuleSnapshot(count: number, historyGroupId: number | null, seed: string): GenerationRuleSnapshot {
+    return {
+      countRequested: count,
+      allowRepeat,
+      includeIndex,
+      outputFormat,
+      outputTemplate,
+      useMixedGroups,
+      groupRatios,
+      randomSeed: seed,
+      randomWeightMode,
+      randomFairnessMode,
+      randomFairnessConfig: randomFairnessRule,
+      randomTagFilter,
+      randomTypeFilter,
+      randomTagQuotaText,
+      randomTypeQuotaText,
+      randomGroupQuotas: groupQuotas,
+      recentHistoryExcludeCount,
+      excludePreviousResult,
+      randomExcludeScope,
+      activeMixedGroupIds,
+      groupId: historyGroupId,
+      sourceLabel: useMixedGroups ? '混合素材库' : null,
+    }
+  }
+
+  function mergedRandomFilters(extra?: RandomCandidateFilters): RandomCandidateFilters {
+    const baseTags = randomBaseFilters.tags ?? []
+    const extraTags = extra?.tags ?? []
+    const baseTypes = randomBaseFilters.itemTypes ?? []
+    const extraTypes = extra?.itemTypes ?? []
+    const baseGroupIds = randomBaseFilters.groupIds ?? []
+    const extraGroupIds = extra?.groupIds ?? []
+    const tags = [...new Set([...baseTags, ...extraTags].map(normalizedFilterText).filter(Boolean))]
+    const itemTypes = baseTypes.length && extraTypes.length
+      ? baseTypes.filter((type) => extraTypes.includes(type))
+      : [...new Set([...baseTypes, ...extraTypes])]
+    const groupIds = baseGroupIds.length && extraGroupIds.length
+      ? baseGroupIds.filter((groupId) => extraGroupIds.includes(groupId))
+      : [...new Set([...baseGroupIds, ...extraGroupIds])]
+    if ((baseTypes.length && extraTypes.length && !itemTypes.length) || (baseGroupIds.length && extraGroupIds.length && !groupIds.length)) {
+      return { groupIds: [Number.MAX_SAFE_INTEGER] }
+    }
+    return {
+      ...(tags.length ? { tags } : {}),
+      ...(itemTypes.length ? { itemTypes } : {}),
+      ...(groupIds.length ? { groupIds } : {}),
+      ...(baseTags.length && extraTags.length ? { tagMatch: 'all' as const } : {}),
+    }
+  }
+
+  function quotaFilters(rule: RandomQuotaRule): RandomCandidateFilters {
+    if (rule.scope === 'group') return { groupIds: [Number(rule.value)] }
+    if (rule.scope === 'type') return { itemTypes: [String(rule.value)] }
+    return { tags: [String(rule.value)] }
+  }
+
+  function appendPreviousSelections(
+    previous: RandomPreviousState,
+    selections: RandomSelection<MaterialItem>[],
+  ): RandomPreviousState {
+    return {
+      selectedItemIds: [
+        ...Array.from(previous.selectedItemIds ?? []),
+        ...selections.map((selection) => selection.item.id),
+      ],
+      selectedUniqueKeys: [
+        ...Array.from(previous.selectedUniqueKeys ?? []),
+        ...selections.map((selection) => selection.uniqueKey),
+      ],
+    }
+  }
+
+  async function drawRandomBatch({
+    count,
+    filters,
+    seed,
+    previous,
+  }: {
+    count: number
+    filters?: RandomCandidateFilters
+    seed?: string
+    previous: RandomPreviousState
+  }): Promise<RandomSelectionResult<MaterialItem>> {
+    const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
+    const mergedFilters = mergedRandomFilters(filters)
+    const previousSize = Array.from(previous.selectedItemIds ?? []).length + Array.from(previous.selectedUniqueKeys ?? []).length
+    const randomRule: RandomSelectionRule = {
+      count,
+      allowRepeat,
+      seed: seed || undefined,
+      weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
+      groupRatios: useMixedGroups ? groupRatios : undefined,
+      filters: mergedFilters,
+      excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0 || (!allowRepeat && previousSize > 0),
+      excludeScope: randomExcludeScope,
+      fairness: randomFairnessRule,
+    }
+
+    let randomResult: RandomSelectionResult<MaterialItem> | null = null
+    let randomError: unknown = null
+    if (statusOk) {
+      randomResult = await randomSelectionBackend.generateServerRandomSelection({
+        groupId: historyGroupId,
+        groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
+        rule: { ...randomRule, engine: 'server' },
+        previous,
+        recentHistoryLimit: recentHistoryExcludeCount > 0 ? recentHistoryExcludeCount : undefined,
+      }).catch((error) => {
+        randomError = error
+        return null
+      })
+    }
+
+    if (randomResult) return randomResult
+
+    const canUseLoadedClientCandidates = !useMixedGroups && enabledItems.length > 0 && !data?.materialPage?.hasMore
+    if (statusOk && !canUseLoadedClientCandidates) {
+      throw randomError ?? new Error('服务端随机生成失败')
+    }
+    return generateRandomSelection(
+      { ...randomRule, engine: 'client' },
+      materialRandomCandidates(enabledItems),
+      previous,
+    )
+  }
+
+  async function drawRandomSelections(
+    count: number,
+    seed: string,
+    previous: RandomPreviousState,
+  ): Promise<{ selections: RandomSelection<MaterialItem>[]; meta: ResultPayloadMeta }> {
+    const selections: RandomSelection<MaterialItem>[] = []
+    let rollingPrevious = previous
+    let lastMeta: ResultPayloadMeta | null = null
+    const quotaRules = randomQuotaRules.slice(0, count)
+
+    for (const rule of quotaRules) {
+      const quotaCount = Math.min(rule.count, count - selections.length)
+      if (quotaCount <= 0) continue
+      const batch = await drawRandomBatch({
+        count: quotaCount,
+        filters: quotaFilters(rule),
+        seed: seed ? `${seed}:${rule.scope}:${rule.value}` : undefined,
+        previous: rollingPrevious,
+      })
+      selections.push(...batch.selections)
+      rollingPrevious = appendPreviousSelections(rollingPrevious, batch.selections)
+      lastMeta = batch.meta
+    }
+
+    const remainingCount = count - selections.length
+    if (remainingCount > 0) {
+      const batch = await drawRandomBatch({
+        count: remainingCount,
+        filters: randomBaseFilters,
+        seed: seed || undefined,
+        previous: rollingPrevious,
+      })
+      selections.push(...batch.selections)
+      rollingPrevious = appendPreviousSelections(rollingPrevious, batch.selections)
+      lastMeta = batch.meta
+    }
+
+    if (!selections.length) throw new Error('没有可用素材')
+    return {
+      selections: selections.slice(0, count),
+      meta: {
+        ...(lastMeta ?? { generatedAt: new Date().toISOString() }),
+        filters: mergedRandomFilters(),
+      },
+    }
+  }
+
+  async function hydrateDraftMedia(rows: ResultDraftRow[], meta: ResultPayloadMeta) {
+    const payload = resultPayloadFromSelections(rows.map((row) => row.selection), meta)
+    const assets: MaterialAsset[] = []
+    for (const row of rows) {
+      const item = row.selection.item
+      const payloadItem = payload.items[String(item.id)]
+      if (payloadItem && item.itemType !== 'image' && item.itemType !== 'gallery') payloadItem.text = row.value
+    }
+    if (!statusOk) return { payload, assets }
+
+    const loadedItemIds = new Set<number>()
+    for (const row of rows) {
+      const item = row.selection.item
+      const payloadItem = payload.items[String(item.id)]
+      if (!item.assetCount || loadedItemIds.has(item.id)) continue
+      loadedItemIds.add(item.id)
+      const detail = await materialBackend.getMaterialDetail(item.id).catch(() => null)
+      if (!detail) continue
+      if (payloadItem) payloadItem.assetIds = detail.assets.map((asset) => asset.id)
+      assets.push(...detail.assets)
+    }
+    return { payload, assets }
+  }
+
+  async function applyDraftRows(
+    rows: ResultDraftRow[],
+    meta: ResultPayloadMeta,
+    label: string,
+    displayFormat = resultDisplayFormat,
+    displayIncludeIndex = resultDisplayIncludeIndex,
+    displayTemplate = resultRuleSnapshot?.outputTemplate ?? outputTemplate,
+  ) {
+    const values = rows.map((row) => row.value)
+    const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
+    const resultUniqueKeys = rows.map((row) => row.selection.uniqueKey)
+    const media = await hydrateDraftMedia(rows, meta)
+    setExpandedResultKeys(new Set())
+    setResultRows(rows)
+    setResultEditMode(false)
+    setResultText(formatResult(values, displayFormat, displayIncludeIndex, displayTemplate))
+    setResultCount(values.length)
+    setResultDisplayFormat(displayFormat)
+    setResultDisplayIncludeIndex(displayIncludeIndex)
+    setResultMediaPayload(media.payload)
+    setResultMediaAssets(media.assets)
+    setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+    setLastGeneratedItemIds(new Set(resultItemIds))
+    setLastGeneratedUniqueKeys(new Set(resultUniqueKeys))
+    setResultSource({ historyId: null, label })
+    updateActiveWorkspaceModule('generator')
+  }
+
   // 中文注释：是什么：generate 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generate 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function generate() {
     const count = Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1))
@@ -4486,26 +4925,15 @@ function App() {
       setNotice(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
       return
     }
+    if (randomPoolRisk.errors.length) {
+      setNotice(randomPoolRisk.errors[0])
+      return
+    }
 
     // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await runAction(async () => {
       const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
       const seed = randomSeed.trim()
-      const randomRule: RandomSelectionRule = {
-        count,
-        allowRepeat,
-        seed: seed || undefined,
-        weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-        groupRatios: useMixedGroups ? groupRatios : undefined,
-        excludePrevious: excludePreviousResult,
-        excludeScope: randomExcludeScope,
-        fairness: randomFairnessRule,
-      }
-      const previousRandomState = {
-        selectedItemIds: [...lastGeneratedItemIds],
-        selectedUniqueKeys: [...lastGeneratedUniqueKeys],
-      }
-
       if (useMixedGroups) {
         if (activeMixedGroupIds.length === 0) {
           setNotice('请至少设置一个素材库比例')
@@ -4513,119 +4941,186 @@ function App() {
         }
       }
 
-      let randomResult: RandomSelectionResult<MaterialItem> | null = null
-      let randomError: unknown = null
-      if (statusOk) {
-        randomResult = await randomSelectionBackend.generateServerRandomSelection({
-          groupId: historyGroupId,
-          groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
-          rule: { ...randomRule, engine: 'server' },
-          previous: previousRandomState,
-        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-        }).catch((error) => {
-          randomError = error
-          return null
-        })
-      }
-
-      if (!randomResult) {
-        const canUseLoadedClientCandidates = !useMixedGroups && enabledItems.length > 0 && !data?.materialPage?.hasMore
-        if (statusOk && !canUseLoadedClientCandidates) {
-          setNotice(errorMessage(randomError ?? new Error('服务端随机生成失败')))
-          return
-        }
-        const sourceItems = enabledItems
-        try {
-          randomResult = generateRandomSelection(
-            { ...randomRule, engine: 'client' },
-            materialRandomCandidates(sourceItems),
-            previousRandomState,
-          )
-        } catch (error) {
-          setNotice(errorMessage(error))
-          return
-        }
-      }
-
-      const selections = randomResult.selections
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      const values = selections.map((selection) => selection.value)
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      const resultItemIds = selections.map((selection) => Number(selection.item.id))
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      const resultUniqueKeys = selections.map((selection) => selection.uniqueKey)
-      const resultMeta: ResultPayloadMeta = randomResult.meta
-      const ruleSnapshot: GenerationRuleSnapshot = {
-        countRequested: count,
-        allowRepeat,
-        includeIndex,
-        outputFormat,
-        outputTemplate,
-        useMixedGroups,
-        groupRatios,
-        randomSeed: seed,
-        randomWeightMode,
-        randomFairnessMode,
-        randomFairnessConfig: randomFairnessRule,
-        excludePreviousResult,
-        randomExcludeScope,
-        activeMixedGroupIds,
-        groupId: historyGroupId,
-        sourceLabel: useMixedGroups ? '混合素材库' : null,
-      }
-      const generatedPayload = resultPayloadFromSelections(selections, resultMeta)
-
-      const text = formatResult(values, outputFormat, includeIndex, outputTemplate)
-      clearResultMedia()
-      setExpandedResultKeys(new Set())
-      setResultText(text)
-      setResultCount(values.length)
-      setResultDisplayFormat(outputFormat)
-      setResultDisplayIncludeIndex(includeIndex)
-      setResultMediaPayload(generatedPayload)
-      setResultMediaAssets([])
-      setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
-      setLastGeneratedItemIds(new Set(resultItemIds))
-      setLastGeneratedUniqueKeys(new Set(resultUniqueKeys))
-      setResultSource({
-        historyId: null,
-        label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
-      })
-      updateActiveWorkspaceModule('generator')
-      setNotice(`已生成 ${values.length} 条`)
+      const previousRandomState: RandomPreviousState = excludePreviousResult || recentHistoryExcludeCount > 0
+        ? {
+            selectedItemIds: [...lastGeneratedItemIds],
+            selectedUniqueKeys: [...lastGeneratedUniqueKeys],
+          }
+        : {}
+      const drawn = await drawRandomSelections(count, seed, previousRandomState)
+      const rows = resultDraftRowsFromSelections(drawn.selections)
+      const sourceName = useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'
+      const autoName = generatedResultName(sourceName, rows.length)
+      const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
+      await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate)
+      setResultSetName(autoName)
+      setResultRuleSnapshot(ruleSnapshot)
+      const text = formatResult(rows.map((row) => row.value), outputFormat, includeIndex, outputTemplate)
+      const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
+      setNotice(`已生成 ${rows.length} 条`)
 
       if (statusOk) {
         try {
           const saved = await generationBackend.saveGenerationHistory({
             groupId: historyGroupId,
             sourceLabel: useMixedGroups ? '混合素材库' : null,
+            resultName: autoName,
             countRequested: count,
             allowRepeat,
             outputFormat,
             includeIndex,
             result: text,
             resultItemIds,
-            resultMeta,
+            resultMeta: drawn.meta,
             ruleSnapshot,
           })
           applyData(saved.data)
+          setResultRows(rows)
+          setResultEditMode(false)
           setResultText(text)
-          setResultCount(values.length)
+          setResultCount(rows.length)
           setResultDisplayFormat(outputFormat)
           setResultDisplayIncludeIndex(includeIndex)
-          setResultMediaPayload(generatedPayload)
+          setResultRuleSnapshot(ruleSnapshot)
+          setResultSetName(autoName)
           setResultSource({
             historyId: saved.historyId,
-            label: `本次生成：${useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'}`,
+            label: `本次生成：${sourceName}`,
           })
           const detail = await historyBackend.loadHistoryDetail(saved.historyId)
-          setResultMediaPayload(detail.payload ?? generatedPayload)
+          setResultMediaPayload(detail.payload ?? resultPayloadFromSelections(drawn.selections, drawn.meta))
           setResultMediaAssets(detail.assets)
           setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
         } catch (error) {
           setNotice(`已生成，历史保存失败：${errorMessage(error)}`)
         }
       }
+    })
+  }
+
+  function updateResultRows(nextRows: ResultDraftRow[]) {
+    setResultRows(nextRows)
+    setResultText(formatResult(
+      nextRows.map((row) => row.value),
+      resultDisplayFormat,
+      resultDisplayIncludeIndex,
+      resultRuleSnapshot?.outputTemplate ?? outputTemplate,
+    ))
+    setResultCount(nextRows.length)
+  }
+
+  function toggleResultRowLock(index: number) {
+    setResultRows((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, locked: !row.locked } : row))
+  }
+
+  function setAllResultRowLocks(locked: boolean) {
+    setResultRows((current) => current.map((row) => ({ ...row, locked })))
+  }
+
+  function editResultRowValue(index: number, value: string) {
+    const nextRows = resultRows.map((row, rowIndex) => rowIndex === index ? { ...row, value } : row)
+    updateResultRows(nextRows)
+  }
+
+  async function rerollResultRow(index: number) {
+    if (!resultRows[index]) return
+    await runAction(async () => {
+      const previous = {
+        selectedItemIds: resultRows.map((row) => Number(row.selection.item.id)).filter(Boolean),
+        selectedUniqueKeys: resultRows.map((row) => row.selection.uniqueKey),
+      }
+      const drawn = await drawRandomBatch({
+        count: 1,
+        filters: randomBaseFilters,
+        seed: randomSeed.trim() ? `${randomSeed.trim()}:reroll:${index}:${Date.now()}` : undefined,
+        previous,
+      })
+      const replacement = resultDraftRowsFromSelections(drawn.selections)[0]
+      if (!replacement) throw new Error('没有可替换的素材')
+      const nextRows = resultRows.map((row, rowIndex) => rowIndex === index ? replacement : row)
+      await applyDraftRows(nextRows, { ...drawn.meta, filters: randomBaseFilters } as ResultPayloadMeta, '当前结果：已重抽')
+      setNotice(`已重抽第 ${index + 1} 条`)
+    })
+  }
+
+  async function refillUnlockedResults() {
+    if (!resultRows.length) return
+    const lockedRows = resultRows.filter((row) => row.locked)
+    const targetCount = Math.max(lockedRows.length, Math.max(1, Math.floor(Number(generationCount) || resultRows.length)))
+    const refillCount = targetCount - lockedRows.length
+    if (!refillCount) {
+      setNotice('已锁定全部结果，无需补抽')
+      return
+    }
+
+    await runAction(async () => {
+      const previous = {
+        selectedItemIds: resultRows.map((row) => Number(row.selection.item.id)).filter(Boolean),
+        selectedUniqueKeys: resultRows.map((row) => row.selection.uniqueKey),
+      }
+      const drawn = await drawRandomSelections(refillCount, randomSeed.trim() ? `${randomSeed.trim()}:refill:${Date.now()}` : '', previous)
+      const replacements = resultDraftRowsFromSelections(drawn.selections)
+      const nextRows: ResultDraftRow[] = []
+      for (const row of resultRows) {
+        nextRows.push(row.locked ? row : replacements.shift() as ResultDraftRow)
+      }
+      nextRows.push(...replacements)
+      const compactRows = nextRows.filter(Boolean).slice(0, targetCount)
+      await applyDraftRows(compactRows, drawn.meta, `当前结果：锁定 ${lockedRows.length} 条后补抽`)
+      setNotice(`已保留 ${lockedRows.length} 条，补抽 ${refillCount} 条`)
+    })
+  }
+
+  async function saveCurrentResultSet() {
+    if (!resultText.trim()) return
+    const name = resultSetName.trim() || generatedResultName(resultSource?.label ?? selectedGroup?.name ?? '结果集', resultCount)
+    const resultItemIds = resultRows.map((row) => Number(row.selection.item.id)).filter(Boolean)
+    const resultMeta = resultMediaPayload?.meta ?? { generatedAt: new Date().toISOString() }
+    const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
+    await runAction(async () => {
+      const saved = await generationBackend.saveGenerationHistory({
+        groupId: historyGroupId,
+        sourceLabel: useMixedGroups ? '混合素材库' : null,
+        resultName: name,
+        resultSet: true,
+        favorite: true,
+        countRequested: resultCount || resultItemIds.length || 1,
+        allowRepeat,
+        outputFormat: resultDisplayFormat,
+        includeIndex: resultDisplayIncludeIndex,
+        result: resultText,
+        resultItemIds,
+        resultMeta,
+        ruleSnapshot: resultRuleSnapshot ?? randomRuleSnapshot(resultCount || resultItemIds.length || 1, historyGroupId, randomSeed.trim()),
+      })
+      applyData(saved.data)
+      setResultSetName(name)
+      setResultSource({ historyId: saved.historyId, label: `结果集：${name}` })
+      if (resultItemIds.length) {
+        const detail = await historyBackend.loadHistoryDetail(saved.historyId)
+        setResultMediaPayload(detail.payload ?? resultMediaPayload)
+        setResultMediaAssets(detail.assets)
+      }
+      setNotice(`已保存结果集：${name}`)
+    })
+  }
+
+  async function createMaterialLibraryFromResult() {
+    const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex)
+      .map((value) => value.trim())
+      .filter(Boolean)
+    if (!values.length) {
+      setNotice('当前结果没有可写入素材库的文本内容')
+      return
+    }
+    const name = `${resultSetName.trim() || generatedResultName('结果素材库', values.length)} 素材库`
+    await runAction(async () => {
+      const created = await materialBackend.createGroup(name)
+      const groupId = created.data.activeGroupId
+      if (!groupId) throw new Error('素材库创建失败')
+      const saved = await materialBackend.addItems(groupId, values.join('\n'), true)
+      applyData(saved.data)
+      setNotice(`已从结果创建素材库：${name}`)
     })
   }
 
@@ -6849,9 +7344,10 @@ function App() {
                   className="generate-button"
                   onClick={generate}
                   disabled={
-                    !statusOk ||
-                    busy ||
-                    (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+	                    !statusOk ||
+	                    busy ||
+	                    randomPoolRisk.errors.length > 0 ||
+	                    (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
                   }
                 >
                   <Play size={20} fill="currentColor" />
@@ -6921,6 +7417,91 @@ function App() {
                   </div>
                 </div>
 
+                {resultText ? (
+                  <div className="result-draft-panel">
+                    <div className="result-draft-toolbar">
+                      <NativeTextField
+                        value={resultSetName}
+                        onChange={
+                          /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                          (event) => setResultSetName(event.target.value)}
+                        placeholder="结果集名称"
+                        title="结果集名称"
+                      />
+                      <NativeButton className="native-action-button" type="button" onClick={
+                        /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                        () => setResultEditMode((value) => !value)}>
+                        <Pencil size={16} />
+                        <span>{resultEditMode ? '收起编辑' : '编辑结果'}</span>
+                      </NativeButton>
+                      <NativeButton className="native-action-button" type="button" onClick={saveCurrentResultSet} disabled={!statusOk || busy || !resultText.trim()}>
+                        <Save size={16} />
+                        <span>保存结果集</span>
+                      </NativeButton>
+                      <NativeButton className="native-action-button" type="button" onClick={createMaterialLibraryFromResult} disabled={!statusOk || busy || !resultText.trim()}>
+                        <ListPlus size={16} />
+                        <span>创建素材库</span>
+                      </NativeButton>
+                    </div>
+                    {resultEditMode ? (
+                      <NativeTextArea
+                        className="result-text-editor"
+                        value={resultText}
+                        onChange={
+                          /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                          (event) => {
+                          const nextText = event.target.value
+                          setResultText(nextText)
+                          setResultCount(resultRows.length || parseResultForFullscreen(nextText, resultDisplayFormat, resultDisplayIncludeIndex).length)
+                        }}
+                      />
+                    ) : null}
+                    {resultRows.length ? (
+                      <div className="result-row-editor">
+                        <div className="result-row-editor-actions">
+                          <NativeButton className="native-action-button" type="button" onClick={
+                            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () => setAllResultRowLocks(true)}>
+                            <Lock size={16} />
+                            <span>全锁</span>
+                          </NativeButton>
+                          <NativeButton className="native-action-button" type="button" onClick={
+                            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                            () => setAllResultRowLocks(false)}>
+                            <Unlock size={16} />
+                            <span>全解</span>
+                          </NativeButton>
+                          <NativeButton className="native-action-button" type="button" onClick={refillUnlockedResults} disabled={!statusOk || busy}>
+                            <Shuffle size={16} />
+                            <span>补抽</span>
+                          </NativeButton>
+                        </div>
+                        {resultRows.map((row, index) => (
+                          <div className={row.locked ? 'result-draft-row locked' : 'result-draft-row'} key={row.key}>
+                            <NativeButton className="native-icon-action" type="button" title={row.locked ? '解锁' : '锁定'} onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => toggleResultRowLock(index)}>
+                              {row.locked ? <Lock size={16} /> : <Unlock size={16} />}
+                            </NativeButton>
+                            <span>{index + 1}</span>
+                            <NativeTextField
+                              value={row.value}
+                              onChange={
+                                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                                (event) => editResultRowValue(index, event.target.value)}
+                            />
+                            <NativeButton className="native-icon-action" type="button" title="重抽这一条" onClick={
+                              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                              () => void rerollResultRow(index)} disabled={!statusOk || busy || row.locked}>
+                              <RefreshCw size={16} />
+                            </NativeButton>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 {hasStructuredResult && resultMediaPayload ? (
                   <div className="media-result-box">
                     <MediaResultGrid
@@ -6964,9 +7545,10 @@ function App() {
                           type="button"
                           onClick={generate}
                           disabled={
-                            !statusOk ||
-                            busy ||
-                            (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+	                            !statusOk ||
+	                            busy ||
+	                            randomPoolRisk.errors.length > 0 ||
+	                            (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
                           }
                         >
                           <Play size={16} fill="currentColor" />
@@ -7322,6 +7904,12 @@ function App() {
                 randomSeed={randomSeed}
                 randomWeightMode={randomWeightMode}
                 useMixedGroups={useMixedGroups}
+                tagOptions={materialTagOptions}
+                randomTagFilter={randomTagFilter}
+                randomTypeFilter={randomTypeFilter}
+                randomTagQuotaText={randomTagQuotaText}
+                randomTypeQuotaText={randomTypeQuotaText}
+                recentHistoryExcludeCount={recentHistoryExcludeCount}
                 excludePreviousResult={excludePreviousResult}
                 randomExcludeScope={randomExcludeScope}
                 randomFairnessMode={randomFairnessMode}
@@ -7333,6 +7921,11 @@ function App() {
                 candidateText={`当前候选 ${randomCandidateSummary}；固定种子可复现同一规则下的生成结果。`}
                 onRandomSeedChange={setRandomSeed}
                 onRandomWeightModeChange={setRandomWeightMode}
+                onRandomTagFilterChange={setRandomTagFilter}
+                onRandomTypeFilterChange={setRandomTypeFilter}
+                onRandomTagQuotaTextChange={setRandomTagQuotaText}
+                onRandomTypeQuotaTextChange={setRandomTypeQuotaText}
+                onRecentHistoryExcludeCountChange={setRecentHistoryExcludeCount}
                 onExcludePreviousResultChange={setExcludePreviousResult}
                 onRandomExcludeScopeChange={setRandomExcludeScope}
                 onRandomFairnessModeChange={setRandomFairnessMode}
@@ -7341,6 +7934,14 @@ function App() {
                 onRandomPityAfterMissesChange={setRandomPityAfterMisses}
                 onRandomLongMissedBoostChange={setRandomLongMissedBoost}
                 onRandomMaxBoostChange={setRandomMaxBoost}
+              />
+
+              <RandomPoolStatusPanel
+                availableCount={randomPoolRisk.availableCount}
+                uniqueCount={randomPoolRisk.uniqueCount}
+                quotaSummary={randomQuotaSummary}
+                warnings={randomPoolRisk.warnings}
+                errors={randomPoolRisk.errors}
               />
 
               {selectedGroup && activeGroupDisplayConfig ? (
@@ -7361,6 +7962,7 @@ function App() {
                 useMixedGroups={useMixedGroups}
                 selectedMixedGroupIds={selectedMixedGroupIds}
                 groupRatios={groupRatios}
+                groupQuotas={groupQuotas}
                 onUseMixedGroupsChange={setUseMixedGroups}
                 onMixedGroupSelectionChange={
                   /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
@@ -7382,6 +7984,16 @@ function App() {
                     (current) => ({
                     ...current,
                     [groupId]: ratio,
+                  }))
+                }
+                onGroupQuotaChange={
+                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                  (groupId, count) =>
+                  setGroupQuotas(
+                    /* 中文注释：是什么：setGroupQuotas 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setGroupQuotas 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+                    (current) => ({
+                    ...current,
+                    [groupId]: count,
                   }))
                 }
               />
@@ -7420,7 +8032,7 @@ function App() {
               <RandomSimulationPanel
                 rows={randomSimulationRows}
                 running={randomSimulationRunning}
-                disabled={busy || (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)}
+                disabled={busy || randomPoolRisk.errors.length > 0 || (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)}
                 onRun={runRandomSimulation}
               />
 
@@ -7428,9 +8040,10 @@ function App() {
                 className="generate-button"
                 onClick={generate}
                 disabled={
-                  !statusOk ||
-                  busy ||
-                  (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+	                  !statusOk ||
+	                  busy ||
+	                  randomPoolRisk.errors.length > 0 ||
+	                  (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
                 }
               >
                 <Play size={20} fill="currentColor" />

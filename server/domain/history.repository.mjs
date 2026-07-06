@@ -51,19 +51,22 @@ export function createHistoryRepository(ctx) {
           const [insertResult] = await conn.execute(
             `
             INSERT INTO generation_history
-              (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot)
+              (group_id, source_label, result_name, result_set, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite)
             VALUES
-              (?, ?, ?, ?, ?, ?, ?, ?)
+              (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `,
             [
               payload.groupId ?? null,
               optionalLabel(payload.sourceLabel),
+              optionalLabel(payload.resultName),
+              payload.resultSet ? 1 : 0,
               countRequested,
               payload.allowRepeat ? 1 : 0,
               payload.outputFormat,
               payload.includeIndex ? 1 : 0,
               payload.result,
               payload.ruleSnapshot ? JSON.stringify(payload.ruleSnapshot) : null,
+              payload.favorite ? 1 : 0,
             ],
           )
           const historyId = Number(insertResult.insertId)
