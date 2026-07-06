@@ -198,6 +198,7 @@ docker image prune -f
 - `21 memory_review_management`：为记忆复习计划补充卡片备注字段。
 - `22 config_template_center`：创建配置模板表，用于统一保存随机、展示和导入模板。
 - `23 search_fulltext_indexes`：为全局搜索补充素材、语录、历史、导入任务和标签相关索引。
+- `24 analytics_reporting_indexes`：为统计报表按日期窗口、点击排行和随机命中排行补充组合索引。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
 

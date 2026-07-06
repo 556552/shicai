@@ -9,7 +9,7 @@ import {
   Tags,
   TrendingUp,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NativeButton, NativeSegmentedControl } from '../ui/native'
 import { useAnalyticsBackend } from './backendHooks'
 import type { AnalyticsReport } from './analyticsTypes'
@@ -37,6 +37,7 @@ export function AnalyticsReportPanel({ busy, browserMode, statusOk }: AnalyticsR
   const [report, setReport] = useState<AnalyticsReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const requestIdRef = useRef(0)
   const canLoad = browserMode && statusOk
 
   const summary = useMemo(() => {
@@ -53,45 +54,39 @@ export function AnalyticsReportPanel({ busy, browserMode, statusOk }: AnalyticsR
     }
   }, [report])
 
-  async function refresh() {
+  const loadReport = useCallback(async () => {
     if (!canLoad) return
+    const requestId = requestIdRef.current + 1
+    requestIdRef.current = requestId
     setLoading(true)
     setError('')
     try {
-      setReport(await analyticsBackend.loadAnalyticsReport(Number(rangeDays)))
+      const nextReport = await analyticsBackend.loadAnalyticsReport(Number(rangeDays))
+      if (requestIdRef.current === requestId) setReport(nextReport)
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : '统计报表加载失败')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    let disposed = false
-    const loadTimer = window.setTimeout(() => {
-      if (!canLoad) {
-        setReport(null)
-        setError('')
-        return
+      if (requestIdRef.current === requestId) {
+        setError(loadError instanceof Error ? loadError.message : '统计报表加载失败')
       }
-      setLoading(true)
-      setError('')
-      analyticsBackend.loadAnalyticsReport(Number(rangeDays))
-        .then((nextReport) => {
-          if (!disposed) setReport(nextReport)
-        })
-        .catch((loadError) => {
-          if (!disposed) setError(loadError instanceof Error ? loadError.message : '统计报表加载失败')
-        })
-        .finally(() => {
-          if (!disposed) setLoading(false)
-        })
-    }, 0)
-    return () => {
-      disposed = true
-      window.clearTimeout(loadTimer)
+    } finally {
+      if (requestIdRef.current === requestId) setLoading(false)
     }
   }, [analyticsBackend, canLoad, rangeDays])
+
+  useEffect(() => {
+    if (!canLoad) {
+      requestIdRef.current += 1
+      setReport(null)
+      setError('')
+      setLoading(false)
+      return
+    }
+    const loadTimer = window.setTimeout(() => {
+      void loadReport()
+    }, 0)
+    return () => {
+      window.clearTimeout(loadTimer)
+    }
+  }, [canLoad, loadReport])
 
   return (
     <section className="system-settings-card analytics-report-panel">
@@ -113,7 +108,7 @@ export function AnalyticsReportPanel({ busy, browserMode, statusOk }: AnalyticsR
         <NativeButton
           className="native-action-button"
           type="button"
-          onClick={refresh}
+          onClick={loadReport}
           disabled={!canLoad || busy || loading}
         >
           <RefreshCw size={16} />

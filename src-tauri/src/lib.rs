@@ -3870,6 +3870,8 @@ const CONFIG_TEMPLATE_CENTER_SCHEMA_VERSION: u64 = 22;
 const CONFIG_TEMPLATE_CENTER_SCHEMA_NAME: &str = "config_template_center";
 const SEARCH_FULLTEXT_SCHEMA_VERSION: u64 = 23;
 const SEARCH_FULLTEXT_SCHEMA_NAME: &str = "search_fulltext_indexes";
+const ANALYTICS_REPORTING_SCHEMA_VERSION: u64 = 24;
+const ANALYTICS_REPORTING_SCHEMA_NAME: &str = "analytics_reporting_indexes";
 
 // 中文注释：是什么：ensure_schema_migrations_table 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 ensure_schema_migrations_table 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
@@ -4258,6 +4260,40 @@ fn add_scale_performance_indexes(conn: &mut PooledConn) -> AppResult<()> {
     )
 }
 
+// 中文注释：统计报表按时间窗口和排行聚合，补充组合索引以降低大素材库扫描成本。
+fn add_analytics_reporting_indexes(conn: &mut PooledConn) -> AppResult<()> {
+    add_index_if_missing(
+        conn,
+        "material_items",
+        "KEY idx_material_items_deleted_created (deleted_at, created_at, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "import_sessions",
+        "KEY idx_import_sessions_deleted_created_status (deleted_at, created_at, status)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "generation_history",
+        "KEY idx_generation_history_deleted_created (deleted_at, created_at, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "memory_review_logs",
+        "KEY idx_memory_logs_undone_reviewed (undone, reviewed_at, history_id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "quote_items",
+        "KEY idx_quote_items_deleted_clicks (deleted_at, click_count, last_clicked_at, id)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "random_item_stats",
+        "KEY idx_random_item_stats_hits (hit_count, last_hit_at, item_id)",
+    )
+}
+
 // 中文注释：是什么：create_random_stats_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_random_stats_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_random_stats_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -4585,6 +4621,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             SEARCH_FULLTEXT_SCHEMA_VERSION,
             SEARCH_FULLTEXT_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, ANALYTICS_REPORTING_SCHEMA_VERSION)? {
+        add_analytics_reporting_indexes(conn)?;
+        record_schema_migration(
+            conn,
+            ANALYTICS_REPORTING_SCHEMA_VERSION,
+            ANALYTICS_REPORTING_SCHEMA_NAME,
         )?;
     }
     Ok(())

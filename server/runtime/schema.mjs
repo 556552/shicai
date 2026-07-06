@@ -1179,6 +1179,22 @@ async function addScalePerformanceIndexes(conn) {
   await addIndex('ALTER TABLE item_tags ADD KEY idx_item_tags_type_tag_item (target_type, tag_id, item_id)')
 }
 
+// 中文注释：统计报表按时间窗口和排行聚合，补充组合索引以降低大素材库扫描成本。
+async function addAnalyticsReportingIndexes(conn) {
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_deleted_created (deleted_at, created_at, id)')
+  await addIndex('ALTER TABLE import_sessions ADD KEY idx_import_sessions_deleted_created_status (deleted_at, created_at, status)')
+  await addIndex('ALTER TABLE generation_history ADD KEY idx_generation_history_deleted_created (deleted_at, created_at, id)')
+  await addIndex('ALTER TABLE memory_review_logs ADD KEY idx_memory_logs_undone_reviewed (undone, reviewed_at, history_id)')
+  await addIndex('ALTER TABLE quote_items ADD KEY idx_quote_items_deleted_clicks (deleted_at, click_count, last_clicked_at, id)')
+  await addIndex('ALTER TABLE random_item_stats ADD KEY idx_random_item_stats_hits (hit_count, last_hit_at, item_id)')
+}
+
 // 中文注释：是什么：createRandomStatsSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createRandomStatsSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createRandomStatsSchema(conn) {
   await conn.query(`
@@ -1535,6 +1551,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 23,
     name: 'search_fulltext_indexes',
     up: addSearchFulltextSchema,
+  },
+  {
+    version: 24,
+    name: 'analytics_reporting_indexes',
+    up: addAnalyticsReportingIndexes,
   },
 ]
 

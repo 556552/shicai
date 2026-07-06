@@ -15,21 +15,22 @@ export function createAnalyticsRepository(ctx) {
 }
 
 async function loadAnalyticsReport(conn, rangeDays) {
+  const todayKey = await loadDatabaseDateKey(conn)
   return {
     generatedAt: new Date().toISOString(),
     rangeDays,
-    materialGrowth: await loadMaterialGrowth(conn, rangeDays),
-    importSuccess: await loadImportSuccess(conn, rangeDays),
+    materialGrowth: await loadMaterialGrowth(conn, rangeDays, todayKey),
+    importSuccess: await loadImportSuccess(conn, rangeDays, todayKey),
     randomHits: await loadRandomHits(conn),
     tagUsage: await loadTagUsage(conn),
-    memoryAccuracy: await loadMemoryAccuracy(conn, rangeDays),
+    memoryAccuracy: await loadMemoryAccuracy(conn, rangeDays, todayKey),
     quoteClicks: await loadQuoteClicks(conn),
-    historyFrequency: await loadHistoryFrequency(conn, rangeDays),
+    historyFrequency: await loadHistoryFrequency(conn, rangeDays, todayKey),
     libraryPerformance: await loadLibraryPerformance(conn),
   }
 }
 
-async function loadMaterialGrowth(conn, rangeDays) {
+async function loadMaterialGrowth(conn, rangeDays, todayKey) {
   const start = rangeStartSql(rangeDays)
   const [baselineRows] = await conn.query(
     `SELECT COUNT(*) AS count
@@ -45,14 +46,14 @@ async function loadMaterialGrowth(conn, rangeDays) {
   )
   const countByDate = keyedNumberMap(rows, 'date', 'count')
   let total = numberValue(baselineRows[0]?.count)
-  return dateKeys(rangeDays).map((date) => {
+  return dateKeys(rangeDays, todayKey).map((date) => {
     const count = countByDate.get(date) ?? 0
     total += count
     return { date, count, total }
   })
 }
 
-async function loadImportSuccess(conn, rangeDays) {
+async function loadImportSuccess(conn, rangeDays, todayKey) {
   const start = rangeStartSql(rangeDays)
   const [statusRows] = await conn.query(
     `SELECT status, COUNT(*) AS sessions,
@@ -80,7 +81,7 @@ async function loadImportSuccess(conn, rangeDays) {
   return {
     totals: summarizeImportRows(statusRows),
     byStatus: statusRows.map(importSuccessRow),
-    trend: dateKeys(rangeDays).map((date) => ({
+    trend: dateKeys(rangeDays, todayKey).map((date) => ({
       date,
       ...(trendByDate.get(date) ?? importSuccessRow({ status: 'daily', sessions: 0 })),
     })),
@@ -142,7 +143,7 @@ async function loadTagUsage(conn) {
   })
 }
 
-async function loadMemoryAccuracy(conn, rangeDays) {
+async function loadMemoryAccuracy(conn, rangeDays, todayKey) {
   const start = rangeStartSql(rangeDays)
   const [rows] = await conn.query(
     `SELECT DATE_FORMAT(l.reviewed_at, '%Y-%m-%d') AS date, COUNT(*) AS total,
@@ -155,7 +156,7 @@ async function loadMemoryAccuracy(conn, rangeDays) {
      ORDER BY date ASC`,
   )
   const trendByDate = new Map(rows.map((row) => [String(row.date), memoryTrendRow(row)]))
-  const trend = dateKeys(rangeDays).map((date) => trendByDate.get(date) ?? memoryTrendRow({ date, total: 0 }))
+  const trend = dateKeys(rangeDays, todayKey).map((date) => trendByDate.get(date) ?? memoryTrendRow({ date, total: 0 }))
   const overall = trend.reduce(
     (acc, row) => ({
       total: acc.total + row.total,
@@ -189,7 +190,7 @@ async function loadQuoteClicks(conn) {
   }))
 }
 
-async function loadHistoryFrequency(conn, rangeDays) {
+async function loadHistoryFrequency(conn, rangeDays, todayKey) {
   const start = rangeStartSql(rangeDays)
   const [trendRows] = await conn.query(
     `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS date, COUNT(*) AS count,
@@ -218,7 +219,7 @@ async function loadHistoryFrequency(conn, rangeDays) {
      LIMIT ${MAX_RANKING_ROWS}`,
   )
   return {
-    trend: dateKeys(rangeDays).map((date) => trendByDate.get(date) ?? historyTrendRow({ date, count: 0 })),
+    trend: dateKeys(rangeDays, todayKey).map((date) => trendByDate.get(date) ?? historyTrendRow({ date, count: 0 })),
     byHour: hourRows.map((row) => ({ hour: numberValue(row.hour), count: numberValue(row.count) })),
     byGroup: groupRows.map((row) => ({
       groupId: row.group_id ? numberValue(row.group_id) : null,
@@ -325,18 +326,31 @@ function rangeStartSql(rangeDays) {
   return `DATE_SUB(CURDATE(), INTERVAL ${Math.max(0, rangeDays - 1)} DAY)`
 }
 
-function dateKeys(rangeDays) {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+async function loadDatabaseDateKey(conn) {
+  const [rows] = await conn.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS date")
+  return rows[0]?.date ? String(rows[0].date) : utcDateKey(new Date())
+}
+
+function dateKeys(rangeDays, todayKey) {
+  const today = dateKeyToUtcDate(todayKey)
   return Array.from({ length: rangeDays }, (_, index) => {
     const date = new Date(today)
-    date.setDate(today.getDate() - (rangeDays - index - 1))
-    return localDateKey(date)
+    date.setUTCDate(today.getUTCDate() - (rangeDays - index - 1))
+    return utcDateKey(date)
   })
 }
 
-function localDateKey(date) {
-  return `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, '0')}-${`${date.getDate()}`.padStart(2, '0')}`
+function dateKeyToUtcDate(value) {
+  const match = String(value ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) {
+    const now = new Date()
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  }
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+}
+
+function utcDateKey(date) {
+  return `${date.getUTCFullYear()}-${`${date.getUTCMonth() + 1}`.padStart(2, '0')}-${`${date.getUTCDate()}`.padStart(2, '0')}`
 }
 
 function keyedNumberMap(rows, keyName, valueName) {
