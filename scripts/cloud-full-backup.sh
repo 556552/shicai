@@ -41,6 +41,7 @@ sha256_file() {
   fi
 }
 
+# 中文注释：是什么：异地备份状态写入函数；为什么：运维面板需要展示最近一次远端上传是否成功；用处：rsync 成功或失败后记录 server-data/remote-backup-status.json；目的：让备份监控不依赖解析 cron 日志。
 write_remote_backup_status() {
   local ok="$1"
   local message="$2"

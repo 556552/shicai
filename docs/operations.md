@@ -137,6 +137,8 @@ BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
 BACKUP_REMOTE_DEST="backup@example.com:/data/random-token-studio" bash scripts/cloud-full-backup.sh
 ```
 
+脚本会在远端上传成功或失败后写入 `server-data/remote-backup-status.json`，运维面板据此显示异地备份状态和滞后时间。
+
 ## 自动化部署
 
 云服务器发布使用固定脚本：

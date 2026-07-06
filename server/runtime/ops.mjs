@@ -103,11 +103,12 @@ async function readRemoteBackupStatus() {
     const raw = parseJsonObject(await readFile(remoteBackupStatePath, 'utf8')) ?? {}
     const successfulAt = raw.successfulAt ? `${raw.successfulAt}` : null
     const checkedAt = raw.checkedAt ? `${raw.checkedAt}` : successfulAt
-    const lagHours = successfulAt
-      ? Math.max(0, Math.round(((Date.now() - Date.parse(successfulAt)) / 36e5) * 10) / 10)
+    const successfulAtMs = successfulAt ? Date.parse(successfulAt) : NaN
+    const lagHours = Number.isFinite(successfulAtMs)
+      ? Math.max(0, Math.round(((Date.now() - successfulAtMs) / 36e5) * 10) / 10)
       : null
     return {
-      enabled: Boolean(raw.enabled ?? configured),
+      enabled: configured || Boolean(raw.enabled),
       ok: Boolean(raw.ok ?? raw.successfulAt),
       provider: `${raw.provider ?? 'custom'}`.slice(0, 40),
       destination: maskRemoteDestination(raw.destination ?? BACKUP_REMOTE_DEST),
