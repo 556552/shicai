@@ -165,6 +165,21 @@ export function createImportsRepository(ctx) {
              total_count = VALUES(total_count),
              estimated_bytes = VALUES(estimated_bytes),
              checkpoint_json = VALUES(checkpoint_json),
+             locked_by = NULL,
+             locked_at = NULL,
+             heartbeat_at = NULL,
+             pause_requested = 0,
+             cancel_requested = 0,
+             next_retry_at = NULL,
+             retry_count = 0,
+             prepared_count = 0,
+             uploaded_count = 0,
+             saved_count = 0,
+             skipped_count = 0,
+             failed_count = 0,
+             error_message = NULL,
+             started_at = NULL,
+             completed_at = NULL,
              deleted_at = NULL`,
           [
             sessionKey,
@@ -183,6 +198,8 @@ export function createImportsRepository(ctx) {
         )
         const [rows] = await conn.execute('SELECT id, status FROM import_sessions WHERE session_key = ? LIMIT 1', [sessionKey])
         const sessionId = Number(rows[0].id)
+        await removeImportSessionStaging(conn, sessionId)
+        await conn.execute('DELETE FROM import_items WHERE session_id = ?', [sessionId])
         await writeImportAudit(conn, sessionId, 'create', null, rows[0].status, payload)
         return loadImportSession(conn, sessionId)
       })

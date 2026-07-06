@@ -38,6 +38,7 @@ export const ACCESS_MAX_FAILURES = readNumberEnv('ACCESS_MAX_FAILURES', 8, { int
 export const ACCESS_TOKEN_TTL_MS = readNumberEnv('ACCESS_TOKEN_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
 export const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
 export const ACCESS_PASSWORD_ITERATIONS = 120000
+export const CONTENT_SECURITY_POLICY = `${process.env.CONTENT_SECURITY_POLICY ?? ''}`.trim()
 
 export const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
 export const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })
@@ -47,6 +48,7 @@ export const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  ...(CONTENT_SECURITY_POLICY ? { 'content-security-policy': CONTENT_SECURITY_POLICY } : {}),
 }
 
 export const mimeTypes = new Map([

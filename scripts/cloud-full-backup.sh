@@ -79,6 +79,19 @@ if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
   rsync -az "${ARCHIVE_PATH}" "${ARCHIVE_PATH}.sha256" "${BACKUP_REMOTE_DEST%/}/"
 fi
 
+mkdir -p server-data
+cat > server-data/backup-status.json <<EOF
+{
+  "kind": "full",
+  "successfulAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+  "archivePath": "${ARCHIVE_PATH}",
+  "checksumPath": "${ARCHIVE_PATH}.sha256",
+  "archiveBytes": $(file_size "${ARCHIVE_PATH}"),
+  "sqlGzipBytes": $(file_size "${WORK_DIR}/random_token_studio.sql.gz"),
+  "serverDataBytes": $(file_size "${WORK_DIR}/server-data.tgz")
+}
+EOF
+
 find "${BACKUP_DIR}" -name 'random_token_studio_full-*.tar.gz' -mtime "+${RETENTION_DAYS}" -delete
 find "${BACKUP_DIR}" -name 'random_token_studio_full-*.tar.gz.sha256' -mtime "+${RETENTION_DAYS}" -delete
 echo "完整备份已生成：${ARCHIVE_PATH}"

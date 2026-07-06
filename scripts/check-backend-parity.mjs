@@ -51,6 +51,10 @@ const serverDomainLayerSources = await Promise.all(serverDomainLayerFiles.map(as
   source: await readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
 })))
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+const tauriCommandModuleSources = await Promise.all([
+  '../src-tauri/src/import_commands.rs',
+].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))
+const tauriCommandDefinitionSource = [tauriSource, ...tauriCommandModuleSources].join('\n')
 const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
 const backendSource = await readFile(new URL('../src/backend.ts', import.meta.url), 'utf8')
 const backendHooksSource = await readFile(new URL('../src/modules/backendHooks.ts', import.meta.url), 'utf8')
@@ -273,7 +277,7 @@ assertNoDuplicates('Tauri generate_handler', tauriCommandNames)
 const tauriCommands = new Set(tauriCommandNames)
 
 const tauriCommandDefinitions = new Set(
-  [...tauriSource.matchAll(/#\[tauri::command\]\s*(?:#\[[^\n]+\]\s*)*(?:async\s+)?fn\s+([a-z_]+)/g)]
+  [...tauriCommandDefinitionSource.matchAll(/#\[tauri::command\]\s*(?:#\[[^\n]+\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-z_]+)/g)]
     // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .map((match) => match[1]),
 )

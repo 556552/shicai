@@ -2,6 +2,8 @@ import { createMysqlConnection } from './connection.mjs'
 import { DEFAULT_SETTINGS, loadSettings, saveSettingsToDb } from './settings.mjs'
 import { readDbConfig } from './config.mjs'
 
+const SCHEMA_MIGRATION_LOCK_TIMEOUT_SECONDS = 30
+
 // 中文注释：是什么：确保迁移记录表存在；为什么：所有 domain schema 迁移都依赖版本记录；用处：初始化和命令连接前检查；目的：把迁移基础设施从业务迁移中拆出。
 export async function ensureSchemaMigrationsTable(conn) {
   await conn.query(`
@@ -16,6 +18,12 @@ export async function ensureSchemaMigrationsTable(conn) {
 
 // 中文注释：是什么：执行未应用的 schema 迁移；为什么：domain 只提供迁移列表，不应关心版本表读写；用处：数据库初始化和每次业务连接；目的：统一迁移调度。
 export async function runSchemaMigrations(conn, migrations = []) {
+  await withSchemaMigrationLock(conn, async () => {
+    await runSchemaMigrationsUnlocked(conn, migrations)
+  })
+}
+
+async function runSchemaMigrationsUnlocked(conn, migrations = []) {
   await ensureSchemaMigrationsTable(conn)
   const [rows] = await conn.query('SELECT version FROM schema_migrations')
   const appliedVersions = new Set(rows.map((row) => Number(row.version)))
@@ -27,6 +35,24 @@ export async function runSchemaMigrations(conn, migrations = []) {
       'INSERT INTO schema_migrations (version, name) VALUES (?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name)',
       [migration.version, migration.name],
     )
+  }
+}
+
+async function withSchemaMigrationLock(conn, task) {
+  const [databaseRows] = await conn.query('SELECT DATABASE() AS database_name')
+  const databaseName = `${databaseRows[0]?.database_name ?? 'default'}`.replace(/[^A-Za-z0-9_-]/g, '_')
+  const lockName = `random-token-studio:${databaseName}:schema`.slice(0, 64)
+  const [lockRows] = await conn.query('SELECT GET_LOCK(?, ?) AS acquired', [
+    lockName,
+    SCHEMA_MIGRATION_LOCK_TIMEOUT_SECONDS,
+  ])
+  if (Number(lockRows[0]?.acquired ?? 0) !== 1) {
+    throw new Error('数据库迁移锁获取超时，请稍后重试')
+  }
+  try {
+    return await task()
+  } finally {
+    await conn.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => undefined)
   }
 }
 

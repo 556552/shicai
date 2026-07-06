@@ -12,6 +12,9 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
+mod import_commands;
+use import_commands::stage_import_item_asset;
+
 type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
 const MAX_RANDOM_WEIGHT: f64 = 1_000_000.0;
@@ -2251,13 +2254,20 @@ fn remove_import_session_staging(
     app: &AppHandle,
     session_id: u64,
 ) -> AppResult<()> {
-    let file_paths: Vec<String> = conn
+    let file_paths: Vec<Vec<String>> = conn
         .exec_map(
-            "SELECT staging_file_path FROM import_item_assets WHERE session_id = :session_id",
+            "SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = :session_id",
             params! { "session_id" => session_id },
-            |file_path| file_path,
+            |(file_path, thumbnail_path): (String, Option<String>)| {
+                let mut paths = vec![file_path];
+                if let Some(thumbnail_path) = thumbnail_path {
+                    paths.push(thumbnail_path);
+                }
+                paths
+            },
         )
         .map_err(|err| format!("无法读取导入暂存文件：{err}"))?;
+    let file_paths = file_paths.into_iter().flatten().collect::<Vec<_>>();
     remove_import_staging_files(app, &file_paths);
     conn.exec_drop(
         "DELETE FROM import_item_assets WHERE session_id = :session_id",
@@ -8306,6 +8316,21 @@ fn create_import_session(
             total_count = VALUES(total_count),
             estimated_bytes = VALUES(estimated_bytes),
             checkpoint_json = VALUES(checkpoint_json),
+            locked_by = NULL,
+            locked_at = NULL,
+            heartbeat_at = NULL,
+            pause_requested = 0,
+            cancel_requested = 0,
+            next_retry_at = NULL,
+            retry_count = 0,
+            prepared_count = 0,
+            uploaded_count = 0,
+            saved_count = 0,
+            skipped_count = 0,
+            failed_count = 0,
+            error_message = NULL,
+            started_at = NULL,
+            completed_at = NULL,
             deleted_at = NULL
         "#,
         params! {
@@ -8331,6 +8356,12 @@ fn create_import_session(
         )
         .map_err(|err| format!("无法读取导入任务：{err}"))?
         .ok_or_else(|| "导入任务不存在".to_string())?;
+    remove_import_session_staging(&mut conn, &app, session_id)?;
+    conn.exec_drop(
+        "DELETE FROM import_items WHERE session_id = :session_id",
+        params! { "session_id" => session_id },
+    )
+    .map_err(|err| format!("无法清理旧导入明细：{err}"))?;
     write_import_audit(
         &mut conn,
         session_id,
@@ -8341,147 +8372,6 @@ fn create_import_session(
         None,
     )?;
     load_import_session(&mut conn, session_id)
-}
-
-// 中文注释：是什么：stage_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stage_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-fn stage_import_item_asset(
-    app: AppHandle,
-    session_id: u64,
-    client_item_id: String,
-    asset_index: Option<u64>,
-    file_name: String,
-    mime_type: String,
-    data_base64: String,
-    image_width: Option<u64>,
-    image_height: Option<u64>,
-) -> AppResult<serde_json::Value> {
-    let client_item_id = client_item_id.trim().chars().take(120).collect::<String>();
-    if client_item_id.is_empty() {
-        return Err("导入明细不存在".to_string());
-    }
-    let image = MaterialImageUpload {
-        file_name,
-        mime_type,
-        data_base64,
-        thumbnail_mime_type: None,
-        thumbnail_data_base64: None,
-    };
-    let (bytes, mime_type, content_hash) = decode_image_upload(&image)?;
-    let status = import_storage_status(&app, bytes.len() as u64)?;
-    if status
-        .get("ok")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(true)
-        == false
-    {
-        return Err(status
-            .get("warning")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("磁盘剩余空间不足")
-            .to_string());
-    }
-
-    let config = read_db_config(&app);
-    let mut conn = mysql_conn(&config)?;
-    let session = load_import_session(&mut conn, session_id)?;
-    let item_id = conn
-        .exec_first::<u64, _, _>(
-            "SELECT id FROM import_items WHERE session_id = :session_id AND client_item_id = :client_item_id LIMIT 1",
-            params! { "session_id" => session_id, "client_item_id" => &client_item_id },
-        )
-        .map_err(|err| format!("无法读取导入明细：{err}"))?
-        .ok_or_else(|| "导入明细不存在".to_string())?;
-    let asset_index = asset_index.unwrap_or_default();
-    let relative_path = import_staging_relative_path(
-        &session.session_key,
-        &client_item_id,
-        asset_index,
-        &mime_type,
-        &content_hash,
-    )?;
-    let absolute_path = import_staging_asset_path(&app, &relative_path)?;
-    if let Some(parent) = absolute_path.parent() {
-        fs::create_dir_all(parent).map_err(|err| format!("无法创建导入暂存目录：{err}"))?;
-    }
-    fs::write(&absolute_path, &bytes).map_err(|err| format!("无法写入导入暂存图片：{err}"))?;
-    let old_paths: Vec<String> = conn
-        .exec_map(
-            "SELECT staging_file_path FROM import_item_assets WHERE session_id = :session_id AND client_item_id = :client_item_id AND asset_index = :asset_index",
-            params! {
-                "session_id" => session_id,
-                "client_item_id" => &client_item_id,
-                "asset_index" => asset_index,
-            },
-            |file_path| file_path,
-        )
-        .map_err(|err| format!("无法读取旧暂存图片：{err}"))?;
-    conn.exec_drop(
-        r#"
-        INSERT INTO import_item_assets
-            (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
-             content_hash, staging_file_path, image_width, image_height)
-        VALUES
-            (:session_id, :item_id, :client_item_id, :asset_index, :file_name, :mime_type, :file_size,
-             :content_hash, :staging_file_path, :image_width, :image_height)
-        ON DUPLICATE KEY UPDATE
-            item_id = VALUES(item_id),
-            file_name = VALUES(file_name),
-            mime_type = VALUES(mime_type),
-            file_size = VALUES(file_size),
-            content_hash = VALUES(content_hash),
-            staging_file_path = VALUES(staging_file_path),
-            image_width = VALUES(image_width),
-            image_height = VALUES(image_height)
-        "#,
-        params! {
-            "session_id" => session_id,
-            "item_id" => item_id,
-            "client_item_id" => &client_item_id,
-            "asset_index" => asset_index,
-            "file_name" => image.file_name.trim().chars().take(255).collect::<String>(),
-            "mime_type" => &mime_type,
-            "file_size" => bytes.len() as u64,
-            "content_hash" => &content_hash,
-            "staging_file_path" => &relative_path,
-            "image_width" => image_width,
-            "image_height" => image_height,
-        },
-    )
-    .map_err(|err| format!("无法保存导入暂存记录：{err}"))?;
-    conn.exec_drop(
-        "UPDATE import_items SET status = 'uploaded', staging_file_path = COALESCE(staging_file_path, :path), compressed_size = GREATEST(compressed_size, :size) WHERE id = :id",
-        params! { "path" => &relative_path, "size" => bytes.len() as u64, "id" => item_id },
-    )
-    .map_err(|err| format!("无法更新导入明细：{err}"))?;
-    let removable = old_paths
-        .into_iter()
-        .filter(|path| path != &relative_path)
-        .collect::<Vec<_>>();
-    remove_import_staging_files(&app, &removable);
-    write_import_audit(
-        &mut conn,
-        session_id,
-        "stage_asset",
-        None,
-        Some("uploaded"),
-        Some(serde_json::json!({
-            "clientItemId": client_item_id,
-            "assetIndex": asset_index,
-            "fileSize": bytes.len(),
-        })),
-        Some(item_id),
-    )?;
-    Ok(serde_json::json!({
-        "clientItemId": client_item_id,
-        "assetIndex": asset_index,
-        "fileName": image.file_name,
-        "mimeType": mime_type,
-        "fileSize": bytes.len(),
-        "contentHash": content_hash,
-        "stagingFilePath": relative_path,
-    }))
 }
 
 // 中文注释：是什么：get_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
