@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MobileView } from './appSupport'
 import type { WorkspaceModule } from './workspaceShell'
 
@@ -76,6 +76,37 @@ export function listenToFullscreenBackgroundFallbackChange(listener: () => void)
     return () => query.removeListener(listener)
   })
   return () => cleanup.forEach((dispose) => dispose())
+}
+
+export function useFocusAfterStateUpdate() {
+  return useCallback((element: HTMLElement | null) => {
+    if (!element) return
+    const windowScroll = { x: window.scrollX, y: window.scrollY }
+    const scrollParents: Array<{ element: HTMLElement; left: number; top: number }> = []
+    let parent = element.parentElement
+    while (parent) {
+      if (parent.scrollHeight > parent.clientHeight || parent.scrollWidth > parent.clientWidth) {
+        scrollParents.push({
+          element: parent,
+          left: parent.scrollLeft,
+          top: parent.scrollTop,
+        })
+      }
+      parent = parent.parentElement
+    }
+    window.requestAnimationFrame(() => {
+      try {
+        element.focus({ preventScroll: true })
+      } catch {
+        element.focus()
+      }
+      scrollParents.forEach((snapshot) => {
+        snapshot.element.scrollLeft = snapshot.left
+        snapshot.element.scrollTop = snapshot.top
+      })
+      window.scrollTo(windowScroll.x, windowScroll.y)
+    })
+  }, [])
 }
 
 export function useVirtualFixedWindow(total: number, threshold: number, rowHeight: number, overscan: number) {

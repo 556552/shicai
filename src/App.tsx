@@ -331,6 +331,7 @@ import {
   readLocalStorageItem,
   readStoredWorkspaceModule,
   shouldUseFullscreenBackgroundFallback,
+  useFocusAfterStateUpdate,
   useVirtualFixedWindow,
   writeFullscreenBackgroundMotionPreference,
   writeLocalStorageItem,
@@ -338,9 +339,7 @@ import {
 } from './modules/appRuntime'
 import {
   BACKGROUND_ASSET_PAGE_SIZE,
-  DEFAULT_ADVANCED_RANDOM_STATE,
   DEFAULT_MATERIAL_DETAIL_VERSION_STATE,
-  DEFAULT_RESULT_DRAFT_STATE,
   HISTORY_PAGE_SIZE,
   MATERIAL_LIBRARY_PAGE_SIZE,
   MATERIAL_PAGE_SIZE,
@@ -353,17 +352,14 @@ import {
   materialQueryKey,
   materialVersionRestoreText,
   normalizedFilterText,
-  objectStateReducer,
   parseQuotaText,
   positiveQuotaEntries,
   resultDraftRowsFromSelections,
-  updateObjectState,
+  useAdvancedRandomState,
+  useResultDraftState,
   validateBrowserBackupRestoreFiles,
-  type AdvancedRandomState,
   type RandomQuotaRule,
   type ResultDraftRow,
-  type ResultDraftState,
-  type StateUpdate,
 } from './modules/appStateHelpers'
 import {
   STARTER_MATERIAL_EXAMPLES,
@@ -568,16 +564,20 @@ function App() {
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [useMixedGroups, setUseMixedGroups] = useState(false)
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
-  const [advancedRandomState, dispatchAdvancedRandomState] = useReducer(
-    objectStateReducer<AdvancedRandomState>,
-    DEFAULT_ADVANCED_RANDOM_STATE,
-  )
-  const groupQuotas = advancedRandomState.groupQuotas
-  const randomTagFilter = advancedRandomState.randomTagFilter
-  const randomTypeFilter = advancedRandomState.randomTypeFilter
-  const randomTagQuotaText = advancedRandomState.randomTagQuotaText
-  const randomTypeQuotaText = advancedRandomState.randomTypeQuotaText
-  const recentHistoryExcludeCount = advancedRandomState.recentHistoryExcludeCount
+  const {
+    groupQuotas,
+    randomTagFilter,
+    randomTypeFilter,
+    randomTagQuotaText,
+    randomTypeQuotaText,
+    recentHistoryExcludeCount,
+    setGroupQuotas,
+    setRandomTagFilter,
+    setRandomTypeFilter,
+    setRandomTagQuotaText,
+    setRandomTypeQuotaText,
+    setRecentHistoryExcludeCount,
+  } = useAdvancedRandomState()
   const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
   const [randomSeed, setRandomSeed] = useState('')
   const [randomWeightMode, setRandomWeightMode] = useState<RandomWeightMode>('item')
@@ -596,10 +596,6 @@ function App() {
   const [dialogA11yRefreshKey, setDialogA11yRefreshKey] = useState(0)
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
-  const [resultDraftState, dispatchResultDraftState] = useReducer(
-    objectStateReducer<ResultDraftState>,
-    DEFAULT_RESULT_DRAFT_STATE,
-  )
   const {
     resultRows,
     resultEditMode,
@@ -615,87 +611,21 @@ function App() {
     resultSource,
     resultDensity,
     resultDisplayMode,
-  } = resultDraftState
-
-  function setGroupQuotas(value: StateUpdate<AdvancedRandomState['groupQuotas']>) {
-    updateObjectState(dispatchAdvancedRandomState, 'groupQuotas', value)
-  }
-
-  function setRandomTagFilter(value: StateUpdate<AdvancedRandomState['randomTagFilter']>) {
-    updateObjectState(dispatchAdvancedRandomState, 'randomTagFilter', value)
-  }
-
-  function setRandomTypeFilter(value: StateUpdate<AdvancedRandomState['randomTypeFilter']>) {
-    updateObjectState(dispatchAdvancedRandomState, 'randomTypeFilter', value)
-  }
-
-  function setRandomTagQuotaText(value: StateUpdate<AdvancedRandomState['randomTagQuotaText']>) {
-    updateObjectState(dispatchAdvancedRandomState, 'randomTagQuotaText', value)
-  }
-
-  function setRandomTypeQuotaText(value: StateUpdate<AdvancedRandomState['randomTypeQuotaText']>) {
-    updateObjectState(dispatchAdvancedRandomState, 'randomTypeQuotaText', value)
-  }
-
-  function setRecentHistoryExcludeCount(value: StateUpdate<AdvancedRandomState['recentHistoryExcludeCount']>) {
-    updateObjectState(dispatchAdvancedRandomState, 'recentHistoryExcludeCount', value)
-  }
-
-  function setResultRows(value: StateUpdate<ResultDraftState['resultRows']>) {
-    updateObjectState(dispatchResultDraftState, 'resultRows', value)
-  }
-
-  function setResultEditMode(value: StateUpdate<ResultDraftState['resultEditMode']>) {
-    updateObjectState(dispatchResultDraftState, 'resultEditMode', value)
-  }
-
-  function setResultSetName(value: StateUpdate<ResultDraftState['resultSetName']>) {
-    updateObjectState(dispatchResultDraftState, 'resultSetName', value)
-  }
-
-  function setResultText(value: StateUpdate<ResultDraftState['resultText']>) {
-    updateObjectState(dispatchResultDraftState, 'resultText', value)
-  }
-
-  function setResultCount(value: StateUpdate<ResultDraftState['resultCount']>) {
-    updateObjectState(dispatchResultDraftState, 'resultCount', value)
-  }
-
-  function setResultDisplayFormat(value: StateUpdate<ResultDraftState['resultDisplayFormat']>) {
-    updateObjectState(dispatchResultDraftState, 'resultDisplayFormat', value)
-  }
-
-  function setResultDisplayIncludeIndex(value: StateUpdate<ResultDraftState['resultDisplayIncludeIndex']>) {
-    updateObjectState(dispatchResultDraftState, 'resultDisplayIncludeIndex', value)
-  }
-
-  function setResultMediaPayload(value: StateUpdate<ResultDraftState['resultMediaPayload']>) {
-    updateObjectState(dispatchResultDraftState, 'resultMediaPayload', value)
-  }
-
-  function setResultMediaAssets(value: StateUpdate<ResultDraftState['resultMediaAssets']>) {
-    updateObjectState(dispatchResultDraftState, 'resultMediaAssets', value)
-  }
-
-  function setResultRuleSnapshot(value: StateUpdate<ResultDraftState['resultRuleSnapshot']>) {
-    updateObjectState(dispatchResultDraftState, 'resultRuleSnapshot', value)
-  }
-
-  function setResultMediaVisibleLimit(value: StateUpdate<ResultDraftState['resultMediaVisibleLimit']>) {
-    updateObjectState(dispatchResultDraftState, 'resultMediaVisibleLimit', value)
-  }
-
-  function setResultSource(value: StateUpdate<ResultDraftState['resultSource']>) {
-    updateObjectState(dispatchResultDraftState, 'resultSource', value)
-  }
-
-  function setResultDensity(value: StateUpdate<ResultDraftState['resultDensity']>) {
-    updateObjectState(dispatchResultDraftState, 'resultDensity', value)
-  }
-
-  function setResultDisplayMode(value: StateUpdate<ResultDraftState['resultDisplayMode']>) {
-    updateObjectState(dispatchResultDraftState, 'resultDisplayMode', value)
-  }
+    setResultRows,
+    setResultEditMode,
+    setResultSetName,
+    setResultText,
+    setResultCount,
+    setResultDisplayFormat,
+    setResultDisplayIncludeIndex,
+    setResultMediaPayload,
+    setResultMediaAssets,
+    setResultRuleSnapshot,
+    setResultMediaVisibleLimit,
+    setResultSource,
+    setResultDensity,
+    setResultDisplayMode,
+  } = useResultDraftState()
   const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(() =>
     readStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, false),
   )
@@ -848,34 +778,7 @@ function App() {
       setConfirmAction(null)
     },
   }
-  const focusAfterStateUpdate = useCallback((element: HTMLElement | null) => {
-    if (!element) return
-    const windowScroll = { x: window.scrollX, y: window.scrollY }
-    const scrollParents: Array<{ element: HTMLElement; left: number; top: number }> = []
-    let parent = element.parentElement
-    while (parent) {
-      if (parent.scrollHeight > parent.clientHeight || parent.scrollWidth > parent.clientWidth) {
-        scrollParents.push({
-          element: parent,
-          left: parent.scrollLeft,
-          top: parent.scrollTop,
-        })
-      }
-      parent = parent.parentElement
-    }
-    window.requestAnimationFrame(() => {
-      try {
-        element.focus({ preventScroll: true })
-      } catch {
-        element.focus()
-      }
-      scrollParents.forEach((snapshot) => {
-        snapshot.element.scrollLeft = snapshot.left
-        snapshot.element.scrollTop = snapshot.top
-      })
-      window.scrollTo(windowScroll.x, windowScroll.y)
-    })
-  }, [])
+  const focusAfterStateUpdate = useFocusAfterStateUpdate()
   const closeMysqlSettingsDialog = useCallback(() => {
     setMysqlSettingsOpen(false)
     focusAfterStateUpdate(systemSettingsTriggerRef.current)
@@ -947,7 +850,7 @@ function App() {
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     setMaterialReloadKey((value) => value + 1)
     setHistoryReloadKey((value) => value + 1)
-  }, [])
+  }, [setGroupQuotas, setResultDensity, setResultDisplayMode])
   const loadDataForGroup = useCallback(async (groupId: number | null) => {
     try {
       const next = await appBackend.loadAppData(groupId)
@@ -1290,7 +1193,19 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [data?.activeGroupId, data?.history, data?.status.ok, historyBackend, selectedGroupId])
+  }, [
+    data?.activeGroupId,
+    data?.history,
+    data?.status.ok,
+    historyBackend,
+    selectedGroupId,
+    setResultCount,
+    setResultMediaAssets,
+    setResultMediaPayload,
+    setResultMediaVisibleLimit,
+    setResultSource,
+    setResultText,
+  ])
   useEffect(() => {
     const summary = data?.memory.summary
     if (!summary?.shouldNotify || !summary.notificationDate || !summary.notificationText) return

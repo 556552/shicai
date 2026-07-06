@@ -1,3 +1,4 @@
+import { useCallback, useReducer } from 'react'
 import { BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES } from '../backend'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { ExtendedOutputFormat } from '../random'
@@ -168,6 +169,93 @@ export function updateObjectState<State extends object, Key extends keyof State>
   value: StateUpdate<State[Key]>,
 ) {
   dispatch({ key, value: value as StateUpdate<State[keyof State]> })
+}
+
+export function useAdvancedRandomState() {
+  const [advancedRandomState, dispatchAdvancedRandomState] = useReducer(
+    objectStateReducer<AdvancedRandomState>,
+    DEFAULT_ADVANCED_RANDOM_STATE,
+  )
+  const setGroupQuotas = useCallback((value: StateUpdate<AdvancedRandomState['groupQuotas']>) =>
+    updateObjectState(dispatchAdvancedRandomState, 'groupQuotas', value), [])
+  const setRandomTagFilter = useCallback((value: StateUpdate<AdvancedRandomState['randomTagFilter']>) =>
+    updateObjectState(dispatchAdvancedRandomState, 'randomTagFilter', value), [])
+  const setRandomTypeFilter = useCallback((value: StateUpdate<AdvancedRandomState['randomTypeFilter']>) =>
+    updateObjectState(dispatchAdvancedRandomState, 'randomTypeFilter', value), [])
+  const setRandomTagQuotaText = useCallback((value: StateUpdate<AdvancedRandomState['randomTagQuotaText']>) =>
+    updateObjectState(dispatchAdvancedRandomState, 'randomTagQuotaText', value), [])
+  const setRandomTypeQuotaText = useCallback((value: StateUpdate<AdvancedRandomState['randomTypeQuotaText']>) =>
+    updateObjectState(dispatchAdvancedRandomState, 'randomTypeQuotaText', value), [])
+  const setRecentHistoryExcludeCount = useCallback((value: StateUpdate<AdvancedRandomState['recentHistoryExcludeCount']>) =>
+    updateObjectState(dispatchAdvancedRandomState, 'recentHistoryExcludeCount', value), [])
+  return {
+    advancedRandomState,
+    groupQuotas: advancedRandomState.groupQuotas,
+    randomTagFilter: advancedRandomState.randomTagFilter,
+    randomTypeFilter: advancedRandomState.randomTypeFilter,
+    randomTagQuotaText: advancedRandomState.randomTagQuotaText,
+    randomTypeQuotaText: advancedRandomState.randomTypeQuotaText,
+    recentHistoryExcludeCount: advancedRandomState.recentHistoryExcludeCount,
+    setGroupQuotas,
+    setRandomTagFilter,
+    setRandomTypeFilter,
+    setRandomTagQuotaText,
+    setRandomTypeQuotaText,
+    setRecentHistoryExcludeCount,
+  }
+}
+
+export function useResultDraftState() {
+  const [resultDraftState, dispatchResultDraftState] = useReducer(
+    objectStateReducer<ResultDraftState>,
+    DEFAULT_RESULT_DRAFT_STATE,
+  )
+  const setResultRows = useCallback((value: StateUpdate<ResultDraftState['resultRows']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultRows', value), [])
+  const setResultEditMode = useCallback((value: StateUpdate<ResultDraftState['resultEditMode']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultEditMode', value), [])
+  const setResultSetName = useCallback((value: StateUpdate<ResultDraftState['resultSetName']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultSetName', value), [])
+  const setResultText = useCallback((value: StateUpdate<ResultDraftState['resultText']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultText', value), [])
+  const setResultCount = useCallback((value: StateUpdate<ResultDraftState['resultCount']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultCount', value), [])
+  const setResultDisplayFormat = useCallback((value: StateUpdate<ResultDraftState['resultDisplayFormat']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultDisplayFormat', value), [])
+  const setResultDisplayIncludeIndex = useCallback((value: StateUpdate<ResultDraftState['resultDisplayIncludeIndex']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultDisplayIncludeIndex', value), [])
+  const setResultMediaPayload = useCallback((value: StateUpdate<ResultDraftState['resultMediaPayload']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultMediaPayload', value), [])
+  const setResultMediaAssets = useCallback((value: StateUpdate<ResultDraftState['resultMediaAssets']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultMediaAssets', value), [])
+  const setResultRuleSnapshot = useCallback((value: StateUpdate<ResultDraftState['resultRuleSnapshot']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultRuleSnapshot', value), [])
+  const setResultMediaVisibleLimit = useCallback((value: StateUpdate<ResultDraftState['resultMediaVisibleLimit']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultMediaVisibleLimit', value), [])
+  const setResultSource = useCallback((value: StateUpdate<ResultDraftState['resultSource']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultSource', value), [])
+  const setResultDensity = useCallback((value: StateUpdate<ResultDraftState['resultDensity']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultDensity', value), [])
+  const setResultDisplayMode = useCallback((value: StateUpdate<ResultDraftState['resultDisplayMode']>) =>
+    updateObjectState(dispatchResultDraftState, 'resultDisplayMode', value), [])
+  return {
+    resultDraftState,
+    ...resultDraftState,
+    setResultRows,
+    setResultEditMode,
+    setResultSetName,
+    setResultText,
+    setResultCount,
+    setResultDisplayFormat,
+    setResultDisplayIncludeIndex,
+    setResultMediaPayload,
+    setResultMediaAssets,
+    setResultRuleSnapshot,
+    setResultMediaVisibleLimit,
+    setResultSource,
+    setResultDensity,
+    setResultDisplayMode,
+  }
 }
 
 function isJsonBackupFile(file: File) {

@@ -32,6 +32,7 @@ describe('command contracts', () => {
 
   it('validates shared command payload schemas on both client and server paths', () => {
     expect(commandHasSharedSchema('generate_random_selection')).toBe(true)
+    expect(commandHasSharedSchema('load_material_page')).toBe(true)
     expect(validateCommandPayload('generate_random_selection', {
       groupId: 3,
       rule: {
@@ -54,5 +55,37 @@ describe('command contracts', () => {
       kind: 'plain',
       preferredMode: 'card',
     })).toThrow(/展示事件类型/)
+  })
+
+  it('validates shared query command schemas', () => {
+    expect(validateCommandPayload('global_search', { query: 'tag:vip', limit: 5 })).toMatchObject({
+      query: 'tag:vip',
+      limit: 5,
+    })
+    expect(validateCommandPayload('load_material_page', {
+      groupId: 2,
+      searchTerm: '图片',
+      statusFilter: 'enabled',
+      typeFilter: 'image',
+      weightFilter: 'all',
+      tagFilter: '封面',
+      sortMode: 'updated_desc',
+    })).toMatchObject({
+      groupId: 2,
+      limit: 120,
+      offset: 0,
+    })
+    expect(validateCommandPayload('load_material_versions', {
+      targetType: 'material_item',
+      targetId: '9',
+      limit: 20,
+    })).toMatchObject({
+      targetId: 9,
+      limit: 20,
+    })
+    expect(() => validateCommandPayload('load_material_page', {
+      statusFilter: 'bad',
+    })).toThrow(/素材状态/)
+    expect(() => validateCommandPayload('global_search', { limit: 1000 })).toThrow(/搜索数量/)
   })
 })

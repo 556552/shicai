@@ -3,6 +3,14 @@ const MAX_TEXT_LENGTH = 200_000
 const MAX_ARRAY_LENGTH = 5_000
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
+const MATERIAL_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'favorite', 'pinned'])
+const MATERIAL_TYPE_FILTERS = new Set(['all', 'text', 'image', 'gallery', 'mixed', 'multiline'])
+const MATERIAL_WEIGHT_FILTERS = new Set(['all', 'zero', 'positive', 'heavy'])
+const MATERIAL_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'type_asc'])
+const HISTORY_SORT_MODES = new Set(['newest', 'oldest', 'count_desc', 'length_desc'])
+const BACKGROUND_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled'])
+const BACKGROUND_MOTION_FILTERS = new Set(['all', 'still', 'slow', 'soft'])
+const BACKGROUND_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'title_asc'])
 
 function plainObject(value, label = 'payload') {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -69,6 +77,49 @@ function allowedValue(value, allowed, label, fallback) {
   const text = optionalString(value, label, 80) ?? fallback
   if (!allowed.has(text)) throw new Error(`${label} 不支持`)
   return text
+}
+
+function optionalPositiveInteger(value, label) {
+  return value === undefined || value === null || value === ''
+    ? undefined
+    : positiveInteger(value, label)
+}
+
+function nullablePositiveInteger(value, label) {
+  return value === undefined || value === null || value === ''
+    ? null
+    : positiveInteger(value, label)
+}
+
+function limitedSearchText(value, label = '搜索内容') {
+  return optionalString(value, label, 500) ?? ''
+}
+
+function validateLimitOffset(source, {
+  defaultLimit = 80,
+  maxLimit = 500,
+  maxOffset = Number.MAX_SAFE_INTEGER,
+} = {}) {
+  return {
+    limit: source.limit === undefined ? defaultLimit : boundedInteger(source.limit, '分页数量', 1, maxLimit, defaultLimit),
+    offset: source.offset === undefined ? 0 : boundedInteger(source.offset, '分页偏移', 0, maxOffset, 0),
+  }
+}
+
+function validateGroupIdPayload(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
+function validateIdPayload(payload, field = 'id', label = 'ID') {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    [field]: positiveInteger(source[field], label),
+  }
 }
 
 function validateRandomRulePayload(payload) {
@@ -164,9 +215,139 @@ function validateUpdateImportSession(payload) {
   }
 }
 
+function validateGlobalSearch(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    query: limitedSearchText(source.query, '全局搜索内容'),
+    limit: boundedInteger(source.limit, '搜索数量', 1, 50, 8),
+  }
+}
+
+function validateMaterialPage(payload) {
+  const source = plainObject(payload)
+  const page = validateLimitOffset(source, { defaultLimit: 120, maxLimit: 500 })
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    searchTerm: limitedSearchText(source.searchTerm),
+    statusFilter: allowedValue(source.statusFilter, MATERIAL_STATUS_FILTERS, '素材状态', 'all'),
+    typeFilter: allowedValue(source.typeFilter, MATERIAL_TYPE_FILTERS, '素材类型', 'all'),
+    weightFilter: allowedValue(source.weightFilter, MATERIAL_WEIGHT_FILTERS, '权重过滤', 'all'),
+    tagFilter: optionalString(source.tagFilter, '标签过滤', 120) ?? '',
+    sourceFilter: optionalString(source.sourceFilter, '来源过滤', 120) ?? '',
+    sortMode: allowedValue(source.sortMode, MATERIAL_SORT_MODES, '素材排序', 'updated_desc'),
+    ...page,
+  }
+}
+
+function validateHistoryPage(payload) {
+  const source = plainObject(payload)
+  const page = validateLimitOffset(source, { defaultLimit: 80, maxLimit: 300 })
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    selectedGroupId: nullablePositiveInteger(source.selectedGroupId, '当前素材库 ID'),
+    groupFilter: optionalString(source.groupFilter, '历史素材库过滤', 40) ?? 'current',
+    searchTerm: limitedSearchText(source.searchTerm),
+    date: optionalString(source.date, '历史日期', 32) ?? '',
+    beforeDate: optionalString(source.beforeDate, '历史分页日期', 32),
+    favoriteOnly: source.favoriteOnly === true,
+    sortMode: allowedValue(source.sortMode, HISTORY_SORT_MODES, '历史排序', 'newest'),
+    ...page,
+  }
+}
+
+function validateBackgroundPage(payload) {
+  const source = plainObject(payload)
+  const page = validateLimitOffset(source, { defaultLimit: 80, maxLimit: 200 })
+  return {
+    ...source,
+    searchTerm: limitedSearchText(source.searchTerm),
+    statusFilter: allowedValue(source.statusFilter, BACKGROUND_STATUS_FILTERS, '背景状态', 'all'),
+    motionFilter: allowedValue(source.motionFilter, BACKGROUND_MOTION_FILTERS, '背景动效', 'all'),
+    sortMode: allowedValue(source.sortMode, BACKGROUND_SORT_MODES, '背景排序', 'updated_desc'),
+    ...page,
+  }
+}
+
+function validateMaterialVersions(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    targetType: requiredString(source.targetType ?? 'material_item', '版本目标类型', 40),
+    targetId: positiveInteger(source.targetId, '版本目标 ID'),
+    limit: boundedInteger(source.limit, '版本数量', 1, 80, 30),
+  }
+}
+
+function validateGroupIdsPayload(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupIds: stringArray(source.groupIds, '素材库列表', 500).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+  }
+}
+
+function validateListImportSessions(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    limit: boundedInteger(source.limit, '导入任务数量', 1, 200, 80),
+    searchTerm: limitedSearchText(source.searchTerm, '导入任务搜索'),
+  }
+}
+
+function validateLimitedList(payload, label, defaultLimit = 80, maxLimit = 500) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    limit: boundedInteger(source.limit, label, 1, maxLimit, defaultLimit),
+  }
+}
+
+function validateTagSuggestions(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    searchTerm: optionalString(source.searchTerm, '标签搜索', 120) ?? '',
+    limit: boundedInteger(source.limit, '标签建议数量', 1, 200, 40),
+  }
+}
+
+function validateOperationJournal(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    limit: boundedInteger(source.limit, '操作日志数量', 1, 500, 100),
+    action: optionalString(source.action, '操作类型', 80),
+    actor: optionalString(source.actor, '操作人', 120),
+    targetType: optionalString(source.targetType, '目标类型', 80),
+    searchTerm: limitedSearchText(source.searchTerm, '操作日志搜索'),
+    from: optionalString(source.from, '开始时间', 40),
+    to: optionalString(source.to, '结束时间', 40),
+  }
+}
+
 const COMMAND_PAYLOAD_SCHEMAS = {
   create_import_session: validateCreateImportSession,
+  clear_random_stats: validateGroupIdPayload,
   generate_random_selection: validateGenerateRandomSelection,
+  get_material_detail: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
+  global_search: validateGlobalSearch,
+  list_background_assets: validateBackgroundPage,
+  list_import_sessions: validateListImportSessions,
+  load_app_data: validateGroupIdPayload,
+  load_history_detail: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
+  load_history_page: validateHistoryPage,
+  load_history_result: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
+  load_items_for_groups: validateGroupIdsPayload,
+  load_material_page: validateMaterialPage,
+  load_material_versions: validateMaterialVersions,
+  load_operation_journal: validateOperationJournal,
+  load_random_stats: validateGroupIdPayload,
+  load_recycle_bin: (payload) => validateLimitedList(payload, '回收站数量', 80, 500),
+  load_tag_suggestions: validateTagSuggestions,
   record_display_observation: validateDisplayObservation,
   update_import_session: validateUpdateImportSession,
 }

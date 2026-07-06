@@ -112,8 +112,8 @@ pub(crate) fn run() {
             crate::clear_history,
             crate::create_backup,
             crate::restore_backup,
-            crate::import_text_file,
-            crate::export_text_file
+            crate::file_commands::import_text_file,
+            crate::file_commands::export_text_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

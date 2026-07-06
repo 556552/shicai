@@ -17,6 +17,7 @@ mod import_commands;
 mod global_search;
 mod tag_commands;
 mod config_templates;
+mod file_commands;
 
 type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
@@ -797,9 +798,9 @@ struct ImportItemPayload {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportResult {
-    file_name: String,
-    content: String,
+pub(crate) struct ImportResult {
+    pub(crate) file_name: String,
+    pub(crate) content: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -12456,41 +12457,6 @@ fn restore_backup(app: AppHandle, backup: BackupData) -> AppResult<MutationResul
         message: "备份已恢复".to_string(),
         data: app_data(&app, default_group_id),
     })
-}
-
-// 中文注释：是什么：import_text_file 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 import_text_file 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn import_text_file() -> AppResult<Option<ImportResult>> {
-    let Some(path) = rfd::FileDialog::new()
-        .add_filter("Text", &["txt", "csv"])
-        .pick_file()
-    else {
-        return Ok(None);
-    };
-
-    let content = fs::read_to_string(&path).map_err(|err| format!("无法读取文件：{err}"))?;
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("import.txt")
-        .to_string();
-
-    Ok(Some(ImportResult { file_name, content }))
-}
-
-// 中文注释：是什么：export_text_file 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 export_text_file 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn export_text_file(file_name: String, content: String) -> AppResult<Option<String>> {
-    let name = if file_name.trim().is_empty() {
-        "random-results.txt".to_string()
-    } else {
-        file_name.trim().to_string()
-    };
-    let Some(path) = rfd::FileDialog::new().set_file_name(&name).save_file() else {
-        return Ok(None);
-    };
-    fs::write(&path, content).map_err(|err| format!("无法导出文件：{err}"))?;
-    Ok(Some(path.display().to_string()))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

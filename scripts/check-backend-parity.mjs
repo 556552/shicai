@@ -60,6 +60,7 @@ const tauriCommandModuleSources = await Promise.all([
   '../src-tauri/src/global_search.rs',
   '../src-tauri/src/tag_commands.rs',
   '../src-tauri/src/config_templates.rs',
+  '../src-tauri/src/file_commands.rs',
 ].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))
 const tauriCommandDefinitionSource = [tauriSource, ...tauriCommandModuleSources].join('\n')
 const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
