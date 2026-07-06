@@ -1500,8 +1500,8 @@ function App() {
           setOpsStatus(status)
           if (!data?.status.ok) return
           const [recycleEntries, operations] = await Promise.all([
-            opsBackend.loadRecycleBin(12),
-            opsBackend.loadOperationJournal(12),
+            opsBackend.loadRecycleBin(160),
+            opsBackend.loadOperationJournal(100),
           ])
           setRecycleBin(recycleEntries)
           setOperationJournal(operations)
@@ -2939,8 +2939,8 @@ function App() {
   async function loadGovernanceData() {
     if (!browserMode || !statusOk) return
     const [recycleEntries, operations] = await Promise.all([
-      opsBackend.loadRecycleBin(12),
-      opsBackend.loadOperationJournal(12),
+      opsBackend.loadRecycleBin(160),
+      opsBackend.loadOperationJournal(100),
     ])
     setRecycleBin(recycleEntries)
     setOperationJournal(operations)

@@ -215,8 +215,8 @@ export function SystemSettingsDialog({
 
           <aside className="system-settings-governance" aria-label="运维与恢复">
             <div className="system-settings-card-head system-settings-governance-head">
-              <span className="eyebrow">运维</span>
-              <strong>备份、巡检与恢复</strong>
+              <span className="eyebrow">治理</span>
+              <strong>数据治理中心</strong>
               <small>集中处理备份恢复、媒体巡检、回收站和操作审计。</small>
             </div>
             <OpsGovernancePanel

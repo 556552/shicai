@@ -552,6 +552,40 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .governance-head,
+  .governance-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .governance-tabs,
+  .governance-toolbar .native-search-field,
+  .governance-toolbar .native-select-field {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+
+  .governance-media-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .governance-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .governance-row .native-action-button,
+  .governance-row-state {
+    grid-column: 1 / 2;
+    grid-row: auto;
+    justify-self: start;
+  }
+
+  .governance-row.media .governance-row-main,
+  .governance-issue-type {
+    grid-column: 1 / 2;
+    grid-row: auto;
+  }
+
   .material-library-page .module-page-header {
     align-items: stretch;
     flex-direction: column;

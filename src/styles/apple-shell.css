@@ -1606,6 +1606,190 @@ body,
   background: transparent;
 }
 
+.system-settings-governance .governance-center {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.governance-head,
+.governance-toolbar,
+.governance-actions {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.governance-head > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.governance-head strong {
+  color: var(--apple-text);
+  font-size: 15px;
+}
+
+.governance-head small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.governance-tabs {
+  flex: 0 0 auto;
+}
+
+.governance-toolbar {
+  align-items: flex-end;
+}
+
+.governance-toolbar .native-search-field {
+  flex: 1 1 220px;
+}
+
+.governance-toolbar .native-select-field {
+  flex: 0 0 128px;
+}
+
+.governance-pane {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.governance-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.governance-list {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 420px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.governance-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.governance-row > .native-checkbox {
+  min-width: 0;
+  grid-column: 1 / 2;
+}
+
+.governance-row > .native-checkbox span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.governance-row-main {
+  min-width: 0;
+  grid-column: 1 / 2;
+  display: grid;
+  gap: 3px;
+}
+
+.governance-row-main strong,
+.governance-row-main small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.governance-row-main strong {
+  color: var(--apple-text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.governance-row-main small,
+.governance-row-state {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.governance-row .native-action-button,
+.governance-row-state,
+.governance-issue-type {
+  grid-column: 2 / 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.governance-row.disabled {
+  opacity: 0.72;
+}
+
+.governance-media-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.governance-media-summary span,
+.governance-issue-type {
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--apple-surface-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.governance-row.media {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.governance-row.media .governance-row-main {
+  grid-column: 2 / 3;
+}
+
+.governance-issue-type {
+  grid-column: 1 / 2;
+  grid-row: 1 / span 2;
+  min-width: 68px;
+  font-weight: 700;
+}
+
+.governance-issue-type.missing {
+  color: var(--apple-accent-pressed);
+  background: var(--apple-red-soft);
+}
+
+.governance-issue-type.orphan {
+  color: var(--apple-orange);
+  background: var(--apple-yellow-soft);
+}
+
+.governance-issue-type.size {
+  color: var(--apple-blue);
+  background: var(--apple-blue-soft);
+}
+
 .access-shell {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.64), rgba(245, 245, 247, 0.86)),

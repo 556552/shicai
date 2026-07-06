@@ -1,4 +1,5 @@
 import { Download, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import {
   formatFileSize,
   type MediaConsistencyReport,
@@ -7,8 +8,27 @@ import {
   type ServerOpsStatus,
 } from './appSupport'
 import {
-  NativeButton
+  NativeButton,
+  NativeCheckbox,
+  NativeEmptyState,
+  NativeSearchField,
+  NativeSegmentedControl,
+  NativeSelectField,
 } from '../ui/native'
+
+type GovernanceView = 'recycle' | 'journal' | 'media'
+type RecycleTargetFilter = 'all' | 'material_group' | 'material_item' | 'quote_group' | 'quote_item' | 'history'
+type OperationStatusFilter = 'all' | 'reversible' | 'active' | 'undone' | 'blocked'
+type MediaIssueFilter = 'all' | 'missing' | 'orphan' | 'size'
+
+type MediaIssue = {
+  detail: string
+  id: string
+  label: string
+  referenceCount?: number
+  sizeBytes?: number
+  type: Exclude<MediaIssueFilter, 'all'>
+}
 
 export type OpsGovernancePanelProps = {
   statusOk: boolean
@@ -27,7 +47,7 @@ export type OpsGovernancePanelProps = {
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
 }
 
-// 中文注释：是什么：recycleTypeLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recycleTypeLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+// 中文注释：是什么：recycleTypeLabel 的函数实现；为什么：治理中心需要把数据库 target_type 转成用户可读分类；用处：回收站筛选、行信息和批量恢复；目的：避免多处重复写类型映射。
 function recycleTypeLabel(targetType: string) {
   if (targetType === 'material_group') return '素材库'
   if (targetType === 'material_item') return '素材'
@@ -37,7 +57,91 @@ function recycleTypeLabel(targetType: string) {
   return targetType
 }
 
-// 中文注释：是什么：OpsGovernancePanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
+function operationStatusLabel(entry: OperationJournalEntry) {
+  if (entry.status === 'undone') return '已撤销'
+  if (canUndoOperation(entry)) return '可撤销'
+  if (entry.status === 'active') return '不可撤销'
+  return entry.status || '未知'
+}
+
+function canUndoOperation(entry: OperationJournalEntry) {
+  return entry.reversible && entry.status === 'active'
+}
+
+function recycleKey(entry: RecycleEntry) {
+  return `${entry.targetType}:${entry.targetId}`
+}
+
+function operationKey(entry: OperationJournalEntry) {
+  return String(entry.id)
+}
+
+function includesQuery(value: string, query: string) {
+  if (!query) return true
+  return value.toLowerCase().includes(query)
+}
+
+function recycleSearchText(entry: RecycleEntry) {
+  return [
+    recycleTypeLabel(entry.targetType),
+    entry.targetType,
+    entry.targetId,
+    entry.label,
+    entry.summary,
+    entry.deletedBy,
+    entry.deletedAt,
+  ].filter(Boolean).join(' ')
+}
+
+function operationSearchText(entry: OperationJournalEntry) {
+  return [
+    entry.id,
+    entry.operationKey,
+    entry.action,
+    entry.targetType,
+    entry.actorLabel,
+    entry.summary,
+    entry.status,
+    entry.createdAt,
+    entry.undoneAt,
+  ].filter(Boolean).join(' ')
+}
+
+function mediaIssues(report: MediaConsistencyReport | null): MediaIssue[] {
+  if (!report) return []
+  const missing = (report.missingFiles ?? []).map((file) => ({
+    detail: `引用 ${file.referenceCount ?? 0} 次`,
+    id: `missing:${file.filePath}`,
+    label: file.filePath,
+    referenceCount: file.referenceCount,
+    sizeBytes: file.fileSize,
+    type: 'missing' as const,
+  }))
+  const orphan = (report.orphanFiles ?? []).map((file) => ({
+    detail: file.modifiedAt ? `修改 ${file.modifiedAt.slice(0, 16)}` : '磁盘未被引用',
+    id: `orphan:${file.filePath}`,
+    label: file.filePath,
+    sizeBytes: file.fileSize,
+    type: 'orphan' as const,
+  }))
+  const size = (report.sizeMismatches ?? []).map((file) => ({
+    detail: `记录 ${formatFileSize(file.fileSize)} · 磁盘 ${file.diskSize === undefined ? '未知' : formatFileSize(file.diskSize)}`,
+    id: `size:${file.filePath}`,
+    label: file.filePath,
+    referenceCount: file.referenceCount,
+    sizeBytes: file.diskSize ?? file.fileSize,
+    type: 'size' as const,
+  }))
+  return [...missing, ...orphan, ...size]
+}
+
+function mediaIssueTypeLabel(type: MediaIssue['type']) {
+  if (type === 'missing') return '缺失'
+  if (type === 'orphan') return '孤儿'
+  return '大小异常'
+}
+
+// 中文注释：是什么：OpsGovernancePanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function OpsGovernancePanel({
   statusOk,
   busy,
@@ -54,18 +158,110 @@ export function OpsGovernancePanel({
   onRestoreRecycleEntry,
   onUndoOperationEntry,
 }: OpsGovernancePanelProps) {
+  const [activeView, setActiveView] = useState<GovernanceView>('recycle')
+  const [query, setQuery] = useState('')
+  const [recycleFilter, setRecycleFilter] = useState<RecycleTargetFilter>('all')
+  const [operationFilter, setOperationFilter] = useState<OperationStatusFilter>('all')
+  const [mediaFilter, setMediaFilter] = useState<MediaIssueFilter>('all')
+  const [selectedRecycleKeys, setSelectedRecycleKeys] = useState<Set<string>>(() => new Set())
+  const [selectedOperationKeys, setSelectedOperationKeys] = useState<Set<string>>(() => new Set())
   const databaseStatus = opsStatus?.database
   const diskStatus = opsStatus?.disk
   const backupStatus = opsStatus?.backup ?? null
   const displayObservations = opsStatus?.displayObservations
   const displayRiskFlags = displayObservations?.topRiskFlags ?? []
   const recentDisplayObservations = displayObservations?.recent ?? []
+  const normalizedQuery = query.trim().toLowerCase()
+  const issues = useMemo(() => mediaIssues(mediaConsistencyReport), [mediaConsistencyReport])
+  const filteredRecycleEntries = useMemo(() => recycleBin.filter((entry) => {
+    if (recycleFilter !== 'all' && entry.targetType !== recycleFilter) return false
+    return includesQuery(recycleSearchText(entry), normalizedQuery)
+  }), [normalizedQuery, recycleBin, recycleFilter])
+  const filteredOperationEntries = useMemo(() => operationJournal.filter((entry) => {
+    if (operationFilter === 'reversible' && !canUndoOperation(entry)) return false
+    if (operationFilter === 'active' && entry.status !== 'active') return false
+    if (operationFilter === 'undone' && entry.status !== 'undone') return false
+    if (operationFilter === 'blocked' && (canUndoOperation(entry) || entry.status === 'undone')) return false
+    return includesQuery(operationSearchText(entry), normalizedQuery)
+  }), [normalizedQuery, operationFilter, operationJournal])
+  const filteredMediaIssues = useMemo(() => issues.filter((issue) => {
+    if (mediaFilter !== 'all' && issue.type !== mediaFilter) return false
+    return includesQuery([mediaIssueTypeLabel(issue.type), issue.label, issue.detail].join(' '), normalizedQuery)
+  }), [issues, mediaFilter, normalizedQuery])
+  const selectedRecycleEntries = recycleBin.filter((entry) => selectedRecycleKeys.has(recycleKey(entry)))
+  const selectedOperationEntries = operationJournal.filter((entry) =>
+    selectedOperationKeys.has(operationKey(entry)) && canUndoOperation(entry),
+  )
+  const visibleRecycleKeys = filteredRecycleEntries.map(recycleKey)
+  const visibleOperationKeys = filteredOperationEntries.filter(canUndoOperation).map(operationKey)
+  const allVisibleRecycleSelected = Boolean(visibleRecycleKeys.length && visibleRecycleKeys.every((key) => selectedRecycleKeys.has(key)))
+  const allVisibleOperationSelected = Boolean(visibleOperationKeys.length && visibleOperationKeys.every((key) => selectedOperationKeys.has(key)))
+
+  function toggleRecycleSelection(entry: RecycleEntry) {
+    const key = recycleKey(entry)
+    setSelectedRecycleKeys((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  function toggleOperationSelection(entry: OperationJournalEntry) {
+    if (!canUndoOperation(entry)) return
+    const key = operationKey(entry)
+    setSelectedOperationKeys((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  function toggleVisibleRecycleSelection() {
+    setSelectedRecycleKeys((current) => {
+      const next = new Set(current)
+      for (const key of visibleRecycleKeys) {
+        if (allVisibleRecycleSelected) next.delete(key)
+        else next.add(key)
+      }
+      return next
+    })
+  }
+
+  function toggleVisibleOperationSelection() {
+    setSelectedOperationKeys((current) => {
+      const next = new Set(current)
+      for (const key of visibleOperationKeys) {
+        if (allVisibleOperationSelected) next.delete(key)
+        else next.add(key)
+      }
+      return next
+    })
+  }
+
+  async function restoreSelectedRecycleEntries() {
+    const entries = selectedRecycleEntries
+    for (const entry of entries) {
+      await onRestoreRecycleEntry(entry)
+    }
+    setSelectedRecycleKeys(new Set())
+  }
+
+  async function undoSelectedOperations() {
+    const entries = selectedOperationEntries
+    for (const entry of entries) {
+      await onUndoOperationEntry(entry)
+    }
+    setSelectedOperationKeys(new Set())
+  }
+
   return (
     <>
       <div className="backup-panel">
         <div>
           <strong>备份 / 恢复</strong>
-          <span>导出或恢复全部素材库、图片素材、历史、规则和设置。</span>
+          <span>{browserMode ? '浏览器服务器模式' : '桌面模式'} · 全量导出素材、图片、历史、规则和设置。</span>
         </div>
         <div className="button-row stretch">
           <NativeButton className="native-action-button" onClick={onExportBackup} disabled={!statusOk || busy}>
@@ -101,9 +297,7 @@ export function OpsGovernancePanel({
           <>
             {opsStatus.alerts?.length ? (
               <div className="ops-alert-list">
-                {opsStatus.alerts.map(
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (alert) => (
+                {opsStatus.alerts.map((alert) => (
                   <span key={alert.code}>{alert.message}</span>
                 ))}
               </div>
@@ -113,214 +307,247 @@ export function OpsGovernancePanel({
               <div>
                 <span>数据库</span>
                 <strong>{databaseStatus?.ok ? '正常' : databaseStatus ? '异常' : '未读取'}</strong>
-                <em>
-                  {databaseStatus?.ok
-                    ? `${databaseStatus.latencyMs ?? 0} ms`
-                    : databaseStatus?.message ?? '等待服务器状态'}
-                </em>
+                <em>{databaseStatus?.ok ? `${databaseStatus.latencyMs ?? 0} ms` : databaseStatus?.message ?? '等待服务器状态'}</em>
               </div>
               <div>
                 <span>磁盘</span>
                 <strong>{diskStatus?.ok ? '正常' : diskStatus ? '空间不足' : '未读取'}</strong>
-                <em>
-                  剩余 {formatFileSize(diskStatus?.freeBytes ?? 0)} · 已用{' '}
-                  {diskStatus?.usedPercent ?? 0}%
-                </em>
+                <em>剩余 {formatFileSize(diskStatus?.freeBytes ?? 0)} · 已用 {diskStatus?.usedPercent ?? 0}%</em>
               </div>
               <div>
                 <span>最近备份</span>
                 <strong>{backupStatus?.successfulAt ?? '暂无记录'}</strong>
-                <em>
-                  {backupStatus
-                    ? `${backupStatus.kind} · 图片 ${formatFileSize(backupStatus.assetBytes ?? 0)}`
-                    : '请先执行一次备份'}
-                </em>
-              </div>
-              <div>
-                <span>日志</span>
-                <strong>access.log / error.log / audit.log</strong>
-                <em>请求 ID 可对应错误提示和操作审计</em>
+                <em>{backupStatus ? `${backupStatus.kind} · 图片 ${formatFileSize(backupStatus.assetBytes ?? 0)}` : '请先执行一次备份'}</em>
               </div>
               <div>
                 <span>图片存储</span>
                 <strong>{formatFileSize(opsStatus.imageStorage?.totalBytes ?? 0)}</strong>
-                <em>
-                  {opsStatus.imageStorage?.ok
-                    ? `${opsStatus.imageStorage.fileCount} 个去重文件`
-                    : opsStatus.imageStorage?.message ?? '未读取'}
-                </em>
+                <em>{opsStatus.imageStorage?.ok ? `${opsStatus.imageStorage.fileCount} 个去重文件` : opsStatus.imageStorage?.message ?? '未读取'}</em>
               </div>
               <div>
                 <span>媒体巡检</span>
-                <strong>
-                  {opsStatus.mediaConsistency?.status === 'pending'
-                    ? '未执行'
-                    : opsStatus.mediaConsistency?.ok
-                      ? '一致'
-                      : '异常'}
-                </strong>
-                <em>
-                  缺失 {opsStatus.mediaConsistency?.missingCount ?? 0} · 孤儿{' '}
-                  {opsStatus.mediaConsistency?.orphanCount ?? 0}
-                </em>
+                <strong>{opsStatus.mediaConsistency?.status === 'pending' ? '未执行' : opsStatus.mediaConsistency?.ok ? '一致' : '异常'}</strong>
+                <em>缺失 {opsStatus.mediaConsistency?.missingCount ?? 0} · 孤儿 {opsStatus.mediaConsistency?.orphanCount ?? 0}</em>
               </div>
               <div>
                 <span>展示质量</span>
                 <strong>{displayObservations?.averageScore ?? 0} 分</strong>
-                <em>
-                  {displayObservations?.ok
-                    ? `7 天 ${displayObservations.totalCount} 次 · 反馈 ${displayObservations.feedbackCount} 次`
-                    : displayObservations?.message ?? '暂无数据'}
-                </em>
+                <em>{displayObservations?.ok ? `7 天 ${displayObservations.totalCount} 次 · 反馈 ${displayObservations.feedbackCount} 次` : displayObservations?.message ?? '暂无数据'}</em>
               </div>
             </div>
 
-            <div className="ops-list">
-              <div className="button-row">
-                <strong>数据治理</strong>
-                <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy}>
-                  <RefreshCw size={15} />
-                  <span>刷新治理</span>
-                </NativeButton>
-                <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy}>
-                  <Search size={15} />
-                  <span>媒体巡检</span>
-                </NativeButton>
+            <section className="governance-center" aria-label="数据治理中心">
+              <div className="governance-head">
+                <div>
+                  <span className="eyebrow">治理中心</span>
+                  <strong>数据治理</strong>
+                  <small>回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条</small>
+                </div>
+                <NativeSegmentedControl<GovernanceView>
+                  className="governance-tabs"
+                  label="治理视图"
+                  onChange={setActiveView}
+                  value={activeView}
+                  options={[
+                    { value: 'recycle', label: '回收站' },
+                    { value: 'journal', label: '操作日志' },
+                    { value: 'media', label: '媒体巡检' },
+                  ]}
+                />
               </div>
-              <span>回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条</span>
-              {mediaConsistencyReport ? (
-                <span>
-                  媒体巡检 {mediaConsistencyReport.status} · 缺失 {mediaConsistencyReport.missingCount} · 孤儿{' '}
-                  {mediaConsistencyReport.orphanCount} · 尺寸异常 {mediaConsistencyReport.sizeMismatchCount}
-                </span>
+              <div className="governance-toolbar">
+                <NativeSearchField
+                  aria-label="搜索治理记录"
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="搜索名称、类型、操作者、时间"
+                  value={query}
+                />
+                {activeView === 'recycle' ? (
+                  <NativeSelectField<RecycleTargetFilter>
+                    label="类型"
+                    onChange={setRecycleFilter}
+                    options={[
+                      { label: '全部', value: 'all' },
+                      { label: '素材库', value: 'material_group' },
+                      { label: '素材', value: 'material_item' },
+                      { label: '语录库', value: 'quote_group' },
+                      { label: '语录', value: 'quote_item' },
+                      { label: '历史', value: 'history' },
+                    ]}
+                    value={recycleFilter}
+                  />
+                ) : null}
+                {activeView === 'journal' ? (
+                  <NativeSelectField<OperationStatusFilter>
+                    label="状态"
+                    onChange={setOperationFilter}
+                    options={[
+                      { label: '全部', value: 'all' },
+                      { label: '可撤销', value: 'reversible' },
+                      { label: '活跃', value: 'active' },
+                      { label: '已撤销', value: 'undone' },
+                      { label: '不可撤销', value: 'blocked' },
+                    ]}
+                    value={operationFilter}
+                  />
+                ) : null}
+                {activeView === 'media' ? (
+                  <NativeSelectField<MediaIssueFilter>
+                    label="异常"
+                    onChange={setMediaFilter}
+                    options={[
+                      { label: '全部', value: 'all' },
+                      { label: '缺失', value: 'missing' },
+                      { label: '孤儿', value: 'orphan' },
+                      { label: '大小异常', value: 'size' },
+                    ]}
+                    value={mediaFilter}
+                  />
+                ) : null}
+              </div>
+
+              {activeView === 'recycle' ? (
+                <div className="governance-pane">
+                  <div className="governance-actions">
+                    <NativeButton className="native-action-button" type="button" onClick={toggleVisibleRecycleSelection} disabled={!filteredRecycleEntries.length || busy}>
+                      <span>{allVisibleRecycleSelected ? '取消当前选择' : '选择当前结果'}</span>
+                    </NativeButton>
+                    <NativeButton className="native-action-button" type="button" onClick={() => setSelectedRecycleKeys(new Set())} disabled={!selectedRecycleKeys.size || busy}>
+                      <span>清空选择</span>
+                    </NativeButton>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => void restoreSelectedRecycleEntries()} disabled={!selectedRecycleEntries.length || busy}>
+                      <Undo2 size={15} />
+                      <span>批量恢复 {selectedRecycleEntries.length || ''}</span>
+                    </NativeButton>
+                  </div>
+                  {filteredRecycleEntries.length ? (
+                    <div className="governance-list">
+                      {filteredRecycleEntries.map((entry) => {
+                        const key = recycleKey(entry)
+                        return (
+                          <article className="governance-row" key={key}>
+                            <NativeCheckbox checked={selectedRecycleKeys.has(key)} label={<span>{entry.label || `#${entry.targetId}`}</span>} onChange={() => toggleRecycleSelection(entry)} />
+                            <div className="governance-row-main">
+                              <strong>{recycleTypeLabel(entry.targetType)}</strong>
+                              <small>{entry.summary || '无摘要'} · 删除于 {entry.deletedAt.slice(0, 16)}{entry.deletedBy ? ` · ${entry.deletedBy}` : ''}</small>
+                            </div>
+                            <NativeButton className="native-action-button compact" type="button" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>
+                              <Undo2 size={14} />
+                              <span>恢复</span>
+                            </NativeButton>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <NativeEmptyState title="没有匹配的回收站记录" description="调整搜索或类型筛选后再查看。" />
+                  )}
+                </div>
               ) : null}
-              {recycleBin.slice(0, 3).map(
-                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                (entry) => (
-                <span key={`${entry.targetType}:${entry.targetId}`}>
-                  回收：{entry.label} · {entry.deletedAt.slice(0, 16)}
-                  <NativeButton className="native-action-button inline" onClick={
-                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                    () => void onRestoreRecycleEntry(entry)} disabled={busy}>恢复</NativeButton>
-                </span>
-              ))}
-              {operationJournal.slice(0, 3).map(
-                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                (entry) => (
-                <span key={entry.id}>
-                  操作：{entry.action} · {entry.summary ?? entry.targetType} · {entry.createdAt.slice(0, 16)}
-                  {entry.reversible && entry.status === 'active' ? (
-                    <NativeButton className="native-action-button inline" onClick={
-                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                      () => void onUndoOperationEntry(entry)} disabled={busy}>撤销</NativeButton>
-                  ) : null}
-                </span>
-              ))}
-            </div>
+
+              {activeView === 'journal' ? (
+                <div className="governance-pane">
+                  <div className="governance-actions">
+                    <NativeButton className="native-action-button" type="button" onClick={toggleVisibleOperationSelection} disabled={!visibleOperationKeys.length || busy}>
+                      <span>{allVisibleOperationSelected ? '取消当前选择' : '选择可撤销项'}</span>
+                    </NativeButton>
+                    <NativeButton className="native-action-button" type="button" onClick={() => setSelectedOperationKeys(new Set())} disabled={!selectedOperationKeys.size || busy}>
+                      <span>清空选择</span>
+                    </NativeButton>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => void undoSelectedOperations()} disabled={!selectedOperationEntries.length || busy}>
+                      <Undo2 size={15} />
+                      <span>批量撤销 {selectedOperationEntries.length || ''}</span>
+                    </NativeButton>
+                  </div>
+                  {filteredOperationEntries.length ? (
+                    <div className="governance-list">
+                      {filteredOperationEntries.map((entry) => {
+                        const undoable = canUndoOperation(entry)
+                        const key = operationKey(entry)
+                        return (
+                          <article className={undoable ? 'governance-row' : 'governance-row disabled'} key={entry.id}>
+                            <NativeCheckbox checked={selectedOperationKeys.has(key)} disabled={!undoable} label={<span>{entry.summary || entry.action}</span>} onChange={() => toggleOperationSelection(entry)} />
+                            <div className="governance-row-main">
+                              <strong>{entry.action}</strong>
+                              <small>{operationStatusLabel(entry)} · {entry.targetType} · {entry.createdAt.slice(0, 16)}{entry.actorLabel ? ` · ${entry.actorLabel}` : ''}</small>
+                            </div>
+                            {undoable ? (
+                              <NativeButton className="native-action-button compact" type="button" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>
+                                <Undo2 size={14} />
+                                <span>撤销</span>
+                              </NativeButton>
+                            ) : (
+                              <span className="governance-row-state">{operationStatusLabel(entry)}</span>
+                            )}
+                          </article>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <NativeEmptyState title="没有匹配的操作记录" description="调整搜索或状态筛选后再查看。" />
+                  )}
+                </div>
+              ) : null}
+
+              {activeView === 'media' ? (
+                <div className="governance-pane">
+                  <div className="governance-media-summary">
+                    <span>引用 {mediaConsistencyReport?.referencedFileCount ?? 0}</span>
+                    <span>检查 {mediaConsistencyReport?.checkedFileCount ?? 0}</span>
+                    <span>缺失 {mediaConsistencyReport?.missingCount ?? 0}</span>
+                    <span>孤儿 {mediaConsistencyReport?.orphanCount ?? 0}</span>
+                    <span>大小异常 {mediaConsistencyReport?.sizeMismatchCount ?? 0}</span>
+                  </div>
+                  {filteredMediaIssues.length ? (
+                    <div className="governance-list">
+                      {filteredMediaIssues.map((issue) => (
+                        <article className="governance-row media" key={issue.id}>
+                          <span className={`governance-issue-type ${issue.type}`}>{mediaIssueTypeLabel(issue.type)}</span>
+                          <div className="governance-row-main">
+                            <strong>{issue.label}</strong>
+                            <small>{issue.detail}{issue.sizeBytes ? ` · ${formatFileSize(issue.sizeBytes)}` : ''}</small>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  ) : mediaConsistencyReport ? (
+                    <NativeEmptyState title="没有匹配的媒体异常" description={mediaConsistencyReport.checkedAt ? `最近巡检 ${mediaConsistencyReport.checkedAt.slice(0, 16)}` : '当前筛选下没有异常。'} />
+                  ) : (
+                    <NativeEmptyState
+                      title="尚未执行媒体巡检"
+                      description="运行巡检后会显示缺失、孤儿和大小异常文件。"
+                      action={
+                        <NativeButton className="native-action-button" type="button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
+                          <Search size={15} />
+                          <span>媒体巡检</span>
+                        </NativeButton>
+                      }
+                    />
+                  )}
+                </div>
+              ) : null}
+            </section>
 
             {displayObservations?.ok && displayObservations.totalCount ? (
               <div className="ops-list display-observation-list">
                 <strong>展示问题反馈</strong>
-                <span>
-                  低分 {displayObservations.lowQualityCount} 次 · 展开原文{' '}
-                  {displayObservations.expandCount ?? 0} 次
-                </span>
+                <span>低分 {displayObservations.lowQualityCount} 次 · 展开原文 {displayObservations.expandCount ?? 0} 次</span>
                 {displayRiskFlags.length ? (
-                  <span>
-                    风险原因：
-                    {displayRiskFlags.map(
-                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                      (item) => `${item.flag} ×${item.count}`).join('，')}
-                  </span>
+                  <span>风险原因：{displayRiskFlags.map((item) => `${item.flag} ×${item.count}`).join('，')}</span>
                 ) : null}
-                {recentDisplayObservations.slice(0, 3).map(
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (entry) => (
+                {recentDisplayObservations.slice(0, 3).map((entry) => (
                   <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
-                    {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} ·{' '}
-                    {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
+                    {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} · {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
                   </span>
                 ))}
-              </div>
-            ) : null}
-
-            {browserMode ? (
-              <div className="ops-list">
-                <strong>数据保护</strong>
-                <div className="button-row">
-                  <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={!statusOk || busy}>
-                    <RefreshCw size={17} />
-                    <span>刷新治理状态</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={!statusOk || busy}>
-                    <Search size={17} />
-                    <span>媒体巡检</span>
-                  </NativeButton>
-                </div>
-                {mediaConsistencyReport ? (
-                  <span>
-                    本次巡检：缺失 {mediaConsistencyReport.missingCount} · 孤儿{' '}
-                    {mediaConsistencyReport.orphanCount} · 大小异常 {mediaConsistencyReport.sizeMismatchCount}
-                  </span>
-                ) : null}
-                {operationJournal.length ? (
-                  operationJournal.slice(0, 5).map(
-                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                    (entry) => (
-                    <span key={entry.id}>
-                      {entry.createdAt.slice(0, 16)} · {entry.summary ?? entry.action} ·{' '}
-                      {entry.status === 'active' && entry.reversible ? (
-                        <NativeButton
-                          className="native-action-button compact"
-                          onClick={
-                            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                            () => void onUndoOperationEntry(entry)}
-                          disabled={busy}
-                        >
-                          <Undo2 size={14} />
-                          <span>撤销</span>
-                        </NativeButton>
-                      ) : entry.status === 'undone' ? '已撤销' : '不可撤销'}
-                    </span>
-                  ))
-                ) : (
-                  <span>暂无操作记录</span>
-                )}
-                {recycleBin.length ? (
-                  recycleBin.slice(0, 5).map(
-                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                    (entry) => (
-                    <span key={`${entry.targetType}:${entry.targetId}`}>
-                      {entry.deletedAt.slice(0, 16)} · {recycleTypeLabel(entry.targetType)} ·{' '}
-                      {entry.label || `#${entry.targetId}`} · {entry.summary}
-                      <NativeButton
-                        className="native-action-button compact"
-                        onClick={
-                          /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                          () => void onRestoreRecycleEntry(entry)}
-                        disabled={busy}
-                      >
-                        <Undo2 size={14} />
-                        <span>恢复</span>
-                      </NativeButton>
-                    </span>
-                  ))
-                ) : (
-                  <span>回收站为空</span>
-                )}
               </div>
             ) : null}
 
             {opsStatus.backupFiles?.length ? (
               <div className="ops-list">
                 <strong>最近备份文件</strong>
-                {opsStatus.backupFiles.slice(0, 5).map(
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (file) => (
-                  <span key={file.path}>
-                    {file.name} · {formatFileSize(file.sizeBytes)} ·{' '}
-                    {file.hasChecksum ? '已校验' : '缺少校验'} · {file.modifiedAt.slice(0, 16)}
-                  </span>
+                {opsStatus.backupFiles.slice(0, 5).map((file) => (
+                  <span key={file.path}>{file.name} · {formatFileSize(file.sizeBytes)} · {file.hasChecksum ? '已校验' : '缺少校验'} · {file.modifiedAt.slice(0, 16)}</span>
                 ))}
               </div>
             ) : null}
@@ -328,9 +555,7 @@ export function OpsGovernancePanel({
             {opsStatus.restoreDrills?.length ? (
               <div className="ops-list">
                 <strong>恢复预检查记录</strong>
-                {opsStatus.restoreDrills.slice(0, 5).map(
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (entry) => (
+                {opsStatus.restoreDrills.slice(0, 5).map((entry) => (
                   <span key={entry}>{entry}</span>
                 ))}
               </div>
@@ -339,69 +564,14 @@ export function OpsGovernancePanel({
             {opsStatus.alertHistory?.length ? (
               <div className="ops-list">
                 <strong>告警发送记录</strong>
-                {opsStatus.alertHistory.slice(0, 5).map(
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (entry) => (
-                  <span key={`${entry.time}:${entry.alerts.join(',')}`}>
-                    {entry.time.slice(0, 16)} · {entry.ok ? '发送成功' : '发送失败'} ·{' '}
-                    {entry.alerts.join(', ') || '无告警'}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-
-            {mediaConsistencyReport ? (
-              <div className="ops-list">
-                <strong>最近媒体巡检结果</strong>
-                <span>
-                  已检查 {mediaConsistencyReport.checkedFileCount} 个文件 · 引用{' '}
-                  {mediaConsistencyReport.referencedFileCount} 个 · 缺失 {mediaConsistencyReport.missingCount} · 孤儿{' '}
-                  {mediaConsistencyReport.orphanCount}
-                </span>
-                {mediaConsistencyReport.checkedAt ? <span>{mediaConsistencyReport.checkedAt.slice(0, 16)}</span> : null}
-              </div>
-            ) : null}
-
-            {recycleBin.length ? (
-              <div className="ops-list">
-                <strong>最近回收站</strong>
-                {recycleBin.slice(0, 5).map(
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (entry) => (
-                  <span key={`${entry.targetType}:${entry.targetId}`}>
-                    {entry.deletedAt.slice(0, 16)} · {entry.label} · {entry.summary}
-                    <NativeButton className="native-action-button compact" onClick={
-                      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                      () => void onRestoreRecycleEntry(entry)} disabled={busy}>
-                      恢复
-                    </NativeButton>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-
-            {operationJournal.length ? (
-              <div className="ops-list">
-                <strong>最近操作审计</strong>
-                {operationJournal.slice(0, 5).map(
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (entry) => (
-                  <span key={entry.id}>
-                    {entry.createdAt.slice(0, 16)} · {entry.action} · {entry.summary ?? entry.operationKey}
-                    {entry.reversible && entry.status === 'active' ? (
-                      <NativeButton className="native-action-button compact" onClick={
-                        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                        () => void onUndoOperationEntry(entry)} disabled={busy}>
-                        撤销
-                      </NativeButton>
-                    ) : null}
-                  </span>
+                {opsStatus.alertHistory.slice(0, 5).map((entry) => (
+                  <span key={`${entry.time}:${entry.alerts.join(',')}`}>{entry.time.slice(0, 16)} · {entry.ok ? '发送成功' : '发送失败'} · {entry.alerts.join(', ') || '无告警'}</span>
                 ))}
               </div>
             ) : null}
           </>
         ) : (
-          <div className="native-empty-state">点击刷新读取服务器状态</div>
+          <NativeEmptyState title="未读取服务器状态" description="刷新后会显示数据库、磁盘、备份和治理状态。" />
         )}
       </div>
     </>

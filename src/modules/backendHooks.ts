@@ -174,10 +174,10 @@ export function useOpsBackend() {
     createBackup: () =>
       callBackend<BackupData>('create_backup'),
     // 中文注释：是什么：loadOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    loadOperationJournal: (limit = 12) =>
+    loadOperationJournal: (limit = 100) =>
       callBackend<OperationJournalEntry[]>('load_operation_journal', { limit }),
     // 中文注释：是什么：loadRecycleBin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadRecycleBin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    loadRecycleBin: (limit = 12) =>
+    loadRecycleBin: (limit = 160) =>
       callBackend<RecycleEntry[]>('load_recycle_bin', { limit }),
     // 中文注释：是什么：restoreBackup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreBackup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     restoreBackup: (backup: BackupData) =>

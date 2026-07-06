@@ -394,6 +394,7 @@ export type MediaConsistencyReport = {
   sizeMismatchCount: number
   missingFiles?: Array<{ filePath: string; fileSize: number; referenceCount?: number }>
   orphanFiles?: Array<{ filePath: string; fileSize: number; modifiedAt?: string }>
+  sizeMismatches?: Array<{ filePath: string; fileSize: number; diskSize?: number; referenceCount?: number }>
   checkedAt?: string
 }
 
