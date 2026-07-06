@@ -35,6 +35,7 @@ const serverDomainFiles = [
   'server/domain/backgrounds.mjs',
   'server/domain/history.mjs',
   'server/domain/random.mjs',
+  'server/domain/tags.mjs',
   'server/domain/memory.mjs',
   'server/domain/backup.mjs',
 ]
@@ -53,6 +54,7 @@ const serverDomainLayerSources = await Promise.all(serverDomainLayerFiles.map(as
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const tauriCommandModuleSources = await Promise.all([
   '../src-tauri/src/import_commands.rs',
+  '../src-tauri/src/tag_commands.rs',
 ].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))
 const tauriCommandDefinitionSource = [tauriSource, ...tauriCommandModuleSources].join('\n')
 const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
@@ -170,6 +172,7 @@ for (const path of [
   'src/randomEngine.ts',
   'src/displayEngine.ts',
   'src-tauri/src/lib.rs',
+  'src-tauri/src/tag_commands.rs',
   'src-tauri/tauri.conf.json',
   'scripts/validate-ops.sh',
   'docs/operations.md',
@@ -208,6 +211,7 @@ const commandDomainFactories = new Map([
   ['server/domain/backgrounds.mjs', 'createBackgroundsCommands'],
   ['server/domain/history.mjs', 'createHistoryCommands'],
   ['server/domain/random.mjs', 'createRandomCommands'],
+  ['server/domain/tags.mjs', 'createTagsCommands'],
   ['server/domain/memory.mjs', 'createMemoryCommands'],
   ['server/domain/backup.mjs', 'createBackupCommands'],
 ])

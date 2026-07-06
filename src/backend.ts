@@ -55,6 +55,7 @@ const RETRYABLE_COMMANDS = new Set([
   'pick_background_asset',
   'load_operation_journal',
   'load_recycle_bin',
+  'load_tag_center',
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',

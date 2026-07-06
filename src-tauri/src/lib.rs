@@ -13,7 +13,9 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 mod import_commands;
+mod tag_commands;
 use import_commands::stage_import_item_asset;
+use tag_commands::{delete_tag, load_tag_center, merge_tags, rename_tag};
 
 type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
@@ -12149,6 +12151,10 @@ pub fn run() {
             update_import_session,
             update_import_items,
             rollback_import_session,
+            load_tag_center,
+            rename_tag,
+            merge_tags,
+            delete_tag,
             load_history,
             load_history_page,
             load_material_page,

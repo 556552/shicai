@@ -37,6 +37,7 @@ import type {
   RecycleEntry,
   SaveGenerationHistoryResult,
 } from './appSupport'
+import type { TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 
 type ImportSessionUpdatePayload = Partial<Pick<
   ImportTaskSession,
@@ -191,6 +192,20 @@ export function useOpsBackend() {
     // 中文注释：是什么：undoOperation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undoOperation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     undoOperation: (operationId: number, groupId: number | null) =>
       callBackend<MutationResult>('undo_operation', { operationId, groupId }),
+  }), [])
+}
+
+// 中文注释：是什么：useTagBackend 相关的 Hook 函数或回调；为什么：标签中心需要统一编排 Browser/Tauri 后端命令；用处：读取标签中心统计并执行重命名、合并、删除；目的：避免业务组件直接调用 callBackend。
+export function useTagBackend() {
+  return useMemo(() => ({
+    loadTagCenter: (query: TagCenterQuery) =>
+      callBackend<TagCenterResult>('load_tag_center', query),
+    renameTag: (name: string, newName: string, groupId: number | null) =>
+      callBackend<MutationResult>('rename_tag', { name, newName, groupId }),
+    mergeTags: (sourceName: string, targetName: string, groupId: number | null) =>
+      callBackend<MutationResult>('merge_tags', { sourceName, targetName, groupId }),
+    deleteTag: (name: string, groupId: number | null) =>
+      callBackend<MutationResult>('delete_tag', { name, groupId }),
   }), [])
 }
 

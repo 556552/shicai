@@ -7,6 +7,7 @@ import { createQuotesCommands } from './domain/quotes.mjs'
 import { createBackgroundsCommands } from './domain/backgrounds.mjs'
 import { createHistoryCommands } from './domain/history.mjs'
 import { createRandomCommands } from './domain/random.mjs'
+import { createTagsCommands } from './domain/tags.mjs'
 import { createMemoryCommands } from './domain/memory.mjs'
 import { createBackupCommands } from './domain/backup.mjs'
 import {
@@ -71,6 +72,7 @@ const commands = mergeCommandDomains({
   backgrounds: createBackgroundsCommands(commandContext),
   history: createHistoryCommands(commandContext),
   random: createRandomCommands(commandContext),
+  tags: createTagsCommands(commandContext),
   memory: createMemoryCommands(commandContext),
   backup: createBackupCommands(commandContext),
 })

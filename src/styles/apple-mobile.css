@@ -552,6 +552,29 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .tag-center-head,
+  .tag-center-toolbar,
+  .tag-center-row,
+  .tag-center-editor {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .tag-center-toolbar .native-search-field,
+  .tag-center-toolbar .native-select-field,
+  .tag-center-editor .native-field-shell {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+
+  .tag-center-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tag-center-row-actions {
+    justify-content: flex-start;
+  }
+
   .governance-head,
   .governance-toolbar {
     align-items: stretch;

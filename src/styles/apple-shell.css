@@ -554,6 +554,140 @@ body,
   overflow-wrap: anywhere;
 }
 
+.tag-center-panel {
+  gap: 12px;
+}
+
+.tag-center-head,
+.tag-center-toolbar,
+.tag-center-row,
+.tag-center-row-actions,
+.tag-center-editor {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tag-center-head {
+  justify-content: space-between;
+}
+
+.tag-center-head > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.tag-center-toolbar {
+  align-items: flex-end;
+}
+
+.tag-center-toolbar .native-search-field {
+  flex: 1 1 220px;
+}
+
+.tag-center-toolbar .native-select-field {
+  flex: 0 0 132px;
+}
+
+.tag-center-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tag-center-summary span,
+.tag-center-error {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.tag-center-summary small {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.tag-center-summary strong {
+  color: var(--apple-text);
+  font-size: 15px;
+}
+
+.tag-center-error {
+  color: var(--apple-red);
+  font-size: 12px;
+}
+
+.tag-center-editor {
+  flex-wrap: wrap;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.tag-center-editor strong,
+.tag-center-editor span {
+  min-width: 0;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.tag-center-editor .native-field-shell {
+  flex: 1 1 160px;
+}
+
+.tag-center-list {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.tag-center-row {
+  justify-content: space-between;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.tag-center-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.tag-center-row-main strong,
+.tag-center-row-main small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-center-row-main strong {
+  color: var(--apple-text);
+  font-size: 13px;
+}
+
+.tag-center-row-main small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.tag-center-row-actions {
+  flex: 0 0 auto;
+}
+
 .access-shell {
   position: relative;
   align-items: center;
