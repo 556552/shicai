@@ -211,6 +211,21 @@ describe('command contracts', () => {
     expect(validateCommandPayload('verify_access', { password: '  secret  ' })).toMatchObject({
       password: '  secret  ',
     })
+    expect(validateCommandPayload('bookmark_save', {
+      title: '  Example  ',
+      url: 'https://example.com/page',
+      text: '正文',
+      tags: [' web '],
+      groupId: '2',
+    })).toMatchObject({
+      title: 'Example',
+      tags: ['web'],
+      groupId: 2,
+    })
+    expect(() => validateCommandPayload('bookmark_save', {
+      text: '正文',
+      tags: Array.from({ length: 21 }, (_, index) => `tag-${index}`),
+    })).toThrow(/网页标签/)
     expect(validateCommandPayload('cleanup_import_sessions', {
       statuses: ['completed', 'failed'],
       includeStaging: '0',

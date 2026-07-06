@@ -1,7 +1,11 @@
 import { createHmac } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { openCapabilitiesPath } from './config.mjs'
+import {
+  OPEN_WEBHOOK_ALLOWED_HOSTS,
+  OPEN_WEBHOOK_TIMEOUT_MS,
+  openCapabilitiesPath,
+} from './config.mjs'
 
 const DEFAULT_WEBHOOK_EVENTS = ['*']
 
@@ -16,11 +20,37 @@ export function normalizeOpenCapabilitySettings(value = {}) {
   return {
     webhook: {
       enabled: Boolean(webhook.enabled),
-      url: `${webhook.url ?? ''}`.trim(),
-      secret: `${webhook.secret ?? ''}`.trim(),
+      url: normalizeWebhookUrl(webhook.url),
+      secret: `${webhook.secret ?? ''}`.trim().slice(0, 240),
       events: events.length ? [...new Set(events)].slice(0, 80) : DEFAULT_WEBHOOK_EVENTS,
     },
   }
+}
+
+function normalizeWebhookUrl(value) {
+  const url = `${value ?? ''}`.trim()
+  if (!url) return ''
+  if (url.length > 2048) throw new Error('Webhook 地址过长')
+  let parsed
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error('Webhook 地址格式不正确')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Webhook 地址仅支持 HTTP/HTTPS')
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Webhook 地址不能包含用户名或密码')
+  }
+  if (
+    OPEN_WEBHOOK_ALLOWED_HOSTS.length &&
+    !OPEN_WEBHOOK_ALLOWED_HOSTS.includes(parsed.hostname.toLowerCase())
+  ) {
+    throw new Error('Webhook 主机不在允许列表')
+  }
+  parsed.hash = ''
+  return parsed.toString()
 }
 
 export async function loadOpenCapabilitySettings() {
@@ -57,21 +87,31 @@ function webhookHeaders(settings, event, body) {
 
 async function postOpenWebhook(settings, event, payload) {
   if (!settings.webhook.url) throw new Error('请先填写 Webhook 地址')
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), OPEN_WEBHOOK_TIMEOUT_MS)
   const body = JSON.stringify({
     event,
     sentAt: new Date().toISOString(),
     payload,
   })
-  const response = await fetch(settings.webhook.url, {
-    method: 'POST',
-    headers: webhookHeaders(settings, event, body),
-    body,
-  })
-  return {
-    ok: response.ok,
-    status: response.status,
-    statusText: response.statusText,
-    message: response.ok ? 'Webhook 回调已发送' : `Webhook 返回 ${response.status}`,
+  try {
+    const response = await fetch(settings.webhook.url, {
+      method: 'POST',
+      headers: webhookHeaders(settings, event, body),
+      body,
+      signal: controller.signal,
+    })
+    return {
+      ok: response.ok,
+      status: response.status,
+      statusText: response.statusText,
+      message: response.ok ? 'Webhook 回调已发送' : `Webhook 返回 ${response.status}`,
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError') throw new Error('Webhook 请求超时')
+    throw error
+  } finally {
+    clearTimeout(timeoutId)
   }
 }
 

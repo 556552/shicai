@@ -26,17 +26,18 @@ export function createRandomRepository(ctx) {
 
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
+        const candidateLimit = randomCandidateLimit(rule)
         let items
         let resolvedGroupId = null
         if (requestedGroupIds.length) {
-          items = await loadItemsForGroups(conn, requestedGroupIds)
+          items = await loadItemsForGroups(conn, requestedGroupIds, { limit: candidateLimit, randomCandidate: true })
         } else {
           const settings = await loadSettings(conn)
           const groupId = Number.isFinite(requestedGroupId) && requestedGroupId > 0
             ? requestedGroupId
             : settings.defaultGroupId
           resolvedGroupId = groupId
-          items = await loadItems(conn, groupId)
+          items = await loadItems(conn, groupId, { limit: candidateLimit, randomCandidate: true })
         }
         const previous = normalizeRandomPreviousPayload(payload.previous)
         const recentItemIds = await loadRecentHistoryItemIds(conn, {
@@ -70,6 +71,12 @@ export function createRandomRepository(ctx) {
   return {
     ...randomCommands,
   }
+}
+
+function randomCandidateLimit(rule) {
+  const count = Math.max(1, Math.floor(Number(rule?.count) || 1))
+  const fairnessMultiplier = rule?.fairness?.enabled ? 20 : 8
+  return Math.max(5_000, Math.min(200_000, count * fairnessMultiplier))
 }
 
 // 中文注释：是什么：读取最近 N 次生成涉及的素材 ID；为什么：生成规则需要跨会话排除近期结果；用处：generate_random_selection；目的：让“最近 N 次排除”在服务端完整素材池下生效。

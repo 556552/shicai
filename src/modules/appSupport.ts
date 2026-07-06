@@ -1,5 +1,6 @@
 import { readSheet } from 'read-excel-file/browser'
 import { backendResourceUrl } from '../backend'
+import { yieldToMainThread } from './appRuntime'
 import {
   DEFAULT_SMART_SEPARATOR_OPTIONS,
   smartInsertSeparators,
@@ -744,6 +745,7 @@ export type AccessStatus = {
   required: boolean
   authenticated: boolean
   readOnly?: boolean
+  writable?: boolean
 }
 
 export type AccessVerification = {
@@ -2041,6 +2043,7 @@ export async function materialImagePayloads(
     if (isCancelled?.()) break
     images.push(await optimizedImageUpload(file))
     onProgress?.(index + 1, files.length, file.name)
+    if ((index + 1) % 4 === 0) await yieldToMainThread()
   }
   return images
 }

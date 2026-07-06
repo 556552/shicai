@@ -690,6 +690,20 @@ function validateAccessPassword(payload) {
   }
 }
 
+function validateBookmarkSave(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    title: optionalString(source.title, '网页标题', 180) ?? '',
+    url: optionalString(source.url, '网页地址', 2048) ?? '',
+    selection: optionalText(source.selection, '网页选中文本', MAX_TEXT_LENGTH) ?? '',
+    text: optionalText(source.text, '网页正文', MAX_TEXT_LENGTH) ?? '',
+    html: optionalText(source.html, '网页 HTML', MAX_TEXT_LENGTH) ?? '',
+    tags: source.tags === undefined ? ['web'] : stringArray(source.tags, '网页标签', 20),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+  }
+}
+
 function validateRevokeAccessSessions(payload) {
   const source = plainObject(payload)
   const mode = allowedValue(source.mode, ACCESS_SESSION_REVOKE_MODES, '会话操作', 'others')
@@ -1004,6 +1018,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   batch_replace_items: validateBatchReplaceItems,
   batch_update_item_weights: validateBatchUpdateItemWeights,
   batch_update_items: validateBatchUpdateItems,
+  bookmark_save: validateBookmarkSave,
   cancel_import_session: validateImportSessionId,
   check_import_capacity: validateImportCapacity,
   clear_history: validateHistoryPage,

@@ -8287,7 +8287,10 @@ function App() {
                     className="native-action-button"
                     onClick={
                       () => complexEditorImageInputRef.current?.click()}
-                    disabled={complexEditorLoading || complexEditorAssets.length + complexEditorNewImages.length >= 30}
+                    disabled={
+                      complexEditorLoading ||
+                      complexEditorAssets.length + complexEditorNewImages.length >= MAX_IMAGES_PER_MATERIAL
+                    }
                   >
                     <ImagePlus size={17} />
                     <span>添加图片</span>

@@ -72,6 +72,7 @@ import {
   logError,
   recordAccessFailure,
   requestAccessToken,
+  requestAccessCanWrite,
   requestId,
   requestIpAllowed,
   requestOriginAllowed,
@@ -922,7 +923,8 @@ async function createBackupData(conn, options = {}) {
   }
   const [groupRows] = await conn.query('SELECT id, name, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
   const [itemRows] = await conn.query(
-    `SELECT i.id, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight, i.content_hash
+    `SELECT i.id, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight, i.content_hash,
+       i.note, i.favorite, i.pinned, i.source_meta_json
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
      WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
@@ -941,6 +943,8 @@ async function createBackupData(conn, options = {}) {
       h.id,
       g.name AS group_name,
       h.source_label,
+      h.result_name,
+      h.result_set,
       h.count_requested,
       h.allow_repeat,
       h.output_format,
@@ -1127,6 +1131,10 @@ async function createBackupData(conn, options = {}) {
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),
       contentHash: item.content_hash,
+      note: item.note ?? null,
+      favorite: Number(item.favorite ?? 0) !== 0,
+      pinned: Number(item.pinned ?? 0) !== 0,
+      sourceMeta: parseJsonObject(item.source_meta_json),
       assets: assetsByItemId.get(itemId) ?? [],
     })
   }
@@ -1216,6 +1224,8 @@ async function createBackupData(conn, options = {}) {
       backupId,
       groupName: row.group_name,
       sourceLabel: row.source_label,
+      resultName: row.result_name,
+      resultSet: Number(row.result_set ?? 0) !== 0,
       countRequested: Number(row.count_requested),
       allowRepeat: Number(row.allow_repeat) !== 0,
       outputFormat: row.output_format,
@@ -1303,7 +1313,7 @@ async function createBackupData(conn, options = {}) {
     .filter((log) => log.planBackupId && log.historyBackupId)
 
   return {
-    version: assetMode === 'path' ? 5 : 4,
+    version: assetMode === 'path' ? 6 : 5,
     exportedAt: new Date().toISOString(),
     assetBytes,
     warnings,
@@ -1341,6 +1351,14 @@ async function restoreBackupData(conn, backup, options = {}) {
   `)
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const oldFilePaths = oldAssetRows.map((row) => row.file_path)
+  const [oldImportStagingRows] = await conn.query(`
+    SELECT staging_file_path, thumbnail_staging_file_path
+    FROM import_item_assets
+  `)
+  const oldImportStagingPaths = oldImportStagingRows.flatMap((row) => [
+    row.staging_file_path,
+    row.thumbnail_staging_file_path,
+  ])
   const writtenPaths = []
   // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const readAssetBase64 = options.readAssetBase64 ?? (async () => null)
@@ -1353,6 +1371,14 @@ async function restoreBackupData(conn, backup, options = {}) {
 
   await conn.beginTransaction()
   try {
+    await conn.query('DELETE FROM operation_journal')
+    await conn.query('DELETE FROM data_versions')
+    await conn.query('DELETE FROM display_observations')
+    await conn.query('DELETE FROM config_templates')
+    await conn.query('DELETE FROM auto_tag_rules')
+    await conn.query('DELETE FROM import_sessions')
+    await conn.query('DELETE FROM item_tags')
+    await conn.query('DELETE FROM tags')
     await conn.query('DELETE FROM generation_history')
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
@@ -1396,8 +1422,9 @@ async function restoreBackupData(conn, backup, options = {}) {
         const itemType = `${item.itemType ?? 'text'}`.trim() || 'text'
         const [itemResult] = await conn.execute(
           `INSERT INTO material_items
-            (group_id, item_type, title, value, tags_json, enabled, weight, content_hash)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
+             note, favorite, pinned, source_meta_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             groupId,
             itemType,
@@ -1407,6 +1434,10 @@ async function restoreBackupData(conn, backup, options = {}) {
             item.enabled === false ? 0 : 1,
             normalizedWeight(item.weight ?? 1),
             `${item.contentHash ?? ''}`.trim() || null,
+            `${item.note ?? ''}`.trim().slice(0, 2000) || null,
+            item.favorite ? 1 : 0,
+            item.pinned ? 1 : 0,
+            jsonText(item.sourceMeta),
           ],
         )
         const itemId = Number(itemResult.insertId)
@@ -1516,13 +1547,15 @@ async function restoreBackupData(conn, backup, options = {}) {
       const [historyResult] = await conn.execute(
         `
         INSERT INTO generation_history
-          (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite, created_at)
+          (group_id, source_label, result_name, result_set, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite, created_at)
         VALUES
-          (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         [
           groupNameToId.get(entry.groupName) ?? null,
           optionalLabel(entry.sourceLabel),
+          optionalLabel(entry.resultName),
+          entry.resultSet ? 1 : 0,
           Number(entry.countRequested) || 0,
           entry.allowRepeat ? 1 : 0,
           entry.outputFormat || 'lines',
@@ -1745,6 +1778,7 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.commit()
     clearMediaRuntimeCaches()
     await removeMaterialFiles(oldFilePaths)
+    await removeImportStagingFiles(oldImportStagingPaths)
     return restoredSettings.defaultGroupId
   } catch (error) {
     await conn.rollback()
@@ -1877,6 +1911,7 @@ export function createServerCommandContext() {
   removeMaterialFiles,
   removeUnreferencedMaterialFiles,
   requestAccessToken,
+  requestAccessCanWrite,
   resolveImportStagingPath,
   revokeAccessSessions,
   saveAccessMode,
@@ -1935,6 +1970,7 @@ export {
   publicHealthStatus,
   repairMissingImportMaterialAssetsOnce,
   requestAccessToken,
+  requestAccessCanWrite,
   requestId,
   requestIpAllowed,
   requestOriginAllowed,

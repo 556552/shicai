@@ -116,7 +116,7 @@ function mapHistoryRow(row) {
 
 // 中文注释：是什么：loadHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadHistory(conn, filters = {}) {
-  const where = historyWhereClause(filters)
+  const where = historyWhereClause({ ...filters, limit: filters?.limit ?? 200 })
   const [rows] = await conn.query(`
     SELECT
       h.id,
@@ -144,6 +144,7 @@ async function loadHistory(conn, filters = {}) {
     LEFT JOIN material_groups g ON g.id = h.group_id
     ${where.sql}
     ORDER BY ${historyOrderBy(where.sortMode)}
+    LIMIT ${where.limit} OFFSET ${where.offset}
   `, where.params)
 
   return rows.map(mapHistoryRow)

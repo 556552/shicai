@@ -1,7 +1,12 @@
 import { inflateRawSync } from 'node:zlib'
 import { imageExtension, sha256 } from '../media/assets.mjs'
 import { safeZipPath } from '../utils/paths.mjs'
-import { MAX_ZIP_RESTORE_BYTES } from './config.mjs'
+import {
+  MAX_ZIP_ENTRY_BYTES,
+  MAX_ZIP_MANIFEST_BYTES,
+  MAX_ZIP_RESTORE_BYTES,
+  MAX_ZIP_RESTORE_ENTRIES,
+} from './config.mjs'
 
 // 中文注释：是什么：backupAssetArchivePath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupAssetArchivePath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backupAssetArchivePath(asset, content) {
@@ -111,8 +116,7 @@ function assertZipRange(buffer, offset, length, message) {
   }
 }
 
-// 中文注释：是什么：parseZipArchive 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseZipArchive 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function parseZipArchive(buffer) {
+function indexZipArchive(buffer) {
   let eocdOffset = -1
   for (let offset = buffer.length - 22; offset >= 0; offset -= 1) {
     if (buffer.readUInt32LE(offset) === 0x06054b50) {
@@ -123,8 +127,9 @@ function parseZipArchive(buffer) {
   if (eocdOffset < 0) throw new Error('备份 ZIP 格式不正确')
 
   const entryCount = buffer.readUInt16LE(eocdOffset + 10)
+  if (entryCount > MAX_ZIP_RESTORE_ENTRIES) throw new Error('备份 ZIP 文件数量过多')
   const centralOffset = buffer.readUInt32LE(eocdOffset + 16)
-  const files = new Map()
+  const entries = new Map()
   let offset = centralOffset
   let totalUncompressed = 0
 
@@ -143,40 +148,79 @@ function parseZipArchive(buffer) {
     const name = safeZipPath(buffer.subarray(offset + 46, offset + 46 + nameLength).toString())
     offset += 46 + nameLength + extraLength + commentLength
     if (name.endsWith('/')) continue
+    if (entries.has(name)) throw new Error(`备份 ZIP 包含重复文件：${name}`)
     totalUncompressed += uncompressedSize
     if (totalUncompressed > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 解压后文件过大')
-    assertZipRange(buffer, localOffset, 30, '备份 ZIP 文件头损坏')
-    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('备份 ZIP 文件头损坏')
-    const localMethod = buffer.readUInt16LE(localOffset + 8)
-    const localChecksum = buffer.readUInt32LE(localOffset + 14)
-    const localCompressedSize = buffer.readUInt32LE(localOffset + 18)
-    const localUncompressedSize = buffer.readUInt32LE(localOffset + 22)
-    if (
-      localMethod !== method ||
-      localChecksum !== expectedChecksum ||
-      localCompressedSize !== compressedSize ||
-      localUncompressedSize !== uncompressedSize
-    ) {
-      throw new Error(`备份 ZIP 文件头不一致：${name}`)
+    if (uncompressedSize > MAX_ZIP_ENTRY_BYTES && name !== 'manifest.json') {
+      throw new Error(`备份 ZIP 单个文件过大：${name}`)
     }
-    const localNameLength = buffer.readUInt16LE(localOffset + 26)
-    const localExtraLength = buffer.readUInt16LE(localOffset + 28)
-    const dataOffset = localOffset + 30 + localNameLength + localExtraLength
-    assertZipRange(buffer, localOffset + 30, localNameLength + localExtraLength, '备份 ZIP 文件头损坏')
-    assertZipRange(buffer, dataOffset, compressedSize, `备份 ZIP 内容损坏：${name}`)
-    const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize)
-    const content =
-      method === 0
-        ? compressed
-        : method === 8
-          ? inflateRawSync(compressed, { maxOutputLength: Math.max(1, Math.min(uncompressedSize, MAX_ZIP_RESTORE_BYTES)) })
-          : null
-    if (!content) throw new Error(`不支持的 ZIP 压缩方式：${method}`)
-    if (content.length !== uncompressedSize) throw new Error(`ZIP 文件大小校验失败：${name}`)
-    if (crc32(content) !== expectedChecksum) throw new Error(`ZIP 文件 CRC 校验失败：${name}`)
-    files.set(name, content)
+    entries.set(name, {
+      name,
+      method,
+      expectedChecksum,
+      compressedSize,
+      uncompressedSize,
+      localOffset,
+    })
   }
 
+  return { entries, totalUncompressed }
+}
+
+function readZipEntry(buffer, entry, options = {}) {
+  if (!entry) return null
+  const maxBytes = Math.max(1, Number(options.maxBytes) || MAX_ZIP_ENTRY_BYTES)
+  if (entry.uncompressedSize > maxBytes) throw new Error(`备份 ZIP 单个文件过大：${entry.name}`)
+  assertZipRange(buffer, entry.localOffset, 30, '备份 ZIP 文件头损坏')
+  if (buffer.readUInt32LE(entry.localOffset) !== 0x04034b50) throw new Error('备份 ZIP 文件头损坏')
+  const localMethod = buffer.readUInt16LE(entry.localOffset + 8)
+  const localChecksum = buffer.readUInt32LE(entry.localOffset + 14)
+  const localCompressedSize = buffer.readUInt32LE(entry.localOffset + 18)
+  const localUncompressedSize = buffer.readUInt32LE(entry.localOffset + 22)
+  if (
+    localMethod !== entry.method ||
+    localChecksum !== entry.expectedChecksum ||
+    localCompressedSize !== entry.compressedSize ||
+    localUncompressedSize !== entry.uncompressedSize
+  ) {
+    throw new Error(`备份 ZIP 文件头不一致：${entry.name}`)
+  }
+  const localNameLength = buffer.readUInt16LE(entry.localOffset + 26)
+  const localExtraLength = buffer.readUInt16LE(entry.localOffset + 28)
+  const dataOffset = entry.localOffset + 30 + localNameLength + localExtraLength
+  assertZipRange(buffer, entry.localOffset + 30, localNameLength + localExtraLength, '备份 ZIP 文件头损坏')
+  assertZipRange(buffer, dataOffset, entry.compressedSize, `备份 ZIP 内容损坏：${entry.name}`)
+  const compressed = buffer.subarray(dataOffset, dataOffset + entry.compressedSize)
+  const content =
+    entry.method === 0
+      ? compressed
+      : entry.method === 8
+        ? inflateRawSync(compressed, { maxOutputLength: Math.max(1, Math.min(entry.uncompressedSize, maxBytes)) })
+        : null
+  if (!content) throw new Error(`不支持的 ZIP 压缩方式：${entry.method}`)
+  if (content.length !== entry.uncompressedSize) throw new Error(`ZIP 文件大小校验失败：${entry.name}`)
+  if (crc32(content) !== entry.expectedChecksum) throw new Error(`ZIP 文件 CRC 校验失败：${entry.name}`)
+  return content
+}
+
+function openZipArchive(buffer) {
+  const index = indexZipArchive(buffer)
+  return {
+    entries: index.entries,
+    totalUncompressed: index.totalUncompressed,
+    readFile(name, options) {
+      return readZipEntry(buffer, index.entries.get(safeZipPath(name)), options)
+    },
+  }
+}
+
+// 中文注释：是什么：parseZipArchive 的函数实现；为什么：兼容既有调用返回文件 Map；用处：测试和少量直接解析场景；目的：恢复流程改用 openZipArchive 后避免一次性解压全部文件。
+function parseZipArchive(buffer) {
+  const archive = openZipArchive(buffer)
+  const files = new Map()
+  for (const name of archive.entries.keys()) {
+    files.set(name, archive.readFile(name))
+  }
   return files
 }
 
@@ -196,8 +240,8 @@ async function createBackupZip(conn, options = {}) {
 
 async function restoreBackupZip(conn, buffer, options = {}) {
   if (typeof options.restoreBackupData !== 'function') throw new Error('备份数据恢复器未配置')
-  const files = parseZipArchive(buffer)
-  const manifest = files.get('manifest.json')
+  const archive = openZipArchive(buffer)
+  const manifest = archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
   if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
   let backup
   try {
@@ -212,7 +256,7 @@ async function restoreBackupZip(conn, buffer, options = {}) {
     // 中文注释：是什么：readAssetBase64 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAssetBase64 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     readAssetBase64: async (asset) => {
       const assetPath = safeZipPath(asset.assetPath)
-      const content = files.get(assetPath)
+      const content = archive.readFile(assetPath)
       if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
       return content.toString('base64')
     },

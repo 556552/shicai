@@ -75,8 +75,14 @@ function mapMaterialItem(row) {
 }
 
 // 中文注释：是什么：loadItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function loadItems(conn, groupId) {
+async function loadItems(conn, groupId, options = {}) {
   if (!groupId) return []
+  const randomCandidateMode = options.randomCandidate === true
+  const limitClause = randomCandidateMode ? `LIMIT ${normalizedRandomCandidateLimit(options.limit)}` : ''
+  const randomCandidateClause = randomCandidateMode
+    ? `AND enabled = 1
+      AND EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)`
+    : ''
   const [rows] = await conn.execute(
     `
     SELECT
@@ -99,7 +105,9 @@ async function loadItems(conn, groupId) {
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items
     WHERE group_id = ? AND deleted_at IS NULL
-    ORDER BY id DESC
+    ${randomCandidateClause}
+    ORDER BY ${randomCandidateMode ? 'RAND(), pinned DESC, favorite DESC, id DESC' : 'id DESC'}
+    ${limitClause}
     `,
     [groupId],
   )
@@ -108,12 +116,14 @@ async function loadItems(conn, groupId) {
 }
 
 // 中文注释：是什么：loadItemsForGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItemsForGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function loadItemsForGroups(conn, groupIds) {
+async function loadItemsForGroups(conn, groupIds, options = {}) {
   // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const ids = [...new Set((groupIds ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))]
   if (!ids.length) return []
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const placeholders = ids.map(() => '?').join(',')
+  const randomCandidateMode = options.randomCandidate === true
+  const limitClause = randomCandidateMode ? `LIMIT ${normalizedRandomCandidateLimit(options.limit)}` : ''
   const [rows] = await conn.query(
     `
     SELECT
@@ -137,12 +147,19 @@ async function loadItemsForGroups(conn, groupIds) {
     FROM material_items
     WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL
       AND EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)
-    ORDER BY group_id ASC, id DESC
+    ORDER BY ${randomCandidateMode ? 'RAND(), group_id ASC, pinned DESC, favorite DESC, id DESC' : 'group_id ASC, id DESC'}
+    ${limitClause}
     `,
     ids,
   )
 
   return rows.map(mapMaterialItem)
+}
+
+function normalizedRandomCandidateLimit(value) {
+  const limit = Number(value)
+  if (!Number.isFinite(limit) || limit <= 0) return 50_000
+  return Math.min(200_000, Math.max(1_000, Math.floor(limit)))
 }
 
 // 中文注释：是什么：normalizeMaterialQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMaterialQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

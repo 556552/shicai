@@ -1425,12 +1425,19 @@ async function addConfigTemplateCenterSchema(conn) {
 
 // 中文注释：全局搜索使用 MySQL 全文索引做首轮命中，拼音和模糊匹配在业务层小范围补偿。
 async function addSearchFulltextSchema(conn) {
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
   const addFulltext = async (sql) => {
     await conn.query(sql).catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   }
 
+  await addColumn('ALTER TABLE generation_history ADD COLUMN result_name VARCHAR(160) NULL')
+  await addColumn('ALTER TABLE generation_history ADD COLUMN result_set TINYINT(1) NOT NULL DEFAULT 0')
   await addFulltext('ALTER TABLE material_items ADD FULLTEXT KEY ftx_material_global_search (title, value, tags_json, note)')
   await addFulltext('ALTER TABLE quote_items ADD FULLTEXT KEY ftx_quote_global_search (value, tags_json)')
   await addFulltext('ALTER TABLE generation_history ADD FULLTEXT KEY ftx_history_global_search (result_name, source_label, result, rule_snapshot)')

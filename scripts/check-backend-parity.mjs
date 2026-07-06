@@ -728,4 +728,21 @@ if (!tauriClearHistoryBlock.includes('history_where_clause')) {
   process.exit(1)
 }
 
+const serverSearchFulltextStart = browserRuntimeSource.indexOf('async function addSearchFulltextSchema')
+if (serverSearchFulltextStart < 0) throw new Error('无法定位浏览器服务 search_fulltext 迁移')
+const serverSearchFulltextBlock = browserRuntimeSource.slice(
+  serverSearchFulltextStart,
+  browserRuntimeSource.indexOf('\n}\n\nexport const SCHEMA_MIGRATIONS', serverSearchFulltextStart),
+)
+const tauriSearchFulltextStart = tauriSource.indexOf('fn add_search_fulltext_schema')
+if (tauriSearchFulltextStart < 0) throw new Error('无法定位 Tauri search_fulltext 迁移')
+const tauriSearchFulltextBlock = tauriSource.slice(
+  tauriSearchFulltextStart,
+  tauriSource.indexOf('\n\n// 中文注释：是什么：add_complex_request_schema', tauriSearchFulltextStart),
+)
+for (const column of ['result_name', 'result_set']) {
+  assertIncludes(serverSearchFulltextBlock, `ADD COLUMN ${column}`, `浏览器服务 search_fulltext 迁移 ${column}`)
+  assertIncludes(tauriSearchFulltextBlock, `${column} `, `Tauri search_fulltext 迁移 ${column}`)
+}
+
 console.log(`后端契约一致：${serverCommands.size} browser commands, ${tauriCommands.size} tauri commands`)

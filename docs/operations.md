@@ -75,12 +75,16 @@ npm run check:structure
 ## 运行环境变量
 
 - `MOBILE_PORT`：浏览器服务端口，默认 `4174`。
-- `MOBILE_ACCESS_PASSWORD`：固定手机访问密码。
+- `MOBILE_HOST`：浏览器服务监听地址，默认 `0.0.0.0`；仅本机使用可设置为 `127.0.0.1`。
+- `MOBILE_ACCESS_PASSWORD`：固定手机访问密码；不要使用示例占位值，服务启动时会拒绝已知占位密码。
 - `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `same-origin`；可设置为具体来源、逗号分隔来源，或明确设置为 `*` 放开全部来源。
 - `ACCESS_ALLOWED_IPS`：可选访问 IP 白名单，逗号分隔；配置后非白名单 IP 会被拒绝。
 - `TRUST_PROXY_HEADERS`：是否信任 `X-Forwarded-*` 请求头，默认关闭；仅在可信反向代理会覆盖这些头时设置为 `1`。
+- `ACCESS_COOKIE_SECURE`：访问 cookie 的 `Secure` 策略，默认 `auto`；HTTPS 或可信代理上报 `x-forwarded-proto=https` 时自动启用，也可设置为 `1` 强制启用。
 - `ACCESS_MAX_FAILURES` / `ACCESS_FAILURE_WINDOW_MS`：访问密码错误限流，默认 10 分钟内最多 8 次。
 - `ACCESS_TOKEN_TTL_MS`：浏览器访问 token 和 cookie 有效期，默认 7 天。
+- `MAX_ZIP_RESTORE_ENTRIES` / `MAX_ZIP_ENTRY_BYTES` / `MAX_ZIP_MANIFEST_BYTES`：ZIP 恢复的文件数量、单文件和 manifest 大小限制。
+- `OPEN_WEBHOOK_TIMEOUT_MS` / `OPEN_WEBHOOK_ALLOWED_HOSTS`：开放能力 webhook 的发送超时和可选主机允许列表。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。

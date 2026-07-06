@@ -67,6 +67,11 @@ function mergeCommandDomains(domains) {
   return merged
 }
 
+function requestHeaderAccessToken(req) {
+  const header = req.headers['x-access-token']
+  return `${Array.isArray(header) ? header[0] : header ?? ''}`
+}
+
 const commandContext = createServerCommandContext()
 
 // Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
@@ -88,18 +93,29 @@ const commands = mergeCommandDomains({
 const server = http.createServer(async (req, res) => {
   const requestIdValue = requestId(req)
   const startedAtMs = Date.now()
+  let url
+  try {
+    url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+  } catch (error) {
+    logError(error, req, requestIdValue)
+    sendJson(res, 400, { error: errorMessage(error) })
+    return
+  }
+  const isBookmarkSave = url.pathname === '/api/bookmark_save'
   res.requestId = requestIdValue
   res.corsOrigin = responseCorsOrigin(req)
   logAccess(req, res, requestIdValue, startedAtMs)
 
   if (req.method === 'OPTIONS') {
+    if (isBookmarkSave && req.headers.origin) {
+      res.corsOrigin = req.headers.origin
+    }
     sendJson(res, 204, null)
     return
   }
 
   try {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
-    const bookmarkToken = url.pathname === '/api/bookmark_save' ? `${url.searchParams.get('token') ?? ''}` : ''
+    const bookmarkToken = isBookmarkSave ? requestHeaderAccessToken(req) : ''
     const bookmarkOriginAllowed =
       req.method === 'POST' &&
       Boolean(bookmarkToken) &&
@@ -198,20 +214,21 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 404, { error: `未知接口：${command}` })
         return
       }
+      const accessToken = bookmarkToken || requestAccessToken(req)
       if (
         getAccessConfig()?.required &&
         !PUBLIC_COMMANDS.has(command) &&
-        !verifyAccessToken(bookmarkToken || requestAccessToken(req), req)
+        !verifyAccessToken(accessToken, req)
       ) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return
       }
-      assertCommandWritable(command)
+      assertCommandWritable(command, req, accessToken)
 
       const payload = validateCommandPayload(command, await readJsonBody(req))
       const result = await handler(payload, req)
       if (command === 'verify_access' && result?.token) {
-        setAccessCookie(res, result.token)
+        setAccessCookie(res, result.token, req)
       }
       logAudit(req, command, requestIdValue)
       runBackgroundTask('open-webhook', () => notifyOpenWebhook(command, {

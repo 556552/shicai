@@ -31,6 +31,8 @@ mod background_commands;
 pub(crate) type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
 const MAX_RANDOM_WEIGHT: f64 = 1_000_000.0;
+const DEFAULT_RANDOM_CANDIDATE_LIMIT: u64 = 50_000;
+const MAX_RANDOM_CANDIDATE_LIMIT: u64 = 200_000;
 const DEFAULT_MATERIAL_PAGE_SIZE: u64 = 200;
 const MAX_MATERIAL_PAGE_SIZE: u64 = 500;
 const DEFAULT_HISTORY_PAGE_SIZE: u64 = 100;
@@ -434,6 +436,8 @@ struct GenerationHistory {
     group_id: Option<u64>,
     group_name: Option<String>,
     source_label: Option<String>,
+    result_name: Option<String>,
+    result_set: bool,
     count_requested: u64,
     allow_repeat: bool,
     output_format: String,
@@ -1213,6 +1217,14 @@ struct BackupItem {
     #[serde(default)]
     content_hash: Option<String>,
     #[serde(default)]
+    note: Option<String>,
+    #[serde(default)]
+    favorite: bool,
+    #[serde(default)]
+    pinned: bool,
+    #[serde(default)]
+    source_meta: Option<serde_json::Value>,
+    #[serde(default)]
     assets: Vec<BackupAsset>,
 }
 
@@ -1255,6 +1267,10 @@ struct BackupHistory {
     group_name: Option<String>,
     #[serde(default)]
     source_label: Option<String>,
+    #[serde(default)]
+    result_name: Option<String>,
+    #[serde(default)]
+    result_set: bool,
     count_requested: u64,
     allow_repeat: bool,
     output_format: String,
@@ -3499,6 +3515,8 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             group_id BIGINT UNSIGNED NULL,
             source_label VARCHAR(120) NULL,
+            result_name VARCHAR(160) NULL,
+            result_set TINYINT(1) NOT NULL DEFAULT 0,
             count_requested INT UNSIGNED NOT NULL,
             allow_repeat TINYINT(1) NOT NULL,
             output_format VARCHAR(40) NOT NULL,
@@ -3527,6 +3545,12 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(mysql::Error::MySqlError(err)) if err.code == 1060 => {}
         Err(err) => return Err(format!("无法更新历史来源字段：{err}")),
     }
+    add_column_if_missing(conn, "generation_history", "result_name VARCHAR(160) NULL")?;
+    add_column_if_missing(
+        conn,
+        "generation_history",
+        "result_set TINYINT(1) NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(conn, "generation_history", "result_payload LONGTEXT NULL")?;
     add_column_if_missing(conn, "generation_history", "rule_snapshot LONGTEXT NULL")?;
     add_column_if_missing(
@@ -3951,6 +3975,11 @@ fn add_config_template_center_schema(conn: &mut PooledConn) -> AppResult<()> {
 // 中文注释：全局搜索先走 MySQL 全文索引，拼音首字母和模糊匹配由搜索模块做轻量补偿。
 fn add_search_fulltext_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "generation_history", "result_name VARCHAR(160) NULL")?;
+    add_column_if_missing(
+        conn,
+        "generation_history",
+        "result_set TINYINT(1) NOT NULL DEFAULT 0",
+    )?;
     add_index_if_missing(
         conn,
         "material_items",
@@ -5481,6 +5510,7 @@ fn resolve_active_group_id(
 }
 
 // 中文注释：是什么：load_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[allow(dead_code)]
 fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<MaterialItem>> {
     let Some(group_id) = group_id else {
         return Ok(Vec::new());
@@ -5518,6 +5548,49 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
         material_item_from_row,
     )
     .map_err(|err| format!("无法读取素材：{err}"))
+}
+
+fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64) -> AppResult<Vec<MaterialItem>> {
+    let Some(group_id) = group_id else {
+        return Ok(Vec::new());
+    };
+    let limit = normalized_random_candidate_limit(limit);
+
+    conn.exec_map::<Row, _, _, _, _>(
+        format!(
+            r#"
+            SELECT
+                id,
+                group_id,
+                item_type,
+                title,
+                value,
+                tags_json,
+                enabled,
+                weight,
+                content_hash,
+                note,
+                favorite,
+                pinned,
+                source_meta_json,
+                import_session_id,
+                (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
+                DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM material_items
+            WHERE group_id = :group_id AND enabled = 1 AND deleted_at IS NULL
+                AND EXISTS (
+                    SELECT 1 FROM material_groups g
+                    WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+                )
+            ORDER BY RAND(), pinned DESC, favorite DESC, id DESC
+            LIMIT {limit}
+            "#
+        ),
+        params! { "group_id" => group_id },
+        material_item_from_row,
+    )
+    .map_err(|err| format!("无法读取随机素材：{err}"))
 }
 
 // 中文注释：是什么：load_items_for_group_ids 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_items_for_group_ids 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -5571,6 +5644,71 @@ fn load_items_for_group_ids(
         material_item_from_row,
     )
     .map_err(|err| format!("无法读取混合素材：{err}"))
+}
+
+fn load_random_items_for_group_ids(
+    conn: &mut PooledConn,
+    group_ids: impl IntoIterator<Item = u64>,
+    limit: u64,
+) -> AppResult<Vec<MaterialItem>> {
+    let ids: Vec<u64> = group_ids
+        .into_iter()
+        .filter(|id| *id > 0)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let id_list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    let limit = normalized_random_candidate_limit(limit);
+    let sql = format!(
+        r#"
+        SELECT
+            id,
+            group_id,
+            item_type,
+            title,
+            value,
+            tags_json,
+            enabled,
+            weight,
+            content_hash,
+            note,
+            favorite,
+            pinned,
+            source_meta_json,
+            import_session_id,
+            (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
+            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+            DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM material_items
+        WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
+            AND EXISTS (
+                SELECT 1 FROM material_groups g
+                WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+            )
+        ORDER BY RAND(), group_id ASC, pinned DESC, favorite DESC, id DESC
+        LIMIT {limit}
+        "#
+    );
+
+    conn.query_map::<Row, _, _, _>(
+        sql,
+        material_item_from_row,
+    )
+    .map_err(|err| format!("无法读取随机混合素材：{err}"))
+}
+
+fn normalized_random_candidate_limit(limit: u64) -> u64 {
+    limit.clamp(1_000, MAX_RANDOM_CANDIDATE_LIMIT)
+}
+
+fn random_candidate_limit(rule: &RandomRulePayload) -> u64 {
+    let count = rule.count.unwrap_or(1).clamp(1, MAX_GENERATION_COUNT);
+    let multiplier = if rule.fairness.enabled { 20 } else { 8 };
+    (count * multiplier).clamp(5_000, DEFAULT_RANDOM_CANDIDATE_LIMIT)
 }
 
 pub(crate) fn load_items_for_groups_data(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<MaterialItem>> {
@@ -6194,16 +6332,18 @@ pub(crate) fn generate_random_selection_data(
     let mut conn = mysql_conn(&config)?;
     run_schema_migrations(&mut conn)?;
     let requested_group_ids = group_ids.unwrap_or_default();
+    let rule = rule.unwrap_or_default();
+    let candidate_limit = random_candidate_limit(&rule);
     let items = if requested_group_ids.iter().any(|id| *id > 0) {
-        load_items_for_group_ids(&mut conn, requested_group_ids)?
+        load_random_items_for_group_ids(&mut conn, requested_group_ids, candidate_limit)?
     } else {
         let settings = load_settings(&mut conn)?;
         let active_group_id = group_id.or(settings.default_group_id);
-        load_items(&mut conn, active_group_id)?
+        load_random_items(&mut conn, active_group_id, candidate_limit)?
     };
     generate_random_selection_core(
         &mut conn,
-        rule.unwrap_or_default(),
+        rule,
         previous.unwrap_or_default(),
         items,
     )
@@ -7014,6 +7154,8 @@ fn load_history_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<V
             h.group_id,
             g.name,
             h.source_label,
+            h.result_name,
+            h.result_set,
             h.count_requested,
             h.allow_repeat,
             h.output_format,
@@ -7033,9 +7175,13 @@ fn load_history_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<V
         LEFT JOIN material_groups g ON g.id = h.group_id
         {where_sql}
         ORDER BY {}
+        LIMIT ? OFFSET ?
         "#,
         history_order_by(&query.sort_mode)
     );
+    let mut params = params;
+    params.push(Value::from(query.limit));
+    params.push(Value::from(query.offset));
     let rows: Vec<Row> = conn
         .exec(sql, Params::Positional(params))
     .map_err(|err| format!("无法读取历史记录：{err}"))?;
@@ -7049,6 +7195,8 @@ fn load_history_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppResult<V
                 group_id: row.take("group_id"),
                 group_name: row.take("name"),
                 source_label: row.take("source_label"),
+                result_name: row.take("result_name"),
+                result_set: row.take::<u8, _>("result_set").unwrap_or_default() != 0,
                 count_requested: row.take("count_requested").unwrap_or_default(),
                 allow_repeat: row.take::<u8, _>("allow_repeat").unwrap_or_default() != 0,
                 output_format: row.take("output_format").unwrap_or_default(),
@@ -7092,6 +7240,8 @@ fn load_history_page_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppRes
             h.group_id,
             g.name,
             h.source_label,
+            h.result_name,
+            h.result_set,
             h.count_requested,
             h.allow_repeat,
             h.output_format,
@@ -7128,6 +7278,8 @@ fn load_history_page_rows(conn: &mut PooledConn, query: &HistoryQuery) -> AppRes
                 group_id: row.take("group_id"),
                 group_name: row.take("name"),
                 source_label: row.take("source_label"),
+                result_name: row.take("result_name"),
+                result_set: row.take::<u8, _>("result_set").unwrap_or_default() != 0,
                 count_requested: row.take("count_requested").unwrap_or_default(),
                 allow_repeat: row.take::<u8, _>("allow_repeat").unwrap_or_default() != 0,
                 output_format: row.take("output_format").unwrap_or_default(),
@@ -8146,20 +8298,11 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
     let groups: Vec<(u64, String, Option<String>)> = conn
         .query("SELECT id, name, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC")
         .map_err(|err| format!("无法读取素材库：{err}"))?;
-    let items: Vec<(
-        u64,
-        u64,
-        String,
-        Option<String>,
-        String,
-        Option<String>,
-        u8,
-        f64,
-        Option<String>,
-    )> = conn
+    let items: Vec<Row> = conn
         .query(
             r#"
-            SELECT mi.id, mi.group_id, mi.item_type, mi.title, mi.value, mi.tags_json, mi.enabled, mi.weight, mi.content_hash
+            SELECT mi.id, mi.group_id, mi.item_type, mi.title, mi.value, mi.tags_json,
+                mi.enabled, mi.weight, mi.content_hash, mi.note, mi.favorite, mi.pinned, mi.source_meta_json
             FROM material_items mi
             INNER JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
             WHERE mi.deleted_at IS NULL
@@ -8241,7 +8384,9 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
 
     let mut items_by_group: HashMap<u64, Vec<BackupItem>> = HashMap::new();
     let mut item_id_to_backup_id: HashMap<u64, String> = HashMap::new();
-    for (id, group_id, item_type, title, value, tags_json, enabled, weight, content_hash) in items {
+    for mut row in items {
+        let id: u64 = row.take("id").unwrap_or_default();
+        let group_id: u64 = row.take("group_id").unwrap_or_default();
         let backup_id = format!("item-{id}");
         item_id_to_backup_id.insert(id, backup_id.clone());
         items_by_group
@@ -8249,13 +8394,17 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
             .or_default()
             .push(BackupItem {
                 backup_id: Some(backup_id),
-                item_type,
-                title,
-                value,
-                tags: parse_json_string_array(tags_json),
-                enabled: enabled != 0,
-                weight: normalized_weight(weight),
-                content_hash,
+                item_type: row.take("item_type").unwrap_or_default(),
+                title: row.take("title"),
+                value: row.take("value").unwrap_or_default(),
+                tags: parse_json_string_array(row.take("tags_json")),
+                enabled: row.take::<u8, _>("enabled").unwrap_or_default() != 0,
+                weight: normalized_weight(row.take("weight").unwrap_or(1.0)),
+                content_hash: row.take("content_hash"),
+                note: row.take("note"),
+                favorite: row.take::<u8, _>("favorite").unwrap_or_default() != 0,
+                pinned: row.take::<u8, _>("pinned").unwrap_or_default() != 0,
+                source_meta: parse_json_object_value(row.take("source_meta_json")),
                 assets: assets_by_item.remove(&id).unwrap_or_default(),
             });
     }
@@ -8291,10 +8440,10 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
             (id, (history_id, file_name, file_path, mime_type, file_size, sort_order))
         })
         .collect::<HashMap<_, _>>();
-    let history_rows: Vec<(u64, Option<String>, Option<String>, u64, u8, String, u8, String, Option<String>, Option<String>, u8, String)> = conn
+    let history_rows: Vec<Row> = conn
         .query(
             r#"
-            SELECT h.id, g.name, h.source_label, h.count_requested, h.allow_repeat,
+            SELECT h.id, g.name, h.source_label, h.result_name, h.result_set, h.count_requested, h.allow_repeat,
                 h.output_format, h.include_index, h.result, h.result_payload,
                 h.rule_snapshot, h.favorite,
                 DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
@@ -8307,12 +8456,15 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
         .map_err(|err| format!("无法读取历史记录：{err}"))?;
     let mut history_id_to_backup_id = HashMap::new();
     let mut history = Vec::new();
-    for (history_id, group_name, source_label, count_requested, allow_repeat, output_format, include_index, result, result_payload, rule_snapshot, favorite, created_at) in history_rows {
+    for mut row in history_rows {
+        let history_id: u64 = row.take("id").unwrap_or_default();
+        let group_name: Option<String> = row.take("name");
+        let source_label: Option<String> = row.take("source_label");
         let backup_id = format!("history-{history_id}");
         history_id_to_backup_id.insert(history_id, backup_id.clone());
         let mut result_item_keys = Vec::new();
         let mut media = None;
-        if let Some(raw_payload) = result_payload {
+        if let Some(raw_payload) = row.take::<Option<String>, _>("result_payload").flatten() {
             match serde_json::from_str::<HistoryMediaPayload>(&raw_payload) {
                 Ok(payload) => {
                     result_item_keys = payload
@@ -8373,16 +8525,18 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
             backup_id: Some(backup_id),
             group_name,
             source_label,
-            count_requested,
-            allow_repeat: allow_repeat != 0,
-            output_format,
-            include_index: include_index != 0,
-            result,
+            result_name: row.take("result_name"),
+            result_set: row.take::<u8, _>("result_set").unwrap_or_default() != 0,
+            count_requested: row.take("count_requested").unwrap_or_default(),
+            allow_repeat: row.take::<u8, _>("allow_repeat").unwrap_or_default() != 0,
+            output_format: row.take("output_format").unwrap_or_default(),
+            include_index: row.take::<u8, _>("include_index").unwrap_or_default() != 0,
+            result: row.take("result").unwrap_or_default(),
             result_item_keys,
             media,
-            favorite: favorite != 0,
-            rule_snapshot: rule_snapshot.and_then(|value| serde_json::from_str(&value).ok()),
-            created_at,
+            favorite: row.take::<u8, _>("favorite").unwrap_or_default() != 0,
+            rule_snapshot: row.take::<Option<String>, _>("rule_snapshot").flatten().and_then(|value| serde_json::from_str(&value).ok()),
+            created_at: row.take("created_at").unwrap_or_default(),
         });
     }
 
@@ -8493,7 +8647,7 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
     let presets = load_presets(conn)?;
 
     Ok(BackupData {
-        version: 4,
+        version: 5,
         exported_at,
         asset_bytes,
         warnings,
@@ -8548,12 +8702,40 @@ pub(crate) fn restore_backup_data(
             |file_path| file_path,
         )
         .map_err(|err| format!("无法读取旧图片：{err}"))?;
+    let old_import_staging_paths: Vec<String> = conn
+        .query_map(
+            r#"
+            SELECT staging_file_path FROM import_item_assets
+            UNION
+            SELECT thumbnail_staging_file_path AS staging_file_path
+            FROM import_item_assets
+            WHERE thumbnail_staging_file_path IS NOT NULL
+            "#,
+            |file_path| file_path,
+        )
+        .map_err(|err| format!("无法读取旧导入暂存文件：{err}"))?;
     let mut written_file_paths: Vec<String> = Vec::new();
 
     conn.query_drop("START TRANSACTION")
         .map_err(|err| format!("无法开始恢复事务：{err}"))?;
 
     let result = (|| -> AppResult<Option<u64>> {
+        conn.query_drop("DELETE FROM operation_journal")
+            .map_err(|err| format!("无法清空操作日志：{err}"))?;
+        conn.query_drop("DELETE FROM data_versions")
+            .map_err(|err| format!("无法清空版本记录：{err}"))?;
+        conn.query_drop("DELETE FROM display_observations")
+            .map_err(|err| format!("无法清空展示观测：{err}"))?;
+        conn.query_drop("DELETE FROM config_templates")
+            .map_err(|err| format!("无法清空配置模板：{err}"))?;
+        conn.query_drop("DELETE FROM auto_tag_rules")
+            .map_err(|err| format!("无法清空自动标签规则：{err}"))?;
+        conn.query_drop("DELETE FROM import_sessions")
+            .map_err(|err| format!("无法清空导入任务：{err}"))?;
+        conn.query_drop("DELETE FROM item_tags")
+            .map_err(|err| format!("无法清空标签索引：{err}"))?;
+        conn.query_drop("DELETE FROM tags")
+            .map_err(|err| format!("无法清空标签：{err}"))?;
         conn.query_drop("DELETE FROM generation_history")
             .map_err(|err| format!("无法清空历史记录：{err}"))?;
         conn.query_drop("DELETE FROM material_items")
@@ -8625,8 +8807,15 @@ pub(crate) fn restore_backup_data(
                 if restored_value.is_empty() && item.assets.is_empty() {
                     continue;
                 }
+                let note = item
+                    .note
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(|value| value.chars().take(2000).collect::<String>());
+                let source_meta_json = json_text(item.source_meta.clone());
                 conn.exec_drop(
-                    "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash) VALUES (:group_id, :item_type, :title, :value, :tags_json, :enabled, :weight, :content_hash)",
+                    "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, note, favorite, pinned, source_meta_json) VALUES (:group_id, :item_type, :title, :value, :tags_json, :enabled, :weight, :content_hash, :note, :favorite, :pinned, :source_meta_json)",
                     params! {
                         "group_id" => group_id,
                         "item_type" => if item.item_type.trim().is_empty() { "text" } else { item.item_type.trim() },
@@ -8636,6 +8825,10 @@ pub(crate) fn restore_backup_data(
                         "enabled" => if item.enabled { 1 } else { 0 },
                         "weight" => normalized_weight(item.weight),
                         "content_hash" => item.content_hash.as_deref().map(str::trim).filter(|value| !value.is_empty()),
+                        "note" => note,
+                        "favorite" => if item.favorite { 1 } else { 0 },
+                        "pinned" => if item.pinned { 1 } else { 0 },
+                        "source_meta_json" => source_meta_json,
                     },
                 )
                 .map_err(|err| format!("无法恢复素材：{err}"))?;
@@ -8793,13 +8986,15 @@ pub(crate) fn restore_backup_data(
             conn.exec_drop(
                 r#"
                 INSERT INTO generation_history
-                    (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite, created_at)
+                    (group_id, source_label, result_name, result_set, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite, created_at)
                 VALUES
-                    (:group_id, :source_label, :count_requested, :allow_repeat, :output_format, :include_index, :result, :rule_snapshot, :favorite, :created_at)
+                    (:group_id, :source_label, :result_name, :result_set, :count_requested, :allow_repeat, :output_format, :include_index, :result, :rule_snapshot, :favorite, :created_at)
                 "#,
                 params! {
                     "group_id" => group_id,
                     "source_label" => optional_label(entry.source_label.clone()),
+                    "result_name" => optional_label(entry.result_name.clone()),
+                    "result_set" => if entry.result_set { 1 } else { 0 },
                     "count_requested" => entry.count_requested,
                     "allow_repeat" => if entry.allow_repeat { 1 } else { 0 },
                     "output_format" => entry.output_format.clone(),
@@ -9046,6 +9241,7 @@ pub(crate) fn restore_backup_data(
                 .map_err(|err| format!("无法提交恢复事务：{err}"))?;
             clear_background_summary_cache();
             remove_material_files(app, &old_file_paths);
+            remove_import_staging_files(app, &old_import_staging_paths);
             Ok(default_group_id)
         }
         Err(err) => {

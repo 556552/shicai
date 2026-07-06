@@ -67,6 +67,9 @@ pub(crate) fn save_generation_history(
     app: AppHandle,
     group_id: Option<u64>,
     source_label: Option<String>,
+    result_name: Option<String>,
+    result_set: Option<bool>,
+    favorite: Option<bool>,
     count_requested: u64,
     allow_repeat: bool,
     output_format: String,
@@ -85,6 +88,7 @@ pub(crate) fn save_generation_history(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let source_label = optional_label(source_label);
+    let result_name = optional_label(result_name);
     let stats_item_ids = result_item_ids.clone();
     let rule_snapshot_json = rule_snapshot.as_ref().map(|value| value.to_string());
     conn.query_drop("START TRANSACTION")
@@ -93,19 +97,22 @@ pub(crate) fn save_generation_history(
         conn.exec_drop(
             r#"
             INSERT INTO generation_history
-                (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot)
+                (group_id, source_label, result_name, result_set, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite)
             VALUES
-                (:group_id, :source_label, :count_requested, :allow_repeat, :output_format, :include_index, :result, :rule_snapshot)
+                (:group_id, :source_label, :result_name, :result_set, :count_requested, :allow_repeat, :output_format, :include_index, :result, :rule_snapshot, :favorite)
             "#,
             params! {
                 "group_id" => group_id,
                 "source_label" => source_label,
+                "result_name" => result_name,
+                "result_set" => if result_set.unwrap_or(false) { 1 } else { 0 },
                 "count_requested" => count_requested,
                 "allow_repeat" => if allow_repeat { 1 } else { 0 },
                 "output_format" => output_format,
                 "include_index" => if include_index { 1 } else { 0 },
                 "result" => result,
                 "rule_snapshot" => rule_snapshot_json,
+                "favorite" => if favorite.unwrap_or(false) { 1 } else { 0 },
             },
         )
         .map_err(|err| format!("无法保存历史记录：{err}"))?;

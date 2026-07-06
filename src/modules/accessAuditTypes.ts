@@ -1,6 +1,7 @@
 export type AccessSessionEntry = {
   id: string
   current: boolean
+  writable?: boolean
   ip: string
   userAgent: string
   createdAt: string
@@ -34,6 +35,7 @@ export type AccessAuditState = {
   access?: {
     required: boolean
     readOnly: boolean
+    writable?: boolean
     source: string
     sessionTtlMs: number
     maxFailures: number

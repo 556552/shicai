@@ -27,6 +27,7 @@ export function createAccessRepository(ctx) {
     groupExists,
     parseJsonObject,
     recordAccessFailure,
+    requestAccessCanWrite,
     requestAccessToken,
     revokeAccessSessions,
     saveAccessMode,
@@ -44,10 +45,13 @@ export function createAccessRepository(ctx) {
   const accessCommands = {
     // 中文注释：是什么：access_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 access_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async access_status(_payload, req) {
+      const token = requestAccessToken(req)
+      const authenticated = verifyAccessToken(token, req)
       return {
         required: Boolean(ctx.accessConfig?.required),
-        authenticated: verifyAccessToken(requestAccessToken(req), req),
+        authenticated,
         readOnly: Boolean(ctx.accessConfig?.readOnly),
+        writable: !ctx.accessConfig?.required || (authenticated && requestAccessCanWrite(req, token)),
       }
     },
 
@@ -55,7 +59,7 @@ export function createAccessRepository(ctx) {
     async verify_access(payload, req) {
       assertAccessNotLocked(req)
       if (!ctx.accessConfig?.required) {
-        return { token: issueAccessToken(req), message: '无需访问密码' }
+        return { token: issueAccessToken(req, { writable: !ctx.accessReadOnly() }), message: '无需访问密码' }
       }
       if (!verifyAccessPassword(payload.password)) {
         recordAccessFailure(req, 'password')
@@ -65,7 +69,7 @@ export function createAccessRepository(ctx) {
       }
       clearAccessFailures(req)
       return {
-        token: issueAccessToken(req),
+        token: issueAccessToken(req, { writable: !ctx.accessReadOnly() }),
         message: '验证成功',
       }
     },
@@ -83,7 +87,7 @@ export function createAccessRepository(ctx) {
     },
 
     async issue_api_token(_payload, req) {
-      const token = issueAccessToken(req)
+      const token = issueAccessToken(req, { writable: requestAccessCanWrite(req) })
       return {
         token,
         headerName: 'x-access-token',
@@ -111,9 +115,9 @@ export function createAccessRepository(ctx) {
     },
 
     async bookmark_save(payload, req) {
-      const source = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {}
-      const title = `${source.title ?? ''}`.trim().slice(0, 180) || '网页摘录'
-      const url = `${source.url ?? ''}`.trim().slice(0, 2048)
+      const source = payload
+      const title = `${source.title ?? ''}`.trim() || '网页摘录'
+      const url = `${source.url ?? ''}`.trim()
       const selection = `${source.selection ?? ''}`.trim()
       const text = `${selection || source.text || source.html || ''}`.trim()
       if (!text && !url) throw new Error('没有可保存的网页文本')
@@ -124,11 +128,10 @@ export function createAccessRepository(ctx) {
         url,
         savedAt: new Date().toISOString(),
       }
-      const tags = Array.isArray(source.tags) ? source.tags : ['web']
+      const tags = Array.isArray(source.tags) && source.tags.length ? source.tags : ['web']
       return withConfiguredConn(async (conn) => {
-        const requestedGroupId = Number(source.groupId)
-        const [groups] = Number.isFinite(requestedGroupId) && requestedGroupId > 0
-          ? await conn.execute('SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1', [requestedGroupId])
+        const [groups] = source.groupId
+          ? await conn.execute('SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1', [source.groupId])
           : await conn.execute('SELECT id FROM material_groups WHERE archived = 0 AND deleted_at IS NULL ORDER BY id ASC LIMIT 1')
         const groupId = Number(groups[0]?.id)
         if (!groupId) throw new Error('请先创建可用素材库')

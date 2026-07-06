@@ -1,0 +1,44 @@
+import { Buffer } from 'node:buffer'
+import { describe, expect, it } from 'vitest'
+import {
+  createBackupZip,
+  restoreBackupZip,
+} from '../server/runtime/backup-zip.mjs'
+import {
+  normalizeOpenCapabilitySettings,
+} from '../server/runtime/open-capabilities.mjs'
+
+describe('server runtime security guards', () => {
+  it('rejects webhook URLs outside HTTP and HTTPS', () => {
+    expect(() => normalizeOpenCapabilitySettings({
+      webhook: { enabled: true, url: 'file:///etc/passwd' },
+    })).toThrow(/HTTP\/HTTPS/)
+    expect(() => normalizeOpenCapabilitySettings({
+      webhook: { enabled: true, url: 'https://user:pass@example.com/hook' },
+    })).toThrow(/用户名或密码/)
+  })
+
+  it('restores ZIP assets on demand through the archive reader', async () => {
+    const archive = await createBackupZip(null, {
+      async createBackupData(_conn, options) {
+        options.zipFiles.set('assets/used.txt', Buffer.from('used'))
+        options.zipFiles.set('assets/unused.txt', Buffer.from('unused'))
+        return {
+          version: 1,
+          assetBytes: 4,
+          warnings: [],
+          assets: [{ assetPath: 'assets/used.txt' }],
+        }
+      },
+    })
+    const restored = await restoreBackupZip(null, archive.buffer, {
+      async restoreBackupData(_conn, backup, helpers) {
+        const value = await helpers.readAssetBase64(backup.assets[0])
+        expect(value).toBe(Buffer.from('used').toString('base64'))
+        return 7
+      },
+    })
+
+    expect(restored.defaultGroupId).toBe(7)
+  })
+})

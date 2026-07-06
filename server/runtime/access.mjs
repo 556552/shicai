@@ -3,6 +3,7 @@ import { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypt
 import { errorMessage } from '../utils/errors.mjs'
 import {
   ACCESS_ALLOWED_IPS,
+  ACCESS_COOKIE_SECURE_MODE,
   ACCESS_CONTROL_ALLOW_ORIGIN,
   ACCESS_FAILURE_HISTORY_LIMIT,
   ACCESS_FAILURE_WINDOW_MS,
@@ -25,6 +26,7 @@ import {
 const sessionTokens = new Map()
 const accessFailures = new Map()
 const accessFailureRecords = []
+const WEAK_ACCESS_PASSWORD_PLACEHOLDERS = new Set(['change-this-mobile-access-password'])
 let accessConfig = null
 
 export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
@@ -58,17 +60,19 @@ const READ_COMMANDS = new Set([
   'load_random_stats',
   'load_memory_timeline',
   'load_analytics_report',
-  'test_open_webhook',
   'test_connection',
 ])
-const READ_ONLY_ADMIN_COMMANDS = new Set([
+const READ_ONLY_AUDITED_COMMANDS = new Set([
   'create_backup',
   'export_diagnostic_bundle',
   'export_memory_reviews',
   'global_search',
+])
+const READ_ONLY_ELEVATED_COMMANDS = new Set([
   'issue_api_token',
   'revoke_access_sessions',
   'save_access_mode',
+  'test_open_webhook',
 ])
 
 // 中文注释：是什么：legacyHashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 legacyHashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -163,6 +167,9 @@ async function readStoredAccessConfig({ warn = true } = {}) {
 async function readAccessConfig() {
   const envPassword = process.env.MOBILE_ACCESS_PASSWORD
   if (envPassword) {
+    if (WEAK_ACCESS_PASSWORD_PLACEHOLDERS.has(`${envPassword}`.trim().toLowerCase())) {
+      throw new Error('MOBILE_ACCESS_PASSWORD 仍是示例占位值，请替换为独立强密码')
+    }
     const stored = await readStoredAccessConfig({ warn: false })
     return {
       ...createAccessConfig(envPassword, 'env'),
@@ -190,12 +197,13 @@ function verifyAccessPassword(password) {
 }
 
 // 中文注释：是什么：issueAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 issueAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function issueAccessToken(req) {
+function issueAccessToken(req, options = {}) {
   const token = randomBytes(32).toString('hex')
   const now = Date.now()
   purgeAccessSessions(now)
   sessionTokens.set(token, {
     id: accessSessionId(token),
+    writable: typeof options.writable === 'boolean' ? options.writable : !accessReadOnly(),
     createdAt: now,
     lastSeenAt: now,
     expiresAt: now + ACCESS_TOKEN_TTL_MS,
@@ -263,11 +271,12 @@ function summarizeAccessSessions(req, limit = 50) {
   return [...sessionTokens.values()]
     .map((session) => {
       const normalized = typeof session === 'number'
-        ? { id: '', createdAt: session, lastSeenAt: session, expiresAt: session, ip: '', userAgent: '' }
+        ? { id: '', writable: false, createdAt: session, lastSeenAt: session, expiresAt: session, ip: '', userAgent: '' }
         : session
       return {
         id: normalized.id,
         current: normalized.id === currentSessionId,
+        writable: Boolean(normalized.writable),
         ip: normalized.ip || '',
         userAgent: normalized.userAgent || '',
         createdAt: new Date(Number(normalized.createdAt)).toISOString(),
@@ -368,6 +377,7 @@ function loadAccessAudit(req, options = {}) {
     access: {
       required: Boolean(accessConfig?.required),
       readOnly: accessReadOnly(),
+      writable: requestAccessCanWrite(req),
       source: `${accessConfig?.source ?? 'unknown'}`.slice(0, 40),
       sessionTtlMs: ACCESS_TOKEN_TTL_MS,
       maxFailures: ACCESS_MAX_FAILURES,
@@ -402,17 +412,30 @@ function revokeAccessSessions(req, options = {}) {
   }
 }
 
-function commandAllowedInReadOnly(command) {
+function accessTokenCanWrite(token, req) {
+  if (!accessConfig?.required) return true
+  if (!token || !verifyAccessToken(token, req)) return false
+  const session = sessionTokens.get(token)
+  return typeof session === 'object' && Boolean(session.writable)
+}
+
+function requestAccessCanWrite(req, token = '') {
+  if (!accessReadOnly() || !accessConfig?.required) return true
+  return accessTokenCanWrite(token || (req ? requestAccessToken(req) : ''), req)
+}
+
+function commandAllowedInReadOnly(command, req, token = '') {
   const name = `${command ?? ''}`
   return (
     PUBLIC_COMMANDS.has(name) ||
     READ_COMMANDS.has(name) ||
-    READ_ONLY_ADMIN_COMMANDS.has(name)
+    READ_ONLY_AUDITED_COMMANDS.has(name) ||
+    (READ_ONLY_ELEVATED_COMMANDS.has(name) && requestAccessCanWrite(req, token))
   )
 }
 
-function assertCommandWritable(command) {
-  if (!accessReadOnly() || commandAllowedInReadOnly(command)) return
+function assertCommandWritable(command, req, token = '') {
+  if (!accessReadOnly() || commandAllowedInReadOnly(command, req, token)) return
   const error = new Error('当前处于只读访问模式，写入类操作已被管理员禁用')
   error.statusCode = 403
   throw error
@@ -463,11 +486,22 @@ function requestAccessToken(req) {
   }
 }
 
+function requestIsSecure(req) {
+  const forwardedProto = req ? trustedForwardedHeader(req, 'x-forwarded-proto').toLowerCase() : ''
+  return forwardedProto === 'https' || Boolean(req?.socket?.encrypted)
+}
+
+function accessCookieSecureAttribute(req) {
+  if (/^(1|true|yes)$/i.test(ACCESS_COOKIE_SECURE_MODE)) return '; Secure'
+  if (/^(0|false|no)$/i.test(ACCESS_COOKIE_SECURE_MODE)) return ''
+  return requestIsSecure(req) ? '; Secure' : ''
+}
+
 // 中文注释：是什么：setAccessCookie 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setAccessCookie 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function setAccessCookie(res, token) {
+function setAccessCookie(res, token, req) {
   res.extraHeaders = {
     ...(res.extraHeaders ?? {}),
-    'set-cookie': `rst_access=${encodeURIComponent(token)}; Max-Age=${Math.floor(ACCESS_TOKEN_TTL_MS / 1000)}; Path=/; HttpOnly; SameSite=Lax`,
+    'set-cookie': `rst_access=${encodeURIComponent(token)}; Max-Age=${Math.floor(ACCESS_TOKEN_TTL_MS / 1000)}; Path=/; HttpOnly; SameSite=Lax${accessCookieSecureAttribute(req)}`,
   }
 }
 
@@ -530,7 +564,12 @@ function logError(error, req, requestIdValue) {
 
 // 中文注释：是什么：logAudit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logAudit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function logAudit(req, command, requestIdValue) {
-  if (commandAllowedInReadOnly(command) && !READ_ONLY_ADMIN_COMMANDS.has(command)) return
+  const name = `${command ?? ''}`
+  if (
+    commandAllowedInReadOnly(command, req) &&
+    !READ_ONLY_AUDITED_COMMANDS.has(name) &&
+    !READ_ONLY_ELEVATED_COMMANDS.has(name)
+  ) return
   void appendJsonLog(auditLogPath, {
     time: new Date().toISOString(),
     requestId: requestIdValue,
@@ -586,6 +625,7 @@ export function getAccessConfig() {
 export {
   accessClientKey,
   accessReadOnly,
+  accessTokenCanWrite,
   appendJsonLog,
   assertCommandWritable,
   assertAccessNotLocked,
@@ -603,6 +643,7 @@ export {
   requestIpAllowed,
   requestOriginAllowed,
   responseCorsOrigin,
+  requestAccessCanWrite,
   saveAccessMode,
   setAccessCookie,
   summarizeAccessFailures,

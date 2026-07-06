@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { readNumberEnv } from '../utils/numbers.mjs'
 
 export const PORT = readNumberEnv('MOBILE_PORT', 4174, { integer: true, min: 1, max: 65535 })
-export const HOST = '0.0.0.0'
+export const HOST = `${process.env.MOBILE_HOST ?? '0.0.0.0'}`.trim() || '0.0.0.0'
 export const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const distDir = path.join(projectRoot, 'dist')
 export const dataDir = path.join(projectRoot, 'server-data')
@@ -27,6 +27,9 @@ export const DEFAULT_BACKUP_ASSET_BYTES = 500 * 1024 * 1024
 export const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', MAX_BACKUP_ASSET_BYTES + 100 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
 export const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 80 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
+export const MAX_ZIP_RESTORE_ENTRIES = readNumberEnv('MAX_ZIP_RESTORE_ENTRIES', 10000, { integer: true, min: 1, max: 100000 })
+export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
+export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
 
 export const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
 export const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
@@ -43,6 +46,7 @@ export const ACCESS_FAILURE_HISTORY_LIMIT = readNumberEnv('ACCESS_FAILURE_HISTOR
 export const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
 export const ACCESS_PASSWORD_ITERATIONS = 120000
 export const ACCESS_READ_ONLY_DEFAULT = /^(1|true|yes)$/i.test(process.env.ACCESS_READ_ONLY ?? '')
+export const ACCESS_COOKIE_SECURE_MODE = `${process.env.ACCESS_COOKIE_SECURE ?? 'auto'}`.trim().toLowerCase()
 export const CONTENT_SECURITY_POLICY = `${process.env.CONTENT_SECURITY_POLICY ?? ''}`.trim()
 
 export const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
@@ -51,6 +55,11 @@ export const OPS_BACKUP_MAX_AGE_HOURS = readNumberEnv('OPS_BACKUP_MAX_AGE_HOURS'
 export const BACKUP_REMOTE_DEST = `${process.env.BACKUP_REMOTE_DEST ?? ''}`.trim()
 export const APP_LATEST_VERSION = `${process.env.APP_LATEST_VERSION ?? ''}`.trim()
 export const APP_RELEASE_NOTES_URL = `${process.env.APP_RELEASE_NOTES_URL ?? ''}`.trim()
+export const OPEN_WEBHOOK_TIMEOUT_MS = readNumberEnv('OPEN_WEBHOOK_TIMEOUT_MS', 5000, { integer: true, min: 500, max: 60000 })
+export const OPEN_WEBHOOK_ALLOWED_HOSTS = (process.env.OPEN_WEBHOOK_ALLOWED_HOSTS ?? '')
+  .split(',')
+  .map((value) => value.trim().toLowerCase())
+  .filter(Boolean)
 
 export const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',

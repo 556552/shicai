@@ -882,7 +882,13 @@ export function OpsGovernancePanel({
                       <LogOut size={15} />
                       <span>登出其他设备</span>
                     </NativeButton>
-                    <NativeButton className="native-action-button" type="button" onClick={() => void toggleAccessReadOnly()} disabled={busy || accessAuditLoading || !accessAudit}>
+                    <NativeButton
+                      className="native-action-button"
+                      type="button"
+                      onClick={() => void toggleAccessReadOnly()}
+                      disabled={busy || accessAuditLoading || !accessAudit || (accessAudit.access?.readOnly && accessAudit.access.writable === false)}
+                      title={accessAudit?.access?.readOnly && accessAudit.access.writable === false ? '当前会话只有只读权限' : undefined}
+                    >
                       <span>{accessAudit?.access?.readOnly ? '关闭只读' : '开启只读'}</span>
                     </NativeButton>
                   </div>

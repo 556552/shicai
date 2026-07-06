@@ -49,8 +49,8 @@ export function cliExamples(apiBase: string, apiToken: string) {
 export function bookmarkletCode(apiBase: string, apiToken: string) {
   const base = normalizedApiBase(apiBase)
   const token = apiToken || '<API_TOKEN>'
-  const endpoint = `${base}/api/bookmark_save?token=${encodeURIComponent(token)}`
-  const script = `const text=document.body&&document.body.innerText?document.body.innerText.slice(0,200000):"";const payload={title:document.title,url:location.href,selection:String(getSelection&&getSelection()||""),text};fetch("${endpoint}",{method:"POST",mode:"cors",headers:{"content-type":"text/plain"},body:JSON.stringify(payload)}).then(r=>alert(r.ok?"已保存网页文本":"保存失败 "+r.status)).catch(()=>alert("已发送保存请求，请回到应用查看"))`
+  const endpoint = `${base}/api/bookmark_save`
+  const script = `const text=document.body&&document.body.innerText?document.body.innerText.slice(0,200000):"";const payload={title:document.title,url:location.href,selection:String(getSelection&&getSelection()||""),text};fetch("${endpoint}",{method:"POST",mode:"cors",headers:{"content-type":"text/plain","x-access-token":"${token.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"},body:JSON.stringify(payload)}).then(r=>alert(r.ok?"已保存网页文本":"保存失败 "+r.status)).catch(()=>alert("已发送保存请求，请回到应用查看"))`
   return `javascript:${encodeURIComponent(script)}`
 }
 
