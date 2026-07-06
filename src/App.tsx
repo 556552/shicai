@@ -18,6 +18,7 @@ import {
   ListPlus,
   Lock,
   Maximize2,
+  Moon,
   Pencil,
   Pin,
   Play,
@@ -29,12 +30,14 @@ import {
   Shuffle,
   Sparkles,
   Star,
+  Sun,
   Trash2,
   Upload,
   Undo2,
   Unlock,
   X,
 } from 'lucide-react'
+import qrcode from 'qrcode-generator'
 import {
   type ClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -323,6 +326,23 @@ import {
 } from './modules'
 import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflineEditQueue'
 import { liveRegionRole } from './modules/a11yStatus'
+import {
+  DEFAULT_WORKSPACE_MODULE_ORDER,
+  STARTER_MATERIAL_EXAMPLES,
+  STARTER_MATERIAL_GROUP_NAME,
+  STARTER_QUOTE_GROUP_NAME,
+  STARTER_QUOTE_LINES,
+  moveWorkspaceModuleInOrder,
+  normalizeThemeMode,
+  readRecentOpenEntries,
+  readStoredWorkspaceModuleOrder,
+  rememberRecentOpenEntry,
+  workspaceModuleLabel,
+  writeRecentOpenEntries,
+  writeStoredWorkspaceModuleOrder,
+  type RecentOpenEntry,
+  type UserThemeMode,
+} from './modules/userExperience'
 
 import type {
   AccessState,
@@ -637,6 +657,18 @@ function readStoredWorkspaceModule(): WorkspaceModule {
 function writeStoredWorkspaceModule(module: WorkspaceModule) {
   if (typeof window === 'undefined') return
   writeLocalStorageItem(WORKSPACE_MODULE_KEY, module)
+}
+
+function mobileAccessQrSvg(value: string) {
+  if (!value.trim()) return ''
+  try {
+    const qr = qrcode(0, 'M')
+    qr.addData(value)
+    qr.make()
+    return qr.createSvgTag({ scalable: true, margin: 2, cellSize: 4 })
+  } catch {
+    return ''
+  }
 }
 
 // 中文注释：是什么：mobileViewForWorkspace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mobileViewForWorkspace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1121,6 +1153,8 @@ function App() {
   const [openApiToken, setOpenApiToken] = useState(() => savedAccessToken())
   const [openCapabilitySettings, setOpenCapabilitySettings] = useState<OpenCapabilitySettings>(defaultOpenCapabilitySettings)
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
+  const [workspaceModuleOrder, setWorkspaceModuleOrder] = useState<WorkspaceModule[]>(readStoredWorkspaceModuleOrder)
+  const [recentOpenEntries, setRecentOpenEntries] = useState<RecentOpenEntry[]>(readRecentOpenEntries)
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
@@ -1225,6 +1259,11 @@ function App() {
   const documentImportTriggerRef = useRef<HTMLElement | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
+  const themeMode = normalizeThemeMode(data?.settings.theme)
+  const browserAccessQrSvg = useMemo(
+    () => browserMode ? mobileAccessQrSvg(browserAddress) : '',
+    [browserAddress, browserMode],
+  )
   applyHistoryDetailRef.current = applyHistoryDetail
 
   confirmDialogKeyboardRef.current = {
@@ -1243,6 +1282,15 @@ function App() {
       setConfirmAction(null)
     },
   }
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (themeMode === 'system') {
+      root.removeAttribute('data-theme')
+      return
+    }
+    root.setAttribute('data-theme', themeMode)
+  }, [themeMode])
 
   // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const focusAfterStateUpdate = useCallback((element: HTMLElement | null) => {
@@ -3767,6 +3815,43 @@ function App() {
     }
   }
 
+  function rememberRecentOpen(entry: Omit<RecentOpenEntry, 'openedAt'>) {
+    setRecentOpenEntries((current) => {
+      const next = rememberRecentOpenEntry(current, {
+        ...entry,
+        openedAt: new Date().toISOString(),
+      })
+      writeRecentOpenEntries(next)
+      return next
+    })
+  }
+
+  function updateThemeMode(mode: UserThemeMode) {
+    void persistSettings({ theme: mode })
+  }
+
+  function toggleThemeMode() {
+    const nextMode: UserThemeMode = themeMode === 'dark' ? 'light' : themeMode === 'light' ? 'system' : 'dark'
+    updateThemeMode(nextMode)
+  }
+
+  function moveWorkspaceModulePreference(module: WorkspaceModule, direction: -1 | 1) {
+    setWorkspaceModuleOrder((current) => {
+      const next = moveWorkspaceModuleInOrder(current, module, direction)
+      writeStoredWorkspaceModuleOrder(next)
+      return next
+    })
+  }
+
+  function resetWorkspaceModulePreference() {
+    setWorkspaceModuleOrder(DEFAULT_WORKSPACE_MODULE_ORDER)
+    writeStoredWorkspaceModuleOrder(DEFAULT_WORKSPACE_MODULE_ORDER)
+  }
+
+  function setUndoableBatchNotice(message: string) {
+    setNotice(`${message}。可在设置 / 运维的数据治理中心查看操作日志并撤销或恢复。`)
+  }
+
   // 中文注释：是什么：updateResultDisplayMode 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 updateResultDisplayMode 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function updateResultDisplayMode(mode: ResultDisplayMode) {
     setResultDisplayMode(mode)
@@ -3873,6 +3958,47 @@ function App() {
       setNewGroupName('')
       applyData(result.data)
       setNotice(result.message)
+    })
+  }
+
+  async function createStarterExampleData() {
+    if (!statusOk) return
+    await runAction(async () => {
+      let nextData = data
+      if (!nextData) throw new Error('数据尚未加载完成')
+      let materialGroup = nextData?.groups.find((group) => group.name === STARTER_MATERIAL_GROUP_NAME)
+      if (!materialGroup) {
+        const created = await materialBackend.createGroup(STARTER_MATERIAL_GROUP_NAME)
+        nextData = created.data
+        materialGroup = created.data.groups.find((group) => group.name === STARTER_MATERIAL_GROUP_NAME)
+          ?? created.data.groups.find((group) => group.id === created.data.activeGroupId)
+      }
+      if (!materialGroup) throw new Error('示例素材库创建失败')
+
+      const savedMaterials = await materialBackend.addComplexItems(materialGroup.id, STARTER_MATERIAL_EXAMPLES, true)
+      nextData = savedMaterials.data
+
+      let quoteGroup = nextData.quoteGroups.find((group) => group.name === STARTER_QUOTE_GROUP_NAME)
+      if (!quoteGroup) {
+        const createdQuoteGroup = await quoteBackend.createQuoteGroup(STARTER_QUOTE_GROUP_NAME, materialGroup.id)
+        nextData = createdQuoteGroup.data
+        quoteGroup = createdQuoteGroup.data.quoteGroups.find((group) => group.name === STARTER_QUOTE_GROUP_NAME)
+      }
+      if (quoteGroup) {
+        const savedQuotes = await quoteBackend.addQuotes(
+          quoteGroup.id,
+          STARTER_QUOTE_LINES.join('\n'),
+          true,
+          materialGroup.id,
+        )
+        nextData = savedQuotes.data
+      }
+
+      applyData(nextData)
+      updateActiveWorkspaceModule('materials')
+      setMobileView('materials')
+      setMaterialLibraryDialogOpen(false)
+      setNotice(`已载入新手示例数据：${STARTER_MATERIAL_GROUP_NAME} / ${STARTER_QUOTE_GROUP_NAME}`)
     })
   }
 
@@ -5214,7 +5340,7 @@ function App() {
       const result = await materialBackend.batchUpdateItems(ids, enabled, selectedGroupId)
       setSelectedItemIds(new Set())
       applyData(result.data)
-      setNotice(result.message)
+      setUndoableBatchNotice(result.message)
     })
   }
 
@@ -5228,7 +5354,7 @@ function App() {
       setBatchReplaceFind('')
       setBatchReplaceValue('')
       applyData(result.data)
-      setNotice(result.message)
+      setUndoableBatchNotice(result.message)
     })
   }
 
@@ -5244,7 +5370,7 @@ function App() {
       setSelectedItemIds(new Set())
       setBatchWeightValue('')
       applyData(result.data)
-      setNotice(result.message)
+      setUndoableBatchNotice(result.message)
     })
   }
 
@@ -5265,7 +5391,7 @@ function App() {
       setPendingBatchDeleteIds([])
       setSelectedItemIds(new Set())
       applyData(result.data)
-      setNotice(result.message)
+      setUndoableBatchNotice(result.message)
     })
   }
 
@@ -5278,7 +5404,7 @@ function App() {
       const result = await materialBackend.moveItems(ids, moveTargetGroupId, selectedGroupId)
       setSelectedItemIds(new Set())
       applyData(result.data)
-      setNotice(result.message)
+      setUndoableBatchNotice(result.message)
     })
   }
 
@@ -5291,7 +5417,7 @@ function App() {
       setSelectedItemIds(new Set())
       setMoveNewGroupName('')
       applyData(result.data)
-      setNotice(result.message)
+      setUndoableBatchNotice(result.message)
     })
   }
 
@@ -5321,9 +5447,7 @@ function App() {
       setSelectedItemIds(new Set())
       setBatchTagValue('')
       const skippedCount = items.length - textItems.length
-      setNotice(
-        `已给 ${updatedCount} 条素材打标签${skippedCount ? `，跳过 ${skippedCount} 条复杂素材` : ''}`,
-      )
+      setUndoableBatchNotice(`已给 ${updatedCount} 条素材打标签${skippedCount ? `，跳过 ${skippedCount} 条复杂素材` : ''}`)
     })
   }
 
@@ -5347,7 +5471,7 @@ function App() {
       const result = await materialBackend.clearGroupItems(pendingClearGroup.id)
       setPendingClearGroup(null)
       applyData(result.data)
-      setNotice(result.message)
+      setUndoableBatchNotice(result.message)
     })
   }
 
@@ -7048,13 +7172,30 @@ function App() {
     setMaterialLibraryDialogOpen(false)
     setBackgroundLibraryOpen(false)
     setMobileView(mobileViewForWorkspace(module))
+    rememberRecentOpen({
+      id: `module:${module}`,
+      kind: 'module',
+      title: workspaceModuleLabel(module),
+      subtitle: '工作区模块',
+      module,
+    })
   }
 
   function openGlobalSearchCommand(query = '') {
     setMaterialLibraryDialogOpen(false)
     setBackgroundLibraryOpen(false)
     setMobileView('groups')
-    if (query.trim()) globalSearch.setQuery(query.trim())
+    if (query.trim()) {
+      const normalizedQuery = query.trim()
+      globalSearch.setQuery(normalizedQuery)
+      rememberRecentOpen({
+        id: `global-search:${normalizedQuery}`,
+        kind: 'global_search',
+        title: normalizedQuery,
+        subtitle: '全局搜索',
+        query: normalizedQuery,
+      })
+    }
     window.requestAnimationFrame(() => globalSearchInputRef.current?.focus({ preventScroll: true }))
   }
 
@@ -7086,6 +7227,21 @@ function App() {
     const syntax = globalSearch.result?.syntax
     setMaterialLibraryDialogOpen(false)
     setBackgroundLibraryOpen(false)
+    rememberRecentOpen({
+      id: `global-search-result:${result.kind}:${result.targetId}:${result.groupId ?? 'none'}`,
+      kind: result.kind === 'material' && result.groupId ? 'material_group' : 'global_search',
+      title: result.title,
+      subtitle: result.sourceLabel || '全局搜索结果',
+      module: result.kind === 'material'
+        ? 'materials'
+        : result.kind === 'history'
+          ? 'history'
+          : result.kind === 'import'
+            ? 'imports'
+            : undefined,
+      groupId: result.groupId ?? undefined,
+      query,
+    })
 
     if (result.kind === 'material') {
       if (result.groupId && result.groupId !== selectedGroupId) {
@@ -7155,6 +7311,27 @@ function App() {
       : await loadDataForGroup(groupId)
     if (!loaded) return
     setMaterialLibraryDialogOpen(true)
+    const group = materialLibraryGroups.find((item) => item.id === groupId)
+    rememberRecentOpen({
+      id: `material-group:${groupId}`,
+      kind: 'material_group',
+      title: group?.name ?? `素材库 ${groupId}`,
+      subtitle: group ? `${group.itemCount} 条素材` : '素材库',
+      module: 'materials',
+      groupId,
+    })
+  }
+
+  function openRecentEntry(entry: RecentOpenEntry) {
+    if (entry.kind === 'material_group' && entry.groupId) {
+      void openMaterialLibrary(entry.groupId)
+      return
+    }
+    if (entry.kind === 'global_search') {
+      openGlobalSearchCommand(entry.query || entry.title)
+      return
+    }
+    if (entry.module) openWorkspaceModule(entry.module)
   }
 
   // 中文注释：是什么：showMobileView 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 showMobileView 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -7181,6 +7358,7 @@ function App() {
     historyTotal: data?.historyPage?.total ?? selectedHistory.length,
     materialGroups: materialLibraryGroups,
     memoryDueCount: data?.memory.dueReviews.length ?? 0,
+    moduleOrder: workspaceModuleOrder,
     randomCandidateSummary,
     randomPoolError: randomPoolRisk.errors[0],
     resultCount,
@@ -7193,6 +7371,7 @@ function App() {
     statusOk,
     onCopyCurrentQuote: copyCurrentQuote,
     onCopyResult: copyResult,
+    onCreateStarterData: createStarterExampleData,
     onGenerate: generate,
     onOpenDocumentImport: openDocumentImportCommand,
     onOpenGlobalSearch: () => openGlobalSearchCommand(),
@@ -7201,12 +7380,14 @@ function App() {
     onOpenSystemSettings: openSystemSettingsCommand,
     onOpenWorkspace: openWorkspaceModule,
     onRefreshData: refreshData,
+    onToggleThemeMode: toggleThemeMode,
   })
 
   useCommandPaletteShortcuts({
     accessUnlocked: accessState === 'unlocked',
     busy,
     canGenerate: statusOk && !randomPoolRisk.errors[0],
+    moduleOrder: workspaceModuleOrder,
     resultText,
     selectedGroupId,
     statusOk,
@@ -7216,6 +7397,7 @@ function App() {
     onOpenGlobalSearch: () => openGlobalSearchCommand(),
     onOpenMaterialLibrary: openMaterialLibrary,
     onOpenWorkspace: openWorkspaceModule,
+    onToggleThemeMode: toggleThemeMode,
     onTogglePalette: () => setCommandPaletteOpen(),
   })
 
@@ -7368,6 +7550,9 @@ function App() {
           <NativeButton className="native-icon-action" title="命令面板" onClick={() => setCommandPaletteOpen(true)}>
             <CommandIcon size={18} />
           </NativeButton>
+          <NativeButton className="native-icon-action" title="切换深色 / 浅色模式" onClick={toggleThemeMode} disabled={!statusOk || busy}>
+            {themeMode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </NativeButton>
           {browserMode ? (
             <NativeButton className="native-action-button" title="安装到桌面或主屏幕" onClick={installPwa}>
               <Download size={17} />
@@ -7466,8 +7651,10 @@ function App() {
               historyTotal={data?.historyPage?.total ?? selectedHistory.length}
               memoryDueCount={data?.memory.dueReviews.length ?? 0}
               materialTotalCount={libraryMaterialTotalCount}
+              moduleOrder={workspaceModuleOrder}
               backgroundTotalCount={backgroundAssetTotalCount}
               runningImportCount={runningImportSessions.length}
+              recentOpenEntries={recentOpenEntries}
               globalSearchBusy={globalSearch.loading}
               globalSearchQuery={globalSearch.query}
               globalSearchResult={globalSearch.result}
@@ -7475,6 +7662,7 @@ function App() {
               globalSearchSaved={globalSearch.savedSearches}
               globalSearchInputRef={globalSearchInputRef}
               onOpenModule={openWorkspaceModule}
+              onOpenRecentEntry={openRecentEntry}
               onGlobalSearchQueryChange={globalSearch.setQuery}
               onSaveGlobalSearch={globalSearch.saveCurrentSearch}
               onRemoveSavedGlobalSearch={globalSearch.removeSavedSearch}
@@ -7630,10 +7818,16 @@ function App() {
                       title="暂无素材库"
                       description="先创建一个素材库，再导入文本、图片或文档素材。"
                       action={(
-                        <NativeButton className="native-action-button primary" type="button" onClick={createGroup} disabled={!statusOk || busy || !newGroupName.trim()}>
-                          <Plus size={16} />
-                          <span>创建素材库</span>
-                        </NativeButton>
+                        <div className="empty-guide-actions">
+                          <NativeButton className="native-action-button primary" type="button" onClick={createGroup} disabled={!statusOk || busy || !newGroupName.trim()}>
+                            <Plus size={16} />
+                            <span>创建素材库</span>
+                          </NativeButton>
+                          <NativeButton className="native-action-button" type="button" onClick={createStarterExampleData} disabled={!statusOk || busy}>
+                            <Sparkles size={16} />
+                            <span>载入示例数据</span>
+                          </NativeButton>
+                        </div>
                       )}
                     />
                   )}
@@ -9191,8 +9385,14 @@ function App() {
           openApiToken={openApiToken}
           openCapabilitySettings={openCapabilitySettings}
           memoryDueCount={data?.memory.dueReviews.length ?? 0}
+          themeMode={themeMode}
+          browserAccessQrSvg={browserAccessQrSvg}
+          workspaceModuleOrder={workspaceModuleOrder}
           initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
+          onThemeModeChange={updateThemeMode}
+          onMoveWorkspaceModule={moveWorkspaceModulePreference}
+          onResetWorkspaceModuleOrder={resetWorkspaceModulePreference}
           onDbConfigChange={
             /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (patch) => setDbConfig(

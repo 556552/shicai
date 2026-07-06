@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS = {
 
 export const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
 export const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
+export const THEME_MODES = new Set(['system', 'light', 'dark'])
 const MEMORY_PAUSE_STATES = new Set(['learning', 'review', 'relearning', 'leech'])
 const MEMORY_ALGORITHM_MODES = new Set(['light', 'standard', 'intensive'])
 
@@ -43,6 +44,11 @@ export function normalizeResultDisplayMode(value) {
 export function normalizeResultDensity(value) {
   const text = `${value ?? ''}`.trim()
   return RESULT_DENSITIES.has(text) ? text : DEFAULT_SETTINGS.resultDensity
+}
+
+export function normalizeThemeMode(value) {
+  const text = `${value ?? ''}`.trim()
+  return THEME_MODES.has(text) ? text : DEFAULT_SETTINGS.theme
 }
 
 // 中文注释：是什么：每日复习上限归一化；为什么：接口和导入数据可能传入非法数字；用处：设置保存和记忆复习查询；目的：集中限制复习负载。
@@ -133,7 +139,7 @@ export async function loadSettings(conn) {
   settings.resultDensity = normalizeResultDensity(
     values.get('result_density') ?? settings.resultDensity,
   )
-  settings.theme = values.get('theme') ?? settings.theme
+  settings.theme = normalizeThemeMode(values.get('theme') ?? settings.theme)
   settings.language = values.get('language') ?? settings.language
   settings.memoryEnabled =
     values.get('memory_enabled') === undefined
@@ -186,7 +192,7 @@ export async function saveSettingsToDb(conn, settings) {
     ['include_index', Boolean(settings.includeIndex).toString()],
     ['result_display_mode', normalizeResultDisplayMode(settings.resultDisplayMode)],
     ['result_density', normalizeResultDensity(settings.resultDensity)],
-    ['theme', settings.theme ?? 'system'],
+    ['theme', normalizeThemeMode(settings.theme)],
     ['language', settings.language ?? 'zh-CN'],
     ['memory_enabled', Boolean(settings.memoryEnabled).toString()],
     ['memory_auto_add_history', Boolean(settings.memoryAutoAddHistory).toString()],

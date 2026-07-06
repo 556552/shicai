@@ -1,4 +1,4 @@
-import { Database, FileText, RefreshCw, Settings, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Brain, Database, FileText, History, ImagePlus, Layers, Monitor, Moon, QrCode, RefreshCw, RotateCcw, Settings, Shuffle, Sun, Upload, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type {
   DataDiagnostics,
@@ -21,7 +21,9 @@ import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } fr
 import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
-import { NativeButton, NativeTextField } from '../ui/native'
+import { NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import type { WorkspaceModule } from './workspaceShell'
+import { THEME_OPTIONS, workspaceModuleLabel, type UserThemeMode } from './userExperience'
 
 type DbConfigProfile = {
   id: string
@@ -58,6 +60,25 @@ function dbConfigProfileName(config: DbConfig) {
   return `${config.user || 'user'}@${config.host || 'host'}:${config.port || 3306}/${config.database || 'database'}`
 }
 
+const THEME_SEGMENTED_OPTIONS = THEME_OPTIONS.map((option) => ({
+  value: option.value,
+  label: (
+    <>
+      {option.value === 'system' ? <Monitor size={14} /> : option.value === 'light' ? <Sun size={14} /> : <Moon size={14} />}
+      {option.label}
+    </>
+  ),
+}))
+
+function workspaceOrderIcon(module: WorkspaceModule) {
+  if (module === 'generator') return <Shuffle size={16} />
+  if (module === 'history') return <History size={16} />
+  if (module === 'memory') return <Brain size={16} />
+  if (module === 'materials') return <Layers size={16} />
+  if (module === 'backgrounds') return <ImagePlus size={16} />
+  return <Upload size={16} />
+}
+
 export type SystemSettingsDialogProps = {
   busy: boolean
   statusOk: boolean
@@ -78,8 +99,14 @@ export type SystemSettingsDialogProps = {
   openApiToken: string
   openCapabilitySettings: OpenCapabilitySettings
   memoryDueCount: number
+  themeMode: UserThemeMode
+  browserAccessQrSvg: string
+  workspaceModuleOrder: WorkspaceModule[]
   initialTagSearch?: string
   onClose: () => void
+  onThemeModeChange: (mode: UserThemeMode) => void | Promise<void>
+  onMoveWorkspaceModule: (module: WorkspaceModule, direction: -1 | 1) => void
+  onResetWorkspaceModuleOrder: () => void
   onDbConfigChange: (patch: Partial<DbConfig>) => void
   onTestDb: () => void | Promise<void>
   onInitializeDb: () => void | Promise<void>
@@ -144,8 +171,14 @@ export function SystemSettingsDialog({
   openApiToken,
   openCapabilitySettings,
   memoryDueCount,
+  themeMode,
+  browserAccessQrSvg,
+  workspaceModuleOrder,
   initialTagSearch,
   onClose,
+  onThemeModeChange,
+  onMoveWorkspaceModule,
+  onResetWorkspaceModuleOrder,
   onDbConfigChange,
   onTestDb,
   onInitializeDb,
@@ -378,6 +411,88 @@ export function SystemSettingsDialog({
                   <Database size={17} />
                   <span>保存并初始化</span>
                 </NativeButton>
+              </div>
+            </section>
+
+            <section className="system-settings-card experience-settings-card">
+              <div className="system-settings-card-head">
+                <span className="eyebrow">体验</span>
+                <strong>界面与访问</strong>
+                <small>管理主题、手机扫码入口和首页模块顺序，这些设置保持为通用本机偏好。</small>
+              </div>
+
+              <div className="experience-settings-grid">
+                <section className="experience-setting-block">
+                  <div>
+                    <strong>主题模式</strong>
+                    <small>手动切换深色、浅色，或继续跟随系统。</small>
+                  </div>
+                  <NativeSegmentedControl<UserThemeMode>
+                    label="主题模式"
+                    value={themeMode}
+                    options={THEME_SEGMENTED_OPTIONS}
+                    onChange={onThemeModeChange}
+                  />
+                </section>
+
+                <section className="experience-setting-block">
+                  <div>
+                    <strong>首页模块顺序</strong>
+                    <small>影响侧栏模块顺序和 Command + 数字快捷键。</small>
+                  </div>
+                  <div className="workspace-order-list">
+                    {workspaceModuleOrder.map((module, index) => (
+                      <div className="workspace-order-row" key={module}>
+                        <span>
+                          {workspaceOrderIcon(module)}
+                          <strong>{workspaceModuleLabel(module)}</strong>
+                        </span>
+                        <div className="button-row">
+                          <NativeButton
+                            className="native-icon-action compact"
+                            type="button"
+                            title="上移"
+                            aria-label={`${workspaceModuleLabel(module)}上移`}
+                            onClick={() => onMoveWorkspaceModule(module, -1)}
+                            disabled={busy || index === 0}
+                          >
+                            <ArrowUp size={14} />
+                          </NativeButton>
+                          <NativeButton
+                            className="native-icon-action compact"
+                            type="button"
+                            title="下移"
+                            aria-label={`${workspaceModuleLabel(module)}下移`}
+                            onClick={() => onMoveWorkspaceModule(module, 1)}
+                            disabled={busy || index === workspaceModuleOrder.length - 1}
+                          >
+                            <ArrowDown size={14} />
+                          </NativeButton>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <NativeButton className="native-action-button compact" type="button" onClick={onResetWorkspaceModuleOrder} disabled={busy}>
+                    <RotateCcw size={15} />
+                    <span>恢复默认顺序</span>
+                  </NativeButton>
+                </section>
+
+                {browserMode ? (
+                  <section className="experience-setting-block mobile-qr-block">
+                    <div>
+                      <strong>移动端扫码访问</strong>
+                      <small>{browserAddress}</small>
+                    </div>
+                    <div className="mobile-access-qr">
+                      {browserAccessQrSvg ? (
+                        <span dangerouslySetInnerHTML={{ __html: browserAccessQrSvg }} />
+                      ) : (
+                        <QrCode size={72} />
+                      )}
+                    </div>
+                  </section>
+                ) : null}
               </div>
             </section>
 

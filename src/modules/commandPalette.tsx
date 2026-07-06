@@ -1,4 +1,4 @@
-import { ArrowRight, Brain, Command, Copy, History, ImagePlus, Layers, Quote, RefreshCw, Settings, Shuffle, Upload } from 'lucide-react'
+import { ArrowRight, Brain, Command, Copy, History, ImagePlus, Layers, Moon, Quote, RefreshCw, Settings, Shuffle, Sparkles, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearchField } from '../ui/native'
 
@@ -24,6 +24,7 @@ export type CommandPaletteProps = {
 
 const COMMAND_RESULT_LIMIT = 14
 const WORKSPACE_SHORTCUT_MODULES: CommandWorkspaceModule[] = ['generator', 'materials', 'history', 'memory', 'backgrounds', 'imports']
+const WORKSPACE_SHORTCUT_MODULE_SET = new Set<CommandWorkspaceModule>(WORKSPACE_SHORTCUT_MODULES)
 
 export type CommandWorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
 
@@ -42,6 +43,7 @@ export type BuildAppCommandPaletteItemsOptions = {
   historyTotal: number
   materialGroups: CommandPaletteMaterialGroup[]
   memoryDueCount: number
+  moduleOrder?: CommandWorkspaceModule[]
   randomCandidateSummary: string
   randomPoolError?: string
   resultCount: number
@@ -54,6 +56,7 @@ export type BuildAppCommandPaletteItemsOptions = {
   statusOk: boolean
   onCopyCurrentQuote: () => void | Promise<void>
   onCopyResult: () => void | Promise<void>
+  onCreateStarterData?: () => void | Promise<void>
   onGenerate: () => void | Promise<void>
   onOpenDocumentImport: () => void
   onOpenGlobalSearch: () => void
@@ -62,12 +65,14 @@ export type BuildAppCommandPaletteItemsOptions = {
   onOpenSystemSettings: () => void
   onOpenWorkspace: (module: CommandWorkspaceModule) => void
   onRefreshData: () => void | Promise<void>
+  onToggleThemeMode?: () => void | Promise<void>
 }
 
 export type UseCommandPaletteShortcutsOptions = {
   accessUnlocked: boolean
   busy: boolean
   canGenerate: boolean
+  moduleOrder?: CommandWorkspaceModule[]
   resultText: string
   selectedGroupId: number | null
   statusOk: boolean
@@ -77,6 +82,7 @@ export type UseCommandPaletteShortcutsOptions = {
   onOpenGlobalSearch: () => void
   onOpenMaterialLibrary: (groupId: number) => void | Promise<void>
   onOpenWorkspace: (module: CommandWorkspaceModule) => void
+  onToggleThemeMode?: () => void | Promise<void>
   onTogglePalette: () => void
 }
 
@@ -149,10 +155,18 @@ function workspaceCommandMeta({
   }
 }
 
+function normalizeCommandModuleOrder(order?: CommandWorkspaceModule[]) {
+  const customOrder = Array.isArray(order)
+    ? order.filter((module): module is CommandWorkspaceModule => WORKSPACE_SHORTCUT_MODULE_SET.has(module))
+    : []
+  return [...new Set([...customOrder, ...WORKSPACE_SHORTCUT_MODULES])]
+}
+
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItemsOptions): CommandPaletteItem[] {
   const blockedReason = !options.statusOk ? '数据库未连接' : options.busy ? '正在执行其他操作' : ''
   const workspaceMeta = workspaceCommandMeta(options)
+  const shortcutModules = normalizeCommandModuleOrder(options.moduleOrder)
   return [
     {
       id: 'quick-generate',
@@ -187,6 +201,29 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
       icon: <Command size={17} />,
       keywords: ['search', 'find', '全局'],
       action: options.onOpenGlobalSearch,
+    },
+    {
+      id: 'toggle-theme-mode',
+      title: '切换深色 / 浅色模式',
+      section: '体验',
+      description: '在深色、浅色和跟随系统之间切换',
+      shortcut: '⌘ ⇧ L',
+      icon: <Moon size={17} />,
+      keywords: ['theme', 'dark', 'light', '主题', '深色', '浅色'],
+      disabled: !options.onToggleThemeMode,
+      disabledReason: '当前环境不支持主题切换',
+      action: () => options.onToggleThemeMode?.(),
+    },
+    {
+      id: 'create-starter-data',
+      title: '载入新手示例数据',
+      section: '体验',
+      description: '创建示例素材库和示例语录，便于快速试用',
+      icon: <Sparkles size={17} />,
+      keywords: ['starter', 'demo', 'example', '示例', '新手'],
+      disabled: !options.statusOk || options.busy || !options.onCreateStarterData,
+      disabledReason: blockedReason || '当前环境不支持创建示例数据',
+      action: () => options.onCreateStarterData?.(),
     },
     {
       id: 'document-import',
@@ -258,9 +295,10 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
       disabledReason: '正在执行其他操作',
       action: options.onOpenSystemSettings,
     },
-    ...WORKSPACE_SHORTCUT_MODULES.map((module) => ({
+    ...shortcutModules.map((module, index) => ({
       id: `workspace:${module}`,
       ...workspaceMeta[module],
+      shortcut: `⌘ ${index + 1}`,
       action: () => options.onOpenWorkspace(module),
     })),
     ...options.materialGroups.map((group) => ({
@@ -282,6 +320,7 @@ export function useCommandPaletteShortcuts({
   accessUnlocked,
   busy,
   canGenerate,
+  moduleOrder,
   resultText,
   selectedGroupId,
   statusOk,
@@ -291,9 +330,11 @@ export function useCommandPaletteShortcuts({
   onOpenGlobalSearch,
   onOpenMaterialLibrary,
   onOpenWorkspace,
+  onToggleThemeMode,
   onTogglePalette,
 }: UseCommandPaletteShortcutsOptions) {
   useEffect(() => {
+    const shortcutModules = normalizeCommandModuleOrder(moduleOrder)
     const handleCommandShortcut = (event: globalThis.KeyboardEvent) => {
       if (event.isComposing || !accessUnlocked) return
       const primaryKey = event.metaKey || event.ctrlKey
@@ -333,10 +374,15 @@ export function useCommandPaletteShortcuts({
         if (resultText.trim()) void onCopyResult()
         return
       }
+      if (key === 'l' && event.shiftKey) {
+        event.preventDefault()
+        void onToggleThemeMode?.()
+        return
+      }
 
       const moduleIndex = Number(key) - 1
       const shortcutModule = !event.shiftKey && Number.isInteger(moduleIndex)
-        ? WORKSPACE_SHORTCUT_MODULES[moduleIndex]
+        ? shortcutModules[moduleIndex]
         : null
       if (shortcutModule) {
         event.preventDefault()
@@ -350,12 +396,14 @@ export function useCommandPaletteShortcuts({
     accessUnlocked,
     busy,
     canGenerate,
+    moduleOrder,
     onCopyResult,
     onGenerate,
     onOpenDocumentImport,
     onOpenGlobalSearch,
     onOpenMaterialLibrary,
     onOpenWorkspace,
+    onToggleThemeMode,
     onTogglePalette,
     resultText,
     selectedGroupId,

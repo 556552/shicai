@@ -1,0 +1,183 @@
+import type { ComplexMaterialPayload } from './appSupport'
+import type { WorkspaceModule } from './workspaceShell'
+
+export type UserThemeMode = 'system' | 'light' | 'dark'
+
+export type RecentOpenEntry = {
+  id: string
+  kind: 'module' | 'material_group' | 'global_search'
+  title: string
+  subtitle?: string
+  module?: WorkspaceModule
+  groupId?: number
+  query?: string
+  openedAt: string
+}
+
+const RECENT_OPEN_LIMIT = 10
+const RECENT_OPEN_ENTRIES_KEY = 'random-token-studio:recent-open:v1'
+const WORKSPACE_MODULE_ORDER_KEY = 'random-token-studio:workspace-module-order:v1'
+
+export const DEFAULT_WORKSPACE_MODULE_ORDER: WorkspaceModule[] = [
+  'generator',
+  'materials',
+  'history',
+  'memory',
+  'backgrounds',
+  'imports',
+]
+
+export const THEME_OPTIONS: Array<{ value: UserThemeMode; label: string }> = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
+]
+
+export const WORKSPACE_MODULE_LABELS: Record<WorkspaceModule, string> = {
+  generator: '生成',
+  history: '历史',
+  memory: '记忆',
+  materials: '素材库',
+  backgrounds: '背景库',
+  imports: '导入任务',
+}
+
+export const STARTER_MATERIAL_GROUP_NAME = '新手示例素材库'
+export const STARTER_QUOTE_GROUP_NAME = '新手示例语录'
+
+export const STARTER_MATERIAL_EXAMPLES: ComplexMaterialPayload[] = [
+  {
+    title: '产品调研问题',
+    text: '用户当前最耗时的一步是什么？\n如果只能保留一个功能，用户会优先保留哪一个？\n上线前最需要验证的风险是什么？',
+    tags: ['示例', '调研', '产品'],
+    sourceMeta: { source: 'starter_example', category: 'product_research' },
+    images: [],
+  },
+  {
+    title: '内容选题池',
+    text: '面向新用户的入门指南\n一次真实使用场景拆解\n常见误区和最佳实践对比',
+    tags: ['示例', '内容', '选题'],
+    sourceMeta: { source: 'starter_example', category: 'content' },
+    images: [],
+  },
+  {
+    title: '随机抽取测试样本',
+    text: '高权重重点素材\n普通素材\n低频补充素材\n需要长期观察的边界素材',
+    tags: ['示例', '随机', '测试'],
+    sourceMeta: { source: 'starter_example', category: 'random_pool' },
+    images: [],
+  },
+  {
+    title: '复习卡片样例',
+    text: '正面：什么情况下应该使用展示模板？\n背面：当不同素材库需要稳定复用字段映射、显示密度或结果样式时。',
+    tags: ['示例', '复习', '卡片'],
+    sourceMeta: { source: 'starter_example', category: 'memory' },
+    images: [],
+  },
+]
+
+export const STARTER_QUOTE_LINES = [
+  '先让流程可重复，再追求局部精致。',
+  '一个好模板应该减少决策成本，而不是增加配置负担。',
+  '长期公共产品要优先处理可迁移、可恢复、可审计。',
+  '随机不是无规则，公平性需要被观察和解释。',
+]
+
+const WORKSPACE_MODULE_SET = new Set<WorkspaceModule>(DEFAULT_WORKSPACE_MODULE_ORDER)
+const THEME_MODE_SET = new Set<UserThemeMode>(THEME_OPTIONS.map((option) => option.value))
+
+function readLocalStorageJson(key: string): unknown {
+  if (typeof window === 'undefined') return null
+  try {
+    const value = window.localStorage.getItem(key)
+    return value ? JSON.parse(value) : null
+  } catch {
+    return null
+  }
+}
+
+function writeLocalStorageJson(key: string, value: unknown) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // 本机偏好写入失败不应影响主流程。
+  }
+}
+
+export function normalizeThemeMode(value: unknown): UserThemeMode {
+  const mode = `${value ?? ''}`.trim() as UserThemeMode
+  return THEME_MODE_SET.has(mode) ? mode : 'system'
+}
+
+export function workspaceModuleLabel(module: WorkspaceModule) {
+  return WORKSPACE_MODULE_LABELS[module] ?? module
+}
+
+export function normalizeWorkspaceModuleOrder(value: unknown): WorkspaceModule[] {
+  const raw = Array.isArray(value) ? value : []
+  const order = raw.filter((item): item is WorkspaceModule =>
+    WORKSPACE_MODULE_SET.has(item as WorkspaceModule),
+  )
+  return [...new Set([...order, ...DEFAULT_WORKSPACE_MODULE_ORDER])]
+}
+
+export function readStoredWorkspaceModuleOrder(): WorkspaceModule[] {
+  return normalizeWorkspaceModuleOrder(readLocalStorageJson(WORKSPACE_MODULE_ORDER_KEY))
+}
+
+export function writeStoredWorkspaceModuleOrder(order: WorkspaceModule[]) {
+  writeLocalStorageJson(WORKSPACE_MODULE_ORDER_KEY, normalizeWorkspaceModuleOrder(order))
+}
+
+export function moveWorkspaceModuleInOrder(
+  order: WorkspaceModule[],
+  module: WorkspaceModule,
+  direction: -1 | 1,
+) {
+  const next = normalizeWorkspaceModuleOrder(order)
+  const index = next.indexOf(module)
+  const targetIndex = index + direction
+  if (index < 0 || targetIndex < 0 || targetIndex >= next.length) return next
+  const [item] = next.splice(index, 1)
+  next.splice(targetIndex, 0, item)
+  return next
+}
+
+function normalizeRecentOpenEntry(value: unknown): RecentOpenEntry | null {
+  if (!value || typeof value !== 'object') return null
+  const entry = value as Partial<RecentOpenEntry>
+  const title = `${entry.title ?? ''}`.trim()
+  const id = `${entry.id ?? ''}`.trim()
+  if (!id || !title) return null
+  return {
+    id,
+    kind: entry.kind === 'material_group' || entry.kind === 'global_search' ? entry.kind : 'module',
+    title,
+    subtitle: entry.subtitle ? `${entry.subtitle}` : undefined,
+    module: WORKSPACE_MODULE_SET.has(entry.module as WorkspaceModule) ? entry.module : undefined,
+    groupId: Number.isFinite(Number(entry.groupId)) ? Number(entry.groupId) : undefined,
+    query: entry.query ? `${entry.query}` : undefined,
+    openedAt: entry.openedAt ? `${entry.openedAt}` : new Date().toISOString(),
+  }
+}
+
+export function readRecentOpenEntries(): RecentOpenEntry[] {
+  const value = readLocalStorageJson(RECENT_OPEN_ENTRIES_KEY)
+  return Array.isArray(value)
+    ? value.map(normalizeRecentOpenEntry).filter((entry): entry is RecentOpenEntry => entry !== null).slice(0, RECENT_OPEN_LIMIT)
+    : []
+}
+
+export function writeRecentOpenEntries(entries: RecentOpenEntry[]) {
+  writeLocalStorageJson(RECENT_OPEN_ENTRIES_KEY, entries.slice(0, RECENT_OPEN_LIMIT))
+}
+
+export function rememberRecentOpenEntry(entries: RecentOpenEntry[], entry: RecentOpenEntry) {
+  const normalized = normalizeRecentOpenEntry(entry)
+  if (!normalized) return entries
+  return [
+    { ...normalized, openedAt: new Date().toISOString() },
+    ...entries.filter((item) => item.id !== normalized.id),
+  ].slice(0, RECENT_OPEN_LIMIT)
+}

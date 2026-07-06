@@ -1,7 +1,8 @@
-import { ArrowRight, Brain, History, ImagePlus, Layers, Quote, Save, Settings, Shuffle, Tags, Upload, X } from 'lucide-react'
+import { ArrowRight, Brain, Command, History, ImagePlus, Layers, Quote, Save, Settings, Shuffle, Tags, Upload, X } from 'lucide-react'
 import type { Ref } from 'react'
 import { NativeButton, NativeSearchField } from '../ui/native'
 import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult, SavedGlobalSearch } from './globalSearchTypes'
+import { normalizeWorkspaceModuleOrder, workspaceModuleLabel, type RecentOpenEntry } from './userExperience'
 
 export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
 
@@ -11,8 +12,10 @@ export type WorkspaceNavigationProps = {
   historyTotal: number
   memoryDueCount: number
   materialTotalCount: number
+  moduleOrder: WorkspaceModule[]
   backgroundTotalCount: number
   runningImportCount: number
+  recentOpenEntries: RecentOpenEntry[]
   globalSearchBusy: boolean
   globalSearchQuery: string
   globalSearchResult: GlobalSearchResponse | null
@@ -20,6 +23,7 @@ export type WorkspaceNavigationProps = {
   globalSearchSaved: SavedGlobalSearch[]
   globalSearchInputRef?: Ref<HTMLInputElement>
   onOpenModule: (module: WorkspaceModule) => void
+  onOpenRecentEntry: (entry: RecentOpenEntry) => void
   onGlobalSearchQueryChange: (value: string) => void
   onSaveGlobalSearch: () => void
   onRemoveSavedGlobalSearch: (id: string) => void
@@ -39,6 +43,15 @@ function globalSearchIcon(kind: GlobalSearchKind) {
   return <Tags size={16} />
 }
 
+function workspaceModuleIcon(module: WorkspaceModule, size = 20) {
+  if (module === 'generator') return <Shuffle size={size} />
+  if (module === 'history') return <History size={size} />
+  if (module === 'memory') return <Brain size={size} />
+  if (module === 'materials') return <Layers size={size} />
+  if (module === 'backgrounds') return <ImagePlus size={size} />
+  return <Upload size={size} />
+}
+
 // 中文注释：是什么：WorkspaceNavigation 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function WorkspaceNavigation({
   activeModule,
@@ -46,8 +59,10 @@ export function WorkspaceNavigation({
   historyTotal,
   memoryDueCount,
   materialTotalCount,
+  moduleOrder,
   backgroundTotalCount,
   runningImportCount,
+  recentOpenEntries,
   globalSearchBusy,
   globalSearchQuery,
   globalSearchResult,
@@ -55,6 +70,7 @@ export function WorkspaceNavigation({
   globalSearchSaved,
   globalSearchInputRef,
   onOpenModule,
+  onOpenRecentEntry,
   onGlobalSearchQueryChange,
   onSaveGlobalSearch,
   onRemoveSavedGlobalSearch,
@@ -62,6 +78,15 @@ export function WorkspaceNavigation({
 }: WorkspaceNavigationProps) {
   const visibleGlobalSearchGroups = globalSearchResult?.groups.filter((group) => group.count > 0) ?? []
   const hasGlobalSearchShortcuts = !globalSearchQuery.trim() && (globalSearchRecent.length > 0 || globalSearchSaved.length > 0)
+  const normalizedModuleOrder = normalizeWorkspaceModuleOrder(moduleOrder)
+  const moduleDescriptions: Record<WorkspaceModule, string> = {
+    generator: randomCandidateSummary,
+    history: `${historyTotal} 条`,
+    memory: `${memoryDueCount} 待复习`,
+    materials: `${materialTotalCount} 条素材`,
+    backgrounds: `${backgroundTotalCount} 张背景`,
+    imports: `活动 ${runningImportCount}`,
+  }
 
   return (
     <nav className="workspace-module-nav" aria-label="工作区模块">
@@ -131,6 +156,28 @@ export function WorkspaceNavigation({
             ) : null}
           </div>
         ) : null}
+        {!globalSearchQuery.trim() && recentOpenEntries.length ? (
+          <section className="recent-open-group" aria-label="最近打开">
+            <span>最近打开</span>
+            {recentOpenEntries.map((entry) => (
+              <NativeButton
+                className="recent-open-row"
+                type="button"
+                key={entry.id}
+                title={entry.subtitle ? `${entry.title} · ${entry.subtitle}` : entry.title}
+                onClick={() => onOpenRecentEntry(entry)}
+              >
+                {entry.kind === 'global_search'
+                  ? <Command size={15} />
+                  : workspaceModuleIcon(entry.module ?? (entry.kind === 'material_group' ? 'materials' : 'generator'), 15)}
+                <span>
+                  <strong>{entry.title}</strong>
+                  <small>{entry.subtitle ?? (entry.module ? workspaceModuleLabel(entry.module) : '最近打开')}</small>
+                </span>
+              </NativeButton>
+            ))}
+          </section>
+        ) : null}
         {globalSearchQuery.trim() ? (
           <div className="global-search-results" aria-live="polite">
             {globalSearchBusy ? <span className="global-search-status">搜索中</span> : null}
@@ -166,82 +213,22 @@ export function WorkspaceNavigation({
         ) : null}
       </div>
       <div className="module-nav-group">
-        <span>功能</span>
-        <NativeButton
-          className={moduleRowClass(activeModule, 'generator')}
-          type="button"
-          aria-current={activeModule === 'generator' ? 'page' : undefined}
-          onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-            () => onOpenModule('generator')}
-        >
-          <Shuffle size={20} />
-          <strong>生成</strong>
-          <small>{randomCandidateSummary}</small>
-        </NativeButton>
-        <NativeButton
-          className={moduleRowClass(activeModule, 'history')}
-          type="button"
-          aria-current={activeModule === 'history' ? 'page' : undefined}
-          onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-            () => onOpenModule('history')}
-        >
-          <History size={20} />
-          <strong>历史</strong>
-          <small>{historyTotal} 条</small>
-        </NativeButton>
-        <NativeButton
-          className={moduleRowClass(activeModule, 'memory')}
-          type="button"
-          aria-current={activeModule === 'memory' ? 'page' : undefined}
-          onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-            () => onOpenModule('memory')}
-        >
-          <Brain size={20} />
-          <strong>记忆</strong>
-          <small>{memoryDueCount} 待复习</small>
-        </NativeButton>
-      </div>
-      <div className="module-nav-group">
-        <span>资料库</span>
-        <NativeButton
-          className={moduleRowClass(activeModule, 'materials')}
-          type="button"
-          aria-current={activeModule === 'materials' ? 'page' : undefined}
-          onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-            () => onOpenModule('materials')}
-        >
-          <Layers size={20} />
-          <strong>素材库</strong>
-          <small>{materialTotalCount} 条素材</small>
-        </NativeButton>
-        <NativeButton
-          className={moduleRowClass(activeModule, 'backgrounds')}
-          type="button"
-          aria-current={activeModule === 'backgrounds' ? 'page' : undefined}
-          onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-            () => onOpenModule('backgrounds')}
-        >
-          <ImagePlus size={20} />
-          <strong>背景库</strong>
-          <small>{backgroundTotalCount} 张背景</small>
-        </NativeButton>
-        <NativeButton
-          className={moduleRowClass(activeModule, 'imports')}
-          type="button"
-          aria-current={activeModule === 'imports' ? 'page' : undefined}
-          onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-            () => onOpenModule('imports')}
-        >
-          <Upload size={20} />
-          <strong>导入任务</strong>
-          <small>活动 {runningImportCount}</small>
-        </NativeButton>
+        <span>模块</span>
+        {normalizedModuleOrder.map((module) => (
+          <NativeButton
+            className={moduleRowClass(activeModule, module)}
+            type="button"
+            aria-current={activeModule === module ? 'page' : undefined}
+            key={module}
+            onClick={
+              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+              () => onOpenModule(module)}
+          >
+            {workspaceModuleIcon(module)}
+            <strong>{workspaceModuleLabel(module)}</strong>
+            <small>{moduleDescriptions[module]}</small>
+          </NativeButton>
+        ))}
       </div>
     </nav>
   )

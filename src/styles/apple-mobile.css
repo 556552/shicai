@@ -642,8 +642,22 @@
   }
 
   .db-profile-save,
-  .db-profile-row {
+  .db-profile-row,
+  .experience-settings-grid,
+  .mobile-qr-block {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mobile-access-qr {
+    justify-self: start;
+  }
+
+  .empty-guide-actions {
+    width: 100%;
+  }
+
+  .empty-guide-actions .native-action-button {
+    flex: 1 1 150px;
   }
 
   .governance-row {
