@@ -20,6 +20,7 @@ import { AutomationPanel } from './automationPanel'
 import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
 import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
+import { AnalyticsReportPanel } from './analyticsReportPanel'
 import { NativeButton, NativeTextField } from '../ui/native'
 
 type DbConfigProfile = {
@@ -435,6 +436,12 @@ export function SystemSettingsDialog({
               onSaveSettings={onSaveOpenCapabilitySettings}
               onSettingsChange={onOpenCapabilitySettingsChange}
               onTestWebhook={onTestOpenWebhook}
+            />
+
+            <AnalyticsReportPanel
+              browserMode={browserMode}
+              busy={busy}
+              statusOk={statusOk}
             />
 
             <section className="system-settings-card system-settings-data-card">

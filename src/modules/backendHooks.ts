@@ -51,6 +51,7 @@ import type {
   OpenCapabilitySettings,
   OpenWebhookTestResult,
 } from './openCapabilitiesTypes'
+import type { AnalyticsReport } from './analyticsTypes'
 
 export type OperationJournalQuery = {
   limit?: number
@@ -169,6 +170,14 @@ export function useOpenCapabilitiesBackend() {
       callBackend<OpenCapabilitiesState & { message: string }>('save_open_capabilities', { settings }),
     testOpenWebhook: (settings: OpenCapabilitySettings) =>
       callBackend<OpenWebhookTestResult>('test_open_webhook', { settings }),
+  }), [])
+}
+
+// 中文注释：统计报表属于浏览器服务聚合命令，前端只传时间范围。
+export function useAnalyticsBackend() {
+  return useMemo(() => ({
+    loadAnalyticsReport: (days = 90) =>
+      callBackend<AnalyticsReport>('load_analytics_report', { days }),
   }), [])
 }
 

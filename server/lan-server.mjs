@@ -10,6 +10,7 @@ import { createRandomCommands } from './domain/random.mjs'
 import { createTagsCommands } from './domain/tags.mjs'
 import { createMemoryCommands } from './domain/memory.mjs'
 import { createBackupCommands } from './domain/backup.mjs'
+import { createAnalyticsCommands } from './domain/analytics.mjs'
 import {
   HOST,
   MAX_ZIP_RESTORE_BYTES,
@@ -76,6 +77,7 @@ const commands = mergeCommandDomains({
   tags: createTagsCommands(commandContext),
   memory: createMemoryCommands(commandContext),
   backup: createBackupCommands(commandContext),
+  analytics: createAnalyticsCommands(commandContext),
 })
 
 // 中文注释：是什么：createServer 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 createServer 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。

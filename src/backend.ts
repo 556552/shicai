@@ -43,6 +43,7 @@ const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 let accessToken = ''
 const RETRYABLE_COMMANDS = new Set([
   'access_status',
+  'load_analytics_report',
   'load_open_capabilities',
   'load_access_audit',
   'load_history',

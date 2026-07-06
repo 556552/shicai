@@ -39,6 +39,7 @@ const serverDomainFiles = [
   'server/domain/tags.mjs',
   'server/domain/memory.mjs',
   'server/domain/backup.mjs',
+  'server/domain/analytics.mjs',
 ]
 const serverDomainLayerFiles = serverDomainFiles.flatMap((file) => [
   file.replace(/\.mjs$/, '.service.mjs'),
@@ -218,6 +219,7 @@ const commandDomainFactories = new Map([
   ['server/domain/tags.mjs', 'createTagsCommands'],
   ['server/domain/memory.mjs', 'createMemoryCommands'],
   ['server/domain/backup.mjs', 'createBackupCommands'],
+  ['server/domain/analytics.mjs', 'createAnalyticsCommands'],
 ])
 const serverCommandNames = []
 const serverCommandDomainNames = []
@@ -426,6 +428,7 @@ const browserOnly = new Set([
   'run_media_consistency_check',
   'undo_operation',
   'bookmark_save',
+  'load_analytics_report',
 ])
 const tauriOnly = new Set(['import_text_file', 'export_text_file'])
 

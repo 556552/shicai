@@ -2708,6 +2708,251 @@ body,
   flex-wrap: wrap;
 }
 
+.analytics-report-panel {
+  gap: 12px;
+}
+
+.analytics-report-head {
+  align-items: flex-start;
+}
+
+.analytics-report-toolbar {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.analytics-report-toolbar .native-segmented {
+  flex: 0 1 280px;
+  min-width: 220px;
+}
+
+.analytics-summary-grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.analytics-metric-card,
+.analytics-report-section,
+.analytics-empty-state,
+.analytics-empty-rows {
+  min-width: 0;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.analytics-metric-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 8px;
+  align-items: center;
+  padding: 9px;
+}
+
+.analytics-metric-card svg {
+  grid-row: span 3;
+  color: var(--apple-blue);
+}
+
+.analytics-metric-card small,
+.analytics-metric-card em {
+  min-width: 0;
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-style: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analytics-metric-card strong {
+  min-width: 0;
+  color: var(--apple-text);
+  font-size: 20px;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analytics-report-grid {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.analytics-report-section {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  padding: 10px;
+}
+
+.analytics-report-section-head,
+.analytics-rank-main,
+.analytics-empty-state,
+.analytics-empty-rows {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.analytics-report-section-head {
+  color: var(--apple-text);
+}
+
+.analytics-report-section-head svg {
+  flex: 0 0 auto;
+  color: var(--apple-blue);
+}
+
+.analytics-report-section-head strong {
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analytics-rank-list {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.analytics-rank-list.dense {
+  gap: 5px;
+}
+
+.analytics-rank-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  align-items: center;
+}
+
+.analytics-rank-main > span:last-child {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.analytics-rank-main strong,
+.analytics-rank-main small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analytics-rank-main strong {
+  color: var(--apple-text);
+  font-size: 12px;
+}
+
+.analytics-rank-main small {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+}
+
+.analytics-rank-accent {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--apple-blue);
+}
+
+.analytics-rank-value {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.analytics-bar-track {
+  grid-column: 1 / -1;
+  min-width: 0;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--apple-separator);
+}
+
+.analytics-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--apple-blue);
+}
+
+.analytics-hour-strip {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(24px, 1fr));
+  gap: 4px;
+  height: 68px;
+  align-items: stretch;
+  padding: 4px 0;
+}
+
+.analytics-hour-strip span {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 3px;
+  align-items: end;
+}
+
+.analytics-hour-strip i {
+  width: 9px;
+  justify-self: center;
+  border-radius: 999px 999px 3px 3px;
+  background: var(--apple-green);
+}
+
+.analytics-hour-strip small {
+  color: var(--apple-text-secondary);
+  font-size: 10px;
+  text-align: center;
+}
+
+.analytics-empty-state,
+.analytics-empty-rows {
+  padding: 9px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.analytics-empty-state.warning {
+  color: var(--apple-red);
+}
+
+.analytics-empty-rows {
+  justify-content: center;
+}
+
+@media (max-width: 920px) {
+  .analytics-summary-grid,
+  .analytics-report-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .analytics-report-toolbar .native-segmented {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+}
+
 .db-profile-box {
   min-width: 0;
   display: grid;
