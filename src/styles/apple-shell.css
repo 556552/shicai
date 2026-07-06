@@ -441,6 +441,132 @@ body,
   font-weight: 620;
 }
 
+.command-palette-overlay {
+  z-index: 1900;
+}
+
+.command-palette-dialog {
+  width: min(680px, 100%);
+}
+
+.command-palette-dialog .native-dialog-body {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+}
+
+.command-palette-search .native-search-field {
+  width: 100%;
+}
+
+.command-palette-list {
+  min-height: 0;
+  max-height: min(520px, calc(100dvh - 220px));
+  display: grid;
+  gap: 4px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.command-palette-row {
+  width: 100%;
+  min-width: 0;
+  min-height: 54px;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: transparent;
+  text-align: left;
+}
+
+.command-palette-row:hover,
+.command-palette-row:focus-visible,
+.command-palette-row.active {
+  background: var(--apple-surface-secondary);
+}
+
+.command-palette-row:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.command-palette-icon {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+}
+
+.command-palette-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.command-palette-copy > span {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.command-palette-copy strong,
+.command-palette-copy em,
+.command-palette-copy small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-copy strong {
+  font-size: 13px;
+  font-weight: 760;
+}
+
+.command-palette-copy em,
+.command-palette-copy small {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 640;
+}
+
+.command-palette-copy em {
+  flex: 0 0 auto;
+}
+
+.command-palette-row kbd {
+  min-width: 34px;
+  padding: 3px 6px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--apple-surface);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 760;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.command-palette-row > svg {
+  color: var(--apple-text-tertiary);
+}
+
+.command-palette-empty {
+  min-height: 220px;
+}
+
 .sidebar-system-launcher {
   flex: 0 0 auto;
   margin-top: auto;

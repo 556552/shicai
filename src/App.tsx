@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock3,
+  Command as CommandIcon,
   Copy,
   Database,
   Download,
@@ -141,8 +142,10 @@ import type {
 import {
   BrandTitle,
   BackgroundsInspector,
+  buildAppCommandPaletteItems,
   COMPACT_RESULT_PAGE_SIZE,
   ConfirmDialog,
+  CommandPalette,
   DEFAULT_DB_CONFIG,
   DEFAULT_TEMPLATE,
   DISPLAY_DIAGNOSTICS_KEY,
@@ -289,6 +292,7 @@ import {
   useConfigTemplateBackend,
   useConfigTemplateCenter,
   useAutomationCenter,
+  useCommandPaletteShortcuts,
   useDisplayBackend,
   useFileBackend,
   useGenerationBackend,
@@ -1100,6 +1104,7 @@ function App() {
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
@@ -1157,6 +1162,7 @@ function App() {
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
   const quoteInputRef = useRef<HTMLTextAreaElement | null>(null)
   const systemSettingsTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const globalSearchInputRef = useRef<HTMLInputElement | null>(null)
   const loadedMaterialQueryKeyRef = useRef('')
   const loadedHistoryQueryKeyRef = useRef('')
   const saveCancelRequestedRef = useRef(false)
@@ -1555,6 +1561,10 @@ function App() {
 
   // 中文注释：是什么：useCallback 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useCallback 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const closeTopDialog = useCallback((root: HTMLElement) => {
+    if (root.querySelector('.command-palette-dialog')) {
+      setCommandPaletteOpen(false)
+      return
+    }
     if (root.classList.contains('background-library-backdrop')) {
       setBackgroundLibraryOpen(false)
       return
@@ -1666,6 +1676,7 @@ function App() {
   useDialogA11y({
     active: Boolean(
       activeMemoryReview ||
+        commandPaletteOpen ||
         complexEditorItem ||
         confirmAction ||
         documentImportOpen ||
@@ -1687,6 +1698,7 @@ function App() {
     ),
     activeKey: [
       activeMemoryReview?.id ?? '',
+      commandPaletteOpen,
       complexEditorItem?.id ?? '',
       confirmAction?.title ?? '',
       documentImportOpen,
@@ -6911,6 +6923,24 @@ function App() {
     setMobileView(mobileViewForWorkspace(module))
   }
 
+  function openGlobalSearchCommand(query = '') {
+    setMaterialLibraryDialogOpen(false)
+    setBackgroundLibraryOpen(false)
+    setMobileView('groups')
+    if (query.trim()) globalSearch.setQuery(query.trim())
+    window.requestAnimationFrame(() => globalSearchInputRef.current?.focus({ preventScroll: true }))
+  }
+
+  function openSystemSettingsCommand() {
+    setSystemTagSearchTerm('')
+    setMysqlSettingsOpen(true)
+  }
+
+  function openDocumentImportCommand() {
+    openWorkspaceModule('imports')
+    openDocumentImport()
+  }
+
   function globalSearchNavigationQuery(result: GlobalSearchResult) {
     const syntaxTerms = globalSearch.result?.syntax?.terms ?? []
     const rawQuery = syntaxTerms.length
@@ -7015,6 +7045,52 @@ function App() {
       updateActiveWorkspaceModule(view)
     }
   }
+
+  const commandPaletteItems = buildAppCommandPaletteItems({
+    backgroundAssetTotalCount,
+    busy,
+    currentQuoteValue: currentQuote?.value ?? '',
+    fallbackResultCount: fallbackResultItems.length,
+    historyTotal: data?.historyPage?.total ?? selectedHistory.length,
+    materialGroups: materialLibraryGroups,
+    memoryDueCount: data?.memory.dueReviews.length ?? 0,
+    randomCandidateSummary,
+    randomPoolError: randomPoolRisk.errors[0],
+    resultCount,
+    resultText,
+    runningImportCount: runningImportSessions.length,
+    selectedGroup,
+    selectedGroupId,
+    selectedQuoteGroupName: selectedQuoteGroup?.name ?? '',
+    statusMessage,
+    statusOk,
+    onCopyCurrentQuote: copyCurrentQuote,
+    onCopyResult: copyResult,
+    onGenerate: generate,
+    onOpenDocumentImport: openDocumentImportCommand,
+    onOpenGlobalSearch: () => openGlobalSearchCommand(),
+    onOpenMaterialLibrary: openMaterialLibrary,
+    onOpenQuoteManager: () => setQuoteManagerOpen(true),
+    onOpenSystemSettings: openSystemSettingsCommand,
+    onOpenWorkspace: openWorkspaceModule,
+    onRefreshData: refreshData,
+  })
+
+  useCommandPaletteShortcuts({
+    accessUnlocked: accessState === 'unlocked',
+    busy,
+    canGenerate: statusOk && !randomPoolRisk.errors[0],
+    resultText,
+    selectedGroupId,
+    statusOk,
+    onCopyResult: copyResult,
+    onGenerate: generate,
+    onOpenDocumentImport: openDocumentImportCommand,
+    onOpenGlobalSearch: () => openGlobalSearchCommand(),
+    onOpenMaterialLibrary: openMaterialLibrary,
+    onOpenWorkspace: openWorkspaceModule,
+    onTogglePalette: () => setCommandPaletteOpen(),
+  })
 
   if (browserMode && accessState !== 'unlocked') {
     return (
@@ -7162,6 +7238,9 @@ function App() {
           </NativeButton>
         </section>
         <div className="topbar-actions">
+          <NativeButton className="native-icon-action" title="命令面板" onClick={() => setCommandPaletteOpen(true)}>
+            <CommandIcon size={18} />
+          </NativeButton>
           {browserMode ? (
             <NativeButton className="native-action-button" title="安装到桌面或主屏幕" onClick={installPwa}>
               <Download size={17} />
@@ -7267,6 +7346,7 @@ function App() {
               globalSearchResult={globalSearch.result}
               globalSearchRecent={globalSearch.recentSearches}
               globalSearchSaved={globalSearch.savedSearches}
+              globalSearchInputRef={globalSearchInputRef}
               onOpenModule={openWorkspaceModule}
               onGlobalSearchQueryChange={globalSearch.setQuery}
               onSaveGlobalSearch={globalSearch.saveCurrentSearch}
@@ -7278,12 +7358,7 @@ function App() {
             <WorkspaceSystemButton
               busy={busy}
               triggerRef={systemSettingsTriggerRef}
-              onOpen={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                () => {
-                  setSystemTagSearchTerm('')
-                  setMysqlSettingsOpen(true)
-                }}
+              onOpen={openSystemSettingsCommand}
             />
           )}
         />
@@ -9063,6 +9138,13 @@ function App() {
 
         </InspectorPane>
       </Workspace>
+
+      <CommandPalette
+        commands={commandPaletteItems}
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        onSearch={openGlobalSearchCommand}
+      />
 
       {mysqlSettingsOpen ? (
         <SystemSettingsDialog

@@ -918,6 +918,30 @@
     min-height: 0;
   }
 
+  .command-palette-dialog {
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .command-palette-list {
+    max-height: calc(100dvh - 178px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .command-palette-row {
+    min-height: 50px;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .command-palette-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .command-palette-row kbd,
+  .command-palette-row > svg:last-child {
+    display: none;
+  }
+
   .native-dialog-header,
   .native-dialog-footer,
   .background-library-header {

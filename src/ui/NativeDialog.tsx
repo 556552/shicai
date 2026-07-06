@@ -9,6 +9,7 @@ export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & 
   footer?: ReactNode
   label: string
   onClose?: () => void
+  overlayClassName?: string
   title?: ReactNode
 }
 
@@ -21,11 +22,12 @@ export function NativeDialog({
   footer,
   label,
   onClose,
+  overlayClassName,
   title,
   ...props
 }: NativeDialogProps) {
   return (
-    <section className="native-dialog-overlay" role="dialog" aria-modal="true" aria-label={label}>
+    <section className={nativeClassNames('native-dialog-overlay', overlayClassName)} role="dialog" aria-modal="true" aria-label={label}>
       <div className={nativeClassNames('native-dialog', className)} {...props}>
         {title || eyebrow || description || onClose ? (
           <header className="native-dialog-header">

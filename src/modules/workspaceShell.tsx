@@ -18,6 +18,7 @@ export type WorkspaceNavigationProps = {
   globalSearchResult: GlobalSearchResponse | null
   globalSearchRecent: string[]
   globalSearchSaved: SavedGlobalSearch[]
+  globalSearchInputRef?: Ref<HTMLInputElement>
   onOpenModule: (module: WorkspaceModule) => void
   onGlobalSearchQueryChange: (value: string) => void
   onSaveGlobalSearch: () => void
@@ -52,6 +53,7 @@ export function WorkspaceNavigation({
   globalSearchResult,
   globalSearchRecent,
   globalSearchSaved,
+  globalSearchInputRef,
   onOpenModule,
   onGlobalSearchQueryChange,
   onSaveGlobalSearch,
@@ -67,6 +69,7 @@ export function WorkspaceNavigation({
         <div className="global-search-field-row">
           <NativeSearchField
             aria-label="全局搜索"
+            ref={globalSearchInputRef}
             value={globalSearchQuery}
             onChange={(event) => onGlobalSearchQueryChange(event.target.value)}
             placeholder="搜索 / tag:xxx type:image"
