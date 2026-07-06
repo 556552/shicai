@@ -150,6 +150,7 @@ import {
   GenerationBasicsPanel,
   GenerationOptionsPanel,
   GenerationPresetPanel,
+  type AutomationTaskConfig,
   type GlobalSearchResult,
   HISTORY_FAVORITES_KEY,
   HistoryInspector,
@@ -287,6 +288,7 @@ import {
   useBackgroundBackend,
   useConfigTemplateBackend,
   useConfigTemplateCenter,
+  useAutomationCenter,
   useDisplayBackend,
   useFileBackend,
   useGenerationBackend,
@@ -664,6 +666,7 @@ function historyQueryKey(query: HistoryQueryPayload) {
     query.groupFilter,
     query.searchTerm,
     query.date,
+    query.beforeDate ?? '',
     query.favoriteOnly ? '1' : '0',
     query.sortMode,
     query.limit,
@@ -2555,6 +2558,7 @@ function App() {
     updateActiveWorkspaceModule,
     applyData,
   })
+  const automationCenter = useAutomationCenter(statusOk, runAutomationTask, setNotice)
   const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
   const pollingImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running']
   // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -2803,8 +2807,15 @@ function App() {
       syncedCompletedImportRef.current.add(syncKey)
       return true
     })
-    if (hasNewCompletedImport) void loadDataForGroup(selectedGroupId)
-  }, [importSessions, loadDataForGroup, selectedGroupId, statusOk])
+    if (hasNewCompletedImport) {
+      void (async () => {
+        await loadDataForGroup(selectedGroupId)
+        if (automationCenter.isEnabled('post_import_rules')) {
+          await automationCenter.runNow('post_import_rules')
+        }
+      })()
+    }
+  }, [automationCenter, importSessions, loadDataForGroup, selectedGroupId, statusOk])
 
   // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   useEffect(() => {
@@ -6396,6 +6407,82 @@ function App() {
     await restoreBackupFromFile()
   }
 
+  function automationRetentionBeforeDate(retentionDays: number) {
+    const date = new Date()
+    date.setHours(0, 0, 0, 0)
+    date.setDate(date.getDate() - Math.max(1, Math.floor(retentionDays)))
+    const month = `${date.getMonth() + 1}`.padStart(2, '0')
+    const day = `${date.getDate()}`.padStart(2, '0')
+    return `${date.getFullYear()}-${month}-${day}`
+  }
+
+  // 中文注释：自动化任务只编排已有动作，避免生成、备份、导入和治理逻辑出现第二套实现。
+  async function runAutomationTask(task: AutomationTaskConfig) {
+    if (busy) return '当前正在执行其他操作，本轮自动化已跳过'
+    if (!statusOk) throw new Error('数据库未连接')
+
+    if (task.kind === 'generate') {
+      await generate()
+      return '已完成定时生成'
+    }
+    if (task.kind === 'backup') {
+      await exportBackup()
+      return '已完成定时备份'
+    }
+    if (task.kind === 'history_cleanup') {
+      const retentionDays = Math.max(1, Math.floor(task.historyRetentionDays ?? 90))
+      const beforeDate = automationRetentionBeforeDate(retentionDays)
+      await runAction(async () => {
+        const next = await historyBackend.clearHistory({
+          ...historyQueryPayload,
+          groupFilter: 'all',
+          searchTerm: '',
+          date: '',
+          favoriteOnly: false,
+          sortMode: 'oldest',
+          beforeDate,
+          offset: 0,
+        })
+        applyData(next)
+        clearResultMedia()
+        setResultSource(null)
+        setNotice(`已清理 ${beforeDate} 前的历史记录`)
+      })
+      return `已清理 ${beforeDate} 前的历史记录`
+    }
+    if (task.kind === 'media_check') {
+      await runMediaConsistencyCheck()
+      return '已完成定时媒体巡检'
+    }
+    if (task.kind === 'memory_reminder') {
+      const dueCount = data?.memory.dueReviews.length ?? 0
+      const message = data?.memory.summary.notificationText || (dueCount ? `有 ${dueCount} 条复习到期` : '暂无到期复习')
+      setMemoryActionNotice(message)
+      if (dueCount > 0 || data?.memory.summary.shouldNotify) {
+        updateActiveWorkspaceModule('memory')
+        setMobileView(mobileViewForWorkspace('memory'))
+      }
+      return message
+    }
+    if (task.kind === 'directory_import') {
+      const targetGroupId = task.directoryTargetGroupId
+      if (targetGroupId && data?.groups.some((group) => group.id === targetGroupId)) {
+        await selectGroup(targetGroupId)
+      }
+      openDocumentImport()
+      updateActiveWorkspaceModule('imports')
+      setMobileView(mobileViewForWorkspace('imports'))
+      const path = task.directoryPath?.trim()
+      return path ? `已打开导入入口：${path}` : '已打开导入入口'
+    }
+    if (task.kind === 'post_import_rules') {
+      const ok = await applyAutoTagRules()
+      if (!ok) throw new Error('自动打标签规则执行失败')
+      return '已执行导入后自动规则'
+    }
+    return '自动化任务已完成'
+  }
+
   // 中文注释：是什么：restoreBackupFromFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreBackupFromFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function restoreBackupFromFile() {
     if (browserMode) {
@@ -8939,6 +9026,8 @@ function App() {
           selectedGroupId={selectedGroupId}
           configTemplates={templateCenter.templates}
           activeTemplateType={templateCenter.activeType}
+          automationTasks={automationCenter.tasks}
+          memoryDueCount={data?.memory.dueReviews.length ?? 0}
           initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
           onDbConfigChange={
@@ -8965,6 +9054,8 @@ function App() {
           onRefreshConfigTemplates={() => void templateCenter.refresh()}
           onSaveCurrentConfigTemplate={templateCenter.saveCurrent}
           onTemplateTypeChange={templateCenter.setActiveType}
+          onUpdateAutomationTask={automationCenter.updateTask}
+          onRunAutomationTask={automationCenter.runNow}
           onExportBackup={exportBackup}
           onImportBackup={importBackup}
           onExportDiagnosticBundle={exportDiagnosticBundle}

@@ -634,6 +634,7 @@ export type HistoryQueryPayload = {
   groupFilter: string
   searchTerm: string
   date: string
+  beforeDate?: string
   favoriteOnly: boolean
   sortMode: HistorySortMode
   limit?: number

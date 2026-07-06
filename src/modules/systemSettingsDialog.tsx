@@ -16,6 +16,8 @@ import { TemplateCenterPanel } from './templateCenterPanel'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
+import { AutomationPanel } from './automationPanel'
+import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
 import { NativeButton, NativeTextField } from '../ui/native'
 
 type DbConfigProfile = {
@@ -69,6 +71,8 @@ export type SystemSettingsDialogProps = {
   selectedGroupId: number | null
   configTemplates: ConfigTemplate[]
   activeTemplateType: ConfigTemplateType
+  automationTasks: Record<AutomationTaskKind, AutomationTaskConfig>
+  memoryDueCount: number
   initialTagSearch?: string
   onClose: () => void
   onDbConfigChange: (patch: Partial<DbConfig>) => void
@@ -91,6 +95,8 @@ export type SystemSettingsDialogProps = {
   onRefreshConfigTemplates: () => void | Promise<void>
   onSaveCurrentConfigTemplate: (templateType: ConfigTemplateType, name: string) => Promise<boolean>
   onTemplateTypeChange: (templateType: ConfigTemplateType) => void
+  onUpdateAutomationTask: (kind: AutomationTaskKind, patch: AutomationTaskPatch) => void
+  onRunAutomationTask: (kind: AutomationTaskKind) => void | Promise<boolean>
   onExportBackup: () => void | Promise<void>
   onImportBackup: () => void | Promise<void>
   onExportDiagnosticBundle: () => void | Promise<void>
@@ -121,6 +127,8 @@ export function SystemSettingsDialog({
   selectedGroupId,
   configTemplates,
   activeTemplateType,
+  automationTasks,
+  memoryDueCount,
   initialTagSearch,
   onClose,
   onDbConfigChange,
@@ -143,6 +151,8 @@ export function SystemSettingsDialog({
   onRefreshConfigTemplates,
   onSaveCurrentConfigTemplate,
   onTemplateTypeChange,
+  onUpdateAutomationTask,
+  onRunAutomationTask,
   onExportBackup,
   onImportBackup,
   onExportDiagnosticBundle,
@@ -379,6 +389,16 @@ export function SystemSettingsDialog({
               onRefreshTemplates={onRefreshConfigTemplates}
               onSaveCurrentTemplate={onSaveCurrentConfigTemplate}
               onTypeChange={onTemplateTypeChange}
+            />
+
+            <AutomationPanel
+              busy={busy}
+              statusOk={statusOk}
+              tasks={automationTasks}
+              groups={groups}
+              memoryDueCount={memoryDueCount}
+              onUpdateTask={onUpdateAutomationTask}
+              onRunTask={onRunAutomationTask}
             />
 
             <section className="system-settings-card system-settings-data-card">

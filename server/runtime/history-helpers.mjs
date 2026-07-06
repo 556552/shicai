@@ -12,11 +12,13 @@ function normalizeHistoryQuery(payload = {}) {
     ? null
     : safeNumber(payload.selectedGroupId)
   const date = `${payload.date ?? ''}`.trim()
+  const beforeDate = `${payload.beforeDate ?? ''}`.trim()
   return {
     groupFilter,
     selectedGroupId: Number.isFinite(selectedGroupId) ? selectedGroupId : null,
     searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase(),
     date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
+    beforeDate: /^\d{4}-\d{2}-\d{2}$/.test(beforeDate) ? beforeDate : '',
     favoriteOnly: Boolean(payload.favoriteOnly),
     sortMode: `${payload.sortMode ?? 'newest'}`.trim(),
     limit: pageLimit(payload.limit, DEFAULT_HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE),
@@ -57,6 +59,10 @@ function historyWhereClause(filters = {}) {
   if (query.date) {
     conditions.push('DATE(h.created_at) = ?')
     params.push(query.date)
+  }
+  if (query.beforeDate) {
+    conditions.push('DATE(h.created_at) < ?')
+    params.push(query.beforeDate)
   }
   if (query.searchTerm) {
     const keyword = historyLikePattern(query.searchTerm)

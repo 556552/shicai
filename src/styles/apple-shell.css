@@ -2403,6 +2403,94 @@ body,
   overflow-wrap: anywhere;
 }
 
+.automation-center {
+  display: grid;
+  gap: 12px;
+}
+
+.automation-center-head {
+  align-items: flex-start;
+}
+
+.automation-task-list {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.automation-task-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.automation-task-main,
+.automation-task-controls {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.automation-task-main .native-switch-control {
+  min-width: 0;
+}
+
+.automation-task-main small,
+.automation-task-status,
+.automation-task-note {
+  min-width: 0;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.automation-task-status.success {
+  color: var(--apple-green);
+}
+
+.automation-task-status.error {
+  color: var(--apple-red);
+}
+
+.automation-task-status.running {
+  color: var(--apple-blue);
+}
+
+.automation-task-controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+
+.automation-task-controls label {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.automation-task-controls .wide,
+.automation-task-controls .automation-task-note {
+  grid-column: 1 / -1;
+}
+
+.automation-task-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.automation-task-controls .native-action-button {
+  justify-self: end;
+}
+
 .db-profile-box {
   min-width: 0;
   display: grid;

@@ -854,6 +854,7 @@ struct HistoryQuery {
     selected_group_id: Option<u64>,
     search_term: String,
     date: String,
+    before_date: String,
     favorite_only: bool,
     sort_mode: String,
     limit: u64,
@@ -6757,12 +6758,14 @@ fn normalize_history_query(
     selected_group_id: Option<u64>,
     search_term: Option<String>,
     date: Option<String>,
+    before_date: Option<String>,
     favorite_only: Option<bool>,
     sort_mode: Option<String>,
     limit: Option<u64>,
     offset: Option<u64>,
 ) -> HistoryQuery {
     let normalized_date = date.unwrap_or_default().trim().to_string();
+    let normalized_before_date = before_date.unwrap_or_default().trim().to_string();
     HistoryQuery {
         group_filter: group_filter
             .unwrap_or_else(|| "all".to_string())
@@ -6779,6 +6782,18 @@ fn normalize_history_query(
                 }
             }) {
             normalized_date
+        } else {
+            String::new()
+        },
+        before_date: if normalized_before_date.len() == 10
+            && normalized_before_date.chars().enumerate().all(|(index, value)| {
+                if index == 4 || index == 7 {
+                    value == '-'
+                } else {
+                    value.is_ascii_digit()
+                }
+            }) {
+            normalized_before_date
         } else {
             String::new()
         },
@@ -6829,6 +6844,10 @@ fn history_where_clause(query: &HistoryQuery) -> (String, Vec<Value>) {
     if !query.date.is_empty() {
         conditions.push("DATE(h.created_at) = ?".to_string());
         params.push(Value::from(query.date.clone()));
+    }
+    if !query.before_date.is_empty() {
+        conditions.push("DATE(h.created_at) < ?".to_string());
+        params.push(Value::from(query.before_date.clone()));
     }
     if !query.search_term.is_empty() {
         let keyword = history_like_pattern(&query.search_term);
@@ -7790,6 +7809,7 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
         &normalize_history_query(
             Some("current".to_string()),
             active_group_id,
+            None,
             None,
             None,
             None,
@@ -8859,6 +8879,7 @@ fn load_history(
     selected_group_id: Option<u64>,
     search_term: Option<String>,
     date: Option<String>,
+    before_date: Option<String>,
     favorite_only: Option<bool>,
     sort_mode: Option<String>,
 ) -> AppResult<Vec<GenerationHistory>> {
@@ -8869,6 +8890,7 @@ fn load_history(
         selected_group_id,
         search_term,
         date,
+        before_date,
         favorite_only,
         sort_mode,
         None,
@@ -8886,6 +8908,7 @@ fn load_history_page(
     selected_group_id: Option<u64>,
     search_term: Option<String>,
     date: Option<String>,
+    before_date: Option<String>,
     favorite_only: Option<bool>,
     sort_mode: Option<String>,
     limit: Option<u64>,
@@ -8898,6 +8921,7 @@ fn load_history_page(
         selected_group_id,
         search_term,
         date,
+        before_date,
         favorite_only,
         sort_mode,
         limit,
@@ -12106,6 +12130,7 @@ fn clear_history(
     selected_group_id: Option<u64>,
     search_term: Option<String>,
     date: Option<String>,
+    before_date: Option<String>,
     favorite_only: Option<bool>,
     sort_mode: Option<String>,
 ) -> AppResult<AppData> {
@@ -12116,6 +12141,7 @@ fn clear_history(
         selected_group_id,
         search_term,
         date,
+        before_date,
         favorite_only,
         sort_mode,
         None,
