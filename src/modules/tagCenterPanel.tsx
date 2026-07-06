@@ -1,5 +1,5 @@
 import { Check, Eraser, GitMerge, Palette, Pencil, Plus, RefreshCw, Save, Sparkles, Tag, Trash2, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TagStat } from './appSupport'
 import type {
   AutoTagMatchMode,
@@ -177,14 +177,7 @@ export function TagCenterPanel({
     setSearchState({ initialSearchTerm, value })
   }
 
-  useEffect(() => {
-    if (!statusOk) return
-    void refreshTags()
-    void refreshRules()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusOk])
-
-  async function refreshTags() {
+  const refreshTags = useCallback(async () => {
     if (!statusOk) return
     setLoading(true)
     setErrorMessage('')
@@ -196,9 +189,9 @@ export function TagCenterPanel({
     } finally {
       setLoading(false)
     }
-  }
+  }, [onLoadTagCenter, searchTerm, source, statusOk])
 
-  async function refreshRules() {
+  const refreshRules = useCallback(async () => {
     if (!statusOk) return
     setRulesLoading(true)
     setErrorMessage('')
@@ -209,7 +202,16 @@ export function TagCenterPanel({
     } finally {
       setRulesLoading(false)
     }
-  }
+  }, [onListAutoTagRules, statusOk])
+
+  useEffect(() => {
+    if (!statusOk) return
+    const timer = window.setTimeout(() => {
+      void refreshTags()
+      void refreshRules()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [refreshRules, refreshTags, statusOk])
 
   async function refreshSuggestions(term: string) {
     if (!statusOk) return

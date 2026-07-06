@@ -1,0 +1,1715 @@
+use super::*;
+
+// 中文注释：是什么：load_material_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn load_material_page(
+    app: AppHandle,
+    group_id: Option<u64>,
+    search_term: Option<String>,
+    status_filter: Option<String>,
+    type_filter: Option<String>,
+    weight_filter: Option<String>,
+    tag_filter: Option<String>,
+    source_filter: Option<String>,
+    sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> AppResult<PagedResult<MaterialItem>> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let query = normalize_material_query(
+        group_id,
+        search_term,
+        status_filter,
+        type_filter,
+        weight_filter,
+        tag_filter,
+        source_filter,
+        sort_mode,
+        limit,
+        offset,
+    );
+    load_material_page_rows(&mut conn, &query)
+}
+
+// 中文注释：是什么：create_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn create_group(app: AppHandle, name: String) -> AppResult<MutationResult> {
+    let name = non_empty_name(&name, "素材库名称")?;
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    conn.exec_drop(
+        "INSERT INTO material_groups (name) VALUES (:name)",
+        params! { "name" => &name },
+    )
+    .map_err(|err| format!("无法创建素材库：{err}"))?;
+    Ok(MutationResult {
+        message: format!("已创建素材库：{name}"),
+        data: app_data(&app, Some(conn.last_insert_id())),
+    })
+}
+
+// 中文注释：复制素材库时复用附件文件路径，只复制素材记录和附件引用，避免大图库执行重复文件写入。
+fn material_group_copy_name(conn: &mut PooledConn, base_name: &str) -> AppResult<String> {
+    let trimmed = non_empty_name(base_name, "素材库名称")?;
+    let copy_base = format!("{trimmed} 副本");
+    let exists = |conn: &mut PooledConn, name: &str| -> AppResult<bool> {
+        Ok(conn
+            .exec_first::<u64, _, _>(
+                "SELECT COUNT(*) FROM material_groups WHERE name = :name AND deleted_at IS NULL",
+                params! { "name" => name },
+            )
+            .map_err(|err| format!("无法检查素材库名称：{err}"))?
+            .unwrap_or_default()
+            > 0)
+    };
+    if !exists(conn, &copy_base)? {
+        return Ok(copy_base);
+    }
+    for index in 2..1000 {
+        let candidate = format!("{copy_base} {index}");
+        if !exists(conn, &candidate)? {
+            return Ok(candidate);
+        }
+    }
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    Ok(format!("{copy_base} {millis}"))
+}
+
+#[tauri::command]
+pub(crate) fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let (source_name, display_config_json) = conn
+        .exec_first::<(String, Option<String>), _, _>(
+            "SELECT name, display_config_json FROM material_groups WHERE id = :id AND deleted_at IS NULL AND archived = 0",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取素材库：{err}"))?
+        .ok_or_else(|| "素材库不存在".to_string())?;
+    let target_name = match name {
+        Some(value) if !value.trim().is_empty() => non_empty_name(&value, "素材库名称")?,
+        _ => material_group_copy_name(&mut conn, &source_name)?,
+    };
+    begin_transaction(&mut conn, "无法开始复制素材库事务")?;
+    let result: AppResult<u64> = (|| {
+        conn.exec_drop(
+            "INSERT INTO material_groups (name, display_config_json) VALUES (:name, :display_config_json)",
+            params! { "name" => &target_name, "display_config_json" => display_config_json },
+        )
+        .map_err(|err| format!("无法复制素材库：{err}"))?;
+        let new_group_id = conn.last_insert_id();
+        let items: Vec<Row> = conn
+            .exec(
+                r#"
+                SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                    note, favorite, pinned, source_meta_json, import_session_id
+                FROM material_items
+                WHERE group_id = :group_id AND deleted_at IS NULL
+                ORDER BY id ASC
+                "#,
+                params! { "group_id" => id },
+            )
+            .map_err(|err| format!("无法读取待复制素材：{err}"))?;
+        for mut item in items {
+            let source_item_id = item.take::<u64, _>("id").unwrap_or_default();
+            conn.exec_drop(
+                r#"
+                INSERT INTO material_items
+                    (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                        note, favorite, pinned, source_meta_json, import_session_id)
+                VALUES
+                    (:group_id, :item_type, :title, :value, :tags_json, :enabled, :weight, :content_hash,
+                        :note, :favorite, :pinned, :source_meta_json, :import_session_id)
+                "#,
+                params! {
+                    "group_id" => new_group_id,
+                    "item_type" => item.take::<String, _>("item_type").unwrap_or_else(|| "text".to_string()),
+                    "title" => item.take::<Option<String>, _>("title").flatten(),
+                    "value" => item.take::<String, _>("value").unwrap_or_default(),
+                    "tags_json" => item.take::<Option<String>, _>("tags_json").flatten(),
+                    "enabled" => item.take::<u8, _>("enabled").unwrap_or(1),
+                    "weight" => item.take::<f64, _>("weight").unwrap_or(1.0),
+                    "content_hash" => item.take::<Option<String>, _>("content_hash").flatten(),
+                    "note" => item.take::<Option<String>, _>("note").flatten(),
+                    "favorite" => item.take::<u8, _>("favorite").unwrap_or_default(),
+                    "pinned" => item.take::<u8, _>("pinned").unwrap_or_default(),
+                    "source_meta_json" => item.take::<Option<String>, _>("source_meta_json").flatten(),
+                    "import_session_id" => item.take::<Option<u64>, _>("import_session_id").flatten(),
+                },
+            )
+            .map_err(|err| format!("无法复制素材：{err}"))?;
+            let new_item_id = conn.last_insert_id();
+            let assets: Vec<Row> = conn
+                .exec(
+                    r#"
+                    SELECT asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                        thumbnail_path, thumbnail_mime_type, thumbnail_size, source_meta_json, sort_order
+                    FROM material_assets
+                    WHERE item_id = :item_id
+                    ORDER BY sort_order ASC, id ASC
+                    "#,
+                    params! { "item_id" => source_item_id },
+                )
+                .map_err(|err| format!("无法读取素材附件：{err}"))?;
+            for mut asset in assets {
+                conn.exec_drop(
+                    r#"
+                    INSERT INTO material_assets
+                        (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                            thumbnail_path, thumbnail_mime_type, thumbnail_size, source_meta_json, sort_order)
+                    VALUES
+                        (:item_id, :asset_type, :file_name, :file_path, :mime_type, :file_size, :content_hash,
+                            :thumbnail_path, :thumbnail_mime_type, :thumbnail_size, :source_meta_json, :sort_order)
+                    "#,
+                    params! {
+                        "item_id" => new_item_id,
+                        "asset_type" => asset.take::<String, _>("asset_type").unwrap_or_else(|| "image".to_string()),
+                        "file_name" => asset.take::<String, _>("file_name").unwrap_or_default(),
+                        "file_path" => asset.take::<String, _>("file_path").unwrap_or_default(),
+                        "mime_type" => asset.take::<String, _>("mime_type").unwrap_or_default(),
+                        "file_size" => asset.take::<u64, _>("file_size").unwrap_or_default(),
+                        "content_hash" => asset.take::<Option<String>, _>("content_hash").flatten(),
+                        "thumbnail_path" => asset.take::<Option<String>, _>("thumbnail_path").flatten(),
+                        "thumbnail_mime_type" => asset.take::<Option<String>, _>("thumbnail_mime_type").flatten(),
+                        "thumbnail_size" => asset.take::<Option<u64>, _>("thumbnail_size").flatten(),
+                        "source_meta_json" => asset.take::<Option<String>, _>("source_meta_json").flatten(),
+                        "sort_order" => asset.take::<u64, _>("sort_order").unwrap_or_default(),
+                    },
+                )
+                .map_err(|err| format!("无法复制素材附件：{err}"))?;
+            }
+        }
+        write_operation_journal(
+            &mut conn,
+            "copy_group",
+            "material_group",
+            &format!("复制素材库：{source_name} -> {target_name}"),
+            Some(serde_json::json!({ "sourceGroupId": id, "targetGroupId": new_group_id })),
+            None,
+            None,
+        )?;
+        Ok(new_group_id)
+    })();
+    match result {
+        Ok(new_group_id) => {
+            commit_transaction(&mut conn, "无法提交复制素材库事务")?;
+            Ok(MutationResult {
+                message: format!("已复制素材库：{target_name}"),
+                data: app_data(&app, Some(new_group_id)),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
+// 中文注释：是什么：rename_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn rename_group(app: AppHandle, id: u64, name: String) -> AppResult<MutationResult> {
+    let name = non_empty_name(&name, "素材库名称")?;
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, id)? {
+        return Err("素材库不存在".to_string());
+    }
+    conn.exec_drop(
+        "UPDATE material_groups SET name = :name WHERE id = :id",
+        params! { "name" => &name, "id" => id },
+    )
+    .map_err(|err| format!("无法重命名素材库：{err}"))?;
+    Ok(MutationResult {
+        message: "素材库已重命名".to_string(),
+        data: app_data(&app, Some(id)),
+    })
+}
+
+// 中文注释：是什么：save_group_display_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_group_display_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn save_group_display_config(
+    app: AppHandle,
+    id: u64,
+    display_config: MaterialGroupDisplayConfig,
+) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, id)? {
+        return Err("素材库不存在".to_string());
+    }
+    let display_config = normalize_group_display_config(display_config);
+    let display_config_json = serde_json::to_string(&display_config)
+        .map_err(|err| format!("无法保存素材库展示配置：{err}"))?;
+    conn.exec_drop(
+        "UPDATE material_groups SET display_config_json = :display_config_json WHERE id = :id",
+        params! { "display_config_json" => display_config_json, "id" => id },
+    )
+    .map_err(|err| format!("无法保存素材库展示配置：{err}"))?;
+    Ok(MutationResult {
+        message: "素材库展示配置已保存".to_string(),
+        data: app_data(&app, Some(id)),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn archive_group(app: AppHandle, id: u64, archived: bool) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_name = conn
+        .exec_first::<String, _, _>(
+            "SELECT name FROM material_groups WHERE id = :id AND deleted_at IS NULL",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取素材库：{err}"))?
+        .ok_or_else(|| "素材库不存在".to_string())?;
+    if archived {
+        let active_count = conn
+            .query_first::<u64, _>(
+                "SELECT COUNT(*) FROM material_groups WHERE deleted_at IS NULL AND archived = 0",
+            )
+            .map_err(|err| format!("无法读取素材库数量：{err}"))?
+            .unwrap_or_default();
+        if active_count <= 1 {
+            return Err("至少需要保留一个未归档素材库".to_string());
+        }
+    }
+    begin_transaction(&mut conn, "无法开始归档素材库事务")?;
+    let result: AppResult<Option<u64>> = (|| {
+        conn.exec_drop(
+            r#"
+            UPDATE material_groups
+            SET archived = :archived,
+                archived_at = CASE WHEN :archived = 1 THEN CURRENT_TIMESTAMP ELSE NULL END
+            WHERE id = :id AND deleted_at IS NULL
+            "#,
+            params! { "archived" => if archived { 1 } else { 0 }, "id" => id },
+        )
+        .map_err(|err| format!("无法更新素材库归档状态：{err}"))?;
+        let mut settings = load_settings(&mut conn).unwrap_or_default();
+        let fallback_group_id = if archived {
+            conn.exec_first::<u64, _, _>(
+                "SELECT id FROM material_groups WHERE id <> :id AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1",
+                params! { "id" => id },
+            )
+            .map_err(|err| format!("无法读取备用素材库：{err}"))?
+        } else {
+            Some(id)
+        };
+        if archived && settings.default_group_id == Some(id) {
+            settings.default_group_id = fallback_group_id;
+            save_settings_to_db(&mut conn, &settings)?;
+        }
+        let summary = if archived {
+            format!("归档素材库：{group_name}")
+        } else {
+            format!("取消归档素材库：{group_name}")
+        };
+        write_operation_journal(
+            &mut conn,
+            if archived { "archive_group" } else { "unarchive_group" },
+            "material_group",
+            &summary,
+            Some(serde_json::json!({ "groupId": id, "archived": archived })),
+            None,
+            None,
+        )?;
+        Ok(fallback_group_id)
+    })();
+    match result {
+        Ok(fallback_group_id) => {
+            commit_transaction(&mut conn, "无法提交归档素材库事务")?;
+            Ok(MutationResult {
+                message: if archived {
+                    "素材库已归档".to_string()
+                } else {
+                    "素材库已取消归档".to_string()
+                },
+                data: app_data(&app, fallback_group_id),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+pub(crate) fn merge_groups(
+    app: AppHandle,
+    source_group_ids: Vec<u64>,
+    target_group_id: u64,
+    archive_sources: bool,
+) -> AppResult<MutationResult> {
+    let source_group_ids = unique_ids(source_group_ids)
+        .into_iter()
+        .filter(|id| *id != target_group_id)
+        .collect::<Vec<_>>();
+    if source_group_ids.is_empty() {
+        return Err("请选择要合并的来源素材库".to_string());
+    }
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, target_group_id)? {
+        return Err("目标素材库不存在".to_string());
+    }
+    let source_id_list = id_list(&source_group_ids);
+    let existing_source_count = conn
+        .query_first::<u64, _>(format!(
+            "SELECT COUNT(*) FROM material_groups WHERE id IN ({source_id_list}) AND deleted_at IS NULL AND archived = 0"
+        ))
+        .map_err(|err| format!("无法读取来源素材库：{err}"))?
+        .unwrap_or_default();
+    if existing_source_count != source_group_ids.len() as u64 {
+        return Err("部分来源素材库不存在或已归档".to_string());
+    }
+    begin_transaction(&mut conn, "无法开始合并素材库事务")?;
+    let result: AppResult<u64> = (|| {
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET group_id = :target_group_id WHERE group_id IN ({source_id_list}) AND deleted_at IS NULL"
+            ),
+            params! { "target_group_id" => target_group_id },
+        )
+        .map_err(|err| format!("无法合并素材：{err}"))?;
+        let moved_count = conn.affected_rows();
+        if archive_sources {
+            conn.query_drop(format!(
+                "UPDATE material_groups SET archived = 1, archived_at = CURRENT_TIMESTAMP WHERE id IN ({source_id_list}) AND deleted_at IS NULL"
+            ))
+            .map_err(|err| format!("无法归档来源素材库：{err}"))?;
+            let mut settings = load_settings(&mut conn).unwrap_or_default();
+            if settings
+                .default_group_id
+                .is_some_and(|default_id| source_group_ids.contains(&default_id))
+            {
+                settings.default_group_id = Some(target_group_id);
+                save_settings_to_db(&mut conn, &settings)?;
+            }
+        }
+        write_operation_journal(
+            &mut conn,
+            "merge_groups",
+            "material_group",
+            &format!("合并素材库 {} 个到 #{target_group_id}", source_group_ids.len()),
+            Some(serde_json::json!({
+                "sourceGroupIds": source_group_ids,
+                "targetGroupId": target_group_id,
+                "archiveSources": archive_sources,
+                "movedCount": moved_count,
+            })),
+            None,
+            None,
+        )?;
+        Ok(moved_count)
+    })();
+    match result {
+        Ok(moved_count) => {
+            commit_transaction(&mut conn, "无法提交合并素材库事务")?;
+            Ok(MutationResult {
+                message: format!("已合并 {moved_count} 条素材"),
+                data: app_data(&app, Some(target_group_id)),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
+// 中文注释：是什么：record_display_observation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_display_observation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn record_display_observation(app: AppHandle, payload: DisplayObservationPayload) -> AppResult<bool> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let risk_flags_json = serde_json::to_string(&payload.risk_flags)
+        .map_err(|err| format!("无法保存展示风险数据：{err}"))?;
+    let rules_json = serde_json::to_string(&payload.rules)
+        .map_err(|err| format!("无法保存展示规则数据：{err}"))?;
+    let diagnostics_json = serde_json::to_string(&payload.diagnostics)
+        .map_err(|err| format!("无法保存展示诊断数据：{err}"))?;
+    conn.exec_drop(
+        r#"
+        INSERT INTO display_observations
+            (event_type, item_key, kind, preferred_mode, layout_hint, quality_score, risk_flags_json, rules_json, diagnostics_json)
+        VALUES
+            (:event_type, :item_key, :kind, :preferred_mode, :layout_hint, :quality_score, :risk_flags_json, :rules_json, :diagnostics_json)
+        "#,
+        params! {
+            "event_type" => trim_to_limit(&payload.event_type, 40),
+            "item_key" => payload.item_key.as_deref().map(|value| trim_to_limit(value, 160)),
+            "kind" => payload.kind.as_deref().map(|value| trim_to_limit(value, 40)),
+            "preferred_mode" => payload.preferred_mode.as_deref().map(|value| trim_to_limit(value, 40)),
+            "layout_hint" => payload.layout_hint.as_deref().map(|value| trim_to_limit(value, 40)),
+            "quality_score" => payload.quality_score,
+            "risk_flags_json" => risk_flags_json,
+            "rules_json" => rules_json,
+            "diagnostics_json" => diagnostics_json,
+        },
+    )
+    .map_err(|err| format!("无法保存展示观测数据：{err}"))?;
+    Ok(true)
+}
+
+// 中文注释：是什么：delete_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_count = conn
+        .query_first::<u64, _>("SELECT COUNT(*) FROM material_groups WHERE deleted_at IS NULL AND archived = 0")
+        .map_err(|err| format!("无法读取素材库数量：{err}"))?
+        .unwrap_or(0);
+    if group_count <= 1 {
+        return Err("至少需要保留一个素材库".to_string());
+    }
+    let fallback_group_id = conn
+        .exec_first::<u64, _, _>(
+            "SELECT id FROM material_groups WHERE id <> :id AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取备用素材库：{err}"))?;
+    let group_name = conn.exec_first::<String, _, _>(
+        "SELECT name FROM material_groups WHERE id = :id AND deleted_at IS NULL AND archived = 0",
+        params! { "id" => id },
+    )
+    .map_err(|err| format!("无法读取素材库：{err}"))?
+    .ok_or_else(|| "素材库不存在".to_string())?;
+
+    begin_transaction(&mut conn, "无法开始删除素材库事务")?;
+    let result: AppResult<()> = (|| {
+        let deleted_count = soft_delete_rows(&mut conn, "material_groups", &[id])?;
+        if deleted_count == 0 {
+            return Err("素材库不存在".to_string());
+        }
+        let mut settings = load_settings(&mut conn).unwrap_or_default();
+        if settings.default_group_id == Some(id) {
+            settings.default_group_id = fallback_group_id;
+            save_settings_to_db(&mut conn, &settings)?;
+        }
+        write_operation_journal(
+            &mut conn,
+            "delete_group",
+            "material_group",
+            &format!("删除素材库：{group_name}"),
+            None,
+            Some(serde_json::json!({ "groupIds": [id] })),
+            Some(deleted_after_json()),
+        )
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交删除素材库事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
+    Ok(MutationResult {
+        message: "素材库已移入回收站".to_string(),
+        data: app_data(&app, fallback_group_id),
+    })
+}
+
+// 中文注释：是什么：add_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn add_items(
+    app: AppHandle,
+    group_id: u64,
+    raw_text: String,
+    auto_deduplicate: bool,
+) -> AppResult<MutationResult> {
+    let lines = parse_lines(&raw_text);
+    if lines.is_empty() {
+        return Err("没有可保存的素材".to_string());
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, group_id)? {
+        return Err("素材库不存在".to_string());
+    }
+    let mut values = Vec::new();
+    let mut seen_in_input = HashSet::new();
+
+    if auto_deduplicate {
+        let existing: Vec<String> = conn
+            .exec_map(
+                "SELECT value FROM material_items WHERE group_id = :group_id AND item_type = 'text' AND deleted_at IS NULL",
+                params! { "group_id" => group_id },
+                |value| value,
+            )
+            .map_err(|err| format!("无法读取已有素材：{err}"))?;
+        let mut seen: HashSet<String> = existing.into_iter().collect();
+        for line in lines {
+            if seen.insert(line.clone()) && seen_in_input.insert(line.clone()) {
+                values.push(line);
+            }
+        }
+    } else {
+        values = lines;
+    }
+
+    if values.is_empty() {
+        return Ok(MutationResult {
+            message: "没有新增素材，重复内容已跳过".to_string(),
+            data: app_data(&app, Some(group_id)),
+        });
+    }
+
+    begin_transaction(&mut conn, "无法开始保存素材事务")?;
+    let result: AppResult<Vec<u64>> = (|| {
+        let mut inserted_ids = Vec::new();
+        for value in &values {
+            conn.exec_drop(
+                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES (:group_id, 'text', NULL, :value, :tags_json, SHA2(CONCAT('text:', :value), 256))",
+                params! {
+                    "group_id" => group_id,
+                    "value" => value,
+                    "tags_json" => tags_json(&[value.as_str()]),
+                },
+            )
+            .map_err(|err| format!("无法保存素材：{err}"))?;
+            let item_id = conn.last_insert_id();
+            sync_item_tags(&mut conn, "material", item_id, &extract_tags(&[value.as_str()]))?;
+            inserted_ids.push(item_id);
+        }
+        write_operation_journal(
+            &mut conn,
+            "add_items",
+            "material_item",
+            &format!("新增 {} 条素材", inserted_ids.len()),
+            Some(serde_json::json!({ "groupId": group_id })),
+            None,
+            Some(serde_json::json!({ "itemIds": inserted_ids.clone() })),
+        )?;
+        Ok(inserted_ids)
+    })();
+    match result {
+        Ok(_) => commit_transaction(&mut conn, "无法提交保存素材事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
+
+    Ok(MutationResult {
+        message: format!("已新增 {} 条素材", values.len()),
+        data: app_data(&app, Some(group_id)),
+    })
+}
+
+// 中文注释：是什么：add_complex_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_complex_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn add_complex_items(
+    app: AppHandle,
+    group_id: u64,
+    entries: Vec<ComplexMaterialEntry>,
+    auto_deduplicate: bool,
+    request_id: Option<String>,
+) -> AppResult<MutationResult> {
+    if entries.is_empty() {
+        return Err("没有可保存的复杂素材".to_string());
+    }
+    if entries.len() > MAX_COMPLEX_MATERIAL_ITEMS {
+        return Err(format!(
+            "一次最多保存 {MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材"
+        ));
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, group_id)? {
+        return Err("素材库不存在".to_string());
+    }
+    let existing: Vec<String> = conn
+        .exec_map(
+            "SELECT content_hash FROM material_items WHERE group_id = :group_id AND content_hash IS NOT NULL AND deleted_at IS NULL",
+            params! { "group_id" => group_id },
+            |value| value,
+        )
+        .map_err(|err| format!("无法读取已有素材哈希：{err}"))?;
+    let mut seen: HashSet<String> = existing.into_iter().collect();
+    let upload_dir = material_upload_dir(&app)?;
+    let mut normalized = Vec::new();
+    let mut request_entries = Vec::new();
+    let mut duplicate_count = 0usize;
+
+    for (request_index, entry) in entries.into_iter().enumerate() {
+        let text = entry.text.trim().to_string();
+        if text.is_empty() && entry.images.is_empty() {
+            continue;
+        }
+        if entry.images.len() > MAX_IMAGES_PER_MATERIAL {
+            return Err(format!("单条素材最多保存 {MAX_IMAGES_PER_MATERIAL} 张图片"));
+        }
+
+        let mut images = Vec::new();
+        for image in &entry.images {
+            let (bytes, mime_type, hash) = decode_image_upload(image)?;
+            images.push((image.clone(), bytes, mime_type, hash));
+        }
+        let image_hashes = images
+            .iter()
+            .map(|(_, _, _, hash)| hash.clone())
+            .collect::<Vec<_>>();
+        let hash_source = serde_json::json!({
+            "text": text,
+            "imageHashes": image_hashes,
+        })
+        .to_string();
+        let content_hash = sha256_hex(hash_source.as_bytes());
+
+        let raw_title = entry.title.clone();
+        let title = material_title(raw_title.clone(), &text, &entry.images);
+        let value = if text.is_empty() {
+            entry
+                .images
+                .iter()
+                .map(|image| image.file_name.trim())
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else {
+            text.clone()
+        };
+        let tags_json = merged_tags_json(&entry.tags, &[raw_title.as_deref().unwrap_or(""), &text]);
+        request_entries.push(serde_json::json!({
+            "requestIndex": request_index,
+            "itemType": material_item_type(&text, entry.images.len()),
+            "title": title.clone(),
+            "value": value.clone(),
+            "tagsJson": tags_json.clone(),
+            "contentHash": content_hash.clone(),
+            "imageHashes": image_hashes,
+            "sourceMeta": entry.source_meta.clone(),
+        }));
+        if auto_deduplicate && !seen.insert(content_hash.clone()) {
+            duplicate_count += 1;
+            continue;
+        }
+        normalized.push((
+            request_index as u64,
+            material_item_type(&text, entry.images.len()).to_string(),
+            title,
+            value,
+            tags_json,
+            content_hash,
+            entry.source_meta.clone(),
+            images,
+        ));
+    }
+
+    let request_id = normalize_client_request_id(request_id)?;
+    let request_hash = request_id.as_ref().map(|_| {
+        sha256_hex(
+            serde_json::json!({
+                "groupId": group_id,
+                "autoDeduplicate": auto_deduplicate,
+                "entries": request_entries,
+            })
+            .to_string()
+            .as_bytes(),
+        )
+    });
+    if let (Some(request_id), Some(request_hash)) = (&request_id, &request_hash) {
+        let request_rows: Vec<(u64, Option<String>)> = conn
+            .exec(
+                "SELECT id, client_request_hash FROM material_items WHERE group_id = :group_id AND client_request_id = :request_id ORDER BY client_request_index ASC, id ASC",
+                params! { "group_id" => group_id, "request_id" => request_id },
+            )
+            .map_err(|err| format!("无法读取保存请求：{err}"))?;
+        if !request_rows.is_empty() {
+            if request_rows
+                .iter()
+                .any(|(_, hash)| hash.as_deref() != Some(request_hash.as_str()))
+            {
+                return Err("保存请求编号已被不同内容使用".to_string());
+            }
+            return Ok(MutationResult {
+                message: format!("已保存 {} 条素材", request_rows.len()),
+                data: app_data(&app, Some(group_id)),
+            });
+        }
+    }
+
+    if normalized.is_empty() {
+        let message = if duplicate_count > 0 {
+            format!("没有新增素材，跳过重复 {duplicate_count} 条")
+        } else {
+            "没有可保存的素材".to_string()
+        };
+        return Ok(MutationResult {
+            message,
+            data: app_data(&app, Some(group_id)),
+        });
+    }
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let mut written_paths = Vec::new();
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始保存素材：{err}"))?;
+
+    let save_result: AppResult<usize> = (|| {
+        for (entry_index, (request_index, item_type, title, value, tags_json, content_hash, source_meta, images)) in
+            normalized.iter().enumerate()
+        {
+            conn.exec_drop(
+                "INSERT INTO material_items (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json, client_request_id, client_request_hash, client_request_index) VALUES (:group_id, :item_type, :title, :value, :tags_json, 1, 1, :content_hash, :source_meta_json, :client_request_id, :client_request_hash, :client_request_index)",
+                params! {
+                    "group_id" => group_id,
+                    "item_type" => item_type,
+                    "title" => title,
+                    "value" => value,
+                    "tags_json" => tags_json,
+                    "content_hash" => content_hash,
+                    "source_meta_json" => json_text(source_meta.clone()),
+                    "client_request_id" => request_id.as_deref(),
+                    "client_request_hash" => request_hash.as_deref(),
+                    "client_request_index" => request_id.as_ref().map(|_| *request_index),
+                },
+            )
+            .map_err(|err| format!("无法保存复杂素材：{err}"))?;
+            let item_id = conn.last_insert_id();
+
+            for (image_index, (image, bytes, mime_type, image_hash)) in images.iter().enumerate() {
+                let extension = image_extension(mime_type)?;
+                let stored_name = format!(
+                    "{}-{timestamp}-{entry_index}-{image_index}{extension}",
+                    &image_hash[..24]
+                );
+                let absolute_path = upload_dir.join(&stored_name);
+                fs::write(&absolute_path, bytes)
+                    .map_err(|err| format!("无法保存图片 {}：{err}", image.file_name))?;
+                written_paths.push(absolute_path);
+                let relative_path = format!("uploads/materials/{stored_name}");
+                conn.exec_drop(
+                    "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
+                    params! {
+                        "item_id" => item_id,
+                        "file_name" => image.file_name.trim(),
+                        "file_path" => relative_path,
+                        "mime_type" => mime_type,
+                        "file_size" => bytes.len() as u64,
+                        "content_hash" => image_hash,
+                        "source_meta_json" => json_text(asset_source_meta(source_meta, image_index)),
+                        "sort_order" => image_index as u64,
+                    },
+                )
+                .map_err(|err| format!("无法保存图片记录：{err}"))?;
+            }
+        }
+        Ok(normalized.len())
+    })();
+
+    match save_result {
+        Ok(inserted_count) => {
+            conn.query_drop("COMMIT")
+                .map_err(|err| format!("无法提交复杂素材：{err}"))?;
+            rebuild_tag_index(&mut conn)?;
+            Ok(MutationResult {
+                message: if duplicate_count > 0 {
+                    format!("已新增 {inserted_count} 条复杂素材，跳过重复 {duplicate_count} 条")
+                } else {
+                    format!("已新增 {inserted_count} 条复杂素材")
+                },
+                data: app_data(&app, Some(group_id)),
+            })
+        }
+        Err(error) => {
+            let _ = conn.query_drop("ROLLBACK");
+            for path in written_paths {
+                let _ = fs::remove_file(path);
+            }
+            Err(error)
+        }
+    }
+}
+
+// 中文注释：是什么：get_material_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_material_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+#[allow(clippy::type_complexity)]
+pub(crate) fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    run_schema_migrations(&mut conn)?;
+    let item = conn
+        .exec_first::<Row, _, _>(
+            r#"
+            SELECT
+                i.id,
+                i.group_id,
+                i.item_type,
+                i.title,
+                i.value,
+                i.tags_json,
+                i.enabled,
+                i.weight,
+                i.content_hash,
+                i.note,
+                i.favorite,
+                i.pinned,
+                i.source_meta_json,
+                i.import_session_id,
+                (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+                DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM material_items i
+            INNER JOIN material_groups g ON g.id = i.group_id
+            WHERE i.id = :id AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0
+            LIMIT 1
+            "#,
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取素材：{err}"))?
+        .map(material_item_from_row)
+        .ok_or_else(|| "素材不存在".to_string())?;
+    let rows: Vec<(u64, u64, String, String, String, u64, Option<String>, Option<String>, u64)> = conn
+        .exec(
+            r#"
+            SELECT id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, source_meta_json, sort_order
+            FROM material_assets
+            WHERE item_id = :item_id
+            ORDER BY sort_order ASC, id ASC
+            "#,
+            params! { "item_id" => id },
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
+    let assets = rows
+        .into_iter()
+        .map(
+            |(asset_id, item_id, file_name, file_path, mime_type, file_size, thumbnail_path, source_meta_json, sort_order)| {
+                let url = material_asset_url(&app, &file_path);
+                let thumbnail_url = thumbnail_path
+                    .as_deref()
+                    .and_then(|path| material_asset_url(&app, path));
+                MaterialAsset {
+                    id: asset_id,
+                    item_id,
+                    file_name,
+                    mime_type,
+                    file_size,
+                    sort_order,
+                    source_meta: parse_json_object_value(source_meta_json),
+                    data_url: None,
+                    url,
+                    thumbnail_url,
+                }
+            },
+        )
+        .collect();
+    Ok(MaterialDetail { item, assets })
+}
+
+// 中文注释：是什么：update_complex_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_complex_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(crate) fn update_complex_item(
+    app: AppHandle,
+    id: u64,
+    title: Option<String>,
+    text: String,
+    enabled: bool,
+    weight: f64,
+    keep_asset_ids: Vec<u64>,
+    new_images: Vec<MaterialImageUpload>,
+    auto_deduplicate: bool,
+) -> AppResult<MutationResult> {
+    let text = text.trim().to_string();
+    let weight = normalized_weight(weight);
+    let keep_asset_ids = keep_asset_ids
+        .into_iter()
+        .filter(|asset_id| *asset_id > 0)
+        .collect::<Vec<_>>();
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_id = item_group_id(&mut conn, id)?;
+    let existing_assets: Vec<(u64, String, String, String, u64, Option<String>, u64)> = conn
+        .exec(
+            r#"
+            SELECT id, file_name, file_path, mime_type, file_size, content_hash, sort_order
+            FROM material_assets
+            WHERE item_id = :item_id
+            ORDER BY sort_order ASC, id ASC
+            "#,
+            params! { "item_id" => id },
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
+    let existing_by_id = existing_assets
+        .iter()
+        .map(|asset| (asset.0, asset.clone()))
+        .collect::<HashMap<_, _>>();
+    if keep_asset_ids
+        .iter()
+        .any(|asset_id| !existing_by_id.contains_key(asset_id))
+    {
+        return Err("素材图片已发生变化，请重新打开后再保存".to_string());
+    }
+    let kept_assets = keep_asset_ids
+        .iter()
+        .filter_map(|asset_id| existing_by_id.get(asset_id).cloned())
+        .collect::<Vec<_>>();
+
+    let mut decoded_images = Vec::new();
+    for image in new_images {
+        let (bytes, mime_type, hash) = decode_image_upload(&image)?;
+        decoded_images.push((image, bytes, mime_type, hash));
+    }
+    if kept_assets.len() + decoded_images.len() > MAX_IMAGES_PER_MATERIAL {
+        return Err(format!("单条素材最多保存 {MAX_IMAGES_PER_MATERIAL} 张图片"));
+    }
+    if text.is_empty() && kept_assets.is_empty() && decoded_images.is_empty() {
+        return Err("素材必须包含文本或图片".to_string());
+    }
+
+    let image_names = kept_assets
+        .iter()
+        .map(|asset| asset.1.clone())
+        .chain(
+            decoded_images
+                .iter()
+                .map(|(image, _, _, _)| image.file_name.clone()),
+        )
+        .collect::<Vec<_>>();
+    let image_hashes = kept_assets
+        .iter()
+        .filter_map(|asset| asset.5.clone())
+        .chain(decoded_images.iter().map(|(_, _, _, hash)| hash.clone()))
+        .collect::<Vec<_>>();
+    let content_hash = sha256_hex(
+        serde_json::json!({ "text": text, "imageHashes": image_hashes })
+            .to_string()
+            .as_bytes(),
+    );
+    if auto_deduplicate {
+        let duplicate = conn
+            .exec_first::<u64, _, _>(
+                "SELECT id FROM material_items WHERE group_id = :group_id AND content_hash = :content_hash AND id <> :id AND deleted_at IS NULL LIMIT 1",
+                params! {
+                    "group_id" => group_id,
+                    "content_hash" => &content_hash,
+                    "id" => id,
+                },
+            )
+            .map_err(|err| format!("无法检查重复素材：{err}"))?;
+        if duplicate.is_some() {
+            return Err("当前素材库已存在相同内容".to_string());
+        }
+    }
+
+    let item_type = material_item_type(&text, image_names.len());
+    let title = material_title_from_names(title, &text, &image_names);
+    let value = if text.is_empty() {
+        image_names.join("\n")
+    } else {
+        text.clone()
+    };
+    let removed_assets = existing_assets
+        .iter()
+        .filter(|asset| !keep_asset_ids.contains(&asset.0))
+        .cloned()
+        .collect::<Vec<_>>();
+    let upload_dir = material_upload_dir(&app)?;
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let mut written_paths = Vec::new();
+
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始更新素材：{err}"))?;
+    let save_result: AppResult<()> = (|| {
+        let mut sort_order = 0u64;
+        for asset in &kept_assets {
+            conn.exec_drop(
+                "UPDATE material_assets SET sort_order = :sort_order WHERE id = :id AND item_id = :item_id",
+                params! { "sort_order" => sort_order, "id" => asset.0, "item_id" => id },
+            )
+            .map_err(|err| format!("无法更新图片顺序：{err}"))?;
+            sort_order += 1;
+        }
+
+        for (image_index, (image, bytes, mime_type, image_hash)) in
+            decoded_images.iter().enumerate()
+        {
+            let extension = image_extension(mime_type)?;
+            let stored_name = format!(
+                "{}-{timestamp}-edit-{image_index}{extension}",
+                &image_hash[..24]
+            );
+            let absolute_path = upload_dir.join(&stored_name);
+            fs::write(&absolute_path, bytes)
+                .map_err(|err| format!("无法保存图片 {}：{err}", image.file_name))?;
+            written_paths.push(absolute_path);
+            conn.exec_drop(
+                "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
+                params! {
+                    "item_id" => id,
+                    "file_name" => image.file_name.trim(),
+                    "file_path" => format!("uploads/materials/{stored_name}"),
+                    "mime_type" => mime_type,
+                    "file_size" => bytes.len() as u64,
+                    "content_hash" => image_hash,
+                    "source_meta_json" => Option::<String>::None,
+                    "sort_order" => sort_order,
+                },
+            )
+            .map_err(|err| format!("无法保存图片记录：{err}"))?;
+            sort_order += 1;
+        }
+
+        if !removed_assets.is_empty() {
+            conn.query_drop(format!(
+                "DELETE FROM material_assets WHERE item_id = {id} AND id IN ({})",
+                id_list(
+                    &removed_assets
+                        .iter()
+                        .map(|asset| asset.0)
+                        .collect::<Vec<_>>()
+                )
+            ))
+            .map_err(|err| format!("无法删除旧图片记录：{err}"))?;
+        }
+        conn.exec_drop(
+            "UPDATE material_items SET item_type = :item_type, title = :title, value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = :content_hash WHERE id = :id AND deleted_at IS NULL",
+            params! {
+                "item_type" => item_type,
+                "title" => &title,
+                "value" => &value,
+                "tags_json" => tags_json(&[title.as_deref().unwrap_or(""), value.as_str()]),
+                "enabled" => if enabled { 1 } else { 0 },
+                "weight" => weight,
+                "content_hash" => content_hash,
+                "id" => id,
+            },
+        )
+        .map_err(|err| format!("无法更新复杂素材：{err}"))?;
+        sync_item_tags(
+            &mut conn,
+            "material",
+            id,
+            &extract_tags(&[title.as_deref().unwrap_or(""), value.as_str()]),
+        )?;
+        Ok(())
+    })();
+
+    match save_result {
+        Ok(()) => {
+            conn.query_drop("COMMIT")
+                .map_err(|err| format!("无法提交复杂素材更新：{err}"))?;
+            remove_unreferenced_material_files(
+                &mut conn,
+                &app,
+                &removed_assets
+                    .iter()
+                    .map(|asset| asset.2.clone())
+                    .collect::<Vec<_>>(),
+            )?;
+            Ok(MutationResult {
+                message: "复杂素材已更新".to_string(),
+                data: app_data(&app, Some(group_id)),
+            })
+        }
+        Err(error) => {
+            let _ = conn.query_drop("ROLLBACK");
+            for path in written_paths {
+                let _ = fs::remove_file(path);
+            }
+            Err(error)
+        }
+    }
+}
+
+// 中文注释：是什么：update_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn update_item(
+    app: AppHandle,
+    id: u64,
+    value: String,
+    enabled: bool,
+    weight: f64,
+) -> AppResult<MutationResult> {
+    let value = non_empty_name(&value, "素材内容")?;
+    let weight = normalized_weight(weight);
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_id = item_group_id(&mut conn, id)?;
+    conn.exec_drop(
+        "UPDATE material_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', :value), 256) ELSE content_hash END WHERE id = :id AND deleted_at IS NULL",
+        params! {
+            "value" => &value,
+            "tags_json" => tags_json(&[value.as_str()]),
+            "enabled" => if enabled { 1 } else { 0 },
+            "weight" => weight,
+            "id" => id,
+        },
+    )
+    .map_err(|err| format!("无法更新素材：{err}"))?;
+    sync_item_tags(&mut conn, "material", id, &extract_tags(&[value.as_str()]))?;
+    Ok(MutationResult {
+        message: "素材已更新".to_string(),
+        data: app_data(&app, Some(group_id)),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn update_item_meta(
+    app: AppHandle,
+    id: u64,
+    note: Option<String>,
+    favorite: Option<bool>,
+    pinned: Option<bool>,
+) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_id = item_group_id(&mut conn, id)?;
+    if note.is_none() && favorite.is_none() && pinned.is_none() {
+        return Ok(MutationResult {
+            message: "素材元信息无变化".to_string(),
+            data: app_data(&app, Some(group_id)),
+        });
+    }
+    let note_present = note.is_some();
+    let normalized_note = note.and_then(|value| {
+        let value = value.trim().chars().take(2000).collect::<String>();
+        if value.is_empty() { None } else { Some(value) }
+    });
+    conn.exec_drop(
+        r#"
+        UPDATE material_items
+        SET note = IF(:note_present = 1, :note_value, note),
+            favorite = COALESCE(:favorite_value, favorite),
+            pinned = COALESCE(:pinned_value, pinned)
+        WHERE id = :id AND deleted_at IS NULL
+        "#,
+        params! {
+            "note_present" => if note_present { 1 } else { 0 },
+            "note_value" => normalized_note,
+            "favorite_value" => favorite.map(|value| if value { 1 } else { 0 }),
+            "pinned_value" => pinned.map(|value| if value { 1 } else { 0 }),
+            "id" => id,
+        },
+    )
+    .map_err(|err| format!("无法更新素材元信息：{err}"))?;
+    Ok(MutationResult {
+        message: "素材元信息已更新".to_string(),
+        data: app_data(&app, Some(group_id)),
+    })
+}
+
+// 中文注释：是什么：delete_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let group_id = item_group_id(&mut conn, id)?;
+    begin_transaction(&mut conn, "无法开始删除素材事务")?;
+    let result: AppResult<()> = (|| {
+        let deleted_count = soft_delete_rows(&mut conn, "material_items", &[id])?;
+        if deleted_count == 0 {
+            return Err("素材不存在".to_string());
+        }
+        write_operation_journal(
+            &mut conn,
+            "delete_item",
+            "material_item",
+            "删除素材",
+            None,
+            Some(serde_json::json!({ "itemIds": [id] })),
+            Some(deleted_after_json()),
+        )
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交删除素材事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
+    Ok(MutationResult {
+        message: "素材已移入回收站".to_string(),
+        data: app_data(&app, Some(group_id)),
+    })
+}
+
+// 中文注释：是什么：first_selected_group_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 first_selected_group_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+fn first_selected_group_id(conn: &mut PooledConn, ids: &[u64]) -> AppResult<Option<u64>> {
+    if ids.is_empty() {
+        return Ok(None);
+    }
+
+    conn.query_first::<u64, _>(format!(
+        r#"
+        SELECT i.group_id
+        FROM material_items i
+        INNER JOIN material_groups g ON g.id = i.group_id
+        WHERE i.id IN ({}) AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0
+        LIMIT 1
+        "#,
+        id_list(ids)
+    ))
+    .map_err(|err| format!("无法读取已选素材：{err}"))
+}
+
+fn selected_material_ids(
+    conn: &mut PooledConn,
+    ids: &[u64],
+    group_id: Option<u64>,
+) -> AppResult<Vec<u64>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list = id_list(ids);
+    let base_where = format!(
+        r#"
+        i.id IN ({list}) AND i.deleted_at IS NULL
+            AND EXISTS (
+                SELECT 1 FROM material_groups g
+                WHERE g.id = i.group_id AND g.deleted_at IS NULL AND g.archived = 0
+            )
+        "#
+    );
+    if let Some(group_id) = group_id {
+        conn.exec_map(
+            format!("SELECT i.id FROM material_items i WHERE {base_where} AND i.group_id = :group_id"),
+            params! { "group_id" => group_id },
+            |id| id,
+        )
+    } else {
+        conn.query_map(
+            format!("SELECT i.id FROM material_items i WHERE {base_where}"),
+            |id| id,
+        )
+    }
+    .map_err(|err| format!("无法读取已选素材：{err}"))
+}
+
+fn replace_text_value(value: &str, find_text: &str, replace_text: &str) -> String {
+    if find_text.is_empty() {
+        value.to_string()
+    } else {
+        value.replace(find_text, replace_text)
+    }
+}
+
+// 中文注释：是什么：batch_update_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_update_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn batch_update_items(
+    app: AppHandle,
+    ids: Vec<u64>,
+    enabled: bool,
+    group_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let active_group_id = group_id.or(first_selected_group_id(&mut conn, &ids)?);
+    if let Some(group_id) = group_id {
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET enabled = :enabled WHERE id IN ({}) AND deleted_at IS NULL AND group_id = :group_id",
+                id_list(&ids)
+            ),
+            params! {
+                "enabled" => if enabled { 1 } else { 0 },
+                "group_id" => group_id,
+            },
+        )
+        .map_err(|err| format!("无法批量更新素材：{err}"))?;
+    } else {
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET enabled = :enabled WHERE id IN ({}) AND deleted_at IS NULL",
+                id_list(&ids)
+            ),
+            params! {
+                "enabled" => if enabled { 1 } else { 0 },
+            },
+        )
+        .map_err(|err| format!("无法批量更新素材：{err}"))?;
+    }
+    let affected_rows = conn.affected_rows();
+
+    Ok(MutationResult {
+        message: format!(
+            "已{} {} 条素材",
+            if enabled { "启用" } else { "停用" },
+            affected_rows
+        ),
+        data: app_data(&app, active_group_id),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn batch_replace_items(
+    app: AppHandle,
+    ids: Vec<u64>,
+    group_id: Option<u64>,
+    find_text: String,
+    replace_text: Option<String>,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    let find_text = find_text.trim().to_string();
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+    if find_text.is_empty() {
+        return Err("请输入要查找的内容".to_string());
+    }
+    let replace_text = replace_text.unwrap_or_default();
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let active_group_id = group_id.or(first_selected_group_id(&mut conn, &ids)?);
+    let selected_ids = selected_material_ids(&mut conn, &ids, group_id)?;
+    if selected_ids.is_empty() {
+        return Ok(MutationResult {
+            message: "没有可替换的素材".to_string(),
+            data: app_data(&app, active_group_id),
+        });
+    }
+    let rows: Vec<Row> = conn
+        .query(format!(
+            "SELECT id, title, value FROM material_items WHERE id IN ({}) AND deleted_at IS NULL",
+            id_list(&selected_ids)
+        ))
+        .map_err(|err| format!("无法读取待替换素材：{err}"))?;
+    let mut changed_ids = Vec::new();
+    begin_transaction(&mut conn, "无法开始批量替换素材事务")?;
+    let result: AppResult<()> = (|| {
+        for mut row in rows {
+            let id = row.take::<u64, _>("id").unwrap_or_default();
+            let title = row.take::<Option<String>, _>("title").flatten();
+            let value = row.take::<String, _>("value").unwrap_or_default();
+            let next_title = title
+                .as_ref()
+                .map(|title| replace_text_value(title, &find_text, &replace_text));
+            let next_value = replace_text_value(&value, &find_text, &replace_text);
+            if next_title == title && next_value == value {
+                continue;
+            }
+            conn.exec_drop(
+                r#"
+                UPDATE material_items
+                SET title = :title,
+                    value = :value,
+                    tags_json = :tags_json,
+                    content_hash = SHA2(CONCAT(item_type, ':', :value), 256)
+                WHERE id = :id AND deleted_at IS NULL
+                "#,
+                params! {
+                    "title" => &next_title,
+                    "value" => &next_value,
+                    "tags_json" => tags_json(&[next_title.as_deref().unwrap_or(""), next_value.as_str()]),
+                    "id" => id,
+                },
+            )
+            .map_err(|err| format!("无法批量替换素材：{err}"))?;
+            sync_item_tags(
+                &mut conn,
+                "material",
+                id,
+                &extract_tags(&[next_title.as_deref().unwrap_or(""), next_value.as_str()]),
+            )?;
+            changed_ids.push(id);
+        }
+        write_operation_journal(
+            &mut conn,
+            "batch_replace_items",
+            "material_item",
+            &format!("批量查找替换 {} 条素材", changed_ids.len()),
+            Some(serde_json::json!({
+                "groupId": group_id,
+                "findText": find_text,
+                "replaceText": replace_text,
+            })),
+            Some(serde_json::json!({ "itemIds": selected_ids })),
+            Some(serde_json::json!({ "itemIds": changed_ids.clone() })),
+        )
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交批量替换素材事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
+    Ok(MutationResult {
+        message: format!("已替换 {} 条素材", changed_ids.len()),
+        data: app_data(&app, active_group_id),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn batch_update_item_weights(
+    app: AppHandle,
+    ids: Vec<u64>,
+    group_id: Option<u64>,
+    weight: f64,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+    let weight = normalized_weight(weight);
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let active_group_id = group_id.or(first_selected_group_id(&mut conn, &ids)?);
+    let selected_ids = selected_material_ids(&mut conn, &ids, group_id)?;
+    if selected_ids.is_empty() {
+        return Ok(MutationResult {
+            message: "没有可更新的素材".to_string(),
+            data: app_data(&app, active_group_id),
+        });
+    }
+    conn.exec_drop(
+        format!(
+            "UPDATE material_items SET weight = :weight WHERE id IN ({}) AND deleted_at IS NULL",
+            id_list(&selected_ids)
+        ),
+        params! { "weight" => weight },
+    )
+    .map_err(|err| format!("无法批量调整权重：{err}"))?;
+    let affected_rows = conn.affected_rows();
+    Ok(MutationResult {
+        message: format!("已调整 {} 条素材权重", affected_rows),
+        data: app_data(&app, active_group_id),
+    })
+}
+
+// 中文注释：是什么：batch_delete_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_delete_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn batch_delete_items(
+    app: AppHandle,
+    ids: Vec<u64>,
+    group_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let active_group_id = group_id.or(first_selected_group_id(&mut conn, &ids)?);
+    let selected_ids: Vec<u64> = if let Some(group_id) = group_id {
+        conn.exec_map(
+            format!(
+                "SELECT id FROM material_items WHERE id IN ({}) AND group_id = :group_id AND deleted_at IS NULL",
+                id_list(&ids)
+            ),
+            params! { "group_id" => group_id },
+            |id| id,
+        )
+    } else {
+        conn.query_map(
+            format!(
+                "SELECT id FROM material_items WHERE id IN ({}) AND deleted_at IS NULL",
+                id_list(&ids)
+            ),
+            |id| id,
+        )
+    }
+    .map_err(|err| format!("无法读取已选素材：{err}"))?;
+    let affected_rows = if selected_ids.is_empty() {
+        0
+    } else {
+        begin_transaction(&mut conn, "无法开始批量删除素材事务")?;
+        let result: AppResult<u64> = (|| {
+            let deleted_count = soft_delete_rows(&mut conn, "material_items", &selected_ids)?;
+            write_operation_journal(
+                &mut conn,
+                "batch_delete_items",
+                "material_item",
+                &format!("批量删除 {deleted_count} 条素材"),
+                group_id.map(|group_id| serde_json::json!({ "groupId": group_id })),
+                Some(serde_json::json!({ "itemIds": selected_ids.clone() })),
+                Some(deleted_after_json()),
+            )?;
+            Ok(deleted_count)
+        })();
+        match result {
+            Ok(deleted_count) => {
+                commit_transaction(&mut conn, "无法提交批量删除素材事务")?;
+                deleted_count
+            }
+            Err(error) => {
+                rollback_transaction(&mut conn);
+                return Err(error);
+            }
+        }
+    };
+
+    Ok(MutationResult {
+        message: format!("已移入回收站 {} 条素材", affected_rows),
+        data: app_data(&app, active_group_id),
+    })
+}
+
+// 中文注释：是什么：move_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 move_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn move_items(
+    app: AppHandle,
+    ids: Vec<u64>,
+    target_group_id: u64,
+    group_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, target_group_id)? {
+        return Err("目标素材库不存在".to_string());
+    }
+
+    if let Some(group_id) = group_id {
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL AND group_id = :group_id",
+                id_list(&ids)
+            ),
+            params! {
+                "target_group_id" => target_group_id,
+                "group_id" => group_id,
+            },
+        )
+        .map_err(|err| format!("无法移动素材：{err}"))?;
+    } else {
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL",
+                id_list(&ids)
+            ),
+            params! {
+                "target_group_id" => target_group_id,
+            },
+        )
+        .map_err(|err| format!("无法移动素材：{err}"))?;
+    }
+    let affected_rows = conn.affected_rows();
+
+    Ok(MutationResult {
+        message: format!("已移动 {} 条素材", affected_rows),
+        data: app_data(&app, group_id.or(Some(target_group_id))),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn move_items_to_new_group(
+    app: AppHandle,
+    ids: Vec<u64>,
+    group_id: Option<u64>,
+    name: String,
+) -> AppResult<MutationResult> {
+    let ids = unique_ids(ids);
+    let name = non_empty_name(&name, "素材库名称")?;
+    if ids.is_empty() {
+        return Err("请先选择素材".to_string());
+    }
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let selected_ids = selected_material_ids(&mut conn, &ids, group_id)?;
+    if selected_ids.is_empty() {
+        return Ok(MutationResult {
+            message: "没有可移动的素材".to_string(),
+            data: app_data(&app, group_id),
+        });
+    }
+    begin_transaction(&mut conn, "无法开始移动到新素材库事务")?;
+    let result: AppResult<(u64, u64)> = (|| {
+        conn.exec_drop(
+            "INSERT INTO material_groups (name) VALUES (:name)",
+            params! { "name" => &name },
+        )
+        .map_err(|err| format!("无法创建素材库：{err}"))?;
+        let new_group_id = conn.last_insert_id();
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL",
+                id_list(&selected_ids)
+            ),
+            params! { "target_group_id" => new_group_id },
+        )
+        .map_err(|err| format!("无法移动素材：{err}"))?;
+        let moved_count = conn.affected_rows();
+        write_operation_journal(
+            &mut conn,
+            "move_items_to_new_group",
+            "material_item",
+            &format!("移动 {moved_count} 条素材到新素材库：{name}"),
+            Some(serde_json::json!({ "sourceGroupId": group_id, "targetGroupId": new_group_id })),
+            Some(serde_json::json!({ "itemIds": selected_ids })),
+            None,
+        )?;
+        Ok((new_group_id, moved_count))
+    })();
+    match result {
+        Ok((new_group_id, moved_count)) => {
+            commit_transaction(&mut conn, "无法提交移动到新素材库事务")?;
+            Ok(MutationResult {
+                message: format!("已移动 {moved_count} 条素材到新素材库"),
+                data: app_data(&app, Some(new_group_id)),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
+// 中文注释：是什么：clear_group_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_group_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+#[tauri::command]
+pub(crate) fn clear_group_items(app: AppHandle, group_id: u64) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !group_exists(&mut conn, group_id)? {
+        return Err("素材库不存在".to_string());
+    }
+    let item_ids: Vec<u64> = conn
+        .exec_map(
+            "SELECT id FROM material_items WHERE group_id = :group_id AND deleted_at IS NULL",
+            params! { "group_id" => group_id },
+            |id| id,
+        )
+        .map_err(|err| format!("无法读取素材：{err}"))?;
+    if !item_ids.is_empty() {
+        begin_transaction(&mut conn, "无法开始清空素材事务")?;
+        let result: AppResult<()> = (|| {
+            let deleted_count = soft_delete_rows(&mut conn, "material_items", &item_ids)?;
+            write_operation_journal(
+                &mut conn,
+                "clear_group_items",
+                "material_item",
+                &format!("清空素材 {deleted_count} 条"),
+                Some(serde_json::json!({ "groupId": group_id })),
+                Some(serde_json::json!({ "itemIds": item_ids })),
+                Some(deleted_after_json()),
+            )
+        })();
+        match result {
+            Ok(()) => commit_transaction(&mut conn, "无法提交清空素材事务")?,
+            Err(error) => {
+                rollback_transaction(&mut conn);
+                return Err(error);
+            }
+        }
+    }
+    Ok(MutationResult {
+        message: "素材已移入回收站".to_string(),
+        data: app_data(&app, Some(group_id)),
+    })
+}

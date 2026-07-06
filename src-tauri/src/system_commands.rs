@@ -1,10 +1,23 @@
-use crate::{
-    initialize_database_data, save_app_settings_data, test_connection_status, AppData, AppResult,
-    AppSettings, ConnectionStatus, DbConfig,
-};
-use tauri::AppHandle;
+use super::*;
 
-// 中文注释：系统命令入口只负责 Tauri 参数边界，数据库初始化、连接测试和设置保存逻辑仍由 lib.rs 的可复用函数承载。
+pub(crate) fn initialize_database_data(app: AppHandle, config: DbConfig) -> AppResult<AppData> {
+    let config = merge_saved_password(&app, config);
+    ensure_database(&config)?;
+    write_db_config(&app, &config)?;
+    Ok(app_data(&app, None))
+}
+
+pub(crate) fn test_connection_status(app: AppHandle, config: DbConfig) -> ConnectionStatus {
+    let config = merge_saved_password(&app, config);
+    match test_mysql_connection(&config) {
+        Ok(message) => ConnectionStatus { ok: true, message },
+        Err(err) => ConnectionStatus {
+            ok: false,
+            message: err,
+        },
+    }
+}
+
 #[tauri::command]
 pub(crate) fn initialize_database(app: AppHandle, config: DbConfig) -> AppResult<AppData> {
     initialize_database_data(app, config)

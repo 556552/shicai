@@ -738,6 +738,7 @@ function App() {
   const syncedCompletedImportRef = useRef<Set<string>>(new Set())
   const importSessionFailureRef = useRef({ count: 0, lastAt: 0 })
   const pickedBackgroundSeedRef = useRef('')
+  const backgroundAssetsLengthRef = useRef(backgroundAssets.length)
   const backgroundUploadInFlightRef = useRef(false)
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
@@ -2334,22 +2335,6 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [statusOk])
   useEffect(() => {
-    if (!statusOk) return
-    if (activeWorkspaceModule !== 'backgrounds' && !backgroundLibraryOpen) return
-    void loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
-    // 这里显式传入 query，避免分页状态更新后因函数依赖变化重复拉取。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeWorkspaceModule, backgroundLibraryOpen, backgroundQuery, statusOk])
-  useEffect(() => {
-    if (!isResultFullscreen || !statusOk || !resultText) return
-    if (fullscreenBackground) return
-    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed) return
-    pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
-    void pickFullscreenBackground()
-    // pickFullscreenBackground 会合并当前背景状态，加入依赖会在状态落库后重复随机。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, resultText, statusOk])
-  useEffect(() => {
     if (!isResultFullscreen && activeWorkspaceModule !== 'backgrounds' && backgroundLibraryOpen) {
       const timer = window.setTimeout(() => setBackgroundLibraryOpen(false), 0)
       return () => window.clearTimeout(timer)
@@ -2361,7 +2346,7 @@ function App() {
       Math.min(resultDisplayTotal, current + resultPageSize),
     )
   }
-  function mergeBackgroundAsset(asset: BackgroundAsset) {
+  const mergeBackgroundAsset = useCallback((asset: BackgroundAsset) => {
     setBackgroundAssets((current) => {
       const existing = current.find((item) => item.id === asset.id)
       if (!existing) return [asset, ...current]
@@ -2369,14 +2354,14 @@ function App() {
     })
     setFullscreenBackground((current) => (current?.id === asset.id ? asset : current))
     setBackgroundDetailAsset((current) => (current?.id === asset.id ? asset : current))
-  }
-  async function loadBackgroundAssets(
+  }, [])
+  const loadBackgroundAssets = useCallback(async (
     quiet = false,
     options: { append?: boolean; offset?: number; query?: BackgroundQueryPayload } = {},
-  ) {
+  ) => {
     if (!statusOk) return
     const query = options.query ?? backgroundQuery
-    const offset = options.offset ?? (options.append ? backgroundAssets.length : 0)
+    const offset = options.offset ?? (options.append ? backgroundAssetsLengthRef.current : 0)
     setBackgroundAssetsLoading(true)
     try {
       const page = await backgroundBackend.listBackgroundAssets({
@@ -2409,7 +2394,7 @@ function App() {
     } finally {
       setBackgroundAssetsLoading(false)
     }
-  }
+  }, [backgroundBackend, backgroundQuery, statusOk])
   function updateBackgroundQuery(patch: Partial<BackgroundQueryPayload>) {
     setBackgroundQuery((current) => ({
       ...current,
@@ -2422,7 +2407,7 @@ function App() {
     if (!backgroundPage?.hasMore || backgroundAssetsLoading) return
     void loadBackgroundAssets(false, { append: true, offset: backgroundAssets.length })
   }
-  async function pickFullscreenBackground(forceRandom = false) {
+  const pickFullscreenBackground = useCallback(async (forceRandom = false) => {
     if (!statusOk) return
     try {
       const asset = await backgroundBackend.pickBackgroundAsset(
@@ -2435,7 +2420,25 @@ function App() {
       setNotice(errorMessage(error))
       setFullscreenBackground(null)
     }
-  }
+  }, [backgroundBackend, fullscreenBackground?.id, fullscreenBackgroundSeed, mergeBackgroundAsset, statusOk])
+  useEffect(() => {
+    backgroundAssetsLengthRef.current = backgroundAssets.length
+  }, [backgroundAssets.length])
+  useEffect(() => {
+    if (!statusOk) return
+    if (activeWorkspaceModule !== 'backgrounds' && !backgroundLibraryOpen) return
+    const timer = window.setTimeout(() => {
+      void loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [activeWorkspaceModule, backgroundLibraryOpen, backgroundQuery, loadBackgroundAssets, statusOk])
+  useEffect(() => {
+    if (!isResultFullscreen || !statusOk || !resultText) return
+    if (fullscreenBackground) return
+    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed) return
+    pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
+    void pickFullscreenBackground()
+  }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, pickFullscreenBackground, resultText, statusOk])
   async function uploadBackgroundFiles(files: File[]) {
     const imageFiles = files.filter((file) => file.type.startsWith('image/'))
     if (!imageFiles.length || backgroundUploadInFlightRef.current) return

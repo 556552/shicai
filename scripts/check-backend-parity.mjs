@@ -56,6 +56,11 @@ const serverDomainLayerSources = await Promise.all(serverDomainLayerFiles.map(as
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const tauriBootstrapSource = await readFile(new URL('../src-tauri/src/bootstrap.rs', import.meta.url), 'utf8')
 const tauriCommandModuleSources = await Promise.all([
+  '../src-tauri/src/app_commands.rs',
+  '../src-tauri/src/material_commands.rs',
+  '../src-tauri/src/quote_commands.rs',
+  '../src-tauri/src/history_commands.rs',
+  '../src-tauri/src/memory_commands.rs',
   '../src-tauri/src/import_commands.rs',
   '../src-tauri/src/global_search.rs',
   '../src-tauri/src/tag_commands.rs',
@@ -184,6 +189,11 @@ for (const path of [
   'src/displayEngine.ts',
   'src-tauri/src/lib.rs',
   'src-tauri/src/bootstrap.rs',
+  'src-tauri/src/app_commands.rs',
+  'src-tauri/src/material_commands.rs',
+  'src-tauri/src/quote_commands.rs',
+  'src-tauri/src/history_commands.rs',
+  'src-tauri/src/memory_commands.rs',
   'src-tauri/src/import_commands.rs',
   'src-tauri/src/global_search.rs',
   'src-tauri/src/tag_commands.rs',
@@ -706,10 +716,9 @@ if (!serverClearHistoryBlock.includes('historyWhereClause')) {
   process.exit(1)
 }
 
-const tauriClearHistoryBlock = tauriSource.slice(
-  tauriSource.indexOf('fn clear_history'),
-  tauriSource.indexOf('\n\n#[tauri::command]\nfn create_backup', tauriSource.indexOf('fn clear_history')),
-)
+const tauriClearHistoryStart = tauriCommandDefinitionSource.indexOf('fn clear_history')
+if (tauriClearHistoryStart < 0) throw new Error('无法定位 Tauri clear_history command')
+const tauriClearHistoryBlock = tauriCommandDefinitionSource.slice(tauriClearHistoryStart, tauriClearHistoryStart + 3000)
 if (!tauriClearHistoryBlock.includes('history_where_clause')) {
   console.error('Tauri 清空历史必须复用历史筛选条件')
   process.exit(1)

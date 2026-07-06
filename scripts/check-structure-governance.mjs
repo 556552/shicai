@@ -32,6 +32,39 @@ const fileBudgets = [
   },
 ]
 
+const physicalFileBudgets = [
+  {
+    file: 'src/App.tsx',
+    maxLines: 9200,
+    guidance: 'App 物理体积已接近上限，新增工作区流程应拆到领域 hook 或 modules 组件。',
+  },
+  {
+    file: 'src/DocumentImportDialog.tsx',
+    maxLines: 4100,
+    guidance: '导入弹层物理体积已接近上限，新增 OCR、图库或队列 UI 应拆子组件。',
+  },
+  {
+    file: 'src/modules/appSupport.ts',
+    maxLines: 2700,
+    guidance: '通用支持模块物理体积已接近上限，新增类型和规整逻辑应按领域拆分。',
+  },
+  {
+    file: 'shared/commandSchemas.mjs',
+    maxLines: 1200,
+    guidance: '命令 schema 继续增长时应拆成领域 schema 并由入口统一导出。',
+  },
+  {
+    file: 'server/runtime/core.mjs',
+    maxLines: 2000,
+    guidance: '运行时核心接近上限，新增 HTTP、资源或命令分发逻辑应放到 runtime 子模块。',
+  },
+  {
+    file: 'src-tauri/src/lib.rs',
+    maxLines: 9500,
+    guidance: 'lib.rs 只保留共享类型、迁移和底层 helper，桌面命令必须放到领域 command 模块。',
+  },
+]
+
 const callExpressionBudgets = [
   {
     file: 'src/App.tsx',
@@ -56,9 +89,22 @@ const callExpressionBudgets = [
   },
 ]
 
+const tauriCommandBudgets = [
+  {
+    file: 'src-tauri/src/lib.rs',
+    max: 0,
+    guidance: '新增 Tauri command 应放到 src-tauri/src/*_commands.rs，并在 bootstrap.rs 注册。',
+  },
+]
+
 // 中文注释：是什么：readSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function readSource(file) {
   return readFileSync(join(ROOT, file), 'utf8')
+}
+
+function physicalLineCount(source) {
+  const lines = source.split(/\r\n|\r|\n/)
+  return lines[lines.length - 1] === '' ? lines.length - 1 : lines.length
 }
 
 // 中文注释：是什么：lineCount 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lineCount 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -112,12 +158,29 @@ for (const budget of fileBudgets) {
   }
 }
 
+for (const budget of physicalFileBudgets) {
+  const source = cachedSources.get(budget.file) ?? readSource(budget.file)
+  cachedSources.set(budget.file, source)
+  const actual = physicalLineCount(source)
+  if (actual > budget.maxLines) {
+    failures.push(`${budget.file}: 物理行数 ${actual}，超过结构预算 ${budget.maxLines} 行。${budget.guidance}`)
+  }
+}
+
 for (const budget of callExpressionBudgets) {
   const source = cachedSources.get(budget.file) ?? readSource(budget.file)
   // TypeScript AST counting handles nested generics like callBackend<PagedResult<Item>>().
   const actual = countCallExpressions(source, budget.file, budget.callExpression)
   if (actual > budget.max) {
     failures.push(`${budget.file}: ${budget.label} 为 ${actual}，超过结构预算 ${budget.max}。${budget.guidance}`)
+  }
+}
+
+for (const budget of tauriCommandBudgets) {
+  const source = cachedSources.get(budget.file) ?? readSource(budget.file)
+  const actual = [...source.matchAll(/#\[tauri::command\]/g)].length
+  if (actual > budget.max) {
+    failures.push(`${budget.file}: Tauri command 为 ${actual}，超过结构预算 ${budget.max}。${budget.guidance}`)
   }
 }
 
