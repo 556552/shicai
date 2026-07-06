@@ -68,6 +68,7 @@ function lineCount(source) {
     .filter((line, index, lines) => {
       if (index === lines.length - 1 && line === '') return false
       const trimmed = line.trim()
+      if (!trimmed) return false
       if (trimmed.startsWith('// 中文注释：')) return false
       if (trimmed.startsWith('/* 中文注释：') && trimmed.endsWith('*/')) return false
       const nextTrimmed = lines[index + 1]?.trim() ?? ''

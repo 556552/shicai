@@ -66,10 +66,6 @@ import {
   type DocumentSaveResult,
 } from './documentImport'
 import {
-  DEFAULT_DOCUMENT_IMPORT_PRESET_CONFIG,
-  upsertDocumentImportPreset,
-} from './documentImportPresets'
-import {
   createDocumentOcrJobPlan,
   documentOcrQualitySummaryText,
 } from './documentOcr'
@@ -290,6 +286,7 @@ import {
   useAppBackend,
   useBackgroundBackend,
   useConfigTemplateBackend,
+  useConfigTemplateCenter,
   useDisplayBackend,
   useFileBackend,
   useGenerationBackend,
@@ -371,8 +368,6 @@ import type {
   SmartSeparatorPreviewState,
   SmartSeparatorSettings,
   AutoTagRuleDraft,
-  ConfigTemplate,
-  ConfigTemplateType,
   TagCenterQuery,
   UploadProgress,
 } from './modules'
@@ -382,45 +377,6 @@ type StateUpdate<T> = T | ((current: T) => T)
 
 function applyStateUpdate<T>(current: T, update: StateUpdate<T>) {
   return typeof update === 'function' ? (update as (current: T) => T)(current) : update
-}
-
-const TEMPLATE_OUTPUT_FORMATS = new Set<ExtendedOutputFormat>(['lines', 'comma', 'space', 'tab', 'table', 'template'])
-const TEMPLATE_RANDOM_WEIGHT_MODES = new Set<RandomWeightMode>(['item', 'groupRatio', 'equal'])
-const TEMPLATE_RANDOM_FAIRNESS_MODES = new Set<RandomFairnessMode>(['off', 'cooldown', 'decay', 'pity', 'balanced'])
-const TEMPLATE_RANDOM_EXCLUDE_SCOPES = new Set<RandomExcludeScope>(['itemId', 'uniqueKey', 'both'])
-const TEMPLATE_MATERIAL_ITEM_TYPES = new Set<MaterialItem['itemType']>(['text', 'image', 'gallery', 'mixed'])
-
-function templateRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
-}
-
-function templateString(value: unknown, fallback = '') {
-  return typeof value === 'string' ? value : fallback
-}
-
-function templateBoolean(value: unknown, fallback: boolean) {
-  return typeof value === 'boolean' ? value : fallback
-}
-
-function templateNumber(value: unknown, fallback: number, min?: number, max?: number) {
-  const next = Number(value)
-  if (!Number.isFinite(next)) return fallback
-  return Math.min(max ?? next, Math.max(min ?? next, next))
-}
-
-function templateNumberRecord(value: unknown) {
-  const source = templateRecord(value)
-  return Object.fromEntries(
-    Object.entries(source)
-      .map(([key, entry]) => [Number(key), normalizedWeight(Number(entry))] as const)
-      .filter(([key, entry]) => Number.isFinite(key) && entry > 0),
-  )
-}
-
-function templateNumberList(value: unknown) {
-  return Array.isArray(value)
-    ? value.map((entry) => Number(entry)).filter((entry) => Number.isFinite(entry) && entry > 0)
-    : []
 }
 
 type MaterialDetailVersionState = {
@@ -1141,8 +1097,6 @@ function App() {
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
-  const [configTemplates, setConfigTemplates] = useState<ConfigTemplate[]>([])
-  const [activeTemplateType, setActiveTemplateType] = useState<ConfigTemplateType>('random')
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
@@ -2542,23 +2496,65 @@ function App() {
 
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
-  const refreshConfigTemplates = useCallback(async () => {
-    if (!statusOk) {
-      setConfigTemplates([])
-      return false
-    }
-    try {
-      setConfigTemplates(await configTemplateBackend.loadConfigTemplates())
-      return true
-    } catch (error) {
-      setNotice(errorMessage(error))
-      return false
-    }
-  }, [configTemplateBackend, statusOk])
-
-  useEffect(() => {
-    void refreshConfigTemplates()
-  }, [refreshConfigTemplates])
+  const templateCenter = useConfigTemplateCenter({
+    activeGroupDisplayConfig,
+    backend: configTemplateBackend,
+    currentRandomConfig: () => ({
+      version: 1,
+      ...randomRuleSnapshot(generationCount, useMixedGroups ? null : selectedGroupId, randomSeed.trim()),
+    }),
+    groups: data?.groups ?? [],
+    openDocumentImport,
+    random: {
+      allowRepeat,
+      generationCount,
+      includeIndex,
+      outputFormat,
+      outputTemplate,
+      randomCooldownRounds,
+      randomExcludeScope,
+      randomFairnessMode,
+      randomLongMissedBoost,
+      randomMaxBoost,
+      randomPityAfterMisses,
+      randomRecentPenalty,
+      randomWeightMode,
+      useMixedGroups,
+      setAllowRepeat,
+      setExcludePreviousResult,
+      setGenerationCount,
+      setGroupQuotas,
+      setGroupRatios,
+      setIncludeIndex,
+      setOutputFormat,
+      setOutputTemplate,
+      setRandomCooldownRounds,
+      setRandomExcludeScope,
+      setRandomFairnessMode,
+      setRandomLongMissedBoost,
+      setRandomMaxBoost,
+      setRandomPityAfterMisses,
+      setRandomRecentPenalty,
+      setRandomSeed,
+      setRandomTagFilter,
+      setRandomTagQuotaText,
+      setRandomTypeFilter,
+      setRandomTypeQuotaText,
+      setRandomWeightMode,
+      setRecentHistoryExcludeCount,
+      setSelectedMixedGroupIds,
+      setUseMixedGroups,
+    },
+    runAction,
+    selectedGroup,
+    selectedGroupId,
+    selectGroup,
+    setMobileView,
+    setNotice,
+    statusOk,
+    updateActiveWorkspaceModule,
+    applyData,
+  })
   const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
   const pollingImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running']
   // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -3515,125 +3511,6 @@ function App() {
       applyData(result.data)
       setNotice(result.message)
     })
-  }
-
-  function currentRandomTemplateConfig(): Record<string, unknown> {
-    return {
-      version: 1,
-      ...randomRuleSnapshot(generationCount, useMixedGroups ? null : selectedGroupId, randomSeed.trim()),
-    }
-  }
-
-  function currentImportTemplateConfig(): Record<string, unknown> {
-    return {
-      ...DEFAULT_DOCUMENT_IMPORT_PRESET_CONFIG,
-      selectedTargetGroupId: selectedGroupId,
-      version: 1,
-    }
-  }
-
-  async function saveCurrentConfigTemplate(templateType: ConfigTemplateType, name: string) {
-    return runAction(async () => {
-      let config: Record<string, unknown>
-      let sourceGroupId: number | null = selectedGroupId
-      if (templateType === 'random') {
-        config = currentRandomTemplateConfig()
-      } else if (templateType === 'display') {
-        if (!selectedGroup || !activeGroupDisplayConfig) throw new Error('请先选择素材库')
-        sourceGroupId = selectedGroup.id
-        config = editableDisplayConfig(activeGroupDisplayConfig) as Record<string, unknown>
-      } else {
-        config = currentImportTemplateConfig()
-      }
-      const result = await configTemplateBackend.saveConfigTemplate(templateType, name, null, config, sourceGroupId)
-      setConfigTemplates(result.templates)
-      setNotice(result.message)
-    })
-  }
-
-  async function copyConfigTemplate(template: ConfigTemplate) {
-    return runAction(async () => {
-      const result = await configTemplateBackend.copyConfigTemplate(template.id)
-      setConfigTemplates(result.templates)
-      setNotice(result.message)
-    })
-  }
-
-  async function deleteConfigTemplate(template: ConfigTemplate) {
-    return runAction(async () => {
-      const result = await configTemplateBackend.deleteConfigTemplate(template.id)
-      setConfigTemplates(result.templates)
-      setNotice(result.message)
-    })
-  }
-
-  function applyRandomTemplateConfig(config: Record<string, unknown>) {
-    const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
-    const nextOutputFormat = templateString(config.outputFormat, outputFormat) as ExtendedOutputFormat
-    const nextWeightMode = templateString(config.randomWeightMode, randomWeightMode) as RandomWeightMode
-    const nextFairnessMode = templateString(
-      config.randomFairnessMode,
-      templateString(templateRecord(config.randomFairnessConfig).mode, randomFairnessMode),
-    ) as RandomFairnessMode
-    const nextExcludeScope = templateString(config.randomExcludeScope, randomExcludeScope) as RandomExcludeScope
-    const nextTypeFilter = templateString(config.randomTypeFilter, '') as MaterialItem['itemType'] | ''
-    const fairnessConfig = templateRecord(config.randomFairnessConfig)
-    const nextGroupRatios = templateNumberRecord(config.groupRatios)
-    const nextActiveGroupIds = templateNumberList(config.activeMixedGroupIds).filter((id) => knownGroupIds.has(id))
-    setGenerationCount(Math.floor(templateNumber(config.countRequested, generationCount, 1, MAX_GENERATION_COUNT)))
-    setAllowRepeat(templateBoolean(config.allowRepeat, allowRepeat))
-    setIncludeIndex(templateBoolean(config.includeIndex, includeIndex))
-    setOutputFormat(TEMPLATE_OUTPUT_FORMATS.has(nextOutputFormat) ? nextOutputFormat : outputFormat)
-    setOutputTemplate(templateString(config.outputTemplate, outputTemplate) || DEFAULT_TEMPLATE)
-    setUseMixedGroups(templateBoolean(config.useMixedGroups, useMixedGroups))
-    setGroupRatios(nextGroupRatios)
-    setRandomSeed(templateString(config.randomSeed, ''))
-    setRandomWeightMode(TEMPLATE_RANDOM_WEIGHT_MODES.has(nextWeightMode) ? nextWeightMode : randomWeightMode)
-    setRandomFairnessMode(TEMPLATE_RANDOM_FAIRNESS_MODES.has(nextFairnessMode) ? nextFairnessMode : randomFairnessMode)
-    setRandomCooldownRounds(Math.floor(templateNumber(fairnessConfig.cooldownRounds, randomCooldownRounds, 0, 200)))
-    setRandomRecentPenalty(templateNumber(fairnessConfig.recentPenalty, randomRecentPenalty, 0, 1))
-    setRandomPityAfterMisses(Math.floor(templateNumber(fairnessConfig.pityAfterMisses, randomPityAfterMisses, 1, 10000)))
-    setRandomLongMissedBoost(templateNumber(fairnessConfig.longMissedBoost, randomLongMissedBoost, 0, 10))
-    setRandomMaxBoost(templateNumber(fairnessConfig.maxBoost, randomMaxBoost, 1, 100))
-    setRandomTagFilter(templateString(config.randomTagFilter, ''))
-    setRandomTypeFilter(nextTypeFilter && TEMPLATE_MATERIAL_ITEM_TYPES.has(nextTypeFilter) ? nextTypeFilter : '')
-    setRandomTagQuotaText(templateString(config.randomTagQuotaText, ''))
-    setRandomTypeQuotaText(templateString(config.randomTypeQuotaText, ''))
-    setGroupQuotas(templateNumberRecord(config.randomGroupQuotas))
-    setRecentHistoryExcludeCount(Math.floor(templateNumber(config.recentHistoryExcludeCount, 0, 0, 200)))
-    setExcludePreviousResult(templateBoolean(config.excludePreviousResult, false))
-    setRandomExcludeScope(TEMPLATE_RANDOM_EXCLUDE_SCOPES.has(nextExcludeScope) ? nextExcludeScope : randomExcludeScope)
-    setSelectedMixedGroupIds(new Set(
-      nextActiveGroupIds.length
-        ? nextActiveGroupIds
-        : Object.keys(nextGroupRatios).map(Number).filter((id) => knownGroupIds.has(id)),
-    ))
-  }
-
-  async function applyConfigTemplate(template: ConfigTemplate, targetGroupId: number | null) {
-    if (template.templateType === 'display') {
-      return runAction(async () => {
-        const result = await configTemplateBackend.applyConfigTemplate(template.id, targetGroupId, selectedGroupId)
-        applyData(result.data)
-        setNotice(result.message)
-      })
-    }
-    if (template.templateType === 'random') {
-      if (targetGroupId && targetGroupId !== selectedGroupId && !(await selectGroup(targetGroupId))) return false
-      applyRandomTemplateConfig(template.config)
-      updateActiveWorkspaceModule('generator')
-      setMobileView('generator')
-      setNotice('随机模板已应用')
-      return true
-    }
-    const installed = upsertDocumentImportPreset(template.name, template.config)
-    if (!installed) {
-      setNotice('导入模板格式无效')
-      return false
-    }
-    openDocumentImport()
-    setNotice(`导入模板已安装：${installed.name}`)
-    return true
   }
 
   // 中文注释：是什么：restoreRecycleEntry 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreRecycleEntry 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -9027,8 +8904,8 @@ function App() {
           tagStats={data?.tagStats ?? []}
           groups={data?.groups ?? []}
           selectedGroupId={selectedGroupId}
-          configTemplates={configTemplates}
-          activeTemplateType={activeTemplateType}
+          configTemplates={templateCenter.templates}
+          activeTemplateType={templateCenter.activeType}
           initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
           onDbConfigChange={
@@ -9049,12 +8926,12 @@ function App() {
           onDeleteTag={deleteTag}
           onSaveAutoTagRule={saveAutoTagRule}
           onUpdateTagMeta={updateTagMeta}
-          onApplyConfigTemplate={applyConfigTemplate}
-          onCopyConfigTemplate={copyConfigTemplate}
-          onDeleteConfigTemplate={deleteConfigTemplate}
-          onRefreshConfigTemplates={() => void refreshConfigTemplates()}
-          onSaveCurrentConfigTemplate={saveCurrentConfigTemplate}
-          onTemplateTypeChange={setActiveTemplateType}
+          onApplyConfigTemplate={templateCenter.apply}
+          onCopyConfigTemplate={templateCenter.copy}
+          onDeleteConfigTemplate={templateCenter.remove}
+          onRefreshConfigTemplates={() => void templateCenter.refresh()}
+          onSaveCurrentConfigTemplate={templateCenter.saveCurrent}
+          onTemplateTypeChange={templateCenter.setActiveType}
           onExportBackup={exportBackup}
           onImportBackup={importBackup}
           onExportDiagnosticBundle={exportDiagnosticBundle}

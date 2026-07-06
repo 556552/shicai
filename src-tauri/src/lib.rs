@@ -3111,22 +3111,13 @@ fn create_config_template_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
         CREATE TABLE IF NOT EXISTS config_templates (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            template_type VARCHAR(20) NOT NULL,
-            name VARCHAR(120) NOT NULL,
-            description VARCHAR(500) NULL,
-            config_json LONGTEXT NOT NULL,
-            source_group_id BIGINT UNSIGNED NULL,
-            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, template_type VARCHAR(20) NOT NULL,
+            name VARCHAR(120) NOT NULL, description VARCHAR(500) NULL, config_json LONGTEXT NOT NULL,
+            source_group_id BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (id),
             UNIQUE KEY uniq_config_templates_type_name (template_type, name),
-            KEY idx_config_templates_type_updated (template_type, updated_at),
-            KEY idx_config_templates_source_group (source_group_id),
-            CONSTRAINT fk_config_templates_source_group
-                FOREIGN KEY (source_group_id)
-                REFERENCES material_groups(id)
-                ON DELETE SET NULL
+            KEY idx_config_templates_type_updated (template_type, updated_at), KEY idx_config_templates_source_group (source_group_id),
+            CONSTRAINT fk_config_templates_source_group FOREIGN KEY (source_group_id) REFERENCES material_groups(id) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         "#,
     )
