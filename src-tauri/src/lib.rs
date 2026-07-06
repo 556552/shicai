@@ -20,6 +20,8 @@ mod config_templates;
 mod file_commands;
 mod backup_commands;
 mod system_commands;
+mod random_commands;
+mod background_commands;
 
 pub(crate) type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
@@ -330,7 +332,7 @@ struct MaterialGroup {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct MaterialItem {
+pub(crate) struct MaterialItem {
     id: u64,
     group_id: u64,
     item_type: String,
@@ -352,7 +354,7 @@ struct MaterialItem {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct RandomStatsRow {
+pub(crate) struct RandomStatsRow {
     item_id: u64,
     group_id: u64,
     item_type: String,
@@ -370,7 +372,7 @@ struct RandomStatsRow {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ClearRandomStatsResult {
+pub(crate) struct ClearRandomStatsResult {
     deleted_count: u64,
     message: String,
 }
@@ -807,7 +809,7 @@ pub(crate) struct ImportResult {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct MaterialImageUpload {
+pub(crate) struct MaterialImageUpload {
     file_name: String,
     mime_type: String,
     data_base64: String,
@@ -876,7 +878,7 @@ struct MaterialAsset {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct BackgroundAsset {
+pub(crate) struct BackgroundAsset {
     id: u64,
     title: String,
     file_name: String,
@@ -905,7 +907,7 @@ struct BackgroundAssetSummary {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct BackgroundAssetPage {
+pub(crate) struct BackgroundAssetPage {
     items: Vec<BackgroundAsset>,
     total: u64,
     limit: u64,
@@ -981,7 +983,7 @@ const RANDOM_POOL_SNAPSHOT_LIMIT: usize = 200;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
-struct RandomRulePayload {
+pub(crate) struct RandomRulePayload {
     count: Option<u64>,
     allow_repeat: bool,
     seed: Option<String>,
@@ -1039,7 +1041,7 @@ impl Default for RandomFairnessPayload {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
-struct RandomPreviousPayload {
+pub(crate) struct RandomPreviousPayload {
     selected_item_ids: Vec<serde_json::Value>,
     selected_unique_keys: Vec<String>,
 }
@@ -1124,7 +1126,7 @@ struct RandomPoolSnapshot {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct RandomSelectionResponse {
+pub(crate) struct RandomSelectionResponse {
     selections: Vec<RandomSelectionItem>,
     values: Vec<String>,
     item_ids: Vec<u64>,
@@ -5550,9 +5552,7 @@ fn load_items_for_group_ids(
     .map_err(|err| format!("无法读取混合素材：{err}"))
 }
 
-// 中文注释：是什么：load_items_for_groups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_items_for_groups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn load_items_for_groups(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<MaterialItem>> {
+pub(crate) fn load_items_for_groups_data(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<MaterialItem>> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     load_items_for_group_ids(&mut conn, group_ids)
@@ -6162,9 +6162,7 @@ fn generate_random_selection_core(
     })
 }
 
-// 中文注释：是什么：generate_random_selection 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generate_random_selection 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn generate_random_selection(
+pub(crate) fn generate_random_selection_data(
     app: AppHandle,
     group_id: Option<u64>,
     group_ids: Option<Vec<u64>>,
@@ -6252,18 +6250,14 @@ fn load_random_stats_rows(
         .collect())
 }
 
-// 中文注释：是什么：load_random_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_random_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn load_random_stats(app: AppHandle, group_id: Option<u64>) -> AppResult<Vec<RandomStatsRow>> {
+pub(crate) fn load_random_stats_data(app: AppHandle, group_id: Option<u64>) -> AppResult<Vec<RandomStatsRow>> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     run_schema_migrations(&mut conn)?;
     load_random_stats_rows(&mut conn, group_id)
 }
 
-// 中文注释：是什么：clear_random_stats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_random_stats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn clear_random_stats(app: AppHandle, group_id: Option<u64>) -> AppResult<ClearRandomStatsResult> {
+pub(crate) fn clear_random_stats_data(app: AppHandle, group_id: Option<u64>) -> AppResult<ClearRandomStatsResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     run_schema_migrations(&mut conn)?;
@@ -9140,9 +9134,7 @@ fn load_material_page(
     load_material_page_rows(&mut conn, &query)
 }
 
-// 中文注释：是什么：list_background_assets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 list_background_assets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn list_background_assets(
+pub(crate) fn list_background_assets_data(
     app: AppHandle,
     search_term: Option<String>,
     status_filter: Option<String>,
@@ -9165,10 +9157,8 @@ fn list_background_assets(
     load_background_page_rows(&app, &mut conn, &query)
 }
 
-// 中文注释：是什么：upload_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upload_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn upload_background_asset(
+pub(crate) fn upload_background_asset_data(
     app: AppHandle,
     title: Option<String>,
     image: MaterialImageUpload,
@@ -9234,10 +9224,8 @@ fn upload_background_asset(
     load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
 }
 
-// 中文注释：是什么：update_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn update_background_asset(
+pub(crate) fn update_background_asset_data(
     app: AppHandle,
     id: u64,
     title: Option<String>,
@@ -9290,9 +9278,7 @@ fn update_background_asset(
     load_background_asset_by_id(&app, &mut conn, id)?.ok_or_else(|| "背景图片不存在".to_string())
 }
 
-// 中文注释：是什么：delete_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn delete_background_asset(app: AppHandle, id: u64) -> AppResult<serde_json::Value> {
+pub(crate) fn delete_background_asset_data(app: AppHandle, id: u64) -> AppResult<serde_json::Value> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     run_schema_migrations(&mut conn)?;
@@ -9318,9 +9304,7 @@ fn delete_background_asset(app: AppHandle, id: u64) -> AppResult<serde_json::Val
     Ok(serde_json::json!({ "deletedCount": 1, "message": "已删除背景图片" }))
 }
 
-// 中文注释：是什么：pick_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pick_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-#[tauri::command]
-fn pick_background_asset(
+pub(crate) fn pick_background_asset_data(
     app: AppHandle,
     previous_id: Option<u64>,
     seed: Option<String>,
