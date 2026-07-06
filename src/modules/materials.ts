@@ -40,5 +40,7 @@ export type {
   MaterialSortMode,
   MaterialStatusFilter,
   MaterialTypeFilter,
+  MaterialVersionEntry,
+  MaterialVersionSnapshot,
   MaterialWeightFilter,
 } from './appSupport'

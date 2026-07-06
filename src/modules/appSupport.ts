@@ -119,6 +119,45 @@ export type MaterialDetailViewer = MaterialDetail & {
   errorMessage?: string
 }
 
+export type MaterialVersionAssetSnapshot = {
+  id: number
+  itemId: number
+  assetType: string
+  fileName: string
+  filePath: string
+  mimeType: string
+  fileSize: number
+  contentHash: string | null
+  sourceMeta?: Record<string, unknown> | null
+  thumbnailPath?: string | null
+  thumbnailMimeType?: string | null
+  thumbnailSize?: number
+  sortOrder?: number
+  createdAt?: string
+}
+
+export type MaterialVersionSnapshot = Omit<MaterialItem, 'assetCount'> & {
+  assetCount?: number
+  groupName?: string | null
+  deletedAt?: string | null
+  clientRequestId?: string | null
+  clientRequestHash?: string | null
+  clientRequestIndex?: number | null
+  assets: MaterialVersionAssetSnapshot[]
+}
+
+export type MaterialVersionEntry = {
+  id: number
+  targetType: string
+  targetId: number
+  action: string
+  operationKey: string | null
+  actorLabel: string | null
+  before: MaterialVersionSnapshot | null
+  after: MaterialVersionSnapshot | null
+  createdAt: string
+}
+
 export type QuoteGroup = {
   id: number
   name: string
@@ -154,6 +193,8 @@ export type GenerationHistory = {
   groupId: number | null
   groupName: string | null
   sourceLabel: string | null
+  resultName?: string | null
+  resultSet?: boolean
   countRequested: number
   allowRepeat: boolean
   outputFormat: ExtendedOutputFormat
@@ -189,6 +230,12 @@ export type GenerationRuleSnapshot = {
   randomWeightMode?: RandomWeightMode
   randomFairnessMode?: RandomFairnessMode
   randomFairnessConfig?: RandomFairnessRule
+  randomTagFilter?: string
+  randomTypeFilter?: string
+  randomTagQuotaText?: string
+  randomTypeQuotaText?: string
+  randomGroupQuotas?: Record<number, number>
+  recentHistoryExcludeCount?: number
   excludePreviousResult: boolean
   randomExcludeScope?: RandomExcludeScope
   activeMixedGroupIds: number[]
@@ -1593,6 +1640,8 @@ export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate
     weight: item.weight,
     enabled: item.enabled,
     uniqueKey: safeText(item.contentHash) || `${safeText(item.itemType)}:${safeText(item.value)}`,
+    tags: materialTags(item),
+    itemType: item.itemType,
     item,
   }))
 }

@@ -1,17 +1,24 @@
-import { Pencil, RefreshCw, Settings, X } from 'lucide-react'
+import { History, Pencil, RefreshCw, RotateCcw, Settings, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
-import type { MaterialDetailViewer } from './appSupport'
+import type { MaterialDetailViewer, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
-import { NativeButton } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativeSegmentedControl } from '../ui/native'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
+export type MaterialDetailMode = 'preview' | 'versions'
 
 export type MaterialDetailDialogProps = {
   viewer: MaterialDetailViewer
   payload: MediaHistoryPayload | null
   dialogRef: RefObject<HTMLDivElement | null>
+  mode: MaterialDetailMode
+  versions: MaterialVersionEntry[]
+  selectedVersionId: number | null
+  versionsLoading: boolean
+  versionsErrorMessage: string
+  restoringVersionId: number | null
   displayDiagnosticsVisible: boolean
   showDiagnostics: boolean
   displayConfig: MediaResultGridProps['displayConfig']
@@ -21,6 +28,11 @@ export type MaterialDetailDialogProps = {
   onClose: () => void
   onEdit: () => void
   onRetry: () => void | Promise<void>
+  onModeChange: (mode: MaterialDetailMode) => void
+  onReloadVersions: () => void | Promise<void>
+  onSelectVersion: (versionId: number) => void
+  onRestoreVersion: (version: MaterialVersionEntry) => void | Promise<void>
+  restoreVersionDisabledReason: (version: MaterialVersionEntry) => string | null
   onToggleDiagnostics: () => void
   onCopyDisplay: MediaResultGridProps['onCopyDisplay']
   onToggleExpanded: MediaResultGridProps['onToggleExpanded']
@@ -32,6 +44,12 @@ export function MaterialDetailDialog({
   viewer,
   payload,
   dialogRef,
+  mode,
+  versions,
+  selectedVersionId,
+  versionsLoading,
+  versionsErrorMessage,
+  restoringVersionId,
   displayDiagnosticsVisible,
   showDiagnostics,
   displayConfig,
@@ -41,6 +59,11 @@ export function MaterialDetailDialog({
   onClose,
   onEdit,
   onRetry,
+  onModeChange,
+  onReloadVersions,
+  onSelectVersion,
+  onRestoreVersion,
+  restoreVersionDisabledReason,
   onToggleDiagnostics,
   onCopyDisplay,
   onToggleExpanded,
@@ -82,6 +105,16 @@ export function MaterialDetailDialog({
             </small>
           </div>
           <div className="button-row">
+            <NativeSegmentedControl<MaterialDetailMode>
+              className="material-detail-mode-toggle"
+              label="素材详情视图"
+              value={mode}
+              onChange={onModeChange}
+              options={[
+                { value: 'preview', label: '预览' },
+                { value: 'versions', label: '版本', title: '查看版本历史' },
+              ]}
+            />
             <NativeButton className="native-action-button" type="button" onClick={onEdit}>
               <Pencil size={17} />
               <span>编辑</span>
@@ -115,6 +148,18 @@ export function MaterialDetailDialog({
           ) : null}
           {viewer.loading ? (
             <div className="native-empty-state" role="status" aria-live="polite">正在读取素材详情...</div>
+          ) : mode === 'versions' ? (
+            <MaterialVersionPanel
+              versions={versions}
+              selectedVersionId={selectedVersionId}
+              loading={versionsLoading}
+              errorMessage={versionsErrorMessage}
+              restoringVersionId={restoringVersionId}
+              onReload={onReloadVersions}
+              onSelectVersion={onSelectVersion}
+              onRestoreVersion={onRestoreVersion}
+              restoreVersionDisabledReason={restoreVersionDisabledReason}
+            />
           ) : payload ? (
             <MediaResultGrid
               payload={payload}
@@ -136,4 +181,182 @@ export function MaterialDetailDialog({
       </div>
     </section>
   )
+}
+
+type MaterialVersionPanelProps = {
+  versions: MaterialVersionEntry[]
+  selectedVersionId: number | null
+  loading: boolean
+  errorMessage: string
+  restoringVersionId: number | null
+  onReload: () => void | Promise<void>
+  onSelectVersion: (versionId: number) => void
+  onRestoreVersion: (version: MaterialVersionEntry) => void | Promise<void>
+  restoreVersionDisabledReason: (version: MaterialVersionEntry) => string | null
+}
+
+function MaterialVersionPanel({
+  versions,
+  selectedVersionId,
+  loading,
+  errorMessage,
+  restoringVersionId,
+  onReload,
+  onSelectVersion,
+  onRestoreVersion,
+  restoreVersionDisabledReason,
+}: MaterialVersionPanelProps) {
+  const selectedVersion = versions.find((version) => version.id === selectedVersionId) ?? versions[0] ?? null
+  const restoreReason = selectedVersion ? restoreVersionDisabledReason(selectedVersion) : '没有可恢复的版本'
+
+  return (
+    <section className="material-version-panel" aria-label="素材版本历史">
+      <div className="material-version-toolbar">
+        <div>
+          <strong>版本历史</strong>
+          <small>{versions.length ? `${versions.length} 条变更记录` : '暂无变更记录'}</small>
+        </div>
+        <NativeButton className="native-action-button" type="button" onClick={onReload} disabled={loading}>
+          <RefreshCw size={16} />
+          <span>{loading ? '读取中' : '刷新'}</span>
+        </NativeButton>
+      </div>
+
+      {errorMessage ? (
+        <div className="material-detail-error" role="alert">
+          <div>
+            <strong>版本读取失败</strong>
+            <span>{errorMessage}</span>
+          </div>
+          <NativeButton className="native-action-button" type="button" onClick={onReload}>
+            <RefreshCw size={16} />
+            <span>重试</span>
+          </NativeButton>
+        </div>
+      ) : null}
+
+      {loading && !versions.length ? (
+        <NativeEmptyState className="native-empty-state" icon={<History size={20} />} title="正在读取版本" description="版本快照来自数据变更记录。" />
+      ) : !versions.length ? (
+        <NativeEmptyState className="native-empty-state" icon={<History size={20} />} title="暂无版本记录" description="编辑素材后会在这里显示变更前后的快照。" />
+      ) : (
+        <div className="material-version-layout">
+          <div className="material-version-list" aria-label="版本时间线">
+            {versions.map((version) => (
+              <NativeButton
+                className={version.id === selectedVersion?.id ? 'material-version-row active' : 'material-version-row'}
+                key={version.id}
+                type="button"
+                onClick={() => onSelectVersion(version.id)}
+              >
+                <strong>{materialVersionActionLabel(version.action)}</strong>
+                <span>{version.createdAt}</span>
+                <small>{version.actorLabel || '本机操作'}</small>
+              </NativeButton>
+            ))}
+          </div>
+
+          {selectedVersion ? (
+            <div className="material-version-detail">
+              <div className="material-version-detail-head">
+                <div>
+                  <span className="eyebrow">{materialVersionActionLabel(selectedVersion.action)}</span>
+                  <strong>{selectedVersion.createdAt}</strong>
+                  <small>{selectedVersion.actorLabel || '本机操作'}</small>
+                </div>
+                <NativeButton
+                  className="native-action-button"
+                  type="button"
+                  onClick={() => onRestoreVersion(selectedVersion)}
+                  disabled={Boolean(restoreReason) || restoringVersionId === selectedVersion.id}
+                  title={restoreReason || '恢复到这次变更前的内容'}
+                >
+                  <RotateCcw size={16} />
+                  <span>{restoringVersionId === selectedVersion.id ? '恢复中' : '恢复到变更前'}</span>
+                </NativeButton>
+              </div>
+              {restoreReason ? <small className="material-version-restore-note">{restoreReason}</small> : null}
+              <div className="material-version-compare">
+                <MaterialVersionSnapshotCard title="变更前" snapshot={selectedVersion.before} compareTo={selectedVersion.after} />
+                <MaterialVersionSnapshotCard title="变更后" snapshot={selectedVersion.after} compareTo={selectedVersion.before} />
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function MaterialVersionSnapshotCard({
+  title,
+  snapshot,
+  compareTo,
+}: {
+  title: string
+  snapshot: MaterialVersionSnapshot | null
+  compareTo: MaterialVersionSnapshot | null
+}) {
+  if (!snapshot) {
+    return (
+      <article className="material-version-snapshot">
+        <strong>{title}</strong>
+        <span className="material-version-empty">没有快照</span>
+      </article>
+    )
+  }
+
+  return (
+    <article className="material-version-snapshot">
+      <strong>{title}</strong>
+      <VersionField label="类型" value={materialTypeLabel(snapshot)} changed={snapshot.itemType !== compareTo?.itemType} />
+      <VersionField label="标题" value={snapshot.title || '未设置'} changed={(snapshot.title || '') !== (compareTo?.title || '')} />
+      <VersionField label="内容" value={materialVersionText(snapshot)} changed={snapshot.value !== compareTo?.value} multiline />
+      <VersionField label="标签" value={snapshot.tags?.length ? snapshot.tags.map((tag) => `#${tag}`).join(' ') : '无'} changed={(snapshot.tags ?? []).join('\n') !== (compareTo?.tags ?? []).join('\n')} />
+      <VersionField label="状态" value={snapshot.enabled ? '参与随机' : '已停用'} changed={snapshot.enabled !== compareTo?.enabled} />
+      <VersionField label="权重" value={String(normalizedWeight(snapshot.weight))} changed={normalizedWeight(snapshot.weight) !== normalizedWeight(compareTo?.weight ?? 1)} />
+      <VersionField label="图片" value={materialVersionAssetText(snapshot)} changed={materialVersionAssetText(snapshot) !== materialVersionAssetText(compareTo)} multiline />
+    </article>
+  )
+}
+
+function VersionField({
+  label,
+  value,
+  changed,
+  multiline = false,
+}: {
+  label: string
+  value: string
+  changed: boolean
+  multiline?: boolean
+}) {
+  return (
+    <div className={changed ? 'material-version-field changed' : 'material-version-field'}>
+      <span>{label}</span>
+      <em className={multiline ? 'multiline' : undefined}>{value || '空'}</em>
+    </div>
+  )
+}
+
+function materialVersionActionLabel(action: string) {
+  if (action === 'update_item') return '编辑文本'
+  if (action === 'update_complex_item') return '编辑复杂素材'
+  if (action === 'delete_item') return '删除素材'
+  if (action === 'commit_import_session') return '导入写入'
+  if (action === 'rollback_import_session') return '导入回滚'
+  return action || '素材变更'
+}
+
+function materialVersionText(snapshot: MaterialVersionSnapshot | null | undefined) {
+  if (!snapshot) return '无'
+  const value = `${snapshot.value ?? ''}`.trim()
+  if (!value && snapshot.assets?.length) return '仅图片'
+  return value || '空'
+}
+
+function materialVersionAssetText(snapshot: MaterialVersionSnapshot | null | undefined) {
+  const assets = snapshot?.assets ?? []
+  if (!assets.length) return '无'
+  return assets.map((asset) => asset.fileName || `图片 ${asset.id}`).join('\n')
 }

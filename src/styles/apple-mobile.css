@@ -845,6 +845,47 @@
     gap: 7px;
   }
 
+  .material-detail-header .button-row {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .material-detail-mode-toggle {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .material-version-panel {
+    padding: 12px;
+  }
+
+  .material-version-toolbar,
+  .material-version-detail-head {
+    align-items: flex-start;
+  }
+
+  .material-version-layout {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+
+  .material-version-list {
+    max-height: 220px;
+    padding-right: 0;
+  }
+
+  .material-version-detail {
+    overflow: visible;
+  }
+
+  .material-version-compare {
+    grid-template-columns: 1fr;
+  }
+
+  .material-version-field {
+    grid-template-columns: 58px minmax(0, 1fr);
+  }
+
   .document-import-body {
     min-height: 0;
     display: flex;

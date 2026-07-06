@@ -198,6 +198,207 @@
   gap: 6px;
 }
 
+.material-detail-header > div:first-child {
+  min-width: 0;
+}
+
+.material-detail-header .button-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.material-detail-mode-toggle {
+  flex: 0 0 auto;
+  min-width: 168px;
+}
+
+.material-version-panel {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+
+.material-version-toolbar,
+.material-version-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.material-version-toolbar > div,
+.material-version-detail-head > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.material-version-toolbar strong,
+.material-version-detail-head strong,
+.material-version-snapshot > strong {
+  color: var(--apple-text);
+  font-size: 15px;
+}
+
+.material-version-toolbar small,
+.material-version-detail-head small,
+.material-version-restore-note {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.material-version-layout {
+  min-height: 0;
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.material-version-list {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.material-version-row {
+  width: 100%;
+  min-height: 78px;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: var(--apple-surface-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 150ms var(--apple-ease),
+    border-color 150ms var(--apple-ease),
+    transform 150ms var(--apple-ease);
+}
+
+.material-version-row:hover,
+.material-version-row:focus-visible {
+  border-color: var(--apple-separator-strong);
+  background: var(--apple-control-hover);
+  outline: none;
+}
+
+.material-version-row:active {
+  transform: scale(0.99);
+}
+
+.material-version-row.active {
+  border-color: color-mix(in srgb, var(--apple-accent), transparent 42%);
+  background: var(--apple-red-soft);
+}
+
+.material-version-row strong,
+.material-version-row span,
+.material-version-row small {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-version-row strong {
+  font-size: 14px;
+}
+
+.material-version-row span,
+.material-version-row small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.material-version-detail {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.material-version-compare {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.material-version-snapshot {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-solid);
+}
+
+.material-version-empty {
+  color: var(--apple-text-secondary);
+  font-size: 13px;
+}
+
+.material-version-field {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 7px 8px;
+  border-radius: 7px;
+  color: var(--apple-text);
+}
+
+.material-version-field.changed {
+  background: var(--apple-red-soft);
+}
+
+.material-version-field span {
+  color: var(--apple-text-tertiary);
+  font-size: 12px;
+}
+
+.material-version-field em {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--apple-text);
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-version-field em.multiline {
+  max-height: 150px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .import-report-list,
 .quote-group-list,
 .quote-item-list {

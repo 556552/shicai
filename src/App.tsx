@@ -41,6 +41,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react'
@@ -317,6 +318,7 @@ import type {
   ImportTaskSession,
   LastSave,
   MaterialDetail,
+  MaterialDetailMode,
   MaterialDetailViewer,
   MaterialGroup,
   MaterialQueryPayload,
@@ -325,6 +327,8 @@ import type {
   MaterialSortMode,
   MaterialStatusFilter,
   MaterialTypeFilter,
+  MaterialVersionEntry,
+  MaterialVersionSnapshot,
   MaterialWeightFilter,
   MediaConsistencyReport,
   MemoryRating,
@@ -350,11 +354,66 @@ import type {
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 
+type MaterialDetailVersionState = {
+  mode: MaterialDetailMode
+  versions: MaterialVersionEntry[]
+  selectedVersionId: number | null
+  loading: boolean
+  errorMessage: string
+  restoringVersionId: number | null
+}
+
+type MaterialDetailVersionAction =
+  | { type: 'reset' }
+  | { type: 'setMode'; mode: MaterialDetailMode }
+  | { type: 'loadStart' }
+  | { type: 'loadSuccess'; versions: MaterialVersionEntry[] }
+  | { type: 'loadError'; message: string }
+  | { type: 'select'; versionId: number }
+  | { type: 'restoreStart'; versionId: number }
+  | { type: 'restoreEnd' }
+
+const DEFAULT_MATERIAL_DETAIL_VERSION_STATE: MaterialDetailVersionState = {
+  mode: 'preview',
+  versions: [],
+  selectedVersionId: null,
+  loading: false,
+  errorMessage: '',
+  restoringVersionId: null,
+}
+
+// 中文注释：是什么：materialDetailVersionStateReducer 的函数实现；为什么：版本页签有多项关联状态，需要集中更新以守住 App 结构预算；用处：管理加载、选择和恢复状态；目的：避免分散 useState 造成维护成本上升。
+function materialDetailVersionStateReducer(
+  state: MaterialDetailVersionState,
+  action: MaterialDetailVersionAction,
+): MaterialDetailVersionState {
+  if (action.type === 'reset') return DEFAULT_MATERIAL_DETAIL_VERSION_STATE
+  if (action.type === 'setMode') return { ...state, mode: action.mode }
+  if (action.type === 'loadStart') return { ...state, loading: true, errorMessage: '' }
+  if (action.type === 'loadSuccess') {
+    const selectedVersionId = state.selectedVersionId && action.versions.some((version) => version.id === state.selectedVersionId)
+      ? state.selectedVersionId
+      : action.versions[0]?.id ?? null
+    return { ...state, versions: action.versions, selectedVersionId, loading: false, errorMessage: '' }
+  }
+  if (action.type === 'loadError') return { ...state, loading: false, errorMessage: action.message }
+  if (action.type === 'select') return { ...state, selectedVersionId: action.versionId }
+  if (action.type === 'restoreStart') return { ...state, restoringVersionId: action.versionId }
+  if (action.type === 'restoreEnd') return { ...state, restoringVersionId: null }
+  return state
+}
+
 // 中文注释：是什么：isJsonBackupFile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isJsonBackupFile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function isJsonBackupFile(file: File) {
   const name = file.name.toLowerCase()
   if (name.endsWith('.zip')) return false
   return name.endsWith('.json') || file.type.includes('json') || file.type === 'text/plain'
+}
+
+// 中文注释：是什么：materialVersionRestoreText 的函数实现；为什么：恢复旧版本时需要复用复杂素材保存接口的文本规则；用处：把版本快照转换为可写回的正文；目的：避免图片素材把文件名误写成正文。
+function materialVersionRestoreText(snapshot: MaterialVersionSnapshot) {
+  if (snapshot.itemType === 'image' || snapshot.itemType === 'gallery') return ''
+  return `${snapshot.value ?? ''}`
 }
 
 // 中文注释：是什么：validateBrowserBackupRestoreFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 validateBrowserBackupRestoreFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -678,6 +737,16 @@ function App() {
   const [materialDetailViewer, setMaterialDetailViewer] = useState<MaterialDetailViewer | null>(null)
   // 中文注释：是什么：useState 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useState 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   const [materialDetailExpandedKeys, setMaterialDetailExpandedKeys] = useState<Set<string>>(() => new Set())
+  const [materialDetailVersionState, dispatchMaterialDetailVersion] = useReducer(
+    materialDetailVersionStateReducer,
+    DEFAULT_MATERIAL_DETAIL_VERSION_STATE,
+  )
+  const materialDetailMode = materialDetailVersionState.mode
+  const materialDetailVersions = materialDetailVersionState.versions
+  const selectedMaterialVersionId = materialDetailVersionState.selectedVersionId
+  const materialDetailVersionsLoading = materialDetailVersionState.loading
+  const materialDetailVersionsError = materialDetailVersionState.errorMessage
+  const restoringMaterialVersionId = materialDetailVersionState.restoringVersionId
   const [searchTerm, setSearchTerm] = useState('')
   const [materialSearchQuery, setMaterialSearchQuery] = useState('')
   const [materialStatusFilter, setMaterialStatusFilter] = useState<MaterialStatusFilter>('all')
@@ -2789,6 +2858,10 @@ function App() {
     })
   }
 
+  function resetMaterialDetailVersionState() {
+    dispatchMaterialDetailVersion({ type: 'reset' })
+  }
+
   // 中文注释：是什么：applyHistoryDetail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 applyHistoryDetail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
     const historyUniqueKeys = detail.payload?.sequence
@@ -3229,6 +3302,7 @@ function App() {
     const trigger = materialDetailTriggerRef.current
     setMaterialDetailViewer(null)
     setMaterialDetailExpandedKeys(new Set())
+    resetMaterialDetailVersionState()
     materialDetailTriggerRef.current = null
     if (restoreFocus && trigger?.isConnected) {
       // 中文注释：是什么：requestAnimationFrame 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 requestAnimationFrame 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -3239,6 +3313,7 @@ function App() {
   // 中文注释：是什么：openMaterialDetailViewer 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openMaterialDetailViewer 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function openMaterialDetailViewer(item: MaterialItem, trigger: HTMLElement | null) {
     materialDetailTriggerRef.current = trigger
+    resetMaterialDetailVersionState()
     const cacheKey = materialDetailCacheKey(item)
     const cached = item.assetCount > 0 ? materialDetailCacheRef.current.get(cacheKey) : null
     if (cached) {
@@ -3273,6 +3348,96 @@ function App() {
     const item = materialDetailViewer?.item
     if (!item) return
     void openMaterialDetailViewer(item, materialDetailTriggerRef.current)
+  }
+
+  // 中文注释：是什么：loadMaterialDetailVersions 的函数实现；为什么：版本页签按需读取，避免打开详情时额外请求；用处：加载当前素材的 data_versions 时间线；目的：让版本入口保持轻量且可刷新。
+  async function loadMaterialDetailVersions(itemId = materialDetailViewer?.item.id) {
+    if (!itemId) return
+    dispatchMaterialDetailVersion({ type: 'loadStart' })
+    try {
+      const versions = await materialBackend.loadMaterialVersions(itemId, 30)
+      dispatchMaterialDetailVersion({ type: 'loadSuccess', versions })
+    } catch (error) {
+      dispatchMaterialDetailVersion({ type: 'loadError', message: errorMessage(error) })
+    }
+  }
+
+  // 中文注释：是什么：changeMaterialDetailMode 的函数实现；为什么：页签切换需要触发一次版本懒加载；用处：集中处理详情预览和版本视图切换；目的：避免组件内部直接依赖后端读取逻辑。
+  function changeMaterialDetailMode(mode: MaterialDetailMode) {
+    dispatchMaterialDetailVersion({ type: 'setMode', mode })
+    if (mode === 'versions' && materialDetailViewer && !materialDetailVersions.length && !materialDetailVersionsLoading) {
+      void loadMaterialDetailVersions(materialDetailViewer.item.id)
+    }
+  }
+
+  // 中文注释：是什么：materialVersionRestoreDisabledReason 的函数实现；为什么：恢复旧版本前必须确认快照和当前素材仍可安全写回；用处：生成禁用原因和用户提示；目的：防止图片资产缺失时产生无效素材。
+  function materialVersionRestoreDisabledReason(version: MaterialVersionEntry) {
+    const snapshot = version.before
+    if (!snapshot) return '这条记录没有变更前快照，不能恢复'
+    if (snapshot.deletedAt) return '这个快照来自已删除状态，不能直接恢复'
+    if (!materialDetailViewer) return '素材详情未打开'
+    if (materialDetailViewer.loading) return '素材详情仍在读取'
+    if (snapshot.id !== materialDetailViewer.item.id) return '版本记录和当前素材不一致'
+    const restoreAssetIds = (snapshot.assets ?? []).map((asset) => Number(asset.id)).filter(Boolean)
+    const currentAssetIds = new Set(materialDetailViewer.assets.map((asset) => asset.id))
+    const missingAssetCount = restoreAssetIds.filter((assetId) => !currentAssetIds.has(assetId)).length
+    if (missingAssetCount) return `旧版本引用的 ${missingAssetCount} 张图片已不在当前素材中，不能安全恢复`
+    if (!materialVersionRestoreText(snapshot).trim() && !restoreAssetIds.length) return '旧版本没有可恢复内容'
+    return null
+  }
+
+  // 中文注释：是什么：restoreMaterialVersion 的函数实现；为什么：恢复版本本质上是把变更前快照重新保存为当前素材；用处：复用已有文本和复杂素材更新链路；目的：让恢复操作也自动留下新的版本记录。
+  async function restoreMaterialVersion(version: MaterialVersionEntry) {
+    const reason = materialVersionRestoreDisabledReason(version)
+    if (reason) {
+      setNotice(reason)
+      return
+    }
+    const snapshot = version.before
+    if (!snapshot) return
+    dispatchMaterialDetailVersion({ type: 'restoreStart', versionId: version.id })
+    try {
+      await runAction(async () => {
+        const restoreText = materialVersionRestoreText(snapshot)
+        const restoreAssets = snapshot.assets ?? []
+        const shouldUseComplexUpdate =
+          isComplexMaterial(materialDetailViewer?.item ?? snapshot) ||
+          isComplexMaterial(snapshot) ||
+          restoreAssets.length > 0
+        const result = shouldUseComplexUpdate
+          ? await materialBackend.updateComplexItem({
+              id: snapshot.id,
+              title: snapshot.title ?? '',
+              text: restoreText,
+              enabled: snapshot.enabled,
+              weight: normalizedWeight(snapshot.weight),
+              keepAssetIds: restoreAssets.map((asset) => asset.id),
+              newImages: [],
+              autoDeduplicate: false,
+            })
+          : await materialBackend.updateItem(
+              snapshot.id,
+              snapshot.value,
+              snapshot.enabled,
+              normalizedWeight(snapshot.weight),
+            )
+        applyData(result.data)
+        materialDetailCacheRef.current.clear()
+        const nextItem = result.data.items.find((item) => item.id === snapshot.id)
+        if (nextItem) {
+          const detail = nextItem.assetCount > 0
+            ? await materialBackend.getMaterialDetail(nextItem.id)
+            : { item: nextItem, assets: [] }
+          setMaterialDetailViewer({ ...detail, loading: false, errorMessage: undefined })
+          setMaterialDetailExpandedKeys(new Set())
+          dispatchMaterialDetailVersion({ type: 'setMode', mode: 'versions' })
+          await loadMaterialDetailVersions(nextItem.id)
+        }
+        setNotice(`已恢复到 ${version.createdAt} 之前的版本`)
+      })
+    } finally {
+      dispatchMaterialDetailVersion({ type: 'restoreEnd' })
+    }
   }
 
   // 中文注释：是什么：editMaterialFromDetail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 editMaterialFromDetail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -7672,6 +7837,12 @@ function App() {
           viewer={materialDetailViewer}
           payload={materialDetailPayload}
           dialogRef={materialDetailDialogRef}
+          mode={materialDetailMode}
+          versions={materialDetailVersions}
+          selectedVersionId={selectedMaterialVersionId}
+          versionsLoading={materialDetailVersionsLoading}
+          versionsErrorMessage={materialDetailVersionsError}
+          restoringVersionId={restoringMaterialVersionId}
           displayDiagnosticsVisible={displayDiagnosticsVisible}
           showDiagnostics={effectiveDisplayDiagnosticsVisible}
           displayConfig={activeResultDisplayConfig}
@@ -7681,6 +7852,15 @@ function App() {
           onClose={closeMaterialDetailViewer}
           onEdit={editMaterialFromDetail}
           onRetry={retryMaterialDetailViewer}
+          onModeChange={changeMaterialDetailMode}
+          onReloadVersions={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            () => loadMaterialDetailVersions(materialDetailViewer.item.id)}
+          onSelectVersion={
+            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
+            (versionId) => dispatchMaterialDetailVersion({ type: 'select', versionId })}
+          onRestoreVersion={restoreMaterialVersion}
+          restoreVersionDisabledReason={materialVersionRestoreDisabledReason}
           onToggleDiagnostics={
             /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
