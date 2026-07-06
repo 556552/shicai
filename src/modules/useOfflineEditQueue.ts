@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { AppData } from './appSupport'
+import { errorMessage } from './appSupport'
+import {
+  appendOfflineEditQueue,
+  countOfflineEditLines,
+  isOfflineQueueableError,
+  offlineEditQueueStats,
+  readOfflineEditQueue,
+  removeOfflineEditQueueEntry,
+  updateOfflineEditQueueEntry,
+  type OfflineEditPayload,
+  type OfflineEditQueueEntry,
+} from './offlineEditQueue'
+
+type OfflineEditMaterialBackend = {
+  addItems: (groupId: number, rawText: string, autoDeduplicate: boolean) => Promise<{ data: AppData }>
+}
+
+type OfflineEditQuoteBackend = {
+  addQuotes: (
+    groupId: number,
+    rawText: string,
+    autoDeduplicate: boolean,
+    materialGroupId: number | null,
+  ) => Promise<{ data: AppData }>
+}
+
+export type UseOfflineEditQueueOptions = {
+  accessUnlocked: boolean
+  browserMode: boolean
+  isOnline: boolean
+  selectedGroupId: number | null
+  materialBackend: OfflineEditMaterialBackend
+  quoteBackend: OfflineEditQuoteBackend
+  clearUploadProgress: () => void
+  loadDataForGroup: (groupId: number | null) => Promise<unknown>
+  setBusy: (busy: boolean) => void
+  setIsOnline: (online: boolean) => void
+  setNotice: (message: string) => void
+}
+
+export function useOfflineEditQueue({
+  accessUnlocked,
+  browserMode,
+  isOnline,
+  selectedGroupId,
+  materialBackend,
+  quoteBackend,
+  clearUploadProgress,
+  loadDataForGroup,
+  setBusy,
+  setIsOnline,
+  setNotice,
+}: UseOfflineEditQueueOptions) {
+  const [queue, setQueue] = useState<OfflineEditQueueEntry[]>(readOfflineEditQueue)
+  const [syncing, setSyncing] = useState(false)
+  const syncingRef = useRef(false)
+  const stats = useMemo(() => offlineEditQueueStats(queue), [queue])
+
+  const refresh = useCallback(() => {
+    setQueue(readOfflineEditQueue())
+  }, [])
+
+  const enqueue = useCallback((payload: OfflineEditPayload, itemCount: number, duplicateValues: string[]) => {
+    const { queue: nextQueue } = appendOfflineEditQueue(payload)
+    setQueue(nextQueue)
+    const label = payload.target === 'material' ? '素材' : '语录'
+    const duplicateText = duplicateValues.length ? `，跳过重复 ${duplicateValues.length} 条` : ''
+    setNotice(`已离线暂存 ${itemCount} 条${label}${duplicateText}，联网后自动同步`)
+  }, [setNotice])
+
+  const runQueueableSave = useCallback(async (action: () => Promise<void>, queueFallback: () => void) => {
+    if (browserMode && !isOnline) {
+      queueFallback()
+      return true
+    }
+    setBusy(true)
+    try {
+      await action()
+      return true
+    } catch (error) {
+      if (browserMode && isOfflineQueueableError(error)) {
+        setIsOnline(false)
+        queueFallback()
+        return true
+      }
+      setNotice(errorMessage(error))
+      return false
+    } finally {
+      clearUploadProgress()
+      setBusy(false)
+    }
+  }, [browserMode, clearUploadProgress, isOnline, setBusy, setIsOnline, setNotice])
+
+  const sync = useCallback(async (includeFailed = false) => {
+    if (!browserMode || !isOnline || !accessUnlocked || syncingRef.current) return
+    const candidates = readOfflineEditQueue().filter((entry) => includeFailed || entry.status !== 'failed')
+    if (!candidates.length) {
+      refresh()
+      return
+    }
+    syncingRef.current = true
+    setSyncing(true)
+    let syncedEntries = 0
+    let syncedLines = 0
+    let failedEntries = 0
+    try {
+      for (const entry of candidates) {
+        updateOfflineEditQueueEntry(entry.id, {
+          status: 'pending',
+          attemptCount: entry.attemptCount + 1,
+          lastAttemptAt: new Date().toISOString(),
+          errorMessage: null,
+        })
+        refresh()
+        try {
+          if (entry.target === 'material') {
+            await materialBackend.addItems(entry.groupId, entry.rawText, entry.autoDeduplicate)
+          } else {
+            await quoteBackend.addQuotes(entry.groupId, entry.rawText, entry.autoDeduplicate, entry.materialGroupId)
+          }
+          syncedEntries += 1
+          syncedLines += countOfflineEditLines(entry)
+          removeOfflineEditQueueEntry(entry.id)
+          refresh()
+        } catch (error) {
+          updateOfflineEditQueueEntry(entry.id, {
+            status: isOfflineQueueableError(error) ? 'pending' : 'failed',
+            errorMessage: errorMessage(error),
+          })
+          refresh()
+          if (isOfflineQueueableError(error)) {
+            setIsOnline(false)
+            break
+          }
+          failedEntries += 1
+        }
+      }
+      if (syncedEntries) {
+        await loadDataForGroup(selectedGroupId)
+        setNotice(`离线队列已同步 ${syncedEntries} 项，共 ${syncedLines} 条`)
+      } else if (failedEntries) {
+        setNotice(`离线队列有 ${failedEntries} 项同步失败，请检查后重试`)
+      }
+    } finally {
+      syncingRef.current = false
+      setSyncing(false)
+      refresh()
+    }
+  }, [
+    accessUnlocked,
+    browserMode,
+    isOnline,
+    loadDataForGroup,
+    materialBackend,
+    quoteBackend,
+    refresh,
+    selectedGroupId,
+    setIsOnline,
+    setNotice,
+  ])
+
+  useEffect(() => {
+    if (!browserMode || !isOnline || !accessUnlocked || !stats.pending) return
+    void sync()
+  }, [accessUnlocked, browserMode, isOnline, stats.pending, sync])
+
+  return useMemo(() => ({
+    enqueue,
+    queue,
+    runQueueableSave,
+    stats,
+    sync,
+    syncing,
+  }), [enqueue, queue, runQueueableSave, stats, sync, syncing])
+}

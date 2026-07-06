@@ -307,6 +307,7 @@ import {
   writeStoredBoolean,
   writeStoredNumberSet,
 } from './modules'
+import { useOfflineEditQueue } from './modules/useOfflineEditQueue'
 import { liveRegionRole } from './modules/a11yStatus'
 
 import type {
@@ -1361,6 +1362,20 @@ function App() {
       return false
     }
   }, [appBackend, applyData])
+  const offlineEdits = useOfflineEditQueue({
+    accessUnlocked: accessState === 'unlocked',
+    browserMode,
+    clearUploadProgress: () => setUploadProgress(null),
+    isOnline,
+    loadDataForGroup,
+    materialBackend,
+    quoteBackend,
+    selectedGroupId,
+    setBusy,
+    setIsOnline,
+    setNotice,
+  })
+  const offlineEditStats = offlineEdits.stats
 
   // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   useEffect(() => {
@@ -1429,7 +1444,7 @@ function App() {
     // 中文注释：是什么：handleOnline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleOnline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const handleOnline = () => {
       setIsOnline(true)
-      setNotice('网络已恢复，正在刷新数据')
+      setNotice(offlineEditStats.pending ? '网络已恢复，正在同步离线队列' : '网络已恢复，正在刷新数据')
       void loadDataForGroup(selectedGroupId)
     }
     // 中文注释：是什么：handleOffline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleOffline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1460,7 +1475,7 @@ function App() {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
       window.removeEventListener('appinstalled', handleAppInstalled)
     }
-  }, [browserMode, loadDataForGroup, selectedGroupId])
+  }, [browserMode, loadDataForGroup, offlineEditStats.pending, selectedGroupId])
 
   // 中文注释：是什么：useEffect 相关的 Hook 函数或回调；为什么：Hook 影响状态、副作用、缓存或订阅，需要标明触发边界；用处：在当前位置提供 useEffect 所需的状态派生、副作用执行或清理逻辑；目的：降低后续调整依赖、生命周期和闭包时的误判风险。
   useEffect(() => {
@@ -3856,8 +3871,7 @@ function App() {
     const previousItemIds = new Set(currentItems.map((item) => item.id))
     const activeGroupId = selectedGroupId
 
-    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    await runAction(async () => {
+    await offlineEdits.runQueueableSave(async () => {
       const result = await materialBackend.addItems(activeGroupId, valuesToSave.join('\n'), true)
       const insertedItems = result.data.items.filter(
         // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
@@ -3875,6 +3889,14 @@ function App() {
       bulkInputSnapshotRef.current = bulkInput
       applyData(result.data)
       setNotice(formatSaveNotice(insertedItems.length || valuesToSave.length, duplicateValues))
+      focusAfterStateUpdate(bulkTextareaRef.current)
+    }, () => {
+      offlineEdits.enqueue({
+        target: 'material',
+        groupId: activeGroupId,
+        rawText: valuesToSave.join('\n'),
+        autoDeduplicate: true,
+      }, valuesToSave.length, duplicateValues)
       focusAfterStateUpdate(bulkTextareaRef.current)
     })
   }
@@ -6769,12 +6791,20 @@ function App() {
       return
     }
 
-    // 中文注释：是什么：runAction 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runAction 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    await runAction(async () => {
+    await offlineEdits.runQueueableSave(async () => {
       const result = await quoteBackend.addQuotes(selectedQuoteGroupId, valuesToSave.join('\n'), true, selectedGroupId)
       setQuoteInput('')
       applyData(result.data)
       setNotice(formatQuoteSaveNotice(valuesToSave.length, duplicateValues))
+    }, () => {
+      offlineEdits.enqueue({
+        target: 'quote',
+        groupId: selectedQuoteGroupId,
+        rawText: valuesToSave.join('\n'),
+        autoDeduplicate: true,
+        materialGroupId: selectedGroupId,
+      }, valuesToSave.length, duplicateValues)
+      setQuoteInput('')
     })
   }
 
@@ -7146,11 +7176,36 @@ function App() {
 
       {!isOnline ? (
         <div className="connection-banner offline" role="alert" aria-live="polite">
-          <span>网络已断开，当前只能浏览已缓存页面；恢复网络后会自动重试刷新。</span>
+          <span>
+            网络已断开，当前只能浏览已缓存页面；新增素材和语录会先暂存到本机。
+            {offlineEditStats.total ? ` 待同步 ${offlineEditStats.total} 项。` : ''}
+          </span>
           <NativeButton className="native-action-button" onClick={refreshData} disabled={busy}>
             <RefreshCw size={17} />
             <span>重试</span>
           </NativeButton>
+        </div>
+      ) : null}
+
+      {browserMode && offlineEditStats.total ? (
+        <div className="connection-banner" role="status" aria-live="polite">
+          <span>
+            {offlineEdits.syncing
+              ? `正在同步离线队列：待处理 ${offlineEditStats.pending} 项`
+              : `离线队列：待同步 ${offlineEditStats.pending} 项，失败 ${offlineEditStats.failed} 项（素材 ${offlineEditStats.material}，语录 ${offlineEditStats.quote}）`}
+          </span>
+          {offlineEditStats.pending ? (
+            <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync()} disabled={busy || !isOnline || offlineEdits.syncing}>
+              <RefreshCw size={17} />
+              <span>{offlineEdits.syncing ? '同步中' : '同步'}</span>
+            </NativeButton>
+          ) : null}
+          {offlineEditStats.failed ? (
+            <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync(true)} disabled={busy || !isOnline || offlineEdits.syncing}>
+              <RefreshCw size={17} />
+              <span>重试失败</span>
+            </NativeButton>
+          ) : null}
         </div>
       ) : null}
 
