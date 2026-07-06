@@ -54,6 +54,7 @@ import {
   NativeMenu,
   NativeTextField
 } from './ui/native'
+import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
@@ -164,6 +165,8 @@ type SmartDocumentSplitPreview = {
 const PDF_RENDER_SCALE = 1.55
 const PDF_INITIAL_RENDER_LIMIT = 1
 const PDF_BLANK_PAGE_DARK_RATIO = 0.0005
+const PDF_PREVIEW_IMAGE_FORMAT: ImageOutputFormat = 'image/webp'
+const PDF_PREVIEW_IMAGE_QUALITY = 0.9
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const SMART_SLICE_BAND_HEIGHT = 18
 const SMART_SLICE_BLANK_DARK_RATIO = 0.012
@@ -782,6 +785,30 @@ export function DocumentImportDialog({
     // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const next = pdfPages.map((page) => pageToPreviewItem(page))
     appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
+  }
+
+  async function sliceSourceCurrentPageToCurrentGallery(source: PdfSource) {
+    const page = source.pages.find((entry) => entry.id === source.activePageId) ?? source.pages[0] ?? null
+    if (!page) {
+      setStatusText(`请先渲染 ${source.fileName} 当前页`)
+      return
+    }
+    setActivePdfSourceId(source.id)
+    setLoading(true)
+    try {
+      setStatusText(`正在切片 ${source.fileName} 第 ${page.pageNumber} 页`)
+      const next = await slicePageByHeight(page, autoSliceHeight)
+      const target = pdfGalleryTarget
+      const message = target
+        ? `已将 ${source.fileName} 第 ${page.pageNumber} 页切出 ${next.length} 块并加入「${target.title}」`
+        : `已将 ${source.fileName} 第 ${page.pageNumber} 页切出 ${next.length} 块并创建当前多图素材`
+      addPreviewItemsToCurrentGallery(next, message)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      setLoading(false)
+    }
   }
 
   // 中文注释：是什么：addCurrentCrop 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addCurrentCrop 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1856,6 +1883,16 @@ export function DocumentImportDialog({
       imageOutputFormat,
       imageQuality,
     )
+    return croppedPageFileToPreviewItem(page, rect, suffix, file, sourceMeta)
+  }
+
+  function croppedPageFileToPreviewItem(
+    page: PdfPageImage,
+    rect: CropRect,
+    suffix: string,
+    file: File,
+    sourceMeta: Record<string, unknown> = {},
+  ) {
     const previewUrl = previewUrlForFile(file)
     const itemSourceMeta = {
       sourceType: 'pdf',
@@ -1901,12 +1938,17 @@ export function DocumentImportDialog({
   // 中文注释：是什么：slicePageByHeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 slicePageByHeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function slicePageByHeight(page: PdfPageImage, heightValue: number) {
     const sliceHeight = Math.max(MIN_CROP_SIZE, Math.round(heightValue || DEFAULT_AUTO_SLICE_HEIGHT))
-    const next: DocumentPreviewItem[] = []
-    let sliceIndex = 1
+    const baseRects: CropRect[] = []
     for (let y = 0; y < page.height; y += sliceHeight) {
       const height = Math.min(sliceHeight, page.height - y)
-      if (height < MIN_CROP_SIZE) continue
-      const baseRect = { x: 0, y, width: page.width, height }
+      if (height >= MIN_CROP_SIZE) baseRects.push({ x: 0, y, width: page.width, height })
+    }
+    const batchItems = await slicePageByHeightWithWorker(page, baseRects, sliceHeight)
+    if (batchItems) return batchItems
+
+    const next: DocumentPreviewItem[] = []
+    let sliceIndex = 1
+    for (const baseRect of baseRects) {
       const rect = trimBlankMargins
         ? await trimImageFileRect(page.file, page.previewUrl, baseRect)
         : baseRect
@@ -1925,6 +1967,31 @@ export function DocumentImportDialog({
       if (sliceIndex % 6 === 0) await yieldToBrowser()
     }
     return next
+  }
+
+  async function slicePageByHeightWithWorker(page: PdfPageImage, baseRects: CropRect[], sliceHeight: number) {
+    const slices = await batchSliceImageWithWorker(
+      page.file,
+      baseRects,
+      `${safeBaseName(page.sourceFileName)}-p${padNumber(page.pageNumber)}-slice`,
+      imageOutputFormat,
+      imageQuality,
+      trimBlankMargins,
+      skipBlankSlices,
+    )
+    if (!slices) return null
+    return slices.map((slice, index) => croppedPageFileToPreviewItem(
+      page,
+      slice.rect,
+      `切片 ${index + 1}`,
+      slice.file,
+      {
+        sliceMode: 'fixed_height',
+        sliceIndex: index + 1,
+        sliceHeight,
+        sourceSliceIndex: slice.sourceIndex + 1,
+      },
+    ))
   }
 
   // 中文注释：是什么：slicePageByWhitespace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 slicePageByWhitespace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -2086,78 +2153,21 @@ export function DocumentImportDialog({
 
   // 中文注释：是什么：renderPdfSourcePane 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 renderPdfSourcePane 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function renderPdfSourcePane(source: PdfSource) {
-    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    const sourcePage = source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
-    const sourceCropRect = source.cropRect
-    // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    const sourcePageNumbers = Array.from({ length: source.pageCount }, (_, index) => index + 1)
-    const sourceZoomWidth = `${Math.round(pdfViewScale * 100)}%`
     return (
-      <div className={source.id === activePdfSource?.id ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
-        <div className="pdf-page-strip compact" aria-label={`${source.fileName} 页码缩略图`}>
-          {sourcePageNumbers.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-            (pageNumber) => {
-            const renderedPage = source.pages.find(
-              /* 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-              (page) => page.pageNumber === pageNumber)
-            const isActivePage = renderedPage?.id === sourcePage?.id
-            return (
-              <NativeButton
-                aria-label={renderedPage ? `选择第 ${pageNumber} 页` : `加载并选择第 ${pageNumber} 页`}
-                aria-pressed={isActivePage}
-                className={[
-                  'pdf-page-thumb',
-                  renderedPage ? '' : 'pending',
-                  isActivePage ? 'active' : '',
-                ].filter(Boolean).join(' ')}
-                data-page-number={pageNumber}
-                data-source-id={source.id}
-                disabled={loading && !renderedPage}
-                key={`${source.id}-${pageNumber}`}
-                onClick={handlePdfPageThumbClick}
-                title={`${source.fileName} 第 ${pageNumber} 页`}
-                type="button"
-              >
-                {renderedPage ? (
-                  <img src={renderedPage.previewUrl} alt={`${source.fileName} 第 ${pageNumber} 页`} loading="lazy" />
-                ) : (
-                  <em className="pdf-page-thumb-placeholder">第 {pageNumber} 页</em>
-                )}
-                <span className="pdf-page-thumb-index">{pageNumber}</span>
-              </NativeButton>
-            )
-          })}
-        </div>
-
-        <div className="pdf-crop-stage">
-          {sourcePage ? (
-            <div className="pdf-crop-zoom-shell" style={{ width: sourceZoomWidth, minWidth: sourceZoomWidth }}>
-              <div
-                className="pdf-crop-frame"
-                onPointerDown={
-                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (event) => handleCropPointerDown(event, sourcePage)}
-                onPointerMove={
-                  /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-                  (event) => handleCropPointerMove(event, sourcePage)}
-                onPointerUp={handleCropPointerUp}
-                onPointerCancel={handleCropPointerUp}
-              >
-                <img src={sourcePage.previewUrl} alt={`${source.fileName} 第 ${sourcePage.pageNumber} 页`} draggable={false} />
-                {cropOverlayStyleFor(sourcePage, sourceCropRect) ? (
-                  <span className="pdf-crop-rect" style={cropOverlayStyleFor(sourcePage, sourceCropRect) ?? undefined} />
-                ) : null}
-              </div>
-            </div>
-          ) : (
-            <div className="document-pdf-empty compact">
-              <ImagePlus size={22} />
-              <span>当前来源还没有渲染页，请先设为当前并渲染页码。</span>
-            </div>
-          )}
-        </div>
-      </div>
+      <DocumentImportPdfSourcePane
+        active={source.id === activePdfSource?.id}
+        cropOverlayStyleFor={cropOverlayStyleFor}
+        loading={loading}
+        onCropPointerDown={handleCropPointerDown}
+        onCropPointerMove={handleCropPointerMove}
+        onCropPointerUp={handleCropPointerUp}
+        onPageThumbClick={handlePdfPageThumbClick}
+        onSliceCurrentPage={() => {
+          void sliceSourceCurrentPageToCurrentGallery(source)
+        }}
+        source={source}
+        viewScale={pdfViewScale}
+      />
     )
   }
 
@@ -3283,7 +3293,7 @@ export function DocumentImportDialog({
     if (canvasDarkRatio(canvas) <= PDF_BLANK_PAGE_DARK_RATIO) {
       throw new Error(`${name} 第 ${pageNumber} 页渲染为空白，请刷新页面后重新导入或降低渲染倍率`)
     }
-    const blob = await canvasToImageBlob(canvas, 'image/png', 1)
+    const blob = await canvasToImageBlob(canvas, PDF_PREVIEW_IMAGE_FORMAT, PDF_PREVIEW_IMAGE_QUALITY)
     const file = new File([blob], withImageExtension(`${safeBaseName(name)}-p${padNumber(pageNumber)}`, blob.type), {
       type: blob.type,
     })
@@ -3508,6 +3518,76 @@ async function cropImageFileWithWorker(
     return new File([result.blob], withImageExtension(result.fileName, result.mimeType), {
       type: result.mimeType,
     })
+  } catch {
+    return null
+  }
+}
+
+async function batchSliceImageWithWorker(
+  file: File,
+  rects: CropRect[],
+  fileNamePrefix: string,
+  mimeType: ImageOutputFormat,
+  quality: number,
+  trim: boolean,
+  skipBlank: boolean,
+) {
+  if (!rects.length) return []
+  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+    return null
+  }
+  try {
+    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
+    const result = await new Promise<Array<{ blob: Blob; fileName: string; mimeType: string; rect: CropRect; sourceIndex: number }>>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        worker.terminate()
+        reject(new Error('图片批量切片超时'))
+      }, Math.max(45_000, rects.length * 5_000))
+      worker.onmessage = (event: MessageEvent<{
+        type: string
+        slices?: Array<{ blob: Blob; fileName?: string; mimeType?: string; rect?: CropRect; sourceIndex?: number }>
+        message?: string
+      }>) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        if (event.data.type === 'error') {
+          reject(new Error(event.data.message || '图片批量切片失败'))
+          return
+        }
+        if (event.data.type !== 'batchSlicedImage' || !Array.isArray(event.data.slices)) {
+          reject(new Error('图片批量切片返回异常'))
+          return
+        }
+        resolve(event.data.slices.map((slice) => ({
+          blob: slice.blob,
+          fileName: slice.fileName ?? fileNamePrefix,
+          mimeType: slice.mimeType ?? slice.blob.type,
+          rect: slice.rect ?? rects[slice.sourceIndex ?? 0],
+          sourceIndex: slice.sourceIndex ?? 0,
+        })))
+      }
+      worker.onerror = (event) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        reject(event.error ?? new Error(event.message))
+      }
+      worker.postMessage({
+        type: 'batchSliceImage',
+        file,
+        rects,
+        fileNamePrefix,
+        mimeType,
+        quality,
+        trim,
+        skipBlank,
+        blankDarkRatio: 0.006,
+      })
+    })
+    return result.map((slice) => ({
+      file: new File([slice.blob], withImageExtension(slice.fileName, slice.mimeType), { type: slice.mimeType }),
+      rect: slice.rect,
+      sourceIndex: slice.sourceIndex,
+    }))
   } catch {
     return null
   }

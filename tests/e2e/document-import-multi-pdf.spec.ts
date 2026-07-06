@@ -189,14 +189,14 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(sourcePanes).toHaveCount(2)
   await expect(dialog.locator('.pdf-source-pane-head')).toHaveCount(0)
   await expect(dialog.locator('.pdf-page-thumb')).toHaveCount(8)
-  await expect(dialog.locator('.pdf-page-thumb.pending')).toHaveCount(1)
+  await expect(dialog.locator('.pdf-page-thumb.pending')).toHaveCount(6)
   await expectImageHasVisibleInk(dialog.locator('.pdf-source-pane.active .pdf-crop-frame img').first())
   await expect(sourcePanes.nth(0).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-a\.pdf/)
   await expect(sourcePanes.nth(1).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-b\.pdf/)
   await expect(sourcePanes.first().getByRole('button', { name: /选择第 1 页/ })).toBeVisible()
   await dialog.getByRole('button', { name: /加载并选择第 7 页/ }).click()
   await expect(dialog.getByRole('button', { name: '选择第 7 页' })).toBeVisible({ timeout: 10_000 })
-  await expect(dialog.locator('.pdf-page-thumb.pending')).toHaveCount(0)
+  await expect(dialog.locator('.pdf-page-thumb.pending')).toHaveCount(5)
   await sourcePanes.nth(1).getByRole('button', { name: '选择第 1 页' }).click()
   await expect(sourcePanes.nth(0).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-a\.pdf/)
   await expect(sourcePanes.nth(1).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-b\.pdf/)
@@ -256,4 +256,46 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   expect(imageBox.y + 1).toBeGreaterThanOrEqual(toolbarBox.y + toolbarBox.height)
   await imageViewer.getByRole('button', { name: /关闭/ }).click()
   await expect(dialog.getByText(/1 块/).first()).toBeVisible()
+})
+
+// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
+test('can slice each PDF source current page into the active multi-image material', async ({ page }) => {
+  await mockApp(page)
+  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio-workspace-module', 'imports')
+  })
+  await page.goto('/')
+
+  const importPage = page.locator('.import-workspace-page')
+  await expect(importPage).toBeVisible()
+  await importPage.getByRole('button', { name: /导入文档/ }).first().click()
+
+  const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
+  await expect(dialog).toBeVisible()
+  const chooser = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: /选择文档/ }).first().click()
+  await (await chooser).setFiles([
+    { name: 'slice-a.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('Slice A') },
+    { name: 'slice-b.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('Slice B') },
+  ])
+
+  await expect(dialog.getByText(/2 个来源/)).toBeVisible({ timeout: 20_000 })
+  const sourcePanes = dialog.locator('.pdf-source-pane')
+  await expect(sourcePanes).toHaveCount(2)
+  await expect(sourcePanes.locator('.pdf-source-pane-actions')).toHaveCount(2)
+
+  const firstSourceSlice = sourcePanes.nth(0).getByRole('button', { name: /切 slice-a\.pdf 第 1 页到当前素材/ })
+  const secondSourceSlice = sourcePanes.nth(1).getByRole('button', { name: /切 slice-b\.pdf 第 1 页到当前素材/ })
+  await expect(firstSourceSlice).toBeEnabled()
+  await expect(secondSourceSlice).toBeEnabled()
+
+  await firstSourceSlice.click()
+  await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
+  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('1/30 张')
+
+  await secondSourceSlice.click()
+  await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
+  await expect(dialog.locator('.document-gallery-editor-item')).toHaveCount(2)
+  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('2/30 张')
 })
