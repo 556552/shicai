@@ -171,6 +171,7 @@ import {
   MemoryStudyDialog,
   MemoryTimelineDialog,
   MixedGroupsPanel,
+  RandomFairnessAnalysisPanel,
   RandomPoolStatusPanel,
   RandomRulePanel,
   RandomSimulationPanel,
@@ -8065,6 +8066,14 @@ function App() {
                 running={randomSimulationRunning}
                 disabled={busy || randomPoolRisk.errors.length > 0 || (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)}
                 onRun={runRandomSimulation}
+              />
+
+              <RandomFairnessAnalysisPanel
+                rows={randomStatsRows}
+                simulationRows={randomSimulationRows}
+                weightMode={useMixedGroups ? 'groupRatio' : randomWeightMode}
+                groupRatios={groupRatios}
+                pityAfterMisses={randomPityAfterMisses}
               />
 
               <NativeButton

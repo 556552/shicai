@@ -513,6 +513,132 @@
   line-height: 1.45;
 }
 
+.random-diagnostic-panel {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--apple-separator);
+}
+
+.random-diagnostic-head > div {
+  min-width: 0;
+}
+
+.random-diagnostic-head strong,
+.random-diagnostic-head small {
+  display: block;
+}
+
+.random-diagnostic-head small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.random-table {
+  display: grid;
+  gap: 8px;
+}
+
+.random-table-head,
+.random-table-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(58px, 0.55fr));
+  align-items: center;
+  gap: 8px;
+}
+
+.random-table-head {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.random-table-row {
+  padding: 9px 10px;
+  font-size: 12px;
+}
+
+.random-table-row strong,
+.random-table-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fairness-analysis-panel {
+  gap: 14px;
+}
+
+.fairness-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fairness-summary-grid span,
+.fairness-list span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+}
+
+.fairness-summary-grid small,
+.fairness-section-head small,
+.fairness-list em,
+.fairness-empty {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.45;
+}
+
+.fairness-summary-grid strong {
+  color: var(--apple-text);
+  font-size: 15px;
+}
+
+.fairness-section {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.fairness-section-head {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fairness-list {
+  display: grid;
+  gap: 8px;
+}
+
+.fairness-list.compact {
+  gap: 6px;
+}
+
+.fairness-list strong,
+.fairness-list em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fairness-list span.high {
+  border-color: color-mix(in srgb, var(--apple-accent-pressed), transparent 50%);
+}
+
 .random-risk.error {
   color: var(--apple-accent-pressed);
 }

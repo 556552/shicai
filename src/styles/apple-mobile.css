@@ -663,6 +663,29 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .random-diagnostic-head,
+  .fairness-section-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .fairness-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .random-table-head {
+    display: none;
+  }
+
+  .random-table-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .random-table-row span {
+    white-space: normal;
+  }
+
   .module-inspector label,
   .module-inspector .native-select-field,
   .module-inspector .native-select-field label,
