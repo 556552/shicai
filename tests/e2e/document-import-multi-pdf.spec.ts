@@ -289,9 +289,13 @@ test('can slice each PDF source current page into the active multi-image materia
   const secondSourceSlice = sourcePanes.nth(1).getByRole('button', { name: /切 slice-b\.pdf 第 1 页到当前素材/ })
   await expect(firstSourceSlice).toBeEnabled()
   await expect(secondSourceSlice).toBeEnabled()
+  await sourcePanes.nth(1).getByRole('button', { name: '选择第 1 页' }).click()
+  await expect(sourcePanes.nth(1)).toHaveClass(/active/)
 
   await firstSourceSlice.click()
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
+  await expect(dialog.locator('.document-preview-item')).toContainText('slice-a')
+  await expect(dialog.locator('.document-preview-item')).not.toContainText('slice-b')
   await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('1/30 张')
 
   await secondSourceSlice.click()

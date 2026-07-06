@@ -786,12 +786,11 @@ export function DocumentImportDialog({
     appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
   }
 
-  async function sliceSourceCurrentPageToCurrentGallery(source: PdfSource) {
+  async function sliceSourceCurrentPageToCurrentGallery(sourceId: string) {
+    const source = pdfSources.find((entry) => entry.id === sourceId)
+    if (!source) return setStatusText('PDF 来源不存在，请重新选择文档')
     const page = source.pages.find((entry) => entry.id === source.activePageId) ?? source.pages[0] ?? null
-    if (!page) {
-      setStatusText(`请先渲染 ${source.fileName} 当前页`)
-      return
-    }
+    if (!page) return setStatusText(`请先渲染 ${source.fileName} 当前页`)
     setActivePdfSourceId(source.id)
     setLoading(true)
     try {
@@ -2144,9 +2143,7 @@ export function DocumentImportDialog({
         onCropPointerMove={handleCropPointerMove}
         onCropPointerUp={handleCropPointerUp}
         onPageThumbClick={handlePdfPageThumbClick}
-        onSliceCurrentPage={() => {
-          void sliceSourceCurrentPageToCurrentGallery(source)
-        }}
+        onSliceCurrentPage={(sourceId) => { void sliceSourceCurrentPageToCurrentGallery(sourceId) }}
         source={source}
         viewScale={pdfViewScale}
       />

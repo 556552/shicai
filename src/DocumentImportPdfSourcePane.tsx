@@ -37,7 +37,7 @@ type DocumentImportPdfSourcePaneProps = {
   onCropPointerMove: (event: ReactPointerEvent<HTMLDivElement>, page: PdfSourcePanePage) => void
   onCropPointerUp: () => void
   onPageThumbClick: (event: ReactMouseEvent<HTMLButtonElement>) => void
-  onSliceCurrentPage: (source: PdfSourcePaneSource) => void
+  onSliceCurrentPage: (sourceId: string) => void
   source: PdfSourcePaneSource
   viewScale: number
 }
@@ -101,7 +101,7 @@ export function DocumentImportPdfSourcePane({
           className="native-action-button"
           disabled={loading || !sourcePage}
           leadingIcon={<ListPlus size={16} />}
-          onClick={() => onSliceCurrentPage(source)}
+          onClick={() => onSliceCurrentPage(source.id)}
           title={sourcePage ? `将 ${source.fileName} 第 ${sourcePage.pageNumber} 页切片加入当前素材` : `请先渲染 ${source.fileName} 当前页`}
         >
           切当前页到当前素材
