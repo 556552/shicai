@@ -556,7 +556,7 @@ export function OpsGovernancePanel({
             <NativeButton className="native-icon-action" title="刷新服务器状态" onClick={onRefreshOpsStatus} disabled={busy}>
               <RefreshCw size={17} />
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy || !statusOk}>
+            <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy || !statusOk || !browserMode}>
               <span>刷新治理</span>
             </NativeButton>
             <NativeButton className="native-action-button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk || !browserMode}>
@@ -565,7 +565,7 @@ export function OpsGovernancePanel({
             <NativeButton className="native-icon-action" title="导出诊断包" onClick={onExportDiagnosticBundle} disabled={busy || !statusOk || !browserMode}>
               <Download size={17} />
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
+            <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk || !browserMode}>
               <span>媒体巡检</span>
             </NativeButton>
           </div>
@@ -831,7 +831,7 @@ export function OpsGovernancePanel({
                     <NativeButton className="native-action-button" type="button" onClick={() => setSelectedRecycleKeys(new Set())} disabled={!selectedRecycleKeys.size || busy}>
                       <span>清空选择</span>
                     </NativeButton>
-                    <NativeButton className="native-action-button primary" type="button" onClick={() => void restoreSelectedRecycleEntries()} disabled={!selectedRecycleEntries.length || busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => void restoreSelectedRecycleEntries()} disabled={!selectedRecycleEntries.length || busy || !browserMode}>
                       <Undo2 size={15} />
                       <span>批量恢复 {selectedRecycleEntries.length || ''}</span>
                     </NativeButton>
@@ -847,7 +847,7 @@ export function OpsGovernancePanel({
                               <strong>{recycleTypeLabel(entry.targetType)}</strong>
                               <small>{entry.summary || '无摘要'} · 删除于 {entry.deletedAt.slice(0, 16)}{entry.deletedBy ? ` · ${entry.deletedBy}` : ''}</small>
                             </div>
-                            <NativeButton className="native-action-button compact" type="button" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy}>
+                            <NativeButton className="native-action-button compact" type="button" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy || !browserMode}>
                               <Undo2 size={14} />
                               <span>恢复</span>
                             </NativeButton>
@@ -870,7 +870,7 @@ export function OpsGovernancePanel({
                     <NativeButton className="native-action-button" type="button" onClick={() => setSelectedOperationKeys(new Set())} disabled={!selectedOperationKeys.size || busy}>
                       <span>清空选择</span>
                     </NativeButton>
-                    <NativeButton className="native-action-button primary" type="button" onClick={() => void undoSelectedOperations()} disabled={!selectedOperationEntries.length || busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => void undoSelectedOperations()} disabled={!selectedOperationEntries.length || busy || !browserMode}>
                       <Undo2 size={15} />
                       <span>批量撤销 {selectedOperationEntries.length || ''}</span>
                     </NativeButton>
@@ -888,7 +888,7 @@ export function OpsGovernancePanel({
                               <small>{operationStatusLabel(entry)} · {entry.targetType} · {entry.createdAt.slice(0, 16)}{entry.actorLabel ? ` · ${entry.actorLabel}` : ''}</small>
                             </div>
                             {undoable ? (
-                              <NativeButton className="native-action-button compact" type="button" onClick={() => void onUndoOperationEntry(entry)} disabled={busy}>
+                              <NativeButton className="native-action-button compact" type="button" onClick={() => void onUndoOperationEntry(entry)} disabled={busy || !browserMode}>
                                 <Undo2 size={14} />
                                 <span>撤销</span>
                               </NativeButton>
@@ -1018,7 +1018,7 @@ export function OpsGovernancePanel({
                       title="尚未执行媒体巡检"
                       description="运行巡检后会显示缺失、孤儿和大小异常文件。"
                       action={
-                        <NativeButton className="native-action-button" type="button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
+                        <NativeButton className="native-action-button" type="button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk || !browserMode}>
                           <Search size={15} />
                           <span>媒体巡检</span>
                         </NativeButton>

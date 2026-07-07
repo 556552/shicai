@@ -2894,6 +2894,10 @@ function App() {
     })
   }
   async function restoreRecycleEntry(entry: RecycleEntry) {
+    if (!browserMode) {
+      setNotice('回收站恢复当前用于浏览器服务器模式')
+      return
+    }
     await runAction(async () => {
       const result = await opsBackend.restoreRecycleEntry(entry.targetType, entry.targetId, selectedGroupId)
       applyData(result.data)
@@ -2902,6 +2906,10 @@ function App() {
     })
   }
   async function undoOperationEntry(entry: OperationJournalEntry) {
+    if (!browserMode) {
+      setNotice('操作撤销当前用于浏览器服务器模式')
+      return
+    }
     await runAction(async () => {
       const result = await opsBackend.undoOperation(entry.id, selectedGroupId)
       applyData(result.data)
@@ -2910,6 +2918,10 @@ function App() {
     })
   }
   async function runMediaConsistencyCheck() {
+    if (!browserMode) {
+      setNotice('媒体巡检当前用于浏览器服务器模式')
+      return
+    }
     await runAction(async () => {
       const report = await opsBackend.runMediaConsistencyCheck()
       setMediaConsistencyReport(report)
