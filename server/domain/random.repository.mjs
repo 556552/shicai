@@ -30,14 +30,14 @@ export function createRandomRepository(ctx) {
         let items
         let resolvedGroupId = null
         if (requestedGroupIds.length) {
-          items = await loadItemsForGroups(conn, requestedGroupIds, { limit: candidateLimit, randomCandidate: true })
+          items = await loadItemsForGroups(conn, requestedGroupIds, { limit: candidateLimit, randomCandidate: true, seed: rule.seed })
         } else {
           const settings = await loadSettings(conn)
           const groupId = Number.isFinite(requestedGroupId) && requestedGroupId > 0
             ? requestedGroupId
             : settings.defaultGroupId
           resolvedGroupId = groupId
-          items = await loadItems(conn, groupId, { limit: candidateLimit, randomCandidate: true })
+          items = await loadItems(conn, groupId, { limit: candidateLimit, randomCandidate: true, seed: rule.seed })
         }
         const previous = normalizeRandomPreviousPayload(payload.previous)
         const recentItemIds = await loadRecentHistoryItemIds(conn, {

@@ -74,18 +74,7 @@ function mapMaterialItem(row) {
   }
 }
 
-// 中文注释：是什么：loadItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function loadItems(conn, groupId, options = {}) {
-  if (!groupId) return []
-  const randomCandidateMode = options.randomCandidate === true
-  const limitClause = randomCandidateMode ? `LIMIT ${normalizedRandomCandidateLimit(options.limit)}` : ''
-  const randomCandidateClause = randomCandidateMode
-    ? `AND enabled = 1
-      AND EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)`
-    : ''
-  const [rows] = await conn.execute(
-    `
-    SELECT
+const MATERIAL_ITEM_SELECT_SQL = `
       id,
       group_id,
       item_type,
@@ -103,11 +92,25 @@ async function loadItems(conn, groupId, options = {}) {
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+`
+
+const ACTIVE_MATERIAL_GROUP_EXISTS_SQL = `
+      EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)
+`
+
+// 中文注释：是什么：loadItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+async function loadItems(conn, groupId, options = {}) {
+  if (!groupId) return []
+  const randomCandidateMode = options.randomCandidate === true
+  if (randomCandidateMode) {
+    return loadRandomCandidateItems(conn, 'material_items.group_id = ?', [groupId], options)
+  }
+  const [rows] = await conn.execute(
+    `
+    SELECT ${MATERIAL_ITEM_SELECT_SQL}
     FROM material_items
     WHERE group_id = ? AND deleted_at IS NULL
-    ${randomCandidateClause}
-    ORDER BY ${randomCandidateMode ? 'RAND(), pinned DESC, favorite DESC, id DESC' : 'id DESC'}
-    ${limitClause}
+    ORDER BY id DESC
     `,
     [groupId],
   )
@@ -123,37 +126,92 @@ async function loadItemsForGroups(conn, groupIds, options = {}) {
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const placeholders = ids.map(() => '?').join(',')
   const randomCandidateMode = options.randomCandidate === true
-  const limitClause = randomCandidateMode ? `LIMIT ${normalizedRandomCandidateLimit(options.limit)}` : ''
+  if (randomCandidateMode) {
+    return loadRandomCandidateItems(conn, `material_items.group_id IN (${placeholders})`, ids, options)
+  }
   const [rows] = await conn.query(
     `
-    SELECT
-      id,
-      group_id,
-      item_type,
-      title,
-      value,
-      tags_json,
-      enabled,
-      weight,
-      content_hash,
-      note,
-      favorite,
-      pinned,
-      source_meta_json,
-      import_session_id,
-      (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
-      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    SELECT ${MATERIAL_ITEM_SELECT_SQL}
     FROM material_items
     WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL
-      AND EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)
-    ORDER BY ${randomCandidateMode ? 'RAND(), group_id ASC, pinned DESC, favorite DESC, id DESC' : 'group_id ASC, id DESC'}
-    ${limitClause}
+      AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}
+    ORDER BY group_id ASC, id DESC
     `,
     ids,
   )
 
   return rows.map(mapMaterialItem)
+}
+
+async function loadRandomCandidateItems(conn, baseClause, params, options = {}) {
+  const limit = normalizedRandomCandidateLimit(options.limit)
+  const activeClause = `${baseClause} AND enabled = 1 AND deleted_at IS NULL AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`
+  const [statsRows] = await conn.query(
+    `
+    SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(*) AS total
+    FROM material_items
+    WHERE ${activeClause}
+    `,
+    params,
+  )
+  const total = Number(statsRows[0]?.total ?? 0)
+  if (!total) return []
+  if (total <= limit) {
+    const [rows] = await conn.query(
+      `
+      SELECT ${MATERIAL_ITEM_SELECT_SQL}
+      FROM material_items
+      WHERE ${activeClause}
+      ORDER BY id ASC
+      LIMIT ${limit}
+      `,
+      params,
+    )
+    return rows.map(mapMaterialItem)
+  }
+  const minId = Number(statsRows[0]?.min_id ?? 0)
+  const maxId = Number(statsRows[0]?.max_id ?? minId)
+  const pivot = randomCandidatePivot(minId, maxId, options.seed, `${baseClause}|${params.join(',')}|${limit}`)
+  const [rows] = await conn.query(
+    `
+    SELECT * FROM (
+      SELECT ${MATERIAL_ITEM_SELECT_SQL}
+      FROM material_items
+      WHERE ${activeClause} AND id >= ?
+      ORDER BY id ASC
+      LIMIT ${limit}
+    ) upper_candidates
+    UNION ALL
+    SELECT * FROM (
+      SELECT ${MATERIAL_ITEM_SELECT_SQL}
+      FROM material_items
+      WHERE ${activeClause} AND id < ?
+      ORDER BY id ASC
+      LIMIT ${limit}
+    ) lower_candidates
+    LIMIT ${limit}
+    `,
+    [...params, pivot, ...params, pivot],
+  )
+  return rows.map(mapMaterialItem)
+}
+
+function randomCandidatePivot(minId, maxId, seed, salt) {
+  const span = Math.max(1, maxId - minId + 1)
+  const normalizedSeed = `${seed ?? ''}`.trim()
+  if (normalizedSeed) {
+    return minId + (hashCandidateSeed(`${normalizedSeed}|${salt}`) % span)
+  }
+  return minId + Math.floor(Math.random() * span)
+}
+
+function hashCandidateSeed(seed) {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < seed.length; index += 1) {
+    hash ^= seed.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
 }
 
 function normalizedRandomCandidateLimit(value) {

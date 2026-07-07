@@ -5571,16 +5571,7 @@ fn load_items(conn: &mut PooledConn, group_id: Option<u64>) -> AppResult<Vec<Mat
     .map_err(|err| format!("无法读取素材：{err}"))
 }
 
-fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64) -> AppResult<Vec<MaterialItem>> {
-    let Some(group_id) = group_id else {
-        return Ok(Vec::new());
-    };
-    let limit = normalized_random_candidate_limit(limit);
-
-    conn.exec_map::<Row, _, _, _, _>(
-        format!(
-            r#"
-            SELECT
+const MATERIAL_ITEM_SELECT_SQL: &str = r#"
                 id,
                 group_id,
                 item_type,
@@ -5598,17 +5589,132 @@ fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64) -
                 (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
                 DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
                 DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+"#;
+
+fn random_candidate_stats(row: Option<Row>) -> (u64, u64, u64) {
+    let Some(row) = row else {
+        return (0, 0, 0);
+    };
+    let total = row.get::<u64, _>("total").unwrap_or_default();
+    let min_id = row.get::<Option<u64>, _>("min_id").flatten().unwrap_or_default();
+    let max_id = row.get::<Option<u64>, _>("max_id").flatten().unwrap_or(min_id);
+    (total, min_id, max_id)
+}
+
+fn random_candidate_seed_hash(seed: &str) -> u64 {
+    let mut hash = 0xcbf29ce484222325_u64;
+    for value in seed.encode_utf16() {
+        hash ^= u64::from(value);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+fn random_candidate_pivot(min_id: u64, max_id: u64, seed: Option<&str>, salt: &str) -> u64 {
+    let span = max_id.saturating_sub(min_id).saturating_add(1);
+    if span <= 1 {
+        return min_id;
+    }
+    let seed = seed.map(str::trim).filter(|value| !value.is_empty());
+    let value = if let Some(seed) = seed {
+        random_candidate_seed_hash(&format!("{seed}|{salt}"))
+    } else {
+        let mut bytes = [0_u8; 8];
+        if getrandom::getrandom(&mut bytes).is_ok() {
+            u64::from_le_bytes(bytes)
+        } else {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_nanos() as u64)
+                .unwrap_or_default()
+        }
+    };
+    min_id.saturating_add(value % span)
+}
+
+fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64, seed: Option<&str>) -> AppResult<Vec<MaterialItem>> {
+    let Some(group_id) = group_id else {
+        return Ok(Vec::new());
+    };
+    let limit = normalized_random_candidate_limit(limit);
+    let stats = conn
+        .exec_first::<Row, _, _>(
+            r#"
+            SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(*) AS total
             FROM material_items
             WHERE group_id = :group_id AND enabled = 1 AND deleted_at IS NULL
                 AND EXISTS (
                     SELECT 1 FROM material_groups g
                     WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
                 )
-            ORDER BY RAND(), pinned DESC, favorite DESC, id DESC
+            "#,
+            params! { "group_id" => group_id },
+        )
+        .map_err(|err| format!("无法统计随机素材：{err}"))?;
+    let (total, min_id, max_id) = random_candidate_stats(stats);
+    if total == 0 {
+        return Ok(Vec::new());
+    }
+    if total <= limit {
+        return conn
+            .exec_map::<Row, _, _, _, _>(
+                format!(
+                    r#"
+                    SELECT {MATERIAL_ITEM_SELECT_SQL}
+                    FROM material_items
+                    WHERE group_id = :group_id AND enabled = 1 AND deleted_at IS NULL
+                        AND EXISTS (
+                            SELECT 1 FROM material_groups g
+                            WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+                        )
+                    ORDER BY id ASC
+                    LIMIT {limit}
+                    "#
+                ),
+                params! { "group_id" => group_id },
+                material_item_from_row,
+            )
+            .map_err(|err| format!("无法读取随机素材：{err}"));
+    }
+    let pivot = random_candidate_pivot(min_id, max_id, seed, &format!("group:{group_id}|limit:{limit}"));
+
+    conn.exec_map::<Row, _, _, _, _>(
+        format!(
+            r#"
+            SELECT * FROM (
+                SELECT {MATERIAL_ITEM_SELECT_SQL}
+                FROM material_items
+                WHERE group_id = ? AND enabled = 1 AND deleted_at IS NULL
+                    AND EXISTS (
+                        SELECT 1 FROM material_groups g
+                        WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+                    )
+                    AND id >= ?
+                ORDER BY id ASC
+                LIMIT {limit}
+            ) upper_candidates
+            UNION ALL
+            SELECT * FROM (
+                SELECT {MATERIAL_ITEM_SELECT_SQL}
+                FROM material_items
+                WHERE group_id = ? AND enabled = 1 AND deleted_at IS NULL
+                    AND EXISTS (
+                        SELECT 1 FROM material_groups g
+                        WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+                    )
+                    AND id < ?
+                ORDER BY id ASC
+                LIMIT {limit}
+            ) lower_candidates
             LIMIT {limit}
             "#
         ),
-        params! { "group_id" => group_id },
+        Params::Positional(vec![
+            Value::from(group_id),
+            Value::from(pivot),
+            Value::from(group_id),
+            Value::from(pivot),
+        ]),
         material_item_from_row,
     )
     .map_err(|err| format!("无法读取随机素材：{err}"))
@@ -5671,6 +5777,7 @@ fn load_random_items_for_group_ids(
     conn: &mut PooledConn,
     group_ids: impl IntoIterator<Item = u64>,
     limit: u64,
+    seed: Option<&str>,
 ) -> AppResult<Vec<MaterialItem>> {
     let ids: Vec<u64> = group_ids
         .into_iter()
@@ -5684,39 +5791,80 @@ fn load_random_items_for_group_ids(
 
     let id_list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
     let limit = normalized_random_candidate_limit(limit);
+    let stats = conn
+        .query_first::<Row, _>(
+            format!(
+                r#"
+                SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(*) AS total
+                FROM material_items
+                WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
+                    AND EXISTS (
+                        SELECT 1 FROM material_groups g
+                        WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+                    )
+                "#
+            ),
+        )
+        .map_err(|err| format!("无法统计随机混合素材：{err}"))?;
+    let (total, min_id, max_id) = random_candidate_stats(stats);
+    if total == 0 {
+        return Ok(Vec::new());
+    }
+    if total <= limit {
+        return conn
+            .query_map::<Row, _, _, _>(
+                format!(
+                    r#"
+                    SELECT {MATERIAL_ITEM_SELECT_SQL}
+                    FROM material_items
+                    WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
+                        AND EXISTS (
+                            SELECT 1 FROM material_groups g
+                            WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+                        )
+                    ORDER BY id ASC
+                    LIMIT {limit}
+                    "#
+                ),
+                material_item_from_row,
+            )
+            .map_err(|err| format!("无法读取随机混合素材：{err}"));
+    }
+    let pivot = random_candidate_pivot(min_id, max_id, seed, &format!("groups:{id_list}|limit:{limit}"));
     let sql = format!(
         r#"
-        SELECT
-            id,
-            group_id,
-            item_type,
-            title,
-            value,
-            tags_json,
-            enabled,
-            weight,
-            content_hash,
-            note,
-            favorite,
-            pinned,
-            source_meta_json,
-            import_session_id,
-            (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
-            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-            DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-        FROM material_items
-        WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
-            AND EXISTS (
-                SELECT 1 FROM material_groups g
-                WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
-            )
-        ORDER BY RAND(), group_id ASC, pinned DESC, favorite DESC, id DESC
+        SELECT * FROM (
+            SELECT {MATERIAL_ITEM_SELECT_SQL}
+            FROM material_items
+            WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
+                AND EXISTS (
+                    SELECT 1 FROM material_groups g
+                    WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+                )
+                AND id >= ?
+            ORDER BY id ASC
+            LIMIT {limit}
+        ) upper_candidates
+        UNION ALL
+        SELECT * FROM (
+            SELECT {MATERIAL_ITEM_SELECT_SQL}
+            FROM material_items
+            WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
+                AND EXISTS (
+                    SELECT 1 FROM material_groups g
+                    WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
+                )
+                AND id < ?
+            ORDER BY id ASC
+            LIMIT {limit}
+        ) lower_candidates
         LIMIT {limit}
         "#
     );
 
-    conn.query_map::<Row, _, _, _>(
+    conn.exec_map::<Row, _, _, _, _>(
         sql,
+        Params::Positional(vec![Value::from(pivot), Value::from(pivot)]),
         material_item_from_row,
     )
     .map_err(|err| format!("无法读取随机混合素材：{err}"))
@@ -6356,11 +6504,11 @@ pub(crate) fn generate_random_selection_data(
     let rule = rule.unwrap_or_default();
     let candidate_limit = random_candidate_limit(&rule);
     let items = if requested_group_ids.iter().any(|id| *id > 0) {
-        load_random_items_for_group_ids(&mut conn, requested_group_ids, candidate_limit)?
+        load_random_items_for_group_ids(&mut conn, requested_group_ids, candidate_limit, rule.seed.as_deref())?
     } else {
         let settings = load_settings(&mut conn)?;
         let active_group_id = group_id.or(settings.default_group_id);
-        load_random_items(&mut conn, active_group_id, candidate_limit)?
+        load_random_items(&mut conn, active_group_id, candidate_limit, rule.seed.as_deref())?
     };
     generate_random_selection_core(
         &mut conn,

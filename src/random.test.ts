@@ -8,6 +8,8 @@ import {
   safeRandomUnit,
   weightedSampleWithoutRepeat,
 } from './random'
+import browserMaterialHelpers from '../server/runtime/material-helpers.mjs?raw'
+import tauriLibSource from '../src-tauri/src/lib.rs?raw'
 
 // 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 describe('random core', () => {
@@ -183,5 +185,18 @@ describe('result formatting', () => {
 
     expect(formatResult(['甲', brokenValue] as never, 'template', false, brokenValue as never)).toBe('1. 甲\n2. ')
     expect(parseResultForFullscreen(brokenValue as never, 'lines', true)).toEqual([])
+  })
+})
+
+describe('browser random candidate SQL', () => {
+  it('avoids full-table random sorting for large material pools', () => {
+    expect(browserMaterialHelpers).toContain('async function loadRandomCandidateItems')
+    expect(browserMaterialHelpers).toContain('randomCandidatePivot(minId, maxId, options.seed')
+    expect(browserMaterialHelpers).toContain('Math.random() * span')
+    expect(browserMaterialHelpers).toContain('id >= ?')
+    expect(browserMaterialHelpers).toContain('id < ?')
+    expect(browserMaterialHelpers).not.toContain('ORDER BY RAND')
+    expect(tauriLibSource).toContain('random_candidate_pivot')
+    expect(tauriLibSource).not.toContain('ORDER BY RAND')
   })
 })
