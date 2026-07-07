@@ -78,7 +78,7 @@ async function mediaAssetRow(conn, scope, id) {
       `SELECT id, file_path, mime_type, file_size, content_hash,
          thumbnail_path, thumbnail_mime_type, thumbnail_size
        FROM background_assets
-       WHERE id = ?
+       WHERE id = ? AND deleted_at IS NULL
        LIMIT 1`,
       [id],
     )

@@ -36,7 +36,7 @@ pub(crate) fn soft_delete_rows(conn: &mut PooledConn, table: &str, ids: &[u64]) 
         return Ok(0);
     }
     match table {
-        "material_groups" | "material_items" | "quote_groups" | "quote_items" | "generation_history" => {}
+        "material_groups" | "material_items" | "quote_groups" | "quote_items" | "generation_history" | "background_assets" => {}
         _ => return Err("软删除目标不支持".to_string()),
     }
     conn.exec_drop(

@@ -1,5 +1,6 @@
 export function createBackgroundsRepository(ctx) {
   const {
+    actorLabel,
     assetStoredPaths,
     backgroundAssetFromRow,
     backgroundAssetSummary,
@@ -15,9 +16,10 @@ export function createBackgroundsRepository(ctx) {
     normalizedWeight,
     optionalTitle,
     pagedResult,
-    removeMaterialFiles,
     saveBackgroundAsset,
+    softDeleteRows,
     withConfiguredConn,
+    writeOperationJournal,
   } = ctx
 
   const backgroundCommands = {
@@ -58,7 +60,7 @@ export function createBackgroundsRepository(ctx) {
         const [rows] = await conn.query(`
           SELECT id, title, file_name, content_hash, weight, enabled
           FROM background_assets
-          WHERE enabled = 1 AND weight > 0
+          WHERE enabled = 1 AND weight > 0 AND deleted_at IS NULL
           ORDER BY id ASC
         `)
         if (!rows.length) return null
@@ -102,7 +104,7 @@ export function createBackgroundsRepository(ctx) {
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
           FROM background_assets
-          WHERE id = ?
+          WHERE id = ? AND deleted_at IS NULL
           LIMIT 1
         `, [selected.id])
         return assetRows[0] ? backgroundAssetFromRow(assetRows[0]) : null
@@ -196,7 +198,7 @@ export function createBackgroundsRepository(ctx) {
         }
         if (fields.length) {
           await conn.execute(
-            `UPDATE background_assets SET ${fields.join(', ')} WHERE id = ?`,
+            `UPDATE background_assets SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`,
             [...values, id],
           )
         }
@@ -207,7 +209,7 @@ export function createBackgroundsRepository(ctx) {
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
            FROM background_assets
-           WHERE id = ?
+           WHERE id = ? AND deleted_at IS NULL
            LIMIT 1`,
           [id],
         )
@@ -218,20 +220,38 @@ export function createBackgroundsRepository(ctx) {
     },
 
     // 中文注释：是什么：delete_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    async delete_background_asset(payload) {
+    async delete_background_asset(payload, req) {
       const id = Number(payload.id)
       if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.execute(
-          'SELECT file_path, thumbnail_path FROM background_assets WHERE id = ? LIMIT 1',
+          'SELECT id, title, file_name, file_path, thumbnail_path FROM background_assets WHERE id = ? AND deleted_at IS NULL LIMIT 1',
           [id],
         )
         if (!rows[0]) return { deletedCount: 0, message: '背景图片不存在' }
-        await conn.execute('DELETE FROM background_assets WHERE id = ?', [id])
-        await removeMaterialFiles(assetStoredPaths(rows[0]))
+        const actor = actorLabel(req, payload)
+        await conn.beginTransaction()
+        let deletedCount = 0
+        try {
+          deletedCount = await softDeleteRows(conn, 'background_assets', [id], actor)
+          if (deletedCount) {
+            await writeOperationJournal(conn, {
+              action: 'delete_background_asset',
+              targetType: 'background_asset',
+              actorLabel: actor,
+              summary: `删除背景图片：${rows[0].title || rows[0].file_name || id}`,
+              before: { backgroundIds: [id], files: assetStoredPaths(rows[0]) },
+              after: { backgroundIds: [id], deletedAt: new Date().toISOString() },
+            })
+          }
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
         clearMediaRuntimeCaches('background')
-        return { deletedCount: 1, message: '已删除背景图片' }
+        return { deletedCount, message: deletedCount ? '已移入回收站' : '背景图片不存在' }
       })
     },
   }

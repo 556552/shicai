@@ -30,6 +30,7 @@ fn operation_supports_undo(action: &str) -> bool {
             | "delete_quote"
             | "delete_history"
             | "clear_history"
+            | "delete_background_asset"
     )
 }
 

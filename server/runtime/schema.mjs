@@ -429,11 +429,14 @@ export async function createSchema(conn) {
       weight DOUBLE NOT NULL DEFAULT 1,
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+      deleted_at TIMESTAMP NULL,
+      deleted_by VARCHAR(120) NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_background_assets_enabled (enabled, weight, updated_at),
       KEY idx_background_assets_content_hash (content_hash),
+      KEY idx_background_assets_deleted (deleted_at, updated_at),
       KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
@@ -1242,11 +1245,14 @@ async function createBackgroundAssetSchema(conn) {
       weight DOUBLE NOT NULL DEFAULT 1,
       enabled TINYINT(1) NOT NULL DEFAULT 1,
       motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+      deleted_at TIMESTAMP NULL,
+      deleted_by VARCHAR(120) NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       KEY idx_background_assets_enabled (enabled, weight, updated_at),
       KEY idx_background_assets_content_hash (content_hash),
+      KEY idx_background_assets_deleted (deleted_at, updated_at),
       KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
@@ -1274,8 +1280,11 @@ async function createBackgroundAssetSchema(conn) {
   await addColumn('ALTER TABLE background_assets ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1')
   await addColumn('ALTER TABLE background_assets ADD COLUMN enabled TINYINT(1) NOT NULL DEFAULT 1')
   await addColumn("ALTER TABLE background_assets ADD COLUMN motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft'")
+  await addColumn('ALTER TABLE background_assets ADD COLUMN deleted_at TIMESTAMP NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN deleted_by VARCHAR(120) NULL')
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_enabled (enabled, weight, updated_at)')
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_content_hash (content_hash)')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)')
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_thumbnail_path (thumbnail_path(191))')
 }
 

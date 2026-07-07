@@ -21,6 +21,7 @@ function operationSupportsUndo(action) {
     'delete_quote',
     'delete_history',
     'clear_history',
+    'delete_background_asset',
   ].includes(action)
 }
 

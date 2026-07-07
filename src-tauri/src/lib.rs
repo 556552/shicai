@@ -4451,11 +4451,14 @@ fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
             weight DOUBLE NOT NULL DEFAULT 1,
             enabled TINYINT(1) NOT NULL DEFAULT 1,
             motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft',
+            deleted_at TIMESTAMP NULL,
+            deleted_by VARCHAR(120) NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             KEY idx_background_assets_enabled (enabled, weight, updated_at),
             KEY idx_background_assets_content_hash (content_hash),
+            KEY idx_background_assets_deleted (deleted_at, updated_at),
             KEY idx_background_assets_thumbnail_path (thumbnail_path(191))
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         "#,
@@ -4485,6 +4488,8 @@ fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
         "background_assets",
         "motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft'",
     )?;
+    add_column_if_missing(conn, "background_assets", "deleted_at TIMESTAMP NULL")?;
+    add_column_if_missing(conn, "background_assets", "deleted_by VARCHAR(120) NULL")?;
     add_index_if_missing(
         conn,
         "background_assets",
@@ -4494,6 +4499,11 @@ fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
         conn,
         "background_assets",
         "KEY idx_background_assets_content_hash (content_hash)",
+    )?;
+    add_index_if_missing(
+        conn,
+        "background_assets",
+        "KEY idx_background_assets_deleted (deleted_at, updated_at)",
     )?;
     add_index_if_missing(
         conn,
@@ -6962,7 +6972,7 @@ fn background_order_by(sort_mode: &str) -> &'static str {
 
 // 中文注释：是什么：background_where_clause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 background_where_clause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn background_where_clause(query: &BackgroundQuery) -> (String, Vec<Value>) {
-    let mut conditions = Vec::new();
+    let mut conditions = vec!["deleted_at IS NULL".to_string()];
     let mut params = Vec::new();
     if query.status_filter == "enabled" {
         conditions.push("enabled = 1 AND weight > 0".to_string());
@@ -7044,6 +7054,7 @@ fn background_asset_summary(conn: &mut PooledConn) -> AppResult<BackgroundAssetS
             SUM(CASE WHEN enabled = 0 OR weight <= 0 THEN 1 ELSE 0 END) AS disabled_count,
             COALESCE(SUM(CASE WHEN enabled = 1 THEN GREATEST(weight, 0) ELSE 0 END), 0) AS total_weight
         FROM background_assets
+        WHERE deleted_at IS NULL
         "#,
     )
     .map_err(|err| format!("无法统计背景图库：{err}"))
@@ -7137,7 +7148,7 @@ fn load_background_asset_by_id(
                 DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
                 DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
             FROM background_assets
-            WHERE id = :id
+            WHERE id = :id AND deleted_at IS NULL
             LIMIT 1
             "#,
             params! { "id" => id },
@@ -8433,11 +8444,11 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
                     INNER JOIN generation_history h ON h.id = gha.history_id AND h.deleted_at IS NULL
                     WHERE gha.thumbnail_path IS NOT NULL
                     UNION ALL
-                    SELECT file_path, file_size FROM background_assets
+                    SELECT file_path, file_size FROM background_assets WHERE deleted_at IS NULL
                     UNION ALL
                     SELECT thumbnail_path AS file_path, thumbnail_size AS file_size
                     FROM background_assets
-                    WHERE thumbnail_path IS NOT NULL
+                    WHERE thumbnail_path IS NOT NULL AND deleted_at IS NULL
                 ) asset_files
                 GROUP BY file_path
             ) unique_files
@@ -8496,6 +8507,7 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
                 DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
                 DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
             FROM background_assets
+            WHERE deleted_at IS NULL
             ORDER BY id ASC
             "#,
         )

@@ -135,7 +135,7 @@ pub(crate) fn update_background_asset_data(
     if !fields.is_empty() {
         params.push(Value::from(id));
         conn.exec_drop(
-            format!("UPDATE background_assets SET {} WHERE id = ?", fields.join(", ")),
+            format!("UPDATE background_assets SET {} WHERE id = ? AND deleted_at IS NULL", fields.join(", ")),
             Params::Positional(params),
         )
         .map_err(|err| format!("无法更新背景图片：{err}"))?;
@@ -148,26 +148,43 @@ pub(crate) fn delete_background_asset_data(app: AppHandle, id: u64) -> AppResult
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     run_schema_migrations(&mut conn)?;
-    let paths = conn
-        .exec_first::<(String, Option<String>), _, _>(
-            "SELECT file_path, thumbnail_path FROM background_assets WHERE id = :id",
+    let row = conn
+        .exec_first::<(Option<String>, String), _, _>(
+            "SELECT title, file_name FROM background_assets WHERE id = :id AND deleted_at IS NULL",
             params! { "id" => id },
         )
         .map_err(|err| format!("无法读取背景图片：{err}"))?;
-    let Some((file_path, thumbnail_path)) = paths else {
+    let Some((title, file_name)) = row else {
         return Ok(serde_json::json!({ "deletedCount": 0, "message": "背景图片不存在" }));
     };
-    conn.exec_drop("DELETE FROM background_assets WHERE id = :id", params! { "id" => id })
-        .map_err(|err| format!("无法删除背景图片：{err}"))?;
+    begin_transaction(&mut conn, "无法开始删除背景图片事务")?;
+    let result: AppResult<u64> = (|| {
+        let deleted_count = soft_delete_rows(&mut conn, "background_assets", &[id])?;
+        if deleted_count > 0 {
+            write_operation_journal(
+                &mut conn,
+                "delete_background_asset",
+                "background_asset",
+                &format!("删除背景图片：{}", title.unwrap_or(file_name)),
+                Some(serde_json::json!({ "backgroundId": id })),
+                Some(serde_json::json!({ "backgroundIds": [id] })),
+                Some(deleted_after_json()),
+            )?;
+        }
+        Ok(deleted_count)
+    })();
+    let deleted_count = match result {
+        Ok(deleted_count) => {
+            commit_transaction(&mut conn, "无法提交背景图片删除")?;
+            deleted_count
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    };
     clear_background_summary_cache();
-    remove_material_files(
-        &app,
-        &[Some(file_path), thumbnail_path]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>(),
-    );
-    Ok(serde_json::json!({ "deletedCount": 1, "message": "已删除背景图片" }))
+    Ok(serde_json::json!({ "deletedCount": deleted_count, "message": if deleted_count > 0 { "已移入回收站" } else { "背景图片不存在" } }))
 }
 
 pub(crate) fn pick_background_asset_data(
@@ -183,7 +200,7 @@ pub(crate) fn pick_background_asset_data(
             r#"
             SELECT id, weight
             FROM background_assets
-            WHERE enabled = 1 AND weight > 0 AND (:previous_id IS NULL OR id <> :previous_id)
+            WHERE enabled = 1 AND weight > 0 AND deleted_at IS NULL AND (:previous_id IS NULL OR id <> :previous_id)
             ORDER BY id ASC
             "#,
             params! { "previous_id" => previous_id },
@@ -191,7 +208,7 @@ pub(crate) fn pick_background_asset_data(
         .map_err(|err| format!("无法读取背景随机池：{err}"))?;
     if rows.is_empty() && previous_id.is_some() {
         rows = conn
-            .query("SELECT id, weight FROM background_assets WHERE enabled = 1 AND weight > 0 ORDER BY id ASC")
+            .query("SELECT id, weight FROM background_assets WHERE enabled = 1 AND weight > 0 AND deleted_at IS NULL ORDER BY id ASC")
             .map_err(|err| format!("无法读取背景随机池：{err}"))?;
     }
     if rows.is_empty() {

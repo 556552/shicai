@@ -73,11 +73,11 @@ export function normalizeBackgroundQuery(payload = {}) {
 // 中文注释：是什么：生成背景图库筛选 SQL；为什么：列表接口需要统一搜索、状态、动效和分页规则；用处：list_background_assets；目的：让背景命令不重复拼接查询条件。
 export function backgroundWhereClause(filters = {}) {
   const query = normalizeBackgroundQuery(filters)
-  const conditions = []
+  const conditions = ['deleted_at IS NULL']
   const params = []
 
-  if (query.statusFilter === 'enabled') conditions.push('enabled = 1')
-  if (query.statusFilter === 'disabled') conditions.push('enabled = 0')
+  if (query.statusFilter === 'enabled') conditions.push('enabled = 1 AND weight > 0')
+  if (query.statusFilter === 'disabled') conditions.push('(enabled = 0 OR weight <= 0)')
   if (query.motionFilter !== 'all') {
     conditions.push('motion_preset = ?')
     params.push(query.motionFilter)
@@ -119,9 +119,10 @@ export async function backgroundAssetSummary(conn) {
     SELECT
       COUNT(*) AS total,
       COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN 1 ELSE 0 END), 0) AS enabled_count,
-      COALESCE(SUM(CASE WHEN enabled = 0 THEN 1 ELSE 0 END), 0) AS disabled_count,
+      COALESCE(SUM(CASE WHEN enabled = 0 OR weight <= 0 THEN 1 ELSE 0 END), 0) AS disabled_count,
       COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN weight ELSE 0 END), 0) AS total_weight
     FROM background_assets
+    WHERE deleted_at IS NULL
   `)
   const row = rows[0] ?? {}
   const summary = {

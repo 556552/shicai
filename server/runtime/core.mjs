@@ -590,6 +590,14 @@ async function loadRecycleBin(conn, limit = 80) {
       FROM generation_history h
       LEFT JOIN material_groups g ON g.id = h.group_id
       WHERE h.deleted_at IS NOT NULL
+      UNION ALL
+      SELECT 'background_asset' AS target_type, b.id AS target_id,
+        COALESCE(b.title, b.file_name, '背景图片') AS label,
+        CONCAT('背景图库 · ', COALESCE(b.motion_preset, 'soft')) AS summary,
+        b.deleted_by,
+        DATE_FORMAT(b.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+      FROM background_assets b
+      WHERE b.deleted_at IS NOT NULL
     ) recycle_entries
     ORDER BY deleted_at DESC
     LIMIT ${safeLimit}
@@ -623,6 +631,7 @@ async function restoreRecycleEntry(conn, targetType, targetId) {
     return restoreRows(conn, 'quote_items', [id])
   }
   if (targetType === 'history') return restoreRows(conn, 'generation_history', [id])
+  if (targetType === 'background_asset') return restoreRows(conn, 'background_assets', [id])
   throw new Error('不支持的回收站类型')
 }
 
@@ -745,6 +754,9 @@ async function undoOperation(conn, operationId, actor) {
     } else if (['delete_history', 'clear_history'].includes(operation.action)) {
       const count = await restoreRows(conn, 'generation_history', before.historyIds ?? [])
       message = `已恢复历史 ${count} 条`
+    } else if (operation.action === 'delete_background_asset') {
+      const count = await restoreRows(conn, 'background_assets', before.backgroundIds ?? [])
+      message = `已恢复背景图片 ${count} 张`
     } else {
       throw new Error('该操作暂无撤销实现')
     }
@@ -852,11 +864,11 @@ async function createBackupData(conn, options = {}) {
         UNION ALL
         SELECT a.file_path, a.file_size
         FROM background_assets a
-        WHERE a.enabled IN (0, 1)
+        WHERE a.deleted_at IS NULL
         UNION ALL
         SELECT a.thumbnail_path AS file_path, a.thumbnail_size AS file_size
         FROM background_assets a
-        WHERE a.thumbnail_path IS NOT NULL AND a.enabled IN (0, 1)
+        WHERE a.thumbnail_path IS NOT NULL AND a.deleted_at IS NULL
       ) asset_files
       GROUP BY file_path
     ) unique_files
@@ -917,6 +929,7 @@ async function createBackupData(conn, options = {}) {
       thumbnail_path, thumbnail_mime_type, thumbnail_size,
       tags_json, weight, enabled, motion_preset, created_at, updated_at
     FROM background_assets
+    WHERE deleted_at IS NULL
     ORDER BY id ASC
   `)
   const [quoteGroupRows] = await conn.query(
