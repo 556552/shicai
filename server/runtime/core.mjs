@@ -510,8 +510,7 @@ async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot,
 // 中文注释：是什么：actorLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 actorLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function actorLabel(req, payload = {}) {
   const explicit = optionalLabel(payload.actorLabel)
-  if (explicit) return explicit
-  if (!req) return 'system'
+  if (!req) return explicit || 'system'
   return `browser:${accessClientKey(req)}`.slice(0, 120)
 }
 
@@ -1375,10 +1374,8 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM generation_presets')
     await conn.query('DELETE FROM material_groups')
     await conn.query('DELETE FROM background_assets')
-    if (Array.isArray(backup.quoteGroups)) {
-      await conn.query('DELETE FROM quote_items')
-      await conn.query('DELETE FROM quote_groups')
-    }
+    await conn.query('DELETE FROM quote_items')
+    await conn.query('DELETE FROM quote_groups')
 
     const usedNames = new Set()
     const groupNameToId = new Map()

@@ -56,7 +56,6 @@ const READ_COMMANDS = new Set([
   'load_operation_journal',
   'load_recycle_bin',
   'load_data_diagnostics',
-  'export_diagnostic_bundle',
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',
@@ -64,13 +63,13 @@ const READ_COMMANDS = new Set([
 ])
 const READ_ONLY_AUDITED_COMMANDS = new Set([
   'create_backup',
-  'export_diagnostic_bundle',
   'export_memory_reviews',
   'global_search',
 ])
 const READ_ONLY_ELEVATED_COMMANDS = new Set([
   'issue_api_token',
   'revoke_access_sessions',
+  'export_diagnostic_bundle',
   'save_access_mode',
   'test_connection',
   'test_open_webhook',

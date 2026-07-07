@@ -8741,12 +8741,10 @@ pub(crate) fn restore_backup_data(
             .map_err(|err| format!("无法清空素材库：{err}"))?;
         conn.query_drop("DELETE FROM background_assets")
             .map_err(|err| format!("无法清空背景图库：{err}"))?;
-        if version >= 3 {
-            conn.query_drop("DELETE FROM quote_items")
-                .map_err(|err| format!("无法清空语录：{err}"))?;
-            conn.query_drop("DELETE FROM quote_groups")
-                .map_err(|err| format!("无法清空语录库：{err}"))?;
-        }
+        conn.query_drop("DELETE FROM quote_items")
+            .map_err(|err| format!("无法清空语录：{err}"))?;
+        conn.query_drop("DELETE FROM quote_groups")
+            .map_err(|err| format!("无法清空语录库：{err}"))?;
 
         let mut used_names = HashSet::new();
         let mut group_name_to_id: HashMap<String, u64> = HashMap::new();
