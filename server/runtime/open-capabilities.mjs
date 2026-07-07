@@ -108,20 +108,28 @@ export function publicOpenCapabilitySettings(settings) {
   }
 }
 
-export async function saveOpenCapabilitySettings(settings) {
-  const current = await loadOpenCapabilitySettings()
+export function resolveOpenCapabilitySettingsWithCurrent(settings, currentSettings) {
+  const current = normalizeOpenCapabilitySettings(currentSettings)
   const source = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {}
   const webhook = source.webhook && typeof source.webhook === 'object' && !Array.isArray(source.webhook)
     ? source.webhook
     : {}
   const secret = `${webhook.secret ?? ''}`.trim()
-  const normalized = normalizeOpenCapabilitySettings({
+  return normalizeOpenCapabilitySettings({
     ...source,
     webhook: {
       ...webhook,
       secret: secret || (webhook.secretConfigured ? current.webhook.secret : ''),
     },
   })
+}
+
+export async function resolveOpenCapabilitySettings(settings) {
+  return resolveOpenCapabilitySettingsWithCurrent(settings, await loadOpenCapabilitySettings())
+}
+
+export async function saveOpenCapabilitySettings(settings) {
+  const normalized = await resolveOpenCapabilitySettings(settings)
   await mkdir(path.dirname(openCapabilitiesPath), { recursive: true })
   await writeFile(openCapabilitiesPath, `${JSON.stringify(normalized, null, 2)}\n`)
   return normalized

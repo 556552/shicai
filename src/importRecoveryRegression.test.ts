@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildImportPreviewRows, importAcceptedCount, type ImportPreviewState } from './importPreview'
 import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
+import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 
 function materialRetryPayload(preview: ImportPreviewState) {
   return preview.rows
@@ -33,5 +34,15 @@ describe('failed import recovery regression', () => {
     }
     expect(importAcceptedCount(retryPreview)).toBe(3)
     expect(materialRetryPayload(retryPreview)).toEqual(['恢复项 #失败', '恢复项 #失败', '新恢复项'])
+  })
+
+  it('marks import content as seen only after the item is saved', () => {
+    const duplicateCheckIndex = browserImportsRepository.indexOf('payload.autoDeduplicate !== false && seen.has(contentHash)')
+    const savedUpdateIndex = browserImportsRepository.indexOf("UPDATE import_items SET status = 'saved'")
+    const seenAddIndex = browserImportsRepository.indexOf('seen.add(contentHash)')
+
+    expect(duplicateCheckIndex).toBeGreaterThan(-1)
+    expect(savedUpdateIndex).toBeGreaterThan(duplicateCheckIndex)
+    expect(seenAddIndex).toBeGreaterThan(savedUpdateIndex)
   })
 })

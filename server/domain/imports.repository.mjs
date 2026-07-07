@@ -722,8 +722,6 @@ export function createImportsRepository(ctx) {
                 skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
                 continue
               }
-              seen.add(contentHash)
-              seenByGroup.set(targetGroupId, seen)
 
               const requestHash = requestId
                 ? sha256(JSON.stringify({ sessionId, targetGroupId, clientItemId: item.clientItemId, contentHash }))
@@ -778,6 +776,9 @@ export function createImportsRepository(ctx) {
                 "UPDATE import_items SET status = 'saved', material_item_id = ?, target_group_id = ?, error_message = NULL WHERE id = ?",
                 [itemId, targetGroupId, item.id],
               )
+              // 中文注释：只有素材和附件全部保存成功后才写入本轮去重集合，避免失败项污染后续导入判断。
+              seen.add(contentHash)
+              seenByGroup.set(targetGroupId, seen)
               touchedGroups.add(targetGroupId)
               savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
             } catch (error) {

@@ -2,6 +2,7 @@ import { ACCESS_TOKEN_TTL_MS } from '../runtime/config.mjs'
 import {
   loadOpenCapabilitySettings,
   publicOpenCapabilitySettings,
+  resolveOpenCapabilitySettings,
   saveOpenCapabilitySettings,
   testOpenWebhook,
 } from '../runtime/open-capabilities.mjs'
@@ -119,7 +120,10 @@ export function createAccessRepository(ctx) {
     },
 
     async test_open_webhook(payload) {
-      return testOpenWebhook(payload.settings ?? await loadOpenCapabilitySettings())
+      const settings = payload.settings
+        ? await resolveOpenCapabilitySettings(payload.settings)
+        : await loadOpenCapabilitySettings()
+      return testOpenWebhook(settings)
     },
 
     async bookmark_save(payload, req) {

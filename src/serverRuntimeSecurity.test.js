@@ -6,6 +6,7 @@ import {
 } from '../server/runtime/backup-zip.mjs'
 import {
   normalizeOpenCapabilitySettings,
+  resolveOpenCapabilitySettingsWithCurrent,
 } from '../server/runtime/open-capabilities.mjs'
 
 describe('server runtime security guards', () => {
@@ -25,6 +26,26 @@ describe('server runtime security guards', () => {
     expect(() => normalizeOpenCapabilitySettings({
       webhook: { enabled: true, url: 'http://192.168.1.10/hook' },
     })).toThrow(/本机或内网/)
+  })
+
+  it('preserves configured webhook secrets when testing masked settings', () => {
+    const settings = resolveOpenCapabilitySettingsWithCurrent({
+      webhook: {
+        enabled: true,
+        url: 'https://example.com/hook',
+        secret: '',
+        secretConfigured: true,
+      },
+    }, {
+      webhook: {
+        enabled: true,
+        url: 'https://example.com/hook',
+        secret: 'existing-secret',
+        events: ['*'],
+      },
+    })
+
+    expect(settings.webhook.secret).toBe('existing-secret')
   })
 
   it('restores ZIP assets on demand through the archive reader', async () => {
