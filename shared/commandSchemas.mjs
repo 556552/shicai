@@ -895,6 +895,26 @@ function validateImportRetryItem(payload) {
   }
 }
 
+function validateImportItemAsset(payload) {
+  const source = validateImportSessionId(payload)
+  return {
+    ...source,
+    clientItemId: requiredString(source.clientItemId, '导入条目客户端 ID', 120),
+  }
+}
+
+function validateCommitImportSession(payload) {
+  const source = validateImportSessionId(payload)
+  return {
+    ...source,
+    clientItemIds: stringArray(source.clientItemIds, '导入条目客户端 ID', MAX_ARRAY_LENGTH)
+      .map((id) => id.slice(0, 120)),
+    autoDeduplicate: optionalBoolean(source.autoDeduplicate, '自动去重'),
+    defaultGroupId: nullablePositiveInteger(source.defaultGroupId, '默认素材库 ID'),
+    requestId: optionalString(source.requestId, '请求编号', 120),
+  }
+}
+
 function validateImportCapacity(payload) {
   const source = plainObject(payload)
   return {
@@ -1025,6 +1045,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   cancel_import_session: validateImportSessionId,
   check_import_capacity: validateImportCapacity,
   clear_history: validateHistoryPage,
+  cleanup_import_session_staging: validateImportSessionId,
   cleanup_import_sessions: validateCleanupImportSessions,
   cleanup_unused_tags: validateGroupIdPayload,
   create_import_session: validateCreateImportSession,
@@ -1035,6 +1056,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   create_group: validateCreateGroup,
   create_quote_group: validateQuoteGroup,
   create_backup: emptyPayload,
+  commit_import_session: validateCommitImportSession,
   delete_background_asset: (payload) => validateIdPayload(payload, 'id', '背景图片 ID'),
   delete_auto_tag_rule: validateAutoTagRuleMutation,
   delete_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
@@ -1050,6 +1072,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   export_memory_reviews: emptyPayload,
   export_text_file: validateExportTextFile,
   generate_random_selection: validateGenerateRandomSelection,
+  get_import_item_asset: validateImportItemAsset,
   get_material_detail: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   global_search: validateGlobalSearch,
   import_text_file: emptyPayload,
@@ -1064,6 +1087,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_app_data: validateGroupIdPayload,
   load_config_templates: emptyPayload,
   load_data_diagnostics: validateDataDiagnostics,
+  load_history: validateHistoryPage,
   load_history_detail: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
   load_history_page: validateHistoryPage,
   load_history_result: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
@@ -1112,6 +1136,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   undo_operation: validateUndoOperation,
   update_background_asset: validateUpdateBackgroundAsset,
   update_complex_item: validateUpdateComplexItem,
+  update_import_items: validateUpsertImportItems,
   update_import_session_priority: validateImportSessionPriority,
   update_memory_plan_note: validateUpdateMemoryPlanNote,
   update_memory_review_status: validateMemoryReviewStatus,
