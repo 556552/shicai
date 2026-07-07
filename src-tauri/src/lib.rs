@@ -27,8 +27,13 @@ mod backup_commands;
 mod system_commands;
 mod random_commands;
 mod random_history;
+mod operation_journal;
+mod db_helpers;
 mod background_commands;
 mod analytics_commands;
+
+pub(crate) use db_helpers::{begin_transaction, commit_transaction, id_list, rollback_transaction, soft_delete_rows, unique_ids};
+pub(crate) use operation_journal::{deleted_after_json, write_data_version, write_operation_journal};
 
 pub(crate) type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
@@ -1558,161 +1563,6 @@ fn parse_json_object_value(value: Option<String>) -> Option<serde_json::Value> {
 // 中文注释：是什么：json_text 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 json_text 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn json_text(value: Option<serde_json::Value>) -> Option<String> {
     value.map(|value| value.to_string())
-}
-
-// 中文注释：是什么：operation_json 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 operation_json 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn operation_json(value: serde_json::Value) -> String {
-    value.to_string()
-}
-
-// 中文注释：是什么：new_operation_key 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 new_operation_key 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn new_operation_key(action: &str) -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    format!("tauri-{action}-{nanos}")
-}
-
-// 中文注释：是什么：write_operation_journal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 write_operation_journal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn write_operation_journal(
-    conn: &mut PooledConn,
-    action: &str,
-    target_type: &str,
-    summary: &str,
-    payload: Option<serde_json::Value>,
-    before: Option<serde_json::Value>,
-    after: Option<serde_json::Value>,
-) -> AppResult<()> {
-    let reversible = operation_supports_undo(action);
-    conn.exec_drop(
-        r#"
-        INSERT INTO operation_journal
-            (operation_key, action, target_type, actor_label, reversible, summary, payload_json, before_json, after_json)
-        VALUES
-            (:operation_key, :action, :target_type, :actor_label, :reversible, :summary, :payload_json, :before_json, :after_json)
-        "#,
-        params! {
-            "operation_key" => new_operation_key(action),
-            "action" => action,
-            "target_type" => target_type,
-            "actor_label" => DESKTOP_ACTOR_LABEL,
-            "reversible" => if reversible { 1 } else { 0 },
-            "summary" => summary,
-            "payload_json" => payload.map(operation_json),
-            "before_json" => before.map(operation_json),
-            "after_json" => after.map(operation_json),
-        },
-    )
-    .map_err(|err| format!("无法写入操作日志：{err}"))
-}
-
-fn operation_supports_undo(action: &str) -> bool {
-    matches!(
-        action,
-        "add_items"
-            | "add_complex_items"
-            | "commit_import_session"
-            | "add_quotes"
-            | "delete_item"
-            | "batch_delete_items"
-            | "clear_group_items"
-            | "rollback_import_session"
-            | "delete_group"
-            | "delete_quote_group"
-            | "delete_quote"
-            | "delete_history"
-            | "clear_history"
-    )
-}
-
-fn write_data_version(
-    conn: &mut PooledConn,
-    target_type: &str,
-    target_id: u64,
-    action: &str,
-    before: Option<serde_json::Value>,
-    after: Option<serde_json::Value>,
-) -> AppResult<()> {
-    conn.exec_drop(
-        r#"
-        INSERT INTO data_versions
-            (target_type, target_id, action, operation_key, actor_label, before_json, after_json)
-        VALUES
-            (:target_type, :target_id, :action, NULL, :actor_label, :before_json, :after_json)
-        "#,
-        params! {
-            "target_type" => target_type,
-            "target_id" => target_id,
-            "action" => action,
-            "actor_label" => DESKTOP_ACTOR_LABEL,
-            "before_json" => before.map(operation_json),
-            "after_json" => after.map(operation_json),
-        },
-    )
-    .map_err(|err| format!("无法写入版本记录：{err}"))
-}
-
-// 中文注释：是什么：deleted_after_json 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleted_after_json 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn deleted_after_json() -> serde_json::Value {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    serde_json::json!({ "deletedAt": format!("unix:{seconds}") })
-}
-
-// 中文注释：是什么：begin_transaction 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 begin_transaction 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn begin_transaction(conn: &mut PooledConn, message: &str) -> AppResult<()> {
-    conn.query_drop("START TRANSACTION")
-        .map_err(|err| format!("{message}：{err}"))
-}
-
-// 中文注释：是什么：commit_transaction 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commit_transaction 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn commit_transaction(conn: &mut PooledConn, message: &str) -> AppResult<()> {
-    conn.query_drop("COMMIT")
-        .map_err(|err| format!("{message}：{err}"))
-}
-
-// 中文注释：是什么：rollback_transaction 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rollback_transaction 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn rollback_transaction(conn: &mut PooledConn) {
-    let _ = conn.query_drop("ROLLBACK");
-}
-
-// 中文注释：共享 ID 规整用于批量素材、导入恢复和软删除查询，保持在根模块避免领域模块互相依赖。
-fn unique_ids(ids: Vec<u64>) -> Vec<u64> {
-    let mut ids: Vec<u64> = ids
-        .into_iter()
-        .filter(|id| *id > 0)
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    ids.sort_unstable();
-    ids
-}
-
-fn id_list(ids: &[u64]) -> String {
-    ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
-}
-
-// 中文注释：是什么：soft_delete_rows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 soft_delete_rows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn soft_delete_rows(conn: &mut PooledConn, table: &str, ids: &[u64]) -> AppResult<u64> {
-    if ids.is_empty() {
-        return Ok(0);
-    }
-    match table {
-        "material_groups" | "material_items" | "quote_groups" | "quote_items" | "generation_history" => {}
-        _ => return Err("软删除目标不支持".to_string()),
-    }
-    conn.exec_drop(
-        format!(
-            "UPDATE {table} SET deleted_at = CURRENT_TIMESTAMP, deleted_by = :actor WHERE id IN ({}) AND deleted_at IS NULL",
-            id_list(ids)
-        ),
-        params! { "actor" => DESKTOP_ACTOR_LABEL },
-    )
-    .map_err(|err| format!("无法移入回收站：{err}"))?;
-    Ok(conn.affected_rows())
 }
 
 // 中文注释：是什么：normalize_import_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalize_import_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
