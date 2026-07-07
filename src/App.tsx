@@ -1305,10 +1305,16 @@ function App() {
   async function confirmRequestedAction() {
     const action = confirmAction
     if (!action) return
-    await action.onConfirm()
-    setConfirmAction(null)
-    confirmActionResolveRef.current?.(true)
-    confirmActionResolveRef.current = null
+    let confirmed = false
+    try {
+      confirmed = (await action.onConfirm()) !== false
+    } catch (error) {
+      setNotice(errorMessage(error))
+    } finally {
+      setConfirmAction(null)
+      confirmActionResolveRef.current?.(confirmed)
+      confirmActionResolveRef.current = null
+    }
   }
   function cancelRequestedAction() {
     setConfirmAction(null)
@@ -2058,7 +2064,7 @@ function App() {
       )
       setImportSessions((current) => upsertImportSession(current, detail))
     } catch (error) {
-      setNotice(errorMessage(error))
+      setNotice(`导入报告完整明细加载失败，当前仅显示预览数据：${errorMessage(error)}`)
     }
   }
   async function cleanupImportSessions() {
@@ -2517,8 +2523,10 @@ function App() {
       setBackgroundDetailAsset((current) => (current?.id === asset.id ? null : current))
       void loadBackgroundAssets(true, { offset: 0 })
       setNotice(result.message)
+      return true
     } catch (error) {
       setNotice(errorMessage(error))
+      return false
     }
   }
   function requestDeleteBackgroundAsset(asset: BackgroundAsset) {
@@ -2726,9 +2734,7 @@ function App() {
       description: '确认删除这条自动标签规则？已写入素材的标签不会自动撤回。',
       confirmText: '确认删除',
       danger: true,
-      onConfirm: async () => {
-        await deleteAutoTagRule(id)
-      },
+      onConfirm: () => deleteAutoTagRule(id),
     })
     return confirmed
   }
@@ -2740,9 +2746,7 @@ function App() {
       description: '确认删除这个配置模板？删除后不会影响已经应用到素材库或导入流程的配置。',
       confirmText: '确认删除',
       danger: true,
-      onConfirm: async () => {
-        await templateCenter.remove(template)
-      },
+      onConfirm: () => templateCenter.remove(template),
     })
     return confirmed
   }
