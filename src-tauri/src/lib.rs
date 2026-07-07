@@ -27,11 +27,11 @@ mod backup_commands;
 mod system_commands;
 mod random_commands;
 mod background_commands;
+mod analytics_commands;
 
 pub(crate) type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
 const MAX_RANDOM_WEIGHT: f64 = 1_000_000.0;
-const DEFAULT_RANDOM_CANDIDATE_LIMIT: u64 = 50_000;
 const MAX_RANDOM_CANDIDATE_LIMIT: u64 = 200_000;
 const DEFAULT_MATERIAL_PAGE_SIZE: u64 = 200;
 const MAX_MATERIAL_PAGE_SIZE: u64 = 500;
@@ -1966,6 +1966,17 @@ fn merged_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
     serde_json::to_string(&values).unwrap_or_else(|_| "[]".to_string())
 }
 
+fn merged_existing_tags(existing_tags_json: Option<String>, fallback_parts: &[&str]) -> Vec<String> {
+    let mut values = normalize_backup_tags(&parse_json_string_array(existing_tags_json), &[]);
+    for tag in extract_tags(fallback_parts) {
+        if !values.contains(&tag) {
+            values.push(tag);
+        }
+    }
+    values.sort();
+    values
+}
+
 // 中文注释：是什么：create_formal_tag_schema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_formal_tag_schema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn create_formal_tag_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -2561,6 +2572,8 @@ struct StagedImportAsset {
     mime_type: String,
     content_hash: String,
     staging_file_path: String,
+    thumbnail_staging_file_path: Option<String>,
+    thumbnail_mime_type: Option<String>,
     sort_order: u64,
 }
 
@@ -3453,6 +3466,9 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
             content_hash CHAR(64) NULL,
             staging_file_path VARCHAR(512) NOT NULL,
+            thumbnail_staging_file_path VARCHAR(512) NULL,
+            thumbnail_mime_type VARCHAR(120) NULL,
+            thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
             image_width INT UNSIGNED NULL,
             image_height INT UNSIGNED NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -5390,7 +5406,8 @@ fn load_import_assets(
         .exec(
             format!(
                 r#"
-                SELECT client_item_id, file_name, mime_type, content_hash, staging_file_path, asset_index
+                SELECT client_item_id, file_name, mime_type, content_hash, staging_file_path,
+                       thumbnail_staging_file_path, thumbnail_mime_type, asset_index
                 FROM import_item_assets
                 WHERE session_id = ? AND client_item_id IN ({placeholders})
                 ORDER BY client_item_id ASC, asset_index ASC, id ASC
@@ -5410,6 +5427,8 @@ fn load_import_assets(
                 mime_type: row_string(&row, "mime_type"),
                 content_hash: row_opt_string(&row, "content_hash").unwrap_or_default(),
                 staging_file_path: row_string(&row, "staging_file_path"),
+                thumbnail_staging_file_path: row_opt_string(&row, "thumbnail_staging_file_path"),
+                thumbnail_mime_type: row_opt_string(&row, "thumbnail_mime_type"),
                 sort_order: row.get("asset_index").unwrap_or_default(),
             });
     }
@@ -5710,7 +5729,7 @@ fn normalized_random_candidate_limit(limit: u64) -> u64 {
 fn random_candidate_limit(rule: &RandomRulePayload) -> u64 {
     let count = rule.count.unwrap_or(1).clamp(1, MAX_GENERATION_COUNT);
     let multiplier = if rule.fairness.enabled { 20 } else { 8 };
-    (count * multiplier).clamp(5_000, DEFAULT_RANDOM_CANDIDATE_LIMIT)
+    (count * multiplier).clamp(5_000, MAX_RANDOM_CANDIDATE_LIMIT)
 }
 
 pub(crate) fn load_items_for_groups_data(app: AppHandle, group_ids: Vec<u64>) -> AppResult<Vec<MaterialItem>> {
@@ -8704,40 +8723,14 @@ pub(crate) fn restore_backup_data(
             |file_path| file_path,
         )
         .map_err(|err| format!("无法读取旧图片：{err}"))?;
-    let old_import_staging_paths: Vec<String> = conn
-        .query_map(
-            r#"
-            SELECT staging_file_path FROM import_item_assets
-            UNION
-            SELECT thumbnail_staging_file_path AS staging_file_path
-            FROM import_item_assets
-            WHERE thumbnail_staging_file_path IS NOT NULL
-            "#,
-            |file_path| file_path,
-        )
-        .map_err(|err| format!("无法读取旧导入暂存文件：{err}"))?;
     let mut written_file_paths: Vec<String> = Vec::new();
 
     conn.query_drop("START TRANSACTION")
         .map_err(|err| format!("无法开始恢复事务：{err}"))?;
 
     let result = (|| -> AppResult<Option<u64>> {
-        conn.query_drop("DELETE FROM operation_journal")
-            .map_err(|err| format!("无法清空操作日志：{err}"))?;
-        conn.query_drop("DELETE FROM data_versions")
-            .map_err(|err| format!("无法清空版本记录：{err}"))?;
-        conn.query_drop("DELETE FROM display_observations")
-            .map_err(|err| format!("无法清空展示观测：{err}"))?;
-        conn.query_drop("DELETE FROM config_templates")
-            .map_err(|err| format!("无法清空配置模板：{err}"))?;
-        conn.query_drop("DELETE FROM auto_tag_rules")
-            .map_err(|err| format!("无法清空自动标签规则：{err}"))?;
-        conn.query_drop("DELETE FROM import_sessions")
-            .map_err(|err| format!("无法清空导入任务：{err}"))?;
         conn.query_drop("DELETE FROM item_tags")
             .map_err(|err| format!("无法清空标签索引：{err}"))?;
-        conn.query_drop("DELETE FROM tags")
-            .map_err(|err| format!("无法清空标签：{err}"))?;
         conn.query_drop("DELETE FROM generation_history")
             .map_err(|err| format!("无法清空历史记录：{err}"))?;
         conn.query_drop("DELETE FROM material_items")
@@ -9243,7 +9236,6 @@ pub(crate) fn restore_backup_data(
                 .map_err(|err| format!("无法提交恢复事务：{err}"))?;
             clear_background_summary_cache();
             remove_material_files(app, &old_file_paths);
-            remove_import_staging_files(app, &old_import_staging_paths);
             Ok(default_group_id)
         }
         Err(err) => {

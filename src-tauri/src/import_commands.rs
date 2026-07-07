@@ -51,91 +51,103 @@ pub(crate) fn stage_import_item_asset(
         import_staging_relative_path(&session.session_key, &client_item_id, asset_index, &thumbnail.mime_type, &sha256_hex(&thumbnail.bytes))
     }).transpose()?;
     let absolute_path = import_staging_asset_path(&app, &relative_path)?;
+    let mut written_paths = Vec::new();
     if let Some(parent) = absolute_path.parent() {
         fs::create_dir_all(parent).map_err(|err| format!("无法创建导入暂存目录：{err}"))?;
     }
     fs::write(&absolute_path, &image.bytes).map_err(|err| format!("无法写入导入暂存图片：{err}"))?;
+    written_paths.push(absolute_path);
     if let (Some(thumbnail), Some(thumbnail_relative_path)) = (image.thumbnail.as_ref(), thumbnail_relative_path.as_ref()) {
         let thumbnail_path = import_staging_asset_path(&app, thumbnail_relative_path)?;
         if let Some(parent) = thumbnail_path.parent() {
             fs::create_dir_all(parent).map_err(|err| format!("无法创建导入暂存目录：{err}"))?;
         }
         fs::write(&thumbnail_path, &thumbnail.bytes).map_err(|err| format!("无法写入导入缩略图：{err}"))?;
+        written_paths.push(thumbnail_path);
     }
 
-    let old_paths: Vec<Vec<String>> = conn.exec_map(
-        "SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = :session_id AND client_item_id = :client_item_id AND asset_index = :asset_index",
-        params! { "session_id" => session_id, "client_item_id" => &client_item_id, "asset_index" => asset_index },
-        |(file_path, thumbnail_path): (String, Option<String>)| {
-            let mut paths = vec![file_path];
-            if let Some(thumbnail_path) = thumbnail_path {
-                paths.push(thumbnail_path);
-            }
-            paths
-        },
-    ).map_err(|err| format!("无法读取旧暂存图片：{err}"))?;
-    conn.exec_drop(
-        r#"
-        INSERT INTO import_item_assets
-            (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
-             content_hash, staging_file_path, thumbnail_staging_file_path, thumbnail_mime_type,
-             thumbnail_size, image_width, image_height)
-        VALUES
-            (:session_id, :item_id, :client_item_id, :asset_index, :file_name, :mime_type, :file_size,
-             :content_hash, :staging_file_path, :thumbnail_staging_file_path, :thumbnail_mime_type,
-             :thumbnail_size, :image_width, :image_height)
-        ON DUPLICATE KEY UPDATE
-            item_id = VALUES(item_id),
-            file_name = VALUES(file_name),
-            mime_type = VALUES(mime_type),
-            file_size = VALUES(file_size),
-            content_hash = VALUES(content_hash),
-            staging_file_path = VALUES(staging_file_path),
-            thumbnail_staging_file_path = VALUES(thumbnail_staging_file_path),
-            thumbnail_mime_type = VALUES(thumbnail_mime_type),
-            thumbnail_size = VALUES(thumbnail_size),
-            image_width = VALUES(image_width),
-            image_height = VALUES(image_height)
-        "#,
-        params! {
-            "session_id" => session_id,
-            "item_id" => item_id,
-            "client_item_id" => &client_item_id,
-            "asset_index" => asset_index,
-            "file_name" => image.file_name.trim().chars().take(255).collect::<String>(),
-            "mime_type" => &image.mime_type,
-            "file_size" => image.bytes.len() as u64,
-            "content_hash" => &image.content_hash,
-            "staging_file_path" => &relative_path,
-            "thumbnail_staging_file_path" => thumbnail_relative_path.as_deref(),
-            "thumbnail_mime_type" => image.thumbnail.as_ref().map(|thumbnail| thumbnail.mime_type.as_str()),
-            "thumbnail_size" => image.thumbnail.as_ref().map(|thumbnail| thumbnail.bytes.len() as u64).unwrap_or_default(),
-            "image_width" => image_width,
-            "image_height" => image_height,
-        },
-    )
-    .map_err(|err| format!("无法保存导入暂存记录：{err}"))?;
-    conn.exec_drop(
-        "UPDATE import_items SET status = 'uploaded', staging_file_path = COALESCE(staging_file_path, :path), compressed_size = GREATEST(compressed_size, :size) WHERE id = :id",
-        params! { "path" => &relative_path, "size" => image.bytes.len() as u64, "id" => item_id },
-    )
-    .map_err(|err| format!("无法更新导入明细：{err}"))?;
-    let keep_paths = [Some(relative_path.as_str()), thumbnail_relative_path.as_deref()];
-    let removable = old_paths
-        .into_iter()
-        .flatten()
-        .filter(|path| !keep_paths.iter().flatten().any(|keep| path.as_str() == *keep))
-        .collect::<Vec<_>>();
-    remove_import_staging_files(&app, &removable);
-    write_import_audit(
-        &mut conn,
-        session_id,
-        "stage_asset",
-        None,
-        Some("uploaded"),
-        Some(serde_json::json!({ "clientItemId": client_item_id, "assetIndex": asset_index, "fileSize": image.bytes.len() })),
-        Some(item_id),
-    )?;
+    let persist_result: AppResult<()> = (|| {
+        let old_paths: Vec<Vec<String>> = conn.exec_map(
+            "SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = :session_id AND client_item_id = :client_item_id AND asset_index = :asset_index",
+            params! { "session_id" => session_id, "client_item_id" => &client_item_id, "asset_index" => asset_index },
+            |(file_path, thumbnail_path): (String, Option<String>)| {
+                let mut paths = vec![file_path];
+                if let Some(thumbnail_path) = thumbnail_path {
+                    paths.push(thumbnail_path);
+                }
+                paths
+            },
+        ).map_err(|err| format!("无法读取旧暂存图片：{err}"))?;
+        conn.exec_drop(
+            r#"
+            INSERT INTO import_item_assets
+                (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
+                 content_hash, staging_file_path, thumbnail_staging_file_path, thumbnail_mime_type,
+                 thumbnail_size, image_width, image_height)
+            VALUES
+                (:session_id, :item_id, :client_item_id, :asset_index, :file_name, :mime_type, :file_size,
+                 :content_hash, :staging_file_path, :thumbnail_staging_file_path, :thumbnail_mime_type,
+                 :thumbnail_size, :image_width, :image_height)
+            ON DUPLICATE KEY UPDATE
+                item_id = VALUES(item_id),
+                file_name = VALUES(file_name),
+                mime_type = VALUES(mime_type),
+                file_size = VALUES(file_size),
+                content_hash = VALUES(content_hash),
+                staging_file_path = VALUES(staging_file_path),
+                thumbnail_staging_file_path = VALUES(thumbnail_staging_file_path),
+                thumbnail_mime_type = VALUES(thumbnail_mime_type),
+                thumbnail_size = VALUES(thumbnail_size),
+                image_width = VALUES(image_width),
+                image_height = VALUES(image_height)
+            "#,
+            params! {
+                "session_id" => session_id,
+                "item_id" => item_id,
+                "client_item_id" => &client_item_id,
+                "asset_index" => asset_index,
+                "file_name" => image.file_name.trim().chars().take(255).collect::<String>(),
+                "mime_type" => &image.mime_type,
+                "file_size" => image.bytes.len() as u64,
+                "content_hash" => &image.content_hash,
+                "staging_file_path" => &relative_path,
+                "thumbnail_staging_file_path" => thumbnail_relative_path.as_deref(),
+                "thumbnail_mime_type" => image.thumbnail.as_ref().map(|thumbnail| thumbnail.mime_type.as_str()),
+                "thumbnail_size" => image.thumbnail.as_ref().map(|thumbnail| thumbnail.bytes.len() as u64).unwrap_or_default(),
+                "image_width" => image_width,
+                "image_height" => image_height,
+            },
+        )
+        .map_err(|err| format!("无法保存导入暂存记录：{err}"))?;
+        conn.exec_drop(
+            "UPDATE import_items SET status = 'uploaded', staging_file_path = COALESCE(staging_file_path, :path), compressed_size = GREATEST(compressed_size, :size) WHERE id = :id",
+            params! { "path" => &relative_path, "size" => image.bytes.len() as u64, "id" => item_id },
+        )
+        .map_err(|err| format!("无法更新导入明细：{err}"))?;
+        let keep_paths = [Some(relative_path.as_str()), thumbnail_relative_path.as_deref()];
+        let removable = old_paths
+            .into_iter()
+            .flatten()
+            .filter(|path| !keep_paths.iter().flatten().any(|keep| path.as_str() == *keep))
+            .collect::<Vec<_>>();
+        remove_import_staging_files(&app, &removable);
+        write_import_audit(
+            &mut conn,
+            session_id,
+            "stage_asset",
+            None,
+            Some("uploaded"),
+            Some(serde_json::json!({ "clientItemId": client_item_id, "assetIndex": asset_index, "fileSize": image.bytes.len() })),
+            Some(item_id),
+        )?;
+        Ok(())
+    })();
+    if let Err(err) = persist_result {
+        for path in written_paths {
+            let _ = fs::remove_file(path);
+        }
+        return Err(err);
+    }
     Ok(serde_json::json!({
         "clientItemId": client_item_id,
         "assetIndex": asset_index,
@@ -849,6 +861,10 @@ pub(crate) fn commit_import_session(
         )
         .map_err(|err| format!("无法更新导入任务：{err}"))?;
         for item in &items {
+            let savepoint = format!("import_item_{}", item.id);
+            conn.query_drop(format!("SAVEPOINT {savepoint}"))
+                .map_err(|err| format!("无法创建导入明细回滚点：{err}"))?;
+            let mut item_written_paths = Vec::new();
             let item_result: AppResult<()> = (|| {
                 let target_group_id = item
                     .target_group_id
@@ -907,11 +923,6 @@ pub(crate) fn commit_import_session(
                     }));
                     return Ok(());
                 }
-                seen_by_group
-                    .entry(target_group_id)
-                    .or_insert_with(HashSet::new)
-                    .insert(content_hash.clone());
-
                 let image_names = assets
                     .iter()
                     .map(|asset| asset.file_name.clone())
@@ -1008,9 +1019,37 @@ pub(crate) fn commit_import_session(
                         let absolute_path = upload_dir.join(&stored_name);
                         fs::write(&absolute_path, &bytes)
                             .map_err(|err| format!("无法保存图片 {}：{err}", asset.file_name))?;
-                        written_paths.push(absolute_path);
+                        item_written_paths.push(absolute_path);
+                        let mut thumbnail_path: Option<String> = None;
+                        let mut thumbnail_mime_type: Option<String> = None;
+                        let mut thumbnail_size = 0_u64;
+                        if let (Some(staging_path), Some(mime_type)) = (
+                            asset.thumbnail_staging_file_path.as_ref(),
+                            asset.thumbnail_mime_type.as_ref(),
+                        ) {
+                            let thumbnail_bytes = fs::read(import_staging_asset_path(&app, staging_path)?)
+                                .map_err(|err| format!("无法读取暂存缩略图 {}：{err}", asset.file_name))?;
+                            if !thumbnail_bytes.is_empty() {
+                                let thumbnail_hash = sha256_hex(&thumbnail_bytes);
+                                let thumbnail_extension = image_extension(mime_type)?;
+                                let thumbnail_name = format!(
+                                    "{}-{timestamp}-{}-{}-thumb{}",
+                                    &thumbnail_hash[..24],
+                                    item.sort_order,
+                                    image_index,
+                                    thumbnail_extension
+                                );
+                                let thumbnail_absolute_path = upload_dir.join(&thumbnail_name);
+                                fs::write(&thumbnail_absolute_path, &thumbnail_bytes)
+                                    .map_err(|err| format!("无法保存缩略图 {}：{err}", asset.file_name))?;
+                                item_written_paths.push(thumbnail_absolute_path);
+                                thumbnail_path = Some(format!("uploads/materials/{thumbnail_name}"));
+                                thumbnail_mime_type = Some(mime_type.clone());
+                                thumbnail_size = thumbnail_bytes.len() as u64;
+                            }
+                        }
                         conn.exec_drop(
-                            "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
+                            "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order, thumbnail_path, thumbnail_mime_type, thumbnail_size) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order, :thumbnail_path, :thumbnail_mime_type, :thumbnail_size)",
                             params! {
                                 "item_id" => item_id,
                                 "file_name" => asset.file_name.trim(),
@@ -1020,6 +1059,9 @@ pub(crate) fn commit_import_session(
                                 "content_hash" => &content_hash,
                                 "source_meta_json" => json_text(asset_source_meta(&item.source_meta, image_index)),
                                 "sort_order" => asset.sort_order,
+                                "thumbnail_path" => thumbnail_path,
+                                "thumbnail_mime_type" => thumbnail_mime_type,
+                                "thumbnail_size" => thumbnail_size,
                             },
                         )
                         .map_err(|err| format!("无法保存图片记录：{err}"))?;
@@ -1035,6 +1077,10 @@ pub(crate) fn commit_import_session(
                     },
                 )
                 .map_err(|err| format!("无法更新导入明细：{err}"))?;
+                seen_by_group
+                    .entry(target_group_id)
+                    .or_insert_with(HashSet::new)
+                    .insert(content_hash.clone());
                 saved_items.push(serde_json::json!({
                     "clientItemId": item.client_item_id,
                     "materialItemId": item_id,
@@ -1043,20 +1089,32 @@ pub(crate) fn commit_import_session(
                 }));
                 Ok(())
             })();
-            if let Err(err) = item_result {
-                conn.exec_drop(
-                    "UPDATE import_items SET status = 'failed', error_message = :error_message, retry_count = retry_count + 1 WHERE id = :id",
-                    params! {
-                        "error_message" => err.chars().take(2000).collect::<String>(),
-                        "id" => item.id,
-                    },
-                )
-                .map_err(|update_err| format!("无法更新导入失败项：{update_err}"))?;
-                failed_items.push(serde_json::json!({
-                    "clientItemId": item.client_item_id,
-                    "status": "failed",
-                    "errorMessage": err,
-                }));
+            match item_result {
+                Ok(()) => {
+                    conn.query_drop(format!("RELEASE SAVEPOINT {savepoint}"))
+                        .map_err(|err| format!("无法释放导入明细回滚点：{err}"))?;
+                    written_paths.extend(item_written_paths);
+                }
+                Err(err) => {
+                    let _ = conn.query_drop(format!("ROLLBACK TO SAVEPOINT {savepoint}"));
+                    let _ = conn.query_drop(format!("RELEASE SAVEPOINT {savepoint}"));
+                    for path in item_written_paths {
+                        let _ = fs::remove_file(path);
+                    }
+                    conn.exec_drop(
+                        "UPDATE import_items SET status = 'failed', error_message = :error_message, retry_count = retry_count + 1 WHERE id = :id",
+                        params! {
+                            "error_message" => err.chars().take(2000).collect::<String>(),
+                            "id" => item.id,
+                        },
+                    )
+                    .map_err(|update_err| format!("无法更新导入失败项：{update_err}"))?;
+                    failed_items.push(serde_json::json!({
+                        "clientItemId": item.client_item_id,
+                        "status": "failed",
+                        "errorMessage": err,
+                    }));
+                }
             }
         }
         let count_row = conn
@@ -1123,6 +1181,24 @@ pub(crate) fn commit_import_session(
             },
         )
         .map_err(|err| format!("无法更新导入任务：{err}"))?;
+        if !saved_items.is_empty() {
+            let item_ids = saved_items
+                .iter()
+                .filter_map(|item| item.get("materialItemId").and_then(serde_json::Value::as_u64))
+                .collect::<Vec<_>>();
+            write_operation_journal(
+                &mut conn,
+                "commit_import_session",
+                "material_item",
+                &format!("导入保存 {} 条素材", saved_items.len()),
+                Some(serde_json::json!({
+                    "sessionId": session_id,
+                    "sessionKey": session.session_key.clone(),
+                })),
+                None,
+                Some(serde_json::json!({ "itemIds": item_ids })),
+            )?;
+        }
         write_import_audit(
             &mut conn,
             session_id,
@@ -1141,7 +1217,7 @@ pub(crate) fn commit_import_session(
             .map_err(|err| format!("无法提交导入任务：{err}"))?;
         committed = true;
         if next_status == "completed" {
-            remove_import_session_staging(&mut conn, &app, session_id)?;
+            let _ = remove_import_session_staging(&mut conn, &app, session_id);
         }
         Ok(())
     })();

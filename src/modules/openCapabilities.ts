@@ -25,6 +25,7 @@ export function normalizeOpenCapabilitySettings(value: Partial<OpenCapabilitySet
       enabled: Boolean(webhook.enabled),
       url: stringValue(webhook.url).trim(),
       secret: stringValue(webhook.secret),
+      secretConfigured: Boolean(webhook.secretConfigured),
       events: events.length ? events : ['*'],
     },
   }
@@ -205,11 +206,33 @@ function parseFrontmatter(content: string) {
   const match = content.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/)
   if (!match) return { meta: {} as Record<string, unknown>, body: content }
   const meta: Record<string, unknown> = {}
+  let listKey = ''
   for (const line of match[1].split(/\r?\n/)) {
+    const listEntry = line.match(/^\s*-\s*(.+)$/)
+    if (listKey && listEntry) {
+      const current = Array.isArray(meta[listKey]) ? meta[listKey] as string[] : []
+      meta[listKey] = [...current, frontmatterScalar(listEntry[1])]
+      continue
+    }
     const entry = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/)
-    if (entry) meta[entry[1]] = entry[2]
+    if (entry) {
+      listKey = entry[2] ? '' : entry[1]
+      meta[entry[1]] = entry[2] ? frontmatterValue(entry[2]) : []
+    }
   }
   return { meta, body: content.slice(match[0].length) }
+}
+
+function frontmatterValue(value: string): unknown {
+  const text = value.trim()
+  if (text.startsWith('[') && text.endsWith(']')) {
+    return text.slice(1, -1).split(',').map(frontmatterScalar).filter(Boolean)
+  }
+  return frontmatterScalar(text)
+}
+
+function frontmatterScalar(value: string) {
+  return value.trim().replace(/^['"]|['"]$/g, '')
 }
 
 function markdownSections(content: string) {

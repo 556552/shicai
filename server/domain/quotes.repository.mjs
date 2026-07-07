@@ -5,6 +5,7 @@ export function createQuotesRepository(ctx) {
     extractTags,
     loadQuoteSnapshots,
     nonEmptyName,
+    normalizeTags,
     normalizedWeight,
     parseLines,
     quoteGroupExists,
@@ -170,11 +171,12 @@ export function createQuotesRepository(ctx) {
         const before = await loadQuoteSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
+          const nextTags = normalizeTags([...(before[0]?.tags ?? []), ...extractTags(value)])
           await conn.execute(
             'UPDATE quote_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ? WHERE id = ? AND deleted_at IS NULL',
-            [value, JSON.stringify(extractTags(value)), enabled, weight, pinned, id],
+            [value, JSON.stringify(nextTags), enabled, weight, pinned, id],
           )
-          await syncItemTags(conn, 'quote', id, extractTags(value))
+          await syncItemTags(conn, 'quote', id, nextTags)
           const after = await loadQuoteSnapshots(conn, [id])
           await writeDataVersion(conn, 'quote_item', id, 'update_quote', before[0] ?? null, after[0] ?? null, null, actor)
           await conn.commit()

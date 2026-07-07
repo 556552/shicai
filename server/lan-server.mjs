@@ -20,6 +20,7 @@ import {
 } from './runtime/config.mjs'
 import {
   PUBLIC_COMMANDS,
+  accessTokenAllowsCommand,
   accessReadOnly,
   assertCommandWritable,
   getAccessConfig,
@@ -33,7 +34,6 @@ import {
   requestOriginAllowed,
   responseCorsOrigin,
   setAccessCookie,
-  verifyAccessToken,
 } from './runtime/access.mjs'
 import {
   actorLabel,
@@ -70,6 +70,13 @@ function mergeCommandDomains(domains) {
 function requestHeaderAccessToken(req) {
   const header = req.headers['x-access-token']
   return `${Array.isArray(header) ? header[0] : header ?? ''}`
+}
+
+function requireScopedAccess(req, res, command) {
+  if (!getAccessConfig()?.required) return true
+  if (accessTokenAllowsCommand(requestAccessToken(req), command, req)) return true
+  sendJson(res, 401, { error: '请先输入手机访问密码' })
+  return false
 }
 
 const commandContext = createServerCommandContext()
@@ -119,7 +126,7 @@ const server = http.createServer(async (req, res) => {
     const bookmarkOriginAllowed =
       req.method === 'POST' &&
       Boolean(bookmarkToken) &&
-      verifyAccessToken(bookmarkToken, req)
+      accessTokenAllowsCommand(bookmarkToken, 'bookmark_save', req)
     if (bookmarkOriginAllowed && req.headers.origin) {
       res.corsOrigin = req.headers.origin
     }
@@ -133,26 +140,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/media/')) {
-      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
-        sendJson(res, 401, { error: '请先输入手机访问密码' })
-        return
-      }
+      if (!requireScopedAccess(req, res, 'serve_media_asset')) return
       if (await serveMediaAsset(req, res, url, { withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS })) return
     }
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
       const status = await opsStatus()
-      // 中文注释：是什么：runBackgroundTask 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runBackgroundTask 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-      runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
       sendJson(res, 200, await publicHealthStatus(status))
       return
     }
 
     if (url.pathname === '/api/ops_status' && req.method === 'GET') {
-      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
-        sendJson(res, 401, { error: '请先输入手机访问密码' })
-        return
-      }
+      if (!requireScopedAccess(req, res, 'ops_status')) return
       const status = await opsStatus()
       // 中文注释：是什么：runBackgroundTask 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 runBackgroundTask 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
@@ -161,10 +160,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/download_backup_zip' && req.method === 'GET') {
-      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
-        sendJson(res, 401, { error: '请先输入手机访问密码' })
-        return
-      }
+      if (!requireScopedAccess(req, res, 'download_backup_zip')) return
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const backup = await withConfiguredConn((conn) => createBackupZip(conn))
       await writeBackupStatus({
@@ -185,10 +181,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/restore_backup_zip' && req.method === 'POST') {
-      if (getAccessConfig()?.required && !verifyAccessToken(requestAccessToken(req), req)) {
-        sendJson(res, 401, { error: '请先输入手机访问密码' })
-        return
-      }
+      if (!requireScopedAccess(req, res, 'restore_backup_zip')) return
       if (accessReadOnly()) {
         sendJson(res, 403, { error: '当前处于只读访问模式，恢复备份已被禁用' })
         return
@@ -218,7 +211,7 @@ const server = http.createServer(async (req, res) => {
       if (
         getAccessConfig()?.required &&
         !PUBLIC_COMMANDS.has(command) &&
-        !verifyAccessToken(accessToken, req)
+        !accessTokenAllowsCommand(accessToken, command, req)
       ) {
         sendJson(res, 401, { error: '请先输入手机访问密码' })
         return

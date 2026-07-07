@@ -30,6 +30,7 @@ export function createMaterialsRepository(ctx) {
     mediaAssetFromRow,
     mergedTagsJson,
     nonEmptyName,
+    normalizeTags,
     normalizeClientRequestId,
     normalizeGroupDisplayConfig,
     normalizedWeight,
@@ -917,13 +918,14 @@ export function createMaterialsRepository(ctx) {
               [id, ...removedAssets.map((asset) => Number(asset.id))],
             )
           }
+          const nextTags = normalizeTags([...(before[0]?.tags ?? []), ...extractTags(title, value)])
           await conn.execute(
             `UPDATE material_items
              SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = ?
              WHERE id = ? AND deleted_at IS NULL`,
-            [itemType, title, value, JSON.stringify(extractTags(title, value)), enabled, weight, contentHash, id],
+            [itemType, title, value, JSON.stringify(nextTags), enabled, weight, contentHash, id],
           )
-          await syncItemTags(conn, 'material', id, extractTags(title, value))
+          await syncItemTags(conn, 'material', id, nextTags)
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_complex_item', before[0] ?? null, after[0] ?? null, null, actor)
           await conn.commit()
@@ -969,11 +971,12 @@ export function createMaterialsRepository(ctx) {
         const before = await loadMaterialSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
+          const nextTags = normalizeTags([...(before[0]?.tags ?? []), ...extractTags(value)])
           await conn.execute(
             "UPDATE material_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ? AND deleted_at IS NULL",
-            [value, JSON.stringify(extractTags(value)), enabled, weight, value, id],
+            [value, JSON.stringify(nextTags), enabled, weight, value, id],
           )
-          await syncItemTags(conn, 'material', id, extractTags(value))
+          await syncItemTags(conn, 'material', id, nextTags)
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_item', before[0] ?? null, after[0] ?? null, null, actor)
           await conn.commit()
@@ -1062,7 +1065,7 @@ export function createMaterialsRepository(ctx) {
             const nextTitle = item.title === null ? null : replaceText(item.title, findText, replaceValue).slice(0, 200)
             const nextValue = replaceText(item.value, findText, replaceValue)
             if (nextTitle === item.title && nextValue === item.value) continue
-            const tags = extractTags(nextTitle ?? '', nextValue)
+            const tags = normalizeTags([...(item.tags ?? []), ...extractTags(nextTitle ?? '', nextValue)])
             await conn.execute(
               `UPDATE material_items
                SET title = ?, value = ?, tags_json = ?,
@@ -1180,24 +1183,43 @@ export function createMaterialsRepository(ctx) {
     },
 
     // 中文注释：是什么：move_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 move_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-    async move_items(payload) {
+    async move_items(payload, req) {
       const ids = uniquePositiveIds(payload.ids)
       const targetGroupId = Number(payload.targetGroupId)
       if (!ids.length) throw new Error('请先选择素材')
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
         if (!(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
         // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const placeholders = ids.map(() => '?').join(',')
         const groupId = Number(payload.groupId)
         const hasGroupId = Number.isFinite(groupId) && groupId > 0
-        const [result] = await conn.query(
-          `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
-          hasGroupId ? [targetGroupId, ...ids, groupId] : [targetGroupId, ...ids],
-        )
-        return {
-          message: `已移动 ${Number(result.affectedRows ?? 0)} 条素材`,
-          data: await appData(payload.groupId ?? null),
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.query(
+            `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
+            hasGroupId ? [targetGroupId, ...ids, groupId] : [targetGroupId, ...ids],
+          )
+          await syncMaterialGroupTags(conn, targetGroupId)
+          if (hasGroupId && groupId !== targetGroupId) await syncMaterialGroupTags(conn, groupId)
+          await writeOperationJournal(conn, {
+            action: 'move_items',
+            targetType: 'material_item',
+            actorLabel: actor,
+            summary: `移动 ${Number(result.affectedRows ?? 0)} 条素材`,
+            payload: { sourceGroupId: hasGroupId ? groupId : null, targetGroupId },
+            before: { itemIds: ids },
+            after: { targetGroupId, movedCount: Number(result.affectedRows ?? 0) },
+          })
+          await conn.commit()
+          return {
+            message: `已移动 ${Number(result.affectedRows ?? 0)} 条素材`,
+            data: await appData(payload.groupId ?? null),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
       })
     },

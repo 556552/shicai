@@ -6,6 +6,7 @@ export function createMemoryRepository(ctx) {
     appData,
     backfillMemoryPlans,
     incrementMemoryCounter,
+    loadSettings,
     mapMemoryReview,
     memoryRatingLabel,
     memoryReviewSelectSql,
@@ -121,6 +122,18 @@ export function createMemoryRepository(ctx) {
             return {
               message: '本次复习已经记录',
               data: await appData(payload.groupId ?? null),
+            }
+          }
+          const settings = await loadSettings(conn)
+          const dailyLimit = Number(settings.memoryMaxDailyReviews ?? 0)
+          if (dailyLimit > 0) {
+            const [[todayRow]] = await conn.execute(
+              `SELECT COUNT(*) AS count
+               FROM memory_review_logs
+               WHERE undone = 0 AND DATE(reviewed_at) = CURDATE()`,
+            )
+            if (Number(todayRow?.count ?? 0) >= dailyLimit) {
+              throw new Error(`今日复习已达到上限 ${dailyLimit} 条`)
             }
           }
 

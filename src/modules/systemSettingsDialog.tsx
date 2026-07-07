@@ -22,6 +22,7 @@ import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
 import { NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import type { OperationJournalQuery } from './backendHooks'
 import type { WorkspaceModule } from './workspaceShell'
 import { THEME_OPTIONS, workspaceModuleLabel, type UserThemeMode } from './userExperience'
 
@@ -97,6 +98,7 @@ export type SystemSettingsDialogProps = {
   activeTemplateType: ConfigTemplateType
   automationTasks: Record<AutomationTaskKind, AutomationTaskConfig>
   openApiToken: string
+  openBookmarkToken: string
   openCapabilitySettings: OpenCapabilitySettings
   memoryDueCount: number
   themeMode: UserThemeMode
@@ -145,6 +147,7 @@ export type SystemSettingsDialogProps = {
   onRunMediaConsistencyCheck: () => void | Promise<void>
   onRestoreRecycleEntry: (entry: RecycleEntry) => void | Promise<void>
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
+  onFilterOperationJournal: (query: OperationJournalQuery) => void | Promise<void>
   onLoadAccessAudit: () => Promise<AccessAuditState>
   onRevokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) => Promise<boolean>
   onSaveAccessMode: (readOnly: boolean) => Promise<boolean>
@@ -169,6 +172,7 @@ export function SystemSettingsDialog({
   activeTemplateType,
   automationTasks,
   openApiToken,
+  openBookmarkToken,
   openCapabilitySettings,
   memoryDueCount,
   themeMode,
@@ -217,6 +221,7 @@ export function SystemSettingsDialog({
   onRunMediaConsistencyCheck,
   onRestoreRecycleEntry,
   onUndoOperationEntry,
+  onFilterOperationJournal,
   onLoadAccessAudit,
   onRevokeAccessSessions,
   onSaveAccessMode,
@@ -541,6 +546,7 @@ export function SystemSettingsDialog({
 
             <OpenCapabilitiesPanel
               apiToken={openApiToken}
+              bookmarkToken={openBookmarkToken}
               browserAddress={browserAddress}
               browserMode={browserMode}
               busy={busy}
@@ -556,7 +562,6 @@ export function SystemSettingsDialog({
             />
 
             <AnalyticsReportPanel
-              browserMode={browserMode}
               busy={busy}
               statusOk={statusOk}
             />
@@ -618,6 +623,7 @@ export function SystemSettingsDialog({
               onRunMediaConsistencyCheck={onRunMediaConsistencyCheck}
               onRestoreRecycleEntry={onRestoreRecycleEntry}
               onUndoOperationEntry={onUndoOperationEntry}
+              onFilterOperationJournal={onFilterOperationJournal}
               onLoadAccessAudit={onLoadAccessAudit}
               onRevokeAccessSessions={onRevokeAccessSessions}
               onSaveAccessMode={onSaveAccessMode}

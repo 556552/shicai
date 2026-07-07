@@ -203,19 +203,39 @@ pub(crate) fn update_quote(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     quote_group_id(&mut conn, id)?;
-    conn.exec_drop(
-        "UPDATE quote_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, pinned = :pinned WHERE id = :id AND deleted_at IS NULL",
-        params! {
-            "value" => &value,
-            "tags_json" => tags_json(&[value.as_str()]),
-            "enabled" => if enabled { 1 } else { 0 },
-            "weight" => weight,
-            "pinned" => if pinned { 1 } else { 0 },
-            "id" => id,
-        },
-    )
-    .map_err(|err| format!("无法更新语录：{err}"))?;
-    sync_item_tags(&mut conn, "quote", id, &extract_tags(&[value.as_str()]))?;
+    begin_transaction(&mut conn, "无法开始语录更新事务")?;
+    let result: AppResult<()> = (|| {
+        let existing_tags_json = conn
+            .exec_first::<Option<String>, _, _>(
+                "SELECT tags_json FROM quote_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
+                params! { "id" => id },
+            )
+            .map_err(|err| format!("无法读取语录标签：{err}"))?
+            .flatten();
+        let next_tags = merged_existing_tags(existing_tags_json, &[value.as_str()]);
+        let next_tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".to_string());
+        conn.exec_drop(
+            "UPDATE quote_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, pinned = :pinned WHERE id = :id AND deleted_at IS NULL",
+            params! {
+                "value" => &value,
+                "tags_json" => &next_tags_json,
+                "enabled" => if enabled { 1 } else { 0 },
+                "weight" => weight,
+                "pinned" => if pinned { 1 } else { 0 },
+                "id" => id,
+            },
+        )
+        .map_err(|err| format!("无法更新语录：{err}"))?;
+        sync_item_tags(&mut conn, "quote", id, &next_tags)?;
+        Ok(())
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交语录更新事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
     Ok(MutationResult {
         message: "语录已更新".to_string(),
         data: app_data(&app, material_group_id),

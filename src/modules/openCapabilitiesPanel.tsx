@@ -6,6 +6,7 @@ import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from '.
 
 type OpenCapabilitiesPanelProps = {
   apiToken: string
+  bookmarkToken: string
   browserAddress: string
   browserMode: boolean
   busy: boolean
@@ -30,6 +31,7 @@ const exportFormats: Array<{ format: OpenExportFormat; label: string }> = [
 // 中文注释：开放能力面板只负责展示和收集设置，实际保存、导入导出由 App 统一编排。
 export function OpenCapabilitiesPanel({
   apiToken,
+  bookmarkToken,
   browserAddress,
   browserMode,
   busy,
@@ -47,8 +49,9 @@ export function OpenCapabilitiesPanel({
   const apiBase = browserAddress || 'http://127.0.0.1:4174'
   const tokenLabel = apiToken || '<API_TOKEN>'
   const cliText = useMemo(() => cliExamples(apiBase, apiToken), [apiBase, apiToken])
-  const bookmarklet = useMemo(() => bookmarkletCode(apiBase, apiToken || '<API_TOKEN>'), [apiBase, apiToken])
+  const bookmarklet = useMemo(() => bookmarkletCode(apiBase, bookmarkToken || '<BOOKMARK_TOKEN>'), [apiBase, bookmarkToken])
   const tokenReady = browserMode && statusOk && Boolean(apiToken)
+  const bookmarkReady = browserMode && statusOk && Boolean(bookmarkToken)
   const serverReady = browserMode && statusOk
 
   function updateWebhook(patch: Partial<OpenCapabilitySettings['webhook']>) {
@@ -114,7 +117,7 @@ export function OpenCapabilitiesPanel({
               <span>签名密钥</span>
               <NativeTextField
                 disabled={!serverReady || busy}
-                placeholder="可选，使用 HMAC SHA-256"
+                placeholder={normalized.webhook.secretConfigured ? '已设置，输入新密钥可替换' : '可选，使用 HMAC SHA-256'}
                 value={normalized.webhook.secret}
                 onChange={(event) => updateWebhook({ secret: event.target.value })}
               />
@@ -160,7 +163,7 @@ export function OpenCapabilitiesPanel({
         <div className="open-capability-title">
           <BookmarkPlus size={17} />
           <strong>浏览器书签工具</strong>
-          <NativeButton className="native-action-button compact" type="button" onClick={() => onCopyText(bookmarklet)} disabled={!tokenReady}>
+          <NativeButton className="native-action-button compact" type="button" onClick={() => onCopyText(bookmarklet)} disabled={!bookmarkReady}>
             <Copy size={15} />
             <span>复制</span>
           </NativeButton>

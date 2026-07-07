@@ -117,6 +117,7 @@ pub(crate) fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppRe
             .map_err(|err| format!("无法读取待复制素材：{err}"))?;
         for mut item in items {
             let source_item_id = item.take::<u64, _>("id").unwrap_or_default();
+            let tags_json = item.take::<Option<String>, _>("tags_json").flatten();
             conn.exec_drop(
                 r#"
                 INSERT INTO material_items
@@ -131,7 +132,7 @@ pub(crate) fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppRe
                     "item_type" => item.take::<String, _>("item_type").unwrap_or_else(|| "text".to_string()),
                     "title" => item.take::<Option<String>, _>("title").flatten(),
                     "value" => item.take::<String, _>("value").unwrap_or_default(),
-                    "tags_json" => item.take::<Option<String>, _>("tags_json").flatten(),
+                    "tags_json" => tags_json.as_deref(),
                     "enabled" => item.take::<u8, _>("enabled").unwrap_or(1),
                     "weight" => item.take::<f64, _>("weight").unwrap_or(1.0),
                     "content_hash" => item.take::<Option<String>, _>("content_hash").flatten(),
@@ -144,6 +145,7 @@ pub(crate) fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppRe
             )
             .map_err(|err| format!("无法复制素材：{err}"))?;
             let new_item_id = conn.last_insert_id();
+            sync_item_tags(&mut conn, "material", new_item_id, &parse_json_string_array(tags_json))?;
             let assets: Vec<Row> = conn
                 .exec(
                     r#"
@@ -811,9 +813,19 @@ pub(crate) fn add_complex_items(
 
     match save_result {
         Ok(inserted_count) => {
-            conn.query_drop("COMMIT")
-                .map_err(|err| format!("无法提交复杂素材：{err}"))?;
-            rebuild_tag_index(&mut conn)?;
+            if let Err(error) = rebuild_tag_index(&mut conn) {
+                let _ = conn.query_drop("ROLLBACK");
+                for path in written_paths {
+                    let _ = fs::remove_file(path);
+                }
+                return Err(error);
+            }
+            if let Err(err) = conn.query_drop("COMMIT") {
+                for path in written_paths {
+                    let _ = fs::remove_file(path);
+                }
+                return Err(format!("无法提交复杂素材：{err}"));
+            }
             Ok(MutationResult {
                 message: if duplicate_count > 0 {
                     format!("已新增 {inserted_count} 条复杂素材，跳过重复 {duplicate_count} 条")
@@ -931,6 +943,13 @@ pub(crate) fn update_complex_item(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let group_id = item_group_id(&mut conn, id)?;
+    let existing_tags_json = conn
+        .exec_first::<Option<String>, _, _>(
+            "SELECT tags_json FROM material_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取素材标签：{err}"))?
+        .flatten();
     let existing_assets: Vec<(u64, String, String, String, u64, Option<String>, u64)> = conn
         .exec(
             r#"
@@ -1011,6 +1030,8 @@ pub(crate) fn update_complex_item(
     } else {
         text.clone()
     };
+    let next_tags = merged_existing_tags(existing_tags_json, &[title.as_deref().unwrap_or(""), value.as_str()]);
+    let next_tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".to_string());
     let removed_assets = existing_assets
         .iter()
         .filter(|asset| !keep_asset_ids.contains(&asset.0))
@@ -1083,7 +1104,7 @@ pub(crate) fn update_complex_item(
                 "item_type" => item_type,
                 "title" => &title,
                 "value" => &value,
-                "tags_json" => tags_json(&[title.as_deref().unwrap_or(""), value.as_str()]),
+                "tags_json" => &next_tags_json,
                 "enabled" => if enabled { 1 } else { 0 },
                 "weight" => weight,
                 "content_hash" => content_hash,
@@ -1095,7 +1116,7 @@ pub(crate) fn update_complex_item(
             &mut conn,
             "material",
             id,
-            &extract_tags(&[title.as_deref().unwrap_or(""), value.as_str()]),
+            &next_tags,
         )?;
         Ok(())
     })();
@@ -1104,7 +1125,7 @@ pub(crate) fn update_complex_item(
         Ok(()) => {
             conn.query_drop("COMMIT")
                 .map_err(|err| format!("无法提交复杂素材更新：{err}"))?;
-            remove_unreferenced_material_files(
+            let _ = remove_unreferenced_material_files(
                 &mut conn,
                 &app,
                 &removed_assets
@@ -1141,18 +1162,38 @@ pub(crate) fn update_item(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let group_id = item_group_id(&mut conn, id)?;
-    conn.exec_drop(
-        "UPDATE material_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', :value), 256) ELSE content_hash END WHERE id = :id AND deleted_at IS NULL",
-        params! {
-            "value" => &value,
-            "tags_json" => tags_json(&[value.as_str()]),
-            "enabled" => if enabled { 1 } else { 0 },
-            "weight" => weight,
-            "id" => id,
-        },
-    )
-    .map_err(|err| format!("无法更新素材：{err}"))?;
-    sync_item_tags(&mut conn, "material", id, &extract_tags(&[value.as_str()]))?;
+    begin_transaction(&mut conn, "无法开始素材更新事务")?;
+    let result: AppResult<()> = (|| {
+        let existing_tags_json = conn
+            .exec_first::<Option<String>, _, _>(
+                "SELECT tags_json FROM material_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
+                params! { "id" => id },
+            )
+            .map_err(|err| format!("无法读取素材标签：{err}"))?
+            .flatten();
+        let next_tags = merged_existing_tags(existing_tags_json, &[value.as_str()]);
+        let next_tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".to_string());
+        conn.exec_drop(
+            "UPDATE material_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', :value), 256) ELSE content_hash END WHERE id = :id AND deleted_at IS NULL",
+            params! {
+                "value" => &value,
+                "tags_json" => &next_tags_json,
+                "enabled" => if enabled { 1 } else { 0 },
+                "weight" => weight,
+                "id" => id,
+            },
+        )
+        .map_err(|err| format!("无法更新素材：{err}"))?;
+        sync_item_tags(&mut conn, "material", id, &next_tags)?;
+        Ok(())
+    })();
+    match result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交素材更新事务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
     Ok(MutationResult {
         message: "素材已更新".to_string(),
         data: app_data(&app, Some(group_id)),
@@ -1380,7 +1421,7 @@ pub(crate) fn batch_replace_items(
     }
     let rows: Vec<Row> = conn
         .query(format!(
-            "SELECT id, title, value FROM material_items WHERE id IN ({}) AND deleted_at IS NULL",
+            "SELECT id, title, value, tags_json FROM material_items WHERE id IN ({}) AND deleted_at IS NULL",
             id_list(&selected_ids)
         ))
         .map_err(|err| format!("无法读取待替换素材：{err}"))?;
@@ -1391,6 +1432,7 @@ pub(crate) fn batch_replace_items(
             let id = row.take::<u64, _>("id").unwrap_or_default();
             let title = row.take::<Option<String>, _>("title").flatten();
             let value = row.take::<String, _>("value").unwrap_or_default();
+            let existing_tags_json = row.take::<Option<String>, _>("tags_json").flatten();
             let next_title = title
                 .as_ref()
                 .map(|title| replace_text_value(title, &find_text, &replace_text));
@@ -1398,6 +1440,11 @@ pub(crate) fn batch_replace_items(
             if next_title == title && next_value == value {
                 continue;
             }
+            let next_tags = merged_existing_tags(
+                existing_tags_json,
+                &[next_title.as_deref().unwrap_or(""), next_value.as_str()],
+            );
+            let next_tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".to_string());
             conn.exec_drop(
                 r#"
                 UPDATE material_items
@@ -1410,17 +1457,12 @@ pub(crate) fn batch_replace_items(
                 params! {
                     "title" => &next_title,
                     "value" => &next_value,
-                    "tags_json" => tags_json(&[next_title.as_deref().unwrap_or(""), next_value.as_str()]),
+                    "tags_json" => &next_tags_json,
                     "id" => id,
                 },
             )
             .map_err(|err| format!("无法批量替换素材：{err}"))?;
-            sync_item_tags(
-                &mut conn,
-                "material",
-                id,
-                &extract_tags(&[next_title.as_deref().unwrap_or(""), next_value.as_str()]),
-            )?;
+            sync_item_tags(&mut conn, "material", id, &next_tags)?;
             changed_ids.push(id);
         }
         write_operation_journal(
@@ -1472,15 +1514,38 @@ pub(crate) fn batch_update_item_weights(
             data: app_data(&app, active_group_id),
         });
     }
-    conn.exec_drop(
-        format!(
-            "UPDATE material_items SET weight = :weight WHERE id IN ({}) AND deleted_at IS NULL",
-            id_list(&selected_ids)
-        ),
-        params! { "weight" => weight },
-    )
-    .map_err(|err| format!("无法批量调整权重：{err}"))?;
-    let affected_rows = conn.affected_rows();
+    begin_transaction(&mut conn, "无法开始批量调整权重事务")?;
+    let result: AppResult<u64> = (|| {
+        conn.exec_drop(
+            format!(
+                "UPDATE material_items SET weight = :weight WHERE id IN ({}) AND deleted_at IS NULL",
+                id_list(&selected_ids)
+            ),
+            params! { "weight" => weight },
+        )
+        .map_err(|err| format!("无法批量调整权重：{err}"))?;
+        let affected_rows = conn.affected_rows();
+        write_operation_journal(
+            &mut conn,
+            "batch_update_item_weights",
+            "material_item",
+            &format!("批量调整权重 {affected_rows} 条素材"),
+            Some(serde_json::json!({ "groupId": group_id, "weight": weight })),
+            Some(serde_json::json!({ "itemIds": selected_ids })),
+            Some(serde_json::json!({ "weight": weight, "updatedCount": affected_rows })),
+        )?;
+        Ok(affected_rows)
+    })();
+    let affected_rows = match result {
+        Ok(affected_rows) => {
+            commit_transaction(&mut conn, "无法提交批量调整权重事务")?;
+            affected_rows
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    };
     Ok(MutationResult {
         message: format!("已调整 {} 条素材权重", affected_rows),
         data: app_data(&app, active_group_id),
@@ -1575,31 +1640,55 @@ pub(crate) fn move_items(
         return Err("目标素材库不存在".to_string());
     }
 
-    if let Some(group_id) = group_id {
-        conn.exec_drop(
-            format!(
-                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL AND group_id = :group_id",
-                id_list(&ids)
-            ),
-            params! {
-                "target_group_id" => target_group_id,
-                "group_id" => group_id,
-            },
-        )
-        .map_err(|err| format!("无法移动素材：{err}"))?;
-    } else {
-        conn.exec_drop(
-            format!(
-                "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL",
-                id_list(&ids)
-            ),
-            params! {
-                "target_group_id" => target_group_id,
-            },
-        )
-        .map_err(|err| format!("无法移动素材：{err}"))?;
-    }
-    let affected_rows = conn.affected_rows();
+    begin_transaction(&mut conn, "无法开始移动素材事务")?;
+    let result: AppResult<u64> = (|| {
+        if let Some(group_id) = group_id {
+            conn.exec_drop(
+                format!(
+                    "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL AND group_id = :group_id",
+                    id_list(&ids)
+                ),
+                params! {
+                    "target_group_id" => target_group_id,
+                    "group_id" => group_id,
+                },
+            )
+            .map_err(|err| format!("无法移动素材：{err}"))?;
+        } else {
+            conn.exec_drop(
+                format!(
+                    "UPDATE material_items SET group_id = :target_group_id WHERE id IN ({}) AND deleted_at IS NULL",
+                    id_list(&ids)
+                ),
+                params! {
+                    "target_group_id" => target_group_id,
+                },
+            )
+            .map_err(|err| format!("无法移动素材：{err}"))?;
+        }
+        let affected_rows = conn.affected_rows();
+        rebuild_tag_index(&mut conn)?;
+        write_operation_journal(
+            &mut conn,
+            "move_items",
+            "material_item",
+            &format!("移动 {affected_rows} 条素材"),
+            Some(serde_json::json!({ "sourceGroupId": group_id, "targetGroupId": target_group_id })),
+            Some(serde_json::json!({ "itemIds": ids })),
+            Some(serde_json::json!({ "targetGroupId": target_group_id, "movedCount": affected_rows })),
+        )?;
+        Ok(affected_rows)
+    })();
+    let affected_rows = match result {
+        Ok(affected_rows) => {
+            commit_transaction(&mut conn, "无法提交移动素材事务")?;
+            affected_rows
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    };
 
     Ok(MutationResult {
         message: format!("已移动 {} 条素材", affected_rows),

@@ -190,6 +190,7 @@ export {
   loadTagStats,
   mergedTagsJson,
   normalizeTags,
+  rebuildTagIndex,
   syncItemTags,
   syncMaterialGroupTags,
   syncQuoteGroupTags,

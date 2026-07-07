@@ -18,6 +18,15 @@ describe('server runtime security guards', () => {
     })).toThrow(/用户名或密码/)
   })
 
+  it('rejects local and private webhook hosts by default', () => {
+    expect(() => normalizeOpenCapabilitySettings({
+      webhook: { enabled: true, url: 'http://127.0.0.1:8080/hook' },
+    })).toThrow(/本机或内网/)
+    expect(() => normalizeOpenCapabilitySettings({
+      webhook: { enabled: true, url: 'http://192.168.1.10/hook' },
+    })).toThrow(/本机或内网/)
+  })
+
   it('restores ZIP assets on demand through the archive reader', async () => {
     const archive = await createBackupZip(null, {
       async createBackupData(_conn, options) {

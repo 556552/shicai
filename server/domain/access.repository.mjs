@@ -1,6 +1,7 @@
 import { ACCESS_TOKEN_TTL_MS } from '../runtime/config.mjs'
 import {
   loadOpenCapabilitySettings,
+  publicOpenCapabilitySettings,
   saveOpenCapabilitySettings,
   testOpenWebhook,
 } from '../runtime/open-capabilities.mjs'
@@ -59,7 +60,7 @@ export function createAccessRepository(ctx) {
     async verify_access(payload, req) {
       assertAccessNotLocked(req)
       if (!ctx.accessConfig?.required) {
-        return { token: issueAccessToken(req, { writable: !ctx.accessReadOnly() }), message: '无需访问密码' }
+        return { token: issueAccessToken(req, { writable: true }), message: '无需访问密码' }
       }
       if (!verifyAccessPassword(payload.password)) {
         recordAccessFailure(req, 'password')
@@ -69,7 +70,7 @@ export function createAccessRepository(ctx) {
       }
       clearAccessFailures(req)
       return {
-        token: issueAccessToken(req, { writable: !ctx.accessReadOnly() }),
+        token: issueAccessToken(req, { writable: true }),
         message: '验证成功',
       }
     },
@@ -87,9 +88,16 @@ export function createAccessRepository(ctx) {
     },
 
     async issue_api_token(_payload, req) {
-      const token = issueAccessToken(req, { writable: requestAccessCanWrite(req) })
+      const writable = requestAccessCanWrite(req)
+      const token = issueAccessToken(req, { writable })
+      const bookmarkToken = issueAccessToken(req, {
+        writable,
+        scope: 'bookmarklet',
+        allowedCommands: ['bookmark_save'],
+      })
       return {
         token,
+        bookmarkToken,
         headerName: 'x-access-token',
         expiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_MS).toISOString(),
         message: 'API token 已签发',
@@ -98,14 +106,14 @@ export function createAccessRepository(ctx) {
 
     async load_open_capabilities() {
       return {
-        settings: await loadOpenCapabilitySettings(),
+        settings: publicOpenCapabilitySettings(await loadOpenCapabilitySettings()),
       }
     },
 
     async save_open_capabilities(payload) {
       const settings = await saveOpenCapabilitySettings(payload.settings)
       return {
-        settings,
+        settings: publicOpenCapabilitySettings(settings),
         message: '开放能力设置已保存',
       }
     },

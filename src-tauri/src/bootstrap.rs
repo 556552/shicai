@@ -80,6 +80,7 @@ pub(crate) fn run() {
             crate::random_commands::generate_random_selection,
             crate::random_commands::load_random_stats,
             crate::random_commands::clear_random_stats,
+            crate::analytics_commands::load_analytics_report,
             crate::material_commands::add_items,
             crate::material_commands::add_complex_items,
             crate::material_commands::get_material_detail,

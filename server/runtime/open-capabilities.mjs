@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { isIP } from 'node:net'
 import path from 'node:path'
 import {
   OPEN_WEBHOOK_ALLOWED_HOSTS,
@@ -49,8 +50,41 @@ function normalizeWebhookUrl(value) {
   ) {
     throw new Error('Webhook 主机不在允许列表')
   }
+  if (!OPEN_WEBHOOK_ALLOWED_HOSTS.length && webhookHostIsPrivate(parsed.hostname)) {
+    throw new Error('Webhook 地址默认不允许指向本机或内网主机，请配置 OPEN_WEBHOOK_ALLOWED_HOSTS 后再使用')
+  }
   parsed.hash = ''
   return parsed.toString()
+}
+
+function webhookHostIsPrivate(hostname) {
+  const host = `${hostname ?? ''}`.replace(/^\[(.*)\]$/, '$1').toLowerCase()
+  if (!host || host === 'localhost' || host.endsWith('.localhost')) return true
+  const version = isIP(host)
+  if (version === 4) return ipv4IsPrivate(host)
+  if (version === 6) {
+    if (host === '::' || host === '::1') return true
+    if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80')) return true
+    if (host.startsWith('::ffff:')) return ipv4IsPrivate(host.slice('::ffff:'.length))
+  }
+  return false
+}
+
+function ipv4IsPrivate(value) {
+  const parts = value.split('.').map(Number)
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
+  const [a, b] = parts
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224
+  )
 }
 
 export async function loadOpenCapabilitySettings() {
@@ -62,8 +96,32 @@ export async function loadOpenCapabilitySettings() {
   }
 }
 
-export async function saveOpenCapabilitySettings(settings) {
+export function publicOpenCapabilitySettings(settings) {
   const normalized = normalizeOpenCapabilitySettings(settings)
+  return {
+    ...normalized,
+    webhook: {
+      ...normalized.webhook,
+      secret: '',
+      secretConfigured: Boolean(normalized.webhook.secret),
+    },
+  }
+}
+
+export async function saveOpenCapabilitySettings(settings) {
+  const current = await loadOpenCapabilitySettings()
+  const source = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {}
+  const webhook = source.webhook && typeof source.webhook === 'object' && !Array.isArray(source.webhook)
+    ? source.webhook
+    : {}
+  const secret = `${webhook.secret ?? ''}`.trim()
+  const normalized = normalizeOpenCapabilitySettings({
+    ...source,
+    webhook: {
+      ...webhook,
+      secret: secret || (webhook.secretConfigured ? current.webhook.secret : ''),
+    },
+  })
   await mkdir(path.dirname(openCapabilitiesPath), { recursive: true })
   await writeFile(openCapabilitiesPath, `${JSON.stringify(normalized, null, 2)}\n`)
   return normalized

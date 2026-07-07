@@ -61,7 +61,6 @@ const READ_COMMANDS = new Set([
   'load_random_stats',
   'load_memory_timeline',
   'load_analytics_report',
-  'test_connection',
 ])
 const READ_ONLY_AUDITED_COMMANDS = new Set([
   'create_backup',
@@ -73,6 +72,7 @@ const READ_ONLY_ELEVATED_COMMANDS = new Set([
   'issue_api_token',
   'revoke_access_sessions',
   'save_access_mode',
+  'test_connection',
   'test_open_webhook',
 ])
 
@@ -205,6 +205,8 @@ function issueAccessToken(req, options = {}) {
   sessionTokens.set(token, {
     id: accessSessionId(token),
     writable: typeof options.writable === 'boolean' ? options.writable : !accessReadOnly(),
+    allowedCommands: Array.isArray(options.allowedCommands) ? options.allowedCommands.map((command) => `${command}`) : null,
+    scope: options.scope ? `${options.scope}`.slice(0, 40) : 'session',
     createdAt: now,
     lastSeenAt: now,
     expiresAt: now + ACCESS_TOKEN_TTL_MS,
@@ -278,6 +280,7 @@ function summarizeAccessSessions(req, limit = 50) {
         id: normalized.id,
         current: normalized.id === currentSessionId,
         writable: Boolean(normalized.writable),
+        scope: normalized.scope || 'session',
         ip: normalized.ip || '',
         userAgent: normalized.userAgent || '',
         createdAt: new Date(Number(normalized.createdAt)).toISOString(),
@@ -418,6 +421,14 @@ function accessTokenCanWrite(token, req) {
   if (!token || !verifyAccessToken(token, req)) return false
   const session = sessionTokens.get(token)
   return typeof session === 'object' && Boolean(session.writable)
+}
+
+function accessTokenAllowsCommand(token, command, req) {
+  if (!accessConfig?.required) return true
+  if (!token || !verifyAccessToken(token, req)) return false
+  const session = sessionTokens.get(token)
+  if (!session || typeof session !== 'object') return true
+  return !Array.isArray(session.allowedCommands) || session.allowedCommands.includes(`${command ?? ''}`)
 }
 
 function requestAccessCanWrite(req, token = '') {
@@ -627,6 +638,7 @@ export {
   accessClientKey,
   accessReadOnly,
   accessTokenCanWrite,
+  accessTokenAllowsCommand,
   appendJsonLog,
   assertCommandWritable,
   assertAccessNotLocked,

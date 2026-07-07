@@ -167,6 +167,7 @@ import {
   importSourceTags,
   mergedTagsJson,
   normalizeTags,
+  rebuildTagIndex,
   syncItemTags,
   syncMaterialGroupTags,
   syncQuoteGroupTags,
@@ -713,6 +714,7 @@ async function loadOperationJournal(conn, query = 30) {
   const targetType = optionalLabel(options.targetType ?? options.target_type)
   const action = optionalLabel(options.action)
   const status = optionalLabel(options.status)
+  const reversible = typeof options.reversible === 'boolean' ? options.reversible : null
   const from = optionalLabel(options.from)
   const to = optionalLabel(options.to)
   if (actorQuery) {
@@ -730,6 +732,10 @@ async function loadOperationJournal(conn, query = 30) {
   if (status && status !== 'all') {
     where.push('status = ?')
     params.push(status)
+  }
+  if (reversible !== null) {
+    where.push('reversible = ?')
+    params.push(reversible ? 1 : 0)
   }
   if (from) {
     where.push('created_at >= ?')
@@ -1351,14 +1357,6 @@ async function restoreBackupData(conn, backup, options = {}) {
   `)
   // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const oldFilePaths = oldAssetRows.map((row) => row.file_path)
-  const [oldImportStagingRows] = await conn.query(`
-    SELECT staging_file_path, thumbnail_staging_file_path
-    FROM import_item_assets
-  `)
-  const oldImportStagingPaths = oldImportStagingRows.flatMap((row) => [
-    row.staging_file_path,
-    row.thumbnail_staging_file_path,
-  ])
   const writtenPaths = []
   // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const readAssetBase64 = options.readAssetBase64 ?? (async () => null)
@@ -1371,14 +1369,7 @@ async function restoreBackupData(conn, backup, options = {}) {
 
   await conn.beginTransaction()
   try {
-    await conn.query('DELETE FROM operation_journal')
-    await conn.query('DELETE FROM data_versions')
-    await conn.query('DELETE FROM display_observations')
-    await conn.query('DELETE FROM config_templates')
-    await conn.query('DELETE FROM auto_tag_rules')
-    await conn.query('DELETE FROM import_sessions')
     await conn.query('DELETE FROM item_tags')
-    await conn.query('DELETE FROM tags')
     await conn.query('DELETE FROM generation_history')
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
@@ -1778,7 +1769,6 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.commit()
     clearMediaRuntimeCaches()
     await removeMaterialFiles(oldFilePaths)
-    await removeImportStagingFiles(oldImportStagingPaths)
     return restoredSettings.defaultGroupId
   } catch (error) {
     await conn.rollback()
@@ -1912,6 +1902,7 @@ export function createServerCommandContext() {
   removeUnreferencedMaterialFiles,
   requestAccessToken,
   requestAccessCanWrite,
+  rebuildTagIndex,
   resolveImportStagingPath,
   revokeAccessSessions,
   saveAccessMode,

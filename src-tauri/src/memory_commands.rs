@@ -90,6 +90,19 @@ pub(crate) fn rate_memory_review(
         if exists.is_some() {
             return Ok("本次复习已经记录".to_string());
         }
+        let daily_limit = normalize_daily_review_limit(load_settings(&mut conn)?.memory_max_daily_reviews);
+        if daily_limit > 0 {
+            let reviewed_today = conn
+                .exec_first::<u64, _, _>(
+                    "SELECT COUNT(*) FROM memory_review_logs WHERE undone = 0 AND DATE(reviewed_at) = CURDATE()",
+                    Params::Empty,
+                )
+                .map_err(|err| format!("无法读取今日复习数量：{err}"))?
+                .unwrap_or_default();
+            if reviewed_today >= daily_limit {
+                return Err(format!("今日复习已达到上限 {daily_limit} 条"));
+            }
+        }
 
         let mut row = conn
             .exec_first::<Row, _, _>(

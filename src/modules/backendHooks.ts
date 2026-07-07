@@ -61,6 +61,7 @@ export type OperationJournalQuery = {
   targetType?: string
   action?: string
   status?: string
+  reversible?: boolean
 }
 
 type ImportSessionUpdatePayload = Partial<Pick<

@@ -734,7 +734,7 @@ function validateAnalyticsReport(payload) {
   const source = plainObject(payload)
   return {
     ...source,
-    days: boundedInteger(source.days, '统计天数', 1, 3660, 90),
+    days: boundedInteger(source.days, '统计天数', 7, 365, 90),
   }
 }
 
@@ -996,7 +996,10 @@ function validateOperationJournal(payload) {
     limit: boundedInteger(source.limit, '操作日志数量', 1, 500, 100),
     action: optionalString(source.action, '操作类型', 80),
     actor: optionalString(source.actor, '操作人', 120),
+    actorQuery: optionalString(source.actorQuery, '操作人', 120),
     targetType: optionalString(source.targetType, '目标类型', 80),
+    status: optionalString(source.status, '操作状态', 40),
+    reversible: typeof source.reversible === 'boolean' ? source.reversible : undefined,
     searchTerm: limitedSearchText(source.searchTerm, '操作日志搜索'),
     from: optionalString(source.from, '开始时间', 40),
     to: optionalString(source.to, '结束时间', 40),

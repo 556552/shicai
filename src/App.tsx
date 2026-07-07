@@ -280,6 +280,7 @@ import {
   normalizedWeight,
   openCapabilityFileName,
   optimizedImageUpload,
+  type OperationJournalQuery,
   parseTemplatesRulesJson,
   parseMaterialLines,
   previewImagesFromAssets,
@@ -648,6 +649,7 @@ function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
   const [openApiToken, setOpenApiToken] = useState(() => savedAccessToken())
+  const [openBookmarkToken, setOpenBookmarkToken] = useState('')
   const [openCapabilitySettings, setOpenCapabilitySettings] = useState<OpenCapabilitySettings>(defaultOpenCapabilitySettings)
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
@@ -1393,6 +1395,7 @@ function App() {
     typeFilter: materialTypeFilter,
     weightFilter: materialWeightFilter,
     tagFilter: materialTagFilter,
+    sourceFilter: materialSourceFilter,
     sortMode: materialSortMode,
     limit: MATERIAL_PAGE_SIZE,
     offset: 0,
@@ -1402,6 +1405,7 @@ function App() {
     materialTagFilter,
     materialTypeFilter,
     materialWeightFilter,
+    materialSourceFilter,
     materialSearchQuery,
     selectedGroupId,
   ])
@@ -1486,6 +1490,7 @@ function App() {
         if (!matchesWeight(item.weight, materialWeightFilter)) return false
         const tags = materialTags(item)
         if (materialTagFilter && !tags.includes(materialTagFilter)) return false
+        if (materialSourceFilter && !materialSourceLabel(item).toLowerCase().includes(materialSourceFilter.toLowerCase())) return false
         if (!keyword) return true
         return (
           item.value.toLowerCase().includes(keyword) ||
@@ -1510,6 +1515,7 @@ function App() {
     materialTagFilter,
     materialTypeFilter,
     materialWeightFilter,
+    materialSourceFilter,
     searchTerm,
   ])
 
@@ -2651,6 +2657,11 @@ function App() {
     setRecycleBin(recycleEntries)
     setOperationJournal(operations)
   }
+  const filterOperationJournal = useCallback(async (query: OperationJournalQuery) => {
+    if (!browserMode || !statusOk) return
+    const operations = await opsBackend.loadOperationJournal(query)
+    setOperationJournal(operations)
+  }, [browserMode, opsBackend, statusOk])
   async function refreshGovernanceData() {
     await runAction(async () => {
       await loadGovernanceData()
@@ -2759,7 +2770,7 @@ function App() {
   }
 
   function copyOpenCapabilityText(value: string) {
-    if (!value || value === '<API_TOKEN>') {
+    if (!value || value === '<API_TOKEN>' || value === '<BOOKMARK_TOKEN>') {
       setNotice('请先签发 API token')
       return
     }
@@ -2776,6 +2787,7 @@ function App() {
       const result = await openCapabilitiesBackend.issueApiToken()
       saveAccessToken(result.token)
       setOpenApiToken(result.token)
+      setOpenBookmarkToken(result.bookmarkToken ?? '')
       setNotice(result.message)
     })
   }
@@ -7938,6 +7950,7 @@ function App() {
           activeTemplateType={templateCenter.activeType}
           automationTasks={automationCenter.tasks}
           openApiToken={openApiToken}
+          openBookmarkToken={openBookmarkToken}
           openCapabilitySettings={openCapabilitySettings}
           memoryDueCount={data?.memory.dueReviews.length ?? 0}
           themeMode={themeMode}
@@ -7988,6 +8001,7 @@ function App() {
           onRunMediaConsistencyCheck={runMediaConsistencyCheck}
           onRestoreRecycleEntry={restoreRecycleEntry}
           onUndoOperationEntry={undoOperationEntry}
+          onFilterOperationJournal={filterOperationJournal}
           onLoadAccessAudit={loadAccessAudit}
           onRevokeAccessSessions={revokeAccessSessions}
           onSaveAccessMode={saveAccessMode}

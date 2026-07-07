@@ -1,6 +1,6 @@
 use crate::{
-    app_data, create_backup_data, mysql_conn, read_db_config, restore_backup_data, AppResult,
-    BackupData, MutationResult,
+    app_data, create_backup_data, mysql_conn, read_db_config, restore_backup_data,
+    write_operation_journal, AppResult, BackupData, MutationResult,
 };
 use tauri::AppHandle;
 
@@ -17,6 +17,15 @@ pub(crate) fn restore_backup(app: AppHandle, backup: BackupData) -> AppResult<Mu
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let default_group_id = restore_backup_data(&app, &mut conn, backup)?;
+    let _ = write_operation_journal(
+        &mut conn,
+        "restore_backup",
+        "backup",
+        "恢复 JSON 备份",
+        None,
+        None,
+        Some(serde_json::json!({ "defaultGroupId": default_group_id })),
+    )?;
     Ok(MutationResult {
         message: "备份已恢复".to_string(),
         data: app_data(&app, default_group_id),

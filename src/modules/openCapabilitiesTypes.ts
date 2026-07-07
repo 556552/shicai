@@ -6,6 +6,7 @@ export type OpenWebhookSettings = {
   enabled: boolean
   url: string
   secret: string
+  secretConfigured?: boolean
   events: string[]
 }
 
@@ -20,6 +21,7 @@ export type OpenCapabilitiesState = {
 export type IssueApiTokenResult = {
   message: string
   token: string
+  bookmarkToken?: string
 }
 
 export type OpenWebhookTestResult = {

@@ -21,10 +21,10 @@ async function loadAnalyticsReport(conn, rangeDays) {
     rangeDays,
     materialGrowth: await loadMaterialGrowth(conn, rangeDays, todayKey),
     importSuccess: await loadImportSuccess(conn, rangeDays, todayKey),
-    randomHits: await loadRandomHits(conn),
-    tagUsage: await loadTagUsage(conn),
+    randomHits: await loadRandomHits(conn, rangeDays),
+    tagUsage: await loadTagUsage(conn, rangeDays),
     memoryAccuracy: await loadMemoryAccuracy(conn, rangeDays, todayKey),
-    quoteClicks: await loadQuoteClicks(conn),
+    quoteClicks: await loadQuoteClicks(conn, rangeDays),
     historyFrequency: await loadHistoryFrequency(conn, rangeDays, todayKey),
     libraryPerformance: await loadLibraryPerformance(conn),
   }
@@ -62,7 +62,7 @@ async function loadImportSuccess(conn, rangeDays, todayKey) {
        COALESCE(SUM(skipped_count), 0) AS skipped_count,
        COALESCE(SUM(failed_count), 0) AS failed_count
      FROM import_sessions
-     WHERE deleted_at IS NULL
+     WHERE deleted_at IS NULL AND created_at >= ${start}
      GROUP BY status
      ORDER BY sessions DESC, status ASC`,
   )
@@ -88,18 +88,40 @@ async function loadImportSuccess(conn, rangeDays, todayKey) {
   }
 }
 
-async function loadRandomHits(conn) {
-  const [rows] = await conn.query(
-    `SELECT s.item_id, s.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.weight,
-       s.hit_count, s.miss_rounds, DATE_FORMAT(s.last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at
-     FROM random_item_stats s
-     INNER JOIN material_items i ON i.id = s.item_id AND i.deleted_at IS NULL
-     LEFT JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
-     WHERE s.hit_count > 0
-     ORDER BY s.hit_count DESC, s.last_hit_at DESC, s.item_id DESC
-     LIMIT ${MAX_RANKING_ROWS}`,
+async function loadRandomHits(conn, rangeDays) {
+  const start = rangeStartSql(rangeDays)
+  const [historyRows] = await conn.query(
+    `SELECT result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+     FROM generation_history
+     WHERE deleted_at IS NULL AND result_payload IS NOT NULL AND created_at >= ${start}
+     ORDER BY created_at DESC, id DESC
+     LIMIT 10000`,
   )
-  return rows.map((row) => ({
+  const hitCounts = new Map()
+  const lastHitAt = new Map()
+  for (const row of historyRows) {
+    for (const itemId of parseResultPayloadSequence(row.result_payload)) {
+      hitCounts.set(itemId, (hitCounts.get(itemId) ?? 0) + 1)
+      if (!lastHitAt.has(itemId)) lastHitAt.set(itemId, row.created_at ?? null)
+    }
+  }
+  const topIds = [...hitCounts.entries()]
+    .sort((left, right) => right[1] - left[1] || Number(right[0]) - Number(left[0]))
+    .slice(0, MAX_RANKING_ROWS)
+    .map(([itemId]) => Number(itemId))
+  if (!topIds.length) return []
+  const placeholders = topIds.map(() => '?').join(',')
+  const [rows] = await conn.query(
+    `SELECT i.id AS item_id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.weight,
+       COALESCE(s.miss_rounds, 0) AS miss_rounds
+     FROM material_items i
+     LEFT JOIN random_item_stats s ON s.item_id = i.id
+     LEFT JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
+     WHERE i.id IN (${placeholders}) AND i.deleted_at IS NULL`,
+    topIds,
+  )
+  const rowsById = new Map(rows.map((row) => [numberValue(row.item_id), row]))
+  return topIds.map((itemId) => rowsById.get(itemId)).filter(Boolean).map((row) => ({
     itemId: numberValue(row.item_id),
     groupId: row.group_id ? numberValue(row.group_id) : null,
     groupName: row.group_name ?? '未分组',
@@ -107,17 +129,18 @@ async function loadRandomHits(conn) {
     title: row.title || textPreview(row.value),
     valuePreview: textPreview(row.value),
     weight: numberValue(row.weight, 1),
-    hitCount: numberValue(row.hit_count),
+    hitCount: hitCounts.get(numberValue(row.item_id)) ?? 0,
     missRounds: numberValue(row.miss_rounds),
-    lastHitAt: row.last_hit_at ?? null,
+    lastHitAt: lastHitAt.get(numberValue(row.item_id)) ?? null,
   }))
 }
 
-async function loadTagUsage(conn) {
+async function loadTagUsage(conn, rangeDays) {
+  const start = rangeStartSql(rangeDays)
   const [rows] = await conn.query(
     `SELECT t.name, t.color, t.group_name,
-       COALESCE(SUM(CASE WHEN it.target_type = 'material' AND mi.id IS NOT NULL AND mg.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS material_count,
-       COALESCE(SUM(CASE WHEN it.target_type = 'quote' AND qi.id IS NOT NULL AND qg.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS quote_count
+       COALESCE(SUM(CASE WHEN it.target_type = 'material' AND mi.id IS NOT NULL AND mg.id IS NOT NULL AND mi.created_at >= ${start} THEN 1 ELSE 0 END), 0) AS material_count,
+       COALESCE(SUM(CASE WHEN it.target_type = 'quote' AND qi.id IS NOT NULL AND qg.id IS NOT NULL AND qi.created_at >= ${start} THEN 1 ELSE 0 END), 0) AS quote_count
      FROM tags t
      LEFT JOIN item_tags it ON it.tag_id = t.id
      LEFT JOIN material_items mi ON mi.id = it.item_id AND it.target_type = 'material' AND mi.deleted_at IS NULL
@@ -170,13 +193,14 @@ async function loadMemoryAccuracy(conn, rangeDays, todayKey) {
   return { trend, overall }
 }
 
-async function loadQuoteClicks(conn) {
+async function loadQuoteClicks(conn, rangeDays) {
+  const start = rangeStartSql(rangeDays)
   const [rows] = await conn.query(
     `SELECT q.id, q.group_id, g.name AS group_name, q.value, q.click_count,
        DATE_FORMAT(q.last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at
      FROM quote_items q
      LEFT JOIN quote_groups g ON g.id = q.group_id AND g.deleted_at IS NULL
-     WHERE q.deleted_at IS NULL AND q.click_count > 0
+     WHERE q.deleted_at IS NULL AND q.click_count > 0 AND q.last_clicked_at >= ${start}
      ORDER BY q.click_count DESC, q.last_clicked_at DESC, q.id DESC
      LIMIT ${MAX_RANKING_ROWS}`,
   )
@@ -314,6 +338,17 @@ function memoryTrendRow(row) {
 
 function historyTrendRow(row) {
   return { date: String(row.date), count: numberValue(row.count), totalRequested: numberValue(row.total_requested) }
+}
+
+function parseResultPayloadSequence(value) {
+  try {
+    const payload = JSON.parse(value)
+    return Array.isArray(payload?.sequence)
+      ? payload.sequence.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+      : []
+  } catch {
+    return []
+  }
 }
 
 function normalizeRangeDays(value) {

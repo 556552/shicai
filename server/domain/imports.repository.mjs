@@ -768,10 +768,12 @@ export function createImportsRepository(ctx) {
                 if (!itemId) throw error
               }
 
-              const { writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta)
-              itemWrittenPaths.push(...savedAssetPaths)
-              writtenPaths.push(...savedAssetPaths)
-              await syncItemTags(conn, 'material', itemId, tags)
+              if (createdMaterialItem) {
+                const { writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta)
+                itemWrittenPaths.push(...savedAssetPaths)
+                writtenPaths.push(...savedAssetPaths)
+                await syncItemTags(conn, 'material', itemId, tags)
+              }
               await conn.execute(
                 "UPDATE import_items SET status = 'saved', material_item_id = ?, target_group_id = ?, error_message = NULL WHERE id = ?",
                 [itemId, targetGroupId, item.id],

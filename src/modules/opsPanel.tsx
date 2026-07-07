@@ -9,6 +9,7 @@ import {
   type ServerOpsStatus,
 } from './appSupport'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
+import type { OperationJournalQuery } from './backendHooks'
 import {
   NativeButton,
   NativeCheckbox,
@@ -69,6 +70,7 @@ export type OpsGovernancePanelProps = {
   onRunMediaConsistencyCheck: () => void | Promise<void>
   onRestoreRecycleEntry: (entry: RecycleEntry) => void | Promise<void>
   onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
+  onFilterOperationJournal?: (query: OperationJournalQuery) => void | Promise<void>
   onLoadAccessAudit: () => Promise<AccessAuditState>
   onRevokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) => Promise<boolean>
   onSaveAccessMode: (readOnly: boolean) => Promise<boolean>
@@ -158,6 +160,31 @@ function matchesOperationTime(entry: OperationJournalEntry, filter: OperationTim
   if (filter === 'today') return new Date(createdAt).toDateString() === new Date(now).toDateString()
   const hours = filter === '24h' ? 24 : filter === '7d' ? 24 * 7 : 24 * 30
   return createdAt >= now - hours * 60 * 60 * 1000
+}
+
+function operationTimeRange(filter: OperationTimeFilter): Pick<OperationJournalQuery, 'from' | 'to'> {
+  if (filter === 'all') return {}
+  const now = new Date()
+  const from = new Date(now)
+  if (filter === 'today') {
+    from.setHours(0, 0, 0, 0)
+  } else {
+    const hours = filter === '24h' ? 24 : filter === '7d' ? 24 * 7 : 24 * 30
+    from.setTime(now.getTime() - hours * 60 * 60 * 1000)
+  }
+  return { from: mysqlDateTime(from), to: mysqlDateTime(now) }
+}
+
+function mysqlDateTime(value: Date) {
+  return value.toISOString().slice(0, 19).replace('T', ' ')
+}
+
+function operationStatusQuery(filter: OperationStatusFilter): Pick<OperationJournalQuery, 'status' | 'reversible'> {
+  if (filter === 'active') return { status: 'active' }
+  if (filter === 'undone') return { status: 'undone' }
+  if (filter === 'reversible') return { status: 'active', reversible: true }
+  if (filter === 'blocked') return { status: 'active', reversible: false }
+  return {}
 }
 
 function compactAuditText(value: string, maxLength = 96) {
@@ -259,6 +286,7 @@ export function OpsGovernancePanel({
   onRunMediaConsistencyCheck,
   onRestoreRecycleEntry,
   onUndoOperationEntry,
+  onFilterOperationJournal,
   onLoadAccessAudit,
   onRevokeAccessSessions,
   onSaveAccessMode,
@@ -289,6 +317,14 @@ export function OpsGovernancePanel({
   const recentDisplayObservations = displayObservations?.recent ?? []
   const normalizedQuery = query.trim().toLowerCase()
   const normalizedOperationActorQuery = operationActorQuery.trim().toLowerCase()
+  const operationJournalQuery = useMemo<OperationJournalQuery>(() => ({
+    limit: 200,
+    action: operationActionFilter === 'all' ? undefined : operationActionFilter,
+    targetType: operationTargetFilter === 'all' ? undefined : operationTargetFilter,
+    actorQuery: operationActorQuery.trim() || undefined,
+    ...operationStatusQuery(operationFilter),
+    ...operationTimeRange(operationTimeFilter),
+  }), [operationActionFilter, operationActorQuery, operationFilter, operationTargetFilter, operationTimeFilter])
   const issues = useMemo(() => mediaIssues(mediaConsistencyReport), [mediaConsistencyReport])
   const operationActions = useMemo(
     () => [...new Set(operationJournal.map((entry) => entry.action).filter(Boolean))].sort(),
@@ -329,6 +365,10 @@ export function OpsGovernancePanel({
   const filteredDuplicateGroups = useMemo(() => (dataDiagnostics?.duplicates.groups ?? []).filter((group) =>
     includesQuery([duplicateSourceLabel(group.source), group.preview, ...group.samples].join(' '), normalizedQuery),
   ), [dataDiagnostics, normalizedQuery])
+  useEffect(() => {
+    if (activeView !== 'journal') return
+    void onFilterOperationJournal?.(operationJournalQuery)
+  }, [activeView, onFilterOperationJournal, operationJournalQuery])
   const selectedRecycleEntries = recycleBin.filter((entry) => selectedRecycleKeys.has(recycleKey(entry)))
   const selectedOperationEntries = operationJournal.filter((entry) =>
     selectedOperationKeys.has(operationKey(entry)) && canUndoOperation(entry),

@@ -18,7 +18,6 @@ type AnalyticsRange = '30' | '90' | '180'
 
 type AnalyticsReportPanelProps = {
   busy: boolean
-  browserMode: boolean
   statusOk: boolean
 }
 
@@ -31,14 +30,14 @@ const rangeOptions: Array<{ label: string; value: AnalyticsRange }> = [
 const numberFormatter = new Intl.NumberFormat('zh-CN')
 
 // 中文注释：统计面板只读取聚合结果，图表绘制保持轻量，避免引入额外图表依赖。
-export function AnalyticsReportPanel({ busy, browserMode, statusOk }: AnalyticsReportPanelProps) {
+export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelProps) {
   const analyticsBackend = useAnalyticsBackend()
   const [rangeDays, setRangeDays] = useState<AnalyticsRange>('90')
   const [report, setReport] = useState<AnalyticsReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const requestIdRef = useRef(0)
-  const canLoad = browserMode && statusOk
+  const canLoad = statusOk
 
   const summary = useMemo(() => {
     if (!report) return null
@@ -116,12 +115,7 @@ export function AnalyticsReportPanel({ busy, browserMode, statusOk }: AnalyticsR
         </NativeButton>
       </div>
 
-      {!browserMode ? (
-        <div className="analytics-empty-state">
-          <Database size={18} />
-          <span>统计报表当前通过浏览器服务聚合 MySQL 数据。</span>
-        </div>
-      ) : !statusOk ? (
+      {!statusOk ? (
         <div className="analytics-empty-state">
           <Database size={18} />
           <span>数据库连接后可查看统计报表。</span>
