@@ -11,7 +11,6 @@ export function createTagsRepository(ctx) {
     actorLabel,
     appData,
     normalizeTags,
-    rebuildTagIndex,
     syncItemTags,
     withConfiguredConn,
     writeOperationJournal,
@@ -37,7 +36,6 @@ export function createTagsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          await rebuildTagIndex(conn)
           await assertTagExists(conn, name)
           if (await tagExists(conn, newName)) throw new Error(`标签已存在：#${newName}`)
           const affectedItems = await loadAffectedTagItems(conn, [name], normalizeTags)
@@ -73,7 +71,6 @@ export function createTagsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          await rebuildTagIndex(conn)
           await assertTagExists(conn, sourceName)
           await conn.execute(
             `INSERT IGNORE INTO tags (name, color, group_name)
@@ -111,7 +108,6 @@ export function createTagsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          await rebuildTagIndex(conn)
           await assertTagExists(conn, name)
           const affectedItems = await loadAffectedTagItems(conn, [name], normalizeTags)
           const changedItemCount = await rewriteAffectedItems(conn, affectedItems, (tags) =>

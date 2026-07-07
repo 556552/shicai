@@ -16,6 +16,7 @@ const MEMORY_FORGETTING_FACTOR = 0.2345679012
 const MAX_MEMORY_COUNTER = MAX_MYSQL_UNSIGNED_INT - 1
 const MAX_MEMORY_STABILITY_DAYS = 365
 const MAX_MEMORY_INTERVAL_MINUTES = 365 * 24 * 60
+const MEMORY_BACKFILL_BATCH_SIZE = 500
 const MEMORY_ALGORITHM_CONFIGS = {
   light: {
     initial: {
@@ -459,21 +460,28 @@ async function createMemoryPlanForHistory(conn, historyId, settingsOrRetention =
 
 // 中文注释：是什么：backfillMemoryPlans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfillMemoryPlans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function backfillMemoryPlans(conn) {
-  const [rows] = await conn.query(`
-    SELECT h.id, h.group_id, h.rule_snapshot
-    FROM generation_history h
-    LEFT JOIN memory_plans p ON p.history_id = h.id
-    WHERE p.id IS NULL AND h.deleted_at IS NULL
-    ORDER BY h.created_at ASC, h.id ASC
-  `)
-
   const settings = await loadSettings(conn)
   let count = 0
-  for (const row of rows) {
-    if (historyMatchesMemoryRules(row, settings)) {
-      const created = await createMemoryPlanForHistory(conn, Number(row.id), settings)
-      if (created) count += 1
+  let lastHistoryId = 0
+  while (true) {
+    const [rows] = await conn.query(
+      `SELECT h.id, h.group_id, h.rule_snapshot
+       FROM generation_history h
+       LEFT JOIN memory_plans p ON p.history_id = h.id
+       WHERE p.id IS NULL AND h.deleted_at IS NULL AND h.id > ?
+       ORDER BY h.id ASC
+       LIMIT ${MEMORY_BACKFILL_BATCH_SIZE}`,
+      [lastHistoryId],
+    )
+    if (!rows.length) break
+    for (const row of rows) {
+      if (historyMatchesMemoryRules(row, settings)) {
+        const created = await createMemoryPlanForHistory(conn, Number(row.id), settings)
+        if (created) count += 1
+      }
     }
+    lastHistoryId = Number(rows[rows.length - 1].id)
+    if (rows.length < MEMORY_BACKFILL_BATCH_SIZE) break
   }
 
   return count

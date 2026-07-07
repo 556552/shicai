@@ -3,6 +3,7 @@ use super::*;
 const ANALYTICS_DEFAULT_RANGE_DAYS: u64 = 90;
 const ANALYTICS_MAX_RANGE_DAYS: u64 = 365;
 const ANALYTICS_MAX_RANKING_ROWS: u64 = 20;
+const ANALYTICS_RANDOM_HIT_HISTORY_LIMIT: u64 = 20_000;
 
 #[tauri::command]
 pub(crate) fn load_analytics_report(app: AppHandle, days: Option<u64>) -> AppResult<serde_json::Value> {
@@ -131,8 +132,10 @@ fn load_random_hits(conn: &mut PooledConn, days: u64) -> AppResult<Vec<serde_jso
             "SELECT result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
              FROM generation_history
              WHERE deleted_at IS NULL AND result_payload IS NOT NULL AND created_at >= {}
-             ORDER BY created_at DESC, id DESC",
-            range_start_sql(days)
+             ORDER BY created_at DESC, id DESC
+             LIMIT {}",
+            range_start_sql(days),
+            ANALYTICS_RANDOM_HIT_HISTORY_LIMIT
         ))
         .map_err(|err| format!("无法统计随机命中：{err}"))?;
     let mut hits: HashMap<u64, (u64, String)> = HashMap::new();

@@ -7984,33 +7984,6 @@ fn create_memory_plan_for_history(
     Ok(created)
 }
 
-// 中文注释：是什么：backfill_memory_plan_records 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfill_memory_plan_records 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-fn backfill_memory_plan_records(conn: &mut PooledConn) -> AppResult<u64> {
-    let rows: Vec<(u64, Option<u64>, Option<String>)> = conn
-        .query(
-            r#"
-            SELECT h.id, h.group_id, h.rule_snapshot
-            FROM generation_history h
-            LEFT JOIN memory_plans p ON p.history_id = h.id
-            WHERE p.id IS NULL AND h.deleted_at IS NULL
-            ORDER BY h.created_at ASC, h.id ASC
-            "#,
-        )
-        .map_err(|err| format!("无法读取旧历史：{err}"))?;
-
-    let settings = load_settings(conn)?;
-    let mut count = 0;
-    for (history_id, group_id, rule_snapshot) in rows {
-        if history_matches_memory_rules(group_id, rule_snapshot.as_deref(), &settings)
-            && create_memory_plan_for_history(conn, history_id, &settings)?
-        {
-            count += 1;
-        }
-    }
-
-    Ok(count)
-}
-
 fn boost_history_material_weights(conn: &mut PooledConn, history_id: u64) -> AppResult<u64> {
     let payload = conn
         .exec_first::<Option<String>, _, _>(
@@ -9444,7 +9417,7 @@ pub(crate) fn restore_backup_data(
             .map_err(|err| format!("无法恢复记忆日志：{err}"))?;
         }
         if version < 3 && !has_memory_backup && settings.memory_enabled {
-            backfill_memory_plan_records(conn)?;
+            memory_commands::backfill_memory_plan_records(conn)?;
         }
 
         rebuild_tag_index(conn)?;

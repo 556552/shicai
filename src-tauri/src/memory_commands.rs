@@ -1,5 +1,7 @@
 use super::*;
 
+const MEMORY_BACKFILL_BATCH_SIZE: usize = 500;
+
 // 中文注释：是什么：backfill_memory_plans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfill_memory_plans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn backfill_memory_plans(app: AppHandle, group_id: Option<u64>) -> AppResult<MutationResult> {
@@ -14,6 +16,47 @@ pub(crate) fn backfill_memory_plans(app: AppHandle, group_id: Option<u64>) -> Ap
         },
         data: app_data(&app, group_id),
     })
+}
+
+pub(crate) fn backfill_memory_plan_records(conn: &mut PooledConn) -> AppResult<u64> {
+    let settings = load_settings(conn)?;
+    let mut count = 0;
+    let mut last_history_id = 0;
+    loop {
+        let rows: Vec<(u64, Option<u64>, Option<String>)> = conn
+            .exec(
+                format!(
+                    r#"
+                SELECT h.id, h.group_id, h.rule_snapshot
+                FROM generation_history h
+                LEFT JOIN memory_plans p ON p.history_id = h.id
+                WHERE p.id IS NULL AND h.deleted_at IS NULL AND h.id > :last_history_id
+                ORDER BY h.id ASC
+                LIMIT {}
+                "#,
+                    MEMORY_BACKFILL_BATCH_SIZE,
+                ),
+                params! { "last_history_id" => last_history_id },
+            )
+            .map_err(|err| format!("无法读取旧历史：{err}"))?;
+        if rows.is_empty() {
+            break;
+        }
+        for (history_id, group_id, rule_snapshot) in rows.iter() {
+            if history_matches_memory_rules(*group_id, rule_snapshot.as_deref(), &settings)
+                && create_memory_plan_for_history(conn, *history_id, &settings)?
+            {
+                count += 1;
+            }
+        }
+        if let Some((history_id, _, _)) = rows.last() {
+            last_history_id = *history_id;
+        }
+        if rows.len() < MEMORY_BACKFILL_BATCH_SIZE {
+            break;
+        }
+    }
+    Ok(count)
 }
 
 // 中文注释：是什么：update_memory_review_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_memory_review_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

@@ -624,7 +624,6 @@ pub(crate) fn rename_tag(
     let mut conn = mysql_conn(&config)?;
     begin_transaction(&mut conn, "无法开始标签重命名事务")?;
     let result: AppResult<(String, u64, u64)> = (|| {
-        rebuild_tag_index(&mut conn)?;
         assert_tag_exists(&mut conn, &name)?;
         if tag_exists(&mut conn, &new_name)? {
             return Err(format!("标签已存在：#{new_name}"));
@@ -700,7 +699,6 @@ pub(crate) fn merge_tags(
     let mut conn = mysql_conn(&config)?;
     begin_transaction(&mut conn, "无法开始标签合并事务")?;
     let result: AppResult<String> = (|| {
-        rebuild_tag_index(&mut conn)?;
         assert_tag_exists(&mut conn, &source_name)?;
         conn.exec_drop(
             r#"
@@ -765,7 +763,6 @@ pub(crate) fn delete_tag(app: AppHandle, name: String, group_id: Option<u64>) ->
     let mut conn = mysql_conn(&config)?;
     begin_transaction(&mut conn, "无法开始标签删除事务")?;
     let result: AppResult<String> = (|| {
-        rebuild_tag_index(&mut conn)?;
         assert_tag_exists(&mut conn, &name)?;
         let affected_items = load_affected_tag_items(&mut conn, std::slice::from_ref(&name))?;
         let changed_count = rewrite_affected_tag_items(&mut conn, &affected_items, |tags| {

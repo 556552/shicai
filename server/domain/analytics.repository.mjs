@@ -1,6 +1,7 @@
 const DEFAULT_RANGE_DAYS = 90
 const MAX_RANGE_DAYS = 365
 const MAX_RANKING_ROWS = 20
+const RANDOM_HIT_HISTORY_LIMIT = 20_000
 
 export function createAnalyticsRepository(ctx) {
   const { withConfiguredConn } = ctx
@@ -94,7 +95,8 @@ async function loadRandomHits(conn, rangeDays) {
     `SELECT result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
      FROM generation_history
      WHERE deleted_at IS NULL AND result_payload IS NOT NULL AND created_at >= ${start}
-     ORDER BY created_at DESC, id DESC`,
+     ORDER BY created_at DESC, id DESC
+     LIMIT ${RANDOM_HIT_HISTORY_LIMIT}`,
   )
   const hitCounts = new Map()
   const lastHitAt = new Map()
