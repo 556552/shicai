@@ -1,6 +1,5 @@
 import { createReadStream } from 'node:fs'
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { mergeStoredPassword, readPublicDbConfig, writeDbConfig } from '../db/config.mjs'
 import { testMysqlConnection } from '../db/connection.mjs'
@@ -125,6 +124,7 @@ import {
   runMediaConsistencyCheck,
   writeBackupStatus,
 } from './ops.mjs'
+import { writeDataVersion, writeOperationJournal, writeRestoreOperationJournal } from './operation-journal.mjs'
 import {
   appData,
   loadPresets,
@@ -513,104 +513,6 @@ function actorLabel(req, payload = {}) {
   const explicit = optionalLabel(payload.actorLabel)
   if (!req) return explicit || 'system'
   return `browser:${accessClientKey(req)}`.slice(0, 120)
-}
-
-// 中文注释：是什么：newOperationKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 newOperationKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function newOperationKey(action) {
-  return `${action}-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}`.slice(0, 80)
-}
-
-// 中文注释：是什么：writeOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function writeOperationJournal(conn, entry) {
-  const operationKey = entry.operationKey ?? newOperationKey(entry.action ?? 'operation')
-  const action = `${entry.action ?? 'operation'}`.slice(0, 60)
-  const reversible = typeof entry.reversible === 'boolean' ? entry.reversible : operationSupportsUndo(action)
-  await conn.execute(
-    `INSERT INTO operation_journal
-      (operation_key, action, target_type, actor_label, reversible, status, summary, payload_json, before_json, after_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      operationKey,
-      action,
-      `${entry.targetType ?? 'system'}`.slice(0, 40),
-      optionalLabel(entry.actorLabel),
-      reversible ? 1 : 0,
-      entry.status ?? 'active',
-      optionalLabel(entry.summary),
-      jsonText(entry.payload),
-      jsonText(entry.before),
-      jsonText(entry.after),
-    ],
-  )
-  return operationKey
-}
-
-function operationSupportsUndo(action) {
-  return [
-    'add_items',
-    'add_complex_items',
-    'commit_import_session',
-    'add_quotes',
-    'delete_item',
-    'batch_delete_items',
-    'clear_group_items',
-    'rollback_import_session',
-    'delete_group',
-    'delete_quote_group',
-    'delete_quote',
-    'delete_history',
-    'clear_history',
-  ].includes(action)
-}
-
-// 中文注释：是什么：backupManifestStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupManifestStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-function backupManifestStats(backup) {
-  const groups = Array.isArray(backup?.groups) ? backup.groups : []
-  return {
-    version: backup?.version ?? null,
-    groups: groups.length,
-    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    items: groups.reduce((count, group) => count + (Array.isArray(group?.items) ? group.items.length : 0), 0),
-    history: Array.isArray(backup?.history) ? backup.history.length : 0,
-    quoteGroups: Array.isArray(backup?.quoteGroups) ? backup.quoteGroups.length : 0,
-    backgroundAssets: Array.isArray(backup?.backgroundAssets) ? backup.backgroundAssets.length : 0,
-    assetBytes: Number(backup?.assetBytes ?? 0) || 0,
-  }
-}
-
-// 中文注释：是什么：writeRestoreOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeRestoreOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function writeRestoreOperationJournal(conn, { actorLabel, backup, source }) {
-  try {
-    await writeOperationJournal(conn, {
-      action: 'restore_backup',
-      targetType: 'backup',
-      actorLabel,
-      reversible: false,
-      summary: source === 'zip' ? '恢复 ZIP 备份' : '恢复 JSON 备份',
-      payload: { source, ...backupManifestStats(backup) },
-      after: { restoredAt: new Date().toISOString(), source, version: backup.version ?? null },
-    })
-  } catch (error) {
-    console.warn('[operation-journal] 恢复备份日志写入失败：', error?.message ?? error)
-  }
-}
-
-// 中文注释：是什么：writeDataVersion 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeDataVersion 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-async function writeDataVersion(conn, targetType, targetId, action, before, after, operationKey, actor) {
-  await conn.execute(
-    `INSERT INTO data_versions
-      (target_type, target_id, action, operation_key, actor_label, before_json, after_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [
-      `${targetType}`.slice(0, 40),
-      Number(targetId),
-      `${action}`.slice(0, 60),
-      operationKey ?? null,
-      optionalLabel(actor),
-      jsonText(before),
-      jsonText(after),
-    ],
-  )
 }
 
 // 中文注释：是什么：softDeleteRows 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 softDeleteRows 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

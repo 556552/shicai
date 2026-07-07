@@ -1,0 +1,95 @@
+import { randomBytes } from 'node:crypto'
+import { jsonText } from '../utils/json.mjs'
+import { optionalLabel } from '../utils/names.mjs'
+
+function newOperationKey(action) {
+  return `${action}-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}`.slice(0, 80)
+}
+
+function operationSupportsUndo(action) {
+  return [
+    'add_items',
+    'add_complex_items',
+    'commit_import_session',
+    'add_quotes',
+    'delete_item',
+    'batch_delete_items',
+    'clear_group_items',
+    'rollback_import_session',
+    'delete_group',
+    'delete_quote_group',
+    'delete_quote',
+    'delete_history',
+    'clear_history',
+  ].includes(action)
+}
+
+function backupManifestStats(backup) {
+  const groups = Array.isArray(backup?.groups) ? backup.groups : []
+  return {
+    version: backup?.version ?? null,
+    groups: groups.length,
+    items: groups.reduce((count, group) => count + (Array.isArray(group?.items) ? group.items.length : 0), 0),
+    history: Array.isArray(backup?.history) ? backup.history.length : 0,
+    quoteGroups: Array.isArray(backup?.quoteGroups) ? backup.quoteGroups.length : 0,
+    backgroundAssets: Array.isArray(backup?.backgroundAssets) ? backup.backgroundAssets.length : 0,
+    assetBytes: Number(backup?.assetBytes ?? 0) || 0,
+  }
+}
+
+export async function writeOperationJournal(conn, entry) {
+  const operationKey = entry.operationKey ?? newOperationKey(entry.action ?? 'operation')
+  const action = `${entry.action ?? 'operation'}`.slice(0, 60)
+  const reversible = typeof entry.reversible === 'boolean' ? entry.reversible : operationSupportsUndo(action)
+  await conn.execute(
+    `INSERT INTO operation_journal
+      (operation_key, action, target_type, actor_label, reversible, status, summary, payload_json, before_json, after_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      operationKey,
+      action,
+      `${entry.targetType ?? 'system'}`.slice(0, 40),
+      optionalLabel(entry.actorLabel),
+      reversible ? 1 : 0,
+      entry.status ?? 'active',
+      optionalLabel(entry.summary),
+      jsonText(entry.payload),
+      jsonText(entry.before),
+      jsonText(entry.after),
+    ],
+  )
+  return operationKey
+}
+
+export async function writeRestoreOperationJournal(conn, { actorLabel, backup, source }) {
+  try {
+    await writeOperationJournal(conn, {
+      action: 'restore_backup',
+      targetType: 'backup',
+      actorLabel,
+      reversible: false,
+      summary: source === 'zip' ? '恢复 ZIP 备份' : '恢复 JSON 备份',
+      payload: { source, ...backupManifestStats(backup) },
+      after: { restoredAt: new Date().toISOString(), source, version: backup.version ?? null },
+    })
+  } catch (error) {
+    console.warn('[operation-journal] 恢复备份日志写入失败：', error?.message ?? error)
+  }
+}
+
+export async function writeDataVersion(conn, targetType, targetId, action, before, after, operationKey, actor) {
+  await conn.execute(
+    `INSERT INTO data_versions
+      (target_type, target_id, action, operation_key, actor_label, before_json, after_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      `${targetType}`.slice(0, 40),
+      Number(targetId),
+      `${action}`.slice(0, 60),
+      operationKey ?? null,
+      optionalLabel(actor),
+      jsonText(before),
+      jsonText(after),
+    ],
+  )
+}

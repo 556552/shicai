@@ -16,6 +16,7 @@ const serverRuntimeFiles = [
   'server/runtime/import-queue.mjs',
   'server/runtime/ops.mjs',
   'server/runtime/backup-zip.mjs',
+  'server/runtime/operation-journal.mjs',
   'server/runtime/open-capabilities.mjs',
   'server/runtime/http.mjs',
 ]
