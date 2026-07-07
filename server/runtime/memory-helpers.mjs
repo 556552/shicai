@@ -563,7 +563,7 @@ async function loadMemoryData(conn, settings) {
 
   const [reviewDayRows] = await conn.query(`
     SELECT
-      DATE_FORMAT(DATE(l.reviewed_at), '%Y-%m-%d') AS date,
+      DATE_FORMAT(l.reviewed_at, '%Y-%m-%d') AS date,
       COUNT(*) AS count,
       SUM(l.rating <> 'again') AS remembered_count,
       SUM(l.rating = 'again') AS forgotten_count,
@@ -574,18 +574,18 @@ async function loadMemoryData(conn, settings) {
     WHERE l.undone = 0
       AND h.deleted_at IS NULL
       AND DATE(l.reviewed_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND CURDATE()
-    GROUP BY DATE(l.reviewed_at)
+    GROUP BY DATE_FORMAT(l.reviewed_at, '%Y-%m-%d')
     ORDER BY date ASC
   `)
 
   const [streakRows] = await conn.query(`
-    SELECT DATE_FORMAT(DATE(l.reviewed_at), '%Y-%m-%d') AS date
+    SELECT DATE_FORMAT(l.reviewed_at, '%Y-%m-%d') AS date
     FROM memory_review_logs l
     INNER JOIN generation_history h ON h.id = l.history_id
     WHERE l.undone = 0
       AND h.deleted_at IS NULL
       AND DATE(l.reviewed_at) >= DATE_SUB(CURDATE(), INTERVAL 365 DAY)
-    GROUP BY DATE(l.reviewed_at)
+    GROUP BY DATE_FORMAT(l.reviewed_at, '%Y-%m-%d')
     ORDER BY date ASC
   `)
 
