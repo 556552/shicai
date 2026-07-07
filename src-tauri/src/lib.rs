@@ -8204,7 +8204,7 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             LEFT JOIN memory_reviews r ON r.plan_id = p.id
             LEFT JOIN memory_review_logs l ON l.plan_id = p.id AND l.undone = 0
             WHERE p.enabled = 1 AND h.deleted_at IS NULL
-            GROUP BY h.group_id, group_name
+            GROUP BY h.group_id, COALESCE(g.name, h.source_label, '未分组')
             ORDER BY total_plans DESC, group_name ASC
             LIMIT 12
             "#),

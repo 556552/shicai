@@ -270,7 +270,7 @@ async function loadLibraryPerformance(conn) {
      LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
      LEFT JOIN (SELECT item_id, COUNT(*) AS asset_count FROM material_assets GROUP BY item_id) a ON a.item_id = i.id
      WHERE g.deleted_at IS NULL
-     GROUP BY g.id, g.name, g.archived
+     GROUP BY g.id, g.name, g.archived, g.updated_at
      ORDER BY item_count DESC, asset_count DESC, g.updated_at DESC
      LIMIT ${MAX_RANKING_ROWS}`,
   )
