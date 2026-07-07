@@ -230,11 +230,15 @@ function materialWhereClause(filters = {}) {
   }
   if (query.sourceFilter) {
     const sourceKeyword = materialLikePattern(query.sourceFilter)
-    conditions.push(`(
-      LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
-      OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
-    )`)
-    params.push(sourceKeyword, sourceKeyword)
+    if (query.sourceFilter === 'manual' || query.sourceFilter === '手动添加') {
+      conditions.push("(i.import_session_id IS NULL AND (i.source_meta_json IS NULL OR i.source_meta_json = ''))")
+    } else {
+      conditions.push(`(
+        LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+        OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
+      )`)
+      params.push(sourceKeyword, sourceKeyword)
+    }
   }
   if (query.searchTerm) {
     const keyword = materialLikePattern(query.searchTerm)
