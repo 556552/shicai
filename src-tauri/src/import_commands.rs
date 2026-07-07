@@ -1,5 +1,7 @@
 use super::*;
 
+const IMPORT_SESSION_LIST_ITEM_LIMIT: u64 = 24;
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn stage_import_item_asset(
@@ -230,31 +232,69 @@ pub(crate) fn list_import_sessions(
         return Ok(Vec::new());
     }
     let session_ids = sessions.iter().map(|session| session.id).collect::<Vec<_>>();
-    let item_rows: Vec<Row> = conn
-        .query(format!(
-            r#"
+    let mut items_by_session: HashMap<u64, Vec<ImportItem>> = HashMap::new();
+    for session_id in &session_ids {
+        let item_rows: Vec<Row> = conn
+            .exec(
+                r#"
                 SELECT
                     *,
                     DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
                     DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
                 FROM import_items
-                WHERE session_id IN ({})
-                ORDER BY session_id ASC, sort_order ASC, id ASC
+                WHERE session_id = :session_id
+                ORDER BY
+                    CASE
+                        WHEN status = 'failed' THEN 0
+                        WHEN status IN ('draft', 'rendered', 'compressed', 'uploaded') THEN 1
+                        ELSE 2
+                    END,
+                    sort_order ASC,
+                    id ASC
+                LIMIT :item_limit
                 "#,
-            id_list(&session_ids),
-        ))
-        .map_err(|err| format!("无法读取导入明细：{err}"))?;
-    let mut items_by_session: HashMap<u64, Vec<ImportItem>> = HashMap::new();
-    for item in item_rows.into_iter().map(import_item_from_row) {
-        items_by_session.entry(item.session_id).or_default().push(item);
+                params! { "session_id" => session_id, "item_limit" => IMPORT_SESSION_LIST_ITEM_LIMIT },
+            )
+            .map_err(|err| format!("无法读取导入明细：{err}"))?;
+        items_by_session.insert(*session_id, item_rows.into_iter().map(import_item_from_row).collect());
     }
     Ok(sessions
         .into_iter()
         .map(|session| ImportSessionWithItems {
             items: items_by_session.remove(&session.id).unwrap_or_default(),
+            items_partial: session.total_count > IMPORT_SESSION_LIST_ITEM_LIMIT,
+            item_preview_count: session.total_count.min(IMPORT_SESSION_LIST_ITEM_LIMIT),
             session,
         })
         .collect())
+}
+
+#[tauri::command]
+pub(crate) fn load_import_session_detail(app: AppHandle, id: u64) -> AppResult<ImportSessionWithItems> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let session = load_import_session(&mut conn, id)?;
+    let rows: Vec<Row> = conn
+        .exec(
+            r#"
+            SELECT
+                *,
+                DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM import_items
+            WHERE session_id = :session_id
+            ORDER BY sort_order ASC, id ASC
+            "#,
+            params! { "session_id" => id },
+        )
+        .map_err(|err| format!("无法读取导入明细：{err}"))?;
+    let items = rows.into_iter().map(import_item_from_row).collect::<Vec<_>>();
+    Ok(ImportSessionWithItems {
+        item_preview_count: items.len() as u64,
+        items,
+        items_partial: false,
+        session,
+    })
 }
 
 // 中文注释：是什么：create_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

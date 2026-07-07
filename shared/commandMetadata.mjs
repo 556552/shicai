@@ -16,6 +16,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'load_data_diagnostics',
   'export_diagnostic_bundle',
   'list_background_assets',
+  'load_import_session_detail',
   'pick_background_asset',
   'load_operation_journal',
   'load_recycle_bin',

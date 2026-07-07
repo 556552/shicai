@@ -155,6 +155,7 @@ import {
   GenerationOptionsPanel,
   GenerationPresetPanel,
   type AutomationTaskConfig,
+  type ConfigTemplate,
   type GlobalSearchResult,
   HISTORY_FAVORITES_KEY,
   HistoryInspector,
@@ -700,6 +701,7 @@ function App() {
   const loadedHistoryQueryKeyRef = useRef('')
   const offlinePendingRef = useRef(0)
   const saveCancelRequestedRef = useRef(false)
+  const confirmActionResolveRef = useRef<((confirmed: boolean) => void) | null>(null)
   const confirmDialogKeyboardRef = useRef({
     confirm: () => {},
     cancel: () => {},
@@ -775,7 +777,7 @@ function App() {
       setPendingDeleteGroup(null)
       setPendingBatchDeleteIds([])
       setPendingClearGroup(null)
-      setConfirmAction(null)
+      cancelRequestedAction()
     },
   }
   const focusAfterStateUpdate = useFocusAfterStateUpdate()
@@ -1074,7 +1076,7 @@ function App() {
       return
     }
     if (confirmAction) {
-      setConfirmAction(null)
+      cancelRequestedAction()
       return
     }
     if (pendingDeleteGroup) {
@@ -1286,7 +1288,11 @@ function App() {
     setNotice('正在取消保存，当前文件或批次处理完成后会停止')
   }
   function requestConfirm(action: ConfirmAction) {
+    confirmActionResolveRef.current?.(false)
     setConfirmAction(action)
+    return new Promise<boolean>((resolve) => {
+      confirmActionResolveRef.current = resolve
+    })
   }
   function openImageViewer(images: PreviewImage[], index: number) {
     const available = images.filter((image) => image.src)
@@ -1301,6 +1307,13 @@ function App() {
     if (!action) return
     await action.onConfirm()
     setConfirmAction(null)
+    confirmActionResolveRef.current?.(true)
+    confirmActionResolveRef.current = null
+  }
+  function cancelRequestedAction() {
+    setConfirmAction(null)
+    confirmActionResolveRef.current?.(false)
+    confirmActionResolveRef.current = null
   }
 
   const selectedGroup = useMemo(
@@ -2032,6 +2045,22 @@ function App() {
       await refreshImportSessions()
     })
   }
+  async function openImportSessionReport(session: ImportTaskSession) {
+    if (!session.itemsPartial && session.items.length >= session.totalCount) {
+      setImportReportSession(session)
+      return
+    }
+    setImportReportSession(session)
+    try {
+      const detail = await importBackend.loadImportSessionDetail(session.id)
+      setImportReportSession((current) =>
+        current?.id === session.id ? importSessionWithFallbackItems(detail, current) : current,
+      )
+      setImportSessions((current) => upsertImportSession(current, detail))
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
+  }
   async function cleanupImportSessions() {
     const config = IMPORT_CLEANUP_SCOPES[importCleanupScope]
     requestConfirm({
@@ -2405,7 +2434,7 @@ function App() {
   }
   function loadMoreBackgroundAssets() {
     if (!backgroundPage?.hasMore || backgroundAssetsLoading) return
-    void loadBackgroundAssets(false, { append: true, offset: backgroundAssets.length })
+    void loadBackgroundAssets(false, { append: true, offset: backgroundPage.offset + backgroundPage.limit })
   }
   const pickFullscreenBackground = useCallback(async (forceRandom = false) => {
     if (!statusOk) return
@@ -2491,6 +2520,16 @@ function App() {
     } catch (error) {
       setNotice(errorMessage(error))
     }
+  }
+  function requestDeleteBackgroundAsset(asset: BackgroundAsset) {
+    requestConfirm({
+      eyebrow: '删除背景图',
+      title: asset.title || asset.fileName,
+      description: '确认删除这张背景图？如果它正在作为当前背景使用，会同时取消当前背景选择。',
+      confirmText: '确认删除',
+      danger: true,
+      onConfirm: () => deleteBackgroundAsset(asset),
+    })
   }
   async function refreshBackgroundAssetsAfterRestore() {
     setBackgroundAssets([])
@@ -2678,6 +2717,34 @@ function App() {
       applyData(result.data)
       setNotice(result.message)
     })
+  }
+
+  async function requestDeleteAutoTagRule(id: number) {
+    const confirmed = await requestConfirm({
+      eyebrow: '删除自动标签规则',
+      title: `规则 #${id}`,
+      description: '确认删除这条自动标签规则？已写入素材的标签不会自动撤回。',
+      confirmText: '确认删除',
+      danger: true,
+      onConfirm: async () => {
+        await deleteAutoTagRule(id)
+      },
+    })
+    return confirmed
+  }
+
+  async function requestDeleteConfigTemplate(template: ConfigTemplate) {
+    const confirmed = await requestConfirm({
+      eyebrow: '删除配置模板',
+      title: template.name,
+      description: '确认删除这个配置模板？删除后不会影响已经应用到素材库或导入流程的配置。',
+      confirmText: '确认删除',
+      danger: true,
+      onConfirm: async () => {
+        await templateCenter.remove(template)
+      },
+    })
+    return confirmed
   }
 
   async function applyAutoTagRules() {
@@ -7387,7 +7454,8 @@ function App() {
                   onPause={pauseImportSession}
                   onCancel={cancelImportSession}
                   onRetryFailed={retryFailedImportSession}
-                  onOpenReport={setImportReportSession}
+                  onOpenReport={
+                    (session) => void openImportSessionReport(session)}
                   onOpenTargetGroup={openImportTargetGroup}
                   onRollback={rollbackImportSession}
                 />
@@ -7884,7 +7952,7 @@ function App() {
           onInitializeDb={initializeDb}
           onApplyAutoTagRules={applyAutoTagRules}
           onCleanupUnusedTags={cleanupUnusedTags}
-          onDeleteAutoTagRule={deleteAutoTagRule}
+          onDeleteAutoTagRule={requestDeleteAutoTagRule}
           onLoadTagCenter={loadTagCenter}
           onLoadTagSuggestions={loadTagSuggestions}
           onListAutoTagRules={listAutoTagRules}
@@ -7895,7 +7963,7 @@ function App() {
           onUpdateTagMeta={updateTagMeta}
           onApplyConfigTemplate={templateCenter.apply}
           onCopyConfigTemplate={templateCenter.copy}
-          onDeleteConfigTemplate={templateCenter.remove}
+          onDeleteConfigTemplate={requestDeleteConfigTemplate}
           onRefreshConfigTemplates={() => void templateCenter.refresh()}
           onSaveCurrentConfigTemplate={templateCenter.saveCurrent}
           onTemplateTypeChange={templateCenter.setActiveType}
@@ -8110,7 +8178,7 @@ function App() {
           onViewDetail={
             (asset) => setBackgroundDetailAsset(asset)}
           onUpdate={updateBackgroundAsset}
-          onDelete={deleteBackgroundAsset}
+          onDelete={requestDeleteBackgroundAsset}
         />
       ) : null}
 
@@ -9015,7 +9083,7 @@ function App() {
           danger={confirmAction.danger}
           busy={busy}
           onCancel={
-            () => setConfirmAction(null)}
+            cancelRequestedAction}
           onConfirm={confirmRequestedAction}
         />
       ) : null}

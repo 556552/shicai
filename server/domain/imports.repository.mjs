@@ -50,6 +50,7 @@ export function createImportsRepository(ctx) {
     writeImportAudit,
     writeOperationJournal,
   } = ctx
+  const IMPORT_SESSION_LIST_ITEM_LIMIT = 24
 
   const importCommands = {
     // 中文注释：是什么：check_import_capacity 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 check_import_capacity 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -114,29 +115,59 @@ export function createImportsRepository(ctx) {
         if (!sessions.length) return []
         // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const ids = sessions.map((session) => session.id)
-        const [itemRows] = await conn.query(
-          `SELECT
-             *,
-             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-           FROM import_items
-           WHERE session_id IN (${ids.map(
-             /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
-             () => '?').join(',')})
-           ORDER BY session_id ASC, sort_order ASC, id ASC`,
-          ids,
-        )
         const itemsBySession = new Map()
-        for (const item of itemRows.map(importItemFromRow)) {
-          const list = itemsBySession.get(item.sessionId) ?? []
-          list.push(item)
-          itemsBySession.set(item.sessionId, list)
+        for (const sessionId of ids) {
+          const [itemRows] = await conn.execute(
+            `SELECT
+               *,
+               DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+               DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+             FROM import_items
+             WHERE session_id = ?
+             ORDER BY
+               CASE
+                 WHEN status = 'failed' THEN 0
+                 WHEN status IN ('draft', 'rendered', 'compressed', 'uploaded') THEN 1
+                 ELSE 2
+               END,
+               sort_order ASC,
+               id ASC
+             LIMIT ?`,
+            [sessionId, IMPORT_SESSION_LIST_ITEM_LIMIT],
+          )
+          itemsBySession.set(sessionId, itemRows.map(importItemFromRow))
         }
         // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         return sessions.map((session) => ({
           ...session,
           items: itemsBySession.get(session.id) ?? [],
+          itemsPartial: session.totalCount > (itemsBySession.get(session.id)?.length ?? 0),
+          itemPreviewCount: itemsBySession.get(session.id)?.length ?? 0,
         }))
+      })
+    },
+
+    async load_import_session_detail(payload) {
+      const sessionId = Number(payload.id ?? payload.sessionId)
+      if (!sessionId) throw new Error('导入任务不存在')
+      return withConfiguredConn(async (conn) => {
+        const session = await loadImportSession(conn, sessionId)
+        const [rows] = await conn.execute(
+          `SELECT
+             *,
+             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+           FROM import_items
+           WHERE session_id = ?
+           ORDER BY sort_order ASC, id ASC`,
+          [sessionId],
+        )
+        return {
+          ...session,
+          items: rows.map((row) => importItemFromRow(row)),
+          itemsPartial: false,
+          itemPreviewCount: rows.length,
+        }
       })
     },
 

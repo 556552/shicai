@@ -83,6 +83,8 @@ export type ImportTaskSession = {
   createdAt: string
   updatedAt: string
   items: ImportTaskItem[]
+  itemsPartial?: boolean
+  itemPreviewCount?: number
 }
 
 export type ImportReportFilter = 'all' | ImportItemStatus | 'pending'

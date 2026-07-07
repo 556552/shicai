@@ -46,6 +46,7 @@ const READ_COMMANDS = new Set([
   'get_material_detail',
   'check_import_capacity',
   'list_import_sessions',
+  'load_import_session_detail',
   'get_import_item_asset',
   'list_background_assets',
   'pick_background_asset',

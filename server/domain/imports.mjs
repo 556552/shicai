@@ -23,6 +23,9 @@ export function createImportsCommands(ctx) {
     async get_import_item_asset(payload, req) {
       return service.get_import_item_asset(payload, req)
     },
+    async load_import_session_detail(payload, req) {
+      return service.load_import_session_detail(payload, req)
+    },
 
     async cleanup_import_session_staging(payload, req) {
       return service.cleanup_import_session_staging(payload, req)

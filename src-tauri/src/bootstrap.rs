@@ -22,6 +22,7 @@ pub(crate) fn run() {
             crate::config_templates::apply_config_template,
             crate::import_commands::check_import_capacity,
             crate::import_commands::list_import_sessions,
+            crate::import_commands::load_import_session_detail,
             crate::import_commands::create_import_session,
             crate::import_commands::stage_import_item_asset,
             crate::import_commands::get_import_item_asset,

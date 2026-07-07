@@ -1055,6 +1055,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   list_background_assets: validateBackgroundPage,
   list_auto_tag_rules: emptyPayload,
   list_import_sessions: validateListImportSessions,
+  load_import_session_detail: (payload) => validateIdPayload(payload, 'id', '导入任务 ID'),
   load_access_audit: emptyPayload,
   load_analytics_report: validateAnalyticsReport,
   load_app_data: validateGroupIdPayload,

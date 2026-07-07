@@ -38,7 +38,7 @@ const MAX_MATERIAL_PAGE_SIZE: u64 = 500;
 const DEFAULT_HISTORY_PAGE_SIZE: u64 = 100;
 const MAX_HISTORY_PAGE_SIZE: u64 = 300;
 const DEFAULT_BACKGROUND_PAGE_SIZE: u64 = 80;
-const MAX_BACKGROUND_PAGE_SIZE: u64 = 200;
+const MAX_BACKGROUND_PAGE_SIZE: u64 = 240;
 const MAX_MYSQL_UNSIGNED_INT: u64 = 4_294_967_295;
 const MEMORY_ALGORITHM_VERSION: &str = "personal-dsr-v1";
 const MEMORY_FORGETTING_FACTOR: f64 = 0.234_567_901_2;
@@ -749,6 +749,8 @@ struct ImportSessionWithItems {
     #[serde(flatten)]
     session: ImportSession,
     items: Vec<ImportItem>,
+    items_partial: bool,
+    item_preview_count: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]

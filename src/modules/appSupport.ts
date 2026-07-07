@@ -2416,9 +2416,12 @@ export function importSessionWithFallbackItems(
   fallback?: ImportTaskSession | null,
 ) {
   const maybeItems = (session as ImportTaskSession & { items?: ImportTaskItem[] }).items
+  const fallbackItems = fallback?.id === session.id ? fallback.items : []
+  const shouldKeepFallback = Boolean(session.itemsPartial && fallbackItems.length > (maybeItems?.length ?? 0))
   return {
     ...session,
-    items: Array.isArray(maybeItems) ? maybeItems : fallback?.items ?? [],
+    items: shouldKeepFallback ? fallbackItems : Array.isArray(maybeItems) ? maybeItems : fallbackItems,
+    itemsPartial: shouldKeepFallback ? false : session.itemsPartial,
   }
 }
 

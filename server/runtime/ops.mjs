@@ -27,6 +27,8 @@ import {
 } from './config.mjs'
 
 const startedAt = new Date().toISOString()
+const IMAGE_STORAGE_STATUS_TTL_MS = 30_000
+let imageStorageStatusCache = null
 
 // 中文注释：是什么：diskHealth 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 diskHealth 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function diskHealth() {
@@ -279,6 +281,9 @@ async function readAlertHistory() {
 
 // 中文注释：是什么：imageStorageStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageStorageStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function imageStorageStatus() {
+  if (imageStorageStatusCache && Date.now() - imageStorageStatusCache.cachedAt < IMAGE_STORAGE_STATUS_TTL_MS) {
+    return imageStorageStatusCache.value
+  }
   try {
     // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：统计查询需要已迁移的媒体表；用处：图片存储健康状态；目的：复用数据库基础层连接生命周期。
     return await withConfiguredConn(async (conn) => {
@@ -301,14 +306,19 @@ async function imageStorageStatus() {
           GROUP BY file_path
         ) unique_files
       `)
-      return {
+      const value = {
         ok: true,
         fileCount: Number(rows[0]?.file_count ?? 0),
         totalBytes: Number(rows[0]?.total_bytes ?? 0),
+        cachedAt: new Date().toISOString(),
       }
+      imageStorageStatusCache = { cachedAt: Date.now(), value }
+      return value
     })
   } catch (error) {
-    return { ok: false, fileCount: 0, totalBytes: 0, message: errorMessage(error) }
+    const value = { ok: false, fileCount: 0, totalBytes: 0, message: errorMessage(error), cachedAt: new Date().toISOString() }
+    imageStorageStatusCache = { cachedAt: Date.now(), value }
+    return value
   }
 }
 

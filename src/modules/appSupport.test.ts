@@ -15,6 +15,7 @@ import {
   imageFileExtension,
   importCellValue,
   importSessionOcrQuality,
+  importSessionWithFallbackItems,
   isComplexMaterial,
   materialAssetImageSrc,
   materialListPreview,
@@ -148,5 +149,29 @@ describe('app support random helpers', () => {
     expect(formatValuePreview([unsafeValue, '可用'] as never, Symbol('bad-limit') as never)).toBe('可用')
     expect(historySourceName(null as never)).toBe('未知来源')
     expect(memorySourceName(null as never)).toBe('未知来源')
+  })
+
+  it('keeps full import report items when list refresh returns only a preview window', () => {
+    const fullSession = {
+      id: 7,
+      totalCount: 3,
+      items: [
+        { id: 1, sessionId: 7, status: 'saved' },
+        { id: 2, sessionId: 7, status: 'failed' },
+        { id: 3, sessionId: 7, status: 'saved' },
+      ],
+      itemsPartial: false,
+    } as never
+    const listPreview = {
+      id: 7,
+      totalCount: 3,
+      items: [{ id: 2, sessionId: 7, status: 'failed' }],
+      itemsPartial: true,
+    } as never
+
+    const merged = importSessionWithFallbackItems(listPreview, fullSession)
+
+    expect(merged.items).toHaveLength(3)
+    expect(merged.itemsPartial).toBe(false)
   })
 })
