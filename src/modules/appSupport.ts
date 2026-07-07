@@ -2285,8 +2285,12 @@ export function importSessionReportCsv(session: ImportTaskSession, items: Import
 
 // 中文注释：是什么：csvCell 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 csvCell 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function csvCell(value: unknown) {
-  const text = `${value ?? ''}`.replace(/\r\n|\r|\n/g, ' ')
+  const text = spreadsheetSafeCell(`${value ?? ''}`.replace(/\r\n|\r|\n/g, ' '))
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+function spreadsheetSafeCell(value: string) {
+  return /^[\t ]*[=+\-@]/.test(value) ? `'${value}` : value
 }
 
 // 中文注释：是什么：importTaskStatusLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importTaskStatusLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

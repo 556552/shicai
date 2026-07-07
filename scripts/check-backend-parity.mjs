@@ -207,6 +207,9 @@ for (const path of [
   'src-tauri/src/background_commands.rs',
   'src-tauri/src/analytics_commands.rs',
   'src-tauri/tauri.conf.json',
+  'Dockerfile',
+  'docker-compose.yml',
+  'Caddyfile',
   'scripts/validate-ops.sh',
   'docs/operations.md',
 ]) {
@@ -220,6 +223,7 @@ assertIncludes(workflowSource, 'server/runtime/**', '.github/workflows/structure
 assertIncludes(workflowSource, 'server/db/**', '.github/workflows/structure-governance.yml paths')
 assertIncludes(workflowSource, 'server/media/**', '.github/workflows/structure-governance.yml paths')
 assertIncludes(workflowSource, 'server/utils/**', '.github/workflows/structure-governance.yml paths')
+assertIncludes(workflowSource, 'npm run validate:ops', '.github/workflows/structure-governance.yml')
 assertIncludes(pullRequestTemplate, 'npm run check:backend-parity', '.github/pull_request_template.md')
 for (const contractTopic of [
   'domain commands',
@@ -741,7 +745,7 @@ const tauriSearchFulltextBlock = tauriSource.slice(
   tauriSearchFulltextStart,
   tauriSource.indexOf('\n\n// 中文注释：是什么：add_complex_request_schema', tauriSearchFulltextStart),
 )
-for (const column of ['result_name', 'result_set']) {
+for (const column of ['source_label', 'result_name', 'result_set', 'result_payload']) {
   assertIncludes(serverSearchFulltextBlock, `ADD COLUMN ${column}`, `浏览器服务 search_fulltext 迁移 ${column}`)
   assertIncludes(tauriSearchFulltextBlock, `${column} `, `Tauri search_fulltext 迁移 ${column}`)
 }

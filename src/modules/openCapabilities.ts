@@ -272,11 +272,15 @@ function materialPreview(value: string) {
   return value.trim().replace(/\s+/g, ' ').slice(0, 80) || '未命名素材'
 }
 
+function spreadsheetSafeCell(value: string) {
+  return /^[\t ]*[=+\-@]/.test(value) ? `'${value}` : value
+}
+
 function csvCell(value: string) {
-  const text = value.replace(/[\r\n]/g, ' ')
+  const text = spreadsheetSafeCell(value.replace(/[\r\n]/g, ' '))
   return /[",]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
 function tsvCell(value: string) {
-  return value.replace(/[\r\n\t]+/g, ' ').trim()
+  return spreadsheetSafeCell(value.replace(/[\r\n\t]+/g, ' ').trim())
 }

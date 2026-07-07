@@ -338,7 +338,10 @@ export function createImportsRepository(ctx) {
           )
           return { clientItemId, assetIndex, fileName: image.fileName, mimeType: image.mimeType, fileSize: image.buffer.length, contentHash: image.hash, stagingFilePath: relativePath }
         } catch (error) {
-          if (!committed) await Promise.allSettled([conn.rollback(), removeImportStagingFiles(writtenPaths)])
+          if (!committed) {
+            const rolledBack = await conn.rollback().then(() => true, () => false)
+            if (rolledBack) await removeImportStagingFiles(writtenPaths)
+          }
           throw error
         }
       })
@@ -884,8 +887,8 @@ export function createImportsRepository(ctx) {
           }
         } catch (error) {
           if (!committed) {
-            await conn.rollback()
-            await removeMaterialFiles(writtenPaths)
+            const rolledBack = await conn.rollback().then(() => true, () => false)
+            if (rolledBack) await removeMaterialFiles(writtenPaths)
           }
           throw error
         }
@@ -901,64 +904,71 @@ export function createImportsRepository(ctx) {
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await loadImportSession(conn, sessionId)
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-        const values = items.map((item, index) => {
-          const textContent = `${item.text ?? item.textPreview ?? ''}`.trim()
-          const textPreview = importTextPreview(item.textPreview || textContent)
-          return [
-            sessionId,
-            `${item.clientItemId ?? ''}`.trim().slice(0, 120) || `item-${index}`,
-            Number(item.targetGroupId) || null,
-            normalizeImportItemStatus(item.status),
-            normalizeImportItemType(item.itemType),
-            optionalTitle(item.title),
-            textPreview || null,
-            textContent || null,
-            JSON.stringify(normalizeTags(item.tags)),
-            jsonText(item.sourceMeta),
-            `${item.contentHash ?? ''}`.trim().slice(0, 64) || null,
-            `${item.perceptualHash ?? ''}`.trim().slice(0, 80) || null,
-            numberOrZero(item.imageWidth) || null,
-            numberOrZero(item.imageHeight) || null,
-            numberOrZero(item.originalSize),
-            numberOrZero(item.compressedSize),
-            `${item.stagingFilePath ?? ''}`.trim().slice(0, 512) || null,
-            Number(item.materialItemId) || null,
-            `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
-            numberOrZero(item.retryCount),
-            Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : index,
-          ]
-        })
-        await conn.query(
-          `INSERT INTO import_items
-            (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content, tags_json,
-             source_meta_json, content_hash, perceptual_hash, image_width, image_height, original_size,
-             compressed_size, staging_file_path, material_item_id, error_message, retry_count, sort_order)
-           VALUES ?
-           ON DUPLICATE KEY UPDATE
-             target_group_id = VALUES(target_group_id),
-             status = VALUES(status),
-             item_type = VALUES(item_type),
-             title = VALUES(title),
-             text_preview = VALUES(text_preview),
-             text_content = VALUES(text_content),
-             tags_json = VALUES(tags_json),
-             source_meta_json = VALUES(source_meta_json),
-             content_hash = VALUES(content_hash),
-             perceptual_hash = VALUES(perceptual_hash),
-             image_width = VALUES(image_width),
-             image_height = VALUES(image_height),
-             original_size = VALUES(original_size),
-             compressed_size = VALUES(compressed_size),
-             staging_file_path = VALUES(staging_file_path),
-             material_item_id = VALUES(material_item_id),
-             error_message = VALUES(error_message),
-             retry_count = VALUES(retry_count),
-             sort_order = VALUES(sort_order)`,
-          [values],
-        )
-        await writeImportAudit(conn, sessionId, 'upsert_items', null, null, { count: items.length })
-        return { savedCount: values.length }
+        await conn.beginTransaction()
+        try {
+          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
+          const values = items.map((item, index) => {
+            const textContent = `${item.text ?? item.textPreview ?? ''}`.trim()
+            const textPreview = importTextPreview(item.textPreview || textContent)
+            return [
+              sessionId,
+              `${item.clientItemId ?? ''}`.trim().slice(0, 120) || `item-${index}`,
+              Number(item.targetGroupId) || null,
+              normalizeImportItemStatus(item.status),
+              normalizeImportItemType(item.itemType),
+              optionalTitle(item.title),
+              textPreview || null,
+              textContent || null,
+              JSON.stringify(normalizeTags(item.tags)),
+              jsonText(item.sourceMeta),
+              `${item.contentHash ?? ''}`.trim().slice(0, 64) || null,
+              `${item.perceptualHash ?? ''}`.trim().slice(0, 80) || null,
+              numberOrZero(item.imageWidth) || null,
+              numberOrZero(item.imageHeight) || null,
+              numberOrZero(item.originalSize),
+              numberOrZero(item.compressedSize),
+              `${item.stagingFilePath ?? ''}`.trim().slice(0, 512) || null,
+              Number(item.materialItemId) || null,
+              `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
+              numberOrZero(item.retryCount),
+              Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : index,
+            ]
+          })
+          await conn.query(
+            `INSERT INTO import_items
+              (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content, tags_json,
+               source_meta_json, content_hash, perceptual_hash, image_width, image_height, original_size,
+               compressed_size, staging_file_path, material_item_id, error_message, retry_count, sort_order)
+             VALUES ?
+             ON DUPLICATE KEY UPDATE
+               target_group_id = VALUES(target_group_id),
+               status = VALUES(status),
+               item_type = VALUES(item_type),
+               title = VALUES(title),
+               text_preview = VALUES(text_preview),
+               text_content = VALUES(text_content),
+               tags_json = VALUES(tags_json),
+               source_meta_json = VALUES(source_meta_json),
+               content_hash = VALUES(content_hash),
+               perceptual_hash = VALUES(perceptual_hash),
+               image_width = VALUES(image_width),
+               image_height = VALUES(image_height),
+               original_size = VALUES(original_size),
+               compressed_size = VALUES(compressed_size),
+               staging_file_path = VALUES(staging_file_path),
+               material_item_id = VALUES(material_item_id),
+               error_message = VALUES(error_message),
+               retry_count = VALUES(retry_count),
+               sort_order = VALUES(sort_order)`,
+            [values],
+          )
+          await writeImportAudit(conn, sessionId, 'upsert_items', null, null, { count: items.length })
+          await conn.commit()
+          return { savedCount: values.length }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
       })
     },
 
@@ -1011,33 +1021,40 @@ export function createImportsRepository(ctx) {
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await loadImportSession(conn, sessionId)
-        let updatedCount = 0
-        for (const item of items) {
-          const clientItemId = `${item.clientItemId ?? ''}`.trim().slice(0, 120)
-          if (!clientItemId) continue
-          const status = normalizeImportItemStatus(item.status)
-          const [result] = await conn.execute(
-            `UPDATE import_items
-             SET status = ?,
-                 material_item_id = ?,
-                 target_group_id = COALESCE(?, target_group_id),
-                 error_message = ?,
-                 retry_count = retry_count + ?
-             WHERE session_id = ? AND client_item_id = ?`,
-            [
-              status,
-              Number(item.materialItemId) || null,
-              Number(item.targetGroupId) || null,
-              `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
-              numberOrZero(item.retryDelta),
-              sessionId,
-              clientItemId,
-            ],
-          )
-          updatedCount += Number(result.affectedRows ?? 0)
+        await conn.beginTransaction()
+        try {
+          let updatedCount = 0
+          for (const item of items) {
+            const clientItemId = `${item.clientItemId ?? ''}`.trim().slice(0, 120)
+            if (!clientItemId) continue
+            const status = normalizeImportItemStatus(item.status)
+            const [result] = await conn.execute(
+              `UPDATE import_items
+               SET status = ?,
+                   material_item_id = ?,
+                   target_group_id = COALESCE(?, target_group_id),
+                   error_message = ?,
+                   retry_count = retry_count + ?
+               WHERE session_id = ? AND client_item_id = ?`,
+              [
+                status,
+                Number(item.materialItemId) || null,
+                Number(item.targetGroupId) || null,
+                `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
+                numberOrZero(item.retryDelta),
+                sessionId,
+                clientItemId,
+              ],
+            )
+            updatedCount += Number(result.affectedRows ?? 0)
+          }
+          await writeImportAudit(conn, sessionId, 'update_items', null, null, { count: updatedCount })
+          await conn.commit()
+          return { updatedCount }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
-        await writeImportAudit(conn, sessionId, 'update_items', null, null, { count: updatedCount })
-        return { updatedCount }
       })
     },
 

@@ -1233,9 +1233,11 @@ pub(crate) fn commit_import_session(
 
     if let Err(err) = save_result {
         if !committed {
-            let _ = conn.query_drop("ROLLBACK");
-            for path in &written_paths {
-                let _ = fs::remove_file(path);
+            let rolled_back = conn.query_drop("ROLLBACK").is_ok();
+            if rolled_back {
+                for path in &written_paths {
+                    let _ = fs::remove_file(path);
+                }
             }
         }
         return Err(err);
@@ -1461,91 +1463,102 @@ pub(crate) fn upsert_import_items(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let _ = load_import_session(&mut conn, session_id)?;
-    for (index, item) in items.iter().enumerate() {
-        let client_item_id = normalize_short_label(Some(item.client_item_id.clone()), "item", 120);
-        let text_content = if item.text.trim().is_empty() {
-            item.text_preview.trim()
-        } else {
-            item.text.trim()
-        };
-        let text_preview = import_text_preview(if item.text_preview.trim().is_empty() {
-            text_content
-        } else {
-            item.text_preview.trim()
-        });
-        let tags_json = serde_json::to_string(&normalize_backup_tags(&item.tags, &[]))
-            .unwrap_or_else(|_| "[]".to_string());
-        conn.exec_drop(
-            r#"
-            INSERT INTO import_items
-                (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content,
-                 tags_json, source_meta_json, content_hash, perceptual_hash, image_width, image_height,
-                 original_size, compressed_size, staging_file_path, material_item_id, error_message,
-                 retry_count, sort_order)
-            VALUES
-                (:session_id, :client_item_id, :target_group_id, :status, :item_type, :title, :text_preview, :text_content,
-                 :tags_json, :source_meta_json, :content_hash, :perceptual_hash, :image_width, :image_height,
-                 :original_size, :compressed_size, :staging_file_path, :material_item_id, :error_message,
-                 :retry_count, :sort_order)
-            ON DUPLICATE KEY UPDATE
-                target_group_id = VALUES(target_group_id),
-                status = VALUES(status),
-                item_type = VALUES(item_type),
-                title = VALUES(title),
-                text_preview = VALUES(text_preview),
-                text_content = VALUES(text_content),
-                tags_json = VALUES(tags_json),
-                source_meta_json = VALUES(source_meta_json),
-                content_hash = VALUES(content_hash),
-                perceptual_hash = VALUES(perceptual_hash),
-                image_width = VALUES(image_width),
-                image_height = VALUES(image_height),
-                original_size = VALUES(original_size),
-                compressed_size = VALUES(compressed_size),
-                staging_file_path = VALUES(staging_file_path),
-                material_item_id = VALUES(material_item_id),
-                error_message = VALUES(error_message),
-                retry_count = VALUES(retry_count),
-                sort_order = VALUES(sort_order)
-            "#,
-            params! {
-                "session_id" => session_id,
-                "client_item_id" => client_item_id,
-                "target_group_id" => item.target_group_id,
-                "status" => normalize_import_item_status(Some(item.status.clone()), "draft"),
-                "item_type" => normalize_short_label(Some(item.item_type.clone()), "text", 24),
-                "title" => optional_title(item.title.clone()),
-                "text_preview" => if text_preview.is_empty() { None } else { Some(text_preview) },
-                "text_content" => if text_content.is_empty() { None } else { Some(text_content) },
-                "tags_json" => tags_json,
-                "source_meta_json" => json_text(item.source_meta.clone()),
-                "content_hash" => optional_label(Some(item.content_hash.clone())),
-                "perceptual_hash" => optional_label(Some(item.perceptual_hash.clone())),
-                "image_width" => item.image_width,
-                "image_height" => item.image_height,
-                "original_size" => item.original_size,
-                "compressed_size" => item.compressed_size,
-                "staging_file_path" => optional_label(Some(item.staging_file_path.clone())).map(|value| value.chars().take(512).collect::<String>()),
-                "material_item_id" => item.material_item_id,
-                "error_message" => optional_label(Some(item.error_message.clone())).map(|value| value.chars().take(2000).collect::<String>()),
-                "retry_count" => item.retry_count,
-                "sort_order" => if item.sort_order > 0 { item.sort_order } else { index as u64 },
-            },
-        )
-        .map_err(|err| format!("无法保存导入明细：{err}"))?;
+    begin_transaction(&mut conn, "无法开始保存导入明细事务")?;
+    let result: AppResult<u64> = (|| {
+        for (index, item) in items.iter().enumerate() {
+            let client_item_id = normalize_short_label(Some(item.client_item_id.clone()), "item", 120);
+            let text_content = if item.text.trim().is_empty() {
+                item.text_preview.trim()
+            } else {
+                item.text.trim()
+            };
+            let text_preview = import_text_preview(if item.text_preview.trim().is_empty() {
+                text_content
+            } else {
+                item.text_preview.trim()
+            });
+            let tags_json = serde_json::to_string(&normalize_backup_tags(&item.tags, &[]))
+                .unwrap_or_else(|_| "[]".to_string());
+            conn.exec_drop(
+                r#"
+                INSERT INTO import_items
+                    (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content,
+                     tags_json, source_meta_json, content_hash, perceptual_hash, image_width, image_height,
+                     original_size, compressed_size, staging_file_path, material_item_id, error_message,
+                     retry_count, sort_order)
+                VALUES
+                    (:session_id, :client_item_id, :target_group_id, :status, :item_type, :title, :text_preview, :text_content,
+                     :tags_json, :source_meta_json, :content_hash, :perceptual_hash, :image_width, :image_height,
+                     :original_size, :compressed_size, :staging_file_path, :material_item_id, :error_message,
+                     :retry_count, :sort_order)
+                ON DUPLICATE KEY UPDATE
+                    target_group_id = VALUES(target_group_id),
+                    status = VALUES(status),
+                    item_type = VALUES(item_type),
+                    title = VALUES(title),
+                    text_preview = VALUES(text_preview),
+                    text_content = VALUES(text_content),
+                    tags_json = VALUES(tags_json),
+                    source_meta_json = VALUES(source_meta_json),
+                    content_hash = VALUES(content_hash),
+                    perceptual_hash = VALUES(perceptual_hash),
+                    image_width = VALUES(image_width),
+                    image_height = VALUES(image_height),
+                    original_size = VALUES(original_size),
+                    compressed_size = VALUES(compressed_size),
+                    staging_file_path = VALUES(staging_file_path),
+                    material_item_id = VALUES(material_item_id),
+                    error_message = VALUES(error_message),
+                    retry_count = VALUES(retry_count),
+                    sort_order = VALUES(sort_order)
+                "#,
+                params! {
+                    "session_id" => session_id,
+                    "client_item_id" => client_item_id,
+                    "target_group_id" => item.target_group_id,
+                    "status" => normalize_import_item_status(Some(item.status.clone()), "draft"),
+                    "item_type" => normalize_short_label(Some(item.item_type.clone()), "text", 24),
+                    "title" => optional_title(item.title.clone()),
+                    "text_preview" => if text_preview.is_empty() { None } else { Some(text_preview) },
+                    "text_content" => if text_content.is_empty() { None } else { Some(text_content) },
+                    "tags_json" => tags_json,
+                    "source_meta_json" => json_text(item.source_meta.clone()),
+                    "content_hash" => optional_label(Some(item.content_hash.clone())),
+                    "perceptual_hash" => optional_label(Some(item.perceptual_hash.clone())),
+                    "image_width" => item.image_width,
+                    "image_height" => item.image_height,
+                    "original_size" => item.original_size,
+                    "compressed_size" => item.compressed_size,
+                    "staging_file_path" => optional_label(Some(item.staging_file_path.clone())).map(|value| value.chars().take(512).collect::<String>()),
+                    "material_item_id" => item.material_item_id,
+                    "error_message" => optional_label(Some(item.error_message.clone())).map(|value| value.chars().take(2000).collect::<String>()),
+                    "retry_count" => item.retry_count,
+                    "sort_order" => if item.sort_order > 0 { item.sort_order } else { index as u64 },
+                },
+            )
+            .map_err(|err| format!("无法保存导入明细：{err}"))?;
+        }
+        write_import_audit(
+            &mut conn,
+            session_id,
+            "upsert_items",
+            None,
+            None,
+            Some(serde_json::json!({ "count": items.len() })),
+            None,
+        )?;
+        Ok(items.len() as u64)
+    })();
+    match result {
+        Ok(saved_count) => {
+            commit_transaction(&mut conn, "无法提交导入明细")?;
+            Ok(CountResult { saved_count })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
     }
-    write_import_audit(
-        &mut conn,
-        session_id,
-        "upsert_items",
-        None,
-        None,
-        Some(serde_json::json!({ "count": items.len() })),
-        None,
-    )?;
-    Ok(CountResult {
-        saved_count: items.len() as u64,
-    })
 }
 
 // 中文注释：是什么：update_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1621,45 +1634,58 @@ pub(crate) fn update_import_items(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let _ = load_import_session(&mut conn, session_id)?;
-    let mut updated_count = 0;
-    for item in items {
-        let client_item_id = item.client_item_id.trim().chars().take(120).collect::<String>();
-        if client_item_id.is_empty() {
-            continue;
+    begin_transaction(&mut conn, "无法开始更新导入明细事务")?;
+    let result: AppResult<u64> = (|| {
+        let mut updated_count = 0;
+        for item in items {
+            let client_item_id = item.client_item_id.trim().chars().take(120).collect::<String>();
+            if client_item_id.is_empty() {
+                continue;
+            }
+            conn.exec_drop(
+                r#"
+                UPDATE import_items
+                SET status = :status,
+                    material_item_id = :material_item_id,
+                    target_group_id = COALESCE(:target_group_id, target_group_id),
+                    error_message = :error_message,
+                    retry_count = retry_count + :retry_delta
+                WHERE session_id = :session_id AND client_item_id = :client_item_id
+                "#,
+                params! {
+                    "session_id" => session_id,
+                    "client_item_id" => client_item_id,
+                    "status" => normalize_import_item_status(Some(item.status), "draft"),
+                    "material_item_id" => item.material_item_id,
+                    "target_group_id" => item.target_group_id,
+                    "error_message" => optional_label(Some(item.error_message)).map(|value| value.chars().take(2000).collect::<String>()),
+                    "retry_delta" => item.retry_delta,
+                },
+            )
+            .map_err(|err| format!("无法更新导入明细：{err}"))?;
+            updated_count += conn.affected_rows();
         }
-        conn.exec_drop(
-            r#"
-            UPDATE import_items
-            SET status = :status,
-                material_item_id = :material_item_id,
-                target_group_id = COALESCE(:target_group_id, target_group_id),
-                error_message = :error_message,
-                retry_count = retry_count + :retry_delta
-            WHERE session_id = :session_id AND client_item_id = :client_item_id
-            "#,
-            params! {
-                "session_id" => session_id,
-                "client_item_id" => client_item_id,
-                "status" => normalize_import_item_status(Some(item.status), "draft"),
-                "material_item_id" => item.material_item_id,
-                "target_group_id" => item.target_group_id,
-                "error_message" => optional_label(Some(item.error_message)).map(|value| value.chars().take(2000).collect::<String>()),
-                "retry_delta" => item.retry_delta,
-            },
-        )
-        .map_err(|err| format!("无法更新导入明细：{err}"))?;
-        updated_count += conn.affected_rows();
+        write_import_audit(
+            &mut conn,
+            session_id,
+            "update_items",
+            None,
+            None,
+            Some(serde_json::json!({ "count": updated_count })),
+            None,
+        )?;
+        Ok(updated_count)
+    })();
+    match result {
+        Ok(updated_count) => {
+            commit_transaction(&mut conn, "无法提交导入明细更新")?;
+            Ok(UpdatedCountResult { updated_count })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
     }
-    write_import_audit(
-        &mut conn,
-        session_id,
-        "update_items",
-        None,
-        None,
-        Some(serde_json::json!({ "count": updated_count })),
-        None,
-    )?;
-    Ok(UpdatedCountResult { updated_count })
 }
 
 // 中文注释：是什么：rollback_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rollback_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

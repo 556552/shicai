@@ -903,8 +903,8 @@ export function createMaterialsRepository(ctx) {
         } catch (error) {
           if (!committed) {
             // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-            await conn.rollback().catch(() => {})
-            await removeMaterialFiles(writtenPaths)
+            const rolledBack = await conn.rollback().then(() => true, () => false)
+            if (rolledBack) await removeMaterialFiles(writtenPaths)
           }
           throw error
         }
@@ -1006,6 +1006,7 @@ export function createMaterialsRepository(ctx) {
         const writtenPaths = []
 
         await conn.beginTransaction()
+        let committed = false
         try {
           let sortOrder = 0
           for (const asset of keptAssets) {
@@ -1049,9 +1050,12 @@ export function createMaterialsRepository(ctx) {
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_complex_item', before[0] ?? null, after[0] ?? null, null, actor)
           await conn.commit()
+          committed = true
         } catch (error) {
-          await conn.rollback()
-          await removeMaterialFiles(writtenPaths)
+          if (!committed) {
+            const rolledBack = await conn.rollback().then(() => true, () => false)
+            if (rolledBack) await removeMaterialFiles(writtenPaths)
+          }
           throw error
         }
 

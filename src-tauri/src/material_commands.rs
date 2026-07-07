@@ -825,8 +825,11 @@ pub(crate) fn add_complex_items(
                 return Err(error);
             }
             if let Err(err) = conn.query_drop("COMMIT") {
-                for path in written_paths {
-                    let _ = fs::remove_file(path);
+                let rolled_back = conn.query_drop("ROLLBACK").is_ok();
+                if rolled_back {
+                    for path in written_paths {
+                        let _ = fs::remove_file(path);
+                    }
                 }
                 return Err(format!("无法提交复杂素材：{err}"));
             }
@@ -1460,8 +1463,15 @@ pub(crate) fn update_complex_item(
 
     match save_result {
         Ok(()) => {
-            conn.query_drop("COMMIT")
-                .map_err(|err| format!("无法提交复杂素材更新：{err}"))?;
+            if let Err(err) = conn.query_drop("COMMIT") {
+                let rolled_back = conn.query_drop("ROLLBACK").is_ok();
+                if rolled_back {
+                    for path in written_paths {
+                        let _ = fs::remove_file(path);
+                    }
+                }
+                return Err(format!("无法提交复杂素材更新：{err}"));
+            }
             if let Err(error) = remove_unreferenced_material_files(
                 &mut conn,
                 &app,

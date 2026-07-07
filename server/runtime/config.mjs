@@ -47,7 +47,8 @@ export const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
 export const ACCESS_PASSWORD_ITERATIONS = 120000
 export const ACCESS_READ_ONLY_DEFAULT = /^(1|true|yes)$/i.test(process.env.ACCESS_READ_ONLY ?? '')
 export const ACCESS_COOKIE_SECURE_MODE = `${process.env.ACCESS_COOKIE_SECURE ?? 'auto'}`.trim().toLowerCase()
-export const CONTENT_SECURITY_POLICY = `${process.env.CONTENT_SECURITY_POLICY ?? ''}`.trim()
+const DEFAULT_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+export const CONTENT_SECURITY_POLICY = `${process.env.CONTENT_SECURITY_POLICY ?? DEFAULT_CONTENT_SECURITY_POLICY}`.trim()
 
 export const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
 export const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })

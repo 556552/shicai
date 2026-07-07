@@ -3984,12 +3984,14 @@ fn add_config_template_center_schema(conn: &mut PooledConn) -> AppResult<()> {
 
 // 中文注释：全局搜索先走 MySQL 全文索引，拼音首字母和模糊匹配由搜索模块做轻量补偿。
 fn add_search_fulltext_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "generation_history", "source_label VARCHAR(120) NULL")?;
     add_column_if_missing(conn, "generation_history", "result_name VARCHAR(160) NULL")?;
     add_column_if_missing(
         conn,
         "generation_history",
         "result_set TINYINT(1) NOT NULL DEFAULT 0",
     )?;
+    add_column_if_missing(conn, "generation_history", "result_payload LONGTEXT NULL")?;
     add_index_if_missing(
         conn,
         "material_items",
@@ -5710,12 +5712,7 @@ fn load_items_for_group_ids(
     conn: &mut PooledConn,
     group_ids: impl IntoIterator<Item = u64>,
 ) -> AppResult<Vec<MaterialItem>> {
-    let ids: Vec<u64> = group_ids
-        .into_iter()
-        .filter(|id| *id > 0)
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
+    let ids = unique_ids(group_ids.into_iter().collect());
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -9426,8 +9423,13 @@ pub(crate) fn restore_backup_data(
 
     match result {
         Ok(default_group_id) => {
-            conn.query_drop("COMMIT")
-                .map_err(|err| format!("无法提交恢复事务：{err}"))?;
+            if let Err(err) = conn.query_drop("COMMIT") {
+                let rolled_back = conn.query_drop("ROLLBACK").is_ok();
+                if rolled_back {
+                    remove_material_files(app, &written_file_paths);
+                }
+                return Err(format!("无法提交恢复事务：{err}"));
+            }
             clear_background_summary_cache();
             remove_material_files(app, &old_file_paths);
             Ok(default_group_id)

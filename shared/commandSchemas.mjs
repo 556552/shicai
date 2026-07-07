@@ -8,6 +8,7 @@ const MAX_IMAGE_BASE64_LENGTH = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256, MAX_TH
 const MAX_COMPLEX_MATERIAL_ITEMS = 2_500, MAX_IMAGE_UPLOADS_PER_REQUEST = 120, MAX_IMAGES_PER_MATERIAL = 1000
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
+const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
 const MATERIAL_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'favorite', 'pinned'])
 const MATERIAL_TYPE_FILTERS = new Set(['all', 'text', 'image', 'gallery', 'mixed', 'multiline'])
 const MATERIAL_WEIGHT_FILTERS = new Set(['all', 'zero', 'positive', 'heavy'])
@@ -161,6 +162,8 @@ function nullablePositiveInteger(value, label) {
     ? null
     : positiveInteger(value, label)
 }
+
+function nullableImportItemId(value, label) { return value === undefined || value === null || value === '' || Number(value) <= 0 ? null : positiveInteger(value, label) }
 
 function limitedSearchText(value, label = '搜索内容') {
   return optionalString(value, label, 500) ?? ''
@@ -963,13 +966,12 @@ function validateStageImportItemAsset(payload) {
   }
 }
 
-function validateUpsertImportItems(payload) {
-  const source = validateImportSessionId(payload)
-  return {
-    ...source,
-    items: objectArray(source.items, '导入条目', MAX_ARRAY_LENGTH),
-  }
+function validateImportItemPayload(payload, index) {
+  const source = plainObject(payload, `导入条目 ${index + 1}`), label = `导入条目 ${index + 1}`
+  return { ...source, clientItemId: requiredString(source.clientItemId, `${label}客户端 ID`, 120), targetGroupId: nullableImportItemId(source.targetGroupId, `${label}目标素材库 ID`), status: allowedValue(source.status, IMPORT_ITEM_STATUSES, `${label}状态`, 'draft'), itemType: optionalString(source.itemType, `${label}类型`, 24) ?? 'text', title: optionalText(source.title, `${label}标题`, 1000), textPreview: optionalText(source.textPreview, `${label}预览`, 1000) ?? '', text: optionalText(source.text, `${label}正文`, MAX_TEXT_LENGTH) ?? '', tags: stringArray(source.tags ?? [], `${label}标签`, MAX_ARRAY_LENGTH).map((tag) => tag.slice(0, MAX_TAG_NAME_LENGTH)), sourceMeta: source.sourceMeta === undefined || source.sourceMeta === null ? null : objectOrEmpty(source.sourceMeta, `${label}来源信息`), contentHash: optionalString(source.contentHash, `${label}内容哈希`, 64) ?? '', perceptualHash: optionalString(source.perceptualHash, `${label}感知哈希`, 80) ?? '', imageWidth: source.imageWidth === undefined ? undefined : boundedInteger(source.imageWidth, `${label}图片宽度`, 0, Number.MAX_SAFE_INTEGER, 0), imageHeight: source.imageHeight === undefined ? undefined : boundedInteger(source.imageHeight, `${label}图片高度`, 0, Number.MAX_SAFE_INTEGER, 0), originalSize: boundedInteger(source.originalSize, `${label}原始大小`, 0, Number.MAX_SAFE_INTEGER, 0), compressedSize: boundedInteger(source.compressedSize, `${label}压缩大小`, 0, Number.MAX_SAFE_INTEGER, 0), stagingFilePath: optionalString(source.stagingFilePath, `${label}暂存路径`, 512) ?? '', materialItemId: nullableImportItemId(source.materialItemId, `${label}素材 ID`), errorMessage: optionalString(source.errorMessage, `${label}错误信息`, 2000) ?? '', retryCount: boundedInteger(source.retryCount, `${label}重试次数`, 0, Number.MAX_SAFE_INTEGER, 0), retryDelta: boundedInteger(source.retryDelta, `${label}重试增量`, 0, Number.MAX_SAFE_INTEGER, 0), sortOrder: boundedInteger(source.sortOrder, `${label}排序`, 0, Number.MAX_SAFE_INTEGER, index) }
 }
+
+function validateUpsertImportItems(payload) { const source = validateImportSessionId(payload); return { ...source, items: objectArray(source.items, '导入条目', MAX_ARRAY_LENGTH).map(validateImportItemPayload) } }
 
 function validateAddComplexItems(payload) {
   const source = plainObject(payload)

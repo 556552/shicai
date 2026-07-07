@@ -1436,8 +1436,10 @@ async function addSearchFulltextSchema(conn) {
     })
   }
 
+  await addColumn('ALTER TABLE generation_history ADD COLUMN source_label VARCHAR(120) NULL')
   await addColumn('ALTER TABLE generation_history ADD COLUMN result_name VARCHAR(160) NULL')
   await addColumn('ALTER TABLE generation_history ADD COLUMN result_set TINYINT(1) NOT NULL DEFAULT 0')
+  await addColumn('ALTER TABLE generation_history ADD COLUMN result_payload LONGTEXT NULL')
   await addFulltext('ALTER TABLE material_items ADD FULLTEXT KEY ftx_material_global_search (title, value, tags_json, note)')
   await addFulltext('ALTER TABLE quote_items ADD FULLTEXT KEY ftx_quote_global_search (value, tags_json)')
   await addFulltext('ALTER TABLE generation_history ADD FULLTEXT KEY ftx_history_global_search (result_name, source_label, result, rule_snapshot)')

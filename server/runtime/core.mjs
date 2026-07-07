@@ -721,6 +721,7 @@ async function undoOperation(conn, operationId, actor) {
   }
 
   await conn.beginTransaction()
+  let committed = false
   try {
     let message = '操作已撤销'
     if (['add_items', 'add_complex_items', 'commit_import_session'].includes(operation.action)) {
@@ -1746,12 +1747,15 @@ async function restoreBackupData(conn, backup, options = {}) {
 
     await rebuildTagIndex(conn)
     await conn.commit()
+    committed = true
     clearMediaRuntimeCaches()
     await removeMaterialFiles(oldFilePaths)
     return restoredSettings.defaultGroupId
   } catch (error) {
-    await conn.rollback()
-    await removeMaterialFiles(writtenPaths)
+    if (!committed) {
+      const rolledBack = await conn.rollback().then(() => true, () => false)
+      if (rolledBack) await removeMaterialFiles(writtenPaths)
+    }
     throw error
   }
 }

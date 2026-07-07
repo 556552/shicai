@@ -555,7 +555,7 @@ function logAccess(req, res, requestIdValue, startedAtMs) {
       path: req.url?.split('?')[0] ?? '/',
       statusCode: res.statusCode,
       durationMs: Date.now() - startedAtMs,
-      ip: req.socket.remoteAddress ?? '',
+      ip: accessClientKey(req),
       userAgent: req.headers['user-agent'] ?? '',
     })
   })

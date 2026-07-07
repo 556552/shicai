@@ -228,7 +228,7 @@ pub(crate) fn load_history_result(app: AppHandle, id: u64) -> AppResult<String> 
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     conn.exec_first::<String, _, _>(
-        "SELECT result FROM generation_history WHERE id = :id",
+        "SELECT result FROM generation_history WHERE id = :id AND deleted_at IS NULL",
         params! { "id" => id },
     )
     .map_err(|err| format!("无法读取历史详情：{err}"))?
@@ -243,7 +243,7 @@ pub(crate) fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryR
     let mut conn = mysql_conn(&config)?;
     let (text, raw_payload) = conn
         .exec_first::<(String, Option<String>), _, _>(
-            "SELECT result, result_payload FROM generation_history WHERE id = :id",
+            "SELECT result, result_payload FROM generation_history WHERE id = :id AND deleted_at IS NULL",
             params! { "id" => id },
         )
         .map_err(|err| format!("无法读取历史详情：{err}"))?
@@ -301,7 +301,7 @@ pub(crate) fn toggle_history_favorite(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     conn.exec_drop(
-        "UPDATE generation_history SET favorite = :favorite WHERE id = :id",
+        "UPDATE generation_history SET favorite = :favorite WHERE id = :id AND deleted_at IS NULL",
         params! { "favorite" => if favorite { 1 } else { 0 }, "id" => id },
     )
     .map_err(|err| format!("无法更新历史收藏：{err}"))?;

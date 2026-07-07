@@ -63,6 +63,9 @@ on:
       - 'src-tauri/src/background_commands.rs'
       - 'src-tauri/src/analytics_commands.rs'
       - 'src-tauri/tauri.conf.json'
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'Caddyfile'
       - 'scripts/check-backend-parity.mjs'
       - 'scripts/check-structure-governance.mjs'
       - 'scripts/validate-ops.sh'
@@ -137,6 +140,9 @@ on:
       - 'src-tauri/src/background_commands.rs'
       - 'src-tauri/src/analytics_commands.rs'
       - 'src-tauri/tauri.conf.json'
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'Caddyfile'
       - 'scripts/check-backend-parity.mjs'
       - 'scripts/check-structure-governance.mjs'
       - 'scripts/validate-ops.sh'
@@ -160,3 +166,4 @@ jobs:
       - run: npm ci
       - run: npm run check:structure
       - run: npm run check:backend-parity
+      - run: npm run validate:ops

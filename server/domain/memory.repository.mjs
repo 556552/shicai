@@ -535,6 +535,10 @@ export function createMemoryRepository(ctx) {
 }
 
 function csvCell(value) {
-  const text = `${value ?? ''}`.replace(/\r?\n/g, ' ')
+  const text = spreadsheetSafeCell(`${value ?? ''}`.replace(/\r?\n/g, ' '))
   return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+}
+
+function spreadsheetSafeCell(value) {
+  return /^[\t ]*[=+\-@]/.test(value) ? `'${value}` : value
 }
