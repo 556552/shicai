@@ -17,7 +17,7 @@ pub(crate) fn restore_backup(app: AppHandle, backup: BackupData) -> AppResult<Mu
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let default_group_id = restore_backup_data(&app, &mut conn, backup)?;
-    let _ = write_operation_journal(
+    if let Err(err) = write_operation_journal(
         &mut conn,
         "restore_backup",
         "backup",
@@ -25,7 +25,9 @@ pub(crate) fn restore_backup(app: AppHandle, backup: BackupData) -> AppResult<Mu
         None,
         None,
         Some(serde_json::json!({ "defaultGroupId": default_group_id })),
-    )?;
+    ) {
+        eprintln!("[operation-journal] 恢复备份日志写入失败：{err}");
+    }
     Ok(MutationResult {
         message: "备份已恢复".to_string(),
         data: app_data(&app, default_group_id),

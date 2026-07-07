@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import path from 'node:path'
@@ -65,9 +66,24 @@ function webhookHostIsPrivate(hostname) {
   if (version === 6) {
     if (host === '::' || host === '::1') return true
     if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80')) return true
-    if (host.startsWith('::ffff:')) return ipv4IsPrivate(host.slice('::ffff:'.length))
+    const mappedIpv4 = ipv4FromMappedIpv6(host)
+    if (mappedIpv4) return ipv4IsPrivate(mappedIpv4)
   }
   return false
+}
+
+function ipv4FromMappedIpv6(host) {
+  if (!host.startsWith('::ffff:')) return ''
+  const suffix = host.slice('::ffff:'.length)
+  if (suffix.includes('.')) return suffix
+  const parts = suffix.split(':').filter(Boolean)
+  if (parts.length < 2) return ''
+  const high = Number.parseInt(parts[parts.length - 2], 16)
+  const low = Number.parseInt(parts[parts.length - 1], 16)
+  if (!Number.isInteger(high) || !Number.isInteger(low) || high < 0 || high > 0xffff || low < 0 || low > 0xffff) {
+    return ''
+  }
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`
 }
 
 function ipv4IsPrivate(value) {
@@ -85,6 +101,24 @@ function ipv4IsPrivate(value) {
     (a === 198 && (b === 18 || b === 19)) ||
     a >= 224
   )
+}
+
+async function assertWebhookTargetAllowed(url) {
+  if (OPEN_WEBHOOK_ALLOWED_HOSTS.length) return
+  const parsed = new URL(url)
+  if (webhookHostIsPrivate(parsed.hostname)) {
+    throw new Error('Webhook 地址默认不允许指向本机或内网主机，请配置 OPEN_WEBHOOK_ALLOWED_HOSTS 后再使用')
+  }
+  if (isIP(parsed.hostname)) return
+  let addresses
+  try {
+    addresses = await lookup(parsed.hostname, { all: true, verbatim: true })
+  } catch {
+    throw new Error('Webhook 主机无法解析')
+  }
+  if (addresses.some((entry) => webhookHostIsPrivate(entry.address))) {
+    throw new Error('Webhook 主机解析到本机或内网地址，请配置 OPEN_WEBHOOK_ALLOWED_HOSTS 后再使用')
+  }
 }
 
 export async function loadOpenCapabilitySettings() {
@@ -153,6 +187,7 @@ function webhookHeaders(settings, event, body) {
 
 async function postOpenWebhook(settings, event, payload) {
   if (!settings.webhook.url) throw new Error('请先填写 Webhook 地址')
+  await assertWebhookTargetAllowed(settings.webhook.url)
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), OPEN_WEBHOOK_TIMEOUT_MS)
   const body = JSON.stringify({

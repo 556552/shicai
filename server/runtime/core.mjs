@@ -196,6 +196,7 @@ const startedAt = new Date().toISOString()
 
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 1000
+const MAX_IMAGE_UPLOADS_PER_REQUEST = 120
 // 中文注释：是什么：normalizedWeight 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizedWeight 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizedWeight(value) {
   const weight = safeNumber(value) ?? 0
@@ -522,16 +523,18 @@ function newOperationKey(action) {
 // 中文注释：是什么：writeOperationJournal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeOperationJournal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeOperationJournal(conn, entry) {
   const operationKey = entry.operationKey ?? newOperationKey(entry.action ?? 'operation')
+  const action = `${entry.action ?? 'operation'}`.slice(0, 60)
+  const reversible = typeof entry.reversible === 'boolean' ? entry.reversible : operationSupportsUndo(action)
   await conn.execute(
     `INSERT INTO operation_journal
       (operation_key, action, target_type, actor_label, reversible, status, summary, payload_json, before_json, after_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       operationKey,
-      `${entry.action ?? 'operation'}`.slice(0, 60),
+      action,
       `${entry.targetType ?? 'system'}`.slice(0, 40),
       optionalLabel(entry.actorLabel),
-      entry.reversible === false ? 0 : 1,
+      reversible ? 1 : 0,
       entry.status ?? 'active',
       optionalLabel(entry.summary),
       jsonText(entry.payload),
@@ -540,6 +543,24 @@ async function writeOperationJournal(conn, entry) {
     ],
   )
   return operationKey
+}
+
+function operationSupportsUndo(action) {
+  return [
+    'add_items',
+    'add_complex_items',
+    'commit_import_session',
+    'add_quotes',
+    'delete_item',
+    'batch_delete_items',
+    'clear_group_items',
+    'rollback_import_session',
+    'delete_group',
+    'delete_quote_group',
+    'delete_quote',
+    'delete_history',
+    'clear_history',
+  ].includes(action)
 }
 
 // 中文注释：是什么：backupManifestStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupManifestStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -910,14 +931,29 @@ async function createBackupData(conn, options = {}) {
         INNER JOIN material_groups g ON g.id = i.group_id
         WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
         UNION ALL
+        SELECT a.thumbnail_path AS file_path, a.thumbnail_size AS file_size
+        FROM material_assets a
+        INNER JOIN material_items i ON i.id = a.item_id
+        INNER JOIN material_groups g ON g.id = i.group_id
+        WHERE a.thumbnail_path IS NOT NULL AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+        UNION ALL
         SELECT a.file_path, a.file_size
         FROM generation_history_assets a
         INNER JOIN generation_history h ON h.id = a.history_id
         WHERE h.deleted_at IS NULL
         UNION ALL
+        SELECT a.thumbnail_path AS file_path, a.thumbnail_size AS file_size
+        FROM generation_history_assets a
+        INNER JOIN generation_history h ON h.id = a.history_id
+        WHERE a.thumbnail_path IS NOT NULL AND h.deleted_at IS NULL
+        UNION ALL
         SELECT a.file_path, a.file_size
         FROM background_assets a
         WHERE a.enabled IN (0, 1)
+        UNION ALL
+        SELECT a.thumbnail_path AS file_path, a.thumbnail_size AS file_size
+        FROM background_assets a
+        WHERE a.thumbnail_path IS NOT NULL AND a.enabled IN (0, 1)
       ) asset_files
       GROUP BY file_path
     ) unique_files
@@ -936,7 +972,8 @@ async function createBackupData(conn, options = {}) {
      ORDER BY i.group_id ASC, i.id ASC`,
   )
   const [assetRows] = await conn.query(
-    `SELECT a.item_id, a.file_name, a.file_path, a.mime_type, a.file_size, a.content_hash, a.sort_order
+    `SELECT a.item_id, a.file_name, a.file_path, a.mime_type, a.file_size, a.content_hash,
+       a.thumbnail_path, a.thumbnail_mime_type, a.thumbnail_size, a.sort_order
      FROM material_assets a
      INNER JOIN material_items i ON i.id = a.item_id
      INNER JOIN material_groups g ON g.id = i.group_id
@@ -965,7 +1002,8 @@ async function createBackupData(conn, options = {}) {
     ORDER BY h.created_at ASC, h.id ASC
   `)
   const [historyAssetRows] = await conn.query(`
-    SELECT a.id, a.history_id, a.source_item_id, a.file_name, a.file_path, a.mime_type, a.file_size, a.sort_order
+    SELECT a.id, a.history_id, a.source_item_id, a.file_name, a.file_path, a.mime_type, a.file_size,
+      a.thumbnail_path, a.thumbnail_mime_type, a.thumbnail_size, a.sort_order
     FROM generation_history_assets a
     INNER JOIN generation_history h ON h.id = a.history_id
     WHERE h.deleted_at IS NULL
@@ -973,6 +1011,7 @@ async function createBackupData(conn, options = {}) {
   `)
   const [backgroundAssetRows] = await conn.query(`
     SELECT id, title, file_name, file_path, mime_type, file_size, content_hash, palette_json,
+      thumbnail_path, thumbnail_mime_type, thumbnail_size,
       tags_json, weight, enabled, motion_preset, created_at, updated_at
     FROM background_assets
     ORDER BY id ASC
@@ -1080,6 +1119,9 @@ async function createBackupData(conn, options = {}) {
   const backupAsset = async (asset) => {
     const content = await readBackupFile(asset.file_path, asset.file_name)
     if (!content) return null
+    const thumbnailContent = asset.thumbnail_path
+      ? await readBackupFile(asset.thumbnail_path, `${asset.file_name} 缩略图`)
+      : null
     const contentHash = `${asset.content_hash ?? ''}`.trim() || sha256(content)
     const baseAsset = {
       fileName: asset.file_name,
@@ -1088,12 +1130,27 @@ async function createBackupData(conn, options = {}) {
       contentHash,
       sortOrder: Number(asset.sort_order),
     }
+    if (thumbnailContent) {
+      baseAsset.thumbnailMimeType = asset.thumbnail_mime_type
+      baseAsset.thumbnailSize = Number(asset.thumbnail_size ?? thumbnailContent.length)
+    }
     if (assetMode === 'path') {
       const assetPath = backupAssetArchivePath({ ...asset, content_hash: contentHash }, content)
       zipFiles?.set(assetPath, content)
-      return { ...baseAsset, assetPath }
+      if (!thumbnailContent) return { ...baseAsset, assetPath }
+      const thumbnailContentHash = sha256(thumbnailContent)
+      const thumbnailAssetPath = backupAssetArchivePath({
+        content_hash: thumbnailContentHash,
+        mime_type: asset.thumbnail_mime_type,
+      }, thumbnailContent)
+      zipFiles?.set(thumbnailAssetPath, thumbnailContent)
+      return { ...baseAsset, assetPath, thumbnailAssetPath }
     }
-    return { ...baseAsset, dataBase64: content.toString('base64') }
+    return {
+      ...baseAsset,
+      dataBase64: content.toString('base64'),
+      ...(thumbnailContent ? { thumbnailDataBase64: thumbnailContent.toString('base64') } : {}),
+    }
   }
 
   const backgroundAssets = []
@@ -1365,6 +1422,32 @@ async function restoreBackupData(conn, backup, options = {}) {
     if (asset?.assetPath) return readAssetBase64(asset)
     return null
   }
+  const backupAssetThumbnailDataBase64 = async (asset) => {
+    if (asset?.thumbnailDataBase64) return asset.thumbnailDataBase64
+    if (asset?.thumbnailAssetPath) {
+      try {
+        return await readAssetBase64({
+          ...asset,
+          fileName: `${asset?.fileName ?? '图片'} 缩略图`,
+          assetPath: asset.thumbnailAssetPath,
+        })
+      } catch {
+        return null
+      }
+    }
+    return null
+  }
+  const requireBackupAssetDataBase64 = async (asset) => {
+    const dataBase64 = await backupAssetDataBase64(asset)
+    if (!dataBase64) {
+      throw new Error(`备份缺少图片数据：${asset?.fileName ?? asset?.assetPath ?? '未知图片'}`)
+    }
+    const thumbnailDataBase64 = await backupAssetThumbnailDataBase64(asset)
+    return {
+      dataBase64,
+      asset: thumbnailDataBase64 ? { ...asset, thumbnailDataBase64 } : asset,
+    }
+  }
 
   await conn.beginTransaction()
   try {
@@ -1433,9 +1516,8 @@ async function restoreBackupData(conn, backup, options = {}) {
         itemKeyToId.set(backupId, itemId)
 
         for (const [assetIndex, asset] of backupAssets.entries()) {
-          const dataBase64 = await backupAssetDataBase64(asset)
-          if (!dataBase64) continue
-          const image = decodeBackupImage(asset, dataBase64)
+          const restoredAsset = await requireBackupAssetDataBase64(asset)
+          const image = decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
           const savedAsset = await saveMaterialAsset(
             itemId,
             image,
@@ -1499,9 +1581,8 @@ async function restoreBackupData(conn, backup, options = {}) {
 
     const backgroundAssets = Array.isArray(backup.backgroundAssets) ? backup.backgroundAssets : []
     for (const asset of backgroundAssets) {
-      const dataBase64 = await backupAssetDataBase64(asset)
-      if (!dataBase64) continue
-      const image = decodeBackupImage(asset, dataBase64)
+      const restoredAsset = await requireBackupAssetDataBase64(asset)
+      const image = decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
       const savedAsset = await saveBackgroundAsset(image)
       writtenPaths.push(...assetStoredPaths(savedAsset))
       await conn.execute(
@@ -1570,9 +1651,8 @@ async function restoreBackupData(conn, backup, options = {}) {
           sourceIdByKey.set(sourceKey, sourceItemId)
           const assetIds = []
           for (const [assetIndex, asset] of (mediaItem.assets ?? []).entries()) {
-            const dataBase64 = await backupAssetDataBase64(asset)
-            if (!dataBase64) continue
-            const image = decodeBackupImage(asset, dataBase64)
+            const restoredAsset = await requireBackupAssetDataBase64(asset)
+            const image = decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
             const savedAsset = await saveMaterialAsset(
               sourceItemId,
               image,
@@ -1782,6 +1862,7 @@ export function createServerCommandContext() {
   MAX_COMPLEX_MATERIAL_ITEMS,
   MAX_GENERATION_COUNT,
   MAX_IMAGES_PER_MATERIAL,
+  MAX_IMAGE_UPLOADS_PER_REQUEST,
   MAX_MYSQL_UNSIGNED_INT,
   MEMORY_ALGORITHM_VERSION,
   get accessConfig() {

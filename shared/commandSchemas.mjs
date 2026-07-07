@@ -2,6 +2,16 @@ const MAX_GENERATION_COUNT = 10_000
 const MAX_TEXT_LENGTH = 200_000
 const MAX_ARRAY_LENGTH = 5_000
 const MAX_RANDOM_WEIGHT = 1_000_000
+const MAX_TAG_NAME_LENGTH = 32
+const MAX_TAG_GROUP_LENGTH = 64
+const MAX_CLIENT_REQUEST_ID_LENGTH = 80
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_THUMBNAIL_BYTES = 1024 * 1024
+const MAX_IMAGE_BASE64_LENGTH = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256
+const MAX_THUMBNAIL_BASE64_LENGTH = Math.ceil(MAX_THUMBNAIL_BYTES * 4 / 3) + 256
+const MAX_COMPLEX_MATERIAL_ITEMS = 2_500
+const MAX_IMAGE_UPLOADS_PER_REQUEST = 120
+const MAX_IMAGES_PER_MATERIAL = 1000
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const MATERIAL_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'favorite', 'pinned'])
@@ -47,6 +57,13 @@ function requiredString(value, label, maxLength = MAX_TEXT_LENGTH) {
   const text = optionalString(value, label, maxLength)
   if (!text) throw new Error(`${label} 不能为空`)
   return text
+}
+
+function optionalClientRequestId(value, label = '请求编号') {
+  const requestId = optionalString(value, label, MAX_CLIENT_REQUEST_ID_LENGTH)
+  if (!requestId) return undefined
+  if (!/^[A-Za-z0-9._:-]{8,80}$/.test(requestId)) throw new Error(`${label} 不正确`)
+  return requestId
 }
 
 function optionalText(value, label, maxLength = MAX_TEXT_LENGTH) {
@@ -338,6 +355,15 @@ function validateMaterialVersions(payload) {
     targetType: requiredString(source.targetType ?? 'material_item', '版本目标类型', 40),
     targetId: positiveInteger(source.targetId, '版本目标 ID'),
     limit: boundedInteger(source.limit, '版本数量', 1, 80, 30),
+  }
+}
+
+function validateRestoreMaterialVersion(payload) {
+  const source = validateIdPayload(payload, 'versionId', '版本记录 ID')
+  return {
+    ...source,
+    targetId: positiveInteger(source.targetId, '素材 ID'),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
   }
 }
 
@@ -817,7 +843,7 @@ function validateTagNamePayload(payload, label = '标签') {
   const source = plainObject(payload)
   return {
     ...source,
-    name: requiredString(source.name, label, 120),
+    name: requiredString(source.name, label, MAX_TAG_NAME_LENGTH),
     groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
   }
 }
@@ -826,7 +852,7 @@ function validateRenameTag(payload) {
   const source = validateTagNamePayload(payload)
   return {
     ...source,
-    newName: requiredString(source.newName, '新标签', 120),
+    newName: requiredString(source.newName, '新标签', MAX_TAG_NAME_LENGTH),
   }
 }
 
@@ -834,8 +860,8 @@ function validateMergeTags(payload) {
   const source = plainObject(payload)
   return {
     ...source,
-    sourceName: requiredString(source.sourceName, '来源标签', 120),
-    targetName: requiredString(source.targetName, '目标标签', 120),
+    sourceName: requiredString(source.sourceName, '来源标签', MAX_TAG_NAME_LENGTH),
+    targetName: requiredString(source.targetName, '目标标签', MAX_TAG_NAME_LENGTH),
     groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
   }
 }
@@ -845,7 +871,7 @@ function validateUpdateTagMeta(payload) {
   return {
     ...source,
     color: optionalString(source.color, '标签颜色', 40) ?? null,
-    groupName: optionalString(source.groupName, '标签分组', 120) ?? null,
+    groupName: optionalString(source.groupName, '标签分组', MAX_TAG_GROUP_LENGTH) ?? null,
   }
 }
 
@@ -908,10 +934,10 @@ function validateCommitImportSession(payload) {
   return {
     ...source,
     clientItemIds: stringArray(source.clientItemIds, '导入条目客户端 ID', MAX_ARRAY_LENGTH)
-      .map((id) => id.slice(0, 120)),
+      .map((id) => requiredString(id, '导入条目客户端 ID', 120)),
     autoDeduplicate: optionalBoolean(source.autoDeduplicate, '自动去重'),
     defaultGroupId: nullablePositiveInteger(source.defaultGroupId, '默认素材库 ID'),
-    requestId: optionalString(source.requestId, '请求编号', 120),
+    requestId: optionalClientRequestId(source.requestId),
   }
 }
 
@@ -941,9 +967,9 @@ function validateStageImportItemAsset(payload) {
     assetIndex: boundedInteger(source.assetIndex, '图片序号', 0, MAX_ARRAY_LENGTH, 0),
     fileName: requiredString(source.fileName, '图片文件名', 240),
     mimeType: requiredString(source.mimeType, '图片类型', 120),
-    dataBase64: requiredText(source.dataBase64, '图片内容', Number.MAX_SAFE_INTEGER),
+    dataBase64: requiredText(source.dataBase64, '图片内容', MAX_IMAGE_BASE64_LENGTH),
     thumbnailMimeType: optionalString(source.thumbnailMimeType, '缩略图类型', 120),
-    thumbnailDataBase64: optionalText(source.thumbnailDataBase64, '缩略图内容', Number.MAX_SAFE_INTEGER),
+    thumbnailDataBase64: optionalText(source.thumbnailDataBase64, '缩略图内容', MAX_THUMBNAIL_BASE64_LENGTH),
   }
 }
 
@@ -957,16 +983,22 @@ function validateUpsertImportItems(payload) {
 
 function validateAddComplexItems(payload) {
   const source = plainObject(payload)
+  const entries = objectArray(source.entries, '复杂素材', MAX_COMPLEX_MATERIAL_ITEMS).map((entry, index) =>
+    validateComplexMaterialEntry(entry, `复杂素材 ${index + 1}`))
+  const imageCount = entries.reduce((count, entry) => count + entry.images.length, 0)
+  if (imageCount > MAX_IMAGE_UPLOADS_PER_REQUEST) throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
   return {
     ...source,
     groupId: positiveInteger(source.groupId, '素材库 ID'),
-    entries: objectArray(source.entries, '复杂素材', MAX_ARRAY_LENGTH),
+    entries,
     autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
   }
 }
 
 function validateUpdateComplexItem(payload) {
   const source = validateIdPayload(payload, 'id', '素材 ID')
+  const newImages = objectArray(source.newImages, '新增图片', MAX_IMAGE_UPLOADS_PER_REQUEST).map((image, index) =>
+    validateImageUpload(image, `新增图片 ${index + 1}`))
   return {
     ...source,
     title: optionalText(source.title, '素材标题', 1000),
@@ -974,8 +1006,33 @@ function validateUpdateComplexItem(payload) {
     enabled: booleanValue(source.enabled, '启用状态', true),
     weight: normalizedWeightValue(source.weight),
     keepAssetIds: positiveIntegerArray(source.keepAssetIds ?? [], '保留图片列表', MAX_ARRAY_LENGTH, 0),
-    newImages: objectArray(source.newImages, '新增图片', MAX_ARRAY_LENGTH),
+    newImages,
     autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
+  }
+}
+
+function validateImageUpload(payload, label) {
+  const source = plainObject(payload, label)
+  return {
+    ...source,
+    fileName: requiredString(source.fileName, `${label}文件名`, 240),
+    mimeType: requiredString(source.mimeType, `${label}类型`, 120),
+    dataBase64: requiredText(source.dataBase64, `${label}内容`, MAX_IMAGE_BASE64_LENGTH),
+    thumbnailMimeType: optionalString(source.thumbnailMimeType, `${label}缩略图类型`, 120),
+    thumbnailDataBase64: optionalText(source.thumbnailDataBase64, `${label}缩略图内容`, MAX_THUMBNAIL_BASE64_LENGTH),
+  }
+}
+
+function validateComplexMaterialEntry(payload, label) {
+  const source = plainObject(payload, label)
+  return {
+    ...source,
+    title: optionalText(source.title, `${label}标题`, 1000),
+    text: optionalText(source.text, `${label}正文`) ?? '',
+    tags: stringArray(source.tags ?? [], `${label}标签`, MAX_ARRAY_LENGTH)
+      .map((tag) => tag.slice(0, MAX_TAG_NAME_LENGTH)),
+    images: objectArray(source.images ?? [], `${label}图片`, MAX_IMAGES_PER_MATERIAL)
+      .map((image, index) => validateImageUpload(image, `${label}图片 ${index + 1}`)),
   }
 }
 
@@ -1113,6 +1170,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   rename_group: validateRenameGroup,
   rename_quote_group: validateRenameQuoteGroup,
   rename_tag: validateRenameTag,
+  restore_material_version: validateRestoreMaterialVersion,
   restore_backup: validateRestoreBackup,
   restore_recycle_entry: validateRecycleMutation,
   retry_failed_import_items: validateImportSessionId,

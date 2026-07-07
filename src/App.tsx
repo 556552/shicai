@@ -3400,29 +3400,11 @@ function App() {
     dispatchMaterialDetailVersion({ type: 'restoreStart', versionId: version.id })
     try {
       await runAction(async () => {
-        const restoreText = materialVersionRestoreText(snapshot)
-        const restoreAssets = snapshot.assets ?? []
-        const shouldUseComplexUpdate =
-          isComplexMaterial(materialDetailViewer?.item ?? snapshot) ||
-          isComplexMaterial(snapshot) ||
-          restoreAssets.length > 0
-        const result = shouldUseComplexUpdate
-          ? await materialBackend.updateComplexItem({
-              id: snapshot.id,
-              title: snapshot.title ?? '',
-              text: restoreText,
-              enabled: snapshot.enabled,
-              weight: normalizedWeight(snapshot.weight),
-              keepAssetIds: restoreAssets.map((asset) => asset.id),
-              newImages: [],
-              autoDeduplicate: false,
-            })
-          : await materialBackend.updateItem(
-              snapshot.id,
-              snapshot.value,
-              snapshot.enabled,
-              normalizedWeight(snapshot.weight),
-            )
+        const result = await materialBackend.restoreMaterialVersion(
+	          version.id,
+	          snapshot.id,
+	          materialDetailViewer?.item.groupId ?? snapshot.groupId ?? selectedGroupId ?? null,
+	        )
         applyData(result.data)
         materialDetailCacheRef.current.clear()
         const nextItem = result.data.items.find((item) => item.id === snapshot.id)

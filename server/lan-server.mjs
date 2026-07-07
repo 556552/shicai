@@ -145,8 +145,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
-      const status = await opsStatus()
-      sendJson(res, 200, await publicHealthStatus(status))
+      sendJson(res, 200, await publicHealthStatus())
       return
     }
 
@@ -169,6 +168,12 @@ const server = http.createServer(async (req, res) => {
         assetBytes: backup.assetBytes,
         warningCount: backup.warningCount,
       })
+      logAudit(req, 'download_backup_zip', requestIdValue)
+      runBackgroundTask('open-webhook', () => notifyOpenWebhook('download_backup_zip', {
+        actor: actorLabel(req),
+        command: 'download_backup_zip',
+        requestId: requestIdValue,
+      }))
       const fileName = `random-token-backup-${new Date().toISOString().slice(0, 10)}.zip`
       sendBinary(res, 200, backup.buffer, {
         'content-type': 'application/zip',
@@ -282,7 +287,7 @@ server.listen(PORT, HOST, () => {
   console.log('蓍蔡手机服务已启动')
   if (accessConfig.required) {
     if (accessConfig.generatedPassword) {
-      console.log(`本次生成的手机访问密码：${accessConfig.generatedPassword}`)
+      console.log('已生成手机访问密码，保存在 server-data/access.json。请在服务器本机查看，不在启动日志中输出。')
     } else if (accessConfig.source === 'env') {
       console.log('手机访问密码来自 MOBILE_ACCESS_PASSWORD 环境变量')
     } else {

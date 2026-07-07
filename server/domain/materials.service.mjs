@@ -32,6 +32,10 @@ export function createMaterialsService(ctx) {
       return repository.load_material_versions(payload, req)
     },
 
+    async restore_material_version(payload, req) {
+      return repository.restore_material_version(payload, req)
+    },
+
     async run_media_consistency_check(payload, req) {
       return repository.run_media_consistency_check(payload, req)
     },

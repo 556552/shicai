@@ -66,27 +66,33 @@ export function createMemoryRepository(ctx) {
       const postponedUntil = `${payload.postponedUntil ?? ''}`.trim() || null
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
+        let result
         if (status === 'reviewed') {
-          await conn.execute(
+          const [updateResult] = await conn.execute(
             "UPDATE memory_reviews SET status = 'reviewed', reviewed_at = NOW(), postponed_until = NULL WHERE id = ?",
             [id],
           )
+          result = updateResult
         } else if (status === 'skipped') {
-          await conn.execute(
+          const [updateResult] = await conn.execute(
             "UPDATE memory_reviews SET status = 'skipped', reviewed_at = NULL, postponed_until = NULL WHERE id = ?",
             [id],
           )
+          result = updateResult
         } else if (status === 'postponed') {
-          await conn.execute(
+          const [updateResult] = await conn.execute(
             "UPDATE memory_reviews SET status = 'postponed', reviewed_at = NULL, postponed_until = COALESCE(?, DATE_ADD(NOW(), INTERVAL 2 HOUR)) WHERE id = ?",
             [postponedUntil, id],
           )
+          result = updateResult
         } else {
-          await conn.execute(
+          const [updateResult] = await conn.execute(
             "UPDATE memory_reviews SET status = 'pending', reviewed_at = NULL, postponed_until = NULL WHERE id = ?",
             [id],
           )
+          result = updateResult
         }
+        if (!Number(result?.affectedRows ?? 0)) throw new Error('复习记录不存在')
 
         return {
           message:

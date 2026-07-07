@@ -12,6 +12,8 @@ pub(crate) fn load_history(
     before_date: Option<String>,
     favorite_only: Option<bool>,
     sort_mode: Option<String>,
+    limit: Option<u64>,
+    offset: Option<u64>,
 ) -> AppResult<Vec<GenerationHistory>> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -23,8 +25,8 @@ pub(crate) fn load_history(
         before_date,
         favorite_only,
         sort_mode,
-        None,
-        None,
+        limit,
+        offset,
     );
     load_history_rows(&mut conn, &query)
 }

@@ -26,6 +26,7 @@ mod file_commands;
 mod backup_commands;
 mod system_commands;
 mod random_commands;
+mod random_history;
 mod background_commands;
 mod analytics_commands;
 
@@ -47,10 +48,12 @@ const MAX_MEMORY_STABILITY_DAYS: f64 = 365.0;
 const MAX_MEMORY_INTERVAL_MINUTES: u64 = 365 * 24 * 60;
 const MAX_COMPLEX_MATERIAL_ITEMS: usize = 2_500;
 const MAX_IMAGES_PER_MATERIAL: usize = 1000;
+const MAX_IMAGE_UPLOADS_PER_REQUEST: usize = 120;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES: usize = 1024 * 1024;
+const MAX_BASE64_OVERHEAD_CHARS: usize = 256;
 const IMPORT_TEXT_PREVIEW_CHARS: usize = 1200;
-const DEFAULT_BACKUP_ASSET_BYTES: u64 = 500 * 1024 * 1024;
+const DEFAULT_BACKUP_ASSET_BYTES: u64 = 128 * 1024 * 1024;
 const BACKUP_ASSET_LIMIT_ENV: &str = "MAX_BACKUP_ASSET_BYTES";
 const IMPORT_DISK_WATERMARK_BYTES: u64 = 512 * 1024 * 1024;
 const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
@@ -1172,6 +1175,12 @@ struct BackupAsset {
     #[serde(default)]
     sort_order: u64,
     data_base64: String,
+    #[serde(default)]
+    thumbnail_mime_type: Option<String>,
+    #[serde(default)]
+    thumbnail_size: u64,
+    #[serde(default)]
+    thumbnail_data_base64: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1575,18 +1584,20 @@ fn write_operation_journal(
     before: Option<serde_json::Value>,
     after: Option<serde_json::Value>,
 ) -> AppResult<()> {
+    let reversible = operation_supports_undo(action);
     conn.exec_drop(
         r#"
         INSERT INTO operation_journal
-            (operation_key, action, target_type, actor_label, summary, payload_json, before_json, after_json)
+            (operation_key, action, target_type, actor_label, reversible, summary, payload_json, before_json, after_json)
         VALUES
-            (:operation_key, :action, :target_type, :actor_label, :summary, :payload_json, :before_json, :after_json)
+            (:operation_key, :action, :target_type, :actor_label, :reversible, :summary, :payload_json, :before_json, :after_json)
         "#,
         params! {
             "operation_key" => new_operation_key(action),
             "action" => action,
             "target_type" => target_type,
             "actor_label" => DESKTOP_ACTOR_LABEL,
+            "reversible" => if reversible { 1 } else { 0 },
             "summary" => summary,
             "payload_json" => payload.map(operation_json),
             "before_json" => before.map(operation_json),
@@ -1594,6 +1605,52 @@ fn write_operation_journal(
         },
     )
     .map_err(|err| format!("无法写入操作日志：{err}"))
+}
+
+fn operation_supports_undo(action: &str) -> bool {
+    matches!(
+        action,
+        "add_items"
+            | "add_complex_items"
+            | "commit_import_session"
+            | "add_quotes"
+            | "delete_item"
+            | "batch_delete_items"
+            | "clear_group_items"
+            | "rollback_import_session"
+            | "delete_group"
+            | "delete_quote_group"
+            | "delete_quote"
+            | "delete_history"
+            | "clear_history"
+    )
+}
+
+fn write_data_version(
+    conn: &mut PooledConn,
+    target_type: &str,
+    target_id: u64,
+    action: &str,
+    before: Option<serde_json::Value>,
+    after: Option<serde_json::Value>,
+) -> AppResult<()> {
+    conn.exec_drop(
+        r#"
+        INSERT INTO data_versions
+            (target_type, target_id, action, operation_key, actor_label, before_json, after_json)
+        VALUES
+            (:target_type, :target_id, :action, NULL, :actor_label, :before_json, :after_json)
+        "#,
+        params! {
+            "target_type" => target_type,
+            "target_id" => target_id,
+            "action" => action,
+            "actor_label" => DESKTOP_ACTOR_LABEL,
+            "before_json" => before.map(operation_json),
+            "after_json" => after.map(operation_json),
+        },
+    )
+    .map_err(|err| format!("无法写入版本记录：{err}"))
 }
 
 // 中文注释：是什么：deleted_after_json 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 deleted_after_json 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -1966,9 +2023,17 @@ fn merged_tags_json(tags: &[String], fallback_parts: &[&str]) -> String {
     serde_json::to_string(&values).unwrap_or_else(|_| "[]".to_string())
 }
 
-fn merged_existing_tags(existing_tags_json: Option<String>, fallback_parts: &[&str]) -> Vec<String> {
-    let mut values = normalize_backup_tags(&parse_json_string_array(existing_tags_json), &[]);
-    for tag in extract_tags(fallback_parts) {
+fn merged_updated_tags(
+    existing_tags_json: Option<String>,
+    old_parts: &[&str],
+    new_parts: &[&str],
+) -> Vec<String> {
+    let old_extracted = extract_tags(old_parts).into_iter().collect::<HashSet<_>>();
+    let mut values = normalize_backup_tags(&parse_json_string_array(existing_tags_json), &[])
+        .into_iter()
+        .filter(|tag| !old_extracted.contains(tag))
+        .collect::<Vec<_>>();
+    for tag in extract_tags(new_parts) {
         if !values.contains(&tag) {
             values.push(tag);
         }
@@ -2246,6 +2311,10 @@ fn decode_image_base64(
         .split_once(";base64,")
         .map(|(_, value)| value)
         .unwrap_or(data_base64);
+    let max_base64_len = max_bytes.saturating_mul(4).div_ceil(3) + MAX_BASE64_OVERHEAD_CHARS;
+    if encoded.len() > max_base64_len {
+        return Err(format!("图片超过 {}MB：{file_name}", max_bytes / 1024 / 1024));
+    }
     let bytes = BASE64_STANDARD
         .decode(encoded)
         .map_err(|_| format!("图片内容无法解析：{file_name}"))?;
@@ -2317,8 +2386,8 @@ fn decode_backup_image_upload(asset: &BackupAsset) -> AppResult<DecodedImageUplo
         file_name: asset.file_name.clone(),
         mime_type: asset.mime_type.clone(),
         data_base64: asset.data_base64.clone(),
-        thumbnail_mime_type: None,
-        thumbnail_data_base64: None,
+        thumbnail_mime_type: asset.thumbnail_mime_type.clone(),
+        thumbnail_data_base64: asset.thumbnail_data_base64.clone(),
     };
     let decoded = decode_image_upload_full(&image)?;
     let expected_hash = asset
@@ -2332,6 +2401,16 @@ fn decode_backup_image_upload(asset: &BackupAsset) -> AppResult<DecodedImageUplo
     }
     if asset.file_size > 0 && decoded.bytes.len() as u64 != asset.file_size {
         return Err(format!("备份图片大小校验失败：{}", decoded.file_name));
+    }
+    if asset.thumbnail_size > 0
+        && decoded
+            .thumbnail
+            .as_ref()
+            .map(|thumbnail| thumbnail.bytes.len() as u64)
+            .unwrap_or_default()
+            != asset.thumbnail_size
+    {
+        return Err(format!("备份缩略图大小校验失败：{}", decoded.file_name));
     }
     Ok(decoded)
 }
@@ -2452,10 +2531,26 @@ fn cleanup_expired_import_staging(app: &AppHandle) {
         let Ok(metadata) = entry.metadata() else {
             continue;
         };
-        if metadata.is_dir() && metadata.modified().map(|time| time < deadline).unwrap_or(false) {
+        if metadata.is_dir() && newest_path_mtime(&entry.path()).map(|time| time < deadline).unwrap_or(false) {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
+}
+
+fn newest_path_mtime(path: &Path) -> Option<SystemTime> {
+    let metadata = fs::metadata(path).ok()?;
+    if !metadata.is_dir() {
+        return metadata.modified().ok();
+    }
+    let mut newest = metadata.modified().ok();
+    if let Ok(entries) = fs::read_dir(path) {
+        for child in entries.filter_map(Result::ok) {
+            if let Some(child_time) = newest_path_mtime(&child.path()) {
+                newest = Some(newest.map(|time| time.max(child_time)).unwrap_or(child_time));
+            }
+        }
+    }
+    newest
 }
 
 // 中文注释：是什么：directory_size 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 directory_size 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
@@ -2674,6 +2769,9 @@ struct StoredMaterialAsset {
     mime_type: String,
     file_size: u64,
     content_hash: String,
+    thumbnail_path: Option<String>,
+    thumbnail_mime_type: Option<String>,
+    thumbnail_size: u64,
     sort_order: u64,
 }
 
@@ -2688,6 +2786,7 @@ fn save_restored_material_asset(
     let bytes = decoded.bytes;
     let mime_type = decoded.mime_type;
     let content_hash = decoded.content_hash;
+    let thumbnail = decoded.thumbnail;
     let extension = image_extension(&mime_type)?;
     let upload_dir = material_upload_dir(app)?;
     let timestamp = SystemTime::now()
@@ -2701,17 +2800,61 @@ fn save_restored_material_asset(
     let absolute_path = upload_dir.join(&stored_name);
     fs::write(&absolute_path, &bytes)
         .map_err(|err| format!("无法恢复图片 {}：{err}", asset.file_name))?;
+    let (thumbnail_path, thumbnail_mime_type, thumbnail_size) = if let Some(thumbnail) = thumbnail {
+        let thumbnail_extension = image_extension(&thumbnail.mime_type)?;
+        let thumbnail_name = format!(
+            "{}-restore-{timestamp}-{sequence}-thumb{thumbnail_extension}",
+            &content_hash[..24]
+        );
+        fs::write(upload_dir.join(&thumbnail_name), &thumbnail.bytes)
+            .map_err(|err| format!("无法恢复缩略图 {}：{err}", asset.file_name))?;
+        (
+            Some(format!("uploads/materials/{thumbnail_name}")),
+            Some(thumbnail.mime_type),
+            thumbnail.bytes.len() as u64,
+        )
+    } else {
+        (None, None, 0)
+    };
     Ok(StoredMaterialAsset {
         file_name: decoded.file_name,
         file_path: format!("uploads/materials/{stored_name}"),
         mime_type,
         file_size: bytes.len() as u64,
         content_hash,
+        thumbnail_path,
+        thumbnail_mime_type,
+        thumbnail_size,
         sort_order,
     })
 }
 
 // 中文注释：是什么：load_backup_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_backup_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
+fn load_backup_file_base64(
+    app: &AppHandle,
+    file_path: &str,
+    label: &str,
+    cache: &mut HashMap<String, Option<String>>,
+    warnings: &mut Vec<String>,
+    asset_bytes: &mut u64,
+) -> Option<String> {
+    if let Some(cached) = cache.get(file_path) {
+        return cached.clone();
+    }
+    let content = material_asset_path(app, file_path)
+        .ok()
+        .and_then(|path| fs::read(path).ok());
+    let encoded = content.map(|bytes| {
+        *asset_bytes += bytes.len() as u64;
+        BASE64_STANDARD.encode(bytes)
+    });
+    if encoded.is_none() {
+        warnings.push(format!("图片文件缺失：{label}"));
+    }
+    cache.insert(file_path.to_string(), encoded.clone());
+    encoded
+}
+
 #[allow(clippy::too_many_arguments)]
 fn load_backup_asset(
     app: &AppHandle,
@@ -2720,27 +2863,18 @@ fn load_backup_asset(
     mime_type: String,
     file_size: u64,
     content_hash: Option<String>,
+    thumbnail_path: Option<String>,
+    thumbnail_mime_type: Option<String>,
+    thumbnail_size: u64,
     sort_order: u64,
     cache: &mut HashMap<String, Option<String>>,
     warnings: &mut Vec<String>,
     asset_bytes: &mut u64,
 ) -> Option<BackupAsset> {
-    let data_base64 = if let Some(cached) = cache.get(&file_path) {
-        cached.clone()
-    } else {
-        let content = material_asset_path(app, &file_path)
-            .ok()
-            .and_then(|path| fs::read(path).ok());
-        let encoded = content.map(|bytes| {
-            *asset_bytes += bytes.len() as u64;
-            BASE64_STANDARD.encode(bytes)
-        });
-        if encoded.is_none() {
-            warnings.push(format!("图片文件缺失：{file_name}"));
-        }
-        cache.insert(file_path.clone(), encoded.clone());
-        encoded
-    }?;
+    let data_base64 = load_backup_file_base64(app, &file_path, &file_name, cache, warnings, asset_bytes)?;
+    let thumbnail_data_base64 = thumbnail_path
+        .as_deref()
+        .and_then(|path| load_backup_file_base64(app, path, &format!("{file_name} 缩略图"), cache, warnings, asset_bytes));
     Some(BackupAsset {
         file_name,
         mime_type,
@@ -2748,6 +2882,9 @@ fn load_backup_asset(
         content_hash,
         sort_order,
         data_base64,
+        thumbnail_mime_type,
+        thumbnail_size: thumbnail_data_base64.as_ref().map(|_| thumbnail_size).unwrap_or_default(),
+        thumbnail_data_base64,
     })
 }
 
@@ -2941,20 +3078,22 @@ fn create_history_media_snapshot(
     if item_rows.len() != unique_ids.len() {
         return Err("部分素材已发生变化，请重新生成".to_string());
     }
-    let asset_rows: Vec<(u64, String, String, String, u64, u64)> = conn
+    let asset_rows: Vec<(u64, String, String, String, u64, Option<String>, Option<String>, u64, u64)> = conn
         .query(format!(
-            "SELECT item_id, file_name, file_path, mime_type, file_size, sort_order FROM material_assets WHERE item_id IN ({}) ORDER BY item_id ASC, sort_order ASC, id ASC",
+            "SELECT item_id, file_name, file_path, mime_type, file_size, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order FROM material_assets WHERE item_id IN ({}) ORDER BY item_id ASC, sort_order ASC, id ASC",
             id_list(&unique_ids)
         ))
         .map_err(|err| format!("无法读取历史图片：{err}"))?;
     let mut assets_by_item: HashMap<u64, Vec<u64>> = HashMap::new();
-    for (item_id, file_name, file_path, mime_type, file_size, sort_order) in asset_rows {
+    for (item_id, file_name, file_path, mime_type, file_size, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order) in asset_rows {
         conn.exec_drop(
             r#"
             INSERT INTO generation_history_assets
-                (history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order)
+                (history_id, source_item_id, file_name, file_path, mime_type, file_size,
+                 thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
             VALUES
-                (:history_id, :source_item_id, :file_name, :file_path, :mime_type, :file_size, :sort_order)
+                (:history_id, :source_item_id, :file_name, :file_path, :mime_type, :file_size,
+                 :thumbnail_path, :thumbnail_mime_type, :thumbnail_size, :sort_order)
             "#,
             params! {
                 "history_id" => history_id,
@@ -2963,6 +3102,9 @@ fn create_history_media_snapshot(
                 "file_path" => file_path,
                 "mime_type" => mime_type,
                 "file_size" => file_size,
+                "thumbnail_path" => thumbnail_path,
+                "thumbnail_mime_type" => thumbnail_mime_type,
+                "thumbnail_size" => thumbnail_size,
                 "sort_order" => sort_order,
             },
         )
@@ -5591,14 +5733,11 @@ const MATERIAL_ITEM_SELECT_SQL: &str = r#"
                 DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
 "#;
 
-fn random_candidate_stats(row: Option<Row>) -> (u64, u64, u64) {
+fn random_candidate_total(row: Option<Row>) -> u64 {
     let Some(row) = row else {
-        return (0, 0, 0);
+        return 0;
     };
-    let total = row.get::<u64, _>("total").unwrap_or_default();
-    let min_id = row.get::<Option<u64>, _>("min_id").flatten().unwrap_or_default();
-    let max_id = row.get::<Option<u64>, _>("max_id").flatten().unwrap_or(min_id);
-    (total, min_id, max_id)
+    row.get::<u64, _>("total").unwrap_or_default()
 }
 
 fn random_candidate_seed_hash(seed: &str) -> u64 {
@@ -5610,10 +5749,10 @@ fn random_candidate_seed_hash(seed: &str) -> u64 {
     hash
 }
 
-fn random_candidate_pivot(min_id: u64, max_id: u64, seed: Option<&str>, salt: &str) -> u64 {
-    let span = max_id.saturating_sub(min_id).saturating_add(1);
+fn random_candidate_offset(total: u64, seed: Option<&str>, salt: &str) -> u64 {
+    let span = total.max(1);
     if span <= 1 {
-        return min_id;
+        return 0;
     }
     let seed = seed.map(str::trim).filter(|value| !value.is_empty());
     let value = if let Some(seed) = seed {
@@ -5629,7 +5768,7 @@ fn random_candidate_pivot(min_id: u64, max_id: u64, seed: Option<&str>, salt: &s
                 .unwrap_or_default()
         }
     };
-    min_id.saturating_add(value % span)
+    value % span
 }
 
 fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64, seed: Option<&str>) -> AppResult<Vec<MaterialItem>> {
@@ -5640,7 +5779,7 @@ fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64, s
     let stats = conn
         .exec_first::<Row, _, _>(
             r#"
-            SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(*) AS total
+            SELECT COUNT(*) AS total
             FROM material_items
             WHERE group_id = :group_id AND enabled = 1 AND deleted_at IS NULL
                 AND EXISTS (
@@ -5651,7 +5790,7 @@ fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64, s
             params! { "group_id" => group_id },
         )
         .map_err(|err| format!("无法统计随机素材：{err}"))?;
-    let (total, min_id, max_id) = random_candidate_stats(stats);
+    let total = random_candidate_total(stats);
     if total == 0 {
         return Ok(Vec::new());
     }
@@ -5676,7 +5815,7 @@ fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64, s
             )
             .map_err(|err| format!("无法读取随机素材：{err}"));
     }
-    let pivot = random_candidate_pivot(min_id, max_id, seed, &format!("group:{group_id}|limit:{limit}"));
+    let offset = random_candidate_offset(total, seed, &format!("group:{group_id}|limit:{limit}"));
 
     conn.exec_map::<Row, _, _, _, _>(
         format!(
@@ -5689,9 +5828,8 @@ fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64, s
                         SELECT 1 FROM material_groups g
                         WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
                     )
-                    AND id >= ?
                 ORDER BY id ASC
-                LIMIT {limit}
+                LIMIT {limit} OFFSET {offset}
             ) upper_candidates
             UNION ALL
             SELECT * FROM (
@@ -5702,7 +5840,6 @@ fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64, s
                         SELECT 1 FROM material_groups g
                         WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
                     )
-                    AND id < ?
                 ORDER BY id ASC
                 LIMIT {limit}
             ) lower_candidates
@@ -5711,9 +5848,7 @@ fn load_random_items(conn: &mut PooledConn, group_id: Option<u64>, limit: u64, s
         ),
         Params::Positional(vec![
             Value::from(group_id),
-            Value::from(pivot),
             Value::from(group_id),
-            Value::from(pivot),
         ]),
         material_item_from_row,
     )
@@ -5795,7 +5930,7 @@ fn load_random_items_for_group_ids(
         .query_first::<Row, _>(
             format!(
                 r#"
-                SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(*) AS total
+                SELECT COUNT(*) AS total
                 FROM material_items
                 WHERE group_id IN ({id_list}) AND enabled = 1 AND deleted_at IS NULL
                     AND EXISTS (
@@ -5806,7 +5941,7 @@ fn load_random_items_for_group_ids(
             ),
         )
         .map_err(|err| format!("无法统计随机混合素材：{err}"))?;
-    let (total, min_id, max_id) = random_candidate_stats(stats);
+    let total = random_candidate_total(stats);
     if total == 0 {
         return Ok(Vec::new());
     }
@@ -5830,7 +5965,7 @@ fn load_random_items_for_group_ids(
             )
             .map_err(|err| format!("无法读取随机混合素材：{err}"));
     }
-    let pivot = random_candidate_pivot(min_id, max_id, seed, &format!("groups:{id_list}|limit:{limit}"));
+    let offset = random_candidate_offset(total, seed, &format!("groups:{id_list}|limit:{limit}"));
     let sql = format!(
         r#"
         SELECT * FROM (
@@ -5841,9 +5976,8 @@ fn load_random_items_for_group_ids(
                     SELECT 1 FROM material_groups g
                     WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
                 )
-                AND id >= ?
             ORDER BY id ASC
-            LIMIT {limit}
+            LIMIT {limit} OFFSET {offset}
         ) upper_candidates
         UNION ALL
         SELECT * FROM (
@@ -5854,7 +5988,6 @@ fn load_random_items_for_group_ids(
                     SELECT 1 FROM material_groups g
                     WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0
                 )
-                AND id < ?
             ORDER BY id ASC
             LIMIT {limit}
         ) lower_candidates
@@ -5864,7 +5997,7 @@ fn load_random_items_for_group_ids(
 
     conn.exec_map::<Row, _, _, _, _>(
         sql,
-        Params::Positional(vec![Value::from(pivot), Value::from(pivot)]),
+        Params::Empty,
         material_item_from_row,
     )
     .map_err(|err| format!("无法读取随机混合素材：{err}"))
@@ -6496,6 +6629,7 @@ pub(crate) fn generate_random_selection_data(
     group_ids: Option<Vec<u64>>,
     rule: Option<RandomRulePayload>,
     previous: Option<RandomPreviousPayload>,
+    recent_history_limit: Option<u64>,
 ) -> AppResult<RandomSelectionResponse> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -6503,17 +6637,28 @@ pub(crate) fn generate_random_selection_data(
     let requested_group_ids = group_ids.unwrap_or_default();
     let rule = rule.unwrap_or_default();
     let candidate_limit = random_candidate_limit(&rule);
+    let mut resolved_group_id = None;
     let items = if requested_group_ids.iter().any(|id| *id > 0) {
-        load_random_items_for_group_ids(&mut conn, requested_group_ids, candidate_limit, rule.seed.as_deref())?
+        load_random_items_for_group_ids(&mut conn, requested_group_ids.clone(), candidate_limit, rule.seed.as_deref())?
     } else {
         let settings = load_settings(&mut conn)?;
         let active_group_id = group_id.or(settings.default_group_id);
+        resolved_group_id = active_group_id;
         load_random_items(&mut conn, active_group_id, candidate_limit, rule.seed.as_deref())?
     };
+    let mut previous = previous.unwrap_or_default();
+    let recent_item_ids = random_history::load_recent_history_item_ids(
+        &mut conn,
+        resolved_group_id,
+        &requested_group_ids,
+        recent_history_limit,
+        &items.iter().map(|item| item.id).collect::<Vec<_>>(),
+    )?;
+    random_history::append_previous_item_ids(&mut previous, recent_item_ids);
     generate_random_selection_core(
         &mut conn,
         rule,
-        previous.unwrap_or_default(),
+        previous,
         items,
     )
 }
@@ -6754,6 +6899,15 @@ fn material_order_by(sort_mode: &str) -> &'static str {
     }
 }
 
+fn material_import_session_id_from_text(value: &str) -> Option<u64> {
+    let text = value.trim();
+    let candidate = text
+        .strip_prefix("导入任务")
+        .map(|value| value.trim().trim_start_matches('#').trim())
+        .unwrap_or(text);
+    candidate.parse::<u64>().ok().filter(|id| *id > 0)
+}
+
 // 中文注释：是什么：material_where_clause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material_where_clause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
     let mut conditions = vec![
@@ -6807,6 +6961,7 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
     }
     if !query.source_filter.is_empty() {
         let keyword = history_like_pattern(&query.source_filter);
+        let import_session_id = material_import_session_id_from_text(&query.source_filter).unwrap_or_default();
         if matches!(query.source_filter.as_str(), "manual" | "手动添加") {
             conditions.push(
                 "(i.import_session_id IS NULL AND (i.source_meta_json IS NULL OR i.source_meta_json = ''))"
@@ -6818,16 +6973,19 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
                 (
                     LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\'
                     OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\'
+                    OR COALESCE(i.import_session_id, 0) = ?
                 )
                 "#.to_string(),
             );
             params.push(Value::from(keyword.clone()));
             params.push(Value::from(keyword));
+            params.push(Value::from(import_session_id));
         }
     }
     if !query.search_term.is_empty() {
         let keyword = history_like_pattern(&query.search_term);
         let tag_keyword = history_like_pattern(query.search_term.trim_start_matches('#'));
+        let import_session_id = material_import_session_id_from_text(&query.search_term).unwrap_or_default();
         conditions.push(
             r#"
             (
@@ -6836,6 +6994,7 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
                 OR LOWER(i.item_type) LIKE ? ESCAPE '\\'
                 OR LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\'
                 OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\'
+                OR COALESCE(i.import_session_id, 0) = ?
                 OR EXISTS (
                     SELECT 1
                     FROM item_tags it
@@ -6850,6 +7009,7 @@ fn material_where_clause(query: &MaterialQuery) -> (String, Vec<Value>) {
         params.push(Value::from(keyword.clone()));
         params.push(Value::from(keyword.clone()));
         params.push(Value::from(keyword));
+        params.push(Value::from(import_session_id));
         params.push(Value::from(tag_keyword));
     }
 
@@ -7293,8 +7453,9 @@ fn history_where_clause(query: &HistoryQuery) -> (String, Vec<Value>) {
     if !query.search_term.is_empty() {
         let keyword = history_like_pattern(&query.search_term);
         conditions.push(
-            "(LOWER(COALESCE(h.source_label, g.name, '')) LIKE ? ESCAPE '\\\\' OR LOWER(h.result) LIKE ? ESCAPE '\\\\' OR LOWER(h.output_format) LIKE ? ESCAPE '\\\\')".to_string(),
+            "(LOWER(COALESCE(h.source_label, g.name, '')) LIKE ? ESCAPE '\\\\' OR LOWER(COALESCE(h.result_name, '')) LIKE ? ESCAPE '\\\\' OR LOWER(h.result) LIKE ? ESCAPE '\\\\' OR LOWER(h.output_format) LIKE ? ESCAPE '\\\\')".to_string(),
         );
+        params.push(Value::from(keyword.clone()));
         params.push(Value::from(keyword.clone()));
         params.push(Value::from(keyword.clone()));
         params.push(Value::from(keyword));
@@ -8437,11 +8598,26 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
                     INNER JOIN material_items mi ON mi.id = ma.item_id AND mi.deleted_at IS NULL
                     INNER JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
                     UNION ALL
+                    SELECT ma.thumbnail_path AS file_path, ma.thumbnail_size AS file_size
+                    FROM material_assets ma
+                    INNER JOIN material_items mi ON mi.id = ma.item_id AND mi.deleted_at IS NULL
+                    INNER JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
+                    WHERE ma.thumbnail_path IS NOT NULL
+                    UNION ALL
                     SELECT gha.file_path, gha.file_size
                     FROM generation_history_assets gha
                     INNER JOIN generation_history h ON h.id = gha.history_id AND h.deleted_at IS NULL
                     UNION ALL
+                    SELECT gha.thumbnail_path AS file_path, gha.thumbnail_size AS file_size
+                    FROM generation_history_assets gha
+                    INNER JOIN generation_history h ON h.id = gha.history_id AND h.deleted_at IS NULL
+                    WHERE gha.thumbnail_path IS NOT NULL
+                    UNION ALL
                     SELECT file_path, file_size FROM background_assets
+                    UNION ALL
+                    SELECT thumbnail_path AS file_path, thumbnail_size AS file_size
+                    FROM background_assets
+                    WHERE thumbnail_path IS NOT NULL
                 ) asset_files
                 GROUP BY file_path
             ) unique_files
@@ -8479,10 +8655,11 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
             "#,
         )
         .map_err(|err| format!("无法读取素材：{err}"))?;
-    let assets: Vec<(u64, String, String, String, u64, Option<String>, u64)> = conn
+    let assets: Vec<(u64, String, String, String, u64, Option<String>, Option<String>, Option<String>, u64, u64)> = conn
         .query(
             r#"
-            SELECT ma.item_id, ma.file_name, ma.file_path, ma.mime_type, ma.file_size, ma.content_hash, ma.sort_order
+            SELECT ma.item_id, ma.file_name, ma.file_path, ma.mime_type, ma.file_size, ma.content_hash,
+                ma.thumbnail_path, ma.thumbnail_mime_type, ma.thumbnail_size, ma.sort_order
             FROM material_assets ma
             INNER JOIN material_items mi ON mi.id = ma.item_id AND mi.deleted_at IS NULL
             INNER JOIN material_groups mg ON mg.id = mi.group_id AND mg.deleted_at IS NULL
@@ -8494,6 +8671,7 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
         .query(
             r#"
             SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+                thumbnail_path, thumbnail_mime_type, thumbnail_size,
                 palette_json, tags_json, weight, enabled, motion_preset,
                 DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
                 DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -8504,7 +8682,18 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
         .map_err(|err| format!("无法读取背景图库：{err}"))?;
 
     let mut assets_by_item: HashMap<u64, Vec<BackupAsset>> = HashMap::new();
-    for (item_id, file_name, file_path, mime_type, file_size, content_hash, sort_order) in assets {
+    for (
+        item_id,
+        file_name,
+        file_path,
+        mime_type,
+        file_size,
+        content_hash,
+        thumbnail_path,
+        thumbnail_mime_type,
+        thumbnail_size,
+        sort_order,
+    ) in assets {
         if let Some(asset) = load_backup_asset(
             app,
             file_name,
@@ -8512,6 +8701,9 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
             mime_type,
             file_size,
             content_hash,
+            thumbnail_path,
+            thumbnail_mime_type,
+            thumbnail_size,
             sort_order,
             &mut file_cache,
             &mut warnings,
@@ -8531,6 +8723,9 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
             row_string(&row, "mime_type"),
             row.get("file_size").unwrap_or_default(),
             row_opt_string(&row, "content_hash"),
+            row_opt_string(&row, "thumbnail_path"),
+            row_opt_string(&row, "thumbnail_mime_type"),
+            row.get("thumbnail_size").unwrap_or_default(),
             0,
             &mut file_cache,
             &mut warnings,
@@ -8593,10 +8788,11 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
         })
         .collect();
 
-    let history_asset_rows: Vec<(u64, u64, String, String, String, u64, u64)> = conn
+    let history_asset_rows: Vec<(u64, u64, String, String, String, u64, Option<String>, Option<String>, u64, u64)> = conn
         .query(
             r#"
-            SELECT gha.id, gha.history_id, gha.file_name, gha.file_path, gha.mime_type, gha.file_size, gha.sort_order
+            SELECT gha.id, gha.history_id, gha.file_name, gha.file_path, gha.mime_type, gha.file_size,
+                gha.thumbnail_path, gha.thumbnail_mime_type, gha.thumbnail_size, gha.sort_order
             FROM generation_history_assets gha
             INNER JOIN generation_history h ON h.id = gha.history_id AND h.deleted_at IS NULL
             ORDER BY gha.history_id ASC, gha.source_item_id ASC, gha.sort_order ASC, gha.id ASC
@@ -8605,8 +8801,8 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
         .map_err(|err| format!("无法读取历史图片：{err}"))?;
     let history_assets_by_id = history_asset_rows
         .into_iter()
-        .map(|(id, history_id, file_name, file_path, mime_type, file_size, sort_order)| {
-            (id, (history_id, file_name, file_path, mime_type, file_size, sort_order))
+        .map(|(id, history_id, file_name, file_path, mime_type, file_size, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)| {
+            (id, (history_id, file_name, file_path, mime_type, file_size, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order))
         })
         .collect::<HashMap<_, _>>();
     let history_rows: Vec<Row> = conn
@@ -8649,7 +8845,7 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
                         source_key_by_item_id.insert(item_id, source_key.clone());
                         let mut media_assets = Vec::new();
                         for asset_id in &item.asset_ids {
-                            let Some((_, file_name, file_path, mime_type, file_size, sort_order)) =
+                            let Some((_, file_name, file_path, mime_type, file_size, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)) =
                                 history_assets_by_id.get(asset_id).cloned()
                             else { continue };
                             if let Some(asset) = load_backup_asset(
@@ -8659,6 +8855,9 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
                                 mime_type,
                                 file_size,
                                 None,
+                                thumbnail_path,
+                                thumbnail_mime_type,
+                                thumbnail_size,
                                 sort_order,
                                 &mut file_cache,
                                 &mut warnings,
@@ -8985,7 +9184,7 @@ pub(crate) fn restore_backup_data(
 
                 for (asset_index, asset) in item.assets.iter().enumerate() {
                     if asset.data_base64.trim().is_empty() {
-                        continue;
+                        return Err(format!("备份缺少图片数据：{}", asset.file_name));
                     }
                     let sort_order = if asset.sort_order > 0 {
                         asset.sort_order
@@ -8999,8 +9198,18 @@ pub(crate) fn restore_backup_data(
                         (item_id * 1000) + asset_index as u64,
                     )?;
                     written_file_paths.push(stored.file_path.clone());
+                    if let Some(path) = stored.thumbnail_path.clone() {
+                        written_file_paths.push(path);
+                    }
                     conn.exec_drop(
-                        "INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, source_meta_json, sort_order) VALUES (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash, :source_meta_json, :sort_order)",
+                        r#"
+                        INSERT INTO material_assets
+                            (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                             source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                        VALUES
+                            (:item_id, 'image', :file_name, :file_path, :mime_type, :file_size, :content_hash,
+                             :source_meta_json, :thumbnail_path, :thumbnail_mime_type, :thumbnail_size, :sort_order)
+                        "#,
                         params! {
                             "item_id" => item_id,
                             "file_name" => stored.file_name,
@@ -9009,6 +9218,9 @@ pub(crate) fn restore_backup_data(
                             "file_size" => stored.file_size,
                             "content_hash" => stored.content_hash,
                             "source_meta_json" => Option::<String>::None,
+                            "thumbnail_path" => stored.thumbnail_path,
+                            "thumbnail_mime_type" => stored.thumbnail_mime_type,
+                            "thumbnail_size" => stored.thumbnail_size,
                             "sort_order" => stored.sort_order,
                         },
                     )
@@ -9063,7 +9275,7 @@ pub(crate) fn restore_backup_data(
 
         for background in backup_background_assets {
             if background.asset.data_base64.trim().is_empty() {
-                continue;
+                return Err(format!("备份缺少图片数据：{}", background.asset.file_name));
             }
             let decoded = decode_backup_image_upload(&background.asset)?;
             let file_size = decoded.bytes.len() as u64;
@@ -9166,7 +9378,7 @@ pub(crate) fn restore_backup_data(
                     let mut asset_ids = Vec::new();
                     for (asset_index, asset) in media_item.assets.iter().enumerate() {
                         if asset.data_base64.trim().is_empty() {
-                            continue;
+                            return Err(format!("备份缺少图片数据：{}", asset.file_name));
                         }
                         let sort_order = if asset.sort_order > 0 {
                             asset.sort_order
@@ -9180,8 +9392,18 @@ pub(crate) fn restore_backup_data(
                             source_item_id * 1000 + asset_index as u64,
                         )?;
                         written_file_paths.push(stored.file_path.clone());
+                        if let Some(path) = stored.thumbnail_path.clone() {
+                            written_file_paths.push(path);
+                        }
                         conn.exec_drop(
-                            "INSERT INTO generation_history_assets (history_id, source_item_id, file_name, file_path, mime_type, file_size, sort_order) VALUES (:history_id, :source_item_id, :file_name, :file_path, :mime_type, :file_size, :sort_order)",
+                            r#"
+                            INSERT INTO generation_history_assets
+                                (history_id, source_item_id, file_name, file_path, mime_type, file_size,
+                                 thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                            VALUES
+                                (:history_id, :source_item_id, :file_name, :file_path, :mime_type, :file_size,
+                                 :thumbnail_path, :thumbnail_mime_type, :thumbnail_size, :sort_order)
+                            "#,
                             params! {
                                 "history_id" => history_id,
                                 "source_item_id" => source_item_id,
@@ -9189,6 +9411,9 @@ pub(crate) fn restore_backup_data(
                                 "file_path" => stored.file_path,
                                 "mime_type" => stored.mime_type,
                                 "file_size" => stored.file_size,
+                                "thumbnail_path" => stored.thumbnail_path,
+                                "thumbnail_mime_type" => stored.thumbnail_mime_type,
+                                "thumbnail_size" => stored.thumbnail_size,
                                 "sort_order" => stored.sort_order,
                             },
                         )

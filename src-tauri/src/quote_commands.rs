@@ -205,14 +205,16 @@ pub(crate) fn update_quote(
     quote_group_id(&mut conn, id)?;
     begin_transaction(&mut conn, "无法开始语录更新事务")?;
     let result: AppResult<()> = (|| {
-        let existing_tags_json = conn
-            .exec_first::<Option<String>, _, _>(
-                "SELECT tags_json FROM quote_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
+        let existing_tag_row = conn
+            .exec_first::<Row, _, _>(
+                "SELECT value, tags_json FROM quote_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
                 params! { "id" => id },
             )
             .map_err(|err| format!("无法读取语录标签：{err}"))?
-            .flatten();
-        let next_tags = merged_existing_tags(existing_tags_json, &[value.as_str()]);
+            .ok_or_else(|| "语录不存在".to_string())?;
+        let old_value = row_string(&existing_tag_row, "value");
+        let existing_tags_json = row_opt_string(&existing_tag_row, "tags_json");
+        let next_tags = merged_updated_tags(existing_tags_json, &[old_value.as_str()], &[value.as_str()]);
         let next_tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".to_string());
         conn.exec_drop(
             "UPDATE quote_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, pinned = :pinned WHERE id = :id AND deleted_at IS NULL",

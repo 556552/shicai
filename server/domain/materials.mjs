@@ -32,6 +32,10 @@ export function createMaterialsCommands(ctx) {
       return service.load_material_versions(payload, req)
     },
 
+    async restore_material_version(payload, req) {
+      return service.restore_material_version(payload, req)
+    },
+
     async run_media_consistency_check(payload, req) {
       return service.run_media_consistency_check(payload, req)
     },

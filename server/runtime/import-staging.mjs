@@ -464,13 +464,21 @@ async function cleanupExpiredImportStaging() {
         // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         .map(async (entry) => {
           const fullPath = path.join(importStagingDir, entry.name)
-          const info = await stat(fullPath)
-          if (info.mtimeMs < deadline) await rm(fullPath, { recursive: true, force: true })
+          const newestMtimeMs = await newestPathMtimeMs(fullPath)
+          if (newestMtimeMs < deadline) await rm(fullPath, { recursive: true, force: true })
         }),
     )
   } catch {
     // 暂存目录清理是后台维护动作，失败不阻断用户保存。
   }
+}
+
+async function newestPathMtimeMs(targetPath) {
+  const info = await stat(targetPath)
+  if (!info.isDirectory()) return info.mtimeMs
+  const children = await readdir(targetPath, { withFileTypes: true })
+  const childTimes = await Promise.all(children.map((entry) => newestPathMtimeMs(path.join(targetPath, entry.name))))
+  return Math.max(info.mtimeMs, ...childTimes)
 }
 
 // 中文注释：是什么：directorySize 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 directorySize 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

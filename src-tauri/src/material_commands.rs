@@ -623,6 +623,10 @@ pub(crate) fn add_complex_items(
             "一次最多保存 {MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材"
         ));
     }
+    let upload_image_count = entries.iter().map(|entry| entry.images.len()).sum::<usize>();
+    if upload_image_count > MAX_IMAGE_UPLOADS_PER_REQUEST {
+        return Err(format!("单次最多上传 {MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存"));
+    }
 
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
@@ -920,6 +924,329 @@ pub(crate) fn get_material_detail(app: AppHandle, id: u64) -> AppResult<Material
     Ok(MaterialDetail { item, assets })
 }
 
+fn version_json(value: Option<String>) -> serde_json::Value {
+    value
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .filter(|value| value.is_object())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+#[tauri::command]
+pub(crate) fn load_material_versions(
+    app: AppHandle,
+    target_type: Option<String>,
+    target_id: u64,
+    limit: Option<u64>,
+) -> AppResult<Vec<serde_json::Value>> {
+    if target_id == 0 {
+        return Err("版本记录目标不存在".to_string());
+    }
+    let target_type = target_type.unwrap_or_else(|| "material_item".to_string()).trim().chars().take(40).collect::<String>();
+    let limit = limit.unwrap_or(30).clamp(1, 80);
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let rows = conn
+        .exec::<Row, _, _>(
+            format!(
+                r#"
+                SELECT id, target_type, target_id, action, operation_key, actor_label, before_json, after_json,
+                    DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+                FROM data_versions
+                WHERE target_type = :target_type AND target_id = :target_id
+                ORDER BY created_at DESC, id DESC
+                LIMIT {limit}
+                "#
+            ),
+            params! { "target_type" => &target_type, "target_id" => target_id },
+        )
+        .map_err(|err| format!("无法读取版本记录：{err}"))?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            serde_json::json!({
+                "id": row.get::<u64, _>("id").unwrap_or_default(),
+                "targetType": row_string(&row, "target_type"),
+                "targetId": row.get::<u64, _>("target_id").unwrap_or_default(),
+                "action": row_string(&row, "action"),
+                "operationKey": row_opt_string(&row, "operation_key"),
+                "actorLabel": row_opt_string(&row, "actor_label"),
+                "before": version_json(row_opt_string(&row, "before_json")),
+                "after": version_json(row_opt_string(&row, "after_json")),
+                "createdAt": row_string(&row, "created_at"),
+            })
+        })
+        .collect())
+}
+
+fn snapshot_string(snapshot: &serde_json::Value, key: &str) -> String {
+    snapshot
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn snapshot_optional_string(snapshot: &serde_json::Value, key: &str) -> Option<String> {
+    snapshot
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+}
+
+fn snapshot_tags(snapshot: &serde_json::Value) -> Vec<String> {
+    snapshot
+        .get("tags")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|value| value.as_str().map(ToString::to_string))
+        .collect()
+}
+
+fn snapshot_asset_ids(snapshot: &serde_json::Value) -> Vec<u64> {
+    snapshot
+        .get("assets")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|asset| asset.get("id").and_then(serde_json::Value::as_u64))
+        .filter(|id| *id > 0)
+        .collect()
+}
+
+fn load_material_version_snapshot(conn: &mut PooledConn, item_id: u64) -> AppResult<Option<serde_json::Value>> {
+    let Some(row) = conn
+        .exec_first::<Row, _, _>(
+            r#"
+            SELECT i.id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.tags_json,
+                i.enabled, i.weight, i.content_hash, i.note, i.favorite, i.pinned, i.source_meta_json,
+                i.import_session_id, i.client_request_id, i.client_request_hash, i.client_request_index,
+                DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+            FROM material_items i
+            LEFT JOIN material_groups g ON g.id = i.group_id
+            WHERE i.id = :id
+            LIMIT 1
+            "#,
+            params! { "id" => item_id },
+        )
+        .map_err(|err| format!("无法读取素材快照：{err}"))?
+    else {
+        return Ok(None);
+    };
+    let asset_rows = conn
+        .exec::<Row, _, _>(
+            r#"
+            SELECT id, item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order,
+                DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+            FROM material_assets
+            WHERE item_id = :item_id
+            ORDER BY sort_order ASC, id ASC
+            "#,
+            params! { "item_id" => item_id },
+        )
+        .map_err(|err| format!("无法读取素材图片快照：{err}"))?;
+    let assets = asset_rows
+        .iter()
+        .map(|asset| {
+            serde_json::json!({
+                "id": asset.get::<u64, _>("id").unwrap_or_default(),
+                "itemId": asset.get::<u64, _>("item_id").unwrap_or_default(),
+                "assetType": row_string(asset, "asset_type"),
+                "fileName": row_string(asset, "file_name"),
+                "filePath": row_string(asset, "file_path"),
+                "mimeType": row_string(asset, "mime_type"),
+                "fileSize": asset.get::<u64, _>("file_size").unwrap_or_default(),
+                "contentHash": row_opt_string(asset, "content_hash"),
+                "sourceMeta": parse_json_object_value(row_opt_string(asset, "source_meta_json")),
+                "thumbnailPath": row_opt_string(asset, "thumbnail_path"),
+                "thumbnailMimeType": row_opt_string(asset, "thumbnail_mime_type"),
+                "thumbnailSize": asset.get::<u64, _>("thumbnail_size").unwrap_or_default(),
+                "sortOrder": asset.get::<u64, _>("sort_order").unwrap_or_default(),
+                "createdAt": row_string(asset, "created_at"),
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(Some(serde_json::json!({
+        "id": row.get::<u64, _>("id").unwrap_or_default(),
+        "groupId": row.get::<u64, _>("group_id").unwrap_or_default(),
+        "groupName": row_opt_string(&row, "group_name"),
+        "itemType": row_string(&row, "item_type"),
+        "title": row_opt_string(&row, "title"),
+        "value": row_string(&row, "value"),
+        "tags": parse_json_string_array(row_opt_string(&row, "tags_json")),
+        "enabled": row.get::<u8, _>("enabled").unwrap_or_default() != 0,
+        "weight": row.get::<f64, _>("weight").unwrap_or(1.0),
+        "contentHash": row_opt_string(&row, "content_hash"),
+        "note": row_opt_string(&row, "note"),
+        "favorite": row.get::<u8, _>("favorite").unwrap_or_default() != 0,
+        "pinned": row.get::<u8, _>("pinned").unwrap_or_default() != 0,
+        "sourceMeta": parse_json_object_value(row_opt_string(&row, "source_meta_json")),
+        "importSessionId": row.get::<Option<u64>, _>("import_session_id").flatten(),
+        "clientRequestId": row_opt_string(&row, "client_request_id"),
+        "clientRequestHash": row_opt_string(&row, "client_request_hash"),
+        "clientRequestIndex": row.get::<Option<u64>, _>("client_request_index").flatten(),
+        "assetCount": assets.len(),
+        "createdAt": row_string(&row, "created_at"),
+        "updatedAt": row_string(&row, "updated_at"),
+        "assets": assets,
+    })))
+}
+
+#[tauri::command]
+pub(crate) fn restore_material_version(
+    app: AppHandle,
+    version_id: u64,
+    target_id: u64,
+    group_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    if version_id == 0 || target_id == 0 {
+        return Err("版本记录目标不存在".to_string());
+    }
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let active_group_id = item_group_id(&mut conn, target_id)?;
+    let before_json = conn
+        .exec_first::<Option<String>, _, _>(
+            "SELECT before_json FROM data_versions WHERE id = :id AND target_type = 'material_item' AND target_id = :target_id LIMIT 1",
+            params! { "id" => version_id, "target_id" => target_id },
+        )
+        .map_err(|err| format!("无法读取版本记录：{err}"))?
+        .flatten()
+        .ok_or_else(|| "版本记录不存在".to_string())?;
+    let snapshot = version_json(Some(before_json));
+    if snapshot.is_null() || snapshot.get("id").and_then(serde_json::Value::as_u64) != Some(target_id) {
+        return Err("版本快照和当前素材不一致".to_string());
+    }
+    if snapshot.get("deletedAt").is_some_and(|value| !value.is_null()) {
+        return Err("不能直接恢复已删除状态的版本快照".to_string());
+    }
+    let restore_asset_ids = snapshot_asset_ids(&snapshot);
+    let existing_assets = conn
+        .exec::<Row, _, _>(
+            "SELECT id, file_path, thumbnail_path FROM material_assets WHERE item_id = :item_id ORDER BY sort_order ASC, id ASC",
+            params! { "item_id" => target_id },
+        )
+        .map_err(|err| format!("无法读取素材图片：{err}"))?;
+    let existing_asset_ids = existing_assets
+        .iter()
+        .filter_map(|row| row.get::<u64, _>("id"))
+        .collect::<HashSet<_>>();
+    let missing_count = restore_asset_ids
+        .iter()
+        .filter(|asset_id| !existing_asset_ids.contains(asset_id))
+        .count();
+    if missing_count > 0 {
+        return Err(format!("旧版本引用的 {missing_count} 张图片已不在当前素材中，不能安全恢复"));
+    }
+    let restore_asset_set = restore_asset_ids.iter().copied().collect::<HashSet<_>>();
+    let removed_paths = existing_assets
+        .iter()
+        .filter(|row| {
+            row.get::<u64, _>("id")
+                .is_some_and(|asset_id| !restore_asset_set.contains(&asset_id))
+        })
+        .flat_map(|row| [row_string(row, "file_path"), row_opt_string(row, "thumbnail_path").unwrap_or_default()])
+        .filter(|path| !path.is_empty())
+        .collect::<Vec<_>>();
+    let value = snapshot_string(&snapshot, "value");
+    if value.trim().is_empty() && restore_asset_ids.is_empty() {
+        return Err("旧版本没有可恢复内容".to_string());
+    }
+    let tags = normalize_backup_tags(&snapshot_tags(&snapshot), &[]);
+    let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".to_string());
+    let before = load_material_version_snapshot(&mut conn, target_id)?;
+    begin_transaction(&mut conn, "无法开始版本恢复事务")?;
+    let result = (|| -> AppResult<()> {
+        conn.exec_drop(
+            r#"
+            UPDATE material_items
+            SET item_type = :item_type, title = :title, value = :value, tags_json = :tags_json,
+                enabled = :enabled, weight = :weight, content_hash = :content_hash, note = :note,
+                favorite = :favorite, pinned = :pinned, source_meta_json = :source_meta_json
+            WHERE id = :id AND deleted_at IS NULL
+            "#,
+            params! {
+                "item_type" => snapshot_optional_string(&snapshot, "itemType").unwrap_or_else(|| "text".to_string()),
+                "title" => snapshot_optional_string(&snapshot, "title"),
+                "value" => &value,
+                "tags_json" => &tags_json,
+                "enabled" => if snapshot.get("enabled").and_then(serde_json::Value::as_bool).unwrap_or(true) { 1 } else { 0 },
+                "weight" => normalized_weight(snapshot.get("weight").and_then(serde_json::Value::as_f64).unwrap_or(1.0)),
+                "content_hash" => snapshot_optional_string(&snapshot, "contentHash"),
+                "note" => snapshot_optional_string(&snapshot, "note").map(|value| value.chars().take(2000).collect::<String>()),
+                "favorite" => if snapshot.get("favorite").and_then(serde_json::Value::as_bool).unwrap_or(false) { 1 } else { 0 },
+                "pinned" => if snapshot.get("pinned").and_then(serde_json::Value::as_bool).unwrap_or(false) { 1 } else { 0 },
+                "source_meta_json" => json_text(snapshot.get("sourceMeta").cloned().filter(|value| value.is_object())),
+                "id" => target_id,
+            },
+        )
+        .map_err(|err| format!("无法恢复素材版本：{err}"))?;
+        for (sort_order, asset_id) in restore_asset_ids.iter().enumerate() {
+            conn.exec_drop(
+                "UPDATE material_assets SET sort_order = :sort_order WHERE id = :id AND item_id = :item_id",
+                params! { "sort_order" => sort_order as u64, "id" => asset_id, "item_id" => target_id },
+            )
+            .map_err(|err| format!("无法恢复图片顺序：{err}"))?;
+        }
+        if !restore_asset_set.is_empty() && existing_asset_ids.len() > restore_asset_set.len() {
+            let removed_ids = existing_asset_ids
+                .iter()
+                .copied()
+                .filter(|asset_id| !restore_asset_set.contains(asset_id))
+                .collect::<Vec<_>>();
+            if !removed_ids.is_empty() {
+                conn.query_drop(format!(
+                    "DELETE FROM material_assets WHERE item_id = {target_id} AND id IN ({})",
+                    id_list(&removed_ids)
+                ))
+                .map_err(|err| format!("无法清理当前图片：{err}"))?;
+            }
+        } else if restore_asset_set.is_empty() && !existing_asset_ids.is_empty() {
+            conn.exec_drop(
+                "DELETE FROM material_assets WHERE item_id = :item_id",
+                params! { "item_id" => target_id },
+            )
+            .map_err(|err| format!("无法清理当前图片：{err}"))?;
+        }
+        sync_item_tags(&mut conn, "material", target_id, &tags)?;
+        let after = load_material_version_snapshot(&mut conn, target_id)?;
+        write_data_version(&mut conn, "material_item", target_id, "restore_material_version", before.clone(), after.clone())?;
+        write_operation_journal(
+            &mut conn,
+            "restore_material_version",
+            "material_item",
+            "恢复素材版本",
+            Some(serde_json::json!({ "versionId": version_id, "targetId": target_id })),
+            before,
+            after,
+        )
+    })();
+    match result {
+        Ok(()) => {
+            commit_transaction(&mut conn, "无法提交版本恢复")?;
+            if !removed_paths.is_empty() {
+                if let Err(error) = remove_unreferenced_material_files(&mut conn, &app, &removed_paths) {
+                    eprintln!("清理版本恢复旧图片失败：{error}");
+                }
+            }
+            Ok(MutationResult {
+                message: "素材版本已恢复".to_string(),
+                data: app_data(&app, group_id.or(Some(active_group_id))),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
 // 中文注释：是什么：update_complex_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_complex_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -943,13 +1270,16 @@ pub(crate) fn update_complex_item(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let group_id = item_group_id(&mut conn, id)?;
-    let existing_tags_json = conn
-        .exec_first::<Option<String>, _, _>(
-            "SELECT tags_json FROM material_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
+    let existing_tag_row = conn
+        .exec_first::<Row, _, _>(
+            "SELECT title, value, tags_json FROM material_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
             params! { "id" => id },
         )
         .map_err(|err| format!("无法读取素材标签：{err}"))?
-        .flatten();
+        .ok_or_else(|| "素材不存在".to_string())?;
+    let old_title = row_opt_string(&existing_tag_row, "title").unwrap_or_default();
+    let old_value = row_string(&existing_tag_row, "value");
+    let existing_tags_json = row_opt_string(&existing_tag_row, "tags_json");
     let existing_assets: Vec<(u64, String, String, String, u64, Option<String>, u64)> = conn
         .exec(
             r#"
@@ -976,6 +1306,9 @@ pub(crate) fn update_complex_item(
         .filter_map(|asset_id| existing_by_id.get(asset_id).cloned())
         .collect::<Vec<_>>();
 
+    if new_images.len() > MAX_IMAGE_UPLOADS_PER_REQUEST {
+        return Err(format!("单次最多上传 {MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存"));
+    }
     let mut decoded_images = Vec::new();
     for image in new_images {
         let (bytes, mime_type, hash) = decode_image_upload(&image)?;
@@ -1030,7 +1363,11 @@ pub(crate) fn update_complex_item(
     } else {
         text.clone()
     };
-    let next_tags = merged_existing_tags(existing_tags_json, &[title.as_deref().unwrap_or(""), value.as_str()]);
+    let next_tags = merged_updated_tags(
+        existing_tags_json,
+        &[old_title.as_str(), old_value.as_str()],
+        &[title.as_deref().unwrap_or(""), value.as_str()],
+    );
     let next_tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".to_string());
     let removed_assets = existing_assets
         .iter()
@@ -1125,14 +1462,16 @@ pub(crate) fn update_complex_item(
         Ok(()) => {
             conn.query_drop("COMMIT")
                 .map_err(|err| format!("无法提交复杂素材更新：{err}"))?;
-            let _ = remove_unreferenced_material_files(
+            if let Err(error) = remove_unreferenced_material_files(
                 &mut conn,
                 &app,
                 &removed_assets
                     .iter()
                     .map(|asset| asset.2.clone())
                     .collect::<Vec<_>>(),
-            )?;
+            ) {
+                eprintln!("清理复杂素材旧图片失败：{error}");
+            }
             Ok(MutationResult {
                 message: "复杂素材已更新".to_string(),
                 data: app_data(&app, Some(group_id)),
@@ -1164,14 +1503,17 @@ pub(crate) fn update_item(
     let group_id = item_group_id(&mut conn, id)?;
     begin_transaction(&mut conn, "无法开始素材更新事务")?;
     let result: AppResult<()> = (|| {
-        let existing_tags_json = conn
-            .exec_first::<Option<String>, _, _>(
-                "SELECT tags_json FROM material_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
+        let existing_tag_row = conn
+            .exec_first::<Row, _, _>(
+                "SELECT title, value, tags_json FROM material_items WHERE id = :id AND deleted_at IS NULL LIMIT 1",
                 params! { "id" => id },
             )
             .map_err(|err| format!("无法读取素材标签：{err}"))?
-            .flatten();
-        let next_tags = merged_existing_tags(existing_tags_json, &[value.as_str()]);
+            .ok_or_else(|| "素材不存在".to_string())?;
+        let old_title = row_opt_string(&existing_tag_row, "title").unwrap_or_default();
+        let old_value = row_string(&existing_tag_row, "value");
+        let existing_tags_json = row_opt_string(&existing_tag_row, "tags_json");
+        let next_tags = merged_updated_tags(existing_tags_json, &[old_title.as_str(), old_value.as_str()], &[old_title.as_str(), value.as_str()]);
         let next_tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".to_string());
         conn.exec_drop(
             "UPDATE material_items SET value = :value, tags_json = :tags_json, enabled = :enabled, weight = :weight, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', :value), 256) ELSE content_hash END WHERE id = :id AND deleted_at IS NULL",
@@ -1440,8 +1782,9 @@ pub(crate) fn batch_replace_items(
             if next_title == title && next_value == value {
                 continue;
             }
-            let next_tags = merged_existing_tags(
+            let next_tags = merged_updated_tags(
                 existing_tags_json,
+                &[title.as_deref().unwrap_or(""), value.as_str()],
                 &[next_title.as_deref().unwrap_or(""), next_value.as_str()],
             );
             let next_tags_json = serde_json::to_string(&next_tags).unwrap_or_else(|_| "[]".to_string());

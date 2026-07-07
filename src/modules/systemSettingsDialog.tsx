@@ -36,10 +36,21 @@ type DbConfigProfile = {
 
 const DB_CONFIG_PROFILES_KEY = 'random-token-studio-db-config-profiles'
 
+function dbConfigProfileConfig(config: DbConfig): DbConfig {
+  return {
+    ...config,
+    password: '',
+  }
+}
+
 function loadDbConfigProfiles(): DbConfigProfile[] {
   try {
     const value = JSON.parse(window.localStorage.getItem(DB_CONFIG_PROFILES_KEY) || '[]')
-    return Array.isArray(value) ? value.filter((profile) => profile?.id && profile?.config) : []
+    return Array.isArray(value)
+      ? value
+        .filter((profile) => profile?.id && profile?.config)
+        .map((profile) => ({ ...profile, config: dbConfigProfileConfig(profile.config) }))
+      : []
   } catch {
     return []
   }
@@ -47,7 +58,10 @@ function loadDbConfigProfiles(): DbConfigProfile[] {
 
 function saveDbConfigProfiles(profiles: DbConfigProfile[]) {
   try {
-    window.localStorage.setItem(DB_CONFIG_PROFILES_KEY, JSON.stringify(profiles))
+    window.localStorage.setItem(
+      DB_CONFIG_PROFILES_KEY,
+      JSON.stringify(profiles.map((profile) => ({ ...profile, config: dbConfigProfileConfig(profile.config) }))),
+    )
   } catch {
     // 配置档案只是本机便捷入口，保存失败不阻断数据库连接。
   }
@@ -243,7 +257,7 @@ export function SystemSettingsDialog({
     const nextProfile: DbConfigProfile = {
       id,
       name,
-      config: dbConfig,
+      config: dbConfigProfileConfig(dbConfig),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
@@ -392,7 +406,7 @@ export function SystemSettingsDialog({
                           <NativeButton
                             className="native-action-button compact"
                             type="button"
-                            onClick={() => onDbConfigChange(profile.config)}
+                            onClick={() => onDbConfigChange(dbConfigProfileConfig(profile.config))}
                             disabled={busy || profile.id === activeProfileId}
                           >
                             <span>{profile.id === activeProfileId ? '当前' : '应用'}</span>

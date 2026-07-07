@@ -109,11 +109,11 @@ export function isOfflineQueueableError(error: unknown) {
 }
 
 function writeOfflineEditQueue(queue: OfflineEditQueueEntry[]) {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined') throw new Error('当前环境不支持离线暂存')
   try {
     window.localStorage.setItem(OFFLINE_EDIT_QUEUE_KEY, JSON.stringify(queue))
-  } catch {
-    // 本地存储不可用时让调用方按普通失败提示处理。
+  } catch (error) {
+    throw new Error('本地存储不可用，无法离线暂存', { cause: error })
   }
 }
 

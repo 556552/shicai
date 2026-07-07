@@ -86,7 +86,7 @@ APP_EXISTS="$(remote "if [ -d '${APP_DIR}' ]; then echo 1; else echo 0; fi")"
 
 if [[ "${SKIP_BACKUP:-0}" != "1" && "${APP_EXISTS}" == "1" ]]; then
   echo "生成发布前完整备份"
-  remote "cd '${APP_DIR}' && APP_DIR='${APP_DIR}' bash scripts/cloud-full-backup.sh"
+  remote "set -a; if [ -f '${APP_DIR}/.env' ]; then . '${APP_DIR}/.env'; fi; set +a; cd '${APP_DIR}' && APP_DIR='${APP_DIR}' DB_NAME=\"\${DB_NAME:-random_token_studio}\" bash scripts/cloud-full-backup.sh"
 else
   echo "跳过发布前完整备份"
 fi

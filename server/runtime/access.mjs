@@ -32,7 +32,6 @@ let accessConfig = null
 export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
 const READ_COMMANDS = new Set([
   'access_status',
-  'load_access_audit',
   'load_open_capabilities',
   'load_history',
   'load_history_page',
@@ -47,7 +46,6 @@ const READ_COMMANDS = new Set([
   'check_import_capacity',
   'list_import_sessions',
   'load_import_session_detail',
-  'get_import_item_asset',
   'list_background_assets',
   'pick_background_asset',
   'load_tag_center',
@@ -55,11 +53,9 @@ const READ_COMMANDS = new Set([
   'list_auto_tag_rules',
   'load_operation_journal',
   'load_recycle_bin',
-  'load_data_diagnostics',
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',
-  'load_analytics_report',
 ])
 const READ_ONLY_AUDITED_COMMANDS = new Set([
   'create_backup',
@@ -70,6 +66,10 @@ const READ_ONLY_ELEVATED_COMMANDS = new Set([
   'issue_api_token',
   'revoke_access_sessions',
   'export_diagnostic_bundle',
+  'get_import_item_asset',
+  'load_access_audit',
+  'load_analytics_report',
+  'load_data_diagnostics',
   'save_access_mode',
   'test_connection',
   'test_open_webhook',
@@ -180,7 +180,7 @@ async function readAccessConfig() {
   const stored = await readStoredAccessConfig()
   if (stored) return stored
 
-  const password = randomBytes(4).toString('hex')
+  const password = randomBytes(16).toString('base64url')
   const config = createAccessConfig(password, 'generated')
   await mkdir(dataDir, { recursive: true })
   await writeFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)

@@ -24,6 +24,7 @@ export const materialUploadDir = path.join(MEDIA_DATA_DIR, 'uploads', 'materials
 export const backgroundUploadDir = path.join(MEDIA_DATA_DIR, 'uploads', 'backgrounds')
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 export const MAX_THUMBNAIL_BYTES = 1024 * 1024
+const MAX_BASE64_OVERHEAD_CHARS = 256
 export const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -84,6 +85,10 @@ export function assertImageMimeMatches(buffer, mimeType, fileName) {
 
 export function decodeImageBase64(dataBase64, fileName, mimeType, maxBytes) {
   const rawBase64 = `${dataBase64 ?? ''}`.replace(/^data:[^;]+;base64,/, '')
+  const maxBase64Length = Math.ceil(maxBytes * 4 / 3) + MAX_BASE64_OVERHEAD_CHARS
+  if (rawBase64.length > maxBase64Length) {
+    throw new Error(`图片超过 ${Math.round(maxBytes / 1024 / 1024)}MB：${fileName}`)
+  }
   const buffer = Buffer.from(rawBase64, 'base64')
   if (!buffer.length) throw new Error(`图片内容为空：${fileName}`)
   if (buffer.length > maxBytes) throw new Error(`图片超过 ${Math.round(maxBytes / 1024 / 1024)}MB：${fileName}`)
@@ -133,6 +138,8 @@ export function decodeBackupImage(asset, dataBase64) {
     fileName: asset.fileName,
     mimeType: asset.mimeType,
     dataBase64,
+    thumbnailMimeType: asset.thumbnailMimeType,
+    thumbnailDataBase64: asset.thumbnailDataBase64,
   })
   const expectedHash = `${asset.contentHash ?? ''}`.trim().toLowerCase()
   if (expectedHash && image.hash !== expectedHash) {

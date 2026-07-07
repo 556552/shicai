@@ -176,7 +176,8 @@ function operationTimeRange(filter: OperationTimeFilter): Pick<OperationJournalQ
 }
 
 function mysqlDateTime(value: Date) {
-  return value.toISOString().slice(0, 19).replace('T', ' ')
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())} ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
 }
 
 function operationStatusQuery(filter: OperationStatusFilter): Pick<OperationJournalQuery, 'status' | 'reversible'> {

@@ -225,6 +225,11 @@ if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
   fi
 fi
 
+purge_recycle_bin
+
+find "${BACKUP_DIR}" -name 'random_token_studio_full-*.tar.gz' -mtime "+${RETENTION_DAYS}" -delete
+find "${BACKUP_DIR}" -name 'random_token_studio_full-*.tar.gz.sha256' -mtime "+${RETENTION_DAYS}" -delete
+
 mkdir -p server-data
 cat > server-data/backup-status.json <<EOF
 {
@@ -237,10 +242,5 @@ cat > server-data/backup-status.json <<EOF
   "serverDataBytes": $(file_size "${WORK_DIR}/server-data.tgz")
 }
 EOF
-
-purge_recycle_bin
-
-find "${BACKUP_DIR}" -name 'random_token_studio_full-*.tar.gz' -mtime "+${RETENTION_DAYS}" -delete
-find "${BACKUP_DIR}" -name 'random_token_studio_full-*.tar.gz.sha256' -mtime "+${RETENTION_DAYS}" -delete
 echo "完整备份已生成：${ARCHIVE_PATH}"
 echo "校验文件已生成：${ARCHIVE_PATH}.sha256"

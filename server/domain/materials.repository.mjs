@@ -3,6 +3,7 @@ export function createMaterialsRepository(ctx) {
     DEFAULT_SETTINGS,
     MAX_COMPLEX_MATERIAL_ITEMS,
     MAX_IMAGES_PER_MATERIAL,
+    MAX_IMAGE_UPLOADS_PER_REQUEST,
     actorLabel,
     appData,
     assetStoredPaths,
@@ -57,6 +58,14 @@ export function createMaterialsRepository(ctx) {
   const copyNameCandidate = (baseName, index) => {
     const suffix = index <= 1 ? ' 副本' : ` 副本 ${index}`
     return `${baseName}`.slice(0, Math.max(1, 120 - suffix.length)) + suffix
+  }
+
+  const updatedContentTags = (snapshot, nextTitle, nextValue) => {
+    const oldExtracted = new Set(extractTags(snapshot?.title ?? '', snapshot?.value ?? ''))
+    return normalizeTags([
+      ...(snapshot?.tags ?? []).filter((tag) => !oldExtracted.has(tag)),
+      ...extractTags(nextTitle ?? '', nextValue ?? ''),
+    ])
   }
 
   const nextMaterialGroupCopyName = async (conn, baseName) => {
@@ -185,6 +194,107 @@ export function createMaterialsRepository(ctx) {
           after: parseJsonObject(row.after_json),
           createdAt: row.created_at,
         }))
+      })
+    },
+
+    async restore_material_version(payload, req) {
+      const versionId = Number(payload.versionId)
+      const targetId = Number(payload.targetId)
+      if (!versionId || !targetId) throw new Error('版本记录目标不存在')
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const groupId = await itemGroupId(conn, targetId)
+        const [versionRows] = await conn.execute(
+          `SELECT before_json
+           FROM data_versions
+           WHERE id = ? AND target_type = 'material_item' AND target_id = ?
+           LIMIT 1`,
+          [versionId, targetId],
+        )
+        if (!versionRows.length) throw new Error('版本记录不存在')
+        const snapshot = parseJsonObject(versionRows[0].before_json)
+        if (!snapshot || Number(snapshot.id) !== targetId) throw new Error('版本快照和当前素材不一致')
+        if (snapshot.deletedAt) throw new Error('不能直接恢复已删除状态的版本快照')
+        const restoreAssetIds = (snapshot.assets ?? []).map((asset) => Number(asset.id)).filter(Boolean)
+        const [existingAssets] = await conn.execute(
+          `SELECT id, file_path, thumbnail_path
+           FROM material_assets
+           WHERE item_id = ?
+           ORDER BY sort_order ASC, id ASC`,
+          [targetId],
+        )
+        const existingAssetIds = new Set(existingAssets.map((asset) => Number(asset.id)))
+        const missingAssetCount = restoreAssetIds.filter((assetId) => !existingAssetIds.has(assetId)).length
+        if (missingAssetCount) throw new Error(`旧版本引用的 ${missingAssetCount} 张图片已不在当前素材中，不能安全恢复`)
+        const removedAssets = existingAssets.filter((asset) => !restoreAssetIds.includes(Number(asset.id)))
+        const tags = normalizeTags(snapshot.tags ?? [])
+        const value = `${snapshot.value ?? ''}`
+        if (!value.trim() && !restoreAssetIds.length) throw new Error('旧版本没有可恢复内容')
+        const before = await loadMaterialSnapshots(conn, [targetId])
+        await conn.beginTransaction()
+        try {
+          await conn.execute(
+            `UPDATE material_items
+             SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?,
+                 content_hash = ?, note = ?, favorite = ?, pinned = ?, source_meta_json = ?
+             WHERE id = ? AND deleted_at IS NULL`,
+            [
+              `${snapshot.itemType ?? 'text'}`.slice(0, 20),
+              snapshot.title ?? null,
+              value,
+              JSON.stringify(tags),
+              snapshot.enabled ? 1 : 0,
+              normalizedWeight(snapshot.weight ?? 1),
+              snapshot.contentHash ?? null,
+              `${snapshot.note ?? ''}`.trim().slice(0, 2000) || null,
+              snapshot.favorite ? 1 : 0,
+              snapshot.pinned ? 1 : 0,
+              snapshot.sourceMeta && typeof snapshot.sourceMeta === 'object' && !Array.isArray(snapshot.sourceMeta)
+                ? jsonText(snapshot.sourceMeta)
+                : null,
+              targetId,
+            ],
+          )
+          let sortOrder = 0
+          for (const assetId of restoreAssetIds) {
+            await conn.execute(
+              'UPDATE material_assets SET sort_order = ? WHERE id = ? AND item_id = ?',
+              [sortOrder, assetId, targetId],
+            )
+            sortOrder += 1
+          }
+          if (removedAssets.length) {
+            await conn.query(
+              `DELETE FROM material_assets WHERE item_id = ? AND id IN (${removedAssets.map(() => '?').join(',')})`,
+              [targetId, ...removedAssets.map((asset) => Number(asset.id))],
+            )
+          }
+          await syncItemTags(conn, 'material', targetId, tags)
+          const after = await loadMaterialSnapshots(conn, [targetId])
+          await writeDataVersion(conn, 'material_item', targetId, 'restore_material_version', before[0] ?? null, after[0] ?? null, null, actor)
+          await writeOperationJournal(conn, {
+            action: 'restore_material_version',
+            targetType: 'material_item',
+            actorLabel: actor,
+            reversible: false,
+            summary: '恢复素材版本',
+            payload: { versionId, targetId },
+            before: before[0] ?? null,
+            after: after[0] ?? null,
+          })
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        if (removedAssets.length) {
+          await removeUnreferencedMaterialFiles(conn, removedAssets.flatMap(assetStoredPaths)).catch(() => {})
+          clearMediaRuntimeCaches('material')
+        }
+        return {
+          message: '素材版本已恢复',
+          data: await appData(payload.groupId ?? groupId),
+        }
       })
     },
 
@@ -627,6 +737,13 @@ export function createMaterialsRepository(ctx) {
       if (entries.length > MAX_COMPLEX_MATERIAL_ITEMS) {
         throw new Error(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
       }
+      const uploadImageCount = entries.reduce(
+        (count, entry) => count + (Array.isArray(entry?.images) ? entry.images.length : 0),
+        0,
+      )
+      if (uploadImageCount > MAX_IMAGE_UPLOADS_PER_REQUEST) {
+        throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
+      }
 
       // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
@@ -823,6 +940,9 @@ export function createMaterialsRepository(ctx) {
       const weight = normalizedWeight(payload.weight ?? 1)
       // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const keepAssetIds = [...new Set((payload.keepAssetIds ?? []).map(Number).filter((value) => value > 0))]
+      if (Array.isArray(payload.newImages) && payload.newImages.length > MAX_IMAGE_UPLOADS_PER_REQUEST) {
+        throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
+      }
       const newImages = Array.isArray(payload.newImages)
         ? payload.newImages.map(decodeImageUpload)
         : []
@@ -918,7 +1038,7 @@ export function createMaterialsRepository(ctx) {
               [id, ...removedAssets.map((asset) => Number(asset.id))],
             )
           }
-          const nextTags = normalizeTags([...(before[0]?.tags ?? []), ...extractTags(title, value)])
+          const nextTags = updatedContentTags(before[0], title, value)
           await conn.execute(
             `UPDATE material_items
              SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = ?
@@ -971,7 +1091,7 @@ export function createMaterialsRepository(ctx) {
         const before = await loadMaterialSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
-          const nextTags = normalizeTags([...(before[0]?.tags ?? []), ...extractTags(value)])
+          const nextTags = updatedContentTags(before[0], before[0]?.title ?? '', value)
           await conn.execute(
             "UPDATE material_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ? AND deleted_at IS NULL",
             [value, JSON.stringify(nextTags), enabled, weight, value, id],
@@ -1065,7 +1185,7 @@ export function createMaterialsRepository(ctx) {
             const nextTitle = item.title === null ? null : replaceText(item.title, findText, replaceValue).slice(0, 200)
             const nextValue = replaceText(item.value, findText, replaceValue)
             if (nextTitle === item.title && nextValue === item.value) continue
-            const tags = normalizeTags([...(item.tags ?? []), ...extractTags(nextTitle ?? '', nextValue)])
+            const tags = updatedContentTags(item, nextTitle, nextValue)
             await conn.execute(
               `UPDATE material_items
                SET title = ?, value = ?, tags_json = ?,

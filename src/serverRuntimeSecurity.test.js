@@ -26,6 +26,9 @@ describe('server runtime security guards', () => {
     expect(() => normalizeOpenCapabilitySettings({
       webhook: { enabled: true, url: 'http://192.168.1.10/hook' },
     })).toThrow(/本机或内网/)
+    expect(() => normalizeOpenCapabilitySettings({
+      webhook: { enabled: true, url: 'http://[::ffff:127.0.0.1]/hook' },
+    })).toThrow(/本机或内网/)
   })
 
   it('preserves configured webhook secrets when testing masked settings', () => {

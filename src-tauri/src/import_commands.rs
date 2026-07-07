@@ -979,18 +979,27 @@ pub(crate) fn commit_import_session(
                 let mut existing_request = false;
                 let item_id = match insert_result {
                     Ok(()) => conn.last_insert_id(),
-                    Err(mysql::Error::MySqlError(err)) if err.code == 1062 => {
-                        existing_request = true;
-                        conn.exec_first::<u64, _, _>(
-                            "SELECT id FROM material_items WHERE client_request_id = :request_id AND client_request_index = :request_index LIMIT 1",
-                            params! {
-                                "request_id" => request_id.as_deref(),
-                                "request_index" => item.sort_order,
-                            },
-                        )
-                        .map_err(|err| format!("无法读取已保存素材：{err}"))?
-                        .ok_or_else(|| "保存请求编号已冲突".to_string())?
-                    }
+	                    Err(mysql::Error::MySqlError(err)) if err.code == 1062 => {
+	                        existing_request = true;
+	                        conn.exec_first::<u64, _, _>(
+	                            "SELECT id
+	                             FROM material_items
+	                             WHERE client_request_id = :request_id
+	                               AND client_request_index = :request_index
+	                               AND client_request_hash = :request_hash
+	                               AND import_session_id = :import_session_id
+	                               AND deleted_at IS NULL
+	                             LIMIT 1",
+	                            params! {
+	                                "request_id" => request_id.as_deref(),
+	                                "request_index" => item.sort_order,
+	                                "request_hash" => request_hash.as_deref(),
+	                                "import_session_id" => session_id,
+	                            },
+	                        )
+	                        .map_err(|err| format!("无法读取已保存素材：{err}"))?
+	                        .ok_or_else(|| "保存请求编号已被不同内容使用".to_string())?
+	                    }
                     Err(err) => return Err(format!("无法保存导入素材：{err}")),
                 };
                 if !existing_request {

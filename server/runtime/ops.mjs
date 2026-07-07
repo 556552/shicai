@@ -891,7 +891,7 @@ async function notifyOpsAlerts(status) {
 }
 
 async function publicHealthStatus(sourceStatus = null) {
-  const status = sourceStatus ?? await opsStatus()
+  const status = sourceStatus ?? await publicHealthStatusSource()
   return {
     ok: Boolean(status.ok),
     service: status.service,
@@ -924,6 +924,28 @@ async function publicHealthStatus(sourceStatus = null) {
       },
     },
     alertCount: status.alerts?.length ?? 0,
+  }
+}
+
+async function publicHealthStatusSource() {
+  const [database, disk, version, migration] = await Promise.all([
+    databaseHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
+    diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
+    versionReport().catch(() => ({ current: '0.0.0' })),
+    migrationReport().catch(() => ({ ok: false, currentVersion: 0, latestVersion: 0 })),
+  ])
+  return {
+    ok: Boolean(database.ok && disk.ok && migration.ok),
+    service: 'random-token-studio',
+    time: new Date().toISOString(),
+    uptimeSeconds: Math.round(process.uptime()),
+    version,
+    migration,
+    database,
+    disk,
+    backup: null,
+    remoteBackup: null,
+    alerts: [],
   }
 }
 

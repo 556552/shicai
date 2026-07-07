@@ -21,8 +21,9 @@ pub(crate) fn generate_random_selection(
     group_ids: Option<Vec<u64>>,
     rule: Option<RandomRulePayload>,
     previous: Option<RandomPreviousPayload>,
+    recent_history_limit: Option<u64>,
 ) -> AppResult<RandomSelectionResponse> {
-    generate_random_selection_data(app, group_id, group_ids, rule, previous)
+    generate_random_selection_data(app, group_id, group_ids, rule, previous, recent_history_limit)
 }
 
 #[tauri::command]

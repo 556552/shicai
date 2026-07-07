@@ -431,11 +431,11 @@ fn row_f64(row: &Row, name: &str, fallback: f64) -> f64 {
         .unwrap_or(fallback)
 }
 
-fn percent(part: u64, total: u64) -> u64 {
+fn percent(part: u64, total: u64) -> f64 {
     if total == 0 {
-        0
+        0.0
     } else {
-        ((part * 100) + total / 2) / total
+        ((part as f64 / total as f64) * 1000.0).round() / 10.0
     }
 }
 

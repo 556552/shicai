@@ -47,6 +47,9 @@ pub(crate) fn update_memory_review_status(
         ),
     }
     .map_err(|err| format!("无法更新复习状态：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return Err("复习记录不存在".to_string());
+    }
 
     Ok(MutationResult {
         message: match status {

@@ -435,6 +435,8 @@ export function useMaterialBackend() {
     // 中文注释：是什么：loadMaterialVersions 的函数实现；为什么：素材详情需要复用后端 data_versions 快照；用处：读取单条素材的版本时间线；目的：让版本入口通过统一后端 hook 调用。
     loadMaterialVersions: (targetId: number, limit = 30) =>
       callBackend<MaterialVersionEntry[]>('load_material_versions', { targetType: 'material_item', targetId, limit }),
+    restoreMaterialVersion: (versionId: number, targetId: number, groupId: number | null) =>
+      callBackend<MutationResult>('restore_material_version', { versionId, targetId, groupId }),
     // 中文注释：是什么：loadItemsForGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadItemsForGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     loadItemsForGroups: (groupIds: number[]) =>
       callBackend<MaterialItem[]>('load_items_for_groups', { groupIds }),

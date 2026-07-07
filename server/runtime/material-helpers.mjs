@@ -8,6 +8,13 @@ const MAX_MATERIAL_PAGE_SIZE = 500
 function materialLikePattern(value) {
   return `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`
 }
+
+function materialImportSessionIdFromText(value) {
+  const text = `${value ?? ''}`.trim()
+  const match = text.match(/^(?:导入任务\s*#?\s*)?(\d+)$/)
+  const id = match ? Number(match[1]) : 0
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
 // 中文注释：是什么：groupExists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 groupExists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function groupExists(conn, groupId) {
   const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0', [
@@ -148,7 +155,7 @@ async function loadRandomCandidateItems(conn, baseClause, params, options = {}) 
   const activeClause = `${baseClause} AND enabled = 1 AND deleted_at IS NULL AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`
   const [statsRows] = await conn.query(
     `
-    SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(*) AS total
+    SELECT COUNT(*) AS total
     FROM material_items
     WHERE ${activeClause}
     `,
@@ -169,40 +176,38 @@ async function loadRandomCandidateItems(conn, baseClause, params, options = {}) 
     )
     return rows.map(mapMaterialItem)
   }
-  const minId = Number(statsRows[0]?.min_id ?? 0)
-  const maxId = Number(statsRows[0]?.max_id ?? minId)
-  const pivot = randomCandidatePivot(minId, maxId, options.seed, `${baseClause}|${params.join(',')}|${limit}`)
+  const offset = randomCandidateOffset(total, options.seed, `${baseClause}|${params.join(',')}|${limit}`)
   const [rows] = await conn.query(
     `
     SELECT * FROM (
       SELECT ${MATERIAL_ITEM_SELECT_SQL}
       FROM material_items
-      WHERE ${activeClause} AND id >= ?
+      WHERE ${activeClause}
       ORDER BY id ASC
-      LIMIT ${limit}
+      LIMIT ${limit} OFFSET ${offset}
     ) upper_candidates
     UNION ALL
     SELECT * FROM (
       SELECT ${MATERIAL_ITEM_SELECT_SQL}
       FROM material_items
-      WHERE ${activeClause} AND id < ?
+      WHERE ${activeClause}
       ORDER BY id ASC
       LIMIT ${limit}
     ) lower_candidates
     LIMIT ${limit}
     `,
-    [...params, pivot, ...params, pivot],
+    [...params, ...params],
   )
   return rows.map(mapMaterialItem)
 }
 
-function randomCandidatePivot(minId, maxId, seed, salt) {
-  const span = Math.max(1, maxId - minId + 1)
+function randomCandidateOffset(total, seed, salt) {
+  const span = Math.max(1, Math.floor(Number(total) || 0))
   const normalizedSeed = `${seed ?? ''}`.trim()
   if (normalizedSeed) {
-    return minId + (hashCandidateSeed(`${normalizedSeed}|${salt}`) % span)
+    return hashCandidateSeed(`${normalizedSeed}|${salt}`) % span
   }
-  return minId + Math.floor(Math.random() * span)
+  return Math.floor(Math.random() * span)
 }
 
 function hashCandidateSeed(seed) {
@@ -288,25 +293,30 @@ function materialWhereClause(filters = {}) {
   }
   if (query.sourceFilter) {
     const sourceKeyword = materialLikePattern(query.sourceFilter)
+    const sourceImportSessionId = materialImportSessionIdFromText(query.sourceFilter)
     if (query.sourceFilter === 'manual' || query.sourceFilter === '手动添加') {
       conditions.push("(i.import_session_id IS NULL AND (i.source_meta_json IS NULL OR i.source_meta_json = ''))")
     } else {
       conditions.push(`(
         LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
         OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
+        ${sourceImportSessionId ? 'OR i.import_session_id = ?' : ''}
       )`)
       params.push(sourceKeyword, sourceKeyword)
+      if (sourceImportSessionId) params.push(sourceImportSessionId)
     }
   }
   if (query.searchTerm) {
     const keyword = materialLikePattern(query.searchTerm)
     const tagKeyword = materialLikePattern(query.searchTerm.replace(/^#/, ''))
+    const searchImportSessionId = materialImportSessionIdFromText(query.searchTerm)
     conditions.push(`(
       LOWER(i.value) LIKE ? ESCAPE '\\\\'
       OR LOWER(COALESCE(i.title, '')) LIKE ? ESCAPE '\\\\'
       OR LOWER(i.item_type) LIKE ? ESCAPE '\\\\'
       OR LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
       OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
+      ${searchImportSessionId ? 'OR i.import_session_id = ?' : ''}
       OR EXISTS (
         SELECT 1
         FROM item_tags it
@@ -315,6 +325,7 @@ function materialWhereClause(filters = {}) {
       )
     )`)
     params.push(keyword, keyword, keyword, keyword, keyword, tagKeyword)
+    if (searchImportSessionId) params.splice(params.length - 1, 0, searchImportSessionId)
   }
 
   return {

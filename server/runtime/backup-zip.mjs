@@ -15,6 +15,8 @@ function backupAssetArchivePath(asset, content) {
 }
 
 const crcTable = new Uint32Array(256)
+const MAX_ZIP_ENTRY_COUNT = 0xffff
+const MAX_ZIP_UINT32 = 0xffffffff
 for (let index = 0; index < 256; index += 1) {
   let value = index
   for (let bit = 0; bit < 8; bit += 1) {
@@ -42,6 +44,9 @@ function zipDateTime(date = new Date()) {
 
 // 中文注释：是什么：createZipArchive 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createZipArchive 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createZipArchive(entries) {
+  if (entries.size > MAX_ZIP_ENTRY_COUNT) {
+    throw new Error(`备份 ZIP 文件数量超过 ${MAX_ZIP_ENTRY_COUNT}，请分批导出`)
+  }
   const fileParts = []
   const centralParts = []
   let offset = 0
@@ -51,6 +56,9 @@ function createZipArchive(entries) {
     const name = safeZipPath(rawName)
     const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
     const nameBuffer = Buffer.from(name)
+    if (content.length > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) {
+      throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
+    }
     const checksum = crc32(content)
 
     const localHeader = Buffer.alloc(30)
@@ -90,6 +98,9 @@ function createZipArchive(entries) {
   }
 
   const centralDirectory = Buffer.concat(centralParts)
+  if (centralDirectory.length > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) {
+    throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
+  }
   const end = Buffer.alloc(22)
   const entryCount = entries.size
   end.writeUInt32LE(0x06054b50, 0)

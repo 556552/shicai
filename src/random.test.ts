@@ -191,12 +191,11 @@ describe('result formatting', () => {
 describe('browser random candidate SQL', () => {
   it('avoids full-table random sorting for large material pools', () => {
     expect(browserMaterialHelpers).toContain('async function loadRandomCandidateItems')
-    expect(browserMaterialHelpers).toContain('randomCandidatePivot(minId, maxId, options.seed')
+    expect(browserMaterialHelpers).toContain('randomCandidateOffset(total, options.seed')
     expect(browserMaterialHelpers).toContain('Math.random() * span')
-    expect(browserMaterialHelpers).toContain('id >= ?')
-    expect(browserMaterialHelpers).toContain('id < ?')
+    expect(browserMaterialHelpers).toContain('LIMIT ${limit} OFFSET ${offset}')
     expect(browserMaterialHelpers).not.toContain('ORDER BY RAND')
-    expect(tauriLibSource).toContain('random_candidate_pivot')
+    expect(tauriLibSource).toContain('random_candidate_offset')
     expect(tauriLibSource).not.toContain('ORDER BY RAND')
   })
 })

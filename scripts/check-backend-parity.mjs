@@ -446,7 +446,6 @@ const browserOnly = new Set([
   'load_open_capabilities',
   'save_open_capabilities',
   'test_open_webhook',
-  'load_material_versions',
   'load_data_diagnostics',
   'load_operation_journal',
   'load_recycle_bin',

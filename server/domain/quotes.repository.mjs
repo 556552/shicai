@@ -18,6 +18,14 @@ export function createQuotesRepository(ctx) {
     writeOperationJournal,
   } = ctx
 
+  const updatedQuoteTags = (snapshot, nextValue) => {
+    const oldExtracted = new Set(extractTags(snapshot?.value ?? ''))
+    return normalizeTags([
+      ...(snapshot?.tags ?? []).filter((tag) => !oldExtracted.has(tag)),
+      ...extractTags(nextValue),
+    ])
+  }
+
   const quoteCommands = {
     // 中文注释：是什么：create_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async create_quote_group(payload) {
@@ -171,7 +179,7 @@ export function createQuotesRepository(ctx) {
         const before = await loadQuoteSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
-          const nextTags = normalizeTags([...(before[0]?.tags ?? []), ...extractTags(value)])
+          const nextTags = updatedQuoteTags(before[0], value)
           await conn.execute(
             'UPDATE quote_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ? WHERE id = ? AND deleted_at IS NULL',
             [value, JSON.stringify(nextTags), enabled, weight, pinned, id],
