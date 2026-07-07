@@ -16,6 +16,7 @@ import {
   importCellValue,
   importSessionOcrQuality,
   importSessionWithFallbackItems,
+  mergeImportReportSessionFromList,
   isComplexMaterial,
   materialAssetImageSrc,
   materialListPreview,
@@ -173,5 +174,27 @@ describe('app support random helpers', () => {
 
     expect(merged.items).toHaveLength(3)
     expect(merged.itemsPartial).toBe(false)
+  })
+
+  it('keeps the open import report when refreshed list omits or previews it', () => {
+    const fullSession = {
+      id: 7,
+      totalCount: 3,
+      items: [
+        { id: 1, sessionId: 7, status: 'saved' },
+        { id: 2, sessionId: 7, status: 'failed' },
+        { id: 3, sessionId: 7, status: 'saved' },
+      ],
+      itemsPartial: false,
+    } as never
+    const listPreview = {
+      id: 7,
+      totalCount: 3,
+      items: [{ id: 2, sessionId: 7, status: 'failed' }],
+      itemsPartial: true,
+    } as never
+
+    expect(mergeImportReportSessionFromList(fullSession, [])).toBe(fullSession)
+    expect(mergeImportReportSessionFromList(fullSession, [listPreview])?.items).toHaveLength(3)
   })
 })

@@ -247,6 +247,7 @@ import {
   MaterialToolsPanel,
   materialTypeLabel,
   materialsTextForGroup,
+  mergeImportReportSessionFromList,
   MemoryCurveCard,
   MemoryDueReviewPanel,
   MemoryFuturePanel,
@@ -1980,9 +1981,7 @@ function App() {
       )
       importSessionFailureRef.current = { count: 0, lastAt: 0 }
       setImportSessions(sessions)
-      setImportReportSession((current) =>
-        current ? sessions.find((session) => session.id === current.id) ?? null : null,
-      )
+      setImportReportSession((current) => mergeImportReportSessionFromList(current, sessions))
     } catch (error) {
       importSessionFailureRef.current = {
         count: failures.count + 1,
