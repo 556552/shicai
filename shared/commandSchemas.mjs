@@ -2,16 +2,10 @@ const MAX_GENERATION_COUNT = 10_000
 const MAX_TEXT_LENGTH = 200_000
 const MAX_ARRAY_LENGTH = 5_000
 const MAX_RANDOM_WEIGHT = 1_000_000
-const MAX_TAG_NAME_LENGTH = 32
-const MAX_TAG_GROUP_LENGTH = 64
-const MAX_CLIENT_REQUEST_ID_LENGTH = 80
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024
-const MAX_THUMBNAIL_BYTES = 1024 * 1024
-const MAX_IMAGE_BASE64_LENGTH = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256
-const MAX_THUMBNAIL_BASE64_LENGTH = Math.ceil(MAX_THUMBNAIL_BYTES * 4 / 3) + 256
-const MAX_COMPLEX_MATERIAL_ITEMS = 2_500
-const MAX_IMAGE_UPLOADS_PER_REQUEST = 120
-const MAX_IMAGES_PER_MATERIAL = 1000
+const MAX_TAG_NAME_LENGTH = 32, MAX_TAG_GROUP_LENGTH = 64, MAX_CLIENT_REQUEST_ID_LENGTH = 80
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024, MAX_THUMBNAIL_BYTES = 1024 * 1024
+const MAX_IMAGE_BASE64_LENGTH = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256, MAX_THUMBNAIL_BASE64_LENGTH = Math.ceil(MAX_THUMBNAIL_BYTES * 4 / 3) + 256
+const MAX_COMPLEX_MATERIAL_ITEMS = 2_500, MAX_IMAGE_UPLOADS_PER_REQUEST = 120, MAX_IMAGES_PER_MATERIAL = 1000
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const MATERIAL_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'favorite', 'pinned'])
@@ -360,11 +354,7 @@ function validateMaterialVersions(payload) {
 
 function validateRestoreMaterialVersion(payload) {
   const source = validateIdPayload(payload, 'versionId', '版本记录 ID')
-  return {
-    ...source,
-    targetId: positiveInteger(source.targetId, '素材 ID'),
-    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
-  }
+  return { ...source, targetId: positiveInteger(source.targetId, '素材 ID'), groupId: nullablePositiveInteger(source.groupId, '素材库 ID') }
 }
 
 function validateGroupIdsPayload(payload) {
@@ -983,8 +973,7 @@ function validateUpsertImportItems(payload) {
 
 function validateAddComplexItems(payload) {
   const source = plainObject(payload)
-  const entries = objectArray(source.entries, '复杂素材', MAX_COMPLEX_MATERIAL_ITEMS).map((entry, index) =>
-    validateComplexMaterialEntry(entry, `复杂素材 ${index + 1}`))
+  const entries = objectArray(source.entries, '复杂素材', MAX_COMPLEX_MATERIAL_ITEMS).map((entry, index) => validateComplexMaterialEntry(entry, `复杂素材 ${index + 1}`))
   const imageCount = entries.reduce((count, entry) => count + entry.images.length, 0)
   if (imageCount > MAX_IMAGE_UPLOADS_PER_REQUEST) throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
   return {
@@ -997,8 +986,7 @@ function validateAddComplexItems(payload) {
 
 function validateUpdateComplexItem(payload) {
   const source = validateIdPayload(payload, 'id', '素材 ID')
-  const newImages = objectArray(source.newImages, '新增图片', MAX_IMAGE_UPLOADS_PER_REQUEST).map((image, index) =>
-    validateImageUpload(image, `新增图片 ${index + 1}`))
+  const newImages = objectArray(source.newImages, '新增图片', MAX_IMAGE_UPLOADS_PER_REQUEST).map((image, index) => validateImageUpload(image, `新增图片 ${index + 1}`))
   return {
     ...source,
     title: optionalText(source.title, '素材标题', 1000),
@@ -1013,14 +1001,7 @@ function validateUpdateComplexItem(payload) {
 
 function validateImageUpload(payload, label) {
   const source = plainObject(payload, label)
-  return {
-    ...source,
-    fileName: requiredString(source.fileName, `${label}文件名`, 240),
-    mimeType: requiredString(source.mimeType, `${label}类型`, 120),
-    dataBase64: requiredText(source.dataBase64, `${label}内容`, MAX_IMAGE_BASE64_LENGTH),
-    thumbnailMimeType: optionalString(source.thumbnailMimeType, `${label}缩略图类型`, 120),
-    thumbnailDataBase64: optionalText(source.thumbnailDataBase64, `${label}缩略图内容`, MAX_THUMBNAIL_BASE64_LENGTH),
-  }
+  return { ...source, fileName: requiredString(source.fileName, `${label}文件名`, 240), mimeType: requiredString(source.mimeType, `${label}类型`, 120), dataBase64: requiredText(source.dataBase64, `${label}内容`, MAX_IMAGE_BASE64_LENGTH), thumbnailMimeType: optionalString(source.thumbnailMimeType, `${label}缩略图类型`, 120), thumbnailDataBase64: optionalText(source.thumbnailDataBase64, `${label}缩略图内容`, MAX_THUMBNAIL_BASE64_LENGTH) }
 }
 
 function validateComplexMaterialEntry(payload, label) {
@@ -1029,10 +1010,8 @@ function validateComplexMaterialEntry(payload, label) {
     ...source,
     title: optionalText(source.title, `${label}标题`, 1000),
     text: optionalText(source.text, `${label}正文`) ?? '',
-    tags: stringArray(source.tags ?? [], `${label}标签`, MAX_ARRAY_LENGTH)
-      .map((tag) => tag.slice(0, MAX_TAG_NAME_LENGTH)),
-    images: objectArray(source.images ?? [], `${label}图片`, MAX_IMAGES_PER_MATERIAL)
-      .map((image, index) => validateImageUpload(image, `${label}图片 ${index + 1}`)),
+    tags: stringArray(source.tags ?? [], `${label}标签`, MAX_ARRAY_LENGTH).map((tag) => tag.slice(0, MAX_TAG_NAME_LENGTH)),
+    images: objectArray(source.images ?? [], `${label}图片`, MAX_IMAGES_PER_MATERIAL).map((image, index) => validateImageUpload(image, `${label}图片 ${index + 1}`)),
   }
 }
 
