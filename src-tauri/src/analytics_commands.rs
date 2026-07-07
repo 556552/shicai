@@ -131,8 +131,7 @@ fn load_random_hits(conn: &mut PooledConn, days: u64) -> AppResult<Vec<serde_jso
             "SELECT result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
              FROM generation_history
              WHERE deleted_at IS NULL AND result_payload IS NOT NULL AND created_at >= {}
-             ORDER BY created_at DESC, id DESC
-             LIMIT 10000",
+             ORDER BY created_at DESC, id DESC",
             range_start_sql(days)
         ))
         .map_err(|err| format!("无法统计随机命中：{err}"))?;
@@ -270,6 +269,7 @@ fn load_quote_clicks(conn: &mut PooledConn, days: u64) -> AppResult<Vec<serde_js
             "groupName": row_opt_string(&row, "group_name").unwrap_or_else(|| "未分组".to_string()),
             "valuePreview": text_preview(&value),
             "clickCount": row_u64(&row, "click_count"),
+            "lifetimeClickCount": row_u64(&row, "click_count"),
             "lastClickedAt": row_opt_string(&row, "last_clicked_at"),
         })
     })

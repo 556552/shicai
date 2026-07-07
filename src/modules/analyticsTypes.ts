@@ -51,6 +51,7 @@ export type AnalyticsQuoteClick = {
   groupName: string
   valuePreview: string
   clickCount: number
+  lifetimeClickCount?: number
   lastClickedAt: string | null
 }
 

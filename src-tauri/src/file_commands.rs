@@ -6,7 +6,7 @@ use crate::{AppResult, ImportResult};
 #[tauri::command]
 pub(crate) fn import_text_file() -> AppResult<Option<ImportResult>> {
     let Some(path) = rfd::FileDialog::new()
-        .add_filter("Text", &["txt", "csv"])
+        .add_filter("Text / JSON", &["txt", "csv", "json"])
         .pick_file()
     else {
         return Ok(None);

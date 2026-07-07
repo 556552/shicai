@@ -213,13 +213,13 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               />
             </ReportSection>
 
-            <ReportSection icon={<Quote size={18} />} title="语录点击排行">
+            <ReportSection icon={<Quote size={18} />} title="最近点击语录">
               <CompactRows
                 rows={report.quoteClicks}
                 getCount={(row) => row.clickCount}
                 renderLabel={(row) => row.valuePreview || `语录 #${row.quoteId}`}
-                renderMeta={(row) => `${row.groupName}${row.lastClickedAt ? ` · ${row.lastClickedAt}` : ''}`}
-                renderValue={(row) => `${formatNumber(row.clickCount)} 次`}
+                renderMeta={(row) => `${row.groupName}${row.lastClickedAt ? ` · ${row.lastClickedAt}` : ''} · 累计点击`}
+                renderValue={(row) => `${formatNumber(row.lifetimeClickCount ?? row.clickCount)} 次`}
               />
             </ReportSection>
 

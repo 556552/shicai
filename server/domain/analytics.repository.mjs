@@ -94,8 +94,7 @@ async function loadRandomHits(conn, rangeDays) {
     `SELECT result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
      FROM generation_history
      WHERE deleted_at IS NULL AND result_payload IS NOT NULL AND created_at >= ${start}
-     ORDER BY created_at DESC, id DESC
-     LIMIT 10000`,
+     ORDER BY created_at DESC, id DESC`,
   )
   const hitCounts = new Map()
   const lastHitAt = new Map()
@@ -210,6 +209,7 @@ async function loadQuoteClicks(conn, rangeDays) {
     groupName: row.group_name ?? '未分组',
     valuePreview: textPreview(row.value),
     clickCount: numberValue(row.click_count),
+    lifetimeClickCount: numberValue(row.click_count),
     lastClickedAt: row.last_clicked_at ?? null,
   }))
 }
