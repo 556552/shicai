@@ -4,7 +4,6 @@ use crate::{AppResult, ImportResult};
 
 const TEXT_IMPORT_MAX_BYTES: u64 = 8 * 1024 * 1024;
 
-// 中文注释：是什么：桌面端文本文件导入命令；为什么：文件选择与数据库业务无关，单独放置可继续缩小 lib.rs；用处：读取用户选择的 txt/csv 文件并返回文件名与内容；目的：降低主后端文件的维护压力。
 #[tauri::command]
 pub(crate) fn import_text_file() -> AppResult<Option<ImportResult>> {
     let Some(path) = rfd::FileDialog::new()
@@ -28,7 +27,6 @@ pub(crate) fn import_text_file() -> AppResult<Option<ImportResult>> {
     Ok(Some(ImportResult { file_name, content }))
 }
 
-// 中文注释：是什么：桌面端文本文件导出命令；为什么：系统保存弹窗与核心素材业务解耦；用处：将生成结果或导出内容写入用户选择的位置；目的：让文件 I/O 命令可独立测试和维护。
 #[tauri::command]
 pub(crate) fn export_text_file(file_name: String, content: String) -> AppResult<Option<String>> {
     let name = if file_name.trim().is_empty() {

@@ -23,9 +23,7 @@ export function createBackgroundsRepository(ctx) {
   } = ctx
 
   const backgroundCommands = {
-    // 中文注释：是什么：list_background_assets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 list_background_assets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async list_background_assets(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const where = backgroundWhereClause(payload)
         const [countRows] = await conn.query(
@@ -51,11 +49,9 @@ export function createBackgroundsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：pick_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pick_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async pick_background_asset(payload) {
       const previousId = Number(payload.previousId)
       const seed = `${payload.seed ?? ''}`.trim()
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.query(`
           SELECT id, title, file_name, content_hash, weight, enabled
@@ -64,7 +60,6 @@ export function createBackgroundsRepository(ctx) {
           ORDER BY id ASC
         `)
         if (!rows.length) return null
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const candidates = rows.map((asset) => ({
           id: Number(asset.id),
           groupId: null,
@@ -111,14 +106,12 @@ export function createBackgroundsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：upload_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upload_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async upload_background_asset(payload) {
       const image = decodeImageUpload(payload.image)
       const title = optionalTitle(payload.title) ?? image.fileName.replace(/\.[^.]+$/, '').slice(0, 200)
       const savedAsset = await saveBackgroundAsset(image)
       const writtenPaths = assetStoredPaths(savedAsset)
       try {
-        // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const uploaded = await withConfiguredConn(async (conn) => {
           const [result] = await conn.execute(
             `INSERT INTO background_assets
@@ -164,11 +157,9 @@ export function createBackgroundsRepository(ctx) {
       }
     },
 
-    // 中文注释：是什么：update_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async update_background_asset(payload) {
       const id = Number(payload.id)
       if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const fields = []
         const values = []
@@ -219,11 +210,9 @@ export function createBackgroundsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：delete_background_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_background_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async delete_background_asset(payload, req) {
       const id = Number(payload.id)
       if (!Number.isFinite(id) || id <= 0) throw new Error('背景图片不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.execute(
           'SELECT id, title, file_name, file_path, thumbnail_path FROM background_assets WHERE id = ? AND deleted_at IS NULL LIMIT 1',

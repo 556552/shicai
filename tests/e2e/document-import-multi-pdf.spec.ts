@@ -2,15 +2,12 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const createdAt = '2026-06-27 09:00:00'
 
-// 中文注释：是什么：tinyPdfBuffer 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tinyPdfBuffer 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function tinyPdfBuffer(label: string, pageCount = 1, pageHeight = 240) {
   const count = Math.max(1, pageCount)
-  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const pageIds = Array.from({ length: count }, (_, index) => 4 + index * 2)
   const objects = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     `2 0 obj\n<< /Type /Pages /Kids [${pageIds.map(
-      /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
       (id) => `${id} 0 R`).join(' ')}] /Count ${count} >>\nendobj\n`,
     '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
   ]
@@ -26,7 +23,6 @@ function tinyPdfBuffer(label: string, pageCount = 1, pageHeight = 240) {
     )
   }
   let content = '%PDF-1.4\n'
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const offsets = objects.map((object) => {
     const offset = Buffer.byteLength(content, 'latin1')
     content += object
@@ -37,7 +33,6 @@ function tinyPdfBuffer(label: string, pageCount = 1, pageHeight = 240) {
     'xref',
     `0 ${objects.length + 1}`,
     '0000000000 65535 f ',
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     ...offsets.map((offset) => `${offset.toString().padStart(10, '0')} 00000 n `),
     'trailer',
     `<< /Size ${objects.length + 1} /Root 1 0 R >>`,
@@ -48,12 +43,10 @@ function tinyPdfBuffer(label: string, pageCount = 1, pageHeight = 240) {
   return Buffer.from(`${content}${xref}\n`, 'latin1')
 }
 
-// 中文注释：是什么：appData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function appData() {
   const groups = [
     { id: 1, name: '默认素材库', itemCount: 0 },
     { id: 2, name: '高频考点', itemCount: 0 },
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   ].map((group) => ({ ...group, createdAt, updatedAt: createdAt }))
   return {
     dbConfig: { host: '127.0.0.1', port: 3306, user: 'root', password: '', database: 'e2e' },
@@ -107,7 +100,6 @@ function appData() {
   }
 }
 
-// 中文注释：是什么：mockApp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mockApp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function mockApp(page: Page) {
   const data = appData()
   const paged = { items: data.items, total: 0, limit: 60, offset: 0, hasMore: false }
@@ -120,10 +112,8 @@ async function mockApp(page: Page) {
     summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
   }
 
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/*', (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
-    // 中文注释：是什么：respond 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 respond 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const respond = (body: unknown) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
 
     if (command === 'access_status') return respond({ required: false, authenticated: true })
@@ -162,10 +152,8 @@ async function expectImageHasVisibleInk(imageLocator: Locator) {
   expect(inkRatio).toBeGreaterThan(0.0005)
 }
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }) => {
   await mockApp(page)
-  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'imports')
   })
@@ -215,7 +203,6 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
 
-  // 中文注释：是什么：cropActivePageIntoCurrentMaterial 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cropActivePageIntoCurrentMaterial 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function cropActivePageIntoCurrentMaterial(buttonName: string) {
     const frame = dialog.locator('.pdf-source-pane.active .pdf-crop-frame').first()
     await expect(frame).toBeVisible()
@@ -260,10 +247,8 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(dialog.getByText(/1 块/).first()).toBeVisible()
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('can add each PDF source current full page into the active multi-image material', async ({ page }) => {
   await mockApp(page)
-  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'imports')
   })

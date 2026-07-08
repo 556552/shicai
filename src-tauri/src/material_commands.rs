@@ -1,6 +1,5 @@
 use super::*;
 
-// 中文注释：是什么：load_material_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn load_material_page(
@@ -33,7 +32,6 @@ pub(crate) fn load_material_page(
     load_material_page_rows(&mut conn, &query)
 }
 
-// 中文注释：是什么：create_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn create_group(app: AppHandle, name: String) -> AppResult<MutationResult> {
     let name = non_empty_name(&name, "素材库名称")?;
@@ -212,7 +210,6 @@ pub(crate) fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppRe
     }
 }
 
-// 中文注释：是什么：rename_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn rename_group(app: AppHandle, id: u64, name: String) -> AppResult<MutationResult> {
     let name = non_empty_name(&name, "素材库名称")?;
@@ -232,7 +229,6 @@ pub(crate) fn rename_group(app: AppHandle, id: u64, name: String) -> AppResult<M
     })
 }
 
-// 中文注释：是什么：save_group_display_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_group_display_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn save_group_display_config(
     app: AppHandle,
@@ -425,7 +421,6 @@ pub(crate) fn merge_groups(
     }
 }
 
-// 中文注释：是什么：record_display_observation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_display_observation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn record_display_observation(app: AppHandle, payload: DisplayObservationPayload) -> AppResult<bool> {
     let config = read_db_config(&app);
@@ -459,7 +454,6 @@ pub(crate) fn record_display_observation(app: AppHandle, payload: DisplayObserva
     Ok(true)
 }
 
-// 中文注释：是什么：delete_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -518,7 +512,6 @@ pub(crate) fn delete_group(app: AppHandle, id: u64) -> AppResult<MutationResult>
     })
 }
 
-// 中文注释：是什么：add_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn add_items(
     app: AppHandle,
@@ -606,7 +599,6 @@ pub(crate) fn add_items(
     })
 }
 
-// 中文注释：是什么：add_complex_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_complex_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn add_complex_items(
     app: AppHandle,
@@ -852,7 +844,6 @@ pub(crate) fn add_complex_items(
     }
 }
 
-// 中文注释：是什么：get_material_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_material_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::type_complexity)]
 pub(crate) fn get_material_detail(app: AppHandle, id: u64) -> AppResult<MaterialDetail> {
@@ -1250,7 +1241,6 @@ pub(crate) fn restore_material_version(
     }
 }
 
-// 中文注释：是什么：update_complex_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_complex_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn update_complex_item(
@@ -1497,7 +1487,6 @@ pub(crate) fn update_complex_item(
     }
 }
 
-// 中文注释：是什么：update_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn update_item(
     app: AppHandle,
@@ -1597,7 +1586,6 @@ pub(crate) fn update_item_meta(
     })
 }
 
-// 中文注释：是什么：delete_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -1632,7 +1620,6 @@ pub(crate) fn delete_item(app: AppHandle, id: u64) -> AppResult<MutationResult> 
     })
 }
 
-// 中文注释：是什么：first_selected_group_id 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 first_selected_group_id 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn first_selected_group_id(conn: &mut PooledConn, ids: &[u64]) -> AppResult<Option<u64>> {
     if ids.is_empty() {
         return Ok(None);
@@ -1692,7 +1679,6 @@ fn replace_text_value(value: &str, find_text: &str, replace_text: &str) -> Strin
     }
 }
 
-// 中文注释：是什么：batch_update_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_update_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn batch_update_items(
     app: AppHandle,
@@ -1905,7 +1891,6 @@ pub(crate) fn batch_update_item_weights(
     })
 }
 
-// 中文注释：是什么：batch_delete_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_delete_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn batch_delete_items(
     app: AppHandle,
@@ -1974,7 +1959,6 @@ pub(crate) fn batch_delete_items(
     })
 }
 
-// 中文注释：是什么：move_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 move_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn move_items(
     app: AppHandle,
@@ -2113,7 +2097,6 @@ pub(crate) fn move_items_to_new_group(
     }
 }
 
-// 中文注释：是什么：clear_group_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_group_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn clear_group_items(app: AppHandle, group_id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);

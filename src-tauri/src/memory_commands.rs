@@ -2,7 +2,6 @@ use super::*;
 
 const MEMORY_BACKFILL_BATCH_SIZE: usize = 500;
 
-// 中文注释：是什么：backfill_memory_plans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfill_memory_plans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn backfill_memory_plans(app: AppHandle, group_id: Option<u64>) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -59,7 +58,6 @@ pub(crate) fn backfill_memory_plan_records(conn: &mut PooledConn) -> AppResult<u
     Ok(count)
 }
 
-// 中文注释：是什么：update_memory_review_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_memory_review_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn update_memory_review_status(
     app: AppHandle,
@@ -106,7 +104,6 @@ pub(crate) fn update_memory_review_status(
     })
 }
 
-// 中文注释：是什么：rate_memory_review 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rate_memory_review 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn rate_memory_review(
     app: AppHandle,
@@ -338,7 +335,6 @@ pub(crate) fn rate_memory_review(
     }
 }
 
-// 中文注释：是什么：undo_last_memory_review 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undo_last_memory_review 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn undo_last_memory_review(app: AppHandle, group_id: Option<u64>) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -729,7 +725,6 @@ fn csv_cell(value: &str) -> String {
     }
 }
 
-// 中文注释：是什么：load_memory_timeline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_timeline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn load_memory_timeline(app: AppHandle, history_id: u64) -> AppResult<Vec<MemoryReview>> {
     let config = read_db_config(&app);

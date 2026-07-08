@@ -13,7 +13,6 @@ BACKUP_CRON_LOG="${BACKUP_CRON_LOG:-/opt/random-token-studio/backups/backup-cron
 RESTORE_DRILL_CRON_LOG="${RESTORE_DRILL_CRON_LOG:-/opt/random-token-studio/backups/restore-drill-cron.log}"
 MARKER="# random-token-studio-backup"
 
-# 中文注释：是什么：shell 参数安全转义函数；为什么：cron 命令会拼接路径和环境变量，必须避免空格或特殊字符破坏命令；用处：把单个值转成可安全写入 crontab 的 shell 字面量；目的：保证自动备份任务在不同部署路径下稳定执行。
 quote() {
   printf '%q' "$1"
 }

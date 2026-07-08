@@ -30,7 +30,6 @@ const startedAt = new Date().toISOString()
 const IMAGE_STORAGE_STATUS_TTL_MS = 30_000
 let imageStorageStatusCache = null
 
-// 中文注释：是什么：diskHealth 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 diskHealth 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function diskHealth() {
   await mkdir(dataDir, { recursive: true })
   const stats = await statfs(dataDir)
@@ -44,7 +43,6 @@ async function diskHealth() {
   }
 }
 
-// 中文注释：是什么：readBackupStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readBackupStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readBackupStatus() {
   try {
     return JSON.parse(await readFile(backupStatePath, 'utf8'))
@@ -53,15 +51,12 @@ async function readBackupStatus() {
   }
 }
 
-// 中文注释：是什么：readBackupFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readBackupFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readBackupFiles() {
   try {
     const names = await readdir(backupDir)
     const archives = await Promise.all(
       names
-        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         .filter((name) => /^random_token_studio_full-.*\.tar\.gz$/.test(name))
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         .map(async (name) => {
           const filePath = path.join(backupDir, name)
           const fileStat = await stat(filePath)
@@ -75,7 +70,6 @@ async function readBackupFiles() {
         }),
     )
     return archives
-      // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       .sort((left, right) => Date.parse(right.modifiedAt) - Date.parse(left.modifiedAt))
       .slice(0, 20)
   } catch {
@@ -247,7 +241,6 @@ function sanitizedEnvironment() {
   }
 }
 
-// 中文注释：是什么：readRestoreDrills 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readRestoreDrills 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readRestoreDrills() {
   try {
     const content = await readFile(path.join(backupDir, 'restore-drills.log'), 'utf8')
@@ -262,7 +255,6 @@ async function readRestoreDrills() {
   }
 }
 
-// 中文注释：是什么：readAlertHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAlertHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readAlertHistory() {
   try {
     const content = await readFile(path.join(logsDir, 'ops-alert-history.log'), 'utf8')
@@ -272,20 +264,17 @@ async function readAlertHistory() {
       .filter(Boolean)
       .slice(-20)
       .reverse()
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       .map((line) => JSON.parse(line))
   } catch {
     return []
   }
 }
 
-// 中文注释：是什么：imageStorageStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 imageStorageStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function imageStorageStatus() {
   if (imageStorageStatusCache && Date.now() - imageStorageStatusCache.cachedAt < IMAGE_STORAGE_STATUS_TTL_MS) {
     return imageStorageStatusCache.value
   }
   try {
-    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：统计查询需要已迁移的媒体表；用处：图片存储健康状态；目的：复用数据库基础层连接生命周期。
     return await withConfiguredConn(async (conn) => {
       const [rows] = await conn.query(`
         SELECT COUNT(*) AS file_count, COALESCE(SUM(file_size), 0) AS total_bytes
@@ -322,19 +311,15 @@ async function imageStorageStatus() {
   }
 }
 
-// 中文注释：是什么：scanDiskFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scanDiskFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function scanDiskFiles(rootDir) {
   const files = []
-  // 中文注释：是什么：walk 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 walk 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   async function walk(dir) {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name)
       if (entry.isDirectory()) {
         await walk(fullPath)
       } else if (entry.isFile()) {
-        // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const fileStat = await stat(fullPath).catch(() => null)
         if (!fileStat) continue
         files.push({
@@ -349,7 +334,6 @@ async function scanDiskFiles(rootDir) {
   return files
 }
 
-// 中文注释：是什么：runMediaConsistencyCheck 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 runMediaConsistencyCheck 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function runMediaConsistencyCheck(conn) {
   const [referenceRows] = await conn.query(`
     SELECT file_path, MAX(file_size) AS file_size, COUNT(*) AS reference_count
@@ -369,7 +353,6 @@ async function runMediaConsistencyCheck(conn) {
     GROUP BY file_path
   `)
   const references = new Map(
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     referenceRows.map((row) => [
       row.file_path,
       {
@@ -383,7 +366,6 @@ async function runMediaConsistencyCheck(conn) {
     ...(await scanDiskFiles(materialUploadDir)),
     ...(await scanDiskFiles(backgroundUploadDir)),
   ]
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const diskByPath = new Map(diskFiles.map((file) => [file.path, file]))
   const missingFiles = []
   const sizeMismatches = []
@@ -401,9 +383,7 @@ async function runMediaConsistencyCheck(conn) {
     }
   }
   const orphanFiles = diskFiles
-    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .filter((file) => !references.has(file.path))
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .map((file) => ({
       filePath: file.path,
       fileSize: file.sizeBytes,
@@ -438,10 +418,8 @@ async function runMediaConsistencyCheck(conn) {
   return report
 }
 
-// 中文注释：是什么：latestMediaConsistencyReport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 latestMediaConsistencyReport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function latestMediaConsistencyReport() {
   try {
-    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：读取巡检报告前需要确保报告表已迁移；用处：运维状态汇总；目的：避免本函数直接处理连接和迁移。
     return await withConfiguredConn(async (conn) => {
       const [rows] = await conn.query(`
         SELECT status, referenced_file_count, checked_file_count, missing_count, orphan_count, report_json,
@@ -481,10 +459,8 @@ async function latestMediaConsistencyReport() {
   }
 }
 
-// 中文注释：是什么：displayObservationStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 displayObservationStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function displayObservationStatus() {
   try {
-    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：展示观察状态依赖已迁移的观察表；用处：运维状态汇总；目的：集中复用数据库连接基础层。
     return await withConfiguredConn(async (conn) => {
       const [[summary]] = await conn.query(`
         SELECT
@@ -524,12 +500,9 @@ async function displayObservationStatus() {
         lowQualityCount: Number(summary.low_quality_count ?? 0),
         averageScore: Number(summary.average_score ?? 0),
         topRiskFlags: [...riskCounts.entries()]
-          // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           .sort((left, right) => right[1] - left[1])
           .slice(0, 6)
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           .map(([flag, count]) => ({ flag, count })),
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         recent: recentRows.map((row) => ({
           eventType: row.event_type,
           itemKey: row.item_key,
@@ -810,13 +783,11 @@ async function createDiagnosticBundle(conn, options = {}) {
   }
 }
 
-// 中文注释：是什么：writeBackupStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeBackupStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeBackupStatus(status) {
   await mkdir(dataDir, { recursive: true })
   await writeFile(backupStatePath, `${JSON.stringify(status, null, 2)}\n`)
 }
 
-// 中文注释：是什么：buildOpsAlerts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 buildOpsAlerts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function buildOpsAlerts(status) {
   const alerts = []
   if (!status.database.ok) {
@@ -852,16 +823,12 @@ function buildOpsAlerts(status) {
   return alerts
 }
 
-// 中文注释：是什么：notifyOpsAlerts 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 notifyOpsAlerts 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function notifyOpsAlerts(status) {
   if (!OPS_ALERT_WEBHOOK_URL || !status.alerts.length) return
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const key = status.alerts.map((alert) => alert.code).sort().join('|')
   const now = Date.now()
   const previous = await readFile(alertStatePath, 'utf8')
-    // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .then((content) => JSON.parse(content))
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch(() => null)
   if (previous?.key === key && now - Number(previous.sentAtMs ?? 0) < OPS_ALERT_MIN_INTERVAL_MS) {
     return
@@ -875,18 +842,15 @@ async function notifyOpsAlerts(status) {
       time: status.time,
       alerts: status.alerts,
     }),
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   }).catch(() => undefined)
   await mkdir(dataDir, { recursive: true })
   await appendJsonLog(path.join(logsDir, 'ops-alert-history.log'), {
     time: new Date().toISOString(),
     ok: Boolean(response?.ok),
     statusCode: response?.status ?? 0,
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     alerts: status.alerts.map((alert) => alert.code),
   })
   if (!response?.ok) return
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await writeFile(alertStatePath, `${JSON.stringify({ key, sentAtMs: now }, null, 2)}\n`).catch(() => undefined)
 }
 
@@ -949,11 +913,9 @@ async function publicHealthStatusSource() {
   }
 }
 
-// 中文注释：是什么：opsStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 opsStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function opsStatus() {
   const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, version, migration] = await Promise.all([
     databaseHealth(),
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
     readRemoteBackupStatus(),

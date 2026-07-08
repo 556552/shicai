@@ -47,9 +47,7 @@ export function createMemoryRepository(ctx) {
   }
 
   const memoryCommands = {
-    // 中文注释：是什么：backfill_memory_plans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfill_memory_plans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async backfill_memory_plans(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const count = await backfillMemoryPlans(conn)
         return {
@@ -59,12 +57,10 @@ export function createMemoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：update_memory_review_status 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_memory_review_status 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async update_memory_review_status(payload) {
       const id = Number(payload.id)
       const status = normalizeMemoryStatus(payload.status)
       const postponedUntil = `${payload.postponedUntil ?? ''}`.trim() || null
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         let result
         if (status === 'reviewed') {
@@ -108,14 +104,12 @@ export function createMemoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：rate_memory_review 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rate_memory_review 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async rate_memory_review(payload) {
       const id = Number(payload.id)
       const rating = normalizeMemoryRating(payload.rating)
       const requestId = `${payload.requestId ?? ''}`.trim()
       if (!requestId || requestId.length > 64) throw new Error('复习请求编号不正确')
 
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
@@ -255,9 +249,7 @@ export function createMemoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：undo_last_memory_review 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undo_last_memory_review 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async undo_last_memory_review(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
@@ -512,10 +504,8 @@ export function createMemoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：load_memory_timeline 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_memory_timeline 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_memory_timeline(payload) {
       const historyId = Number(payload.historyId)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.query(
           memoryReviewSelectSql(

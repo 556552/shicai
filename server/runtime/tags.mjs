@@ -1,6 +1,5 @@
 import { parseJsonStringArray } from '../utils/json.mjs'
 
-// 中文注释：是什么：extractTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 extractTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function extractTags(...parts) {
   const tags = new Set()
   const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
@@ -13,31 +12,24 @@ function extractTags(...parts) {
     }
     pattern.lastIndex = 0
   }
-  // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return [...tags].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
 }
 
-// 中文注释：是什么：normalizeTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeTags(tags, ...fallbackParts) {
   const values = Array.isArray(tags)
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     ? tags.map((tag) => `${tag}`.trim().toLowerCase()).filter(Boolean)
     : []
-  // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return values.length ? [...new Set(values)].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN')) : extractTags(...fallbackParts)
 }
 
-// 中文注释：是什么：tagsJsonFromBackup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tagsJsonFromBackup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function tagsJsonFromBackup(tags, ...fallbackParts) {
   return JSON.stringify(normalizeTags(tags, ...fallbackParts))
 }
 
-// 中文注释：是什么：mergedTagsJson 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mergedTagsJson 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mergedTagsJson(tags, ...fallbackParts) {
   return JSON.stringify(normalizeTags([...normalizeTags(tags), ...extractTags(...fallbackParts)]))
 }
 
-// 中文注释：是什么：importSourceTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importSourceTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importSourceTags(sourceMeta) {
   const tags = ['导入']
   const sourceLabel = `${sourceMeta?.sourceLabel ?? ''}`.toLowerCase()
@@ -59,14 +51,12 @@ function importSourceTags(sourceMeta) {
   return tags
 }
 
-// 中文注释：是什么：tagId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 tagId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function tagId(conn, tag) {
   await conn.execute('INSERT IGNORE INTO tags (name) VALUES (?)', [tag])
   const [rows] = await conn.execute('SELECT id FROM tags WHERE name = ? LIMIT 1', [tag])
   return Number(rows[0]?.id)
 }
 
-// 中文注释：是什么：syncItemTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 syncItemTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function syncItemTags(conn, targetType, itemId, tags) {
   const normalized = normalizeTags(tags)
   await conn.execute('DELETE FROM item_tags WHERE target_type = ? AND item_id = ?', [
@@ -83,7 +73,6 @@ async function syncItemTags(conn, targetType, itemId, tags) {
   }
 }
 
-// 中文注释：是什么：syncMaterialGroupTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 syncMaterialGroupTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function syncMaterialGroupTags(conn, groupId) {
   await conn.execute(
     `DELETE FROM item_tags
@@ -105,7 +94,6 @@ async function syncMaterialGroupTags(conn, groupId) {
   }
 }
 
-// 中文注释：是什么：syncQuoteGroupTags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 syncQuoteGroupTags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function syncQuoteGroupTags(conn, groupId) {
   await conn.execute(
     `DELETE FROM item_tags
@@ -127,7 +115,6 @@ async function syncQuoteGroupTags(conn, groupId) {
   }
 }
 
-// 中文注释：是什么：rebuildTagIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rebuildTagIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function rebuildTagIndex(conn) {
   await conn.query('DELETE FROM item_tags')
   const [materialRows] = await conn.query(`
@@ -150,7 +137,6 @@ async function rebuildTagIndex(conn) {
   }
 }
 
-// 中文注释：是什么：loadTagStats 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadTagStats 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadTagStats(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -173,7 +159,6 @@ async function loadTagStats(conn) {
     ORDER BY material_count + quote_count DESC, t.name ASC
     LIMIT 200
   `)
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rows.map((row) => ({
     id: Number(row.id),
     name: row.name,

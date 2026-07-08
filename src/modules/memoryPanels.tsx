@@ -33,23 +33,19 @@ import {
   NativeTextField
 } from '../ui/native'
 
-// 中文注释：是什么：scrollMemoryPageToTop 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scrollMemoryPageToTop 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function scrollMemoryPageToTop() {
   document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-// 中文注释：是什么：normalizeMemoryText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryText(value: string) {
   return value.trim()
 }
 
-// 中文注释：是什么：memoryReviewPreviewText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryReviewPreviewText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 // eslint-disable-next-line react-refresh/only-export-components
 export function memoryReviewPreviewText(review: MemoryReview) {
   return normalizeMemoryText(review.resultPreview) || `${review.countRequested} 条 · ${review.resultLength} 字符`
 }
 
-// 中文注释：是什么：memoryReviewStateLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryReviewStateLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 // eslint-disable-next-line react-refresh/only-export-components
 export function memoryReviewStateLabel(review: MemoryReview) {
   if (review.memoryState === 'learning') return '学习中'
@@ -132,7 +128,6 @@ export type MemoryDueReviewPanelProps = {
   onUpdateReview: (review: MemoryReview, status: Extract<MemoryReview['status'], 'postponed' | 'skipped'>) => void | Promise<void>
 }
 
-// 中文注释：是什么：MemoryDueReviewPanel 的 React 组件函数；为什么：今日复习列表包含重排、推迟和暂停动作，集中在记忆模块能避免 App 继续膨胀；用处：渲染到期复习队列并转发领域动作；目的：让复习队列后续扩展排序、批量操作或筛选时更容易维护。
 export function MemoryDueReviewPanel({
   className = '',
   reviews,
@@ -294,7 +289,6 @@ export type MemorySettingsPanelProps = {
   onAdjustWeights: () => void | Promise<void>
 }
 
-// 中文注释：是什么：MemorySettingsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemorySettingsPanel({
   settings,
   groups,
@@ -355,7 +349,6 @@ export function MemorySettingsPanel({
             type="checkbox"
             checked={settings?.memoryEnabled ?? true}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => void onPersistSettings({ memoryEnabled: event.target.checked })}
           />
           <span>启用记忆</span>
@@ -365,7 +358,6 @@ export function MemorySettingsPanel({
             type="checkbox"
             checked={settings?.memoryAutoAddHistory ?? true}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => void onPersistSettings({ memoryAutoAddHistory: event.target.checked })}
           />
           <span>生成后自动加入</span>
@@ -376,7 +368,6 @@ export function MemorySettingsPanel({
             type="time"
             value={settings?.memoryNotifyTime ?? '19:00'}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => void onPersistSettings({ memoryNotifyTime: event.target.value })}
           />
         </label>
@@ -388,7 +379,6 @@ export function MemorySettingsPanel({
             max={500}
             value={settings?.memoryMaxDailyReviews ?? 50}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => void onPersistSettings({ memoryMaxDailyReviews: Number(event.target.value) })}
           />
         </label>
@@ -408,7 +398,6 @@ export function MemorySettingsPanel({
           <NativeMenu
             value={settings?.memoryDesiredRetention ?? 0.9}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => void onPersistSettings({ memoryDesiredRetention: Number(event.target.value) })}
           >
             <option value={0.85}>轻松 85%</option>
@@ -548,7 +537,6 @@ export type MemoryLeechPanelProps = {
   onBatchReset: () => void | Promise<void>
 }
 
-// 中文注释：是什么：MemoryLeechPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemoryLeechPanel({
   className,
   reviews,
@@ -581,13 +569,11 @@ export function MemoryLeechPanel({
       <div className="memory-upcoming-list">
         {reviews.length ? (
           reviews.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (review) => (
             <NativeButton
               className="memory-upcoming-row"
               key={review.id}
               onClick={
-                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 () => void onLoadTimeline(review)}
             >
               <span>{review.effectiveDueAt}</span>
@@ -617,7 +603,6 @@ export function MemoryLeechPanel({
   )
 }
 
-// 中文注释：是什么：MemorySummaryGrid 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemorySummaryGrid({ summary }: { summary: MemorySummary | undefined }) {
   return (
     <section className="memory-summary-grid">
@@ -708,7 +693,6 @@ export function MemoryProgressPanel({ progress }: { progress: MemoryData['progre
   )
 }
 
-// 中文注释：是什么：MemoryCurveCard 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemoryCurveCard() {
   return (
     <section className="memory-curve-card">
@@ -722,14 +706,12 @@ export function MemoryCurveCard() {
       <svg className="memory-curve" viewBox="0 0 320 120" role="img">
         <path d="M18 22 C 62 46, 72 86, 96 94 C 126 74, 135 54, 154 34 C 184 58, 196 88, 220 96 C 252 76, 272 50, 302 26" />
         {[18, 96, 154, 220, 302].map(
-          /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
           (x, index) => (
           <circle cx={x} cy={[22, 94, 34, 96, 26][index]} r="4" key={x} />
         ))}
       </svg>
       <div className="memory-intervals">
         {['新学习', '10分钟', '困难 30分', '记得 1天', '熟练 3天', '动态增长'].map(
-          /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
           (label) => (
           <span key={label}>{label}</span>
         ))}
@@ -744,7 +726,6 @@ export type MemoryFuturePanelProps = {
   maxCount: number
 }
 
-// 中文注释：是什么：MemoryFuturePanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemoryFuturePanel({ className, dayCounts, maxCount }: MemoryFuturePanelProps) {
   return (
     <section className={className ? `memory-section ${className}` : 'memory-section'}>
@@ -758,7 +739,6 @@ export function MemoryFuturePanel({ className, dayCounts, maxCount }: MemoryFutu
       <div className="memory-bars">
         {dayCounts.length ? (
           dayCounts.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (day) => (
             <div className="memory-bar-row" key={day.date}>
               <span>{day.date.slice(5)}</span>
@@ -846,7 +826,6 @@ export type MemoryUpcomingPanelProps = {
   onLoadTimeline: (review: MemoryReview) => void | Promise<void>
 }
 
-// 中文注释：是什么：MemoryUpcomingPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: MemoryUpcomingPanelProps) {
   return (
     <section className={className ? `memory-section ${className}` : 'memory-section'}>
@@ -860,13 +839,11 @@ export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: Memo
       <div className="memory-upcoming-list">
         {reviews.length ? (
           reviews.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (review) => (
             <NativeButton
               className="memory-upcoming-row"
               key={review.id}
               onClick={
-                /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 () => void onLoadTimeline(review)}
             >
               <span>{review.effectiveDueAt}</span>

@@ -53,16 +53,13 @@ export function createImportsRepository(ctx) {
   const IMPORT_SESSION_LIST_ITEM_LIMIT = 24
 
   const importCommands = {
-    // 中文注释：是什么：check_import_capacity 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 check_import_capacity 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async check_import_capacity(payload) {
       return importStorageStatus(numberOrZero(payload.estimatedBytes ?? payload.requiredBytes))
     },
 
-    // 中文注释：是什么：list_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 list_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async list_import_sessions(payload) {
       const limit = boundedPositiveInteger(payload.limit, 30, 100)
       const searchTerm = `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const params = []
         let searchSql = ''
@@ -113,7 +110,6 @@ export function createImportsRepository(ctx) {
         )
         const sessions = sessionRows.map(importSessionFromRow)
         if (!sessions.length) return []
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const ids = sessions.map((session) => session.id)
         const itemsBySession = new Map()
         for (const sessionId of ids) {
@@ -137,7 +133,6 @@ export function createImportsRepository(ctx) {
           )
           itemsBySession.set(sessionId, itemRows.map(importItemFromRow))
         }
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         return sessions.map((session) => ({
           ...session,
           items: itemsBySession.get(session.id) ?? [],
@@ -171,12 +166,10 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：create_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async create_import_session(payload) {
       const sessionKey = normalizeSessionKey(payload.sessionKey)
       const targetGroupId = Number(payload.targetGroupId)
       const sourceFileName = `${payload.sourceFileName ?? ''}`.trim().slice(0, 255) || null
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         if (targetGroupId && !(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
         await conn.execute(
@@ -236,7 +229,6 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：stage_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stage_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async stage_import_item_asset(payload) {
       const sessionId = Number(payload.sessionId)
       const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
@@ -251,7 +243,6 @@ export function createImportsRepository(ctx) {
       })
       const capacity = await importStorageStatus(image.buffer.length + (image.thumbnail?.buffer.length ?? 0))
       if (!capacity.ok) throw new Error(capacity.warning)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const session = await loadImportSession(conn, sessionId)
         const [itemRows] = await conn.execute(
@@ -331,9 +322,7 @@ export function createImportsRepository(ctx) {
           committed = true
           await removeImportStagingFiles(
             oldRows
-              // 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
               .flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path])
-              // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
               .filter((filePath) => filePath && filePath !== relativePath && filePath !== thumbnailRelativePath),
           )
           return { clientItemId, assetIndex, fileName: image.fileName, mimeType: image.mimeType, fileSize: image.buffer.length, contentHash: image.hash, stagingFilePath: relativePath }
@@ -347,12 +336,10 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：get_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async get_import_item_asset(payload) {
       const sessionId = Number(payload.sessionId)
       const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
       if (!sessionId || !clientItemId) throw new Error('导入明细不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await loadImportSession(conn, sessionId)
         const [rows] = await conn.execute(
@@ -363,7 +350,6 @@ export function createImportsRepository(ctx) {
           [sessionId, clientItemId],
         )
         return {
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           assets: await Promise.all(rows.map(async (row) => ({
             fileName: row.file_name,
             mimeType: row.mime_type,
@@ -376,11 +362,9 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：cleanup_import_session_staging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_import_session_staging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async cleanup_import_session_staging(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await loadImportSession(conn, sessionId)
         await removeImportSessionStaging(conn, sessionId)
@@ -390,18 +374,15 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：cleanup_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async cleanup_import_sessions(payload) {
       const statuses = normalizeImportCleanupStatuses(payload.statuses)
       const olderThanDays = numberOrZero(payload.olderThanDays)
       const includeStaging = payload.includeStaging !== false
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const params = [...statuses]
         const where = [
           'deleted_at IS NULL',
           `status IN (${statuses.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             () => '?').join(',')})`,
         ]
         if (olderThanDays) {
@@ -412,7 +393,6 @@ export function createImportsRepository(ctx) {
           `SELECT id FROM import_sessions WHERE ${where.join(' AND ')} ORDER BY updated_at ASC, id ASC`,
           params,
         )
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const sessionIds = rows.map((row) => Number(row.id)).filter(Boolean)
         if (!sessionIds.length) {
           return { deletedCount: 0, message: '没有可清理的导入任务' }
@@ -427,7 +407,6 @@ export function createImportsRepository(ctx) {
                locked_at = NULL,
                heartbeat_at = NULL
            WHERE id IN (${sessionIds.map(
-             /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
              () => '?').join(',')})`,
           sessionIds,
         )
@@ -445,11 +424,9 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：enqueue_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 enqueue_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async enqueue_import_session(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         await conn.execute(
@@ -471,11 +448,9 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：update_import_session_priority 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session_priority 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async update_import_session_priority(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         const priority = numberOrZero(payload.priority)
@@ -488,11 +463,9 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：pause_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pause_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async pause_import_session(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         await conn.execute(
@@ -504,11 +477,9 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：cancel_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cancel_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async cancel_import_session(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         await conn.execute(
@@ -526,11 +497,9 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：retry_failed_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retry_failed_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async retry_failed_import_items(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         await conn.execute(
@@ -555,12 +524,10 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：retry_import_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retry_import_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async retry_import_item(payload) {
       const sessionId = Number(payload.sessionId)
       const itemId = Number(payload.itemId)
       if (!sessionId || !itemId) throw new Error('导入明细不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         const [result] = await conn.execute(
@@ -597,15 +564,12 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：commit_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commit_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async commit_import_session(payload, req) {
       const sessionId = Number(payload.sessionId)
       const requestedClientIds = Array.isArray(payload.clientItemIds)
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         ? payload.clientItemIds.map((id) => `${id}`.trim().slice(0, 120)).filter(Boolean)
         : []
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const session = await loadImportSession(conn, sessionId)
@@ -616,7 +580,6 @@ export function createImportsRepository(ctx) {
         const params = [sessionId]
         const filter = requestedClientIds.length
           ? ` AND client_item_id IN (${requestedClientIds.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             () => '?').join(',')})`
           : ''
         params.push(...requestedClientIds)
@@ -642,16 +605,13 @@ export function createImportsRepository(ctx) {
           }
         }
 
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const items = rows.map((row) => importItemFromRow(row, { includeTextContent: true }))
         const assetsByClientId = await loadImportAssets(
           conn,
           sessionId,
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           requestedClientIds.length ? requestedClientIds : items.map((item) => item.clientItemId),
         )
         const targetGroupIds = [
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           ...new Set(items.map((item) => item.targetGroupId || defaultGroupId).filter(Boolean)),
         ]
         for (const groupId of targetGroupIds) {
@@ -664,7 +624,6 @@ export function createImportsRepository(ctx) {
             'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
             [groupId],
           )
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           seenByGroup.set(groupId, new Set(hashRows.map((row) => row.content_hash)))
         }
 
@@ -704,7 +663,6 @@ export function createImportsRepository(ctx) {
                 continue
               }
 
-              // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
               const imageHashes = images.map((image) => image.hash)
               const itemType = materialItemType(text, images.length)
               const title = materialTitle(item.title, text, images)
@@ -861,17 +819,13 @@ export function createImportsRepository(ctx) {
               actorLabel: actor,
               summary: `导入保存 ${savedItems.length} 条素材`,
               payload: { sessionId, sessionKey: session.sessionKey },
-              // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
               after: { itemIds: savedItems.map((item) => item.materialItemId).filter(Boolean) },
             })
           }
           for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
           await conn.commit()
           committed = true
-          // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-          // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           if (savedItems.length) await Promise.resolve().then(() => clearMediaRuntimeCaches('material')).catch((error) => console.warn(`[import-session] 素材缓存清理失败：${errorMessage(error)}`))
-          // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId).catch((error) => console.warn(`[import-session] 暂存清理失败：${errorMessage(error)}`))
           return {
             message: failedItems.length
@@ -895,18 +849,15 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：upsert_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upsert_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async upsert_import_items(payload) {
       const sessionId = Number(payload.sessionId)
       const items = Array.isArray(payload.items) ? payload.items : []
       if (!sessionId) throw new Error('导入任务不存在')
       if (!items.length) return { savedCount: 0 }
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await loadImportSession(conn, sessionId)
         await conn.beginTransaction()
         try {
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           const values = items.map((item, index) => {
             const textContent = `${item.text ?? item.textPreview ?? ''}`.trim()
             const textPreview = importTextPreview(item.textPreview || textContent)
@@ -972,11 +923,9 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：update_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async update_import_session(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         const nextStatus = normalizeImportStatus(payload.status, current.status)
@@ -1012,13 +961,11 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：update_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async update_import_items(payload) {
       const sessionId = Number(payload.sessionId)
       const items = Array.isArray(payload.items) ? payload.items : []
       if (!sessionId) throw new Error('导入任务不存在')
       if (!items.length) return { updatedCount: 0 }
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await loadImportSession(conn, sessionId)
         await conn.beginTransaction()
@@ -1058,11 +1005,9 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：rollback_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rollback_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async rollback_import_session(payload, req) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const session = await loadImportSession(conn, sessionId)
@@ -1070,7 +1015,6 @@ export function createImportsRepository(ctx) {
           'SELECT material_item_id FROM import_items WHERE session_id = ? AND material_item_id IS NOT NULL',
           [sessionId],
         )
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const ids = [...new Set(itemRows.map((row) => Number(row.material_item_id)).filter(Boolean))]
         let deletedCount = 0
         if (ids.length) {

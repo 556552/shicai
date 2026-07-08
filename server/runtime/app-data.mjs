@@ -51,7 +51,6 @@ const DEFAULT_GROUP_DISPLAY_CONFIG = {
   },
   algorithmVariant: 'stable',
 }
-// 中文注释：是什么：normalizeGroupDisplayConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeGroupDisplayConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeGroupDisplayConfig(config = null) {
   const source = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
   return {
@@ -73,17 +72,14 @@ function normalizeGroupDisplayConfig(config = null) {
   }
 }
 
-// 中文注释：是什么：normalizeStringList 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeStringList 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeStringList(value, limit) {
   if (!Array.isArray(value)) return []
   return value
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .map((item) => `${item ?? ''}`.trim())
     .filter(Boolean)
     .slice(0, limit)
 }
 
-// 中文注释：是什么：normalizeFieldMappings 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFieldMappings 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFieldMappings(value) {
   if (!Array.isArray(value)) return []
   const mappings = []
@@ -105,7 +101,6 @@ function normalizeFieldMappings(value) {
   return mappings
 }
 
-// 中文注释：是什么：normalizeFieldSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFieldSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFieldSource(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
@@ -116,18 +111,15 @@ function normalizeFieldSource(value) {
   }
 }
 
-// 中文注释：是什么：normalizeFieldMaxLines 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFieldMaxLines 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFieldMaxLines(value) {
   const lines = safeNumber(value)
   return Number.isInteger(lines) && lines > 0 && lines <= 12 ? lines : undefined
 }
 
-// 中文注释：是什么：normalizeFieldRole 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFieldRole 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFieldRole(value) {
   return ['id', 'title', 'module', 'action', 'object', 'result', 'note'].includes(value) ? value : undefined
 }
 
-// 中文注释：是什么：normalizeDisplayTemplates 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDisplayTemplates 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeDisplayTemplates(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
@@ -137,13 +129,11 @@ function normalizeDisplayTemplates(value) {
   }
 }
 
-// 中文注释：是什么：normalizeTemplateValue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeTemplateValue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeTemplateValue(value) {
   const text = `${value ?? ''}`.replace(/\s+/g, ' ').trim()
   return text.length > 240 ? text.slice(0, 240) : text
 }
 
-// 中文注释：是什么：normalizeReaderConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeReaderConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeReaderConfig(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
@@ -154,7 +144,6 @@ function normalizeReaderConfig(value) {
   }
 }
 
-// 中文注释：是什么：normalizeMarkdownConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMarkdownConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMarkdownConfig(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   const maxRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
@@ -166,7 +155,6 @@ function normalizeMarkdownConfig(value) {
   }
 }
 
-// 中文注释：是什么：normalizeDisplayFeatureFlags 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeDisplayFeatureFlags 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeDisplayFeatureFlags(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
@@ -337,7 +325,6 @@ async function loadDisplayFeedbackStats(conn) {
   return statsByGroup
 }
 
-// 中文注释：是什么：loadGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadGroups(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -358,7 +345,6 @@ async function loadGroups(conn) {
   `)
   const displayFeedbackStats = await loadDisplayFeedbackStats(conn)
 
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rows.map((row) => {
     const id = Number(row.id)
     const displayConfig = normalizeGroupDisplayConfig(parseJsonObject(row.display_config_json))
@@ -376,7 +362,6 @@ async function loadGroups(conn) {
     }
   })
 }
-// 中文注释：是什么：loadPresets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadPresets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadPresets(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -393,7 +378,6 @@ async function loadPresets(conn) {
     ORDER BY updated_at DESC, id DESC
   `)
 
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rows.map((row) => ({
     id: Number(row.id),
     name: row.name,
@@ -407,7 +391,6 @@ async function loadPresets(conn) {
   }))
 }
 
-// 中文注释：是什么：loadQuoteGroups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadQuoteGroups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadQuoteGroups(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -423,7 +406,6 @@ async function loadQuoteGroups(conn) {
     ORDER BY g.id ASC
   `)
 
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rows.map((row) => ({
     id: Number(row.id),
     name: row.name,
@@ -433,7 +415,6 @@ async function loadQuoteGroups(conn) {
   }))
 }
 
-// 中文注释：是什么：loadQuoteItems 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadQuoteItems 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadQuoteItems(conn) {
   const [rows] = await conn.query(`
     SELECT
@@ -454,7 +435,6 @@ async function loadQuoteItems(conn) {
     ORDER BY q.group_id ASC, q.id DESC
   `)
 
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rows.map((row) => ({
     id: Number(row.id),
     groupId: Number(row.group_id),
@@ -470,7 +450,6 @@ async function loadQuoteItems(conn) {
   }))
 }
 
-// 中文注释：是什么：quoteGroupExists 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 quoteGroupExists 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function quoteGroupExists(conn, groupId) {
   const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM quote_groups WHERE id = ? AND deleted_at IS NULL', [
     groupId,
@@ -478,7 +457,6 @@ async function quoteGroupExists(conn, groupId) {
   return Number(rows[0]?.count ?? 0) > 0
 }
 
-// 中文注释：是什么：quoteGroupId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 quoteGroupId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function quoteGroupId(conn, quoteId) {
   const [rows] = await conn.execute(
     `SELECT q.group_id
@@ -491,7 +469,6 @@ async function quoteGroupId(conn, quoteId) {
   return Number(rows[0].group_id)
 }
 
-// 中文注释：是什么：connectedAppData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 connectedAppData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) {
   const settings = await loadSettings(conn)
   const activeGroupId = await resolveActiveGroupId(conn, requestedGroupId, settings)
@@ -541,11 +518,9 @@ async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) 
   }
 }
 
-// 中文注释：是什么：appData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function appData(requestedGroupId, options = {}) {
   const dbConfig = await readPublicDbConfig()
   try {
-    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：首屏数据只需要已迁移连接；用处：读取完整 appData；目的：避免业务层直接读取数据库配置或创建连接。
     return await withConfiguredConn((conn) => connectedAppData(conn, dbConfig, requestedGroupId, options))
   } catch (error) {
     return {

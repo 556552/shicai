@@ -20,7 +20,6 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 "${SCRIPT_DIR}/cloud-restore-precheck.sh" "${ARCHIVE_PATH}"
 
-# 中文注释：是什么：Docker Compose 兼容调用函数；为什么：不同服务器可能安装 docker compose 插件或旧版 docker-compose；用处：统一执行后续容器查询和数据库恢复命令；目的：降低恢复演练脚本对服务器 Compose 版本的耦合。
 compose() {
   if command -v docker-compose >/dev/null 2>&1; then
     docker-compose "$@"
@@ -29,13 +28,11 @@ compose() {
   fi
 }
 
-# 中文注释：是什么：MySQL 标识符反引号转义函数；为什么：恢复演练数据库名会拼入 SQL，必须避免反引号导致语句结构异常；用处：生成可安全放入反引号标识符位置的数据库名；目的：保证临时恢复库创建和删除过程可靠。
 sql_escape() {
   printf '%s' "$1" | sed "s/\`/\`\`/g"
 }
 
 TMP_DIR="$(mktemp -d)"
-# 中文注释：是什么：恢复演练临时目录清理函数；为什么：解压备份会产生临时 SQL 和资源包，需要在脚本退出时回收；用处：删除当前演练创建的临时目录；目的：避免恢复演练留下磁盘垃圾或占用备份空间。
 cleanup() {
   rm -rf "${TMP_DIR}"
 }

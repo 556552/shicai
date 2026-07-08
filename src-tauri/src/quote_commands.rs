@@ -1,6 +1,5 @@
 use super::*;
 
-// 中文注释：是什么：create_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn create_quote_group(
     app: AppHandle,
@@ -21,7 +20,6 @@ pub(crate) fn create_quote_group(
     })
 }
 
-// 中文注释：是什么：rename_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn rename_quote_group(
     app: AppHandle,
@@ -46,7 +44,6 @@ pub(crate) fn rename_quote_group(
     })
 }
 
-// 中文注释：是什么：delete_quote_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_quote_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn delete_quote_group(
     app: AppHandle,
@@ -98,7 +95,6 @@ pub(crate) fn delete_quote_group(
     })
 }
 
-// 中文注释：是什么：add_quotes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_quotes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn add_quotes(
     app: AppHandle,
@@ -187,7 +183,6 @@ pub(crate) fn add_quotes(
     })
 }
 
-// 中文注释：是什么：update_quote 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_quote 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn update_quote(
     app: AppHandle,
@@ -244,7 +239,6 @@ pub(crate) fn update_quote(
     })
 }
 
-// 中文注释：是什么：record_quote_click 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_quote_click 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn record_quote_click(app: AppHandle, id: u64) -> AppResult<QuoteClickResult> {
     let config = read_db_config(&app);
@@ -281,7 +275,6 @@ pub(crate) fn record_quote_click(app: AppHandle, id: u64) -> AppResult<QuoteClic
     .ok_or_else(|| "语录不存在".to_string())
 }
 
-// 中文注释：是什么：delete_quote 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_quote 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn delete_quote(
     app: AppHandle,

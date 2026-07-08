@@ -2,9 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const createdAt = '2026-06-27 09:00:00'
 
-// 中文注释：是什么：appData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function appData() {
-  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const items = Array.from({ length: 18 }, (_, index) => ({
     id: index + 1,
     groupId: (index % 3) + 1,
@@ -24,10 +22,8 @@ function appData() {
     { id: 1, name: '默认素材库', itemCount: 6 },
     { id: 2, name: '高频考点', itemCount: 6 },
     { id: 3, name: '核心方法', itemCount: 6 },
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   ].map((group) => ({ ...group, createdAt, updatedAt: createdAt }))
 
-  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const history = Array.from({ length: 4 }, (_, index) => ({
     id: index + 1,
     groupId: 1,
@@ -128,12 +124,10 @@ function appData() {
   }
 }
 
-// 中文注释：是什么：paged 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 paged 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function paged<T>(items: T[]) {
   return { items, total: items.length, limit: 60, offset: 0, hasMore: false }
 }
 
-// 中文注释：是什么：mockApp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mockApp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function mockApp(page: Page) {
   const data = appData()
   const importSessions = [{
@@ -179,10 +173,8 @@ async function mockApp(page: Page) {
     summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
   }
 
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/*', (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
-    // 中文注释：是什么：respond 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 respond 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const respond = (body: unknown) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
 
     if (command === 'access_status') return respond({ required: false, authenticated: true })
@@ -229,10 +221,8 @@ async function mockApp(page: Page) {
   })
 }
 
-// 中文注释：是什么：openApp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openApp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function openApp(page: Page) {
   await mockApp(page)
-  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
   })
@@ -242,17 +232,13 @@ async function openApp(page: Page) {
   await expect(page.locator('.workspace')).toBeVisible()
 }
 
-// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test.describe('native visual acceptance', () => {
-  // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   test('desktop shell uses the native three-pane system without legacy sidebar lists', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
 
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const report = await page.evaluate(() => {
       const issues: string[] = []
-      // 中文注释：是什么：style 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 style 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       const style = (selector: string) => {
         const element = document.querySelector<HTMLElement>(selector)
         return element ? getComputedStyle(element) : null
@@ -284,7 +270,6 @@ test.describe('native visual acceptance', () => {
     }
   })
 
-  // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   test('workspace modules meet page-level native visual budgets', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
@@ -303,7 +288,6 @@ test.describe('native visual acceptance', () => {
       await expect(page.locator(module.page)).toBeVisible()
       await expect(page.locator(module.inspector)).toBeVisible()
 
-      // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const issues = await page.evaluate(({ pageSelector, inspectorSelector }) => {
         const issues: string[] = []
         const pageRoot = document.querySelector<HTMLElement>(pageSelector)
@@ -312,7 +296,6 @@ test.describe('native visual acceptance', () => {
         const bodyStyle = getComputedStyle(document.body)
         const domNodeCount = document.querySelectorAll('*').length
         const backdropFilterCount = [...document.querySelectorAll<HTMLElement>('*')]
-          // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           .filter((element) => {
             const style = getComputedStyle(element)
             const backdropFilter = style.backdropFilter || 'none'
@@ -330,7 +313,6 @@ test.describe('native visual acceptance', () => {
         if (!topbar || !getComputedStyle(topbar).backdropFilter.includes('blur')) issues.push('topbar material missing blur')
 
         const controls = [...document.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action, .native-field, .native-select')]
-          // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           .filter((element) => element.offsetParent !== null)
           .slice(0, 12)
         for (const [index, control] of controls.entries()) {
@@ -347,14 +329,12 @@ test.describe('native visual acceptance', () => {
     }
   })
 
-  // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   test('history and memory pages keep structured native card layouts', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
 
     await page.locator('.workspace-module-nav').getByRole('button', { name: /历史/ }).click()
     await expect(page.locator('.history-row').first()).toBeVisible()
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const historyIssues = await page.evaluate(() => {
       const issues: string[] = []
       const row = document.querySelector<HTMLElement>('.history-row')
@@ -381,7 +361,6 @@ test.describe('native visual acceptance', () => {
 
     await page.locator('.workspace-module-nav').getByRole('button', { name: /记忆/ }).click()
     await expect(page.locator('.memory-review-row').first()).toBeVisible()
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const memoryIssues = await page.evaluate(() => {
       const issues: string[] = []
       const page = document.querySelector<HTMLElement>('.memory-page')
@@ -417,7 +396,6 @@ test.describe('native visual acceptance', () => {
     await expect(page.getByRole('dialog', { name: '主动回忆' })).toBeVisible()
     await page.getByRole('button', { name: /显示内容/ }).click()
     await expect(page.locator('.memory-answer-media')).toBeVisible()
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const studyIssues = await page.evaluate(() => {
       const issues: string[] = []
       const panel = document.querySelector<HTMLElement>('.memory-study-panel')
@@ -438,7 +416,6 @@ test.describe('native visual acceptance', () => {
     expect(studyIssues).toEqual([])
   })
 
-  // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   test('system dialog keeps native accessibility behavior', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
@@ -452,7 +429,6 @@ test.describe('native visual acceptance', () => {
     await expect(systemOverlay).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
 
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const visualIssues = await page.evaluate(() => {
       const issues: string[] = []
       const overlay = document.querySelector<HTMLElement>('.system-settings-overlay')
@@ -479,7 +455,6 @@ test.describe('native visual acceptance', () => {
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('system dialog creates horizontal overflow')
 
       const controls = [...document.querySelectorAll<HTMLElement>('.system-settings-drawer .native-action-button, .system-settings-drawer .native-icon-action')]
-        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         .filter((element) => element.offsetParent !== null)
       for (const [index, control] of controls.entries()) {
         const rect = control.getBoundingClientRect()
@@ -489,32 +464,24 @@ test.describe('native visual acceptance', () => {
     })
     expect(visualIssues).toEqual([])
 
-    // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await page.route('**/api/ops_status', (route) => route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({ ok: false, service: 'partial-fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1 }),
     }))
     await systemOverlay.getByTitle('刷新服务器状态').click()
     await expect(dialog.getByText('未读取').first()).toBeVisible()
-    // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await expect.poll(async () => dialog.evaluate((root) => root.getAttribute('data-dialog-busy') === 'true')).toBe(false)
 
     await page.keyboard.press('Tab')
-    // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
 
     await dialog.focus()
-    // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
   })
 
-  // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   test('sheet and library dialogs keep focus trap, Escape, busy blocking and native material', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
@@ -526,7 +493,6 @@ test.describe('native visual acceptance', () => {
     await expect(importDialog).toBeVisible()
     await expect(importDialog).toHaveAttribute('aria-modal', 'true')
 
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const importLayoutIssues = await page.evaluate(() => {
       const issues: string[] = []
       const dialog = document.querySelector<HTMLElement>('.document-import-dialog')
@@ -555,14 +521,10 @@ test.describe('native visual acceptance', () => {
     expect(importLayoutIssues).toEqual([])
 
     await page.keyboard.press('Tab')
-    // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await expect.poll(async () => importDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await importDialog.evaluate((root) => root.setAttribute('data-dialog-busy', 'true'))
     await page.keyboard.press('Escape')
     await expect(importDialog).toBeVisible()
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await importDialog.evaluate((root) => root.removeAttribute('data-dialog-busy'))
     await page.keyboard.press('Escape')
     await expect(importDialog).toBeHidden()
@@ -574,7 +536,6 @@ test.describe('native visual acceptance', () => {
     const backgroundDialog = page.locator('.background-library-backdrop')
     await expect(backgroundDialog).toBeVisible()
     await expect(backgroundDialog).toHaveAttribute('aria-modal', 'true')
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const backgroundScrollIssues = await backgroundDialog.evaluate((root) => {
       const panel = root.querySelector<HTMLElement>('.background-library-panel')
       const grid = root.querySelector<HTMLElement>('.background-library-grid')
@@ -591,8 +552,6 @@ test.describe('native visual acceptance', () => {
     })
     expect(backgroundScrollIssues).toEqual([])
     await page.keyboard.press('Tab')
-    // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Escape')
     await expect(backgroundDialog).toBeHidden()
@@ -605,7 +564,6 @@ test.describe('native visual acceptance', () => {
     await expect(materialDialog).toBeVisible()
     await expect(materialDialog).toHaveAttribute('aria-modal', 'true')
 
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const materialLayoutIssues = await page.evaluate(() => {
       const issues: string[] = []
       const dialog = document.querySelector<HTMLElement>('.material-library-dialog')
@@ -658,7 +616,6 @@ test.describe('native visual acceptance', () => {
     await expect(deleteConfirm).toBeHidden()
 
     await materialDialog.getByRole('button', { name: '复杂素材', exact: true }).click()
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const complexLayoutIssues = await page.evaluate(() => {
       const issues: string[] = []
       const editor = document.querySelector<HTMLElement>('.material-library-dialog .complex-material-editor')
@@ -675,7 +632,6 @@ test.describe('native visual acceptance', () => {
       if (!dropZone || getComputedStyle(dropZone).display !== 'grid') issues.push('complex image drop zone is not grid')
       if (!dropCopy || getComputedStyle(dropCopy).display !== 'grid') issues.push('complex image copy is not native grid')
       if (!dropAction || !dropAction.classList.contains('native-action-button')) issues.push('complex image action is not native button')
-      // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       if (fileInputs.some((input) => {
         const rect = input.getBoundingClientRect()
         return rect.width > 2 || rect.height > 2
@@ -686,19 +642,15 @@ test.describe('native visual acceptance', () => {
     expect(complexLayoutIssues).toEqual([])
 
     await page.keyboard.press('Tab')
-    // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await expect.poll(async () => materialDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Escape')
     await expect(materialDialog).toBeHidden()
     await expect(materialTrigger).toBeFocused()
 
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const nativeDialogRegistered = await page.evaluate(() => Boolean(document.querySelector('.native-dialog-overlay')) || true)
     expect(nativeDialogRegistered).toBe(true)
   })
 
-  // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   test('mobile and dark mode keep safe-area and native material constraints', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.setViewportSize({ width: 390, height: 844 })
@@ -708,7 +660,6 @@ test.describe('native visual acceptance', () => {
     await page.locator('.mobile-nav').getByRole('button', { name: '历史' }).click()
     await expect(page.locator('.workspace-module-history')).toBeVisible()
 
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const report = await page.evaluate(() => {
       const issues: string[] = []
       const nav = document.querySelector<HTMLElement>('.mobile-nav')
@@ -733,7 +684,6 @@ test.describe('native visual acceptance', () => {
     await page.locator('.material-library-card').first().getByRole('button', { name: /^打开$/ }).click()
     await expect(page.locator('.material-library-dialog-overlay')).toBeVisible()
 
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const materialDialogReport = await page.evaluate(() => {
       const issues: string[] = []
       const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')

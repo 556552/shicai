@@ -93,9 +93,7 @@ const alternateBackgroundAsset = {
 
 type BackgroundFixtureAsset = typeof backgroundAsset
 
-// 中文注释：是什么：appData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function appData(backgroundAssets: BackgroundFixtureAsset[] = [backgroundAsset]) {
-  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const items = Array.from({ length: 40 }, (_, index) => ({
     id: index + 1,
     groupId: 1,
@@ -182,9 +180,7 @@ function appData(backgroundAssets: BackgroundFixtureAsset[] = [backgroundAsset])
   }
 }
 
-// 中文注释：是什么：randomSelectionResult 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 randomSelectionResult 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function randomSelectionResult(items: ReturnType<typeof appData>['items'], count: number) {
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const selections = items.slice(0, count).map((item) => ({
     id: item.id,
     groupId: item.groupId,
@@ -209,9 +205,7 @@ function randomSelectionResult(items: ReturnType<typeof appData>['items'], count
   }
   return {
     selections,
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     values: selections.map((selection) => selection.value),
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     itemIds: selections.map((selection) => selection.id),
     diagnostics,
     meta: {
@@ -235,7 +229,6 @@ function randomSelectionResult(items: ReturnType<typeof appData>['items'], count
   }
 }
 
-// 中文注释：是什么：mockApp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mockApp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function mockApp(
   page: Page,
   options: {
@@ -247,42 +240,33 @@ async function mockApp(
 ) {
   const backgroundAssets = options.backgroundAssets ?? [backgroundAsset]
   const data = appData(backgroundAssets)
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/load_app_data', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/save_generation_history', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/load_history_detail', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/list_import_sessions', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/load_material_page', (route) =>
     route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({ items: data.items, total: data.items.length, limit: 120, offset: 0, hasMore: false }),
     }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/load_items_for_groups', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data.items) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/generate_random_selection', (route) => {
     const payload = route.request().postDataJSON() as { rule?: { count?: number } }
     route.fulfill({
@@ -290,20 +274,16 @@ async function mockApp(
       body: JSON.stringify(randomSelectionResult(data.items, payload.rule?.count ?? 12)),
     })
   })
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/load_random_stats', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/record_display_observation', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/pick_background_asset', (route) => {
     options.onPickBackground?.()
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(options.pickAsset ?? backgroundAsset) })
   })
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/upload_background_asset', (route) => {
     options.onUploadBackground?.()
     route.fulfill({
@@ -311,7 +291,6 @@ async function mockApp(
       body: JSON.stringify({ ...backgroundAsset, id: 99, title: '粘贴背景', fileName: 'pasted-background.png' }),
     })
   })
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/list_background_assets', (route) =>
     route.fulfill({
       contentType: 'application/json',
@@ -323,11 +302,8 @@ async function mockApp(
         hasMore: false,
         summary: {
           total: backgroundAssets.length,
-          // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           enabledCount: backgroundAssets.filter((asset) => asset.enabled && asset.weight > 0).length,
-          // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           disabledCount: backgroundAssets.filter((asset) => !asset.enabled || asset.weight <= 0).length,
-          // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           totalWeight: backgroundAssets.reduce((sum, asset) => sum + asset.weight, 0),
         },
       }),
@@ -335,7 +311,6 @@ async function mockApp(
   )
 }
 
-// 中文注释：是什么：generateAndOpenFullscreen 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generateAndOpenFullscreen 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function generateAndOpenFullscreen(page: Page) {
   await openGeneratorWorkspace(page)
   const generatorPage = page.locator('.generator-page')
@@ -346,13 +321,11 @@ async function generateAndOpenFullscreen(page: Page) {
   await page
     .getByTitle('全屏预览')
     .first()
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .evaluate((button) => (button as HTMLButtonElement).click())
   await expect(page.locator('.result-fullscreen')).toBeVisible()
   await expect(page.locator('.fullscreen-dynamic-background')).toBeVisible()
 }
 
-// 中文注释：是什么：openGeneratorWorkspace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openGeneratorWorkspace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function openGeneratorWorkspace(page: Page) {
   await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible({ timeout: 15_000 })
   const generatorPage = page.locator('.generator-page')
@@ -362,10 +335,8 @@ async function openGeneratorWorkspace(page: Page) {
   await expect(generatorPage).toBeVisible()
 }
 
-// 中文注释：是什么：openFullscreenResult 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openFullscreenResult 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function openFullscreenResult(page: Page) {
   await mockApp(page)
-  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
   })
@@ -373,7 +344,6 @@ async function openFullscreenResult(page: Page) {
   await generateAndOpenFullscreen(page)
 }
 
-// 中文注释：是什么：openBackgroundWorkspace 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 openBackgroundWorkspace 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function openBackgroundWorkspace(page: Page) {
   await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible({ timeout: 15_000 })
   const backgroundPage = page.locator('.background-workspace-page')
@@ -383,18 +353,13 @@ async function openBackgroundWorkspace(page: Page) {
   await expect(backgroundPage).toBeVisible()
 }
 
-// 中文注释：是什么：expectFullscreenBackgroundSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 expectFullscreenBackgroundSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function expectFullscreenBackgroundSource(page: Page, asset: BackgroundFixtureAsset) {
-  // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await expect.poll(async () => page.locator('.fullscreen-dynamic-background .fallback-blur').evaluate((image) =>
     (image as HTMLImageElement).src,
   ), { timeout: 15_000 }).toBe(asset.thumbnailUrl || asset.url)
 }
 
-// 中文注释：是什么：readCompositedBackgroundReport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readCompositedBackgroundReport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readCompositedBackgroundReport(page: Page, screenshot: Buffer) {
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const metrics = await page.locator('.result-fullscreen').evaluate((root) => {
     const rootRect = root.getBoundingClientRect()
     const panelRect = root.querySelector<HTMLElement>('.result-fullscreen-panel')?.getBoundingClientRect()
@@ -413,14 +378,10 @@ async function readCompositedBackgroundReport(page: Page, screenshot: Buffer) {
   })
 
   return page.evaluate(
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     async ({ imageDataUrl, metrics }) => {
-      // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const image = await new Promise<HTMLImageElement>((resolve, reject) => {
         const nextImage = new Image()
-        // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         nextImage.onload = () => resolve(nextImage)
-        // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         nextImage.onerror = () => reject(new Error('Unable to load fullscreen screenshot for pixel sampling'))
         nextImage.src = imageDataUrl
       })
@@ -502,18 +463,12 @@ async function readCompositedBackgroundReport(page: Page, screenshot: Buffer) {
   )
 }
 
-// 中文注释：是什么：readScreenshotMotionReport 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readScreenshotMotionReport 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readScreenshotMotionReport(page: Page, firstScreenshot: Buffer, secondScreenshot: Buffer) {
   return page.evaluate(
-    // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     async ({ firstImageDataUrl, secondImageDataUrl }) => {
-      // 中文注释：是什么：loadImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
-      // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
         const nextImage = new Image()
-        // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         nextImage.onload = () => resolve(nextImage)
-        // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         nextImage.onerror = () => reject(new Error('Unable to load fullscreen motion screenshot'))
         nextImage.src = src
       })
@@ -559,7 +514,6 @@ async function readScreenshotMotionReport(page: Page, firstScreenshot: Buffer, s
   )
 }
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('fullscreen dynamic background renders nonblank WebGL canvas and material profile', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await openFullscreenResult(page)
@@ -569,13 +523,10 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
   await expect(background).toHaveClass(/quality-/)
   await expect(page.locator('.result-fullscreen')).toHaveClass(/result-fullscreen/)
 
-  // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await expect.poll(async () => background.evaluate((node) => node.classList.contains('webgl-ready')), {
     timeout: 8000,
   }).toBe(true)
 
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const canvasReport = await page.locator('.fullscreen-dynamic-background canvas').evaluate((canvasElement) => {
     const canvas = canvasElement as HTMLCanvasElement
     return { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight }
@@ -604,7 +555,6 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
   expect(screenshotReport.uniqueColors, JSON.stringify(screenshotReport)).toBeGreaterThan(6)
   expect(screenshotReport.luminanceSpread, JSON.stringify(screenshotReport)).toBeGreaterThan(12)
 
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const materialVars = await page.locator('.result-fullscreen').evaluate((node) => {
     const style = getComputedStyle(node as HTMLElement)
     return {
@@ -624,12 +574,10 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
   expect(Number(materialVars.toneMap)).toBeGreaterThan(0)
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('fullscreen background stays framed on mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openFullscreenResult(page)
 
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const report = await page.locator('.result-fullscreen').evaluate((root) => {
     const viewportWidth = window.innerWidth
     const background = root.querySelector<HTMLElement>('.fullscreen-dynamic-background')
@@ -668,18 +616,15 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
   expect(report.panelOverflowsX).toBeLessThanOrEqual(2)
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('fullscreen keeps the selected background until switch background is clicked', async ({ page }) => {
   let pickCount = 0
   await mockApp(page, {
     backgroundAssets: [backgroundAsset, alternateBackgroundAsset],
     pickAsset: alternateBackgroundAsset,
-    // 中文注释：是什么：onPickBackground 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 onPickBackground 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     onPickBackground: () => {
       pickCount += 1
     },
   })
-  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
   })
@@ -708,9 +653,7 @@ test('fullscreen keeps the selected background until switch background is clicke
   expect(pickCount).toBe(1)
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('background library keeps a dedicated scroll region and handles duplicate paste events once', async ({ page }) => {
-  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const backgroundAssets = Array.from({ length: 10 }, (_, index) => ({
     ...backgroundAsset,
     id: index + 1,
@@ -721,12 +664,10 @@ test('background library keeps a dedicated scroll region and handles duplicate p
   let uploadCount = 0
   await mockApp(page, {
     backgroundAssets,
-    // 中文注释：是什么：onUploadBackground 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 onUploadBackground 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     onUploadBackground: () => {
       uploadCount += 1
     },
   })
-  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
   })
@@ -738,7 +679,6 @@ test('background library keeps a dedicated scroll region and handles duplicate p
   const dialog = page.locator('.background-library-backdrop')
   await expect(dialog).toBeVisible()
 
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const scrollReport = await dialog.locator('.background-library-grid').evaluate((grid) => {
     const element = grid as HTMLElement
     const before = element.scrollTop
@@ -755,11 +695,9 @@ test('background library keeps a dedicated scroll region and handles duplicate p
   expect(scrollReport.scrollHeight).toBeGreaterThan(scrollReport.clientHeight)
   expect(scrollReport.after).toBeGreaterThan(scrollReport.before)
 
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await dialog.evaluate((root) => {
     const bytes = Uint8Array.from(
       atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
-      // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       (value) => value.charCodeAt(0),
     )
     const file = new File([bytes], 'clipboard.png', { type: 'image/png', lastModified: 1 })
@@ -774,13 +712,10 @@ test('background library keeps a dedicated scroll region and handles duplicate p
     }
   })
 
-  // 中文注释：是什么：poll 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 poll 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await expect.poll(() => uploadCount).toBe(1)
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('mobile background library and detail keep scrollable, contained layout', async ({ page }) => {
-  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const backgroundAssets = Array.from({ length: 12 }, (_, index) => ({
     ...backgroundAsset,
     id: index + 1,
@@ -792,7 +727,6 @@ test('mobile background library and detail keep scrollable, contained layout', a
   if (!firstAsset) throw new Error('missing mobile background fixture')
   await page.setViewportSize({ width: 390, height: 844 })
   await mockApp(page, { backgroundAssets })
-  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
   })
@@ -804,7 +738,6 @@ test('mobile background library and detail keep scrollable, contained layout', a
   const dialog = page.locator('.background-library-backdrop')
   await expect(dialog).toBeVisible()
 
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const libraryReport = await page.evaluate(() => {
     const panel = document.querySelector<HTMLElement>('.background-library-panel')
     const grid = document.querySelector<HTMLElement>('.background-library-grid')
@@ -829,7 +762,6 @@ test('mobile background library and detail keep scrollable, contained layout', a
   await dialog.getByRole('button', { name: `查看背景详情：${firstAsset.title}`, exact: true }).click()
   const detail = page.locator('.background-detail-overlay')
   await expect(detail).toBeVisible()
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const detailReport = await detail.evaluate((root) => {
     const preview = root.querySelector<HTMLElement>('.background-detail-preview')
     const image = root.querySelector<HTMLImageElement>('.background-detail-preview img')
@@ -854,12 +786,10 @@ test('mobile background library and detail keep scrollable, contained layout', a
   expect(detailReport.imageVisible).toBe(true)
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('background thumbnails open detail without implicitly selecting the asset', async ({ page }) => {
   await mockApp(page, {
     backgroundAssets: [backgroundAsset, alternateBackgroundAsset],
   })
-  // 中文注释：是什么：addInitScript 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addInitScript 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
   })
@@ -893,7 +823,6 @@ test('background thumbnails open detail without implicitly selecting the asset',
   await expect(summary).toContainText(backgroundAsset.title)
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('fullscreen background uses static fallback when reduced motion is requested', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -903,13 +832,11 @@ test('fullscreen background uses static fallback when reduced motion is requeste
   await expect(background).toHaveClass(/quality-static/)
   await expect(background).toHaveClass(/motion-still/)
   await expect(background).toHaveClass(/webgl-fallback/)
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const fallback = await background.locator('.fallback-blur').evaluate((image) => {
     const rect = image.getBoundingClientRect()
     const style = getComputedStyle(image)
     return { width: rect.width, height: rect.height, display: style.display, opacity: Number(style.opacity) }
   })
-  // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const staticFields = await background.evaluate((node) => {
     const color = node.querySelector<HTMLElement>('.fullscreen-background-color')
     const flow = node.querySelector<HTMLElement>('.fullscreen-background-flow')

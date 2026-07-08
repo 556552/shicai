@@ -170,7 +170,6 @@ export type GenerationPresetPanelProps = {
   onDeletePreset: () => void | Promise<void>
 }
 
-// 中文注释：是什么：GenerationPresetPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function GenerationPresetPanel({
   presets,
   selectedPresetId,
@@ -190,7 +189,6 @@ export function GenerationPresetPanel({
         <NativeMenu
           value={selectedPresetId ?? ''}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => {
             const value = event.target.value
             onPresetSelect(value ? Number(value) : null)
@@ -198,7 +196,6 @@ export function GenerationPresetPanel({
         >
           <option value="">选择预设</option>
           {presets.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (preset) => (
             <option value={preset.id} key={preset.id}>
               {preset.name}
@@ -211,7 +208,6 @@ export function GenerationPresetPanel({
         <NativeTextField
           value={presetName}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onPresetNameChange(event.target.value)}
           placeholder="例如：常用 100 条"
         />
@@ -243,7 +239,6 @@ export type GenerationBasicsPanelProps = {
   onOutputTemplateChange: (value: string) => void
 }
 
-// 中文注释：是什么：GenerationBasicsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function GenerationBasicsPanel({
   generationCount,
   outputFormat,
@@ -263,7 +258,6 @@ export function GenerationBasicsPanel({
             max={MAX_GENERATION_COUNT}
             value={generationCount}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => onGenerationCountChange(Number(event.target.value))}
           />
         </label>
@@ -272,11 +266,9 @@ export function GenerationBasicsPanel({
           <NativeMenu
             value={outputFormat}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => onOutputFormatChange(event.target.value as ExtendedOutputFormat)}
           >
             {OUTPUT_FORMATS.map(
-              /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (format) => (
               <option value={format.value} key={format.value}>
                 {format.label}
@@ -292,7 +284,6 @@ export function GenerationBasicsPanel({
           <NativeTextField
             value={outputTemplate}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => onOutputTemplateChange(event.target.value)}
             placeholder="{序号}. {内容}"
           />
@@ -338,7 +329,6 @@ export type RandomRulePanelProps = {
   onRandomMaxBoostChange: (value: number) => void
 }
 
-// 中文注释：是什么：RandomRulePanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function RandomRulePanel({
   randomSeed,
   randomWeightMode,
@@ -381,7 +371,6 @@ export function RandomRulePanel({
         <NativeTextField
           value={randomSeed}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRandomSeedChange(event.target.value)}
           placeholder="留空则每次随机"
         />
@@ -392,12 +381,10 @@ export function RandomRulePanel({
           value={useMixedGroups ? 'groupRatio' : randomWeightMode}
           disabled={useMixedGroups}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRandomWeightModeChange(event.target.value as RandomWeightMode)}
         >
           {useMixedGroups ? <option value="groupRatio">按素材库比例</option> : null}
           {RANDOM_WEIGHT_MODES.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (mode) => (
             <option value={mode.value} key={mode.value}>
               {mode.label}
@@ -410,7 +397,6 @@ export function RandomRulePanel({
           type="checkbox"
           checked={excludePreviousResult}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onExcludePreviousResultChange(event.target.checked)}
         />
         <span>排除上次结果</span>
@@ -421,11 +407,9 @@ export function RandomRulePanel({
           value={randomExcludeScope}
           disabled={!excludePreviousResult}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRandomExcludeScopeChange(event.target.value as RandomExcludeScope)}
         >
           {RANDOM_EXCLUDE_SCOPES.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (scope) => (
             <option value={scope.value} key={scope.value}>
               {scope.label}
@@ -438,11 +422,9 @@ export function RandomRulePanel({
         <NativeMenu
           value={randomFairnessMode}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRandomFairnessModeChange(event.target.value as RandomFairnessMode)}
         >
           {RANDOM_FAIRNESS_MODES.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (mode) => (
             <option value={mode.value} key={mode.value}>
               {mode.label}
@@ -455,12 +437,10 @@ export function RandomRulePanel({
         <NativeMenu
           value={randomTagFilter}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRandomTagFilterChange(event.target.value)}
         >
           <option value="">全部标签</option>
           {tagOptions.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (tag) => (
             <option value={tag} key={tag}>
               #{tag}
@@ -473,7 +453,6 @@ export function RandomRulePanel({
         <NativeMenu
           value={randomTypeFilter}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRandomTypeFilterChange(event.target.value as '' | 'text' | 'image' | 'gallery' | 'mixed')}
         >
           <option value="">全部类型</option>
@@ -488,7 +467,6 @@ export function RandomRulePanel({
         <NativeTextField
           value={randomTagQuotaText}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关流程；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRandomTagQuotaTextChange(event.target.value)}
           placeholder="重点=2, 示例=1"
         />
@@ -498,7 +476,6 @@ export function RandomRulePanel({
         <NativeTextField
           value={randomTypeQuotaText}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关流程；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRandomTypeQuotaTextChange(event.target.value)}
           placeholder="text=3, image=1"
         />
@@ -511,7 +488,6 @@ export function RandomRulePanel({
           max={50}
           value={recentHistoryExcludeCount}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onRecentHistoryExcludeCountChange(Number(event.target.value))}
         />
       </label>
@@ -524,7 +500,6 @@ export function RandomRulePanel({
             max={50}
             value={randomCooldownRounds}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => onRandomCooldownRoundsChange(Number(event.target.value))}
           />
         </label>
@@ -539,7 +514,6 @@ export function RandomRulePanel({
             step={0.05}
             value={randomRecentPenalty}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => onRandomRecentPenaltyChange(Number(event.target.value))}
           />
         </label>
@@ -554,7 +528,6 @@ export function RandomRulePanel({
               max={200}
               value={randomPityAfterMisses}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onRandomPityAfterMissesChange(Number(event.target.value))}
             />
           </label>
@@ -567,7 +540,6 @@ export function RandomRulePanel({
               step={0.1}
               value={randomLongMissedBoost}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onRandomLongMissedBoostChange(Number(event.target.value))}
             />
           </label>
@@ -580,7 +552,6 @@ export function RandomRulePanel({
               step={0.5}
               value={randomMaxBoost}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onRandomMaxBoostChange(Number(event.target.value))}
             />
           </label>
@@ -601,7 +572,6 @@ export type RandomStatsPanelProps = {
   onExport: () => void | Promise<void>
 }
 
-// 中文注释：是什么：RandomStatsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function RandomStatsPanel({
   rows,
   loading,
@@ -611,9 +581,7 @@ export function RandomStatsPanel({
   onClearAll,
   onExport,
 }: RandomStatsPanelProps) {
-  // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const totalHits = rows.reduce((sum, row) => sum + row.hitCount, 0)
-  // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const totalMisses = rows.reduce((sum, row) => sum + row.missRounds, 0)
   const visibleRows = rows.slice(0, 10)
 
@@ -644,7 +612,6 @@ export function RandomStatsPanel({
             <span>最近</span>
           </div>
           {visibleRows.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (row) => (
             <div className="random-table-row" key={row.itemId}>
               <strong title={row.value}>{row.title || row.value}</strong>
@@ -677,7 +644,6 @@ export type RandomPoolStatusPanelProps = {
   errors: string[]
 }
 
-// 中文注释：是什么：RandomPoolStatusPanel 的 React 组件函数；为什么：生成前需要直接显示可用池和规则风险；用处：生成设置侧栏；目的：把冲突检查结果集中展示，避免生成按钮才报错。
 export function RandomPoolStatusPanel({
   availableCount,
   uniqueCount,
@@ -694,12 +660,10 @@ export function RandomPoolStatusPanel({
         </div>
       </div>
       {errors.map(
-        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
         (message) => (
         <small className="random-risk error" key={message}>{message}</small>
       ))}
       {warnings.map(
-        /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
         (message) => (
         <small className="random-risk warning" key={message}>{message}</small>
       ))}
@@ -714,7 +678,6 @@ export type RandomSimulationPanelProps = {
   onRun: (iterations: number) => void | Promise<void>
 }
 
-// 中文注释：是什么：RandomSimulationPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function RandomSimulationPanel({
   rows,
   running,
@@ -722,7 +685,6 @@ export function RandomSimulationPanel({
   onRun,
 }: RandomSimulationPanelProps) {
   const visibleRows = rows.slice(0, 10)
-  // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const totalHits = rows.reduce((sum, row) => sum + row.hits, 0)
 
   return (
@@ -734,13 +696,11 @@ export function RandomSimulationPanel({
         </div>
         <div className="button-row">
           <NativeButton className="native-action-button" type="button" onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             () => onRun(1000)} disabled={disabled || running}>
             <BarChart3 size={16} />
             <span>1,000</span>
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             () => onRun(10000)} disabled={disabled || running}>
             <BarChart3 size={16} />
             <span>{running ? '模拟中' : '10,000'}</span>
@@ -756,7 +716,6 @@ export function RandomSimulationPanel({
             <span>偏差</span>
           </div>
           {visibleRows.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (row) => (
             <div className="random-table-row" key={row.itemId}>
               <strong title={row.value}>{row.value}</strong>
@@ -779,7 +738,6 @@ export type RandomFairnessAnalysisPanelProps = {
   weightMode: RandomWeightMode
 }
 
-// 中文注释：是什么：RandomFairnessAnalysisPanel 的组件；为什么：随机统计和模拟结果需要被解释成可行动的公平性信号；用处：展示期望/实际偏差、长期未中、权重异常和模拟偏差；目的：帮助用户判断随机策略是否符合预期。
 export function RandomFairnessAnalysisPanel({
   groupRatios,
   pityAfterMisses,
@@ -923,7 +881,6 @@ export type MixedGroupsPanelProps = {
   onGroupQuotaChange: (groupId: number, count: number) => void
 }
 
-// 中文注释：是什么：MixedGroupsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MixedGroupsPanel({
   groups,
   useMixedGroups,
@@ -942,7 +899,6 @@ export function MixedGroupsPanel({
           type="checkbox"
           checked={useMixedGroups}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onUseMixedGroupsChange(event.target.checked)}
         />
         <span>多素材库混合</span>
@@ -951,7 +907,6 @@ export function MixedGroupsPanel({
       {useMixedGroups ? (
         <div className="mix-list">
           {groups.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (group) => (
             <label className="mix-row" key={group.id}>
               <span>
@@ -959,7 +914,6 @@ export function MixedGroupsPanel({
                   type="checkbox"
                   checked={selectedMixedGroupIds.has(group.id)}
                   onChange={
-                    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                     (event) => onMixedGroupSelectionChange(group.id, event.target.checked)}
                 />
                 {group.name}
@@ -970,7 +924,6 @@ export function MixedGroupsPanel({
                 step={0.1}
                 value={groupRatios[group.id] ?? 1}
                 onChange={
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                   (event) => onGroupRatioChange(group.id, Number(event.target.value))}
               />
               <NativeTextField
@@ -980,7 +933,6 @@ export function MixedGroupsPanel({
                 value={groupQuotas[group.id] ?? 0}
                 title="素材库配额"
                 onChange={
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                   (event) => onGroupQuotaChange(group.id, Number(event.target.value))}
               />
             </label>
@@ -998,7 +950,6 @@ export type GenerationOptionsPanelProps = {
   onIncludeIndexChange: (value: boolean) => void
 }
 
-// 中文注释：是什么：GenerationOptionsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function GenerationOptionsPanel({
   allowRepeat,
   includeIndex,
@@ -1012,7 +963,6 @@ export function GenerationOptionsPanel({
           type="checkbox"
           checked={allowRepeat}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onAllowRepeatChange(event.target.checked)}
         />
         <span>允许重复</span>
@@ -1022,7 +972,6 @@ export function GenerationOptionsPanel({
           type="checkbox"
           checked={includeIndex}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onIncludeIndexChange(event.target.checked)}
         />
         <span>带序号</span>

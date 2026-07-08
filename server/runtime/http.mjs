@@ -12,7 +12,6 @@ import {
   mimeTypes,
 } from './config.mjs'
 
-// 中文注释：是什么：sendJson 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sendJson 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sendJson(res, statusCode, body) {
   if (res.destroyed || res.writableEnded) return
   if (res.headersSent) {
@@ -42,7 +41,6 @@ function sendJson(res, statusCode, body) {
   }
 }
 
-// 中文注释：是什么：sendBinary 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sendBinary 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sendBinary(res, statusCode, body, headers = {}) {
   if (res.destroyed || res.writableEnded) return
   if (res.headersSent) {
@@ -65,15 +63,12 @@ function sendBinary(res, statusCode, body, headers = {}) {
   }
 }
 
-// 中文注释：是什么：pipeFileResponse 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pipeFileResponse 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pipeFileResponse(filePath, res) {
   const stream = createReadStream(filePath)
-  // 中文注释：是什么：closeStream 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 closeStream 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const closeStream = () => {
     if (!res.writableEnded && !stream.destroyed) stream.destroy()
   }
   res.once('close', closeStream)
-  // 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   stream.on('error', () => {
     res.off('close', closeStream)
     if (res.destroyed || res.writableEnded) return
@@ -88,12 +83,10 @@ function pipeFileResponse(filePath, res) {
     }
     res.destroy()
   })
-  // 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   stream.on('end', () => res.off('close', closeStream))
   stream.pipe(res)
 }
 
-// 中文注释：是什么：readLimitedBody 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readLimitedBody 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readLimitedBody(req, limitBytes) {
   const header = req.headers['content-length']
   const contentLength = Number(Array.isArray(header) ? header[0] : header ?? 0)
@@ -112,7 +105,6 @@ async function readLimitedBody(req, limitBytes) {
   return Buffer.concat(chunks)
 }
 
-// 中文注释：是什么：readJsonBody 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readJsonBody 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readJsonBody(req) {
   const body = await readLimitedBody(req, MAX_JSON_BODY_BYTES)
   if (!body.length) return {}
@@ -123,12 +115,10 @@ async function readJsonBody(req) {
   }
 }
 
-// 中文注释：是什么：readRawBody 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readRawBody 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readRawBody(req, limitBytes) {
   return readLimitedBody(req, limitBytes)
 }
 
-// 中文注释：是什么：resolveHashedAssetFallback 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveHashedAssetFallback 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function resolveHashedAssetFallback(normalized) {
   const match = normalized.match(HASHED_ASSET_PATH_PATTERN)
   if (!match) return null
@@ -156,12 +146,10 @@ async function resolveHashedAssetFallback(normalized) {
     }
   }
 
-  // 中文注释：是什么：sort 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 sort 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)
   return candidates[0]?.filePath ?? null
 }
 
-// 中文注释：是什么：serveStatic 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 serveStatic 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function serveStatic(req, res) {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   const requestedPath = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)
@@ -239,7 +227,6 @@ async function serveStatic(req, res) {
   }
 }
 
-// 中文注释：是什么：lanUrls 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lanUrls 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function lanUrls(port) {
   const urls = [`http://127.0.0.1:${port}`]
   for (const entries of Object.values(os.networkInterfaces())) {

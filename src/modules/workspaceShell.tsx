@@ -30,7 +30,6 @@ export type WorkspaceNavigationProps = {
   onOpenGlobalSearchResult: (result: GlobalSearchResult) => void
 }
 
-// 中文注释：是什么：moduleRowClass 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 moduleRowClass 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function moduleRowClass(activeModule: WorkspaceModule, module: WorkspaceModule) {
   return activeModule === module ? 'module-nav-row active' : 'module-nav-row'
 }
@@ -52,7 +51,6 @@ function workspaceModuleIcon(module: WorkspaceModule, size = 20) {
   return <Upload size={size} />
 }
 
-// 中文注释：是什么：WorkspaceNavigation 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function WorkspaceNavigation({
   activeModule,
   randomCandidateSummary,
@@ -221,7 +219,6 @@ export function WorkspaceNavigation({
             aria-current={activeModule === module ? 'page' : undefined}
             key={module}
             onClick={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               () => onOpenModule(module)}
           >
             {workspaceModuleIcon(module)}
@@ -240,7 +237,6 @@ export type WorkspaceSystemButtonProps = {
   onOpen: () => void
 }
 
-// 中文注释：是什么：WorkspaceSystemButton 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function WorkspaceSystemButton({
   busy,
   triggerRef,

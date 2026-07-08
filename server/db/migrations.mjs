@@ -4,7 +4,6 @@ import { readDbConfig } from './config.mjs'
 
 const SCHEMA_MIGRATION_LOCK_TIMEOUT_SECONDS = 30
 
-// 中文注释：是什么：确保迁移记录表存在；为什么：所有 domain schema 迁移都依赖版本记录；用处：初始化和命令连接前检查；目的：把迁移基础设施从业务迁移中拆出。
 export async function ensureSchemaMigrationsTable(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -16,7 +15,6 @@ export async function ensureSchemaMigrationsTable(conn) {
   `)
 }
 
-// 中文注释：是什么：执行未应用的 schema 迁移；为什么：domain 只提供迁移列表，不应关心版本表读写；用处：数据库初始化和每次业务连接；目的：统一迁移调度。
 export async function runSchemaMigrations(conn, migrations = []) {
   await withSchemaMigrationLock(conn, async () => {
     await runSchemaMigrationsUnlocked(conn, migrations)
@@ -56,7 +54,6 @@ async function withSchemaMigrationLock(conn, task) {
   }
 }
 
-// 中文注释：是什么：初始化数据库和基础设置；为什么：首次部署需要创建库、执行迁移并补齐设置表；用处：initialize_database 命令；目的：让 domain 不直接处理数据库创建流程。
 export async function ensureDatabase(config, migrations = []) {
   let serverConn
   let conn
@@ -76,7 +73,6 @@ export async function ensureDatabase(config, migrations = []) {
   }
 }
 
-// 中文注释：是什么：打开已迁移的配置连接；为什么：业务命令只需要可用连接，不应重复配置和迁移样板代码；用处：withConfiguredConn 包装；目的：集中连接生命周期。
 export async function withMigratedConnection(migrations, handler) {
   const config = await readDbConfig()
   let conn

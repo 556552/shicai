@@ -75,24 +75,20 @@ const READ_ONLY_ELEVATED_COMMANDS = new Set([
   'test_open_webhook',
 ])
 
-// 中文注释：是什么：legacyHashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 legacyHashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function legacyHashPassword(password, salt) {
   return createHash('sha256').update(`${salt}:${password}`).digest('hex')
 }
 
-// 中文注释：是什么：hashPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hashPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hashPassword(password, salt, iterations = ACCESS_PASSWORD_ITERATIONS) {
   return pbkdf2Sync(`${password}`, salt, iterations, 32, 'sha256').toString('hex')
 }
 
-// 中文注释：是什么：timingSafeCompare 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 timingSafeCompare 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function timingSafeCompare(left, right) {
   const leftBuffer = Buffer.from(left)
   const rightBuffer = Buffer.from(right)
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer)
 }
 
-// 中文注释：是什么：verifyPasswordHash 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyPasswordHash 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function verifyPasswordHash(password, config) {
   if (config.algorithm === ACCESS_PASSWORD_ALGORITHM) {
     const iterations = Number(config.iterations) || ACCESS_PASSWORD_ITERATIONS
@@ -101,7 +97,6 @@ function verifyPasswordHash(password, config) {
   return timingSafeCompare(legacyHashPassword(password, config.salt), config.passwordHash)
 }
 
-// 中文注释：是什么：createAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createAccessConfig(password, source) {
   const salt = randomBytes(16).toString('hex')
   return {
@@ -116,7 +111,6 @@ function createAccessConfig(password, source) {
   }
 }
 
-// 中文注释：是什么：normalizeStoredAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeStoredAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeStoredAccessConfig(value) {
   if (!value || typeof value !== 'object') return null
   const readOnly = typeof value.readOnly === 'boolean' ? value.readOnly : ACCESS_READ_ONLY_DEFAULT
@@ -163,7 +157,6 @@ async function readStoredAccessConfig({ warn = true } = {}) {
   return null
 }
 
-// 中文注释：是什么：readAccessConfig 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAccessConfig 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function readAccessConfig() {
   const envPassword = process.env.MOBILE_ACCESS_PASSWORD
   if (envPassword) {
@@ -190,13 +183,11 @@ async function readAccessConfig() {
   }
 }
 
-// 中文注释：是什么：verifyAccessPassword 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccessPassword 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function verifyAccessPassword(password) {
   if (!accessConfig?.required) return true
   return verifyPasswordHash(`${password ?? ''}`, accessConfig)
 }
 
-// 中文注释：是什么：issueAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 issueAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function issueAccessToken(req, options = {}) {
   const token = randomBytes(32).toString('hex')
   const now = Date.now()
@@ -216,7 +207,6 @@ function issueAccessToken(req, options = {}) {
   return token
 }
 
-// 中文注释：是什么：verifyAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 verifyAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function verifyAccessToken(token, req) {
   const session = token ? sessionTokens.get(token) : null
   if (!session) return false
@@ -291,19 +281,16 @@ function summarizeAccessSessions(req, limit = 50) {
     .slice(0, safeLimit)
 }
 
-// 中文注释：是什么：trustedForwardedHeader 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 trustedForwardedHeader 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function trustedForwardedHeader(req, name) {
   if (!TRUST_PROXY_HEADERS) return ''
   const header = req.headers[name]
   return `${Array.isArray(header) ? header[0] : header ?? ''}`.split(',')[0].trim()
 }
 
-// 中文注释：是什么：accessClientKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 accessClientKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function accessClientKey(req) {
   return trustedForwardedHeader(req, 'x-forwarded-for') || req.socket.remoteAddress || 'unknown'
 }
 
-// 中文注释：是什么：accessFailureInfo 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 accessFailureInfo 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function accessFailureInfo(req) {
   const key = accessClientKey(req)
   const now = Date.now()
@@ -314,7 +301,6 @@ function accessFailureInfo(req) {
   return { key, ...current }
 }
 
-// 中文注释：是什么：assertAccessNotLocked 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertAccessNotLocked 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assertAccessNotLocked(req) {
   const info = accessFailureInfo(req)
   if (info.count < ACCESS_MAX_FAILURES) return
@@ -324,7 +310,6 @@ function assertAccessNotLocked(req) {
   throw error
 }
 
-// 中文注释：是什么：recordAccessFailure 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recordAccessFailure 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function recordAccessFailure(req, reason = 'password') {
   const info = accessFailureInfo(req)
   const count = info.count + 1
@@ -348,7 +333,6 @@ function recordAccessFailure(req, reason = 'password') {
   }
 }
 
-// 中文注释：是什么：clearAccessFailures 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearAccessFailures 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clearAccessFailures(req) {
   accessFailures.delete(accessClientKey(req))
 }
@@ -478,16 +462,13 @@ async function saveAccessMode(options = {}) {
   }
 }
 
-// 中文注释：是什么：requestAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestAccessToken(req) {
   const header = req.headers['x-access-token']
   const headerToken = Array.isArray(header) ? header[0] : header
   if (headerToken) return headerToken
   const cookie = `${req.headers.cookie ?? ''}`
     .split(';')
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .map((part) => part.trim())
-    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .find((part) => part.startsWith('rst_access='))
   if (!cookie) return ''
   try {
@@ -508,7 +489,6 @@ function accessCookieSecureAttribute(req) {
   return requestIsSecure(req) ? '; Secure' : ''
 }
 
-// 中文注释：是什么：setAccessCookie 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 setAccessCookie 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function setAccessCookie(res, token, req) {
   res.extraHeaders = {
     ...(res.extraHeaders ?? {}),
@@ -516,14 +496,12 @@ function setAccessCookie(res, token, req) {
   }
 }
 
-// 中文注释：是什么：requestId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestId(req) {
   const header = req.headers['x-request-id']
   const id = Array.isArray(header) ? header[0] : header
   return id && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : randomBytes(8).toString('hex')
 }
 
-// 中文注释：是什么：appendJsonLog 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appendJsonLog 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function appendJsonLog(filePath, entry) {
   try {
     await mkdir(logsDir, { recursive: true })
@@ -534,19 +512,14 @@ async function appendJsonLog(filePath, entry) {
   }
 }
 
-// 中文注释：是什么：rotateLogIfNeeded 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rotateLogIfNeeded 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function rotateLogIfNeeded(filePath) {
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const fileStat = await stat(filePath).catch(() => null)
   if (!fileStat || fileStat.size < MAX_LOG_BYTES) return
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await rename(filePath, `${filePath}.${stamp}`).catch(() => undefined)
 }
 
-// 中文注释：是什么：logAccess 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logAccess 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function logAccess(req, res, requestIdValue, startedAtMs) {
-  // 中文注释：是什么：on 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 on 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   res.on('finish', () => {
     void appendJsonLog(accessLogPath, {
       time: new Date().toISOString(),
@@ -561,7 +534,6 @@ function logAccess(req, res, requestIdValue, startedAtMs) {
   })
 }
 
-// 中文注释：是什么：logError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function logError(error, req, requestIdValue) {
   void appendJsonLog(errorLogPath, {
     time: new Date().toISOString(),
@@ -573,7 +545,6 @@ function logError(error, req, requestIdValue) {
   })
 }
 
-// 中文注释：是什么：logAudit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 logAudit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function logAudit(req, command, requestIdValue) {
   const name = `${command ?? ''}`
   if (
@@ -590,21 +561,18 @@ function logAudit(req, command, requestIdValue) {
   })
 }
 
-// 中文注释：是什么：requestOriginAllowed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestOriginAllowed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestOriginAllowed(req) {
   const origin = req.headers.origin
   if (!origin) return true
   return Boolean(responseCorsOrigin(req))
 }
 
-// 中文注释：是什么：requestIpAllowed 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestIpAllowed 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestIpAllowed(req) {
   if (!ACCESS_ALLOWED_IPS.length) return true
   const ip = accessClientKey(req)
   return ACCESS_ALLOWED_IPS.includes(ip)
 }
 
-// 中文注释：是什么：responseCorsOrigin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 responseCorsOrigin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function responseCorsOrigin(req) {
   const origin = req.headers.origin
   if (!origin) return ''
@@ -612,12 +580,10 @@ function responseCorsOrigin(req) {
   const allowedOrigins =
     ACCESS_CONTROL_ALLOW_ORIGIN === 'same-origin'
       ? [requestHostOrigin(req)]
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       : ACCESS_CONTROL_ALLOW_ORIGIN.split(',').map((value) => value.trim()).filter(Boolean)
   return allowedOrigins.includes(origin) ? origin : ''
 }
 
-// 中文注释：是什么：requestHostOrigin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestHostOrigin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestHostOrigin(req) {
   const proto = trustedForwardedHeader(req, 'x-forwarded-proto') || 'http'
   const host = trustedForwardedHeader(req, 'x-forwarded-host') || req.headers.host

@@ -71,7 +71,6 @@ export const DEFAULT_BACKGROUND_RENDER_ENVIRONMENT: BackgroundRenderEnvironment 
   devicePixelRatio: 1,
 }
 
-// 中文注释：是什么：createBackgroundRenderProfile 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createBackgroundRenderProfile 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function createBackgroundRenderProfile(
   palette: AmbientPalette | null | undefined,
   environment: BackgroundRenderEnvironment = DEFAULT_BACKGROUND_RENDER_ENVIRONMENT,
@@ -130,12 +129,10 @@ export function createBackgroundRenderProfile(
   }
 }
 
-// 中文注释：是什么：backgroundRenderProfileStyle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundRenderProfileStyle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function backgroundRenderProfileStyle(profile: BackgroundRenderProfile): CSSProperties {
   const safeProfile = profile && typeof profile === 'object'
     ? profile
     : createBackgroundRenderProfile(DEFAULT_AMBIENT_VISUAL.palette)
-  // 中文注释：是什么：numeric 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 numeric 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const numeric = (value: unknown, fallback: number) => safeNumber(value) ?? fallback
   return {
     colorScheme: 'dark',
@@ -159,7 +156,6 @@ export function backgroundRenderProfileStyle(profile: BackgroundRenderProfile): 
   } as CSSProperties
 }
 
-// 中文注释：是什么：backgroundRenderProfileClassName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundRenderProfileClassName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function backgroundRenderProfileClassName(profile: BackgroundRenderProfile) {
   const safeProfile = profile && typeof profile === 'object' ? profile : createBackgroundRenderProfile(DEFAULT_AMBIENT_VISUAL.palette)
   return [
@@ -173,7 +169,6 @@ export function backgroundRenderProfileClassName(profile: BackgroundRenderProfil
   ].join(' ')
 }
 
-// 中文注释：是什么：readBackgroundRenderEnvironment 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readBackgroundRenderEnvironment 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function readBackgroundRenderEnvironment(): BackgroundRenderEnvironment {
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') {
     return DEFAULT_BACKGROUND_RENDER_ENVIRONMENT
@@ -201,7 +196,6 @@ export function readBackgroundRenderEnvironment(): BackgroundRenderEnvironment {
   }
 }
 
-// 中文注释：是什么：resolveBackgroundRenderQuality 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveBackgroundRenderQuality 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function resolveBackgroundRenderQuality(
   environment: BackgroundRenderEnvironment,
   motionEnabled: boolean,
@@ -213,7 +207,6 @@ export function resolveBackgroundRenderQuality(
   return 'balanced'
 }
 
-// 中文注释：是什么：backgroundRenderEnvironmentKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backgroundRenderEnvironmentKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function backgroundRenderEnvironmentKey(environment: BackgroundRenderEnvironment) {
   const safeEnvironment = normalizeBackgroundRenderEnvironment(environment)
   return [
@@ -231,9 +224,7 @@ export function backgroundRenderEnvironmentKey(environment: BackgroundRenderEnvi
   ].join(':')
 }
 
-// 中文注释：是什么：listenBackgroundRenderEnvironmentChange 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 listenBackgroundRenderEnvironmentChange 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function listenBackgroundRenderEnvironmentChange(listener: () => void) {
-  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return () => undefined
   const queries = [
     window.matchMedia('(color-gamut: p3)'),
@@ -245,35 +236,26 @@ export function listenBackgroundRenderEnvironmentChange(listener: () => void) {
     window.matchMedia('(pointer: coarse)'),
     window.matchMedia('(max-width: 780px)'),
   ]
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const cleanup = queries.map((query) => {
     if (typeof query.addEventListener === 'function') {
       query.addEventListener('change', listener)
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return () => query.removeEventListener('change', listener)
     }
     query.addListener(listener)
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     return () => query.removeListener(listener)
   })
-  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-  // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return () => cleanup.forEach((dispose) => dispose())
 }
 
-// 中文注释：是什么：cssColorToRgbUnit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cssColorToRgbUnit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function cssColorToRgbUnit(value: string | null | undefined, fallback: Rgb): Rgb {
   const safeFallback = normalizeRgbUnit(fallback, [1, 1, 1])
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rgbUnit(cssColorToRgb(value, safeFallback.map((channel) => Math.round(channel * 255)) as Rgb))
 }
 
-// 中文注释：是什么：cssSupports 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cssSupports 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function cssSupports(property: string, value: string) {
   return typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports(property, value)
 }
 
-// 中文注释：是什么：cssColorToRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cssColorToRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
   const safeFallback = normalizeRgb(fallback, [255, 255, 255])
   const color = safeText(value).trim()
@@ -283,7 +265,6 @@ function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
   if (rgbMatch) {
     const channels = rgbMatch[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(Number)
     if (channels.length === 3 && channels.every(Number.isFinite)) {
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return channels.map((channel) => clamp(Math.round(channel), 0, 255)) as Rgb
     }
   }
@@ -303,17 +284,14 @@ function cssColorToRgb(value: string | null | undefined, fallback: Rgb): Rgb {
   if (hexMatch) {
     const hex = hexMatch[1]
     const normalized = hex.length === 3
-      // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       ? hex.split('').map((character) => `${character}${character}`).join('')
       : hex
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     return [0, 2, 4].map((offset) => Number.parseInt(normalized.slice(offset, offset + 2), 16)) as Rgb
   }
 
   return safeFallback
 }
 
-// 中文注释：是什么：hslToRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 hslToRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function hslToRgb(hue: number, saturation: number, lightness: number): Rgb {
   const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation
   const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1))
@@ -325,19 +303,14 @@ function hslToRgb(hue: number, saturation: number, lightness: number): Rgb {
           : hue < 240 ? [0, x, chroma]
             : hue < 300 ? [x, 0, chroma]
               : [chroma, 0, x]
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return [red, green, blue].map((channel) => Math.round((channel + match) * 255)) as Rgb
 }
 
-// 中文注释：是什么：rgbUnit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rgbUnit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function rgbUnit(color: Rgb): Rgb {
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return normalizeRgb(color, [255, 255, 255]).map((channel) => clamp(channel / 255, 0, 1)) as Rgb
 }
 
-// 中文注释：是什么：relativeLuma 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 relativeLuma 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function relativeLuma(color: Rgb) {
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const [red, green, blue] = normalizeRgb(color, [255, 255, 255]).map((channel) => {
     const value = channel / 255
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
@@ -345,18 +318,15 @@ function relativeLuma(color: Rgb) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
-// 中文注释：是什么：rgbChroma 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rgbChroma 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function rgbChroma(color: Rgb) {
   const source = normalizeRgb(color, [255, 255, 255])
   return (Math.max(...source) - Math.min(...source)) / 255
 }
 
-// 中文注释：是什么：clamp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clamp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
-// 中文注释：是什么：normalizeBackgroundRenderEnvironment 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeBackgroundRenderEnvironment 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeBackgroundRenderEnvironment(environment: unknown): BackgroundRenderEnvironment {
   const source = environment && typeof environment === 'object'
     ? environment as Partial<BackgroundRenderEnvironment>
@@ -377,21 +347,16 @@ function normalizeBackgroundRenderEnvironment(environment: unknown): BackgroundR
   }
 }
 
-// 中文注释：是什么：normalizeRgb 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRgb 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRgb(value: unknown, fallback: Rgb): Rgb {
   const source = Array.isArray(value) ? value : fallback
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return [0, 1, 2].map((index) => clamp(Math.round(safeNumber(source[index]) ?? fallback[index]), 0, 255)) as Rgb
 }
 
-// 中文注释：是什么：normalizeRgbUnit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRgbUnit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRgbUnit(value: unknown, fallback: Rgb): Rgb {
   const source = Array.isArray(value) ? value : fallback
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return [0, 1, 2].map((index) => clamp(safeNumber(source[index]) ?? fallback[index], 0, 1)) as Rgb
 }
 
-// 中文注释：是什么：safeText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeText(value: unknown) {
   if (value === null || value === undefined) return ''
   try {
@@ -401,7 +366,6 @@ function safeText(value: unknown) {
   }
 }
 
-// 中文注释：是什么：safeNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeNumber(value: unknown) {
   try {
     const number = Number(value)

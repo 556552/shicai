@@ -18,7 +18,6 @@ export function createTagsRepository(ctx) {
   } = ctx
 
   return {
-    // 中文注释：是什么：load_tag_center 的后端命令；为什么：标签中心需要读取跨素材/语录的全局统计；用处：前端搜索、筛选和展示标签健康度；目的：避免前端从分页素材里拼不完整统计。
     async load_tag_center(payload = {}) {
       return withConfiguredConn((conn) => loadTagCenter(conn, payload))
     },

@@ -48,7 +48,6 @@ const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 let accessToken = ''
 const RETRYABLE_COMMANDS = new Set<BackendCommandName>(RETRYABLE_BACKEND_COMMAND_NAMES)
 
-// 中文注释：是什么：authorizedHeaders 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 authorizedHeaders 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function authorizedHeaders(extra: Record<string, string> = {}) {
   const headers: Record<string, string> = { ...extra }
   const token = savedAccessToken()
@@ -58,7 +57,6 @@ function authorizedHeaders(extra: Record<string, string> = {}) {
   return headers
 }
 
-// 中文注释：是什么：parseDownloadFileName 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseDownloadFileName 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function parseDownloadFileName(disposition: string | null, fallback: string) {
   const utf8Match = disposition?.match(/filename\*=UTF-8''([^;]+)/i)
   if (utf8Match?.[1]) return decodeURIComponent(utf8Match[1])
@@ -66,31 +64,24 @@ function parseDownloadFileName(disposition: string | null, fallback: string) {
   return asciiMatch?.[1] ? decodeURIComponent(asciiMatch[1]) : fallback
 }
 
-// 中文注释：是什么：requestId 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestId 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-// 中文注释：是什么：sleep 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 sleep 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function sleep(ms: number) {
-  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
-// 中文注释：是什么：requestTimeoutSignal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 requestTimeoutSignal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function requestTimeoutSignal(ms: number) {
   const controller = new AbortController()
-  // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const timeoutId = window.setTimeout(() => controller.abort(), ms)
   return {
     signal: controller.signal,
-    // 中文注释：是什么：cleanup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     cleanup: () => window.clearTimeout(timeoutId),
   }
 }
 
-// 中文注释：是什么：friendlyErrorMessage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 friendlyErrorMessage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function friendlyErrorMessage(message: string, status?: number, id?: string) {
   const suffix = id ? `（请求 ID：${id}）` : ''
   if (status === 401) return `登录已过期，请重新输入访问密码${suffix}`
@@ -109,7 +100,6 @@ function friendlyErrorMessage(message: string, status?: number, id?: string) {
   return `${message || '操作失败'}${suffix}`
 }
 
-// 中文注释：是什么：removeLocalStorageItem 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeLocalStorageItem 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function removeLocalStorageItem(key: string) {
   try {
     window.localStorage.removeItem(key)
@@ -118,9 +108,7 @@ function removeLocalStorageItem(key: string) {
   }
 }
 
-// 中文注释：是什么：responseError 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 responseError 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function responseError(response: Response) {
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const body = await response.json().catch(() => null)
   if (response.status === 401) {
     clearAccessToken()
@@ -129,17 +117,14 @@ async function responseError(response: Response) {
   return new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, id))
 }
 
-// 中文注释：是什么：isTauriRuntime 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isTauriRuntime 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function isTauriRuntime() {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__)
 }
 
-// 中文注释：是什么：isBrowserRuntime 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 isBrowserRuntime 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function isBrowserRuntime() {
   return !isTauriRuntime()
 }
 
-// 中文注释：是什么：backendResourceUrl 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backendResourceUrl 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function backendResourceUrl(path: unknown) {
   if (typeof path !== 'string' || !path) return ''
   if (path.startsWith(TAURI_ASSET_PREFIX)) {
@@ -151,24 +136,20 @@ export function backendResourceUrl(path: unknown) {
   return `${API_BASE}${normalized}`
 }
 
-// 中文注释：是什么：savedAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 savedAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function savedAccessToken() {
   return accessToken
 }
 
-// 中文注释：是什么：saveAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 saveAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function saveAccessToken(token: string) {
   accessToken = token
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
-// 中文注释：是什么：clearAccessToken 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clearAccessToken 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function clearAccessToken() {
   accessToken = ''
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
-// 中文注释：是什么：callBackend 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 callBackend 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function callBackend<T>(command: BackendCommandName, payload: Payload = {}) {
   const validatedPayload = validateCommandPayload(command, payload)
   if (isTauriRuntime()) {
@@ -207,7 +188,6 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       timeout?.cleanup()
     }
 
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const body = await response.json().catch(() => null)
     if (!response.ok) {
       if (response.status === 401) {
@@ -225,7 +205,6 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
   throw new Error(friendlyErrorMessage('服务请求失败', undefined, id))
 }
 
-// 中文注释：是什么：downloadBackupZipFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 downloadBackupZipFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function downloadBackupZipFromBrowser() {
   const id = requestId()
   const response = await fetch(`${API_BASE}/api/download_backup_zip`, {
@@ -257,7 +236,6 @@ export async function downloadBackupZipFromBrowser() {
   }
 }
 
-// 中文注释：是什么：restoreBackupZipFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreBackupZipFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
   const id = requestId()
   const response = await fetch(`${API_BASE}/api/restore_backup_zip`, {
@@ -269,7 +247,6 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
     credentials: 'include',
     body: content,
   })
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401) {
@@ -281,7 +258,6 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
   return body as T
 }
 
-// 中文注释：是什么：loadOpsStatusFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadOpsStatusFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function loadOpsStatusFromBrowser<T>() {
   const id = requestId()
   const response = await fetch(`${API_BASE}/api/ops_status`, {
@@ -289,7 +265,6 @@ export async function loadOpsStatusFromBrowser<T>() {
     headers: authorizedHeaders({ 'x-request-id': id }),
     credentials: 'include',
   })
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401) {
@@ -301,14 +276,12 @@ export async function loadOpsStatusFromBrowser<T>() {
   return body as T
 }
 
-// 中文注释：是什么：pickTextFileFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pickTextFileFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function pickTextFileFromBrowser(
   accept = '.txt,.csv,.json,text/plain,text/csv,application/json',
   options: BrowserFileReadOptions = {},
 ): Promise<ImportResult | null> {
   return pickFileFromBrowser(
     accept,
-    // 中文注释：是什么：pickFileFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFileFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     async (file) => ({
       fileName: file.name,
       content: await file.text(),
@@ -317,14 +290,12 @@ export async function pickTextFileFromBrowser(
   )
 }
 
-// 中文注释：是什么：pickBinaryFileFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pickBinaryFileFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function pickBinaryFileFromBrowser(
   accept = '.zip,application/zip,application/x-zip-compressed',
   options: BrowserFileReadOptions = {},
 ): Promise<BinaryImportResult | null> {
   return pickFileFromBrowser(
     accept,
-    // 中文注释：是什么：pickFileFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFileFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     async (file) => ({
       fileName: file.name,
       content: await file.arrayBuffer(),
@@ -334,14 +305,12 @@ export async function pickBinaryFileFromBrowser(
   )
 }
 
-// 中文注释：是什么：pickBinaryFilesFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pickBinaryFilesFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function pickBinaryFilesFromBrowser(
   accept = '.zip,application/zip,application/x-zip-compressed',
   options: BrowserFileReadOptions = {},
 ): Promise<BinaryImportResult[]> {
   return pickFilesFromBrowser(
     accept,
-    // 中文注释：是什么：pickFilesFromBrowser 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 pickFilesFromBrowser 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     async (file) => ({
       fileName: file.name,
       content: await file.arrayBuffer(),
@@ -352,24 +321,20 @@ export async function pickBinaryFilesFromBrowser(
   )
 }
 
-// 中文注释：是什么：pickFileFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pickFileFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pickFileFromBrowser<T>(
   accept: string,
   readFile: (file: File) => Promise<T>,
   options: BrowserFileReadOptions = {},
 ): Promise<T | null> {
-  // 中文注释：是什么：then 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 then 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return pickFilesFromBrowser(accept, readFile, false, options).then((files) => files[0] ?? null)
 }
 
-// 中文注释：是什么：pickFilesFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pickFilesFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pickFilesFromBrowser<T>(
   accept: string,
   readFile: (file: File) => Promise<T>,
   multiple = true,
   options: BrowserFileReadOptions = {},
 ): Promise<T[]> {
-  // 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return new Promise((resolve, reject) => {
     let settled = false
     let cancelTimer: number | null = null
@@ -386,7 +351,6 @@ function pickFilesFromBrowser<T>(
     input.style.opacity = '0'
     input.style.pointerEvents = 'none'
 
-    // 中文注释：是什么：cleanup 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const cleanup = () => {
       if (cancelTimer !== null) {
         window.clearTimeout(cancelTimer)
@@ -396,7 +360,6 @@ function pickFilesFromBrowser<T>(
       input.remove()
     }
 
-    // 中文注释：是什么：settle 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 settle 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const settle = (value: T[]) => {
       if (settled) return
       settled = true
@@ -404,7 +367,6 @@ function pickFilesFromBrowser<T>(
       resolve(value)
     }
 
-    // 中文注释：是什么：fail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 fail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const fail = (error: unknown) => {
       if (settled) return
       settled = true
@@ -412,21 +374,17 @@ function pickFilesFromBrowser<T>(
       reject(error)
     }
 
-    // 中文注释：是什么：scheduleCancelCheck 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 scheduleCancelCheck 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const scheduleCancelCheck = () => {
       if (cancelTimer !== null) window.clearTimeout(cancelTimer)
-      // 中文注释：是什么：setTimeout 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 setTimeout 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       cancelTimer = window.setTimeout(() => {
         if (!input.files?.length) settle([])
       }, FILE_PICKER_CANCEL_DELAY_MS)
     }
 
-    // 中文注释：是什么：handleFocus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 handleFocus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     const handleFocus = () => {
       scheduleCancelCheck()
     }
 
-    // 中文注释：是什么：addEventListener 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 addEventListener 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     input.addEventListener('change', async () => {
       if (cancelTimer !== null) {
         window.clearTimeout(cancelTimer)
@@ -457,7 +415,6 @@ function pickFilesFromBrowser<T>(
   })
 }
 
-// 中文注释：是什么：withFileReadDefaults 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 withFileReadDefaults 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function withFileReadDefaults(options: BrowserFileReadOptions, maxBytes: number): BrowserFileReadOptions {
   const resolvedMaxBytes = Object.prototype.hasOwnProperty.call(options, 'maxBytes')
     ? normalizeFileSizeLimit(options.maxBytes)
@@ -468,13 +425,11 @@ function withFileReadDefaults(options: BrowserFileReadOptions, maxBytes: number)
   }
 }
 
-// 中文注释：是什么：assertBrowserFileSizeLimits 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertBrowserFileSizeLimits 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assertBrowserFileSizeLimits(files: File[], options: BrowserFileReadOptions) {
   const maxBytes = normalizeFileSizeLimit(options.maxBytes)
   const maxTotalBytes = normalizeFileSizeLimit(options.maxTotalBytes)
   const label = options.label?.trim() || '文件'
   if (maxBytes) {
-    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const oversized = files.find((file) => file.size > maxBytes)
     if (oversized) {
       throw new Error(
@@ -483,7 +438,6 @@ function assertBrowserFileSizeLimits(files: File[], options: BrowserFileReadOpti
     }
   }
   if (maxTotalBytes) {
-    // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
     if (totalBytes > maxTotalBytes) {
       throw new Error(`${label}总大小 ${formatBrowserFileSize(totalBytes)} 超过上限 ${formatBrowserFileSize(maxTotalBytes)}，请分批导入`)
@@ -492,13 +446,11 @@ function assertBrowserFileSizeLimits(files: File[], options: BrowserFileReadOpti
   options.validateFiles?.(files)
 }
 
-// 中文注释：是什么：normalizeFileSizeLimit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeFileSizeLimit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeFileSizeLimit(value: unknown) {
   const size = Number(value)
   return Number.isFinite(size) && size > 0 ? Math.floor(size) : undefined
 }
 
-// 中文注释：是什么：formatBrowserFileSize 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 formatBrowserFileSize 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function formatBrowserFileSize(size: number) {
   if (size < 1024) return `${size} B`
   const units = ['KB', 'MB', 'GB']
@@ -511,7 +463,6 @@ function formatBrowserFileSize(size: number) {
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`
 }
 
-// 中文注释：是什么：downloadTextFileFromBrowser 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 downloadTextFileFromBrowser 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export function downloadTextFileFromBrowser(fileName: string, content: string) {
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
   const url = URL.createObjectURL(blob)

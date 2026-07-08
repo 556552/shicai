@@ -8,9 +8,7 @@ const fixtureValues = [
   '这是一段用于验证长文本展示的内容。它包含多个段落、中文标点、英文 token 和数字 12345，用来检查 reader 模式换行和按钮位置。'.repeat(8),
 ]
 
-// 中文注释：是什么：appData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 appData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function appData() {
-  // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const items = Array.from({ length: 1200 }, (_, index) => ({
     id: index + 1,
     groupId: 1,
@@ -96,7 +94,6 @@ function appData() {
   }
 }
 
-// 中文注释：是什么：mockApp 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mockApp 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function mockApp(page: Page) {
   const data = appData()
   const diagnostics = {
@@ -110,25 +107,19 @@ async function mockApp(page: Page) {
     effectiveCandidateCount: data.items.length,
     uniqueCandidateCount: data.items.length,
   }
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/load_app_data', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/save_generation_history', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/generate_random_selection', async (route) => {
-    // 中文注释：是什么：postDataJSONasrulecountnumbercatchreturn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 postDataJSONasrulecountnumbercatchreturn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const body = (() => {
       try {
         return route.request().postDataJSON() as { rule?: { count?: number } }
@@ -137,7 +128,6 @@ async function mockApp(page: Page) {
       }
     })()
     const count = Math.max(1, Math.min(1000, Number(body.rule?.count ?? 1000)))
-    // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const selections = Array.from({ length: count }, (_, index) => {
       const item = data.items[index % data.items.length]
       return {
@@ -156,9 +146,7 @@ async function mockApp(page: Page) {
       contentType: 'application/json',
       body: JSON.stringify({
         selections,
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         values: selections.map((selection) => selection.value),
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         itemIds: selections.map((selection) => selection.id),
         meta: {
           algorithm: 'fixture',
@@ -183,27 +171,22 @@ async function mockApp(page: Page) {
       }),
     })
   })
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/load_items_for_groups', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data.items) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/load_history_detail', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
   )
-  // 中文注释：是什么：route 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 route 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await page.route('**/api/record_display_observation', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
   )
 }
 
-// 中文注释：是什么：generateLargeResult 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 generateLargeResult 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function generateLargeResult(page: Page) {
   await mockApp(page)
   await page.goto('/')
   await expect(page.locator('.app-shell.app-ready')).toBeVisible()
   const generatorNavButton = page.locator('.workspace-module-nav').getByRole('button', { name: /生成/ }).first()
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   if (await generatorNavButton.isVisible({ timeout: 5000 }).catch(() => false)) {
     await generatorNavButton.click()
   } else {
@@ -222,13 +205,11 @@ async function generateLargeResult(page: Page) {
   }
 }
 
-// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test.describe('display visual quality gate', () => {
   for (const viewport of [
     { name: 'desktop', width: 1440, height: 900 },
     { name: 'mobile', width: 390, height: 844 },
   ]) {
-    // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
     test(`${viewport.name} layout has no obvious visual regressions`, async ({ page }, testInfo) => {
       await page.setViewportSize(viewport)
       await generateLargeResult(page)
@@ -239,7 +220,6 @@ test.describe('display visual quality gate', () => {
         contentType: 'image/png',
       })
 
-      // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const report = await page.locator('.media-result-box').evaluate((root) => {
         const issues: string[] = []
         const cards = [...root.querySelectorAll<HTMLElement>('.media-result-card')]
@@ -247,7 +227,6 @@ test.describe('display visual quality gate', () => {
         const domNodeCount = root.querySelectorAll('*').length
         if (!cards.length) issues.push('no result cards rendered')
         if (domNodeCount > 2600) issues.push(`too many DOM nodes: ${domNodeCount}`)
-        // 中文注释：是什么：forEach 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forEach 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         cards.forEach((card, index) => {
           const rect = card.getBoundingClientRect()
           if (rect.right > rootRect.right + 2) issues.push(`card ${index} overflows horizontally`)
@@ -257,7 +236,6 @@ test.describe('display visual quality gate', () => {
           if (!hasVisibleContent) issues.push(`card ${index} has no visible content`)
         })
         const hiddenImportantButtons = [...root.querySelectorAll<HTMLElement>('.result-expand-button, .display-card-tools button')]
-          // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           .filter((button) => {
             const rect = button.getBoundingClientRect()
             return rect.width < 4 || rect.height < 4 || rect.right < rootRect.left || rect.left > rootRect.right
@@ -272,7 +250,6 @@ test.describe('display visual quality gate', () => {
   }
 })
 
-// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test.describe('display screenshot regression', () => {
   test.skip(process.env.DISPLAY_SCREENSHOT !== '1', 'set DISPLAY_SCREENSHOT=1 to run snapshot regression')
 
@@ -281,7 +258,6 @@ test.describe('display screenshot regression', () => {
     { name: 'desktop', width: 1280, height: 800 },
     { name: 'mobile', width: 390, height: 844 },
   ]) {
-    // 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
     test(`${viewport.name} result area matches baseline`, async ({ page }) => {
       await page.setViewportSize(viewport)
       await generateLargeResult(page)
@@ -297,7 +273,6 @@ test.describe('display screenshot regression', () => {
         maxDiffPixelRatio: 0.02,
       })
 
-      // 中文注释：是什么：evaluate 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 evaluate 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       await page.locator('.result-actions').getByTitle('全屏预览').evaluate((button) => {
         (button as HTMLButtonElement).click()
       })

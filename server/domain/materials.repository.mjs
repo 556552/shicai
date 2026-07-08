@@ -100,17 +100,13 @@ export function createMaterialsRepository(ctx) {
   }
 
   const opsCommands = {
-    // 中文注释：是什么：load_recycle_bin 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_recycle_bin 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_recycle_bin(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn((conn) => loadRecycleBin(conn, payload.limit))
     },
 
-    // 中文注释：是什么：restore_recycle_entry 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restore_recycle_entry 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async restore_recycle_entry(payload, req) {
       const targetType = `${payload.targetType ?? ''}`.trim()
       const targetId = Number(payload.targetId)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         await conn.beginTransaction()
@@ -137,9 +133,7 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：load_operation_journal 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_operation_journal 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_operation_journal(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn((conn) => loadOperationJournal(conn, payload))
     },
 
@@ -151,11 +145,9 @@ export function createMaterialsRepository(ctx) {
       return withConfiguredConn((conn) => createDiagnosticBundle(conn, payload))
     },
 
-    // 中文注释：是什么：undo_operation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 undo_operation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async undo_operation(payload, req) {
       const operationId = Number(payload.operationId)
       if (!operationId) throw new Error('操作记录不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const result = await undoOperation(conn, operationId, actorLabel(req, payload))
         return {
@@ -165,13 +157,11 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：load_material_versions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_versions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_material_versions(payload) {
       const targetType = `${payload.targetType ?? 'material_item'}`.trim().slice(0, 40)
       const targetId = Number(payload.targetId)
       const limit = boundedPositiveInteger(payload.limit, 30, 80)
       if (!targetId) throw new Error('版本记录目标不存在')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.execute(
           `SELECT id, target_type, target_id, action, operation_key, actor_label, before_json, after_json,
@@ -182,7 +172,6 @@ export function createMaterialsRepository(ctx) {
            LIMIT ${limit}`,
           [targetType, targetId],
         )
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         return rows.map((row) => ({
           id: Number(row.id),
           targetType: row.target_type,
@@ -298,9 +287,7 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：run_media_consistency_check 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 run_media_consistency_check 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async run_media_consistency_check(payload, req) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const report = await runMediaConsistencyCheck(conn)
         await writeOperationJournal(conn, {
@@ -317,10 +304,8 @@ export function createMaterialsRepository(ctx) {
   }
 
   const materialGroupCommands = {
-    // 中文注释：是什么：create_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async create_group(payload) {
       const name = nonEmptyName(payload.name, '素材库名称')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [result] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', [name])
         return {
@@ -535,11 +520,9 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：rename_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rename_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async rename_group(payload) {
       const id = Number(payload.id)
       const name = nonEmptyName(payload.name, '素材库名称')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
         await conn.execute('UPDATE material_groups SET name = ? WHERE id = ?', [name, id])
@@ -550,11 +533,9 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：save_group_display_config 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_group_display_config 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async save_group_display_config(payload) {
       const id = Number(payload.id)
       const displayConfig = normalizeGroupDisplayConfig(payload.displayConfig)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
         await conn.execute('UPDATE material_groups SET display_config_json = ? WHERE id = ?', [
@@ -568,7 +549,6 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：record_display_observation 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 record_display_observation 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async record_display_observation(payload) {
       const eventType = `${payload.eventType ?? ''}`.trim().slice(0, 40) || 'unknown'
       const itemKey = `${payload.itemKey ?? ''}`.trim().slice(0, 160) || null
@@ -576,7 +556,6 @@ export function createMaterialsRepository(ctx) {
       const preferredMode = `${payload.preferredMode ?? ''}`.trim().slice(0, 40) || null
       const layoutHint = `${payload.layoutHint ?? ''}`.trim().slice(0, 40) || null
       const qualityScore = Number.isFinite(Number(payload.qualityScore)) ? Math.round(Number(payload.qualityScore)) : null
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await conn.execute(
           `INSERT INTO display_observations
@@ -598,10 +577,8 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：delete_group 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_group 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async delete_group(payload, req) {
       const id = Number(payload.id)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL AND archived = 0')
@@ -623,7 +600,6 @@ export function createMaterialsRepository(ctx) {
             [actor, id],
           )
           if (result.affectedRows === 0) throw new Error('素材库不存在')
-          // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
           if (Number(settings.defaultGroupId) === id) {
             await saveSettingsToDb(conn, {
@@ -653,13 +629,11 @@ export function createMaterialsRepository(ctx) {
   }
 
   const materialCommands = {
-    // 中文注释：是什么：add_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async add_items(payload, req) {
       const groupId = Number(payload.groupId)
       const lines = parseLines(payload.rawText)
       if (!lines.length) throw new Error('没有可保存的素材')
 
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
@@ -670,10 +644,8 @@ export function createMaterialsRepository(ctx) {
             "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL",
             [groupId],
           )
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           const seen = new Set(existingRows.map((row) => row.value))
           const seenInInput = new Set()
-          // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           values = lines.filter((line) => {
             if (seen.has(line) || seenInInput.has(line)) return false
             seen.add(line)
@@ -694,12 +666,10 @@ export function createMaterialsRepository(ctx) {
         try {
           const [result] = await conn.query(
             "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
-            // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
             [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
           )
           const firstId = Number(result.insertId ?? 0)
           insertedIds = firstId
-            // 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
             ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
             : []
           await conn.query(
@@ -728,7 +698,6 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：add_complex_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 add_complex_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async add_complex_items(payload, req) {
       const groupId = Number(payload.groupId)
       const entries = Array.isArray(payload.entries) ? payload.entries : []
@@ -745,7 +714,6 @@ export function createMaterialsRepository(ctx) {
         throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
       }
 
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
@@ -753,7 +721,6 @@ export function createMaterialsRepository(ctx) {
           'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
           [groupId],
         )
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const seen = new Set(existingRows.map((row) => row.content_hash))
         const normalizedEntries = []
         const requestEntries = []
@@ -767,7 +734,6 @@ export function createMaterialsRepository(ctx) {
             throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
           }
 
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           const imageHashes = images.map((image) => image.hash)
           const itemType = materialItemType(text, images.length)
           const title = materialTitle(entry?.title, text, images)
@@ -821,7 +787,6 @@ export function createMaterialsRepository(ctx) {
             [groupId, requestId],
           )
           if (requestRows.length) {
-            // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
             if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
               throw new Error('保存请求编号已被不同内容使用')
             }
@@ -902,7 +867,6 @@ export function createMaterialsRepository(ctx) {
           }
         } catch (error) {
           if (!committed) {
-            // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
             const rolledBack = await conn.rollback().then(() => true, () => false)
             if (rolledBack) await removeMaterialFiles(writtenPaths)
           }
@@ -911,10 +875,8 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：get_material_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_material_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async get_material_detail(payload) {
       const id = Number(payload.id)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const item = await loadMaterialItem(conn, id)
         if (!item) throw new Error('素材不存在')
@@ -926,19 +888,16 @@ export function createMaterialsRepository(ctx) {
            ORDER BY sort_order ASC, id ASC`,
           [id],
         )
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const assets = rows.map((row) => mediaAssetFromRow(row, 'material'))
         return { item, assets }
       })
     },
 
-    // 中文注释：是什么：update_complex_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_complex_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async update_complex_item(payload, req) {
       const id = Number(payload.id)
       const text = `${payload.text ?? ''}`.trim()
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
-      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const keepAssetIds = [...new Set((payload.keepAssetIds ?? []).map(Number).filter((value) => value > 0))]
       if (Array.isArray(payload.newImages) && payload.newImages.length > MAX_IMAGE_UPLOADS_PER_REQUEST) {
         throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
@@ -947,7 +906,6 @@ export function createMaterialsRepository(ctx) {
         ? payload.newImages.map(decodeImageUpload)
         : []
 
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const groupId = await itemGroupId(conn, id)
@@ -960,13 +918,10 @@ export function createMaterialsRepository(ctx) {
            ORDER BY sort_order ASC, id ASC`,
           [id],
         )
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const existingById = new Map(existingAssets.map((asset) => [Number(asset.id), asset]))
-        // 中文注释：是什么：some 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 some 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         if (keepAssetIds.some((assetId) => !existingById.has(assetId))) {
           throw new Error('素材图片已发生变化，请重新打开后再保存')
         }
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const keptAssets = keepAssetIds.map((assetId) => existingById.get(assetId))
         if (keptAssets.length + newImages.length > MAX_IMAGES_PER_MATERIAL) {
           throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
@@ -976,15 +931,11 @@ export function createMaterialsRepository(ctx) {
         }
 
         const imageNames = [
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           ...keptAssets.map((asset) => asset.file_name),
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           ...newImages.map((image) => image.fileName),
         ]
         const imageHashes = [
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           ...keptAssets.map((asset) => asset.content_hash).filter(Boolean),
-          // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           ...newImages.map((image) => image.hash),
         ]
         const contentHash = sha256(JSON.stringify({ text, imageHashes }))
@@ -1000,7 +951,6 @@ export function createMaterialsRepository(ctx) {
         const title = materialTitleFromNames(payload.title, text, imageNames)
         const value = text || imageNames.join('\n')
         const removedAssets = existingAssets.filter(
-          // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
           (asset) => !keepAssetIds.includes(Number(asset.id)),
         )
         const writtenPaths = []
@@ -1031,11 +981,9 @@ export function createMaterialsRepository(ctx) {
           }
 
           if (removedAssets.length) {
-            // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
             const placeholders = removedAssets.map(() => '?').join(',')
             await conn.query(
               `DELETE FROM material_assets WHERE item_id = ? AND id IN (${placeholders})`,
-              // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
               [id, ...removedAssets.map((asset) => Number(asset.id))],
             )
           }
@@ -1068,27 +1016,21 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：load_items_for_groups 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_items_for_groups 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_items_for_groups(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn((conn) => loadItemsForGroups(conn, payload.groupIds))
     },
 
-    // 中文注释：是什么：load_material_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_material_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_material_page(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn((conn) => loadMaterialPage(conn, payload))
     },
   }
 
   const materialMutationCommands = {
-    // 中文注释：是什么：update_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async update_item(payload, req) {
       const id = Number(payload.id)
       const value = nonEmptyName(payload.value, '素材内容')
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const groupId = await itemGroupId(conn, id)
@@ -1115,10 +1057,8 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：delete_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async delete_item(payload, req) {
       const id = Number(payload.id)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const groupId = await itemGroupId(conn, id)
@@ -1148,14 +1088,10 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：batch_update_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_update_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async batch_update_items(payload) {
-      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       const ids = [...new Set((payload.ids ?? []).map(Number).filter((id) => id > 0))]
       if (!ids.length) throw new Error('请先选择素材')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const placeholders = ids.map(() => '?').join(',')
         const groupId = Number(payload.groupId)
         const hasGroupId = Number.isFinite(groupId) && groupId > 0
@@ -1261,14 +1197,11 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：batch_delete_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 batch_delete_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async batch_delete_items(payload, req) {
       const ids = uniquePositiveIds(payload.ids)
       if (!ids.length) throw new Error('请先选择素材')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const placeholders = ids.map(() => '?').join(',')
         const groupId = Number(payload.groupId)
         const hasGroupId = Number.isFinite(groupId) && groupId > 0
@@ -1282,9 +1215,7 @@ export function createMaterialsRepository(ctx) {
             hasGroupId ? [actor, ...ids, groupId] : [actor, ...ids],
           )
           const deletedIds = before
-            // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
             .filter((item) => ids.includes(item.id) && (!hasGroupId || item.groupId === groupId))
-            // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
             .map((item) => item.id)
           await writeOperationJournal(conn, {
             action: 'batch_delete_items',
@@ -1306,16 +1237,13 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：move_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 move_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async move_items(payload, req) {
       const ids = uniquePositiveIds(payload.ids)
       const targetGroupId = Number(payload.targetGroupId)
       if (!ids.length) throw new Error('请先选择素材')
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         if (!(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const placeholders = ids.map(() => '?').join(',')
         const groupId = Number(payload.groupId)
         const hasGroupId = Number.isFinite(groupId) && groupId > 0
@@ -1428,10 +1356,8 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：clear_group_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_group_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async clear_group_items(payload, req) {
       const groupId = Number(payload.groupId)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
@@ -1439,7 +1365,6 @@ export function createMaterialsRepository(ctx) {
           'SELECT id FROM material_items WHERE group_id = ? AND deleted_at IS NULL ORDER BY id ASC',
           [groupId],
         )
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const itemIds = itemRows.map((row) => Number(row.id)).filter(Boolean)
         const before = await loadMaterialSnapshots(conn, itemIds)
         await conn.beginTransaction()

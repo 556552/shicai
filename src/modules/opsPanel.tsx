@@ -76,7 +76,6 @@ export type OpsGovernancePanelProps = {
   onSaveAccessMode: (readOnly: boolean) => Promise<boolean>
 }
 
-// 中文注释：是什么：recycleTypeLabel 的函数实现；为什么：治理中心需要把数据库 target_type 转成用户可读分类；用处：回收站筛选、行信息和批量恢复；目的：避免多处重复写类型映射。
 function recycleTypeLabel(targetType: string) {
   if (targetType === 'material_group') return '素材库'
   if (targetType === 'material_item') return '素材'
@@ -268,7 +267,6 @@ function duplicateSourceLabel(source: string) {
   return '素材'
 }
 
-// 中文注释：是什么：OpsGovernancePanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function OpsGovernancePanel({
   statusOk,
   busy,

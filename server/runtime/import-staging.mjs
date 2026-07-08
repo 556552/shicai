@@ -20,7 +20,6 @@ import {
 const IMPORT_TEXT_PREVIEW_CHARS = 1200
 let importAssetRepairRunning = false
 
-// 中文注释：是什么：normalizeImportStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportStatus(value, fallback = 'pending') {
   const status = `${value ?? ''}`.trim()
   return [
@@ -36,7 +35,6 @@ function normalizeImportStatus(value, fallback = 'pending') {
   ].includes(status) ? status : fallback
 }
 
-// 中文注释：是什么：normalizeImportItemStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportItemStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportItemStatus(value, fallback = 'draft') {
   const status = `${value ?? ''}`.trim()
   return [
@@ -51,42 +49,34 @@ function normalizeImportItemStatus(value, fallback = 'draft') {
   ].includes(status) ? status : fallback
 }
 
-// 中文注释：是什么：normalizeImportCleanupStatuses 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportCleanupStatuses 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportCleanupStatuses(value) {
   const allowed = new Set(['completed', 'cancelled', 'failed', 'rolled_back'])
   const statuses = Array.isArray(value)
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
-    // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     ? value.map((item) => `${item ?? ''}`.trim()).filter((item) => allowed.has(item))
     : []
   return statuses.length ? [...new Set(statuses)] : ['completed', 'cancelled', 'rolled_back']
 }
 
-// 中文注释：是什么：normalizeSessionKey 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeSessionKey 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeSessionKey(value) {
   const key = `${value ?? ''}`.trim().slice(0, 80)
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(key)) throw new Error('导入任务编号无效')
   return key
 }
 
-// 中文注释：是什么：normalizeImportSourceType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportSourceType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportSourceType(value) {
   const sourceType = `${value ?? 'document'}`.trim().slice(0, 24)
   return sourceType || 'document'
 }
 
-// 中文注释：是什么：normalizeImportItemType 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeImportItemType 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeImportItemType(value) {
   const itemType = `${value ?? 'text'}`.trim().slice(0, 24)
   return itemType || 'text'
 }
 
-// 中文注释：是什么：importTextPreview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importTextPreview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importTextPreview(text) {
   return `${text ?? ''}`.trim().slice(0, IMPORT_TEXT_PREVIEW_CHARS)
 }
 
-// 中文注释：是什么：importSessionFromRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importSessionFromRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importSessionFromRow(row) {
   return {
     id: Number(row.id),
@@ -123,7 +113,6 @@ function importSessionFromRow(row) {
   }
 }
 
-// 中文注释：是什么：importItemFromRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importItemFromRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importItemFromRow(row, options = {}) {
   const item = {
     id: Number(row.id),
@@ -156,7 +145,6 @@ function importItemFromRow(row, options = {}) {
   return item
 }
 
-// 中文注释：是什么：loadImportSession 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadImportSession 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadImportSession(conn, sessionId) {
   const [rows] = await conn.execute(
     `SELECT
@@ -180,7 +168,6 @@ async function loadImportSession(conn, sessionId) {
   return importSessionFromRow(rows[0])
 }
 
-// 中文注释：是什么：writeImportAudit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeImportAudit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function writeImportAudit(conn, sessionId, action, fromStatus, toStatus, payload = null, itemId = null) {
   await conn.execute(
     `INSERT INTO import_audit_logs
@@ -198,13 +185,10 @@ async function writeImportAudit(conn, sessionId, action, fromStatus, toStatus, p
   )
 }
 
-// 中文注释：是什么：loadImportAssets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadImportAssets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadImportAssets(conn, sessionId, clientItemIds = []) {
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const ids = clientItemIds.map((id) => `${id}`.trim()).filter(Boolean)
   const params = [sessionId]
   const filter = ids.length ? ` AND client_item_id IN (${ids.map(
-    /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
     () => '?').join(',')})` : ''
   params.push(...ids)
   const [rows] = await conn.query(
@@ -234,7 +218,6 @@ async function loadImportAssets(conn, sessionId, clientItemIds = []) {
   return assetsByClientId
 }
 
-// 中文注释：是什么：stagedAssetToMaterialImage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stagedAssetToMaterialImage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function stagedAssetToMaterialImage(asset) {
   const buffer = await readFile(resolveImportStagingPath(asset.stagingFilePath))
   if (!buffer.length) throw new Error(`暂存图片为空：${asset.fileName}`)
@@ -255,7 +238,6 @@ async function stagedAssetToMaterialImage(asset) {
 }
 
 // Repair interrupted imports that created material rows before asset rows were committed.
-// 中文注释：是什么：restoreMissingImportMaterialAssets 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 restoreMissingImportMaterialAssets 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function restoreMissingImportMaterialAssets(conn, limit = 50) {
   const [rows] = await conn.query(
     `SELECT
@@ -304,7 +286,6 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
     const stagedAssets = assetsByClientId.get(clientItemId) ?? []
     if (!stagedAssets.length && row.import_staging_file_path) {
       const fallbackFileName =
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         `${row.material_value ?? ''}`.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ||
         path.basename(row.import_staging_file_path)
       stagedAssets.push({
@@ -344,7 +325,6 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
     repaired.push({ sessionId, clientItemId, materialItemId, assetCount: assets.length })
   }
   if (!repaired.length) return repaired
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const sessionIds = [...new Set(repaired.map((item) => item.sessionId))]
   for (const sessionId of sessionIds) {
     const [countRows] = await conn.execute(
@@ -377,7 +357,6 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
         savedCount,
         skippedCount,
         failedCount,
-        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         jsonText({ savedCount, skippedCount, failedCount, remainingCount, repairedAssetCount: repaired.filter((item) => item.sessionId === sessionId).length }),
         failedCount,
         status,
@@ -385,24 +364,20 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
       ],
     )
     await writeImportAudit(conn, sessionId, 'repair_assets', null, status, {
-      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       repaired: repaired.filter((item) => item.sessionId === sessionId),
     })
   }
   return repaired
 }
 
-// 中文注释：是什么：repairMissingImportMaterialAssetsOnce 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 repairMissingImportMaterialAssetsOnce 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function repairMissingImportMaterialAssetsOnce() {
   if (importAssetRepairRunning) return
   importAssetRepairRunning = true
   try {
-    // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await withConfiguredConn(async (conn) => {
       const repaired = await restoreMissingImportMaterialAssets(conn)
       if (repaired.length) {
         console.log(`[import-repair] restored ${repaired.reduce(
-          /* 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
           (sum, item) => sum + item.assetCount, 0)} asset(s) for ${repaired.length} material item(s)`)
       }
     })
@@ -413,7 +388,6 @@ async function repairMissingImportMaterialAssetsOnce() {
   }
 }
 
-// 中文注释：是什么：resolveImportStagingPath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 resolveImportStagingPath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function resolveImportStagingPath(filePath) {
   const base = path.resolve(importStagingDir)
   const resolved = path.resolve(dataDir, filePath)
@@ -423,7 +397,6 @@ function resolveImportStagingPath(filePath) {
   return resolved
 }
 
-// 中文注释：是什么：importStagingRelativePath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importStagingRelativePath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function importStagingRelativePath(sessionKey, clientItemId, assetIndex, image, variant = '') {
   const safeSession = safePathSegment(sessionKey, 'session', 80)
   const safeItem = safePathSegment(clientItemId, 'item', 120)
@@ -432,26 +405,21 @@ function importStagingRelativePath(sessionKey, clientItemId, assetIndex, image, 
   return path.posix.join('uploads', 'import-staging', safeSession, fileName)
 }
 
-// 中文注释：是什么：removeImportStagingFiles 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeImportStagingFiles 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function removeImportStagingFiles(filePaths) {
   await Promise.allSettled(
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     [...new Set(filePaths.filter(Boolean))].map((filePath) => unlink(resolveImportStagingPath(filePath))),
   )
 }
 
-// 中文注释：是什么：removeImportSessionStaging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 removeImportSessionStaging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function removeImportSessionStaging(conn, sessionId) {
   const [rows] = await conn.execute(
     'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ?',
     [sessionId],
   )
-  // 中文注释：是什么：flatMap 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 flatMap 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await removeImportStagingFiles(rows.flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path]))
   await conn.execute('DELETE FROM import_item_assets WHERE session_id = ?', [sessionId])
 }
 
-// 中文注释：是什么：cleanupExpiredImportStaging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanupExpiredImportStaging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function cleanupExpiredImportStaging() {
   try {
     await mkdir(importStagingDir, { recursive: true })
@@ -459,9 +427,7 @@ async function cleanupExpiredImportStaging() {
     const deadline = Date.now() - IMPORT_STAGING_TTL_MS
     await Promise.allSettled(
       entries
-        // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         .filter((entry) => entry.isDirectory())
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         .map(async (entry) => {
           const fullPath = path.join(importStagingDir, entry.name)
           const newestMtimeMs = await newestPathMtimeMs(fullPath)
@@ -481,7 +447,6 @@ async function newestPathMtimeMs(targetPath) {
   return Math.max(info.mtimeMs, ...childTimes)
 }
 
-// 中文注释：是什么：directorySize 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 directorySize 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function directorySize(dir) {
   let total = 0
   try {
@@ -500,7 +465,6 @@ async function directorySize(dir) {
   return total
 }
 
-// 中文注释：是什么：importStorageStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 importStorageStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function importStorageStatus(requiredBytes = 0) {
   await mkdir(dataDir, { recursive: true })
   const stats = await statfs(dataDir)

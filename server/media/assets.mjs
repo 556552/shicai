@@ -44,7 +44,6 @@ export function imageExtension(mimeType) {
   return '.img'
 }
 
-// 中文注释：是什么：按文件头识别图片格式；为什么：上传声明的 MIME 不能完全信任；用处：图片上传、导入和备份恢复；目的：防止非图片内容写入媒体目录。
 export function sniffImageMimeType(buffer) {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg'
   if (
@@ -96,7 +95,6 @@ export function decodeImageBase64(dataBase64, fileName, mimeType, maxBytes) {
   return buffer
 }
 
-// 中文注释：是什么：解码并校验图片上传 payload；为什么：素材、背景和导入暂存共用同一图片入口规则；用处：保存图片前归一化文件名、MIME、内容和缩略图；目的：避免各业务命令重复处理图片安全边界。
 export function decodeImageUpload(image) {
   const fileName = `${image?.fileName ?? 'image'}`.trim().slice(0, 255) || 'image'
   const mimeType = `${image?.mimeType ?? ''}`.trim().toLowerCase()
@@ -132,7 +130,6 @@ export function decodeImageUpload(image) {
   }
 }
 
-// 中文注释：是什么：解码备份图片；为什么：备份恢复必须校验内容哈希和大小；用处：JSON/ZIP 备份恢复；目的：避免损坏或篡改的媒体文件落盘。
 export function decodeBackupImage(asset, dataBase64) {
   const image = decodeImageUpload({
     fileName: asset.fileName,
@@ -161,7 +158,6 @@ function storedImageFileName(image, suffix = '') {
   return `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${suffix}${imageExtension(image.mimeType)}`
 }
 
-// 中文注释：是什么：保存素材图片文件；为什么：素材和导入修复都需要统一目录、文件名和缩略图规则；用处：material_assets 入库前写文件；目的：把媒体落盘细节从业务命令中抽离。
 export async function saveMaterialAsset(itemId, image, sortOrder) {
   const dateFolder = dateFolderName()
   const fileName = storedImageFileName(image)
@@ -194,7 +190,6 @@ export async function saveMaterialAsset(itemId, image, sortOrder) {
   }
 }
 
-// 中文注释：是什么：保存背景图片文件；为什么：背景图库和素材图共用媒体目录规范但路径前缀不同；用处：upload_background_asset；目的：让背景命令不直接处理文件系统。
 export async function saveBackgroundAsset(image) {
   const dateFolder = dateFolderName()
   const fileName = storedImageFileName(image)
@@ -223,7 +218,6 @@ export async function saveBackgroundAsset(image) {
   }
 }
 
-// 中文注释：是什么：解析媒体文件绝对路径；为什么：数据库只保存相对路径，读取前必须防止目录穿越；用处：媒体响应、备份和删除；目的：集中路径安全检查。
 export function resolveMaterialAssetPath(filePath) {
   const base = path.resolve(MEDIA_DATA_DIR)
   const resolved = path.resolve(base, filePath)
@@ -284,14 +278,12 @@ export function assetStoredPaths(asset) {
   ].filter(Boolean)
 }
 
-// 中文注释：是什么：删除媒体文件；为什么：数据库回滚、删除和恢复后需要清理磁盘文件；用处：素材、背景、备份恢复；目的：统一路径校验后再删除。
 export async function removeMaterialFiles(filePaths) {
   await Promise.allSettled(
     filePaths.map((filePath) => unlink(resolveMaterialAssetPath(filePath))),
   )
 }
 
-// 中文注释：是什么：删除不再被引用的媒体文件；为什么：素材编辑时旧图可能仍被历史或背景引用；用处：更新素材图片；目的：只清理真正孤立的文件。
 export async function removeUnreferencedMaterialFiles(conn, filePaths) {
   const uniquePaths = [...new Set(filePaths.filter(Boolean))]
   const removable = []
@@ -333,7 +325,6 @@ function pipeMediaFileResponse(filePath, res) {
   stream.pipe(res)
 }
 
-// 中文注释：是什么：处理 /api/media 图片响应；为什么：媒体路由需要查库、路径校验、ETag、缺失缓存和文件流响应；用处：LAN/浏览器服务图片接口；目的：让入口服务器只负责鉴权和路由分发。
 export async function serveMediaAsset(req, res, url, options = {}) {
   const match = url.pathname.match(/^\/api\/media\/(material|history|background)\/(\d+)\/(original|thumbnail)$/)
   if (!match) return false

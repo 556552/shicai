@@ -55,7 +55,6 @@ export type MaterialGroupPanelProps = {
   footer?: ReactNode
 }
 
-// 中文注释：是什么：MaterialGroupPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MaterialGroupPanel({
   navigation,
   footer,
@@ -76,7 +75,6 @@ export type MaterialLibraryDialogProps = {
   title: ReactNode
 }
 
-// 中文注释：是什么：MaterialLibraryDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MaterialLibraryDialog({
   busy,
   children,
@@ -94,7 +92,6 @@ export function MaterialLibraryDialog({
         aria-busy={busy}
         data-dialog-busy={busy ? 'true' : undefined}
         onMouseDown={
-          /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
           (event) => {
           if (!busy && event.target === event.currentTarget) onClose()
         }}
@@ -177,7 +174,6 @@ export type MaterialToolsPanelProps = {
   onClearSelectedItems: () => void
 }
 
-// 中文注释：是什么：MaterialToolsPanel 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function MaterialToolsPanel({
   groups,
   selectedGroupId,
@@ -232,7 +228,6 @@ export function MaterialToolsPanel({
 }: MaterialToolsPanelProps) {
   const tagFilterOptions: NativeSelectOption<string>[] = [
     { value: '', label: '全部标签' },
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     ...materialTagOptions.map((tag) => ({ value: tag, label: `#${tag}` })),
   ]
   const sourceFilterOptions: NativeSelectOption<string>[] = [
@@ -247,7 +242,6 @@ export function MaterialToolsPanel({
           fieldClassName="search-box"
           value={searchTerm}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onSearchTermChange(event.target.value)}
           placeholder="搜索素材"
         />
@@ -324,7 +318,6 @@ export function MaterialToolsPanel({
         <NativeMenu
           value={mergeTargetGroupId ?? ''}
           onChange={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (event) => onMergeTargetGroupChange(Number(event.target.value) || null)}
           disabled={!selectedGroupId || busy}
           title="合并到素材库"
@@ -369,13 +362,11 @@ export function MaterialToolsPanel({
           <strong>已选 {selectedCount} 条</strong>
           <div className="button-row">
             <NativeButton className="native-action-button" onClick={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               () => void onBatchUpdateItems(true)} disabled={busy}>
               <Check size={17} />
               <span>启用</span>
             </NativeButton>
             <NativeButton className="native-action-button" onClick={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               () => void onBatchUpdateItems(false)} disabled={busy}>
               <X size={17} />
               <span>停用</span>
@@ -383,16 +374,13 @@ export function MaterialToolsPanel({
             <NativeMenu
               value={moveTargetGroupId ?? ''}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onMoveTargetGroupChange(Number(event.target.value) || null)}
             >
               <option value="">移动到</option>
               {groups
                 .filter(
-                  /* 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                   (group) => group.id !== selectedGroupId)
                 .map(
-                  /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                   (group) => (
                   <option value={group.id} key={group.id}>
                     {group.name}
@@ -411,7 +399,6 @@ export function MaterialToolsPanel({
               className="native-inline-input tag-input"
               value={moveNewGroupName}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onMoveNewGroupNameChange(event.target.value)}
               placeholder="新素材库名"
               title="把已选素材移动到新素材库"
@@ -428,7 +415,6 @@ export function MaterialToolsPanel({
               className="native-inline-input tag-input"
               value={batchTagValue}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onBatchTagValueChange(event.target.value)}
               placeholder="标签"
               title="给已选文本素材批量打标签"
@@ -445,7 +431,6 @@ export function MaterialToolsPanel({
               className="native-inline-input tag-input"
               value={batchReplaceFind}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onBatchReplaceFindChange(event.target.value)}
               placeholder="查找"
               title="批量查找文本"
@@ -454,7 +439,6 @@ export function MaterialToolsPanel({
               className="native-inline-input tag-input"
               value={batchReplaceValue}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onBatchReplaceValueChange(event.target.value)}
               placeholder="替换为"
               title="批量替换文本"
@@ -474,7 +458,6 @@ export function MaterialToolsPanel({
               step={0.1}
               value={batchWeightValue}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onBatchWeightValueChange(event.target.value)}
               placeholder="权重"
               title="批量设置权重"

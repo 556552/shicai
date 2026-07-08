@@ -11,9 +11,7 @@ import {
   summarizeDocumentOcrQuality,
 } from './documentOcr'
 
-// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 describe('document OCR helpers', () => {
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('normalizes and prioritizes OCR providers', () => {
     const providers = normalizeOcrProviderConfigs([
       { id: 'browser', name: 'Browser', type: 'browser', priority: 10 },
@@ -21,12 +19,10 @@ describe('document OCR helpers', () => {
       { id: 'legacy-http', name: 'LAN HTTP', type: 'http', priority: 80, endpoint: 'http://127.0.0.1:8866/ocr' },
     ])
 
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     expect(providers.map((provider) => provider.id)).toEqual(['paddle', 'legacy-http', 'browser'])
     expect(providers[1]).toMatchObject({ type: 'lan-http', endpoint: 'http://127.0.0.1:8866/ocr' })
     expect(selectOcrProvider(providers)?.id).toBe('paddle')
     expect(normalizeOcrProviderConfigs(null as never)[0].id).toBe('local-runtime')
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     expect(normalizeOcrProviderConfigs([null, 'bad'] as never).map((provider) => provider.id)).toEqual([
       'ocr-provider-1',
       'ocr-provider-2',
@@ -35,7 +31,6 @@ describe('document OCR helpers', () => {
       id: 'dirty',
       type: 'http',
       endpoint: 'http://127.0.0.1:8866/ocr',
-      // 中文注释：是什么：valueOf 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 valueOf 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       priority: { valueOf: () => { throw new Error('bad priority') } },
       minConfidence: '0.82',
       timeoutMs: Number.POSITIVE_INFINITY,
@@ -51,14 +46,12 @@ describe('document OCR helpers', () => {
     })
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('only accepts localhost or LAN OCR endpoints', () => {
     expect(normalizeLocalOcrEndpoint('http://localhost:8866/ocr')).toBe('http://localhost:8866/ocr')
     expect(normalizeLocalOcrEndpoint('http://192.168.1.8:8866/ocr')).toBe('http://192.168.1.8:8866/ocr')
     expect(normalizeLocalOcrEndpoint('https://203.0.113.10/ocr')).toBe('')
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('classifies scanned and mixed PDFs from text layer coverage', () => {
     expect(assessPdfTextLayer({ pageCount: 10, extractedTextPages: 0, textLength: 0 })).toMatchObject({
       classification: 'scanned',
@@ -73,7 +66,6 @@ describe('document OCR helpers', () => {
       shouldAutoOcr: false,
     })
     expect(assessPdfTextLayer({
-      // 中文注释：是什么：valueOf 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 valueOf 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       pageCount: { valueOf: () => { throw new Error('bad page count') } },
       extractedTextPages: '1',
       textLength: '120',
@@ -84,7 +76,6 @@ describe('document OCR helpers', () => {
     })
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('requires review for failed and low-confidence OCR but not manual review', () => {
     expect(isDocumentOcrReviewNeeded({ ocrStatus: 'failed' })).toBe(true)
     expect(isDocumentOcrReviewNeeded({ ocrStatus: 'recognized', ocrConfidence: 0.4 })).toBe(true)
@@ -96,7 +87,6 @@ describe('document OCR helpers', () => {
     })).toBe(false)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('summarizes OCR quality and source metadata', () => {
     const items = [
       { ocrStatus: 'recognized', ocrConfidence: 0.91, ocrEngine: 'local-http-ocr' },
@@ -130,7 +120,6 @@ describe('document OCR helpers', () => {
     })
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('builds a serializable local OCR job plan for the import queue', () => {
     const plan = createDocumentOcrJobPlan(
       [
@@ -163,19 +152,15 @@ describe('document OCR helpers', () => {
       reviewTasks: 1,
       retryableTasks: 1,
     })
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     expect(plan.tasks.map((task) => task.status)).toEqual(['pending', 'low_confidence'])
     expect(JSON.parse(JSON.stringify(plan))).toMatchObject({ totalTasks: 2 })
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps unsafe runtime OCR inputs from crashing public helpers', () => {
     const throwingValue = {
-      // 中文注释：是什么：toString 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toString 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       toString() {
         throw new Error('bad ocr text')
       },
-      // 中文注释：是什么：valueOf 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 valueOf 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       valueOf() {
         throw new Error('bad ocr number')
       },

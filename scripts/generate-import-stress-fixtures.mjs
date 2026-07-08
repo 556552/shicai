@@ -15,7 +15,6 @@ const DEFAULTS = {
   dryRun: false,
 }
 
-// 中文注释：是什么：from 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 from 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
 const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
   let value = index
   for (let bit = 0; bit < 8; bit += 1) {
@@ -48,7 +47,6 @@ writeManifest(path.join(options.outDir, 'manifest.json'), plan(options))
 
 console.log(`Import stress fixtures written to ${options.outDir}`)
 
-// 中文注释：是什么：parseArgs 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 parseArgs 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function parseArgs(args) {
   const next = { ...DEFAULTS }
   for (let index = 0; index < args.length; index += 1) {
@@ -76,13 +74,11 @@ function parseArgs(args) {
   return next
 }
 
-// 中文注释：是什么：positiveInt 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 positiveInt 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function positiveInt(value, fallback) {
   const parsed = Number.parseInt(value, 10)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
-// 中文注释：是什么：plan 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 plan 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function plan(config) {
   return {
     outDir: config.outDir,
@@ -107,7 +103,6 @@ function plan(config) {
   }
 }
 
-// 中文注释：是什么：writeTextFixture 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeTextFixture 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeTextFixture(filePath, count) {
   const chunks = []
   for (let index = 1; index <= count; index += 1) {
@@ -122,7 +117,6 @@ function writeTextFixture(filePath, count) {
   fs.writeFileSync(filePath, chunks.join('\n'), 'utf8')
 }
 
-// 中文注释：是什么：writeImageFixtures 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeImageFixtures 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeImageFixtures(dir, count, width, height, prefix) {
   for (let index = 1; index <= count; index += 1) {
     const fileName = `${prefix}-${String(index).padStart(4, '0')}.png`
@@ -131,7 +125,6 @@ function writeImageFixtures(dir, count, width, height, prefix) {
   }
 }
 
-// 中文注释：是什么：createPng 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createPng 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createPng(width, height, seed, storeOnly) {
   const rowBytes = width * 4 + 1
   const raw = Buffer.alloc(rowBytes * height)
@@ -160,7 +153,6 @@ function createPng(width, height, seed, storeOnly) {
   ])
 }
 
-// 中文注释：是什么：pngChunk 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pngChunk 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pngChunk(type, data) {
   const typeBuffer = Buffer.from(type, 'ascii')
   return Buffer.concat([
@@ -171,14 +163,12 @@ function pngChunk(type, data) {
   ])
 }
 
-// 中文注释：是什么：uint32 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 uint32 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function uint32(value) {
   const buffer = Buffer.alloc(4)
   buffer.writeUInt32BE(value >>> 0, 0)
   return buffer
 }
 
-// 中文注释：是什么：crc32 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 crc32 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function crc32(buffer) {
   let crc = 0xffffffff
   for (const byte of buffer) {
@@ -187,7 +177,6 @@ function crc32(buffer) {
   return (crc ^ 0xffffffff) >>> 0
 }
 
-// 中文注释：是什么：writePdf 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writePdf 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writePdf(filePath, config) {
   const [width, height] = config.pageSize
   const objects = []
@@ -206,12 +195,10 @@ function writePdf(filePath, config) {
   fs.writeFileSync(filePath, buildPdf(objects), 'binary')
 }
 
-// 中文注释：是什么：writeDamagedPdf 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeDamagedPdf 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeDamagedPdf(filePath) {
   fs.writeFileSync(filePath, '%PDF-1.4\n1 0 obj\n<< /Type /Catalog\n', 'binary')
 }
 
-// 中文注释：是什么：writeEncryptedLikePdf 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeEncryptedLikePdf 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeEncryptedLikePdf(filePath) {
   const objects = []
   objects[1] = '<< /Type /Catalog /Pages 2 0 R >>'
@@ -221,7 +208,6 @@ function writeEncryptedLikePdf(filePath) {
   fs.writeFileSync(filePath, buildPdf(objects, ' /Encrypt 4 0 R'), 'binary')
 }
 
-// 中文注释：是什么：buildPdf 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 buildPdf 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function buildPdf(objects, trailerExtra = '') {
   const parts = ['%PDF-1.4\n']
   const offsets = [0]
@@ -238,13 +224,10 @@ function buildPdf(objects, trailerExtra = '') {
   return parts.join('')
 }
 
-// 中文注释：是什么：pdfText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pdfText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function pdfText(value) {
-  // 中文注释：是什么：replace 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 replace 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return value.replace(/[\\()]/g, (match) => `\\${match}`)
 }
 
-// 中文注释：是什么：writeManifest 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 writeManifest 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function writeManifest(filePath, content) {
   fs.writeFileSync(filePath, JSON.stringify({
     generatedAt: new Date().toISOString(),

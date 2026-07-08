@@ -3,7 +3,6 @@ import { parseJsonStringArray } from '../utils/json.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
-// 中文注释：是什么：createFormalTagSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createFormalTagSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createFormalTagSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS tags (
@@ -76,7 +75,6 @@ async function createConfigTemplateSchema(conn) {
   `)
 }
 
-// 中文注释：是什么：迁移阶段独立重建标签索引；为什么：schema 层不能反向依赖 core 的运行时上下文；用处：formal_tag_index 迁移；目的：保持迁移可单独加载执行。
 function extractTagsForMigration(...parts) {
   const tags = new Set()
   const pattern = /(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g
@@ -181,7 +179,6 @@ async function rebuildTagIndex(conn) {
     await syncQuoteGroupTagsForMigration(conn, Number(row.group_id))
   }
 }
-// 中文注释：是什么：createSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 export async function createSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS material_groups (
@@ -200,7 +197,6 @@ export async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE material_groups ADD COLUMN display_config_json LONGTEXT NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -277,61 +273,51 @@ export async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE material_items ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query("ALTER TABLE material_items ADD COLUMN item_type VARCHAR(20) NOT NULL DEFAULT 'text'")
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN title VARCHAR(200) NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN content_hash CHAR(64) NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN source_meta_json LONGTEXT NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN import_session_id BIGINT UNSIGNED NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN client_request_id VARCHAR(80) NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN client_request_hash CHAR(64) NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN client_request_index INT UNSIGNED NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD COLUMN tags_json LONGTEXT NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -352,19 +338,16 @@ export async function createSchema(conn) {
     })
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_content_hash (content_hash)')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -380,7 +363,6 @@ export async function createSchema(conn) {
     })
   await conn
     .query('ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -621,38 +603,32 @@ export async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN source_label VARCHAR(120) NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN result_name VARCHAR(160) NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN result_set TINYINT(1) NOT NULL DEFAULT 0')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN result_payload LONGTEXT NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN rule_snapshot LONGTEXT NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE generation_history ADD COLUMN favorite TINYINT(1) NOT NULL DEFAULT 0')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -711,7 +687,6 @@ export async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE generation_presets ADD COLUMN output_template TEXT NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -753,32 +728,27 @@ export async function createSchema(conn) {
 
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN pinned TINYINT(1) NOT NULL DEFAULT 0')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN tags_json LONGTEXT NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN click_count BIGINT UNSIGNED NOT NULL DEFAULT 0')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   await conn
     .query('ALTER TABLE quote_items ADD COLUMN last_clicked_at TIMESTAMP NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -831,9 +801,7 @@ export async function createSchema(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
-  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (table, definition) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -885,7 +853,6 @@ export async function createSchema(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await conn.query('ALTER TABLE memory_review_logs DROP INDEX uniq_memory_review_log_review').catch((error) => {
     if (error?.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw error
   })
@@ -924,11 +891,8 @@ export async function createSchema(conn) {
   await conn.execute('INSERT IGNORE INTO quote_groups (name) VALUES (?)', ['默认语录库'])
 }
 
-// 中文注释：是什么：addBackupMetadataSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addBackupMetadataSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addBackupMetadataSchema(conn) {
-  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (table, definition) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -940,23 +904,19 @@ async function addBackupMetadataSchema(conn) {
   await addColumn('quote_items', 'tags_json LONGTEXT NULL')
 }
 
-// 中文注释：是什么：addFormalTagSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addFormalTagSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addFormalTagSchema(conn) {
   await createFormalTagSchema(conn)
   await rebuildTagIndex(conn)
 }
 
-// 中文注释：是什么：addDisplayConfigSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addDisplayConfigSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addDisplayConfigSchema(conn) {
   await conn
     .query('ALTER TABLE material_groups ADD COLUMN display_config_json LONGTEXT NULL')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
 }
 
-// 中文注释：是什么：addDisplayObservationSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addDisplayObservationSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addDisplayObservationSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS display_observations (
@@ -978,11 +938,8 @@ async function addDisplayObservationSchema(conn) {
   `)
 }
 
-// 中文注释：是什么：addComplexRequestSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addComplexRequestSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addComplexRequestSchema(conn) {
-  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (definition) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE material_items ADD COLUMN ${definition}`).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -993,22 +950,17 @@ async function addComplexRequestSchema(conn) {
   await addColumn('client_request_index INT UNSIGNED NULL')
   await conn
     .query('ALTER TABLE material_items ADD UNIQUE KEY uniq_material_items_client_request (client_request_id, client_request_index)')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
 }
 
-// 中文注释：是什么：addImportTaskSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addImportTaskSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addImportTaskSchema(conn) {
   await createSchema(conn)
 }
 
-// 中文注释：是什么：addImportStagingSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addImportStagingSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addImportStagingSchema(conn) {
-  // 中文注释：是什么：addMaterialColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addMaterialColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addMaterialColumn = async (definition) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE material_items ADD COLUMN ${definition}`).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -1018,18 +970,14 @@ async function addImportStagingSchema(conn) {
   await addMaterialColumn('import_session_id BIGINT UNSIGNED NULL')
   await conn
     .query('ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
   await createSchema(conn)
 }
 
-// 中文注释：是什么：addImportQueueSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addImportQueueSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addImportQueueSchema(conn) {
-  // 中文注释：是什么：addSessionColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addSessionColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addSessionColumn = async (definition) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE import_sessions ADD COLUMN ${definition}`).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -1044,24 +992,18 @@ async function addImportQueueSchema(conn) {
   await addSessionColumn('retry_count INT UNSIGNED NOT NULL DEFAULT 0')
   await conn
     .query('ALTER TABLE import_sessions ADD KEY idx_import_sessions_queue (status, priority, updated_at)')
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     .catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
 }
 
-// 中文注释：是什么：addDataGovernanceSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addDataGovernanceSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addDataGovernanceSchema(conn) {
-  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (table, definition) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE ${table} ADD COLUMN ${definition}`).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
-  // 中文注释：是什么：addIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addIndex = async (table, definition) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE ${table} ADD ${definition}`).catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -1128,27 +1070,20 @@ async function addDataGovernanceSchema(conn) {
   `)
 }
 
-// 中文注释：是什么：addActiveGroupNameIndexes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addActiveGroupNameIndexes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addActiveGroupNameIndexes(conn) {
-  // 中文注释：是什么：addGeneratedNameColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addGeneratedNameColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addGeneratedNameColumn = async (table) => {
     await conn
       .query(`ALTER TABLE ${table} ADD COLUMN active_name VARCHAR(120) GENERATED ALWAYS AS (CASE WHEN deleted_at IS NULL THEN name ELSE NULL END) STORED`)
-      // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       .catch((error) => {
         if (error?.code !== 'ER_DUP_FIELDNAME') throw error
       })
   }
-  // 中文注释：是什么：dropIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 dropIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const dropIndex = async (table, indexName) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE ${table} DROP INDEX ${indexName}`).catch((error) => {
       if (error?.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw error
     })
   }
-  // 中文注释：是什么：addUniqueIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addUniqueIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addUniqueIndex = async (table, indexName) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE ${table} ADD UNIQUE KEY ${indexName} (active_name)`).catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -1162,11 +1097,8 @@ async function addActiveGroupNameIndexes(conn) {
   await addUniqueIndex('quote_groups', 'uniq_quote_group_active_name')
 }
 
-// 中文注释：是什么：addScalePerformanceIndexes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addScalePerformanceIndexes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addScalePerformanceIndexes(conn) {
-  // 中文注释：是什么：addIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addIndex = async (sql) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(sql).catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -1198,7 +1130,6 @@ async function addAnalyticsReportingIndexes(conn) {
   await addIndex('ALTER TABLE random_item_stats ADD KEY idx_random_item_stats_hits (hit_count, last_hit_at, item_id)')
 }
 
-// 中文注释：是什么：createRandomStatsSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createRandomStatsSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createRandomStatsSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS random_item_stats (
@@ -1226,7 +1157,6 @@ async function createRandomStatsSchema(conn) {
   `)
 }
 
-// 中文注释：是什么：createBackgroundAssetSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createBackgroundAssetSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createBackgroundAssetSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS background_assets (
@@ -1257,16 +1187,12 @@ async function createBackgroundAssetSchema(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
-  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (sql) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(sql).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
-  // 中文注释：是什么：addIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addIndex = async (sql) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(sql).catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -1288,18 +1214,13 @@ async function createBackgroundAssetSchema(conn) {
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_thumbnail_path (thumbnail_path(191))')
 }
 
-// 中文注释：是什么：addThumbnailCacheSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addThumbnailCacheSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addThumbnailCacheSchema(conn) {
-  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (sql) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(sql).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
   }
-  // 中文注释：是什么：addIndex 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addIndex 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addIndex = async (sql) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(sql).catch((error) => {
       if (error?.code !== 'ER_DUP_KEYNAME') throw error
     })
@@ -1319,11 +1240,8 @@ async function addThumbnailCacheSchema(conn) {
   await addColumn('ALTER TABLE import_item_assets ADD COLUMN thumbnail_size BIGINT UNSIGNED NOT NULL DEFAULT 0')
 }
 
-// 中文注释：是什么：addMaterialSourceMetaSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addMaterialSourceMetaSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addMaterialSourceMetaSchema(conn) {
-  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (sql) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(sql).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -1333,10 +1251,8 @@ async function addMaterialSourceMetaSchema(conn) {
   await addColumn('ALTER TABLE material_assets ADD COLUMN source_meta_json LONGTEXT NULL')
 }
 
-// 中文注释：是什么：addLongMaterialTextSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addLongMaterialTextSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addLongMaterialTextSchema(conn) {
   await conn.query('ALTER TABLE material_items MODIFY COLUMN value LONGTEXT NOT NULL')
-  // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   await conn.query('ALTER TABLE import_items ADD COLUMN text_content LONGTEXT NULL').catch((error) => {
     if (error?.code !== 'ER_DUP_FIELDNAME') throw error
   })
@@ -1348,11 +1264,8 @@ async function addLongMaterialTextSchema(conn) {
   `)
 }
 
-// 中文注释：是什么：addQuoteClickStatsSchema 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addQuoteClickStatsSchema 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function addQuoteClickStatsSchema(conn) {
-  // 中文注释：是什么：addColumn 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 addColumn 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   const addColumn = async (definition) => {
-    // 中文注释：是什么：catch 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 catch 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     await conn.query(`ALTER TABLE quote_items ADD COLUMN ${definition}`).catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
@@ -1577,12 +1490,10 @@ export const SCHEMA_MIGRATIONS = [
   },
 ]
 
-// 中文注释：是什么：按当前 schema 迁移初始化数据库；为什么：建表定义集中在 schema 层，配置、建库和迁移调度交给 db 基础层；用处：initialize_database 命令；目的：让业务入口不直接关心数据库初始化细节。
 export async function ensureDatabase(config) {
   return ensureDbSchema(config, SCHEMA_MIGRATIONS)
 }
 
-// 中文注释：是什么：打开已迁移连接的业务包装；为什么：命令只传入回调，连接配置和迁移交给 db 基础层；用处：所有数据库命令；目的：减少 domain 与数据库基础设施的耦合。
 export async function withConfiguredConn(handler) {
   return withMigratedConnection(SCHEMA_MIGRATIONS, handler)
 }

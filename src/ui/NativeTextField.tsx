@@ -9,7 +9,6 @@ export type NativeTextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   trailing?: ReactNode
 }
 
-// 中文注释：是什么：forwardRef 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forwardRef 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
 export const NativeTextField = forwardRef<HTMLInputElement, NativeTextFieldProps>(function NativeTextField({
   className,
   fieldClassName,
@@ -36,7 +35,6 @@ export const NativeTextField = forwardRef<HTMLInputElement, NativeTextFieldProps
 
 export type NativeTextAreaProps = TextareaHTMLAttributes<HTMLTextAreaElement>
 
-// 中文注释：是什么：forwardRef 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 forwardRef 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
 export const NativeTextArea = forwardRef<HTMLTextAreaElement, NativeTextAreaProps>(function NativeTextArea({
   className,
   ...props

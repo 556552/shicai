@@ -23,7 +23,6 @@ const ctx = self as unknown as {
   postMessage: (message: DisplayWorkerResponse) => void
 }
 
-// 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
 ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest>) => {
   const request = event.data && typeof event.data === 'object' ? event.data : {} as DisplayWorkerRequest
   const jobId = normalizeWorkerNumber(request.jobId, 0)
@@ -53,7 +52,6 @@ ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest>) => {
   }
 }
 
-// 中文注释：是什么：normalizeWorkerNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeWorkerNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeWorkerNumber(value: unknown, fallback: number) {
   try {
     const number = Number(value)
@@ -63,7 +61,6 @@ function normalizeWorkerNumber(value: unknown, fallback: number) {
   }
 }
 
-// 中文注释：是什么：safeWorkerText 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 safeWorkerText 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function safeWorkerText(value: unknown) {
   if (value === null || value === undefined) return ''
   try {

@@ -63,7 +63,6 @@ struct AutoTagItem {
     tags: Vec<String>,
 }
 
-// 中文注释：是什么：load_tag_center_rows 的函数实现；为什么：标签中心需要跨素材和语录读取完整统计；用处：桌面端标签搜索、筛选和健康度概览；目的：避免只依赖首屏 AppData 的截断 tagStats。
 fn load_tag_center_rows(
     conn: &mut PooledConn,
     search_term: Option<String>,
@@ -580,7 +579,6 @@ fn escape_like(value: &str) -> String {
         .collect()
 }
 
-// 中文注释：是什么：load_tag_center 的 Tauri 命令；为什么：桌面端也需要全局标签中心；用处：读取跨素材/语录的标签统计；目的：保持 Browser 与 Tauri 后端能力一致。
 #[tauri::command]
 pub(crate) fn load_tag_center(
     app: AppHandle,
@@ -604,7 +602,6 @@ pub(crate) fn load_tag_suggestions(
     Ok(load_tag_center_rows(&mut conn, search_term, Some("all".to_string()), limit.or(Some(40)))?.tags)
 }
 
-// 中文注释：是什么：rename_tag 的 Tauri 命令；为什么：标签中心需要统一重命名标签并同步索引；用处：避免公共产品标签越用越乱；目的：在桌面端保持与浏览器端相同的数据治理能力。
 #[tauri::command]
 pub(crate) fn rename_tag(
     app: AppHandle,
@@ -676,7 +673,6 @@ pub(crate) fn rename_tag(
     }
 }
 
-// 中文注释：是什么：merge_tags 的 Tauri 命令；为什么：标签中心需要把同义标签合并到一个标准标签；用处：减少重复标签；目的：保持 tags_json 和 item_tags 同步。
 #[tauri::command]
 pub(crate) fn merge_tags(
     app: AppHandle,
@@ -757,7 +753,6 @@ pub(crate) fn merge_tags(
     }
 }
 
-// 中文注释：是什么：delete_tag 的 Tauri 命令；为什么：标签中心需要全局删除废弃标签；用处：同时清理 tags_json 和 item_tags；目的：避免删除后重建索引又恢复旧标签。
 #[tauri::command]
 pub(crate) fn delete_tag(app: AppHandle, name: String, group_id: Option<u64>) -> AppResult<MutationResult> {
     let name = normalize_tag_name(&name, "标签")?;

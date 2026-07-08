@@ -24,7 +24,6 @@ const candidates: RandomCandidate<TestItem>[] = [
   material(3, 2, 'C', 2),
 ]
 
-// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 describe('random engine', () => {
   it.each(RANDOM_ENGINE_FIXTURES)('matches random fixture: $name', (fixture) => {
     const result = generateRandomSelection(fixture.rule, fixture.candidates, fixture.previous)
@@ -37,7 +36,6 @@ describe('random engine', () => {
     }
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('generates repeatable selections with a fixed seed', () => {
     const rule = { count: 3, allowRepeat: true, seed: 'same' }
 
@@ -46,7 +44,6 @@ describe('random engine', () => {
     )
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('filters previous item ids before selection', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 'exclude', excludePrevious: true },
@@ -58,7 +55,6 @@ describe('random engine', () => {
     expect(result.diagnostics.previousExcludedCount).toBe(2)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('filters previous unique keys when configured', () => {
     const result = generateRandomSelection(
       {
@@ -79,7 +75,6 @@ describe('random engine', () => {
     expect(result.diagnostics.previousExcludedCount).toBe(1)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('filters candidates by tag, type and group before selection', () => {
     const scopedCandidates: RandomCandidate<TestItem>[] = [
       { ...material(1, 1, 'A', 1), tags: ['vip'], itemType: 'image' },
@@ -102,7 +97,6 @@ describe('random engine', () => {
     expect(result.meta.filters).toEqual({ tags: ['vip'], itemTypes: ['image'], groupIds: [2] })
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps equal mode available when source weights are zero', () => {
     const result = generateRandomSelection(
       { count: 2, allowRepeat: false, seed: 'equal', weightMode: 'equal' },
@@ -113,7 +107,6 @@ describe('random engine', () => {
     expect(result.diagnostics.zeroWeightCount).toBe(0)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('normalizes group ratios by group before applying ratios', () => {
     const result = inspectRandomSelectionPool(
       {
@@ -129,7 +122,6 @@ describe('random engine', () => {
     expect(result.poolHash).toMatch(/^[0-9a-f]{8}$/)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps duplicate unique keys unique in no-repeat mode', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 'unique' },
@@ -143,7 +135,6 @@ describe('random engine', () => {
     expect(result.selections).toHaveLength(1)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('exposes the actual no-repeat selection pool after unique key aggregation', () => {
     const result = inspectRandomSelectionPool(
       { count: 1, allowRepeat: false },
@@ -163,7 +154,6 @@ describe('random engine', () => {
     })
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('applies fairness cooldown as an optional strategy', () => {
     const result = generateRandomSelection(
       {
@@ -180,7 +170,6 @@ describe('random engine', () => {
     expect(result.diagnostics.fairnessExcludedCount).toBe(1)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('applies fairness cooldown to previous unique keys', () => {
     const result = generateRandomSelection(
       {
@@ -200,7 +189,6 @@ describe('random engine', () => {
     expect(result.diagnostics.fairnessExcludedCount).toBe(1)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('applies balanced fairness as recent decay instead of hard cooldown', () => {
     const result = inspectRandomSelectionPool(
       {
@@ -216,7 +204,6 @@ describe('random engine', () => {
       candidates,
       { selectedItemIds: [2] },
     )
-    // 中文注释：是什么：find 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 find 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     const recentItem = result.poolSnapshot.items.find((item) => item.id === 2)
 
     expect(result.diagnostics.fairnessExcludedCount).toBe(0)
@@ -224,7 +211,6 @@ describe('random engine', () => {
     expect(recentItem?.effectiveWeight).toBe(2.25)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('boosts long-missed candidates in pity mode', () => {
     const result = generateRandomSelection(
       {
@@ -247,7 +233,6 @@ describe('random engine', () => {
     expect(result.selections[0].effectiveWeight).toBe(2)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('falls back to safe modes for invalid runtime rule values', () => {
     const result = generateRandomSelection(
       {
@@ -270,7 +255,6 @@ describe('random engine', () => {
     expect(result.itemIds).not.toContain(1)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('normalizes non-string candidate values before filtering', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 'runtime-value' },
@@ -287,7 +271,6 @@ describe('random engine', () => {
     expect(result.selections[0].uniqueKey).toBe('1:123')
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('uses safe defaults for missing rule and malformed previous state', () => {
     const result = generateRandomSelection(
       null as never,
@@ -300,10 +283,8 @@ describe('random engine', () => {
     expect(result.diagnostics.inputCount).toBe(candidates.length)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('skips malformed candidates and ignores malformed group ratios', () => {
     const brokenText = {
-      // 中文注释：是什么：toString 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toString 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       toString() {
         throw new Error('cannot stringify')
       },
@@ -323,7 +304,6 @@ describe('random engine', () => {
     expect(result.candidateCount).toBe(candidates.length)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('normalizes runtime group ids before exposing selections', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 'symbol-group', weightMode: 'groupRatio', groupRatios: { 1: 0 } },
@@ -344,12 +324,10 @@ describe('random engine', () => {
     expect(result.meta.poolSnapshot.items[0].groupId).toBeNull()
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('bounds extreme material weights before they enter random pools', () => {
     expect(normalizedWeight(Number.MAX_SAFE_INTEGER)).toBe(1_000_000)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps extreme engine weights and repeat counts bounded', () => {
     const pool = inspectRandomSelectionPool(
       {
@@ -370,7 +348,6 @@ describe('random engine', () => {
     expect(repeated.selections).toHaveLength(10_000)
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('uses defaults for runtime numeric fields that cannot be converted', () => {
     const result = generateRandomSelection(
       {
@@ -395,7 +372,6 @@ describe('random engine', () => {
     expect(result.meta.fairnessMode).toBe('balanced')
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('normalizes runtime seed and invalid shuffle random values', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 123 } as never,
@@ -403,27 +379,21 @@ describe('random engine', () => {
     )
 
     expect(result.meta.seed).toBe('123')
-    // 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     expect(shuffleWithRandom(null as never, () => 0)).toEqual([])
     expect(seededShuffle(null as never, 'shuffle')).toEqual([])
-    // 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     expect(shuffleWithRandom([1, 2, 3], () => {
       throw new Error('rng failed')
     })).toEqual([2, 3, 1])
-    // 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     expect(shuffleWithRandom([1, 2, 3], () => 1)).toEqual([1, 2, 3])
-    // 中文注释：是什么：shuffleWithRandom 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 shuffleWithRandom 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     expect(shuffleWithRandom([1, 2, 3], () => Number.NaN)).toEqual([2, 3, 1])
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('uses seeded Fisher-Yates shuffle for deterministic document reorder', () => {
     expect(seededShuffle([1, 2, 3, 4, 5], 'shuffle')).toEqual(
       seededShuffle([1, 2, 3, 4, 5], 'shuffle'),
     )
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('bounds unsafe random pool snapshot limits', () => {
     const pool = inspectRandomSelectionPool(
       { count: 1, allowRepeat: false },
@@ -443,7 +413,6 @@ describe('random engine', () => {
   })
 })
 
-// 中文注释：是什么：material 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function material(
   id: number,
   groupId: number,

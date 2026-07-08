@@ -10,7 +10,6 @@ export function normalizeBackgroundMotionPreset(value) {
   return ['still', 'slow', 'soft'].includes(value) ? value : 'soft'
 }
 
-// 中文注释：是什么：背景调色板归一化；为什么：背景图配置可能来自上传、导入或旧备份；用处：背景列表、上传、更新和恢复；目的：保持可控的颜色字段格式。
 export function normalizeBackgroundPalette(value) {
   const source = typeof value === 'string' ? parseJsonObject(value) : value
   if (!source || typeof source !== 'object' || Array.isArray(source)) return null
@@ -70,7 +69,6 @@ export function normalizeBackgroundQuery(payload = {}) {
   }
 }
 
-// 中文注释：是什么：生成背景图库筛选 SQL；为什么：列表接口需要统一搜索、状态、动效和分页规则；用处：list_background_assets；目的：让背景命令不重复拼接查询条件。
 export function backgroundWhereClause(filters = {}) {
   const query = normalizeBackgroundQuery(filters)
   const conditions = ['deleted_at IS NULL']
@@ -111,7 +109,6 @@ export function backgroundOrderBy(sortMode) {
   return 'updated_at DESC, id DESC'
 }
 
-// 中文注释：是什么：读取背景图库摘要；为什么：列表和随机选择需要总量、启用数和权重信息；用处：背景图库接口；目的：通过媒体缓存层统一摘要缓存失效。
 export async function backgroundAssetSummary(conn) {
   const cached = getBackgroundSummaryCache()
   if (cached) return cached

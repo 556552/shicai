@@ -98,21 +98,18 @@ function memoryAlgorithmMode(value) {
 function memoryAlgorithmVersion(mode) {
   return `${MEMORY_ALGORITHM_VERSION}:${normalizeMemoryAlgorithmMode(mode)}`
 }
-// 中文注释：是什么：normalizeMemoryRating 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryRating 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryRating(value) {
   const rating = `${value ?? ''}`.trim()
   if (['again', 'hard', 'good', 'easy'].includes(rating)) return rating
   throw new Error('记忆反馈不正确')
 }
 
-// 中文注释：是什么：memoryRetrievability 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryRetrievability 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryRetrievability(elapsedDays, stabilityDays) {
   const elapsed = normalizeMemoryElapsedDays(elapsedDays)
   const stability = normalizeMemoryStabilityDays(stabilityDays)
   return Math.pow(1 + MEMORY_FORGETTING_FACTOR * (elapsed / stability), -0.5)
 }
 
-// 中文注释：是什么：adaptiveMemoryOutcome 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 adaptiveMemoryOutcome 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function adaptiveMemoryOutcome(plan, rating) {
   const algorithmMode = memoryAlgorithmMode(plan.algorithm_version)
   const algorithm = MEMORY_ALGORITHM_CONFIGS[algorithmMode] ?? MEMORY_ALGORITHM_CONFIGS.standard
@@ -168,7 +165,6 @@ function adaptiveMemoryOutcome(plan, rating) {
   }
 }
 
-// 中文注释：是什么：finiteMemoryNumber 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 finiteMemoryNumber 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function finiteMemoryNumber(value, fallback) {
   try {
     const number = Number(value)
@@ -178,46 +174,38 @@ function finiteMemoryNumber(value, fallback) {
   }
 }
 
-// 中文注释：是什么：normalizeMemoryDifficulty 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryDifficulty 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryDifficulty(value) {
   return Math.min(10, Math.max(1, finiteMemoryNumber(value, 5)))
 }
 
-// 中文注释：是什么：normalizeMemoryStabilityDays 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryStabilityDays 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryStabilityDays(value) {
   return Math.min(MAX_MEMORY_STABILITY_DAYS, Math.max(0.05, finiteMemoryNumber(value, 1)))
 }
 
-// 中文注释：是什么：normalizeMemoryElapsedDays 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryElapsedDays 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryElapsedDays(value) {
   return Math.max(0, finiteMemoryNumber(value, 0))
 }
 
-// 中文注释：是什么：normalizeMemoryCounter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryCounter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryCounter(value) {
   const count = Math.floor(finiteMemoryNumber(value, 0))
   return Math.min(MAX_MEMORY_COUNTER, Math.max(0, count))
 }
 
-// 中文注释：是什么：incrementMemoryCounter 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 incrementMemoryCounter 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function incrementMemoryCounter(value) {
   return Math.min(MAX_MYSQL_UNSIGNED_INT, normalizeMemoryCounter(value) + 1)
 }
 
-// 中文注释：是什么：normalizeMemoryIntervalMinutes 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryIntervalMinutes 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryIntervalMinutes(value) {
   const minutes = Math.round(finiteMemoryNumber(value, 24 * 60))
   return Math.min(MAX_MEMORY_INTERVAL_MINUTES, Math.max(1, minutes))
 }
 
-// 中文注释：是什么：memoryIntervalLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryIntervalLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryIntervalLabel(minutes) {
   if (minutes < 60) return `${minutes} 分钟`
   if (minutes < 24 * 60) return `${Math.round(minutes / 60)} 小时`
   return `${Math.round(minutes / (24 * 60))} 天`
 }
 
-// 中文注释：是什么：memoryRatingLabel 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryRatingLabel 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryRatingLabel(rating) {
   return {
     again: '忘记',
@@ -227,7 +215,6 @@ function memoryRatingLabel(rating) {
   }[rating] ?? rating
 }
 
-// 中文注释：是什么：normalizeMemoryStatus 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeMemoryStatus 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeMemoryStatus(status) {
   const value = `${status ?? ''}`.trim()
   if (['pending', 'reviewed', 'skipped', 'postponed'].includes(value)) return value
@@ -318,7 +305,6 @@ function memoryStreaks(dayRows) {
   return { currentStreak, longestStreak }
 }
 
-// 中文注释：是什么：memoryReviewSelectSql 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 memoryReviewSelectSql 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
   return `
     SELECT
@@ -371,7 +357,6 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
   `
 }
 
-// 中文注释：是什么：mapMemoryReview 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mapMemoryReview 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mapMemoryReview(row) {
   return {
     id: Number(row.id),
@@ -407,7 +392,6 @@ function mapMemoryReview(row) {
   }
 }
 
-// 中文注释：是什么：createMemoryPlanForHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createMemoryPlanForHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function memoryPlanSettings(settingsOrRetention) {
   if (settingsOrRetention && typeof settingsOrRetention === 'object') {
     return {
@@ -458,7 +442,6 @@ async function createMemoryPlanForHistory(conn, historyId, settingsOrRetention =
   return Boolean(insertResult.affectedRows)
 }
 
-// 中文注释：是什么：backfillMemoryPlans 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backfillMemoryPlans 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function backfillMemoryPlans(conn) {
   const settings = await loadSettings(conn)
   let count = 0
@@ -487,7 +470,6 @@ async function backfillMemoryPlans(conn) {
   return count
 }
 
-// 中文注释：是什么：loadMemoryData 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadMemoryData 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadMemoryData(conn, settings) {
   if (!settings.memoryEnabled) return EMPTY_MEMORY_DATA
   const limit = normalizeDailyReviewLimit(settings.memoryMaxDailyReviews)
@@ -656,7 +638,6 @@ async function loadMemoryData(conn, settings) {
     },
     dueReviews: dueRows.map(mapMemoryReview),
     upcomingReviews: upcomingRows.map(mapMemoryReview),
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     dayCounts: dayRows.map((row) => ({
       date: row.date,
       count: Number(row.count),

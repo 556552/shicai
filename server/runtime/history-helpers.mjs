@@ -5,7 +5,6 @@ import { deletedAtSelect, pagedResult, uniquePositiveIds } from './material-help
 
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
-// 中文注释：是什么：normalizeHistoryQuery 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeHistoryQuery 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeHistoryQuery(payload = {}) {
   const groupFilter = `${payload.groupFilter ?? 'all'}`.trim() || 'all'
   const selectedGroupId = payload.selectedGroupId === null || payload.selectedGroupId === undefined
@@ -26,14 +25,11 @@ function normalizeHistoryQuery(payload = {}) {
   }
 }
 
-// 中文注释：是什么：historyLikePattern 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 historyLikePattern 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function historyLikePattern(value) {
   return `%${value.replace(/[\\%_]/g,
-    /* 中文注释：是什么：replace 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 replace 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
     (part) => `\\${part}`)}%`
 }
 
-// 中文注释：是什么：historyWhereClause 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 historyWhereClause 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function historyWhereClause(filters = {}) {
   const query = normalizeHistoryQuery(filters)
   const conditions = ['h.deleted_at IS NULL']
@@ -84,7 +80,6 @@ function historyWhereClause(filters = {}) {
   }
 }
 
-// 中文注释：是什么：historyOrderBy 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 historyOrderBy 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function historyOrderBy(sortMode) {
   if (sortMode === 'oldest') return 'h.created_at ASC, h.id ASC'
   if (sortMode === 'count_desc') return 'h.count_requested DESC, h.created_at DESC, h.id DESC'
@@ -92,7 +87,6 @@ function historyOrderBy(sortMode) {
   return 'h.created_at DESC, h.id DESC'
 }
 
-// 中文注释：是什么：mapHistoryRow 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 mapHistoryRow 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function mapHistoryRow(row) {
   return {
     id: Number(row.id),
@@ -114,7 +108,6 @@ function mapHistoryRow(row) {
   }
 }
 
-// 中文注释：是什么：loadHistory 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadHistory 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadHistory(conn, filters = {}) {
   const where = historyWhereClause({ ...filters, limit: filters?.limit ?? 200 })
   const [rows] = await conn.query(`
@@ -150,7 +143,6 @@ async function loadHistory(conn, filters = {}) {
   return rows.map(mapHistoryRow)
 }
 
-// 中文注释：是什么：loadHistoryPage 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadHistoryPage 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadHistoryPage(conn, filters = {}) {
   const where = historyWhereClause(filters)
   const limit = where.limit
@@ -195,7 +187,6 @@ async function loadHistoryPage(conn, filters = {}) {
 
   return pagedResult(rows.map(mapHistoryRow), total, limit, offset)
 }
-// 中文注释：是什么：loadHistorySnapshots 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 loadHistorySnapshots 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function loadHistorySnapshots(conn, ids) {
   const historyIds = uniquePositiveIds(ids)
   if (!historyIds.length) return []
@@ -207,12 +198,10 @@ async function loadHistorySnapshots(conn, ids) {
      FROM generation_history h
      LEFT JOIN material_groups g ON g.id = h.group_id
      WHERE h.id IN (${historyIds.map(
-       /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
        () => '?').join(',')})
      ORDER BY h.id ASC`,
     historyIds,
   )
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   return rows.map((row) => ({
     id: Number(row.id),
     groupId: row.group_id === null ? null : Number(row.group_id),
@@ -232,7 +221,6 @@ async function loadHistorySnapshots(conn, ids) {
     createdAt: row.created_at,
   }))
 }
-// 中文注释：是什么：historyAssetInsertValues 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 historyAssetInsertValues 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function historyAssetInsertValues(historyId, sourceItemId, asset) {
   return [
     historyId,
@@ -247,7 +235,6 @@ function historyAssetInsertValues(historyId, sourceItemId, asset) {
     Number(asset.sortOrder ?? asset.sort_order ?? 0),
   ]
 }
-// 中文注释：是什么：normalizeResultMeta 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeResultMeta 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeResultMeta(meta) {
   if (!meta || typeof meta !== 'object') return undefined
   const diagnostics = {}
@@ -297,11 +284,9 @@ function normalizeResultFilters(filters) {
   return Object.keys(result).length ? result : undefined
 }
 
-// 中文注释：是什么：normalizeRandomPoolSnapshot 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 normalizeRandomPoolSnapshot 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function normalizeRandomPoolSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object') return undefined
   const items = Array.isArray(snapshot.items)
-    // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
     ? snapshot.items.slice(0, 200).map((item) => ({
         id: typeof item?.id === 'number' ? item.id : optionalLabel(item?.id) ?? '',
         groupId: Number.isFinite(Number(item?.groupId)) ? Number(item.groupId) : null,
@@ -309,7 +294,6 @@ function normalizeRandomPoolSnapshot(snapshot) {
         baseWeight: Number.isFinite(Number(item?.baseWeight)) ? Number(item.baseWeight) : 0,
         effectiveWeight: Number.isFinite(Number(item?.effectiveWeight)) ? Number(item.effectiveWeight) : 0,
         fairnessMultiplier: Number.isFinite(Number(item?.fairnessMultiplier)) ? Number(item.fairnessMultiplier) : 1,
-      // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       })).filter((item) => item.uniqueKey)
     : []
   if (!items.length) return undefined
@@ -318,19 +302,15 @@ function normalizeRandomPoolSnapshot(snapshot) {
     truncatedCount: Number.isFinite(Number(snapshot.truncatedCount)) ? Number(snapshot.truncatedCount) : 0,
     totalEffectiveWeight: Number.isFinite(Number(snapshot.totalEffectiveWeight))
       ? Number(snapshot.totalEffectiveWeight)
-      // 中文注释：是什么：reduce 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 reduce 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       : items.reduce((sum, item) => sum + item.effectiveWeight, 0),
     items,
   }
 }
 
-// 中文注释：是什么：createHistoryMediaSnapshot 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createHistoryMediaSnapshot 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, resultMeta) {
-  // 中文注释：是什么：filter 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 filter 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const sequence = resultItemIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
   if (!sequence.length) return null
   const uniqueIds = [...new Set(sequence)]
-  // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
   const placeholders = uniqueIds.map(() => '?').join(',')
   const [itemRows] = await conn.query(
     `SELECT id, group_id, item_type, title, value

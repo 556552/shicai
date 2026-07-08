@@ -8,7 +8,6 @@ import {
   MAX_ZIP_RESTORE_ENTRIES,
 } from './config.mjs'
 
-// 中文注释：是什么：backupAssetArchivePath 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 backupAssetArchivePath 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function backupAssetArchivePath(asset, content) {
   const hash = `${asset.content_hash ?? ''}`.trim() || sha256(content)
   return `assets/${hash}${imageExtension(asset.mime_type)}`
@@ -25,7 +24,6 @@ for (let index = 0; index < 256; index += 1) {
   crcTable[index] = value >>> 0
 }
 
-// 中文注释：是什么：crc32 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 crc32 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function crc32(buffer) {
   let crc = 0xffffffff
   for (const byte of buffer) {
@@ -34,7 +32,6 @@ function crc32(buffer) {
   return (crc ^ 0xffffffff) >>> 0
 }
 
-// 中文注释：是什么：zipDateTime 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 zipDateTime 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function zipDateTime(date = new Date()) {
   const year = Math.max(1980, date.getFullYear())
   const time = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2)
@@ -42,7 +39,6 @@ function zipDateTime(date = new Date()) {
   return { time, day }
 }
 
-// 中文注释：是什么：createZipArchive 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 createZipArchive 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function createZipArchive(entries) {
   if (entries.size > MAX_ZIP_ENTRY_COUNT) {
     throw new Error(`备份 ZIP 文件数量超过 ${MAX_ZIP_ENTRY_COUNT}，请分批导出`)
@@ -114,7 +110,6 @@ function createZipArchive(entries) {
   return Buffer.concat([...fileParts, centralDirectory, end])
 }
 
-// 中文注释：是什么：assertZipRange 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 assertZipRange 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function assertZipRange(buffer, offset, length, message) {
   if (
     !Number.isInteger(offset) ||
@@ -225,7 +220,6 @@ function openZipArchive(buffer) {
   }
 }
 
-// 中文注释：是什么：parseZipArchive 的函数实现；为什么：兼容既有调用返回文件 Map；用处：测试和少量直接解析场景；目的：恢复流程改用 openZipArchive 后避免一次性解压全部文件。
 function parseZipArchive(buffer) {
   const archive = openZipArchive(buffer)
   const files = new Map()
@@ -264,7 +258,6 @@ async function restoreBackupZip(conn, buffer, options = {}) {
     throw new Error('备份 ZIP manifest.json 内容不正确')
   }
   const defaultGroupId = await options.restoreBackupData(conn, backup, {
-    // 中文注释：是什么：readAssetBase64 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readAssetBase64 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     readAssetBase64: async (asset) => {
       const assetPath = safeZipPath(asset.assetPath)
       const content = archive.readFile(assetPath)

@@ -22,21 +22,16 @@ export function createHistoryRepository(ctx) {
   } = ctx
 
   const historyListCommands = {
-    // 中文注释：是什么：load_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_history(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn((conn) => loadHistoryPage(conn, { ...payload, limit: payload?.limit ?? 200 }).then((page) => page.items))
     },
 
-    // 中文注释：是什么：load_history_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_history_page(payload) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn((conn) => loadHistoryPage(conn, payload))
     },
   }
 
   const generationCommands = {
-    // 中文注释：是什么：save_generation_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_generation_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async save_generation_history(payload) {
       const countRequested = Number(payload.countRequested)
       if (!`${payload.result ?? ''}`.trim()) throw new Error('生成结果为空，无法保存历史')
@@ -44,7 +39,6 @@ export function createHistoryRepository(ctx) {
         throw new Error(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
       }
 
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
@@ -106,14 +100,12 @@ export function createHistoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：save_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async save_preset(payload) {
       const name = nonEmptyName(payload.name, '预设名称')
       const countRequested = Math.min(
         MAX_GENERATION_COUNT,
         Math.max(1, Number(payload.countRequested) || 1),
       )
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         await conn.execute(
           `
@@ -144,10 +136,8 @@ export function createHistoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：delete_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async delete_preset(payload) {
       const id = Number(payload.id)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [result] = await conn.execute('DELETE FROM generation_presets WHERE id = ?', [id])
         if (result.affectedRows === 0) throw new Error('规则预设不存在')
@@ -160,10 +150,8 @@ export function createHistoryRepository(ctx) {
   }
 
   const historyDetailCommands = {
-    // 中文注释：是什么：load_history_result 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_result 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_history_result(payload) {
       const id = Number(payload.id)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.execute('SELECT result FROM generation_history WHERE id = ? AND deleted_at IS NULL', [id])
         if (!rows.length) throw new Error('历史记录不存在')
@@ -171,10 +159,8 @@ export function createHistoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：load_history_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async load_history_detail(payload) {
       const id = Number(payload.id)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.execute(
           'SELECT result, result_payload FROM generation_history WHERE id = ? AND deleted_at IS NULL',
@@ -197,7 +183,6 @@ export function createHistoryRepository(ctx) {
            ORDER BY source_item_id ASC, sort_order ASC, id ASC`,
           [id],
         )
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const assets = assetRows.map((row) => mediaAssetFromRow(row, 'history'))
         return {
           text: rows[0].result,
@@ -207,11 +192,9 @@ export function createHistoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：toggle_history_favorite 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggle_history_favorite 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async toggle_history_favorite(payload) {
       const id = Number(payload.id)
       const favorite = payload.favorite ? 1 : 0
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const [result] = await conn.execute(
           'UPDATE generation_history SET favorite = ? WHERE id = ? AND deleted_at IS NULL',
@@ -227,10 +210,8 @@ export function createHistoryRepository(ctx) {
   }
 
   const historyMutationCommands = {
-    // 中文注释：是什么：delete_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async delete_history(payload, req) {
       const id = Number(payload.id)
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const before = await loadHistorySnapshots(conn, [id])
@@ -255,9 +236,7 @@ export function createHistoryRepository(ctx) {
       })
     },
 
-    // 中文注释：是什么：clear_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
     async clear_history(payload, req) {
-      // 中文注释：是什么：withConfiguredConn 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 withConfiguredConn 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const where = historyWhereClause(payload)
@@ -267,7 +246,6 @@ export function createHistoryRepository(ctx) {
           LEFT JOIN material_groups g ON g.id = h.group_id
           ${where.sql}
         `, where.params)
-        // 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。
         const historyIds = historyRows.map((row) => Number(row.id)).filter(Boolean)
         const before = await loadHistorySnapshots(conn, historyIds)
         await conn.beginTransaction()

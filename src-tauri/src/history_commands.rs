@@ -1,6 +1,5 @@
 use super::*;
 
-// 中文注释：是什么：check_import_capacity 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 check_import_capacity 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn load_history(
@@ -31,7 +30,6 @@ pub(crate) fn load_history(
     load_history_rows(&mut conn, &query)
 }
 
-// 中文注释：是什么：load_history_page 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_page 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn load_history_page(
@@ -62,7 +60,6 @@ pub(crate) fn load_history_page(
     load_history_page_rows(&mut conn, &query)
 }
 
-// 中文注释：是什么：save_generation_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_generation_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn save_generation_history(
@@ -157,7 +154,6 @@ pub(crate) fn save_generation_history(
     }
 }
 
-// 中文注释：是什么：save_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 save_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn save_preset(
@@ -203,7 +199,6 @@ pub(crate) fn save_preset(
     })
 }
 
-// 中文注释：是什么：delete_preset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_preset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn delete_preset(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -222,7 +217,6 @@ pub(crate) fn delete_preset(app: AppHandle, id: u64, group_id: Option<u64>) -> A
     })
 }
 
-// 中文注释：是什么：load_history_result 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_result 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn load_history_result(app: AppHandle, id: u64) -> AppResult<String> {
     let config = read_db_config(&app);
@@ -235,7 +229,6 @@ pub(crate) fn load_history_result(app: AppHandle, id: u64) -> AppResult<String> 
     .ok_or_else(|| "历史记录不存在".to_string())
 }
 
-// 中文注释：是什么：load_history_detail 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history_detail 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::type_complexity)]
 pub(crate) fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryResultDetail> {
@@ -290,7 +283,6 @@ pub(crate) fn load_history_detail(app: AppHandle, id: u64) -> AppResult<HistoryR
     })
 }
 
-// 中文注释：是什么：toggle_history_favorite 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 toggle_history_favorite 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn toggle_history_favorite(
     app: AppHandle,
@@ -318,7 +310,6 @@ pub(crate) fn toggle_history_favorite(
     })
 }
 
-// 中文注释：是什么：delete_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 delete_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> AppResult<AppData> {
     let config = read_db_config(&app);
@@ -349,7 +340,6 @@ pub(crate) fn delete_history(app: AppHandle, id: u64, group_id: Option<u64>) -> 
     Ok(app_data(&app, group_id))
 }
 
-// 中文注释：是什么：clear_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 clear_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn clear_history(

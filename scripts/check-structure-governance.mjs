@@ -97,7 +97,6 @@ const tauriCommandBudgets = [
   },
 ]
 
-// 中文注释：是什么：readSource 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 readSource 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function readSource(file) {
   return readFileSync(join(ROOT, file), 'utf8')
 }
@@ -107,7 +106,6 @@ function physicalLineCount(source) {
   return lines[lines.length - 1] === '' ? lines.length - 1 : lines.length
 }
 
-// 中文注释：是什么：lineCount 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 lineCount 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function lineCount(source) {
   const lines = source.split(/\r\n|\r|\n/)
   return lines
@@ -125,7 +123,6 @@ function lineCount(source) {
     .length
 }
 
-// 中文注释：是什么：countCallExpressions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 countCallExpressions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function countCallExpressions(source, file, callExpression) {
   const sourceFile = ts.createSourceFile(
     file,
@@ -135,7 +132,6 @@ function countCallExpressions(source, file, callExpression) {
     file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   )
   let count = 0
-  // 中文注释：是什么：visit 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 visit 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
   function visit(node) {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === callExpression) {
       count += 1

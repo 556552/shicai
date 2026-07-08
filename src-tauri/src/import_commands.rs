@@ -158,13 +158,11 @@ pub(crate) fn stage_import_item_asset(
         "stagingFilePath": relative_path,
     }))
 }
-
 #[tauri::command]
 pub(crate) fn check_import_capacity(app: AppHandle, estimated_bytes: Option<u64>, required_bytes: Option<u64>) -> AppResult<serde_json::Value> {
     import_storage_status(&app, estimated_bytes.or(required_bytes).unwrap_or_default())
 }
 
-// 中文注释：是什么：list_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 list_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn list_import_sessions(
     app: AppHandle,
@@ -309,7 +307,6 @@ pub(crate) fn load_import_session_detail(app: AppHandle, id: u64) -> AppResult<I
     })
 }
 
-// 中文注释：是什么：create_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 create_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn create_import_session(
@@ -414,7 +411,6 @@ pub(crate) fn create_import_session(
     load_import_session(&mut conn, session_id)
 }
 
-// 中文注释：是什么：get_import_item_asset 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 get_import_item_asset 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn get_import_item_asset(app: AppHandle, session_id: u64, client_item_id: String) -> AppResult<serde_json::Value> {
     let client_item_id = client_item_id.trim().chars().take(120).collect::<String>();
@@ -453,7 +449,6 @@ pub(crate) fn get_import_item_asset(app: AppHandle, session_id: u64, client_item
     Ok(serde_json::json!({ "assets": assets }))
 }
 
-// 中文注释：是什么：cleanup_import_session_staging 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_import_session_staging 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn cleanup_import_session_staging(app: AppHandle, session_id: u64) -> AppResult<serde_json::Value> {
     let config = read_db_config(&app);
@@ -465,7 +460,6 @@ pub(crate) fn cleanup_import_session_staging(app: AppHandle, session_id: u64) ->
     Ok(serde_json::json!({ "ok": true }))
 }
 
-// 中文注释：是什么：cleanup_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cleanup_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn cleanup_import_sessions(
     app: AppHandle,
@@ -541,7 +535,6 @@ pub(crate) fn cleanup_import_sessions(
     }))
 }
 
-// 中文注释：是什么：enqueue_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 enqueue_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn enqueue_import_session(app: AppHandle, session_id: u64, priority: Option<u64>) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -576,7 +569,6 @@ pub(crate) fn enqueue_import_session(app: AppHandle, session_id: u64, priority: 
     load_import_session(&mut conn, session_id)
 }
 
-// 中文注释：是什么：update_import_session_priority 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session_priority 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn update_import_session_priority(app: AppHandle, session_id: u64, priority: Option<u64>) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -600,7 +592,6 @@ pub(crate) fn update_import_session_priority(app: AppHandle, session_id: u64, pr
     load_import_session(&mut conn, session_id)
 }
 
-// 中文注释：是什么：pause_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 pause_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn pause_import_session(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -623,7 +614,6 @@ pub(crate) fn pause_import_session(app: AppHandle, session_id: u64) -> AppResult
     load_import_session(&mut conn, session_id)
 }
 
-// 中文注释：是什么：cancel_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 cancel_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn cancel_import_session(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -654,7 +644,6 @@ pub(crate) fn cancel_import_session(app: AppHandle, session_id: u64) -> AppResul
     load_import_session(&mut conn, session_id)
 }
 
-// 中文注释：是什么：retry_failed_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retry_failed_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn retry_failed_import_items(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -693,7 +682,6 @@ pub(crate) fn retry_failed_import_items(app: AppHandle, session_id: u64) -> AppR
     load_import_session(&mut conn, session_id)
 }
 
-// 中文注释：是什么：retry_import_item 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 retry_import_item 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn retry_import_item(app: AppHandle, session_id: u64, item_id: u64) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
@@ -752,7 +740,6 @@ pub(crate) fn retry_import_item(app: AppHandle, session_id: u64, item_id: u64) -
     load_import_session(&mut conn, session_id)
 }
 
-// 中文注释：是什么：commit_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commit_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn commit_import_session(
     app: AppHandle,
@@ -1267,7 +1254,6 @@ pub(crate) fn commit_import_session(
     }))
 }
 
-// 中文注释：是什么：recover_stale_import_sessions 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 recover_stale_import_sessions 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
     conn.exec_drop(
         r#"
@@ -1292,7 +1278,6 @@ fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法恢复超时导入任务：{err}"))
 }
 
-// 中文注释：是什么：claim_queued_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 claim_queued_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn claim_queued_import_session(app: &AppHandle) -> AppResult<Option<ImportSession>> {
     let config = read_db_config(app);
     let mut conn = mysql_conn(&config)?;
@@ -1346,7 +1331,6 @@ fn claim_queued_import_session(app: &AppHandle) -> AppResult<Option<ImportSessio
     Ok(Some(session))
 }
 
-// 中文注释：是什么：next_queued_import_batch 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 next_queued_import_batch 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> AppResult<Option<(ImportSession, Vec<String>)>> {
     let config = read_db_config(app);
     let mut conn = mysql_conn(&config)?;
@@ -1407,7 +1391,6 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
     }
 }
 
-// 中文注释：是什么：commit_queued_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 commit_queued_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn commit_queued_import_session(app: AppHandle, session: ImportSession) -> AppResult<()> {
     loop {
         let Some((latest, client_item_ids)) = next_queued_import_batch(&app, session.id, IMPORT_QUEUE_BATCH_LIMIT)? else {
@@ -1432,7 +1415,6 @@ fn commit_queued_import_session(app: AppHandle, session: ImportSession) -> AppRe
     }
 }
 
-// 中文注释：是什么：run_import_queue_once 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 run_import_queue_once 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
     let Some(session) = claim_queued_import_session(&app)? else {
         return Ok(());
@@ -1440,7 +1422,6 @@ fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
     commit_queued_import_session(app, session)
 }
 
-// 中文注释：是什么：start_import_queue 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 start_import_queue 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 pub(crate) fn start_import_queue(app: AppHandle) {
     std::thread::spawn(move || loop {
         if let Err(err) = run_import_queue_once(app.clone()) {
@@ -1450,7 +1431,6 @@ pub(crate) fn start_import_queue(app: AppHandle) {
     });
 }
 
-// 中文注释：是什么：upsert_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 upsert_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn upsert_import_items(
     app: AppHandle,
@@ -1561,7 +1541,6 @@ pub(crate) fn upsert_import_items(
     }
 }
 
-// 中文注释：是什么：update_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn update_import_session(
@@ -1624,7 +1603,6 @@ pub(crate) fn update_import_session(
     load_import_session(&mut conn, session_id)
 }
 
-// 中文注释：是什么：update_import_items 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 update_import_items 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn update_import_items(
     app: AppHandle,
@@ -1688,7 +1666,6 @@ pub(crate) fn update_import_items(
     }
 }
 
-// 中文注释：是什么：rollback_import_session 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 rollback_import_session 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 #[tauri::command]
 pub(crate) fn rollback_import_session(app: AppHandle, session_id: u64) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
@@ -1754,5 +1731,3 @@ pub(crate) fn rollback_import_session(app: AppHandle, session_id: u64) -> AppRes
         data: app_data(&app, session.target_group_id),
     })
 }
-
-// 中文注释：是什么：load_history 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 load_history 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。

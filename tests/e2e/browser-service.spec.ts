@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('browser service exposes health check and locked access page', async ({ page, request }) => {
   const health = await request.get('/api/health')
   expect(health.ok()).toBe(true)
@@ -24,7 +23,6 @@ test('browser service exposes health check and locked access page', async ({ pag
   expect(crossOrigin.status()).toBe(403)
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('browser service protects ops status with access token', async ({ request }) => {
   const unauthorized = await request.get('/api/ops_status')
   expect(unauthorized.status()).toBe(401)
@@ -53,7 +51,6 @@ test('browser service protects ops status with access token', async ({ request }
   expect(body.imageStorage).toMatchObject({ ok: expect.any(Boolean) })
 })
 
-// 中文注释：是什么：test 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 test('browser service returns stable errors for malformed json', async ({ request }) => {
   const response = await request.post('/api/verify_access', {
     headers: {

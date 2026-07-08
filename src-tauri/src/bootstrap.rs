@@ -1,4 +1,3 @@
-// 中文注释：是什么：桌面端启动与命令注册；为什么：lib.rs 已承载大量业务函数，启动编排单独拆出便于继续按领域迁移；用处：集中维护 Tauri setup、插件和 invoke_handler；目的：降低命令注册改动时误触业务实现的风险。
 pub(crate) fn run() {
     tauri::Builder::default()
         .setup(|app| {

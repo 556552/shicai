@@ -14,9 +14,7 @@ const candidates = [
   material(8, Symbol('runtime-group'), 'symbol group', 1, null),
 ]
 
-// 中文注释：是什么：describe 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
 describe('random engine parity', () => {
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps browser and service engines aligned for weighted seeded selection', () => {
     const rule = {
       count: 2,
@@ -51,7 +49,6 @@ describe('random engine parity', () => {
     )
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps malformed runtime payloads on safe defaults in both engines', () => {
     const previous = { selectedItemIds: 1, selectedUniqueKeys: { broken: true } }
     const serverResult = generateServerRandomSelection(null, candidates, previous)
@@ -62,7 +59,6 @@ describe('random engine parity', () => {
     expect(stablePool(serverResult)).toEqual(stablePool(clientResult))
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps seeded malformed runtime rule values aligned in both engines', () => {
     const rule = {
       count: '2',
@@ -82,7 +78,6 @@ describe('random engine parity', () => {
     )
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps extreme runtime weights finite in both engines', () => {
     const heavyCandidates = [
       material(1, 1, 'heavy', Number.POSITIVE_INFINITY),
@@ -100,7 +95,6 @@ describe('random engine parity', () => {
     )
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps unsafe runtime numeric fields aligned in both engines', () => {
     const rule = {
       count: Symbol('count'),
@@ -122,10 +116,8 @@ describe('random engine parity', () => {
     )
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps unsafe fairness stat snapshots from crashing either engine', () => {
     const throwingNumber = {
-      // 中文注释：是什么：valueOf 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 valueOf 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
       valueOf() {
         throw new Error('bad stat')
       },
@@ -155,7 +147,6 @@ describe('random engine parity', () => {
     )
   })
 
-  // 中文注释：是什么：it 的测试回调；为什么：测试回调定义验收场景、准备步骤和断言边界；用处：执行当前测试用例或测试分组的验证流程；目的：让大量测试中的场景意图和失败定位更清楚。
   it('keeps oversized repeat counts capped in both engines', () => {
     const rule = {
       count: 10001,
@@ -171,7 +162,6 @@ describe('random engine parity', () => {
   })
 })
 
-// 中文注释：是什么：stableResult 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stableResult 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function stableResult(result) {
   return {
     values: result.values,
@@ -186,7 +176,6 @@ function stableResult(result) {
   }
 }
 
-// 中文注释：是什么：stablePool 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 stablePool 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function stablePool(result) {
   return {
     diagnostics: result.diagnostics,
@@ -199,7 +188,6 @@ function stablePool(result) {
   }
 }
 
-// 中文注释：是什么：material 的函数实现；为什么：该逻辑被单独封装，需要明确它负责的输入、输出或副作用边界；用处：集中处理 material 相关流程；目的：降低后续维护时定位、复用和修改该逻辑的成本。
 function material(id, groupId, value, weight, uniqueKey = String(value)) {
   return {
     id,

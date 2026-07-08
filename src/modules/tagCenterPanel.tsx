@@ -114,7 +114,6 @@ function ruleLabel(rule: AutoTagRule) {
   return `${sourceLabel} · ${modeLabel}${rule.pattern ? ` · ${rule.pattern}` : ''}`
 }
 
-// 中文注释：是什么：TagCenterPanel 的 React 组件；为什么：系统设置需要全局标签管理入口；用处：展示标签统计并执行重命名、合并、删除、分组、颜色、清理和自动打标签；目的：把公共产品的标签治理集中到一个轻量页面。
 export function TagCenterPanel({
   busy,
   initialTags,

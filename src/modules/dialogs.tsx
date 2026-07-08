@@ -20,7 +20,6 @@ import {
   NativeTextField
 } from '../ui/native'
 
-// 中文注释：是什么：BrandTitle 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function BrandTitle() {
   return (
     <h1 className="brand-title">
@@ -29,7 +28,6 @@ export function BrandTitle() {
     </h1>
   )
 }
-// 中文注释：是什么：SmartSeparatorPreviewDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function SmartSeparatorPreviewDialog({
   preview,
   onApply,
@@ -67,7 +65,6 @@ export function SmartSeparatorPreviewDialog({
             <NativeMenu
               value={settings.smartMode}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onChange({ smartMode: event.target.value as SmartSeparatorMode })}
             >
               <option value="conservative">{smartSeparatorModeLabel('conservative')}</option>
@@ -80,7 +77,6 @@ export function SmartSeparatorPreviewDialog({
             <NativeTextField
               value={settings.separator}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onChange({ separator: event.target.value })}
             />
           </label>
@@ -91,7 +87,6 @@ export function SmartSeparatorPreviewDialog({
               min={0}
               value={settings.minChars}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onChange({ minChars: Number(event.target.value) })}
             />
           </label>
@@ -102,7 +97,6 @@ export function SmartSeparatorPreviewDialog({
               min={80}
               value={settings.maxChars}
               onChange={
-                /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
                 (event) => onChange({ maxChars: Number(event.target.value) })}
             />
           </label>
@@ -112,7 +106,6 @@ export function SmartSeparatorPreviewDialog({
 
         <div className="smart-separator-list">
           {previewBlocks.map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (block, index) => (
             <article key={`${index}-${block.text.slice(0, 24)}`}>
               <span>{index + 1}</span>
@@ -132,7 +125,6 @@ export function SmartSeparatorPreviewDialog({
             取消
           </NativeButton>
           <NativeButton className="native-action-button" leadingIcon={<Save size={17} />} onClick={
-            /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             () => onSaveSettings(settings)}>
             保存配置
           </NativeButton>
@@ -152,7 +144,6 @@ export function SmartSeparatorPreviewDialog({
   )
 }
 
-// 中文注释：是什么：ConfirmDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function ConfirmDialog({
   eyebrow,
   title,
@@ -208,7 +199,6 @@ export function ConfirmDialog({
   )
 }
 
-// 中文注释：是什么：ImportPreviewDialog 的 React 组件函数；为什么：组件通常承载界面状态和事件边界，需要明确渲染入口职责；用处：渲染对应界面并连接必要交互；目的：帮助维护时快速区分组件、Hook 与普通工具函数。
 export function ImportPreviewDialog({
   preview,
   busy,
@@ -249,7 +239,6 @@ export function ImportPreviewDialog({
           <NativeMenu
             value={preview.strategy}
             onChange={
-              /* 中文注释：是什么：callback 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 callback 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
               (event) => onStrategyChange(event.target.value as ImportConflictStrategy)}
           >
             <option value="skip">跳过已存在和文件内重复</option>
@@ -261,7 +250,6 @@ export function ImportPreviewDialog({
 
         <div className="import-preview-list">
           {preview.rows.slice(0, 80).map(
-            /* 中文注释：是什么：map 的内联回调；为什么：回调用于把当前异步、集合、事件或状态更新步骤封装为可传入函数；用处：在当前位置完成 map 相关的局部处理；目的：让匿名函数的触发点和职责在阅读时可快速识别。 */
             (row, index) => (
             <div className={`import-preview-row ${row.status}`} key={`${row.value}:${index}`}>
               <span>{importRowStatusLabel(row.status)}</span>
