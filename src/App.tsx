@@ -2355,13 +2355,11 @@ function App() {
   const fullscreenBackgroundSeed = useMemo(
     () => [
       'fullscreen-background',
+      activeResultAmbientVisual.key,
       resultSource?.historyId ?? '',
-      resultMediaPayload?.meta?.seed ?? '',
-      resultMediaPayload?.meta?.poolHash ?? '',
       resultCount,
-      resultText.slice(0, 800),
     ].join(':'),
-    [resultCount, resultMediaPayload?.meta?.poolHash, resultMediaPayload?.meta?.seed, resultSource?.historyId, resultText],
+    [activeResultAmbientVisual.key, resultCount, resultSource?.historyId],
   )
   useEffect(() => {
     if (statusOk) return

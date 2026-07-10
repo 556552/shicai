@@ -221,7 +221,7 @@ function randomSelectionResult(items: ReturnType<typeof appData>['items'], count
       candidateCount: items.length,
       uniqueCandidateCount: items.length,
       sourceGroupCount: 1,
-      seed: 'fullscreen-background-render',
+      seed: 'background-render',
       poolHash: 'fullscreen-background-pool',
       poolSnapshot: { sampleSize: 0, truncatedCount: 0, totalEffectiveWeight: items.length, items: [] },
       diagnostics,
@@ -314,14 +314,11 @@ async function mockApp(
 async function generateAndOpenFullscreen(page: Page) {
   await openGeneratorWorkspace(page)
   const generatorPage = page.locator('.generator-page')
-  await generatorPage.getByPlaceholder('留空则每次随机').fill('fullscreen-background-render')
+  await generatorPage.getByPlaceholder('留空则每次随机').fill('background-render')
   await generatorPage.getByLabel('生成数量').fill('12')
   await generatorPage.locator('.generate-button').first().click()
   await expect(page.locator('.media-result-card').first()).toBeVisible()
-  await page
-    .getByTitle('全屏预览')
-    .first()
-    .evaluate((button) => (button as HTMLButtonElement).click())
+  await page.getByTitle('全屏预览').first().click()
   await expect(page.locator('.result-fullscreen')).toBeVisible()
   await expect(page.locator('.fullscreen-dynamic-background')).toBeVisible()
 }
@@ -519,6 +516,7 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
   await openFullscreenResult(page)
 
   const background = page.locator('.fullscreen-dynamic-background')
+  await expectFullscreenBackgroundSource(page, backgroundAsset)
   await expect(background).toHaveClass(/has-image/)
   await expect(background).toHaveClass(/quality-/)
   await expect(page.locator('.result-fullscreen')).toHaveClass(/result-fullscreen/)
@@ -577,6 +575,7 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
 test('fullscreen background stays framed on mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openFullscreenResult(page)
+  await expectFullscreenBackgroundSource(page, backgroundAsset)
 
   const report = await page.locator('.result-fullscreen').evaluate((root) => {
     const viewportWidth = window.innerWidth
@@ -829,6 +828,7 @@ test('fullscreen background uses static fallback when reduced motion is requeste
   await openFullscreenResult(page)
 
   const background = page.locator('.fullscreen-dynamic-background')
+  await expectFullscreenBackgroundSource(page, backgroundAsset)
   await expect(background).toHaveClass(/quality-static/)
   await expect(background).toHaveClass(/motion-still/)
   await expect(background).toHaveClass(/webgl-fallback/)

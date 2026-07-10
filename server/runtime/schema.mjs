@@ -906,7 +906,6 @@ async function addBackupMetadataSchema(conn) {
 
 async function addFormalTagSchema(conn) {
   await createFormalTagSchema(conn)
-  await rebuildTagIndex(conn)
 }
 
 async function addDisplayConfigSchema(conn) {
@@ -1068,6 +1067,9 @@ async function addDataGovernanceSchema(conn) {
       KEY idx_media_reports_created_at (created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
+
+  // 软删除字段在本迁移中补齐后，标签索引重建查询才具备完整字段契约。
+  await rebuildTagIndex(conn)
 }
 
 async function addActiveGroupNameIndexes(conn) {

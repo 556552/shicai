@@ -678,6 +678,7 @@ export {
   incrementMemoryCounter,
   loadMemoryData,
   mapMemoryReview,
+  memoryIntervalLabel,
   memoryRatingLabel,
   memoryReviewSelectSql,
   normalizeMemoryCounter,

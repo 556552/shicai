@@ -257,19 +257,18 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
   await page.getByLabel('打开 MySQL 与运维设置').click()
   const settingsDialog = page.getByRole('dialog', { name: /MySQL 与运维设置/ })
   await expect(settingsDialog).toBeVisible()
-  await settingsDialog.getByRole('button', { name: /导入恢复/ }).click()
-  const restoreDialog = page.locator('.confirm-overlay').filter({ hasText: '覆盖当前数据' })
-  await expect(restoreDialog).toContainText('覆盖当前数据')
-
   const fileChooserPromise = page.waitForEvent('filechooser')
-  await restoreDialog.getByRole('button', { name: '确认恢复' }).click()
+  await settingsDialog.getByRole('button', { name: /导入恢复/ }).click()
   const fileChooser = await fileChooserPromise
-  const restoreResponse = page.waitForResponse('**/api/restore_backup')
   await fileChooser.setFiles({
     name: 'backup.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ version: 4, exportedAt: FIXTURE_DATE })),
   })
+  const restoreDialog = page.locator('.confirm-overlay').filter({ hasText: '确认恢复备份' })
+  await expect(restoreDialog).toContainText('确认覆盖恢复')
+  const restoreResponse = page.waitForResponse('**/api/restore_backup')
+  await restoreDialog.getByRole('button', { name: '确认覆盖恢复' }).click()
   await restoreResponse
 
   await page.getByRole('button', { name: '关闭 MySQL 与运维设置' }).click()

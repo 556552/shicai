@@ -6,6 +6,7 @@ import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeL
 import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTextArea } from '../ui/native'
+import { DialogPortal } from '../ui/DialogPortal'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 export type MaterialDetailMode = 'preview' | 'versions'
@@ -86,6 +87,7 @@ export function MaterialDetailDialog({
   }
 
   return (
+    <DialogPortal>
     <section
       className="material-detail-overlay"
       role="dialog"
@@ -220,6 +222,7 @@ export function MaterialDetailDialog({
         </div>
       </div>
     </section>
+    </DialogPortal>
   )
 }
 

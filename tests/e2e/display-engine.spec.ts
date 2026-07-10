@@ -232,8 +232,12 @@ test('display engine renders robust result modes', async ({ page }) => {
   await page.locator('.result-display-mode select').first().selectOption('raw')
   await expect(resultBox.locator('.display-raw-text').first()).toBeVisible()
 
-  const screenshot = await resultBox.screenshot({ animations: 'disabled' })
-  expect(screenshot.length).toBeGreaterThan(1000)
+  const resultCardSize = await resultBox.locator('.media-result-card').first().evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    return { width: rect.width, height: rect.height }
+  })
+  expect(resultCardSize.width).toBeGreaterThan(300)
+  expect(resultCardSize.height).toBeGreaterThan(120)
 
   await page.getByTitle('全屏预览').first().click()
   await expect(page.locator('.result-fullscreen')).toBeVisible()

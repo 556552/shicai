@@ -181,6 +181,26 @@ async function mockApp(page: Page) {
     if (command === 'load_app_data' || command === 'save_app_settings') return respond(data)
     if (command === 'load_material_page') return respond(paged(data.items))
     if (command === 'load_history_page') return respond(paged(data.history))
+    if (command === 'load_config_templates') return respond([])
+    if (command === 'load_tag_center') return respond({ tags: [], total: 0 })
+    if (command === 'list_auto_tag_rules') return respond([])
+    if (command === 'load_open_capabilities') {
+      return respond({ settings: { webhook: { enabled: false, url: '', secret: '', events: [] } } })
+    }
+    if (command === 'load_analytics_report') {
+      return respond({
+        generatedAt: createdAt,
+        rangeDays: 90,
+        materialGrowth: [],
+        importSuccess: { totals: { status: null, sessions: 0, totalCount: 0, savedCount: 0, skippedCount: 0, failedCount: 0, attemptedCount: 0, successRate: 0 }, byStatus: [], trend: [] },
+        randomHits: [],
+        tagUsage: [],
+        memoryAccuracy: { trend: [], overall: { total: 0, correct: 0, again: 0, accuracy: 0 } },
+        quoteClicks: [],
+        historyFrequency: { trend: [], byHour: [], byGroup: [] },
+        libraryPerformance: [],
+      })
+    }
     if (command === 'list_import_sessions') return respond(importSessions)
     if (command === 'list_background_assets') return respond(backgroundPage)
     if (command === 'load_recycle_bin' || command === 'load_operation_journal') return respond([])

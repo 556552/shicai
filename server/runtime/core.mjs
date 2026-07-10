@@ -179,6 +179,7 @@ import {
   createMemoryPlanForHistory,
   incrementMemoryCounter,
   mapMemoryReview,
+  memoryIntervalLabel,
   memoryRatingLabel,
   memoryReviewSelectSql,
   normalizeMemoryCounter,
@@ -692,8 +693,8 @@ async function undoOperation(conn, operationId, actor) {
     return { defaultGroupId, message: '已回滚备份恢复' }
   }
 
-  await conn.beginTransaction()
   let committed = false
+  await conn.beginTransaction()
   try {
     let message = '操作已撤销'
     if (['add_items', 'add_complex_items', 'commit_import_session'].includes(operation.action)) {
@@ -1301,6 +1302,7 @@ async function restoreBackupData(conn, backup, options = {}) {
     }
   }
 
+  let committed = false
   await conn.beginTransaction()
   try {
     await conn.query('DELETE FROM item_tags')

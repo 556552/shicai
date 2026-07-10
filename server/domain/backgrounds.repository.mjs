@@ -16,6 +16,7 @@ export function createBackgroundsRepository(ctx) {
     normalizedWeight,
     optionalTitle,
     pagedResult,
+    removeMaterialFiles,
     saveBackgroundAsset,
     softDeleteRows,
     withConfiguredConn,
