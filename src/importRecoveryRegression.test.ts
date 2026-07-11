@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildImportPreviewRows, importAcceptedCount, type ImportPreviewState } from './importPreview'
 import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
+// @ts-expect-error Server domain modules do not expose TypeScript declarations.
 import { createImportsRepository } from '../server/domain/imports.repository.mjs'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 
@@ -48,13 +49,13 @@ describe('failed import recovery regression', () => {
   })
 
   it('keeps the import item preview limit literal for MySQL prepared statements', async () => {
-    let captured: { sql: string; params: unknown[] } | null = null
+    const captured: Array<{ sql: string; params: unknown[] }> = []
     const connection = {
       async query(_sql: string, _params: unknown[]) {
         return [[{ id: 7, total_count: 0 }]]
       },
       async execute(sql: string, params: unknown[]) {
-        captured = { sql, params }
+        captured.push({ sql, params })
         return [[]]
       },
     }
@@ -70,9 +71,11 @@ describe('failed import recovery regression', () => {
 
     await repository.list_import_sessions({ limit: 30, searchTerm: '' })
 
-    expect(captured).not.toBeNull()
-    expect(captured?.sql).not.toMatch(/\bLIMIT\s+\?/)
-    expect(captured?.sql).toMatch(/\bLIMIT\s+\d+\s*$/)
-    expect(captured?.params).toEqual([7])
+    expect(captured).toHaveLength(1)
+    const previewQuery = captured[0]
+    if (!previewQuery) throw new Error('missing import session preview query')
+    expect(previewQuery.sql).not.toMatch(/\bLIMIT\s+\?/)
+    expect(previewQuery.sql).toMatch(/\bLIMIT\s+\d+\s*$/)
+    expect(previewQuery.params).toEqual([7])
   })
 })
