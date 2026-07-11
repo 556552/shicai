@@ -34,7 +34,7 @@ rm -rf /opt/random-token-studio/app/server-data
 ~~~text
 Internet
   |
-  +-- TCP 80 --> Caddy --> app:4174 --> MySQL:3306
+  +-- TCP 80/443 --> Caddy --> app:4174 --> MySQL:3306
                          |              |
                          |              +-- Docker named volume: mysql-data
                          |
@@ -43,7 +43,7 @@ Internet
                              /opt/random-token-studio/backups -> /app/backups
 ~~~
 
-当前 Caddyfile 仅配置 :80 的 HTTP 反向代理。虽然 Compose 映射了 443，但在未改为真实域名 TLS 配置前，不能把现状当作 HTTPS 服务。
+当前 Caddyfile 通过 `SITE_ADDRESS` 选择入口：默认 `:80` 是 HTTP/IP 反向代理；设置为真实域名时，Caddy 自动启用 TLS。端口映射本身不会生成证书，域名 TLS 配置必须保留在受版本控制的 Caddyfile 中。
 
 | 对象 | 默认位置 | 发布时的处理 | 说明 |
 | --- | --- | --- | --- |
@@ -232,6 +232,7 @@ MYSQL_ROOT_PASSWORD 是 Compose 强制要求的变量。MOBILE_ACCESS_PASSWORD �
 | OPS_DISK_MIN_FREE_BYTES / OPS_DISK_MAX_USED_PERCENT | .env，默认 1 GiB / 90 | 是 | 运维告警阈值，不会让公开健康检查直接失败 |
 | NODE_IMAGE / MYSQL_IMAGE / CADDY_IMAGE | .env，有默认镜像 | 构建或对应服务使用 | 只在镜像版本、私有仓库或加速策略经过测试后覆盖 |
 | NPM_REGISTRY | .env 或发布环境 | 构建参数 | 仅影响 Docker 构建内 npm ci |
+| SITE_ADDRESS | .env，默认 :80 | Caddy 服务 | :80 是 HTTP/IP 模式；真实域名会触发 Caddy 自动 HTTPS |
 | BACKUP_DIR | 不要写入生产 .env | 是，但默认应为 /app/backups | 宿主机路径是 HOST_BACKUP_DIR；写成 /opt/.../backups 会使容器路径错误 |
 | ACCESS_TOKEN_TTL_MS、ACCESS_ALLOWED_IPS、ACCESS_COOKIE_SECURE、ACCESS_MAX_FAILURES、OPS_ALERT_WEBHOOK_URL、OPS_BACKUP_MAX_AGE_HOURS 等 | 即使写入 .env | 否 | 当前 Compose 没有把它们传入 app；要启用必须先审查并修改 Compose 的 environment 映射 |
 
@@ -736,40 +737,35 @@ npm run cloud:db:tunnel
 
 ## 11. 域名、HTTPS 与代理头
 
-当前 checked-in Caddyfile 适合公网 IP 的 HTTP 访问：
+当前 Caddyfile 通过 SITE_ADDRESS 选择 Caddy 站点地址。未设置时 Compose 注入 :80，适合公网 IP 的 HTTP 访问：
 
 ~~~text
 http://<服务器IP或域名>/
 ~~~
 
-使用真实域名 HTTPS 前，应完成以下事项：
+使用真实域名 HTTPS 前，在服务器生产 .env 设置裸域名，不带协议或端口：
+
+~~~dotenv
+SITE_ADDRESS=example.com
+TRUST_PROXY_HEADERS=1
+~~~
+
+当前 app 只暴露在 Docker 网络内时，Caddy 可以作为可信的唯一反向代理；设置 TRUST_PROXY_HEADERS=1 后 app 能识别 Caddy 传递的原始 HTTPS 协议。
+
+还应完成以下事项：
 
 1. 为域名配置正确 A/AAAA 记录，并确认云安全组开放 80、443。
 2. 按已备案/合规要求完成域名接入。
-3. 将 Caddyfile 从 :80 改为真实域名站点配置，并保留当前安全响应头和 reverse_proxy app:4174。
+3. 保持 Caddyfile 中的 `{$SITE_ADDRESS}` 配置，不要只在服务器手工替换成域名。
 4. 在服务器执行 Caddy 配置校验后才重启 Caddy。
-5. 从外部验证证书、重定向、登录 cookie 和静态资源。
-
-以 example.com 为例，以下配置保留当前安全响应头并让 Caddy 处理证书。替换域名后写入 Caddyfile，不能把示例域名原样部署：
-
-~~~caddy
-example.com {
-  encode zstd gzip
-  header {
-    X-Content-Type-Options nosniff
-    Referrer-Policy no-referrer
-    Permissions-Policy "camera=(), microphone=(), geolocation=()"
-  }
-  reverse_proxy app:4174
-}
-~~~
+5. 从外部验证证书、HTTP 到 HTTPS 重定向、登录 cookie 和静态资源。
 
 ~~~bash
 dc run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
 dc up -d --no-build caddy
 ~~~
 
-当前 app 只暴露在 Docker 网络内时，Caddy 可以作为可信的唯一反向代理；在 HTTPS 场景下，经过验证后可在 .env 设置 TRUST_PROXY_HEADERS=1，让 app 识别 Caddy 传递的原始协议。若前面还有 CDN、负载均衡或多级代理，应先定义真实客户端 IP 和协议头的信任链。当前 Compose 不会把 ACCESS_COOKIE_SECURE 等变量传给 app，因此不要仅在 .env 写入它们就期待生效。
+若前面还有 CDN、负载均衡或多级代理，应先定义真实客户端 IP 和协议头的信任链。当前 Compose 不会把 ACCESS_COOKIE_SECURE 等变量传给 app，因此不要仅在 .env 写入它们就期待生效。
 
 ## 12. 常见故障处置
 

@@ -1,5 +1,5 @@
-:80 {
-	# Default to HTTP-only IP access; HTTPS should use an ICP-filed real domain.
+{$SITE_ADDRESS} {
+	# :80 keeps HTTP/IP access; a verified domain enables automatic HTTPS.
 	encode zstd gzip
 	header {
 		X-Content-Type-Options nosniff

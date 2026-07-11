@@ -94,7 +94,8 @@ npm run check:structure
 - `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码，Docker 部署前必须配置。
 - `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME`：应用容器默认 MySQL 连接配置；`DB_PASSWORD` 留空时默认使用 `MYSQL_ROOT_PASSWORD`。
 - `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。
-Caddy 默认使用 HTTP 直连反代，适合没有备案域名时通过公网 IP 临时访问。正式公网 HTTPS 部署时，建议改用已备案真实域名，并让 Caddy 自动签发证书。
+- `SITE_ADDRESS`：Caddy 服务入口，默认 `:80` 时提供 HTTP/IP 访问；设置为已验证的真实域名时，Caddy 自动申请证书并将 HTTP 重定向到 HTTPS。该变量由 Compose 注入 Caddy，不会传入 app。
+Caddyfile 必须受版本控制。不要在服务器上留下仅本机存在的域名 TLS 配置，否则下次标准发布会覆盖它。
 
 ## 备份和恢复
 

@@ -113,6 +113,7 @@ export function createImportsRepository(ctx) {
         const ids = sessions.map((session) => session.id)
         const itemsBySession = new Map()
         for (const sessionId of ids) {
+          // MySQL rejects mysql2's numeric LIMIT marker with ER_WRONG_ARGUMENTS.
           const [itemRows] = await conn.execute(
             `SELECT
                *,
@@ -128,8 +129,8 @@ export function createImportsRepository(ctx) {
                END,
                sort_order ASC,
                id ASC
-             LIMIT ?`,
-            [sessionId, IMPORT_SESSION_LIST_ITEM_LIMIT],
+             LIMIT ${IMPORT_SESSION_LIST_ITEM_LIMIT}`,
+            [sessionId],
           )
           itemsBySession.set(sessionId, itemRows.map(importItemFromRow))
         }

@@ -2,13 +2,14 @@
 
 ## 访问地址
 
-服务器访问地址由部署域名或 `CLOUD_HOST` 决定，例如：
+服务器入口由生产 `.env` 的 `SITE_ADDRESS` 决定：
 
 ```text
-http://<服务器IP或域名>/
+SITE_ADDRESS=:80          # 公网 IP 的 HTTP 入口
+SITE_ADDRESS=example.com  # 真实域名，Caddy 自动签发 HTTPS 证书
 ```
 
-不购买域名时不要使用 HTTPS 或 `sslip.io` 作为正式入口；浏览器如果缓存了旧 HTTPS 跳转，可以清理站点数据后重新打开 HTTP 地址。
+未设置时 Compose 默认使用 `:80`。域名模式必须确认 A/AAAA 记录、80/443 入站规则和 CAA 策略允许 ACME；不要只在服务器手工修改 Caddyfile，因为标准发布会用仓库版本覆盖它。
 
 ## 部署
 
@@ -26,6 +27,8 @@ npm run deploy:cloud
 ```
 
 脚本会执行上传、Docker 构建、发布前备份、健康检查、Caddy 校验和失败回滚。脚本会自动兼容 `docker-compose` 和 `docker compose`。不要手动在生产目录直接覆盖文件，除非是明确的紧急修复。
+
+域名切换时先在服务器 `/opt/random-token-studio/app/.env` 设置 `SITE_ADDRESS=<真实域名>`，再执行发布。该文件会被后续发布保留；Caddyfile 本身必须受版本控制。
 
 ## 健康检查
 
@@ -111,6 +114,6 @@ BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
 
 - 最近一次完整备份可校验通过。
 - 当前容器状态和日志已保存。
-- Caddy 配置仍然指向 HTTP 入口。
+- Caddy 配置仍然指向预期的 IP 或域名入口。
 
 不要直接删除生产数据目录；恢复前先运行 `cloud-restore-precheck.sh`。

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildImportPreviewRows, importAcceptedCount, type ImportPreviewState } from './importPreview'
 import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
+import { createImportsRepository } from '../server/domain/imports.repository.mjs'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 
 function materialRetryPayload(preview: ImportPreviewState) {
@@ -44,5 +45,34 @@ describe('failed import recovery regression', () => {
     expect(duplicateCheckIndex).toBeGreaterThan(-1)
     expect(savedUpdateIndex).toBeGreaterThan(duplicateCheckIndex)
     expect(seenAddIndex).toBeGreaterThan(savedUpdateIndex)
+  })
+
+  it('keeps the import item preview limit literal for MySQL prepared statements', async () => {
+    let captured: { sql: string; params: unknown[] } | null = null
+    const connection = {
+      async query(_sql: string, _params: unknown[]) {
+        return [[{ id: 7, total_count: 0 }]]
+      },
+      async execute(sql: string, params: unknown[]) {
+        captured = { sql, params }
+        return [[]]
+      },
+    }
+    const repository = createImportsRepository({
+      boundedPositiveInteger: (value: unknown, fallback: number) => Number(value) || fallback,
+      importSessionFromRow: (row: { id: number; total_count: number }) => ({
+        id: row.id,
+        totalCount: row.total_count,
+      }),
+      importItemFromRow: (row: unknown) => row,
+      withConfiguredConn: async (handler: (conn: typeof connection) => Promise<unknown>) => handler(connection),
+    })
+
+    await repository.list_import_sessions({ limit: 30, searchTerm: '' })
+
+    expect(captured).not.toBeNull()
+    expect(captured?.sql).not.toMatch(/\bLIMIT\s+\?/)
+    expect(captured?.sql).toMatch(/\bLIMIT\s+\d+\s*$/)
+    expect(captured?.params).toEqual([7])
   })
 })

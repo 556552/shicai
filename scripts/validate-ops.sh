@@ -25,7 +25,7 @@ else
 fi
 
 if command -v caddy >/dev/null 2>&1; then
-  caddy validate --config Caddyfile >/dev/null
+  SITE_ADDRESS="${SITE_ADDRESS:-:80}" caddy validate --config Caddyfile >/dev/null
   echo "Caddyfile ok"
 else
   echo "skip Caddyfile validate: caddy 未安装"
