@@ -3807,6 +3807,8 @@ const SEARCH_FULLTEXT_SCHEMA_VERSION: u64 = 23;
 const SEARCH_FULLTEXT_SCHEMA_NAME: &str = "search_fulltext_indexes";
 const ANALYTICS_REPORTING_SCHEMA_VERSION: u64 = 24;
 const ANALYTICS_REPORTING_SCHEMA_NAME: &str = "analytics_reporting_indexes";
+const BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_VERSION: u64 = 25;
+const BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_NAME: &str = "background_asset_soft_delete";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -4358,8 +4360,7 @@ fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
         "background_assets",
         "motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft'",
     )?;
-    add_column_if_missing(conn, "background_assets", "deleted_at TIMESTAMP NULL")?;
-    add_column_if_missing(conn, "background_assets", "deleted_by VARCHAR(120) NULL")?;
+    add_background_asset_soft_delete_schema(conn)?;
     add_index_if_missing(
         conn,
         "background_assets",
@@ -4373,12 +4374,17 @@ fn create_background_asset_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_index_if_missing(
         conn,
         "background_assets",
-        "KEY idx_background_assets_deleted (deleted_at, updated_at)",
-    )?;
+        "KEY idx_background_assets_thumbnail_path (thumbnail_path(191))",
+    )
+}
+
+fn add_background_asset_soft_delete_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "background_assets", "deleted_at TIMESTAMP NULL")?;
+    add_column_if_missing(conn, "background_assets", "deleted_by VARCHAR(120) NULL")?;
     add_index_if_missing(
         conn,
         "background_assets",
-        "KEY idx_background_assets_thumbnail_path (thumbnail_path(191))",
+        "KEY idx_background_assets_deleted (deleted_at, updated_at)",
     )
 }
 
@@ -4558,6 +4564,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             ANALYTICS_REPORTING_SCHEMA_VERSION,
             ANALYTICS_REPORTING_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_VERSION)? {
+        add_background_asset_soft_delete_schema(conn)?;
+        record_schema_migration(
+            conn,
+            BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_VERSION,
+            BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_NAME,
         )?;
     }
     Ok(())

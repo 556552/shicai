@@ -13,6 +13,7 @@ dist-ssr
 playwright-report
 test-results
 server-data
+backups
 *.local
 
 # Editor directories and files

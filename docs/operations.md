@@ -88,6 +88,7 @@ npm run check:structure
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。
+- `OPS_DISK_MIN_FREE_BYTES` / `OPS_DISK_MAX_USED_PERCENT`：磁盘告警的最小剩余空间和最大使用率，默认分别为 1GB、90%；告警会显示在运维状态中，但不会让存活检查摘除仍可服务的应用。
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
 - `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。
 - `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码，Docker 部署前必须配置。
@@ -205,6 +206,7 @@ docker image prune -f
 - `22 config_template_center`：创建配置模板表，用于统一保存随机、展示和导入模板。
 - `23 search_fulltext_indexes`：为全局搜索补充素材、语录、历史、导入任务和标签相关索引。
 - `24 analytics_reporting_indexes`：为统计报表按日期窗口、点击排行和随机命中排行补充组合索引。
+- `25 background_asset_soft_delete`：补齐已升级背景库的软删除字段和索引，保证备份与回收站查询可用。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
 

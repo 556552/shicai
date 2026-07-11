@@ -14,6 +14,8 @@ import {
   OPS_ALERT_MIN_INTERVAL_MS,
   OPS_ALERT_WEBHOOK_URL,
   OPS_BACKUP_MAX_AGE_HOURS,
+  OPS_DISK_MAX_USED_PERCENT,
+  OPS_DISK_MIN_FREE_BYTES,
   accessLogPath,
   alertStatePath,
   auditLogPath,
@@ -33,13 +35,26 @@ let imageStorageStatusCache = null
 async function diskHealth() {
   await mkdir(dataDir, { recursive: true })
   const stats = await statfs(dataDir)
-  const freeBytes = Number(stats.bavail) * Number(stats.bsize)
-  const totalBytes = Number(stats.blocks) * Number(stats.bsize)
+  return evaluateDiskHealth({
+    freeBytes: Number(stats.bavail) * Number(stats.bsize),
+    totalBytes: Number(stats.blocks) * Number(stats.bsize),
+  })
+}
+
+export function evaluateDiskHealth({ freeBytes, totalBytes }, {
+  minimumFreeBytes = OPS_DISK_MIN_FREE_BYTES,
+  maximumUsedPercent = OPS_DISK_MAX_USED_PERCENT,
+} = {}) {
+  const usedPercent = totalBytes ? Math.round(((totalBytes - freeBytes) / totalBytes) * 100) : 0
+  const messages = []
+  if (freeBytes <= minimumFreeBytes) messages.push(`磁盘剩余空间低于 ${minimumFreeBytes} 字节`)
+  if (usedPercent >= maximumUsedPercent) messages.push(`磁盘已用 ${usedPercent}%，达到 ${maximumUsedPercent}% 告警阈值`)
   return {
-    ok: freeBytes > 1024 * 1024 * 1024,
+    ok: messages.length === 0,
     freeBytes,
     totalBytes,
-    usedPercent: totalBytes ? Math.round(((totalBytes - freeBytes) / totalBytes) * 100) : 0,
+    usedPercent,
+    ...(messages.length ? { message: messages.join('；') } : {}),
   }
 }
 
@@ -857,7 +872,8 @@ async function notifyOpsAlerts(status) {
 async function publicHealthStatus(sourceStatus = null) {
   const status = sourceStatus ?? await publicHealthStatusSource()
   return {
-    ok: Boolean(status.ok),
+    // Capacity warnings stay visible in checks and ops alerts without failing proxy liveness.
+    ok: Boolean(status.database?.ok && status.migration?.ok),
     service: status.service,
     version: status.version?.current ?? '0.0.0',
     time: status.time,
@@ -892,14 +908,16 @@ async function publicHealthStatus(sourceStatus = null) {
 }
 
 async function publicHealthStatusSource() {
-  const [database, disk, version, migration] = await Promise.all([
+  const [database, disk, backup, remoteBackup, version, migration] = await Promise.all([
     databaseHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
+    readBackupStatus(),
+    readRemoteBackupStatus(),
     versionReport().catch(() => ({ current: '0.0.0' })),
     migrationReport().catch(() => ({ ok: false, currentVersion: 0, latestVersion: 0 })),
   ])
   return {
-    ok: Boolean(database.ok && disk.ok && migration.ok),
+    ok: Boolean(database.ok && migration.ok),
     service: 'random-token-studio',
     time: new Date().toISOString(),
     uptimeSeconds: Math.round(process.uptime()),
@@ -907,8 +925,8 @@ async function publicHealthStatusSource() {
     migration,
     database,
     disk,
-    backup: null,
-    remoteBackup: null,
+    backup,
+    remoteBackup,
     alerts: [],
   }
 }

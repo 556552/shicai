@@ -709,21 +709,23 @@ for (const column of ['source_label', 'result_name', 'result_set', 'result_paylo
   assertIncludes(tauriSearchFulltextBlock, `${column} `, `Tauri search_fulltext 迁移 ${column}`)
 }
 
-const serverBackgroundSchemaStart = browserRuntimeSource.indexOf('async function createBackgroundAssetSchema')
-if (serverBackgroundSchemaStart < 0) throw new Error('无法定位浏览器服务 background asset 迁移')
-const serverBackgroundSchemaBlock = browserRuntimeSource.slice(
-  serverBackgroundSchemaStart,
-  browserRuntimeSource.indexOf('\nasync function addThumbnailCacheSchema', serverBackgroundSchemaStart),
+const serverBackgroundSoftDeleteStart = browserRuntimeSource.indexOf('async function addBackgroundAssetSoftDeleteSchema')
+if (serverBackgroundSoftDeleteStart < 0) throw new Error('无法定位浏览器服务 background asset 软删除迁移')
+const serverBackgroundSoftDeleteBlock = browserRuntimeSource.slice(
+  serverBackgroundSoftDeleteStart,
+  browserRuntimeSource.indexOf('\n}\n\nexport const SCHEMA_MIGRATIONS', serverBackgroundSoftDeleteStart),
 )
-const tauriBackgroundSchemaStart = tauriSource.indexOf('fn create_background_asset_schema')
-if (tauriBackgroundSchemaStart < 0) throw new Error('无法定位 Tauri background asset 迁移')
-const tauriBackgroundSchemaBlock = tauriSource.slice(
-  tauriBackgroundSchemaStart,
-  tauriSource.indexOf('\n\nfn run_schema_migrations', tauriBackgroundSchemaStart),
+const tauriBackgroundSoftDeleteStart = tauriSource.indexOf('fn add_background_asset_soft_delete_schema')
+if (tauriBackgroundSoftDeleteStart < 0) throw new Error('无法定位 Tauri background asset 软删除迁移')
+const tauriBackgroundSoftDeleteBlock = tauriSource.slice(
+  tauriBackgroundSoftDeleteStart,
+  tauriSource.indexOf('\n\nfn run_schema_migrations', tauriBackgroundSoftDeleteStart),
 )
 for (const column of ['deleted_at', 'deleted_by']) {
-  assertIncludes(serverBackgroundSchemaBlock, `ADD COLUMN ${column}`, `浏览器服务 background_assets 迁移 ${column}`)
-  assertIncludes(tauriBackgroundSchemaBlock, `${column} `, `Tauri background_assets 迁移 ${column}`)
+  assertIncludes(serverBackgroundSoftDeleteBlock, `ADD COLUMN ${column}`, `浏览器服务 background_assets 软删除迁移 ${column}`)
+  assertIncludes(tauriBackgroundSoftDeleteBlock, `${column} `, `Tauri background_assets 软删除迁移 ${column}`)
 }
+assertIncludes(serverBackgroundSoftDeleteBlock, 'idx_background_assets_deleted', '浏览器服务 background_assets 软删除迁移索引')
+assertIncludes(tauriBackgroundSoftDeleteBlock, 'idx_background_assets_deleted', 'Tauri background_assets 软删除迁移索引')
 
 console.log(`后端契约一致：${serverCommands.size} browser commands, ${tauriCommands.size} tauri commands`)

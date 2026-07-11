@@ -7,5 +7,18 @@ describe('schema migration order', () => {
     expect(versions).toEqual([...versions].sort((left, right) => left - right))
     expect(SCHEMA_MIGRATIONS.find((migration) => migration.name === 'formal_tag_index')?.version).toBe(3)
     expect(SCHEMA_MIGRATIONS.find((migration) => migration.name === 'data_governance')?.version).toBe(10)
+    expect(SCHEMA_MIGRATIONS.find((migration) => migration.name === 'background_asset_soft_delete')?.version).toBe(25)
+  })
+
+  it('repairs soft-delete columns for existing background asset libraries', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'background_asset_soft_delete')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries).toEqual([
+      'ALTER TABLE background_assets ADD COLUMN deleted_at TIMESTAMP NULL',
+      'ALTER TABLE background_assets ADD COLUMN deleted_by VARCHAR(120) NULL',
+      'ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)',
+    ])
   })
 })

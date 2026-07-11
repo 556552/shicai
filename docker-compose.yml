@@ -45,6 +45,8 @@ services:
       TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-}
       CONTENT_SECURITY_POLICY: ${CONTENT_SECURITY_POLICY:-}
       BACKUP_DIR: ${BACKUP_DIR:-/app/backups}
+      OPS_DISK_MIN_FREE_BYTES: ${OPS_DISK_MIN_FREE_BYTES:-1073741824}
+      OPS_DISK_MAX_USED_PERCENT: ${OPS_DISK_MAX_USED_PERCENT:-90}
     volumes:
       - ./server-data:/app/server-data
       - ../backups:/app/backups:ro

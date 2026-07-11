@@ -7318,7 +7318,7 @@ function App() {
                         }}
                       />
                     ) : null}
-                    {resultRows.length ? (
+                    {resultEditMode && resultRows.length ? (
                       <div className="result-row-editor">
                         <div className="result-row-editor-actions">
                           <NativeButton className="native-action-button" type="button" onClick={

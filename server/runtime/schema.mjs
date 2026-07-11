@@ -1208,12 +1208,10 @@ async function createBackgroundAssetSchema(conn) {
   await addColumn('ALTER TABLE background_assets ADD COLUMN weight DOUBLE NOT NULL DEFAULT 1')
   await addColumn('ALTER TABLE background_assets ADD COLUMN enabled TINYINT(1) NOT NULL DEFAULT 1')
   await addColumn("ALTER TABLE background_assets ADD COLUMN motion_preset VARCHAR(20) NOT NULL DEFAULT 'soft'")
-  await addColumn('ALTER TABLE background_assets ADD COLUMN deleted_at TIMESTAMP NULL')
-  await addColumn('ALTER TABLE background_assets ADD COLUMN deleted_by VARCHAR(120) NULL')
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_enabled (enabled, weight, updated_at)')
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_content_hash (content_hash)')
-  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)')
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_thumbnail_path (thumbnail_path(191))')
+  await addBackgroundAssetSoftDeleteSchema(conn)
 }
 
 async function addThumbnailCacheSchema(conn) {
@@ -1369,6 +1367,23 @@ async function addSearchFulltextSchema(conn) {
   await addFulltext('ALTER TABLE generation_history ADD FULLTEXT KEY ftx_history_global_search (result_name, source_label, result, rule_snapshot)')
 }
 
+async function addBackgroundAssetSoftDeleteSchema(conn) {
+  const addColumn = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+    })
+  }
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addColumn('ALTER TABLE background_assets ADD COLUMN deleted_at TIMESTAMP NULL')
+  await addColumn('ALTER TABLE background_assets ADD COLUMN deleted_by VARCHAR(120) NULL')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)')
+}
+
 export const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1489,6 +1504,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 24,
     name: 'analytics_reporting_indexes',
     up: addAnalyticsReportingIndexes,
+  },
+  {
+    version: 25,
+    name: 'background_asset_soft_delete',
+    up: addBackgroundAssetSoftDeleteSchema,
   },
 ]
 

@@ -8,6 +8,7 @@ import {
   normalizeOpenCapabilitySettings,
   resolveOpenCapabilitySettingsWithCurrent,
 } from '../server/runtime/open-capabilities.mjs'
+import { evaluateDiskHealth, publicHealthStatus } from '../server/runtime/ops.mjs'
 
 describe('server runtime security guards', () => {
   it('rejects webhook URLs outside HTTP and HTTPS', () => {
@@ -73,5 +74,31 @@ describe('server runtime security guards', () => {
     })
 
     expect(restored.defaultGroupId).toBe(7)
+  })
+
+  it('reports high disk usage before the free-space reserve is exhausted', () => {
+    const status = evaluateDiskHealth(
+      { freeBytes: 6 * 1024 ** 3, totalBytes: 100 * 1024 ** 3 },
+      { minimumFreeBytes: 1024 ** 3, maximumUsedPercent: 90 },
+    )
+
+    expect(status.ok).toBe(false)
+    expect(status.usedPercent).toBe(94)
+    expect(status.message).toContain('90%')
+  })
+
+  it('keeps public health ready when disk capacity needs attention', async () => {
+    const health = await publicHealthStatus({
+      service: 'random-token-studio',
+      database: { ok: true },
+      disk: { ok: false, usedPercent: 94 },
+      migration: { ok: true, currentVersion: 25, latestVersion: 25 },
+      backup: null,
+      remoteBackup: { enabled: false, ok: true },
+      alerts: [],
+    })
+
+    expect(health.ok).toBe(true)
+    expect(health.checks.disk).toMatchObject({ ok: false, status: 'warning', usedPercent: 94 })
   })
 })

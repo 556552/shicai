@@ -5,9 +5,11 @@ test('browser service exposes health check and locked access page', async ({ pag
   expect(health.ok()).toBe(true)
   const healthBody = await health.json()
   expect(healthBody).toMatchObject({ service: 'random-token-studio' })
-  expect(typeof healthBody.ok).toBe('boolean')
+  expect(healthBody.ok).toBe(true)
   expect(healthBody.checks?.database).toBeTruthy()
   expect(healthBody.checks?.disk).toBeTruthy()
+  expect(healthBody.checks?.backup).toBeTruthy()
+  expect(healthBody.checks?.remoteBackup).toBeTruthy()
   expect(typeof healthBody.alertCount).toBe('number')
   expect(health.headers()['x-content-type-options']).toBe('nosniff')
 

@@ -198,12 +198,20 @@ async function generateLargeResult(page: Page) {
   await generatorInspector.getByLabel('生成数量').fill('1000')
   await generatorInspector.locator('.generate-button').click()
   await expect(page.locator('.media-result-box')).toBeVisible()
+  await expect(page.locator('.result-row-editor')).toHaveCount(0)
   for (let index = 0; index < 6; index += 1) {
     const loadMore = page.getByRole('button', { name: /继续加载/ })
     if (!(await loadMore.isVisible())) break
     await loadMore.click()
   }
 }
+
+test('result row editor opens only on demand', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await generateLargeResult(page)
+  await page.getByRole('button', { name: '编辑结果' }).click()
+  await expect(page.locator('.result-row-editor')).toBeVisible()
+})
 
 test.describe('display visual quality gate', () => {
   for (const viewport of [
@@ -226,6 +234,7 @@ test.describe('display visual quality gate', () => {
         const rootRect = root.getBoundingClientRect()
         const domNodeCount = root.querySelectorAll('*').length
         if (!cards.length) issues.push('no result cards rendered')
+        if (rootRect.height < 240) issues.push(`result area height too small: ${Math.round(rootRect.height)}`)
         if (domNodeCount > 2600) issues.push(`too many DOM nodes: ${domNodeCount}`)
         cards.forEach((card, index) => {
           const rect = card.getBoundingClientRect()

@@ -117,8 +117,8 @@
 
 .result-ambient-panel .media-result-box,
 .result-ambient-panel .text-result-preview {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 1 240px;
+  min-height: 240px;
   overflow: auto;
   border-color: var(--apple-separator);
   background: var(--apple-surface-secondary);
