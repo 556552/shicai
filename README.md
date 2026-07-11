@@ -128,4 +128,5 @@ cd src-tauri && cargo check
 
 - [用户使用说明](docs/user-guide.md)
 - [服务器运维说明](docs/server-ops.md)
+- [手动云端部署手册](docs/manual-deployment.md)
 - [运维和接口契约](docs/operations.md)
