@@ -1,6 +1,7 @@
 ARG NODE_IMAGE=node:22-bookworm-slim
 FROM ${NODE_IMAGE} AS build
 ARG NPM_REGISTRY=
+ARG NODE_BUILD_MAX_OLD_SPACE_SIZE=
 
 WORKDIR /app
 
@@ -10,7 +11,7 @@ RUN npm_registry_arg=""; \
   npm ci $npm_registry_arg --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
 
 COPY . .
-RUN npm run build
+RUN if [ -n "$NODE_BUILD_MAX_OLD_SPACE_SIZE" ]; then NODE_OPTIONS="--max-old-space-size=$NODE_BUILD_MAX_OLD_SPACE_SIZE" npm run build; else npm run build; fi
 RUN npm prune --omit=dev
 
 FROM ${NODE_IMAGE}

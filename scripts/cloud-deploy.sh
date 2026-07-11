@@ -13,6 +13,8 @@ CLEANUP_DOCKER_IMAGES="${CLEANUP_DOCKER_IMAGES:-1}"
 ROLLBACK_IMAGE_KEEP="${ROLLBACK_IMAGE_KEEP:-2}"
 DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-0}"
 NPM_REGISTRY="${NPM_REGISTRY:-}"
+BUILD_MEMORY="${BUILD_MEMORY:-}"
+NODE_BUILD_MAX_OLD_SPACE_SIZE="${NODE_BUILD_MAX_OLD_SPACE_SIZE:-}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 STAGING_DIR="${REMOTE_ROOT}/deploy-${TIMESTAMP}"
 ROLLBACK_DIR="${REMOTE_ROOT}/app.prev-${TIMESTAMP}"
@@ -24,6 +26,21 @@ REMOTE_COMPOSE='compose() { if docker compose version >/dev/null 2>&1; then dock
 
 if [[ "${CLEANUP_DOCKER_IMAGES}" == "1" && ! "${ROLLBACK_IMAGE_KEEP}" =~ ^[0-9]+$ ]]; then
   echo "ROLLBACK_IMAGE_KEEP 必须是非负整数" >&2
+  exit 1
+fi
+
+if [[ -n "${BUILD_MEMORY}" && ! "${BUILD_MEMORY}" =~ ^[1-9][0-9]*([kKmMgG][bB]?)?$ ]]; then
+  echo "BUILD_MEMORY 必须是 Docker 支持的内存值，例如 1g 或 768m" >&2
+  exit 1
+fi
+
+if [[ -n "${BUILD_MEMORY}" && "${DOCKER_BUILDKIT}" != "0" ]]; then
+  echo "BUILD_MEMORY 仅支持 DOCKER_BUILDKIT=0 的 legacy builder" >&2
+  exit 1
+fi
+
+if [[ -n "${NODE_BUILD_MAX_OLD_SPACE_SIZE}" && ! "${NODE_BUILD_MAX_OLD_SPACE_SIZE}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "NODE_BUILD_MAX_OLD_SPACE_SIZE 必须是正整数（MiB）" >&2
   exit 1
 fi
 
@@ -78,7 +95,11 @@ COPYFILE_DISABLE=1 tar \
 
 echo "staging 构建验证"
 remote "if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then docker tag '${APP_IMAGE}' '${ROLLBACK_IMAGE}'; fi"
-remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; NPM_REGISTRY='${NPM_REGISTRY}' compose -p '${COMPOSE_PROJECT}' config >/dev/null; NPM_REGISTRY='${NPM_REGISTRY}' DOCKER_BUILDKIT='${DOCKER_BUILDKIT}' compose -p '${COMPOSE_PROJECT}' build app"
+BUILD_MEMORY_FLAG=""
+if [[ -n "${BUILD_MEMORY}" ]]; then
+  BUILD_MEMORY_FLAG="--memory '${BUILD_MEMORY}'"
+fi
+remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; NPM_REGISTRY='${NPM_REGISTRY}' NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}' compose -p '${COMPOSE_PROJECT}' config >/dev/null; NPM_REGISTRY='${NPM_REGISTRY}' NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}' DOCKER_BUILDKIT='${DOCKER_BUILDKIT}' compose -p '${COMPOSE_PROJECT}' build ${BUILD_MEMORY_FLAG} app"
 APP_EXISTS="$(remote "if [ -d '${APP_DIR}' ]; then echo 1; else echo 0; fi")"
 
 if [[ "${SKIP_BACKUP:-0}" != "1" && "${APP_EXISTS}" == "1" ]]; then

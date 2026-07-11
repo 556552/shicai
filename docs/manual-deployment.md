@@ -121,7 +121,7 @@ dc logs --tail=100 caddy
 
 以下任一项异常时，先排障再发布：磁盘接近满、Docker daemon 不可用、数据库或 app 非 healthy、Caddy 持续报错、服务器无法访问 npm registry、已有备份校验失败。
 
-对于单机远端构建，建议预留足够的构建余量和备份余量。资源不足的服务器可能在 Docker 构建中失去 SSH/HTTP 可达性；这种情况先从云控制台恢复实例和网络，不要反复重试发布。
+对于单机远端构建，建议预留足够的构建余量和备份余量。资源不足的服务器可能在 Docker 构建中失去 SSH/HTTP 可达性；这种情况先从云控制台恢复实例和网络，不要反复重试发布。资源紧张但已确认实例仍可承载构建时，可使用发布参数限制 Docker 构建内存和 Node 构建堆，并保留运行中服务的余量。
 
 ### 4.3 网络与防火墙
 
@@ -305,10 +305,20 @@ npm run deploy:cloud
 | ROLLBACK_IMAGE_KEEP | 2 | 保留 rollback 镜像数，必须为非负整数 |
 | DOCKER_BUILDKIT | 0 | 已验证服务器 buildx 能力后再调整 |
 | NPM_REGISTRY | 空 | 服务器不能直连默认 npm registry 时设置为已验证源 |
+| BUILD_MEMORY | 空 | legacy builder 的 Docker 构建内存上限，例如 `1g`；设置时必须保持 `DOCKER_BUILDKIT=0` |
+| NODE_BUILD_MAX_OLD_SPACE_SIZE | 空 | Node 构建堆上限，单位 MiB，例如 `768`；只影响镜像构建阶段 |
 
 脚本顺序为：上传干净源码到 staging、沿用服务器 .env（首次才使用本地 .env）、构建 app、完整备份、保存代码快照、切换代码、重启 app 并最多检查约 60 秒、校验并重启 Caddy、输出状态和清理镜像。
 
 后续发布时，脚本会优先保留服务器已有 .env，因此本地 .env 的修改不会自动覆盖生产机密。生产配置变更要先在服务器上受控编辑 .env、验证 Compose 配置，再重启受影响服务。
+
+在资源较小的实例上，先结合 `free -h`、`docker stats --no-stream` 确认余量，再按实际容量显式设置这两个发布参数；限制过低会让构建失败，但不会把限制写死到所有部署环境：
+
+~~~bash
+BUILD_MEMORY=<Docker内存上限> \
+NODE_BUILD_MAX_OLD_SPACE_SIZE=<Node堆上限MiB> \
+npm run deploy:cloud
+~~~
 
 ### 6.2 人工 staging 发布
 
