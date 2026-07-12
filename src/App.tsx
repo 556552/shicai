@@ -111,6 +111,7 @@ import {
   AppShell,
   AppToolbar,
   ContentPane,
+  DialogPortal,
   InspectorPane,
   MobileTabBar,
   NativeButton,
@@ -8001,6 +8002,7 @@ function App() {
       ) : null}
 
       {isResultFullscreen ? (
+        <DialogPortal>
         <section
           className={fullscreenBackgroundClassName}
           style={fullscreenBackgroundStyle}
@@ -8161,6 +8163,7 @@ function App() {
             </div>
           </div>
         </section>
+        </DialogPortal>
       ) : null}
 
       {backgroundLibraryOpen ? (
@@ -8280,6 +8283,7 @@ function App() {
       ) : null}
 
       {complexEditorItem ? (
+        <DialogPortal>
         <section
           className="material-editor-overlay"
           role="dialog"
@@ -8596,9 +8600,11 @@ function App() {
             </footer>
           </div>
         </section>
+        </DialogPortal>
       ) : null}
 
       {quoteManagerOpen ? (
+        <DialogPortal>
         <section
           className="quote-manager-overlay"
           role="dialog"
@@ -9009,6 +9015,7 @@ function App() {
             </div>
           </div>
         </section>
+        </DialogPortal>
       ) : null}
 
       {documentImportOpen ? (

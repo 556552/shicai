@@ -74,6 +74,7 @@ export function MemoryStudyDialog({
   const hiddenTextCount = Math.max(0, fallbackItems.length - visibleTextCount)
 
   return (
+    <DialogPortal>
     <section
       className="memory-study-overlay"
       role="dialog"
@@ -227,6 +228,7 @@ export function MemoryStudyDialog({
         )}
       </div>
     </section>
+    </DialogPortal>
   )
 }
 

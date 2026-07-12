@@ -44,6 +44,7 @@ import type {
   ResultDensity,
 } from './resultTypes'
 import {
+  DialogPortal,
   NativeButton,
   NativeEmptyState,
   NativeSegmentedControl,
@@ -1208,6 +1209,7 @@ export function ImagePreviewViewer({
   }
 
   return (
+    <DialogPortal>
     <section
       className="image-viewer-overlay"
       role="dialog"
@@ -1348,6 +1350,7 @@ export function ImagePreviewViewer({
         ›
       </NativeButton>
     </section>
+    </DialogPortal>
   )
 }
 

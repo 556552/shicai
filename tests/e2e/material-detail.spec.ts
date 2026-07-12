@@ -4,6 +4,22 @@ const FIXTURE_DATE = '2026-06-25 00:00:00'
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII='
 
+async function expectOverlayOnTop(page: Page, selector: string) {
+  const overlay = page.locator(selector)
+  await expect(overlay).toBeVisible()
+
+  const receivesPointerEvents = await overlay.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const hit = document.elementFromPoint(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+    )
+    return Boolean(hit && element.contains(hit))
+  })
+
+  expect(receivesPointerEvents).toBe(true)
+}
+
 function appData() {
   const items = [
     {
@@ -224,8 +240,16 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
 
   const mixedMaterial = page.locator('.material-display-button').nth(1)
   await mixedMaterial.click()
+  const detailImage = page.locator('.material-detail-dialog .media-result-image-button[title="detail.png"]')
+  await expect(detailImage).toBeVisible()
+  await detailImage.click()
+  await expectOverlayOnTop(page, '.image-viewer-overlay')
+  await page.locator('.image-viewer-overlay').getByTitle('关闭').click()
+
   await page.locator('.material-detail-dialog').getByRole('button', { name: '编辑' }).click()
   await expect(page.locator('.material-editor-dialog')).toBeVisible()
+  await expect(page.locator('.material-library-dialog')).toBeVisible()
+  await expectOverlayOnTop(page, '.material-editor-overlay')
 })
 
 test('material detail retries failed asset loading and reopens from cache', async ({ page }) => {

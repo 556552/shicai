@@ -6,6 +6,7 @@ import type { AmbientPalette } from './visualIdentity'
 import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
 import { dateStamp, formatFileSize, imageFileExtension } from './appSupport'
 import {
+  DialogPortal,
   NativeButton,
   NativeMenu,
   NativeSearchField,
@@ -276,6 +277,7 @@ export function BackgroundAssetDetailDialog({
   ]
 
   return (
+    <DialogPortal>
     <section
       className="native-dialog-overlay background-detail-overlay"
       role="dialog"
@@ -340,6 +342,7 @@ export function BackgroundAssetDetailDialog({
         </footer>
       </div>
     </section>
+    </DialogPortal>
   )
 }
 
@@ -491,6 +494,7 @@ export function BackgroundLibraryPanel({
   }
 
   return (
+    <DialogPortal>
     <div
       ref={backdropRef}
       className="background-library-backdrop"
@@ -708,5 +712,6 @@ export function BackgroundLibraryPanel({
         </div>
       </section>
     </div>
+    </DialogPortal>
   )
 }

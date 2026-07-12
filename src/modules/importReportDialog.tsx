@@ -9,7 +9,7 @@ import {
   importPriorityLabel,
   importTaskStatusLabel,
 } from './appSupport'
-import { NativeButton, NativeEmptyState, NativeMenu, NativeSearchField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField } from '../ui/native'
 
 export type ImportReportDialogProps = {
   busy: boolean
@@ -55,6 +55,7 @@ export function ImportReportDialog({
   onExportCsv,
 }: ImportReportDialogProps) {
   return (
+    <DialogPortal>
     <section
       className="import-report-overlay"
       role="dialog"
@@ -191,5 +192,6 @@ export function ImportReportDialog({
         </div>
       </div>
     </section>
+    </DialogPortal>
   )
 }

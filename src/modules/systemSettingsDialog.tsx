@@ -21,7 +21,7 @@ import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } fr
 import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
-import { NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import type { OperationJournalQuery } from './backendHooks'
 import type { WorkspaceModule } from './workspaceShell'
 import { THEME_OPTIONS, workspaceModuleLabel, type UserThemeMode } from './userExperience'
@@ -269,6 +269,7 @@ export function SystemSettingsDialog({
   }
 
   return (
+    <DialogPortal>
     <section
       className="system-settings-overlay"
       role="dialog"
@@ -639,5 +640,6 @@ export function SystemSettingsDialog({
         </div>
       </div>
     </section>
+    </DialogPortal>
   )
 }
