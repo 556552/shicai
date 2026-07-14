@@ -181,7 +181,7 @@ select:focus,
   min-height: var(--apple-touch-height);
   font-size: 17px;
   letter-spacing: 0;
-  box-shadow: 0 10px 28px rgba(250, 36, 60, 0.18);
+  box-shadow: none;
 }
 
 .tabs,
@@ -207,7 +207,7 @@ select:focus,
 .result-density-toggle button.active {
   color: #ffffff;
   background: var(--apple-accent);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  box-shadow: none;
 }
 
 .search-box input {

@@ -39,10 +39,8 @@
 .media-result-box,
 .text-result-preview {
   border-radius: var(--apple-radius-panel);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent),
-    var(--apple-surface-secondary);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  background: var(--apple-surface-secondary);
+  box-shadow: none;
 }
 
 .result-draft-panel {
@@ -117,7 +115,7 @@
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: none;
 }
 
 .media-result-card {
@@ -156,16 +154,14 @@
 
 .media-result-card:hover {
   border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 62%);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
+  box-shadow: none;
   transform: translateY(-1px);
 }
 
 .media-result-card.expanded {
   border-color: rgba(250, 36, 60, 0.34);
-  background:
-    linear-gradient(180deg, rgba(250, 36, 60, 0.06), transparent),
-    var(--apple-surface-solid);
-  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.08);
+  background: var(--apple-red-soft);
+  box-shadow: none;
 }
 
 .media-result-card:focus-within,
@@ -188,7 +184,7 @@
 }
 
 .media-result-card.has-media {
-  background: linear-gradient(180deg, var(--apple-surface-solid), var(--apple-bg-elevated));
+  background: var(--apple-surface-solid);
 }
 
 .media-result-index {
@@ -639,7 +635,7 @@
 
 @media (prefers-color-scheme: dark) {
   .result-header {
-    background: linear-gradient(180deg, var(--apple-surface), rgba(28, 28, 30, 0));
+    background: var(--apple-surface);
   }
 
   .media-result-card,

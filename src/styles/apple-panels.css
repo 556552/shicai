@@ -471,10 +471,8 @@
 .generator-page > .random-pool-status,
 .generator-page > .mix-panel,
 .generator-page > .display-config-panel {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent),
-    var(--apple-surface);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  background: var(--apple-surface);
+  box-shadow: none;
 }
 
 .generator-page .display-config-head,
@@ -753,9 +751,7 @@
   margin: 8px;
   padding: 12px 12px 12px 18px;
   border: 1px solid var(--apple-separator);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent),
-    var(--apple-surface-solid);
+  background: var(--apple-surface-solid);
   content-visibility: auto;
   contain-intrinsic-size: 180px;
 }
@@ -887,10 +883,8 @@
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   overflow: visible;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent),
-    var(--apple-surface-solid);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  background: var(--apple-surface-solid);
+  box-shadow: none;
 }
 
 .memory-review-row::before {
@@ -1366,9 +1360,7 @@
 
 .code-textarea {
   color: var(--apple-text);
-  background:
-    linear-gradient(90deg, var(--apple-control) 0, var(--apple-control) 40px, transparent 40px),
-    var(--apple-input);
+  background: var(--apple-input);
 }
 
 .media-result-box,
@@ -1401,9 +1393,7 @@
   margin: 10px;
   border: 1px dashed var(--apple-separator);
   border-radius: var(--apple-radius-panel);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent),
-    var(--apple-surface-secondary);
+  background: var(--apple-surface-secondary);
 }
 
 .material-list .native-empty-state,

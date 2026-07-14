@@ -40,7 +40,8 @@
 - 字体必须使用 `--apple-font`，代码内容使用 `--apple-mono`。
 - 普通控件高度使用 `--apple-control-height`，主操作和触控目标使用 `--apple-touch-height`。
 - 常规控件和面板圆角使用 `--apple-radius-control` / `--apple-radius-panel`。
-- toolbar、sidebar、sheet、dialog、result header 等材质必须使用 blur + saturate。
+- toolbar、sidebar、sheet、dialog、result header 可以使用克制的 blur + saturate，但背景必须是单色或单层半透明色。
+- 常规界面禁止装饰渐变、白色内高光、环境光和强调色光晕；普通面板不投影，浮层阴影统一使用 token。渐变只允许用于用户主动配置的全屏背景。
 - hover、active、selected、focus-visible、disabled、loading 状态必须完整。
 - 深色模式必须通过 token 和媒体查询覆盖，不允许在业务代码写死浅色前景/背景。
 - 移动端必须覆盖 safe-area，不能出现横向滚动、底部 tab 遮挡和旧三栏叠加。
@@ -91,7 +92,7 @@ Playwright 必须覆盖：
 - MySQL / 系统设置
 - 所有通用弹层
 
-验收内容包括系统字体、控件高度、8px 圆角、blur/saturate 材质、hover / active / selected / focus、safe-area、横向溢出、dialog aria、Escape、focus trap、busy 阻断、关闭后焦点恢复。
+验收内容包括系统字体、控件高度、8px 圆角、平面材质、无装饰渐变和光晕、必要的 blur/saturate、hover / active / selected / focus、safe-area、横向溢出、dialog aria、Escape、focus trap、busy 阻断、关闭后焦点恢复。
 
 ## 视觉预算
 

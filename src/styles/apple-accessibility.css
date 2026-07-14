@@ -54,11 +54,9 @@ select:focus-visible,
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background:
-    linear-gradient(110deg, transparent 0 32%, rgba(255, 255, 255, 0.36) 44%, transparent 56% 100%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent);
-  transform: translateX(-120%);
-  animation: apple-loading-sheen 1.8s var(--apple-ease) infinite;
+  background: var(--apple-control);
+  opacity: 0.32;
+  animation: apple-loading-pulse 1.8s var(--apple-ease) infinite alternate;
 }
 
 .app-busy button:not(:disabled),
@@ -68,9 +66,9 @@ select:focus-visible,
   cursor: progress;
 }
 
-@keyframes apple-loading-sheen {
+@keyframes apple-loading-pulse {
   to {
-    transform: translateX(120%);
+    opacity: 0.5;
   }
 }
 

@@ -268,6 +268,7 @@ test.describe('native visual acceptance', () => {
       const button = style('.native-button')
       const body = getComputedStyle(document.body)
       const panes = ['.group-panel', '.material-panel', '.side-panel']
+      const flatSurfaces = ['.topbar', '.quote-widget', ...panes, '.result-ambient-panel', '.media-result-box']
 
       if (!workspace || workspace.display !== 'grid') issues.push('workspace is not grid')
       if (!topbar || topbar.display !== 'flex') issues.push('topbar is not flex')
@@ -279,6 +280,16 @@ test.describe('native visual acceptance', () => {
         const element = document.querySelector<HTMLElement>(selector)
         if (!element || element.getBoundingClientRect().width < 80) issues.push(`${selector} is not visible`)
       }
+      for (const selector of flatSurfaces) {
+        const surface = style(selector)
+        if (surface && surface.backgroundImage !== 'none') issues.push(`${selector} has a decorative gradient`)
+      }
+      const ambientField = style('.ambient-surface > .ambient-field')
+      if (ambientField && ambientField.display !== 'none') issues.push('ambient field is still visible')
+      const generateButton = style('.generate-button')
+      if (generateButton && generateButton.boxShadow !== 'none') issues.push('generate button has a glow')
+      const brand = style('.brand-title span')
+      if (brand && brand.textShadow !== 'none') issues.push('brand title has a highlight')
       return issues
     })
 

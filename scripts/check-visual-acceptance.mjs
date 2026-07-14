@@ -92,6 +92,21 @@ function hasBlurSaturate(selector) {
   return blocksFor(selector).some((block) => /backdrop-filter:\s*blur\([^)]*\)\s+saturate\([^)]*\)/.test(block))
 }
 
+function cssRuleOwnerAt(source, index) {
+  let nestedBlocks = 0
+  for (let offset = index; offset >= 0; offset -= 1) {
+    if (source[offset] === '}') nestedBlocks += 1
+    if (source[offset] !== '{') continue
+    if (nestedBlocks > 0) {
+      nestedBlocks -= 1
+      continue
+    }
+    const previousClose = source.lastIndexOf('}', offset)
+    return source.slice(previousClose + 1, offset).trim()
+  }
+  return ''
+}
+
 const workspacePages = [
   ['generator', 'generator-workspace-page', '生成摘要'],
   ['materials', 'material-library-page', '素材库摘要'],
@@ -223,6 +238,29 @@ check(
 
 check('深色模式 token', sources.tokens.includes('@media (prefers-color-scheme: dark)'))
 check('深色模式组件补偿', sources.shell.includes('@media (prefers-color-scheme: dark)') || sources.effects.includes('@media (prefers-color-scheme: dark)'))
+const flatSurfaceSources = ['shell', 'controls', 'primitives', 'panels', 'results', 'dialogs', 'mobile', 'motion', 'accessibility']
+check(
+  '常规界面无亮面渐变',
+  flatSurfaceSources.every((sourceName) => !/(?:linear|radial|conic)-gradient\(/.test(sources[sourceName])),
+  '常规 UI 只能使用单色或半透明平面；渐变仅允许用于用户配置的全屏背景',
+)
+const effectGradientOwners = [...sources.effects.matchAll(/(?:linear|radial|conic)-gradient\(/g)]
+  .map((match) => cssRuleOwnerAt(sources.effects, match.index ?? 0))
+check(
+  '渐变仅属于全屏背景',
+  effectGradientOwners.every((owner) => owner.includes('.fullscreen-background')),
+  `发现非全屏背景渐变：${effectGradientOwners.filter((owner) => !owner.includes('.fullscreen-background')).join('；')}`,
+)
+check(
+  '平面材质 token',
+  includesAll(sources.tokens, ['--apple-shadow: none;', '--apple-bg: #1f1f1f;', '--apple-surface: #262628;']),
+  '暗色基底和普通面板阴影必须与 Apple Music 平面层级保持一致',
+)
+check(
+  '环境光关闭',
+  blocksFor('.ambient-surface > .ambient-field').some((block) => /display:\s*none/.test(block))
+    && blocksFor('.ambient-shader-backdrop').some((block) => /display:\s*none/.test(block)),
+)
 check('动效 token 唯一来源', includesAll(sources.tokens, ['--apple-motion-fast:', '--apple-motion-standard:', '--apple-motion-slow:', '--apple-spring:']) && !sources.motion.includes('--apple-motion-fast:'))
 check('动效使用 token', includesAll(sources.motion, ['var(--apple-motion-fast)', 'var(--apple-motion-standard)', 'var(--apple-spring)', 'prefers-reduced-motion']))
 check('动效标准覆盖 hover transform', sources.motion.includes('transform: translateY(-1px);'))

@@ -435,7 +435,7 @@
 
 .document-import-preview,
 .document-pdf-workbench {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent);
+  background: var(--apple-surface-secondary);
 }
 
 .document-import-overlay {
@@ -598,9 +598,7 @@
   gap: 12px;
   padding: 12px;
   overflow: auto;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent),
-    var(--apple-sidebar);
+  background: var(--apple-sidebar);
 }
 
 .document-import-section-head {
@@ -1679,7 +1677,7 @@
   justify-content: center;
   padding: 0;
   border: 1px solid rgba(235, 235, 245, 0.2);
-  border-radius: 14px;
+  border-radius: var(--apple-radius-panel);
   color: #ffffff;
   background: rgba(44, 44, 46, 0.72);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.26);
@@ -1923,9 +1921,7 @@
 }
 
 .material-library-dialog-body {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--apple-surface), transparent 18%), transparent),
-    var(--apple-surface-solid);
+  background: var(--apple-surface-solid);
 }
 
 .material-library-dialog-body > .bulk-area {
