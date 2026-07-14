@@ -716,6 +716,7 @@ function App() {
   })
   const complexDraftGroupRef = useRef<number | null>(null)
   const bulkInputGroupRef = useRef<number | null>(null)
+  const bulkInputReloadGroupRef = useRef<number | null>(null)
   const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
   const applyHistoryDetailRef = useRef<(
     entry: GenerationHistory,
@@ -804,11 +805,16 @@ function App() {
   const applyData = useCallback((next: AppData) => {
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
     const pagedMaterials = Boolean(next.materialPage)
-    const nextBulkInput = pagedMaterials ? bulkInputSnapshotRef.current : materialsTextForGroup(next.items, next.activeGroupId)
+    const shouldReloadBulkInput = bulkInputReloadGroupRef.current === next.activeGroupId
+    const nextBulkInput = pagedMaterials && !shouldReloadBulkInput
+      ? bulkInputSnapshotRef.current
+      : materialsTextForGroup(next.items, next.activeGroupId)
+    if (shouldReloadBulkInput) bulkInputReloadGroupRef.current = null
     bulkInputGroupRef.current = next.activeGroupId
     setBulkInput((current) => {
-      if (pagedMaterials) return current
-      if (!groupChanged && current !== bulkInputSnapshotRef.current && current !== SAMPLE_TEXT) {
+      // 打开素材库时以当前已载入的文字素材回显；常规刷新仍保留用户尚未保存的输入。
+      if (pagedMaterials && !shouldReloadBulkInput) return current
+      if (!shouldReloadBulkInput && !groupChanged && current !== bulkInputSnapshotRef.current && current !== SAMPLE_TEXT) {
         return current
       }
       bulkInputSnapshotRef.current = nextBulkInput
@@ -5982,10 +5988,14 @@ function App() {
     if (!statusOk || busy) return
     updateActiveWorkspaceModule('materials')
     setMobileView('materials')
+    bulkInputReloadGroupRef.current = groupId
     const loaded = groupId !== selectedGroupId
       ? await selectGroup(groupId)
       : await loadDataForGroup(groupId)
-    if (!loaded) return
+    if (!loaded) {
+      if (bulkInputReloadGroupRef.current === groupId) bulkInputReloadGroupRef.current = null
+      return
+    }
     setMaterialLibraryDialogOpen(true)
     const group = materialLibraryGroups.find((item) => item.id === groupId)
     rememberRecentOpen({

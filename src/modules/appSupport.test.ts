@@ -142,6 +142,19 @@ describe('app support random helpers', () => {
     expect(memorySourceName(null as never)).toBe('未知来源')
   })
 
+  it('echoes only text material values for the active library', () => {
+    const items = [
+      { id: 5, groupId: 1, itemType: 'text', value: '第二条文字' },
+      { id: 4, groupId: 1, itemType: 'gallery', value: 'gallery.webp' },
+      { id: 3, groupId: 1, itemType: 'mixed', value: '图文说明' },
+      { id: 2, groupId: 1, itemType: 'image', value: 'image.png' },
+      { id: 1, groupId: 1, itemType: 'text', value: '第一条文字' },
+      { id: 6, groupId: 2, itemType: 'text', value: '其他素材库文字' },
+    ]
+
+    expect(materialsTextForGroup(items as never, 1)).toBe('第一条文字\n第二条文字')
+  })
+
   it('keeps full import report items when list refresh returns only a preview window', () => {
     const fullSession = {
       id: 7,
