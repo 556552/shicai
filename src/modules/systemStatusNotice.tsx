@@ -1,17 +1,37 @@
 import { Database, X } from 'lucide-react'
-import { liveRegionRole } from './a11yStatus'
+import { useEffect, useRef } from 'react'
+import { liveRegionRole, shouldAutoDismissNotice } from './a11yStatus'
 import { useAnchoredOverlay } from './useAnchoredOverlay'
 import { DialogPortal, NativeButton } from '../ui/native'
 
 type SystemStatusNoticeProps = {
+  autoDismissMs?: number
   notice: string
   onClose: () => void
   statusMessage: string
   statusOk: boolean
 }
 
-export function SystemStatusNotice({ notice, onClose, statusMessage, statusOk }: SystemStatusNoticeProps) {
+export function SystemStatusNotice({
+  autoDismissMs = 3000,
+  notice,
+  onClose,
+  statusMessage,
+  statusOk,
+}: SystemStatusNoticeProps) {
   const { anchorRef, overlayStyle } = useAnchoredOverlay()
+  const onCloseRef = useRef(onClose)
+  const noticeRole = liveRegionRole(notice)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    if (!shouldAutoDismissNotice(notice) || !Number.isFinite(autoDismissMs) || autoDismissMs <= 0) return
+    const timer = window.setTimeout(() => onCloseRef.current(), autoDismissMs)
+    return () => window.clearTimeout(timer)
+  }, [autoDismissMs, notice])
 
   return (
     <div className="system-status-slot" ref={anchorRef}>
@@ -28,7 +48,7 @@ export function SystemStatusNotice({ notice, onClose, statusMessage, statusOk }:
         <DialogPortal>
           <div
             className="notice system-status-notice"
-            role={liveRegionRole(notice)}
+            role={noticeRole}
             aria-live="polite"
             style={overlayStyle}
           >
