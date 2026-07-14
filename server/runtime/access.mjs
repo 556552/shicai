@@ -1,6 +1,7 @@
-import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, rename, stat } from 'node:fs/promises'
 import { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
 import { errorMessage } from '../utils/errors.mjs'
+import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
 import {
   ACCESS_ALLOWED_IPS,
   ACCESS_COOKIE_SECURE_MODE,
@@ -18,7 +19,6 @@ import {
   accessLogPath,
   accessPath,
   auditLogPath,
-  dataDir,
   errorLogPath,
   logsDir,
 } from './config.mjs'
@@ -146,6 +146,7 @@ function normalizeStoredAccessConfig(value) {
 async function readStoredAccessConfig({ warn = true } = {}) {
   try {
     const content = await readFile(accessPath, 'utf8')
+    await ensurePrivateFileMode(accessPath)
     const normalized = normalizeStoredAccessConfig(JSON.parse(content))
     if (normalized) return normalized
     if (warn) console.warn('[config] server-data/access.json 无效，已重新生成手机访问密码')
@@ -175,8 +176,7 @@ async function readAccessConfig() {
 
   const password = randomBytes(16).toString('base64url')
   const config = createAccessConfig(password, 'generated')
-  await mkdir(dataDir, { recursive: true })
-  await writeFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
+  await writePrivateTextFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
   return {
     ...config,
     generatedPassword: password,
@@ -442,8 +442,7 @@ function accessReadOnly() {
 
 async function persistAccessConfig(config) {
   const { generatedPassword: _generatedPassword, ...persisted } = config ?? {}
-  await mkdir(dataDir, { recursive: true })
-  await writeFile(accessPath, `${JSON.stringify(persisted, null, 2)}\n`)
+  await writePrivateTextFile(accessPath, `${JSON.stringify(persisted, null, 2)}\n`)
 }
 
 async function saveAccessMode(options = {}) {

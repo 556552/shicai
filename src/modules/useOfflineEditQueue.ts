@@ -4,6 +4,7 @@ import { errorMessage } from './appSupport'
 import {
   appendOfflineEditQueue,
   countOfflineEditLines,
+  createOfflineEditRequestId,
   isOfflineQueueableError,
   offlineEditQueueStats,
   readOfflineEditQueue,
@@ -77,7 +78,7 @@ export function useBrowserConnectivity({
 }
 
 type OfflineEditMaterialBackend = {
-  addItems: (groupId: number, rawText: string, autoDeduplicate: boolean) => Promise<{ data: AppData }>
+  addItems: (groupId: number, rawText: string, autoDeduplicate: boolean, requestId?: string) => Promise<{ data: AppData }>
 }
 
 type OfflineEditQuoteBackend = {
@@ -86,6 +87,7 @@ type OfflineEditQuoteBackend = {
     rawText: string,
     autoDeduplicate: boolean,
     materialGroupId: number | null,
+    requestId?: string,
   ) => Promise<{ data: AppData }>
 }
 
@@ -125,27 +127,31 @@ export function useOfflineEditQueue({
     setQueue(readOfflineEditQueue())
   }, [])
 
-  const enqueue = useCallback((payload: OfflineEditPayload, itemCount: number, duplicateValues: string[]) => {
-    const { queue: nextQueue } = appendOfflineEditQueue(payload)
+  const enqueue = useCallback((payload: OfflineEditPayload, itemCount: number, duplicateValues: string[], requestId?: string) => {
+    const { queue: nextQueue } = appendOfflineEditQueue(payload, requestId)
     setQueue(nextQueue)
     const label = payload.target === 'material' ? '素材' : '语录'
     const duplicateText = duplicateValues.length ? `，跳过重复 ${duplicateValues.length} 条` : ''
     setNotice(`已离线暂存 ${itemCount} 条${label}${duplicateText}，联网后自动同步`)
   }, [setNotice])
 
-  const runQueueableSave = useCallback(async (action: () => Promise<void>, queueFallback: () => void) => {
+  const runQueueableSave = useCallback(async (
+    action: (requestId?: string) => Promise<void>,
+    queueFallback: (requestId?: string) => void,
+  ) => {
+    const requestId = browserMode ? createOfflineEditRequestId() : undefined
     if (browserMode && !isOnline) {
-      queueFallback()
+      queueFallback(requestId)
       return true
     }
     setBusy(true)
     try {
-      await action()
+      await action(requestId)
       return true
     } catch (error) {
       if (browserMode && isOfflineQueueableError(error)) {
         setIsOnline(false)
-        queueFallback()
+        queueFallback(requestId)
         return true
       }
       setNotice(errorMessage(error))
@@ -179,9 +185,9 @@ export function useOfflineEditQueue({
         refresh()
         try {
           if (entry.target === 'material') {
-            await materialBackend.addItems(entry.groupId, entry.rawText, entry.autoDeduplicate)
+            await materialBackend.addItems(entry.groupId, entry.rawText, entry.autoDeduplicate, entry.id)
           } else {
-            await quoteBackend.addQuotes(entry.groupId, entry.rawText, entry.autoDeduplicate, entry.materialGroupId)
+            await quoteBackend.addQuotes(entry.groupId, entry.rawText, entry.autoDeduplicate, entry.materialGroupId, entry.id)
           }
           syncedEntries += 1
           syncedLines += countOfflineEditLines(entry)

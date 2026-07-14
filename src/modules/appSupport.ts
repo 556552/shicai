@@ -588,6 +588,8 @@ export type AppData = {
   presets: GenerationPreset[]
   quoteGroups: QuoteGroup[]
   quoteItems: QuoteItem[]
+  quoteItemsTotal?: number
+  quoteItemsTruncated?: boolean
   tagStats?: TagStat[]
   memory: MemoryData
 }

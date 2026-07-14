@@ -23,7 +23,7 @@
 - 历史收藏跨设备同步，生成历史保存完整规则快照
 - 局域网手机浏览器访问，适合个人 iPhone 测试使用
 - 手机访问密码保护
-- PWA 安装、离线提示、网络恢复自动重试
+- HTTPS 安全上下文下支持 PWA 安装和离线缓存；所有浏览器模式支持离线提示、网络恢复自动重试
 - 生成规则预设保存、应用、删除
 - 固定随机种子、排除上次结果、多素材库按比例混合、历史规则完整复现
 - 图片/图文素材上传、压缩、预览、缺失提示和处理进度
@@ -83,6 +83,8 @@ http://192.168.x.x:4174
 
 在 iPhone Safari 打开这个地址即可使用。此模式会使用 `server-data/mysql-config.json` 保存手机服务的 MySQL 配置，默认仍连接 `random_token_studio` 数据库。
 
+局域网 IP 的普通 HTTP 模式用于直接访问，不具备浏览器要求的 PWA 安全上下文。需要安装到主屏幕并使用离线缓存时，请通过配置真实域名的 Caddy HTTPS 入口访问；页面只会在 HTTPS 或 localhost 下注册 Service Worker。
+
 首次启动手机服务时，会在终端显示一个手机访问密码，并保存到 `server-data/access.json`。手机打开地址后需要输入该密码。忘记密码时，可以删除 `server-data/access.json` 后重新启动服务生成新密码。
 
 也可以用环境变量指定固定密码：
@@ -91,7 +93,7 @@ http://192.168.x.x:4174
 MOBILE_ACCESS_PASSWORD=你的密码 npm run mobile
 ```
 
-Docker 或云部署前建议复制 `.env.example` 为 `.env`，至少设置 `MYSQL_ROOT_PASSWORD` 和 `MOBILE_ACCESS_PASSWORD`。应用容器会读取 `DB_HOST`、`DB_PORT`、`DB_USER`、`DB_PASSWORD`、`DB_NAME` 作为默认 MySQL 配置；`DB_PASSWORD` 留空时默认使用 `MYSQL_ROOT_PASSWORD`。镜像源、可信反向代理头等环境差异也通过 `.env` 配置，不需要改源码。
+Docker 或云部署前建议复制 `.env.example` 为 `.env`，至少设置 `MYSQL_ROOT_PASSWORD` 和 `MOBILE_ACCESS_PASSWORD`。短生命周期初始化容器会为新旧数据卷补建仅拥有当前业务库权限的 `random_token_studio_app`；`DB_PASSWORD` 留空时自动生成独立密码并以 `0600` 保存，应用容器不会获得 root 凭据。镜像源、容量限制等环境差异通过 `.env` 配置，不需要改源码。
 
 如果已经执行过 `npm run build`，也可以只启动手机服务：
 

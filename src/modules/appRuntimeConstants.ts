@@ -1,0 +1,19 @@
+export const IMPORT_REPORT_VIRTUAL_THRESHOLD = 350
+export const IMPORT_REPORT_ROW_HEIGHT = 92
+export const IMPORT_REPORT_OVERSCAN = 8
+export const RANDOM_SIMULATION_MAX_ITERATIONS = 5000
+export const RANDOM_SIMULATION_BATCH_SIZE = 100
+export const MATERIAL_VIRTUAL_THRESHOLD = 60
+export const HISTORY_VIRTUAL_THRESHOLD = 80
+export const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
+export const HISTORY_VIRTUAL_ROW_HEIGHT = 190
+export const IMPORT_SESSION_POLL_MS = 5000
+export const IMPORT_SESSION_IDLE_POLL_MS = 30000
+export const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
+
+export type PoolRiskState = {
+  availableCount: number
+  uniqueCount: number
+  warnings: string[]
+  errors: string[]
+}

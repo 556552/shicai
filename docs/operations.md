@@ -83,6 +83,10 @@ npm run check:structure
 - `ACCESS_COOKIE_SECURE`：访问 cookie 的 `Secure` 策略，默认 `auto`；HTTPS 或可信代理上报 `x-forwarded-proto=https` 时自动启用，也可设置为 `1` 强制启用。
 - `ACCESS_MAX_FAILURES` / `ACCESS_FAILURE_WINDOW_MS`：访问密码错误限流，默认 10 分钟内最多 8 次。
 - `ACCESS_TOKEN_TTL_MS`：浏览器访问 token 和 cookie 有效期，默认 7 天。
+- `DB_POOL_CONNECTION_LIMIT`：浏览器服务的 MySQL 连接池上限，默认 10。
+- `MUTATION_REQUEST_TTL_DAYS`：离线写入幂等请求记录保留天数，默认 30 天。
+- `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 20000；超大语录库可按部署容量调整。
+- `VITE_DOCUMENT_IMPORT_MAX_ITEMS` / `VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES` / `VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES`：文档预览块数、单文件和单批文件容量，默认 5000、100MB 和 300MB；这些值在构建前端镜像时生效。
 - `MAX_ZIP_RESTORE_ENTRIES` / `MAX_ZIP_ENTRY_BYTES` / `MAX_ZIP_MANIFEST_BYTES`：ZIP 恢复的文件数量、单文件和 manifest 大小限制。
 - `OPEN_WEBHOOK_TIMEOUT_MS` / `OPEN_WEBHOOK_ALLOWED_HOSTS`：开放能力 webhook 的发送超时和可选主机允许列表。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
@@ -92,7 +96,7 @@ npm run check:structure
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
 - `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。
 - `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码，Docker 部署前必须配置。
-- `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME`：应用容器默认 MySQL 连接配置；`DB_PASSWORD` 留空时默认使用 `MYSQL_ROOT_PASSWORD`。
+- `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_PASSWORD_FILE` / `DB_NAME`：应用容器默认 MySQL 连接配置；Docker 默认使用仅有当前业务库权限的 `random_token_studio_app`。`DB_PASSWORD` 留空时初始化容器会生成独立密码文件，业务容器不会获得 root 凭据。
 - `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。
 - `SITE_ADDRESS`：Caddy 服务入口，默认 `:80` 时提供 HTTP/IP 访问；设置为已验证的真实域名时，Caddy 自动申请证书并将 HTTP 重定向到 HTTPS。该变量由 Compose 注入 Caddy，不会传入 app。
 Caddyfile 必须受版本控制。不要在服务器上留下仅本机存在的域名 TLS 配置，否则下次标准发布会覆盖它。
@@ -208,6 +212,7 @@ docker image prune -f
 - `23 search_fulltext_indexes`：为全局搜索补充素材、语录、历史、导入任务和标签相关索引。
 - `24 analytics_reporting_indexes`：为统计报表按日期窗口、点击排行和随机命中排行补充组合索引。
 - `25 background_asset_soft_delete`：补齐已升级背景库的软删除字段和索引，保证备份与回收站查询可用。
+- `26 mutation_request_idempotency`：记录浏览器离线写入请求号和内容摘要，安全识别响应丢失后的重复提交。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
 

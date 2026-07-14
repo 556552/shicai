@@ -131,6 +131,16 @@ describe('command contracts', () => {
     })
     expect(() => validateCommandPayload('create_group', { name: '' })).toThrow(/素材库名称/)
     expect(() => validateCommandPayload('batch_delete_items', { ids: [] })).toThrow(/素材列表/)
+    expect(validateCommandPayload('add_items', {
+      groupId: 2,
+      rawText: 'A',
+      requestId: 'offline-material-1',
+    })).toMatchObject({ requestId: 'offline-material-1' })
+    expect(() => validateCommandPayload('add_items', {
+      groupId: 2,
+      rawText: 'A',
+      requestId: 'bad id',
+    })).toThrow(/请求编号/)
   })
 
   it('validates shared quote, history, memory, and background schemas', () => {
@@ -152,6 +162,12 @@ describe('command contracts', () => {
       pinned: false,
       materialGroupId: null,
     })
+    expect(validateCommandPayload('add_quotes', {
+      groupId: 3,
+      rawText: '语录',
+      materialGroupId: 2,
+      requestId: 'offline-quote-1',
+    })).toMatchObject({ requestId: 'offline-quote-1' })
     expect(validateCommandPayload('save_generation_history', {
       groupId: null,
       countRequested: '3',

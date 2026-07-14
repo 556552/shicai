@@ -1,8 +1,11 @@
-import { createMysqlConnection } from './connection.mjs'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { createMysqlConnection, createMysqlPool } from './connection.mjs'
 import { DEFAULT_SETTINGS, loadSettings, saveSettingsToDb } from './settings.mjs'
 import { readDbConfig } from './config.mjs'
 
 const SCHEMA_MIGRATION_LOCK_TIMEOUT_SECONDS = 30
+const connectionScope = new AsyncLocalStorage()
+let activePoolEntry = null
 
 export async function ensureSchemaMigrationsTable(conn) {
   await conn.query(`
@@ -75,12 +78,64 @@ export async function ensureDatabase(config, migrations = []) {
 
 export async function withMigratedConnection(migrations, handler) {
   const config = await readDbConfig()
+  const entry = poolEntryFor(config, migrations)
+  const scoped = connectionScope.getStore()
+  // 中文注释：业务命令刷新完整数据时会嵌套访问数据库，复用当前租约可避免连接池被并发请求互相占满。
+  if (scoped?.active && scoped.entry === entry) return handler(scoped.conn)
+
   let conn
+  let scope
+  entry.leases += 1
   try {
-    conn = await createMysqlConnection(config)
-    await runSchemaMigrations(conn, migrations)
-    return await handler(conn)
+    await entry.ready
+    conn = await entry.pool.getConnection()
+    scope = { active: true, conn, entry }
+    return await connectionScope.run(scope, () => handler(conn))
   } finally {
-    await conn?.end()
+    if (scope) scope.active = false
+    if (conn) {
+      await conn.rollback().catch(() => undefined)
+      conn.release()
+    }
+    entry.leases -= 1
+    closeRetiredPool(entry)
   }
+}
+
+function poolEntryFor(config, migrations) {
+  const fingerprint = JSON.stringify([
+    config.host.trim(),
+    Number(config.port),
+    config.user.trim(),
+    config.password ?? '',
+    config.database.trim(),
+  ])
+  if (activePoolEntry?.fingerprint === fingerprint) return activePoolEntry
+
+  const previous = activePoolEntry
+  const entry = {
+    fingerprint,
+    pool: createMysqlPool(config),
+    leases: 0,
+    retired: false,
+    ready: null,
+  }
+  entry.ready = ensureDatabase(config, migrations).catch((error) => {
+    entry.retired = true
+    if (activePoolEntry === entry) activePoolEntry = null
+    closeRetiredPool(entry)
+    throw error
+  })
+  activePoolEntry = entry
+  if (previous) {
+    previous.retired = true
+    closeRetiredPool(previous)
+  }
+  return entry
+}
+
+function closeRetiredPool(entry) {
+  if (!entry?.retired || entry.leases > 0 || entry.closing) return
+  entry.closing = true
+  void entry.pool.end().catch(() => undefined)
 }

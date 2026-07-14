@@ -1,9 +1,110 @@
 use crate::{
-    clear_random_stats_data, generate_random_selection_data, load_items_for_groups_data,
-    load_random_stats_data, AppResult, ClearRandomStatsResult, MaterialItem, RandomPreviousPayload,
-    RandomRulePayload, RandomSelectionResponse, RandomStatsRow,
+    clear_random_stats_data, generate_random_selection_data, id_list, load_items_for_groups_data,
+    load_random_stats_data, unique_ids, AppResult, ClearRandomStatsResult, MaterialItem,
+    RandomPreviousPayload, RandomRulePayload, RandomSelectionResponse, RandomStatsRow,
 };
+use mysql::{params, prelude::Queryable, PooledConn};
+use std::collections::HashSet;
 use tauri::AppHandle;
+
+const RANDOM_STATS_BATCH_SIZE: usize = 1_000;
+
+fn random_stats_group_ids(
+    group_id: Option<u64>,
+    rule_snapshot: Option<&serde_json::Value>,
+) -> Vec<u64> {
+    if rule_snapshot
+        .and_then(|value| value.get("useMixedGroups"))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+    {
+        if let Some(values) = rule_snapshot
+            .and_then(|value| value.get("activeMixedGroupIds"))
+            .and_then(|value| value.as_array())
+        {
+            return unique_ids(
+                values
+                    .iter()
+                    .filter_map(|value| value.as_u64())
+                    .filter(|id| *id > 0)
+                    .collect(),
+            );
+        }
+    }
+    group_id.filter(|id| *id > 0).into_iter().collect()
+}
+
+pub(crate) fn sync_random_item_stats(
+    conn: &mut PooledConn,
+    history_id: u64,
+    result_item_ids: &[u64],
+    rule_snapshot: Option<&serde_json::Value>,
+    group_id: Option<u64>,
+) -> AppResult<()> {
+    let selected_ids = result_item_ids
+        .iter()
+        .copied()
+        .filter(|id| *id > 0)
+        .collect::<Vec<_>>();
+    let selected_set = selected_ids.iter().copied().collect::<HashSet<_>>();
+    let group_ids = random_stats_group_ids(group_id, rule_snapshot);
+    let mut candidate_ids = selected_set.clone();
+    if !group_ids.is_empty() {
+        let rows: Vec<u64> = conn
+            .query(format!(
+                "SELECT id FROM material_items WHERE group_id IN ({}) AND enabled = 1 AND deleted_at IS NULL",
+                id_list(&group_ids),
+            ))
+            .map_err(|err| format!("无法读取随机候选统计：{err}"))?;
+        candidate_ids.extend(rows.into_iter().filter(|id| *id > 0));
+    }
+
+    let mut missed_ids = candidate_ids
+        .into_iter()
+        .filter(|id| !selected_set.contains(id))
+        .collect::<Vec<_>>();
+    missed_ids.sort_unstable();
+    // 中文注释：批量更新大素材库的未命中统计，避免每个候选执行一次数据库往返。
+    for missed_id_batch in missed_ids.chunks(RANDOM_STATS_BATCH_SIZE) {
+        conn.query_drop(format!(
+            r#"
+            INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds)
+            SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 0, 1
+            FROM material_items
+            WHERE id IN ({})
+            ON DUPLICATE KEY UPDATE
+                group_id = VALUES(group_id),
+                unique_key = VALUES(unique_key),
+                miss_rounds = miss_rounds + 1,
+                updated_at = CURRENT_TIMESTAMP
+            "#,
+            id_list(missed_id_batch),
+        ))
+        .map_err(|err| format!("无法更新随机未中统计：{err}"))?;
+    }
+    for item_id in selected_ids {
+        conn.exec_drop(
+            r#"
+            INSERT INTO random_item_stats
+                (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_history_id, last_hit_at)
+            SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 1, 0, :history_id, CURRENT_TIMESTAMP
+            FROM material_items
+            WHERE id = :item_id
+            ON DUPLICATE KEY UPDATE
+                group_id = VALUES(group_id),
+                unique_key = VALUES(unique_key),
+                hit_count = hit_count + 1,
+                miss_rounds = 0,
+                last_hit_history_id = VALUES(last_hit_history_id),
+                last_hit_at = VALUES(last_hit_at),
+                updated_at = CURRENT_TIMESTAMP
+            "#,
+            params! { "history_id" => history_id, "item_id" => item_id },
+        )
+        .map_err(|err| format!("无法更新随机命中统计：{err}"))?;
+    }
+    Ok(())
+}
 
 // 中文注释：随机命令入口保持轻量，具体抽取、统计和素材加载逻辑继续复用 lib.rs 的领域函数。
 #[tauri::command]
@@ -40,4 +141,21 @@ pub(crate) fn clear_random_stats(
     group_id: Option<u64>,
 ) -> AppResult<ClearRandomStatsResult> {
     clear_random_stats_data(app, group_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::random_stats_group_ids;
+    use serde_json::json;
+
+    #[test]
+    fn random_stats_group_ids_prefers_unique_mixed_groups() {
+        let snapshot = json!({
+            "useMixedGroups": true,
+            "activeMixedGroupIds": [3, 2, 3, 0, null]
+        });
+
+        assert_eq!(random_stats_group_ids(Some(9), Some(&snapshot)), vec![2, 3]);
+        assert_eq!(random_stats_group_ids(Some(9), None), vec![9]);
+    }
 }

@@ -343,8 +343,8 @@ export function useBackgroundBackend() {
 
 export function useMaterialBackend() {
   return useMemo(() => ({
-    addItems: (groupId: number, rawText: string, autoDeduplicate: boolean) =>
-      callBackend<MutationResult>('add_items', { groupId, rawText, autoDeduplicate }),
+    addItems: (groupId: number, rawText: string, autoDeduplicate: boolean, requestId?: string) =>
+      callBackend<MutationResult>('add_items', { groupId, rawText, autoDeduplicate, ...(requestId ? { requestId } : {}) }),
     addComplexItems: (groupId: number, entries: ComplexMaterialPayload[], autoDeduplicate = true) =>
       callBackend<MutationResult>('add_complex_items', { groupId, entries, autoDeduplicate }),
     batchDeleteItems: (ids: number[], groupId: number | null) =>
@@ -464,8 +464,8 @@ export function useMemoryBackend() {
 
 export function useQuoteBackend() {
   return useMemo(() => ({
-    addQuotes: (groupId: number, rawText: string, autoDeduplicate: boolean, materialGroupId: number | null) =>
-      callBackend<MutationResult>('add_quotes', { groupId, rawText, autoDeduplicate, materialGroupId }),
+    addQuotes: (groupId: number, rawText: string, autoDeduplicate: boolean, materialGroupId: number | null, requestId?: string) =>
+      callBackend<MutationResult>('add_quotes', { groupId, rawText, autoDeduplicate, materialGroupId, ...(requestId ? { requestId } : {}) }),
     createQuoteGroup: (name: string, materialGroupId: number | null) =>
       callBackend<MutationResult>('create_quote_group', { name, materialGroupId }),
     deleteQuote: (id: number, materialGroupId: number | null) =>

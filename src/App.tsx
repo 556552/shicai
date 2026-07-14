@@ -127,6 +127,7 @@ import {
   Workspace
 } from './ui/native'
 import { useDialogA11y } from './modules/dialogA11y'
+import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { SystemStatusNotice } from './modules/systemStatusNotice'
 import {
   DISPLAY_PRESETS,
@@ -332,6 +333,7 @@ import {
 import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflineEditQueue'
 import { liveRegionRole } from './modules/a11yStatus'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
+import { HISTORY_VIRTUAL_ROW_HEIGHT, HISTORY_VIRTUAL_THRESHOLD, IMPORT_REPORT_OVERSCAN, IMPORT_REPORT_ROW_HEIGHT, IMPORT_REPORT_VIRTUAL_THRESHOLD, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
 import {
   listenToFullscreenBackgroundFallbackChange,
   mobileViewForWorkspace,
@@ -452,25 +454,6 @@ const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
 
-const IMPORT_REPORT_VIRTUAL_THRESHOLD = 350
-const IMPORT_REPORT_ROW_HEIGHT = 92
-const IMPORT_REPORT_OVERSCAN = 8
-const RANDOM_SIMULATION_MAX_ITERATIONS = 5000
-const RANDOM_SIMULATION_BATCH_SIZE = 100
-const MATERIAL_VIRTUAL_THRESHOLD = 60
-const HISTORY_VIRTUAL_THRESHOLD = 80
-const MATERIAL_VIRTUAL_ROW_HEIGHT = 76
-const HISTORY_VIRTUAL_ROW_HEIGHT = 190
-const IMPORT_SESSION_POLL_MS = 5000
-const IMPORT_SESSION_IDLE_POLL_MS = 30000
-const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
-
-type PoolRiskState = {
-  availableCount: number
-  uniqueCount: number
-  warnings: string[]
-  errors: string[]
-}
 function App() {
   const [data, setData] = useState<AppData | null>(null)
   const [dbConfig, setDbConfig] = useState<DbConfig>(DEFAULT_DB_CONFIG)
@@ -1765,55 +1748,23 @@ function App() {
     [data?.presets, selectedPresetId],
   )
 
-  const selectedQuoteGroup = useMemo(
-    () => data?.quoteGroups.find((group) => group.id === selectedQuoteGroupId) ?? null,
-    [data?.quoteGroups, selectedQuoteGroupId],
-  )
-  const quoteItemsForGroup = useMemo(() => {
-    if (!data || selectedQuoteGroupId === null) return []
-    return data.quoteItems.filter((item) => item.groupId === selectedQuoteGroupId)
-  }, [data, selectedQuoteGroupId])
-
-  const enabledQuoteItems = useMemo(
-    () => quoteItemsForGroup.filter((item) => item.enabled && item.value.trim()),
-    [quoteItemsForGroup],
-  )
-
-  const quoteTagOptions = useMemo(
-    () => uniqueTags(quoteItemsForGroup.flatMap(quoteTags)),
-    [quoteItemsForGroup],
-  )
-  const quoteWeightSummary = useMemo(() => {
-    const enabled = quoteItemsForGroup.filter((item) => item.enabled)
-    const totalWeight = enabled.reduce((sum, item) => sum + normalizedWeight(item.weight), 0)
-    const pinnedCount = quoteItemsForGroup.filter((item) => item.pinned).length
-    return { totalWeight, pinnedCount }
-  }, [quoteItemsForGroup])
-  const filteredQuoteItems = useMemo(() => {
-    const keyword = quoteSearchTerm.trim().toLowerCase()
-    return quoteItemsForGroup
-      .filter((item) => {
-        if (quoteStatusFilter === 'enabled' && !item.enabled) return false
-        if (quoteStatusFilter === 'disabled' && item.enabled) return false
-        if (quoteStatusFilter === 'pinned' && !item.pinned) return false
-        const tags = quoteTags(item)
-        if (quoteTagFilter && !tags.includes(quoteTagFilter)) return false
-        if (!keyword) return true
-        return item.value.toLowerCase().includes(keyword) || tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
-      })
-      .sort((left, right) => {
-        if (quoteSortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt)
-        if (quoteSortMode === 'weight_desc') return normalizedWeight(right.weight) - normalizedWeight(left.weight)
-        if (quoteSortMode === 'weight_asc') return normalizedWeight(left.weight) - normalizedWeight(right.weight)
-        if (quoteSortMode === 'pinned_first') return Number(right.pinned) - Number(left.pinned)
-        return timeValue(right.updatedAt) - timeValue(left.updatedAt)
-      })
-  }, [quoteItemsForGroup, quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter])
-
-  const currentQuote = useMemo(
-    () => data?.quoteItems.find((item) => item.id === currentQuoteId) ?? null,
-    [currentQuoteId, data?.quoteItems],
-  )
+  const {
+    currentQuote,
+    enabledQuoteItems,
+    filteredQuoteItems,
+    quoteItemsForGroup,
+    quoteTagOptions,
+    quoteWeightSummary,
+    selectedQuoteGroup,
+  } = useQuoteWorkspaceData({
+    data,
+    currentQuoteId,
+    selectedQuoteGroupId,
+    quoteSearchTerm,
+    quoteSortMode,
+    quoteStatusFilter,
+    quoteTagFilter,
+  })
 
   const fallbackResultItems = useMemo(
     () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
@@ -3261,8 +3212,8 @@ function App() {
     const previousItemIds = new Set(currentItems.map((item) => item.id))
     const activeGroupId = selectedGroupId
 
-    await offlineEdits.runQueueableSave(async () => {
-      const result = await materialBackend.addItems(activeGroupId, valuesToSave.join('\n'), true)
+    await offlineEdits.runQueueableSave(async (requestId) => {
+      const result = await materialBackend.addItems(activeGroupId, valuesToSave.join('\n'), true, requestId)
       const insertedItems = result.data.items.filter(
         (item) => item.groupId === activeGroupId && !previousItemIds.has(item.id),
       )
@@ -3277,13 +3228,13 @@ function App() {
       applyData(result.data)
       setNotice(formatSaveNotice(insertedItems.length || valuesToSave.length, duplicateValues))
       focusAfterStateUpdate(bulkTextareaRef.current)
-    }, () => {
+    }, (requestId) => {
       offlineEdits.enqueue({
         target: 'material',
         groupId: activeGroupId,
         rawText: valuesToSave.join('\n'),
         autoDeduplicate: true,
-      }, valuesToSave.length, duplicateValues)
+      }, valuesToSave.length, duplicateValues, requestId)
       focusAfterStateUpdate(bulkTextareaRef.current)
     })
   }
@@ -5760,19 +5711,19 @@ function App() {
       return
     }
 
-    await offlineEdits.runQueueableSave(async () => {
-      const result = await quoteBackend.addQuotes(selectedQuoteGroupId, valuesToSave.join('\n'), true, selectedGroupId)
+    await offlineEdits.runQueueableSave(async (requestId) => {
+      const result = await quoteBackend.addQuotes(selectedQuoteGroupId, valuesToSave.join('\n'), true, selectedGroupId, requestId)
       setQuoteInput('')
       applyData(result.data)
       setNotice(formatQuoteSaveNotice(valuesToSave.length, duplicateValues))
-    }, () => {
+    }, (requestId) => {
       offlineEdits.enqueue({
         target: 'quote',
         groupId: selectedQuoteGroupId,
         rawText: valuesToSave.join('\n'),
         autoDeduplicate: true,
         materialGroupId: selectedGroupId,
-      }, valuesToSave.length, duplicateValues)
+      }, valuesToSave.length, duplicateValues, requestId)
       setQuoteInput('')
     })
   }
@@ -8791,7 +8742,7 @@ function App() {
                     <strong>{selectedQuoteGroup?.name ?? '未选择'}</strong>
                   </div>
                   <div className="stat-strip">
-                    <span>{quoteItemsForGroup.length} 条</span>
+                    <span>{quoteItemsForGroup.length}{selectedQuoteGroup && quoteItemsForGroup.length < selectedQuoteGroup.itemCount ? `/${selectedQuoteGroup.itemCount}` : ''} 条</span>
                     <span>{enabledQuoteItems.length} 可用</span>
                     <span>权重 {quoteWeightSummary.totalWeight.toFixed(1)}</span>
                     <span>{quoteWeightSummary.pinnedCount} 固定</span>

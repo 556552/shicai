@@ -56,11 +56,11 @@ export function readOfflineEditQueue(): OfflineEditQueueEntry[] {
   }
 }
 
-export function appendOfflineEditQueue(payload: OfflineEditPayload) {
+export function appendOfflineEditQueue(payload: OfflineEditPayload, requestId = createOfflineEditRequestId()) {
   const now = new Date().toISOString()
   const entry: OfflineEditQueueEntry = {
     ...payload,
-    id: createOfflineEditId(),
+    id: requestId,
     status: 'pending',
     createdAt: now,
     updatedAt: now,
@@ -127,7 +127,7 @@ function normalizeOfflineEditEntry(value: unknown): OfflineEditQueueEntry | null
   const now = new Date().toISOString()
   const materialGroupId = Number((source as { materialGroupId?: unknown }).materialGroupId)
   return {
-    id: typeof source.id === 'string' && source.id ? source.id : createOfflineEditId(),
+    id: typeof source.id === 'string' && source.id ? source.id : createOfflineEditRequestId(),
     target,
     groupId,
     rawText,
@@ -142,7 +142,7 @@ function normalizeOfflineEditEntry(value: unknown): OfflineEditQueueEntry | null
   } as OfflineEditQueueEntry
 }
 
-function createOfflineEditId() {
+export function createOfflineEditRequestId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }

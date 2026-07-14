@@ -16,6 +16,7 @@ const serverRuntimeFiles = [
   'server/runtime/import-queue.mjs',
   'server/runtime/ops.mjs',
   'server/runtime/backup-zip.mjs',
+  'server/runtime/backup-data-helpers.mjs',
   'server/runtime/operation-journal.mjs',
   'server/runtime/open-capabilities.mjs',
   'server/runtime/http.mjs',
@@ -153,6 +154,25 @@ assertScriptIncludes('check:backend-parity', 'scripts/check-backend-parity.mjs')
 assertScriptIncludes('build', 'npm run check:backend-parity')
 assertIncludes(validateOpsSource, 'npm run check:backend-parity', 'scripts/validate-ops.sh')
 assertIncludes(workflowSource, 'npm run check:backend-parity', '.github/workflows/structure-governance.yml')
+function assertWorkflowPath(path) {
+  const broadPath = path.startsWith('src-tauri/')
+    ? 'src-tauri/**'
+    : path.startsWith('src/')
+      ? 'src/**'
+      : path.startsWith('server/')
+        ? 'server/**'
+        : path.startsWith('scripts/')
+          ? 'scripts/**'
+          : path.startsWith('tests/')
+            ? 'tests/**'
+            : path.startsWith('docs/')
+              ? 'docs/**'
+            : null
+  if (workflowSource.includes(path) || (broadPath && workflowSource.includes(broadPath))) return
+  console.error(`.github/workflows/structure-governance.yml paths 缺少：${path}`)
+  process.exit(1)
+}
+
 for (const path of [
   'scripts/check-backend-parity.mjs',
   'server/lan-server.mjs',
@@ -205,16 +225,16 @@ for (const path of [
   'scripts/validate-ops.sh',
   'docs/operations.md',
 ]) {
-  assertIncludes(workflowSource, path, '.github/workflows/structure-governance.yml paths')
+  assertWorkflowPath(path)
 }
 for (const path of serverDomainFiles) {
-  assertIncludes(workflowSource, path, '.github/workflows/structure-governance.yml paths')
+  assertWorkflowPath(path)
 }
-assertIncludes(workflowSource, 'server/domain/**', '.github/workflows/structure-governance.yml paths')
-assertIncludes(workflowSource, 'server/runtime/**', '.github/workflows/structure-governance.yml paths')
-assertIncludes(workflowSource, 'server/db/**', '.github/workflows/structure-governance.yml paths')
-assertIncludes(workflowSource, 'server/media/**', '.github/workflows/structure-governance.yml paths')
-assertIncludes(workflowSource, 'server/utils/**', '.github/workflows/structure-governance.yml paths')
+assertWorkflowPath('server/domain/**')
+assertWorkflowPath('server/runtime/**')
+assertWorkflowPath('server/db/**')
+assertWorkflowPath('server/media/**')
+assertWorkflowPath('server/utils/**')
 assertIncludes(workflowSource, 'npm run validate:ops', '.github/workflows/structure-governance.yml')
 assertIncludes(pullRequestTemplate, 'npm run check:backend-parity', '.github/pull_request_template.md')
 for (const contractTopic of [

@@ -1,10 +1,10 @@
 import mysql from 'mysql2/promise'
 import { errorMessage } from '../utils/errors.mjs'
-import { readDbConfig, validateDbConfig } from './config.mjs'
+import { DB_POOL_CONNECTION_LIMIT, readDbConfig, validateDbConfig } from './config.mjs'
 
-export async function createMysqlConnection(config, includeDatabase = true) {
+function mysqlConnectionOptions(config, includeDatabase = true) {
   validateDbConfig(config)
-  return mysql.createConnection({
+  return {
     host: config.host.trim(),
     port: Number(config.port),
     user: config.user.trim(),
@@ -12,6 +12,20 @@ export async function createMysqlConnection(config, includeDatabase = true) {
     database: includeDatabase ? config.database.trim() : undefined,
     charset: 'utf8mb4',
     dateStrings: true,
+  }
+}
+
+export async function createMysqlConnection(config, includeDatabase = true) {
+  return mysql.createConnection(mysqlConnectionOptions(config, includeDatabase))
+}
+
+export function createMysqlPool(config) {
+  return mysql.createPool({
+    ...mysqlConnectionOptions(config),
+    waitForConnections: true,
+    connectionLimit: DB_POOL_CONNECTION_LIMIT,
+    queueLimit: 0,
+    enableKeepAlive: true,
   })
 }
 

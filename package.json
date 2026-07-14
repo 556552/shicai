@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run check:commands && npm run check:structure && npm run check:backend-parity && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build && npm run check:lazy-chunks",
-    "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests *.config.ts",
+    "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests server shared scripts *.config.ts",
     "test": "vitest run src",
     "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts src/CodeBlock.test.tsx src/MarkdownDisplay.test.tsx",
     "check:display": "npx tsc -b --noEmit && npm run test:display",

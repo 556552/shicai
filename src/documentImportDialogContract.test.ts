@@ -18,11 +18,12 @@ describe('document import dialog contract', () => {
     expect(dialogSource).not.toContain('!pdfSources.length')
   })
 
-  it('keeps smart PDF slicing unlimited while batching analysis and crop work', () => {
+  it('keeps smart PDF slicing batched with a configurable preview capacity', () => {
     expect(dialogSource).toContain('batchAnalyzeImageRectsWithWorker(page.file, bandRects, false)')
     expect(dialogSource).toContain('batchSliceImageWithWorker(page.file, rects')
     expect(dialogSource).not.toMatch(/bandRects\.slice\(|rects\.slice\(/)
-    expect(dialogSource).not.toContain('MAX_DOCUMENT_IMPORT_ITEMS')
+    expect(dialogSource).toContain('import.meta.env.VITE_DOCUMENT_IMPORT_MAX_ITEMS')
+    expect(dialogSource).toContain('items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS')
     expect(appSource).toContain('saveDocumentDraftBatches(drafts, MAX_COMPLEX_MATERIAL_ITEMS')
   })
 })

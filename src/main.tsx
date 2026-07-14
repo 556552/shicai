@@ -73,7 +73,7 @@ createRoot(rootElement).render(
   </StrictMode>,
 )
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && window.isSecureContext) {
   if ('__TAURI_INTERNALS__' in window) {
     navigator.serviceWorker
       .getRegistrations()

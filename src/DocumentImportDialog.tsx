@@ -166,9 +166,10 @@ const SMART_SLICE_PADDING = 18
 const PDF_RENDER_BACKGROUND = 'white'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
-const DOCUMENT_IMPORT_MAX_FILE_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES)
-const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES)
-// 中文注释：文档导入默认不限制原始文件大小；需要部署侧限流时可用 VITE_DOCUMENT_IMPORT_MAX_*_BYTES 配置。
+const DOCUMENT_IMPORT_MAX_FILE_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES) ?? 100 * 1024 * 1024
+const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES) ?? 300 * 1024 * 1024
+const MAX_DOCUMENT_IMPORT_ITEMS = Math.min(100000, Math.max(100, Math.floor(Number(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_ITEMS) || 5000)))
+// 中文注释：默认容量兼顾大型文档和浏览器稳定性，特殊部署可通过 VITE_DOCUMENT_IMPORT_MAX_* 调整。
 const DOCUMENT_IMPORT_FILE_READ_LIMITS = {
   maxBytes: DOCUMENT_IMPORT_MAX_FILE_BYTES,
   maxTotalBytes: DOCUMENT_IMPORT_MAX_TOTAL_BYTES,
@@ -507,7 +508,7 @@ export function DocumentImportDialog({
       setSplitOptions(nextOptions)
       setTextContent(content)
       const preview = previewTextSplit(content, imported.fileName, nextOptions)
-      replaceItems(textBlocksToItems(preview.blocks))
+      if (!replaceItems(textBlocksToItems(preview.blocks))) return
       setStatusText(preview.smartResult
         ? smartImportStatus(preview.blocks.length, preview.smartResult)
         : `已读取 ${imported.fileName}，可继续调整拆分规则`)
@@ -525,7 +526,7 @@ export function DocumentImportDialog({
     })
     const item = imageFileToPreviewItem(file, name)
     if (!isCurrentDocumentJob(documentJobId)) return
-    replaceItems([item])
+    if (!replaceItems([item])) return
     setStatusText(`已读取图片 ${name}，可直接保存或继续调整分发规则`)
   }
 
@@ -618,7 +619,7 @@ export function DocumentImportDialog({
     }
     const preview = previewTextSplit(textContent, fileName || pdfState?.fileName || '导入文档', splitOptions)
     const blocks = preview.blocks
-    replaceItems(textBlocksToItems(blocks))
+    if (!replaceItems(textBlocksToItems(blocks))) return
     setStatusText(preview.smartResult
       ? smartImportStatus(blocks.length, preview.smartResult)
       : `已按当前规则拆分为 ${blocks.length} 块`)
@@ -1518,15 +1519,26 @@ export function DocumentImportDialog({
   }
 
   function replaceItems(nextItems: DocumentPreviewItem[]) {
+    if (nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS) {
+      revokePreviewItems(nextItems)
+      setStatusText(`预览最多保留 ${MAX_DOCUMENT_IMPORT_ITEMS} 块，可通过 VITE_DOCUMENT_IMPORT_MAX_ITEMS 调整`)
+      return false
+    }
     retainPreviewItemUrls(nextItems)
     setItems(nextItems)
     setExpandedIds(new Set())
     setActivePdfGalleryItemId('')
+    return true
   }
 
   function appendPreviewItems(nextItems: DocumentPreviewItem[], message: string) {
     if (!nextItems.length) {
       setStatusText('没有可加入的切片')
+      return false
+    }
+    if (items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS) {
+      revokePreviewItems(nextItems)
+      setStatusText(`预览最多保留 ${MAX_DOCUMENT_IMPORT_ITEMS} 块，请先保存或调整 VITE_DOCUMENT_IMPORT_MAX_ITEMS`)
       return false
     }
     const nextBytes = nextItems.reduce((sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0), 0)

@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
-import path from 'node:path'
+import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
 import {
   OPEN_WEBHOOK_ALLOWED_HOSTS,
   OPEN_WEBHOOK_TIMEOUT_MS,
@@ -123,7 +123,9 @@ async function assertWebhookTargetAllowed(url) {
 
 export async function loadOpenCapabilitySettings() {
   try {
-    return normalizeOpenCapabilitySettings(JSON.parse(await readFile(openCapabilitiesPath, 'utf8')))
+    const settings = normalizeOpenCapabilitySettings(JSON.parse(await readFile(openCapabilitiesPath, 'utf8')))
+    await ensurePrivateFileMode(openCapabilitiesPath)
+    return settings
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error
     return normalizeOpenCapabilitySettings()
@@ -164,8 +166,7 @@ export async function resolveOpenCapabilitySettings(settings) {
 
 export async function saveOpenCapabilitySettings(settings) {
   const normalized = await resolveOpenCapabilitySettings(settings)
-  await mkdir(path.dirname(openCapabilitiesPath), { recursive: true })
-  await writeFile(openCapabilitiesPath, `${JSON.stringify(normalized, null, 2)}\n`)
+  await writePrivateTextFile(openCapabilitiesPath, `${JSON.stringify(normalized, null, 2)}\n`)
   return normalized
 }
 

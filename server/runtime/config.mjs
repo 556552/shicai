@@ -23,6 +23,7 @@ export const MAX_LOG_BYTES = 10 * 1024 * 1024
 export const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
 export const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
 export const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
+export const MUTATION_REQUEST_TTL_DAYS = readNumberEnv('MUTATION_REQUEST_TTL_DAYS', 30, { integer: true, min: 1, max: 365 })
 export const DEFAULT_BACKUP_ASSET_BYTES = 128 * 1024 * 1024
 export const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', Math.max(MAX_BACKUP_ASSET_BYTES, 160 * 1024 * 1024), { integer: true, min: 1024 * 1024 })
@@ -30,6 +31,7 @@ export const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 24 * 102
 export const MAX_ZIP_RESTORE_ENTRIES = readNumberEnv('MAX_ZIP_RESTORE_ENTRIES', 10000, { integer: true, min: 1, max: 100000 })
 export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
+export const MAX_APP_QUOTE_ITEMS = readNumberEnv('MAX_APP_QUOTE_ITEMS', 20000, { integer: true, min: 100, max: 1000000 })
 
 export const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
 export const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')

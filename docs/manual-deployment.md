@@ -215,7 +215,7 @@ MYSQL_ROOT_PASSWORD 是 Compose 强制要求的变量。MOBILE_ACCESS_PASSWORD �
 
 首次启动后，MySQL 官方镜像不会因为你只修改 .env 中的 MYSQL_ROOT_PASSWORD 而自动修改已有 volume 内 root 用户的实际密码。密码轮换必须先在数据库中完成账户变更，再同步应用配置，并经过独立验证。类似地，MYSQL_DATABASE 只在全新 volume 初始化时生效，不应在已有生产库上通过改 .env 改库名。
 
-当前 Dockerfile 在构建阶段会执行 COPY . .，因此 .env 会进入构建上下文和临时构建层，尽管最终运行镜像不会复制它。Docker 管理权限和构建缓存访问权限只能授予可信管理员；如需降低这一暴露面，应单独审查 .dockerignore 与密钥注入方案，不能临时删除 .env 后忘记恢复生产配置。
+项目已在 .gitignore 和 .dockerignore 中排除 .env 及其环境变体，仅保留 .env.example。生产密钥不会进入 Git、Docker 构建上下文或临时构建层；仍应只向可信管理员开放 .env 和 Docker 管理权限。
 
 ### 5.4 环境变量生效矩阵
 
@@ -225,7 +225,7 @@ MYSQL_ROOT_PASSWORD 是 Compose 强制要求的变量。MOBILE_ACCESS_PASSWORD �
 | --- | --- | --- | --- |
 | MYSQL_ROOT_PASSWORD | .env，必填 | 是 | 同时初始化 db 并供 app 默认连接密码使用 |
 | MOBILE_ACCESS_PASSWORD | .env，默认空 | 是 | 建议生产环境显式设置 |
-| DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME | .env，默认 db / 3306 / root / 空 / random_token_studio | 是 | DB_PASSWORD 留空时 app 回退使用 MYSQL_ROOT_PASSWORD |
+| DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_PASSWORD_FILE / DB_NAME | .env，默认 db / 3306 / random_token_studio_app / 空 / 自动密码文件 / random_token_studio | 是 | 初始化容器会为新旧数据卷补建应用账号且只授予当前业务库权限；DB_PASSWORD 留空时自动生成 0600 密码文件，业务容器不持有 root 凭据 |
 | ACCESS_CONTROL_ALLOW_ORIGIN | .env，默认 same-origin | 是 | CORS 来源；不要无理由设为 * |
 | TRUST_PROXY_HEADERS | .env，默认关闭 | 是 | 只有前置代理可信且会重写 X-Forwarded-* 时设为 1 |
 | CONTENT_SECURITY_POLICY | .env，默认内置 CSP | 是 | 修改前需完整验证前端资源加载 |
@@ -234,7 +234,7 @@ MYSQL_ROOT_PASSWORD 是 Compose 强制要求的变量。MOBILE_ACCESS_PASSWORD �
 | NPM_REGISTRY | .env 或发布环境 | 构建参数 | 仅影响 Docker 构建内 npm ci |
 | SITE_ADDRESS | .env，默认 :80 | Caddy 服务 | :80 是 HTTP/IP 模式；真实域名会触发 Caddy 自动 HTTPS |
 | BACKUP_DIR | 不要写入生产 .env | 是，但默认应为 /app/backups | 宿主机路径是 HOST_BACKUP_DIR；写成 /opt/.../backups 会使容器路径错误 |
-| ACCESS_TOKEN_TTL_MS、ACCESS_ALLOWED_IPS、ACCESS_COOKIE_SECURE、ACCESS_MAX_FAILURES、OPS_ALERT_WEBHOOK_URL、OPS_BACKUP_MAX_AGE_HOURS 等 | 即使写入 .env | 否 | 当前 Compose 没有把它们传入 app；要启用必须先审查并修改 Compose 的 environment 映射 |
+| ACCESS_TOKEN_TTL_MS、ACCESS_ALLOWED_IPS、ACCESS_COOKIE_SECURE、ACCESS_MAX_FAILURES、OPS_ALERT_WEBHOOK_URL、OPS_BACKUP_MAX_AGE_HOURS 等 | .env，有代码默认值 | 是 | Compose 已显式映射运行时支持的访问控制、容量限制、告警和 webhook 配置 |
 
 MOBILE_PORT 在 Compose 中固定为 4174，不能通过当前 .env 改写。更改对外端口应通过 Caddy / Compose 端口映射的受控变更完成。
 
@@ -775,7 +775,7 @@ dc run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
 dc up -d --no-build caddy
 ~~~
 
-若前面还有 CDN、负载均衡或多级代理，应先定义真实客户端 IP 和协议头的信任链。当前 Compose 不会把 ACCESS_COOKIE_SECURE 等变量传给 app，因此不要仅在 .env 写入它们就期待生效。
+若前面还有 CDN、负载均衡或多级代理，应先定义真实客户端 IP 和协议头的信任链。Compose 会把 ACCESS_COOKIE_SECURE 等变量传给 app，修改后仍需通过展开配置和外部登录验证确认实际行为。
 
 ## 12. 常见故障处置
 

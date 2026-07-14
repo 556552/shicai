@@ -1,13 +1,16 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmodSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readNumberEnv } from '../utils/numbers.mjs'
+import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
 
 const dbDir = path.dirname(fileURLToPath(import.meta.url))
 
 export const DB_PROJECT_ROOT = path.resolve(dbDir, '..', '..')
 export const DB_DATA_DIR = path.join(DB_PROJECT_ROOT, 'server-data')
 export const DB_CONFIG_PATH = path.join(DB_DATA_DIR, 'mysql-config.json')
+export const DB_POOL_CONNECTION_LIMIT = readNumberEnv('DB_POOL_CONNECTION_LIMIT', 10, { integer: true, min: 1, max: 100 })
 
 export const DEFAULT_DB_CONFIG = {
   host: '127.0.0.1',
@@ -19,8 +22,6 @@ export const DEFAULT_DB_CONFIG = {
 
 export function readDbEnvOverrides() {
   const overrides = {}
-  const dbEnvNames = ['DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME']
-  const hasDbEnv = dbEnvNames.some((name) => process.env[name] !== undefined && process.env[name] !== '')
   if (process.env.DB_HOST?.trim()) overrides.host = process.env.DB_HOST.trim()
   if (process.env.DB_PORT) {
     overrides.port = readNumberEnv('DB_PORT', DEFAULT_DB_CONFIG.port, { integer: true, min: 1, max: 65535 })
@@ -28,8 +29,14 @@ export function readDbEnvOverrides() {
   if (process.env.DB_USER?.trim()) overrides.user = process.env.DB_USER.trim()
   if (process.env.DB_PASSWORD !== undefined && process.env.DB_PASSWORD !== '') {
     overrides.password = process.env.DB_PASSWORD
-  } else if (hasDbEnv && process.env.MYSQL_ROOT_PASSWORD) {
-    overrides.password = process.env.MYSQL_ROOT_PASSWORD
+  } else if (process.env.DB_PASSWORD_FILE?.trim()) {
+    try {
+      const passwordPath = process.env.DB_PASSWORD_FILE.trim()
+      overrides.password = readFileSync(passwordPath, 'utf8').trim()
+      chmodSync(passwordPath, 0o600)
+    } catch {
+      // 初始化容器会先创建密码文件；非 Docker 环境缺失文件时继续使用原有默认值。
+    }
   }
   if (process.env.DB_NAME?.trim()) overrides.database = process.env.DB_NAME.trim()
   return overrides
@@ -44,6 +51,7 @@ export async function readDbConfig() {
   const envDefaults = defaultDbConfig(envOverrides)
   try {
     const content = await readFile(DB_CONFIG_PATH, 'utf8')
+    await ensurePrivateFileMode(DB_CONFIG_PATH)
     return { ...envDefaults, ...JSON.parse(content), ...envOverrides }
   } catch {
     return envDefaults
@@ -51,8 +59,7 @@ export async function readDbConfig() {
 }
 
 export async function writeDbConfig(config) {
-  await mkdir(DB_DATA_DIR, { recursive: true })
-  await writeFile(DB_CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`)
+  await writePrivateTextFile(DB_CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`)
 }
 
 export function publicDbConfig(config) {

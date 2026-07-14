@@ -3,6 +3,19 @@ import { parseJsonStringArray } from '../utils/json.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
+async function createMutationRequestSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS mutation_requests (
+      request_id VARCHAR(80) NOT NULL,
+      command_name VARCHAR(80) NOT NULL,
+      request_hash CHAR(64) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (request_id),
+      KEY idx_mutation_requests_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 async function createFormalTagSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS tags (
@@ -668,6 +681,8 @@ export async function createSchema(conn) {
       PRIMARY KEY (setting_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
+
+  await createMutationRequestSchema(conn)
 
   await conn.query(`
     CREATE TABLE IF NOT EXISTS generation_presets (
@@ -1509,6 +1524,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 25,
     name: 'background_asset_soft_delete',
     up: addBackgroundAssetSoftDeleteSchema,
+  },
+  {
+    version: 26,
+    name: 'mutation_request_idempotency',
+    up: createMutationRequestSchema,
   },
 ]
 

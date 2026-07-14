@@ -110,6 +110,7 @@ import {
   writeImportAudit,
 } from './import-staging.mjs'
 import { runImportQueueOnce } from './import-queue.mjs'
+import { MAX_RANDOM_WEIGHT, normalizedWeight, remapRuleSnapshotGroupIds } from './backup-data-helpers.mjs'
 import {
   backupAssetArchivePath,
   createBackupZip as createBackupZipArchive,
@@ -191,7 +192,6 @@ import {
 } from './memory-helpers.mjs'
 
 const MAX_GENERATION_COUNT = 10000
-const MAX_RANDOM_WEIGHT = 1_000_000
 const RANDOM_STATS_BATCH_SIZE = 1_000
 const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
 const startedAt = new Date().toISOString()
@@ -199,11 +199,6 @@ const startedAt = new Date().toISOString()
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 1000
 const MAX_IMAGE_UPLOADS_PER_REQUEST = 120
-function normalizedWeight(value) {
-  const weight = safeNumber(value) ?? 0
-  if (!Number.isFinite(weight) || weight < 0) return 0
-  return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
-}
 
 function materialRandomCandidates(items) {
   return items.map((item) => ({
@@ -747,42 +742,6 @@ async function undoOperation(conn, operationId, actor) {
   }
 }
 
-function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
-  if (!ruleSnapshot || typeof ruleSnapshot !== 'object' || Array.isArray(ruleSnapshot)) return null
-  const remapGroupId = (id) => groupIdByBackupKey.get(`group-${Number(id)}`) ?? null
-  const next = { ...ruleSnapshot }
-
-  if (next.groupId !== null && next.groupId !== undefined) {
-    next.groupId = remapGroupId(next.groupId)
-  }
-
-  if (Array.isArray(next.activeMixedGroupIds)) {
-    next.activeMixedGroupIds = next.activeMixedGroupIds
-      .map(remapGroupId)
-      .filter((id) => Number.isFinite(id) && id > 0)
-  }
-
-  if (next.groupRatios && typeof next.groupRatios === 'object' && !Array.isArray(next.groupRatios)) {
-    const remappedRatios = {}
-    for (const [oldId, ratio] of Object.entries(next.groupRatios)) {
-      const newId = remapGroupId(oldId)
-      if (newId) remappedRatios[newId] = normalizedWeight(ratio)
-    }
-    next.groupRatios = remappedRatios
-  }
-
-  return next
-}
-
-function normalizeClientRequestId(value) {
-  const requestId = `${value ?? ''}`.trim()
-  if (!requestId) return ''
-  if (!/^[A-Za-z0-9._:-]{8,80}$/.test(requestId)) {
-    throw new Error('保存请求编号不正确')
-  }
-  return requestId
-}
-
 // ZIP 容器逻辑放在独立模块，数据装配仍复用当前备份实现，避免和业务 helper 形成循环依赖。
 async function createBackupZip(conn) {
   return createBackupZipArchive(conn, { createBackupData })
@@ -794,6 +753,19 @@ async function restoreBackupZip(conn, buffer) {
 }
 
 async function createBackupData(conn, options = {}) {
+  await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+  await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT')
+  try {
+    const backup = await collectBackupData(conn, options)
+    await conn.commit()
+    return backup
+  } catch (error) {
+    await conn.rollback().catch(() => undefined)
+    throw error
+  }
+}
+
+async function collectBackupData(conn, options = {}) {
   const assetMode = options.assetMode ?? 'base64'
   const zipFiles = options.zipFiles
   const settings = await loadSettings(conn)
@@ -1799,7 +1771,6 @@ export function createServerCommandContext() {
   nonEmptyName,
   normalizeBackgroundMotionPreset,
   normalizeBackgroundPalette,
-  normalizeClientRequestId,
   normalizeDesiredRetention,
   normalizeMemoryAlgorithmMode,
   normalizeGroupDisplayConfig,

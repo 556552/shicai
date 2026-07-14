@@ -4,6 +4,7 @@ import { errorMessage } from '../utils/errors.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { safeNumber } from '../utils/numbers.mjs'
 import { withConfiguredConn } from './schema.mjs'
+import { MAX_APP_QUOTE_ITEMS } from './config.mjs'
 import { DEFAULT_MATERIAL_PAGE_SIZE, loadMaterialPage, resolveActiveGroupId } from './material-helpers.mjs'
 import { DEFAULT_HISTORY_PAGE_SIZE, loadHistoryPage } from './history-helpers.mjs'
 import { loadTagStats } from './tags.mjs'
@@ -432,10 +433,13 @@ async function loadQuoteItems(conn) {
     FROM quote_items q
     INNER JOIN quote_groups g ON g.id = q.group_id
     WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
-    ORDER BY q.group_id ASC, q.id DESC
+    ORDER BY q.updated_at DESC, q.id DESC
+    LIMIT ${MAX_APP_QUOTE_ITEMS + 1}
   `)
 
-  return rows.map((row) => ({
+  return {
+    truncated: rows.length > MAX_APP_QUOTE_ITEMS,
+    items: rows.slice(0, MAX_APP_QUOTE_ITEMS).map((row) => ({
     id: Number(row.id),
     groupId: Number(row.group_id),
     value: row.value,
@@ -447,7 +451,8 @@ async function loadQuoteItems(conn) {
     lastClickedAt: row.last_clicked_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  }))
+    })),
+  }
 }
 
 async function quoteGroupExists(conn, groupId) {
@@ -486,7 +491,7 @@ async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) 
   })
   const presets = await loadPresets(conn)
   const quoteGroups = await loadQuoteGroups(conn)
-  const quoteItems = await loadQuoteItems(conn)
+  const quoteItemPage = await loadQuoteItems(conn)
   const tagStats = await loadTagStats(conn)
   const memory = await loadMemoryData(conn, settings)
 
@@ -512,7 +517,9 @@ async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) 
     },
     presets,
     quoteGroups,
-    quoteItems,
+    quoteItems: quoteItemPage.items,
+    quoteItemsTotal: quoteGroups.reduce((total, group) => total + group.itemCount, 0),
+    quoteItemsTruncated: quoteItemPage.truncated,
     tagStats,
     memory,
   }
@@ -536,6 +543,8 @@ async function appData(requestedGroupId, options = {}) {
       presets: [],
       quoteGroups: [],
       quoteItems: [],
+      quoteItemsTotal: 0,
+      quoteItemsTruncated: false,
       tagStats: [],
       memory: EMPTY_MEMORY_DATA,
     }

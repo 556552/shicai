@@ -1,3 +1,5 @@
+import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../runtime/idempotency.mjs'
+
 export function createMaterialsRepository(ctx) {
   const {
     DEFAULT_SETTINGS,
@@ -32,7 +34,6 @@ export function createMaterialsRepository(ctx) {
     mergedTagsJson,
     nonEmptyName,
     normalizeTags,
-    normalizeClientRequestId,
     normalizeGroupDisplayConfig,
     normalizedWeight,
     parseJsonObject,
@@ -424,27 +425,27 @@ export function createMaterialsRepository(ctx) {
       const archived = payload.archived !== false
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        const [groupRows] = await conn.execute(
-          'SELECT id, name, archived FROM material_groups WHERE id = ? AND deleted_at IS NULL',
-          [id],
-        )
-        if (!groupRows.length) throw new Error('素材库不存在')
+        await conn.beginTransaction()
         let fallbackGroupId = id
-        if (archived) {
-          const [countRows] = await conn.query(
-            'SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL AND archived = 0',
-          )
-          if (Number(countRows[0]?.count ?? 0) <= 1 && Number(groupRows[0].archived ?? 0) === 0) {
-            throw new Error('至少需要保留一个未归档素材库')
-          }
-          const [fallbackRows] = await conn.execute(
-            'SELECT id FROM material_groups WHERE id <> ? AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1',
+        let groupName = ''
+        try {
+          const [activeRows] = archived
+            ? await conn.query(
+                'SELECT id FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id FOR UPDATE',
+              )
+            : [[]]
+          const [groupRows] = await conn.execute(
+            'SELECT id, name, archived FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
             [id],
           )
-          fallbackGroupId = fallbackRows[0]?.id ? Number(fallbackRows[0].id) : null
-        }
-        await conn.beginTransaction()
-        try {
+          if (!groupRows.length) throw new Error('素材库不存在')
+          groupName = groupRows[0].name
+          if (archived) {
+            if (activeRows.length <= 1 && Number(groupRows[0].archived ?? 0) === 0) {
+              throw new Error('至少需要保留一个未归档素材库')
+            }
+            fallbackGroupId = Number(activeRows.find((row) => Number(row.id) !== id)?.id) || null
+          }
           await conn.execute(
             'UPDATE material_groups SET archived = ?, archived_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id = ? AND deleted_at IS NULL',
             [archived ? 1 : 0, archived ? 1 : 0, id],
@@ -458,7 +459,7 @@ export function createMaterialsRepository(ctx) {
             targetType: 'material_group',
             actorLabel: actor,
             reversible: false,
-            summary: `${archived ? '归档' : '取消归档'}素材库：${groupRows[0].name}`,
+            summary: `${archived ? '归档' : '取消归档'}素材库：${groupName}`,
             payload: { groupId: id, archived },
           })
           await conn.commit()
@@ -581,20 +582,16 @@ export function createMaterialsRepository(ctx) {
       const id = Number(payload.id)
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL AND archived = 0')
-        if (Number(countRows[0]?.count ?? 0) <= 1) throw new Error('至少需要保留一个素材库')
-        const [fallbackRows] = await conn.execute(
-          'SELECT id FROM material_groups WHERE id <> ? AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1',
-          [id],
-        )
-        const fallbackGroupId = fallbackRows[0]?.id ? Number(fallbackRows[0].id) : null
-        const [groupRows] = await conn.execute(
-          'SELECT id, name FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
-          [id],
-        )
-        if (!groupRows.length) throw new Error('素材库不存在')
         await conn.beginTransaction()
+        let fallbackGroupId = null
         try {
+          const [activeRows] = await conn.query(
+            'SELECT id, name FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id FOR UPDATE',
+          )
+          if (activeRows.length <= 1) throw new Error('至少需要保留一个素材库')
+          const group = activeRows.find((row) => Number(row.id) === id)
+          if (!group) throw new Error('素材库不存在')
+          fallbackGroupId = Number(activeRows.find((row) => Number(row.id) !== id)?.id) || null
           const [result] = await conn.execute(
             'UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ? AND deleted_at IS NULL',
             [actor, id],
@@ -611,8 +608,8 @@ export function createMaterialsRepository(ctx) {
             action: 'delete_group',
             targetType: 'material_group',
             actorLabel: actor,
-            summary: `删除素材库：${groupRows[0].name}`,
-            before: { groupIds: [id], groups: groupRows },
+            summary: `删除素材库：${group.name}`,
+            before: { groupIds: [id], groups: [group] },
             after: { deletedAt: new Date().toISOString() },
           })
           await conn.commit()
@@ -632,38 +629,48 @@ export function createMaterialsRepository(ctx) {
     async add_items(payload, req) {
       const groupId = Number(payload.groupId)
       const lines = parseLines(payload.rawText)
+      const requestId = normalizeClientRequestId(payload.requestId)
+      const requestHash = requestId
+        ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), lines }))
+        : ''
       if (!lines.length) throw new Error('没有可保存的素材')
 
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
-
-        let values = lines
-        if (payload.autoDeduplicate) {
-          const [existingRows] = await conn.execute(
-            "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL",
-            [groupId],
-          )
-          const seen = new Set(existingRows.map((row) => row.value))
-          const seenInInput = new Set()
-          values = lines.filter((line) => {
-            if (seen.has(line) || seenInInput.has(line)) return false
-            seen.add(line)
-            seenInInput.add(line)
-            return true
-          })
-        }
-
-        if (!values.length) {
-          return {
-            message: '没有新增素材，重复内容已跳过',
-            data: await appData(groupId),
-          }
-        }
-
+        let message = ''
         let insertedIds = []
         await conn.beginTransaction()
         try {
+          const [groupRows] = await conn.execute(
+            'SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+            [groupId],
+          )
+          if (!groupRows.length) throw new Error('素材库不存在')
+          if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_items', requestHash })) {
+            message = '保存请求已处理'
+            await conn.commit()
+            return { message, data: await appData(groupId) }
+          }
+
+          let values = lines
+          if (payload.autoDeduplicate) {
+            const [existingRows] = await conn.execute(
+              "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL",
+              [groupId],
+            )
+            const seen = new Set(existingRows.map((row) => row.value))
+            values = lines.filter((line) => {
+              if (seen.has(line)) return false
+              seen.add(line)
+              return true
+            })
+          }
+          if (!values.length) {
+            message = '没有新增素材，重复内容已跳过'
+            await conn.commit()
+            return { message, data: await appData(groupId) }
+          }
+
           const [result] = await conn.query(
             "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
             [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
@@ -686,13 +693,14 @@ export function createMaterialsRepository(ctx) {
             after: { itemIds: insertedIds },
           })
           await conn.commit()
+          message = `已新增 ${values.length} 条素材`
         } catch (error) {
           await conn.rollback()
           throw error
         }
 
         return {
-          message: `已新增 ${values.length} 条素材`,
+          message,
           data: await appData(groupId),
         }
       })
@@ -716,98 +724,82 @@ export function createMaterialsRepository(ctx) {
 
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        if (!(await groupExists(conn, groupId))) throw new Error('素材库不存在')
-        const [existingRows] = await conn.execute(
-          'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
-          [groupId],
-        )
-        const seen = new Set(existingRows.map((row) => row.content_hash))
-        const normalizedEntries = []
-        const requestEntries = []
-        const duplicateTitles = []
-
-        for (const [requestIndex, entry] of entries.entries()) {
-          const text = `${entry?.text ?? ''}`.trim()
-          const images = Array.isArray(entry?.images) ? entry.images.map(decodeImageUpload) : []
-          if (!text && !images.length) continue
-          if (images.length > MAX_IMAGES_PER_MATERIAL) {
-            throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
-          }
-
-          const imageHashes = images.map((image) => image.hash)
-          const itemType = materialItemType(text, images.length)
-          const title = materialTitle(entry?.title, text, images)
-          const value = materialValue(text, images)
-          const sourceMeta = entry?.sourceMeta && typeof entry.sourceMeta === 'object' && !Array.isArray(entry.sourceMeta)
-            ? entry.sourceMeta
-            : null
-          const contentHash = sha256(
-            JSON.stringify({
-              text,
-              imageHashes,
-            }),
-          )
-          const tagsJson = mergedTagsJson(entry?.tags, title, value)
-          requestEntries.push({
-            requestIndex,
-            itemType,
-            title,
-            value,
-            tagsJson,
-            contentHash,
-            imageHashes,
-            sourceMeta,
-          })
-          if (payload.autoDeduplicate && seen.has(contentHash)) {
-            duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
-            continue
-          }
-          seen.add(contentHash)
-          normalizedEntries.push({
-            requestIndex,
-            itemType,
-            title,
-            value,
-            tagsJson,
-            contentHash,
-            sourceMeta,
-            images,
-          })
-        }
-
-        const requestHash = requestId
-          ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries: requestEntries }))
-          : ''
-        if (requestId) {
-          const [requestRows] = await conn.execute(
-            `SELECT id, client_request_hash
-             FROM material_items
-             WHERE group_id = ? AND client_request_id = ?
-             ORDER BY client_request_index ASC, id ASC`,
-            [groupId, requestId],
-          )
-          if (requestRows.length) {
-            if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
-              throw new Error('保存请求编号已被不同内容使用')
-            }
-            return {
-              message: `已保存 ${requestRows.length} 条素材`,
-              data: await appData(groupId),
-            }
-          }
-        }
-
-        if (!normalizedEntries.length) {
-          return {
-            message: duplicateTitles.length ? `没有新增素材，跳过重复 ${duplicateTitles.length} 条` : '没有可保存的素材',
-            data: await appData(groupId),
-          }
-        }
-
         await conn.beginTransaction()
         const writtenPaths = []
         let committed = false
         try {
+          const [groupRows] = await conn.execute(
+            'SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+            [groupId],
+          )
+          if (!groupRows.length) throw new Error('素材库不存在')
+          const [existingRows] = await conn.execute(
+            'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
+            [groupId],
+          )
+          const seen = new Set(existingRows.map((row) => row.content_hash))
+          const normalizedEntries = []
+          const requestEntries = []
+          const duplicateTitles = []
+
+          for (const [requestIndex, entry] of entries.entries()) {
+            const text = `${entry?.text ?? ''}`.trim()
+            const images = Array.isArray(entry?.images) ? entry.images.map(decodeImageUpload) : []
+            if (!text && !images.length) continue
+            if (images.length > MAX_IMAGES_PER_MATERIAL) {
+              throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
+            }
+            const imageHashes = images.map((image) => image.hash)
+            const itemType = materialItemType(text, images.length)
+            const title = materialTitle(entry?.title, text, images)
+            const value = materialValue(text, images)
+            const sourceMeta = entry?.sourceMeta && typeof entry.sourceMeta === 'object' && !Array.isArray(entry.sourceMeta)
+              ? entry.sourceMeta
+              : null
+            const contentHash = sha256(JSON.stringify({ text, imageHashes }))
+            const tagsJson = mergedTagsJson(entry?.tags, title, value)
+            requestEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, imageHashes, sourceMeta })
+            if (payload.autoDeduplicate && seen.has(contentHash)) {
+              duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
+              continue
+            }
+            seen.add(contentHash)
+            normalizedEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, images })
+          }
+
+          const requestHash = requestId
+            ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries: requestEntries }))
+            : ''
+          if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_complex_items', requestHash })) {
+            await conn.commit()
+            committed = true
+            return { message: '保存请求已处理', data: await appData(groupId) }
+          }
+          if (requestId) {
+            const [requestRows] = await conn.execute(
+              `SELECT id, client_request_hash FROM material_items
+               WHERE group_id = ? AND client_request_id = ?
+               ORDER BY client_request_index ASC, id ASC`,
+              [groupId, requestId],
+            )
+            if (requestRows.length) {
+              if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
+                throw new Error('保存请求编号已被不同内容使用')
+              }
+              await conn.commit()
+              committed = true
+              return { message: `已保存 ${requestRows.length} 条素材`, data: await appData(groupId) }
+            }
+          }
+          if (!normalizedEntries.length) {
+            await conn.commit()
+            committed = true
+            return {
+              message: duplicateTitles.length ? `没有新增素材，跳过重复 ${duplicateTitles.length} 条` : '没有可保存的素材',
+              data: await appData(groupId),
+            }
+          }
+
           const insertedIds = []
           for (const entry of normalizedEntries) {
             const [result] = await conn.execute(

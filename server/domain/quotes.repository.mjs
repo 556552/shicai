@@ -1,3 +1,5 @@
+import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../runtime/idempotency.mjs'
+
 export function createQuotesRepository(ctx) {
   const {
     actorLabel,
@@ -10,6 +12,7 @@ export function createQuotesRepository(ctx) {
     parseLines,
     quoteGroupExists,
     quoteGroupId,
+    sha256,
     softDeleteRows,
     syncItemTags,
     syncQuoteGroupTags,
@@ -55,15 +58,14 @@ export function createQuotesRepository(ctx) {
       const id = Number(payload.id)
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        const [countRows] = await conn.query('SELECT COUNT(*) AS count FROM quote_groups WHERE deleted_at IS NULL')
-        if (Number(countRows[0]?.count ?? 0) <= 1) throw new Error('至少需要保留一个语录库')
-        const [groupRows] = await conn.execute(
-          'SELECT id, name FROM quote_groups WHERE id = ? AND deleted_at IS NULL',
-          [id],
-        )
-        if (!groupRows.length) throw new Error('语录库不存在')
         await conn.beginTransaction()
         try {
+          const [groupRows] = await conn.query(
+            'SELECT id, name FROM quote_groups WHERE deleted_at IS NULL ORDER BY id FOR UPDATE',
+          )
+          if (groupRows.length <= 1) throw new Error('至少需要保留一个语录库')
+          const group = groupRows.find((row) => Number(row.id) === id)
+          if (!group) throw new Error('语录库不存在')
           const [result] = await conn.execute(
             'UPDATE quote_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ? AND deleted_at IS NULL',
             [actor, id],
@@ -73,8 +75,8 @@ export function createQuotesRepository(ctx) {
             action: 'delete_quote_group',
             targetType: 'quote_group',
             actorLabel: actor,
-            summary: `删除语录库：${groupRows[0].name}`,
-            before: { groupIds: [id], groups: groupRows },
+            summary: `删除语录库：${group.name}`,
+            before: { groupIds: [id], groups: [group] },
             after: { deletedAt: new Date().toISOString() },
           })
           await conn.commit()
@@ -92,38 +94,46 @@ export function createQuotesRepository(ctx) {
     async add_quotes(payload, req) {
       const groupId = Number(payload.groupId)
       const lines = parseLines(payload.rawText)
+      const requestId = normalizeClientRequestId(payload.requestId)
+      const requestHash = requestId
+        ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), lines }))
+        : ''
       if (!lines.length) throw new Error('没有可保存的语录')
 
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
-
-        let values = lines
-        if (payload.autoDeduplicate) {
-          const [existingRows] = await conn.execute(
-            'SELECT value FROM quote_items WHERE group_id = ? AND deleted_at IS NULL',
-            [groupId],
-          )
-          const seen = new Set(existingRows.map((row) => row.value))
-          const seenInInput = new Set()
-          values = lines.filter((line) => {
-            if (seen.has(line) || seenInInput.has(line)) return false
-            seen.add(line)
-            seenInInput.add(line)
-            return true
-          })
-        }
-
-        if (!values.length) {
-          return {
-            message: '没有新增语录，重复内容已跳过',
-            data: await appData(payload.materialGroupId ?? null),
-          }
-        }
-
+        let message = ''
         let insertedIds = []
         await conn.beginTransaction()
         try {
+          const [groupRows] = await conn.execute(
+            'SELECT id FROM quote_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+            [groupId],
+          )
+          if (!groupRows.length) throw new Error('语录库不存在')
+          if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_quotes', requestHash })) {
+            await conn.commit()
+            return { message: '保存请求已处理', data: await appData(payload.materialGroupId ?? null) }
+          }
+
+          let values = lines
+          if (payload.autoDeduplicate) {
+            const [existingRows] = await conn.execute(
+              'SELECT value FROM quote_items WHERE group_id = ? AND deleted_at IS NULL',
+              [groupId],
+            )
+            const seen = new Set(existingRows.map((row) => row.value))
+            values = lines.filter((line) => {
+              if (seen.has(line)) return false
+              seen.add(line)
+              return true
+            })
+          }
+          if (!values.length) {
+            await conn.commit()
+            return { message: '没有新增语录，重复内容已跳过', data: await appData(payload.materialGroupId ?? null) }
+          }
+
           const [result] = await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
             values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
           ])
@@ -141,13 +151,14 @@ export function createQuotesRepository(ctx) {
             after: { itemIds: insertedIds },
           })
           await conn.commit()
+          message = `已新增 ${values.length} 条语录`
         } catch (error) {
           await conn.rollback()
           throw error
         }
 
         return {
-          message: `已新增 ${values.length} 条语录`,
+          message,
           data: await appData(payload.materialGroupId ?? null),
         }
       })

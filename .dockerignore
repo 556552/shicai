@@ -8,3 +8,6 @@ coverage
 .git
 .DS_Store
 *.log
+.env
+.env.*
+!.env.example
