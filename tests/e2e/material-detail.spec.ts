@@ -46,7 +46,7 @@ function appData() {
       enabled: true,
       weight: 1,
       contentHash: 'mixed-detail',
-      assetCount: 1,
+      assetCount: 2,
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
     },
@@ -208,6 +208,14 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean } = {}) 
             fileSize: 68,
             sortOrder: 0,
             dataUrl: TINY_PNG,
+          }, {
+            id: 2,
+            itemId: item.id,
+            fileName: 'detail-2.png',
+            mimeType: 'image/png',
+            fileSize: 68,
+            sortOrder: 1,
+            dataUrl: TINY_PNG,
           }]
           : [],
       }),
@@ -244,7 +252,19 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await expect(detailImage).toBeVisible()
   await detailImage.click()
   await expectOverlayOnTop(page, '.image-viewer-overlay')
-  await page.locator('.image-viewer-overlay').getByTitle('关闭').click()
+  const imageViewer = page.locator('.image-viewer-overlay')
+  const previousImage = imageViewer.getByRole('button', { name: '上一张' })
+  const nextImage = imageViewer.getByRole('button', { name: '下一张' })
+  await expect(previousImage).toHaveAttribute('aria-keyshortcuts', 'ArrowLeft')
+  await expect(nextImage).toHaveAttribute('aria-keyshortcuts', 'ArrowRight')
+  const nextImageBox = await nextImage.boundingBox()
+  expect(nextImageBox?.width).toBeGreaterThanOrEqual(60)
+  expect(nextImageBox?.height).toBeGreaterThanOrEqual(92)
+  await page.keyboard.press('ArrowRight')
+  await expect(imageViewer.locator('.image-viewer-stage > img')).toHaveAttribute('alt', 'detail-2.png')
+  await page.keyboard.press('ArrowLeft')
+  await expect(imageViewer.locator('.image-viewer-stage > img')).toHaveAttribute('alt', 'detail.png')
+  await imageViewer.getByTitle('关闭').click()
 
   await page.locator('.material-detail-dialog').getByRole('button', { name: '编辑' }).click()
   await expect(page.locator('.material-editor-dialog')).toBeVisible()

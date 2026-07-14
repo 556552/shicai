@@ -1144,8 +1144,16 @@ export function ImagePreviewViewer({
         onClose()
         return
       }
-      if (event.key === 'ArrowLeft' && viewer.index > 0) onMove(viewer.index - 1)
-      if (event.key === 'ArrowRight' && viewer.index < viewer.images.length - 1) onMove(viewer.index + 1)
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const target = event.target instanceof HTMLElement ? event.target : null
+        if (event.altKey || event.ctrlKey || event.metaKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
+        const nextIndex = viewer.index + (event.key === 'ArrowLeft' ? -1 : 1)
+        if (nextIndex >= 0 && nextIndex < viewer.images.length) onMove(nextIndex)
+        return
+      }
       if (event.key === '[' && previousResultImageIndex >= 0) onMove(previousResultImageIndex)
       if (event.key === ']' && nextResultImageIndex >= 0) onMove(nextResultImageIndex)
       if (event.key === '0') {
@@ -1276,11 +1284,14 @@ export function ImagePreviewViewer({
       </div>
       <NativeButton
         className="image-viewer-nav previous"
+        title="上一张（键盘 ←）"
+        aria-label="上一张"
+        aria-keyshortcuts="ArrowLeft"
         onClick={
           () => moveTo(viewer.index - 1)}
         disabled={viewer.index === 0}
       >
-        ‹
+        <ChevronLeft aria-hidden="true" />
       </NativeButton>
       <div
         className="image-viewer-stage"
@@ -1343,11 +1354,14 @@ export function ImagePreviewViewer({
       ) : null}
       <NativeButton
         className="image-viewer-nav next"
+        title="下一张（键盘 →）"
+        aria-label="下一张"
+        aria-keyshortcuts="ArrowRight"
         onClick={
           () => moveTo(viewer.index + 1)}
         disabled={viewer.index >= viewer.images.length - 1}
       >
-        ›
+        <ChevronRight aria-hidden="true" />
       </NativeButton>
     </section>
     </DialogPortal>
