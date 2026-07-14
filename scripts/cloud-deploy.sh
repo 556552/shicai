@@ -99,7 +99,8 @@ BUILD_MEMORY_FLAG=""
 if [[ -n "${BUILD_MEMORY}" ]]; then
   BUILD_MEMORY_FLAG="--memory '${BUILD_MEMORY}'"
 fi
-remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; NPM_REGISTRY='${NPM_REGISTRY}' NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}' compose -p '${COMPOSE_PROJECT}' config >/dev/null; NPM_REGISTRY='${NPM_REGISTRY}' NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}' DOCKER_BUILDKIT='${DOCKER_BUILDKIT}' compose -p '${COMPOSE_PROJECT}' build ${BUILD_MEMORY_FLAG} app"
+# compose 是 shell 函数，显式导出变量才能让 Compose 将构建参数传给 Docker。
+remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; export NPM_REGISTRY='${NPM_REGISTRY}'; export NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}'; export DOCKER_BUILDKIT='${DOCKER_BUILDKIT}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null; compose -p '${COMPOSE_PROJECT}' build ${BUILD_MEMORY_FLAG} app"
 APP_EXISTS="$(remote "if [ -d '${APP_DIR}' ]; then echo 1; else echo 0; fi")"
 
 if [[ "${SKIP_BACKUP:-0}" != "1" && "${APP_EXISTS}" == "1" ]]; then
