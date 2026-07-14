@@ -1731,6 +1731,10 @@
   padding: 20px;
 }
 
+.result-fullscreen .media-result-grid.fullscreen.media-details-hidden .media-result-card.has-media {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .result-fullscreen .media-result-card,
 .result-fullscreen .text-result-card {
   color: rgba(245, 245, 247, 0.9);

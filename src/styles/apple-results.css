@@ -352,6 +352,16 @@
   word-break: normal;
 }
 
+.media-result-grid.media-details-hidden .media-result-card.has-media {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.media-result-grid.media-details-hidden .media-result-card.has-media > .media-result-index,
+.media-result-grid.media-details-hidden .media-result-card.has-media .media-result-card-head,
+.media-result-grid.media-details-hidden .media-result-image-button > span {
+  display: none;
+}
+
 .display-markdown {
   max-height: 520px;
   overflow: auto;

@@ -11,6 +11,8 @@ import {
   Copy,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FileText,
   History,
   ImagePlus,
@@ -647,6 +649,7 @@ function App() {
   const [fullscreenBackgroundRenderEnvironment, setFullscreenBackgroundRenderEnvironment] = useState(readBackgroundRenderEnvironment)
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
+  const [fullscreenMediaDetailsVisible, setFullscreenMediaDetailsVisible] = useState(false)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
@@ -2392,6 +2395,11 @@ function App() {
       Math.min(resultDisplayTotal, current + resultPageSize),
     )
   }
+  function openResultFullscreen() {
+    // 每次进入全屏时优先展示图片内容，详细信息按需开启。
+    setFullscreenMediaDetailsVisible(false)
+    setIsResultFullscreen(true)
+  }
   const mergeBackgroundAsset = useCallback((asset: BackgroundAsset) => {
     setBackgroundAssets((current) => {
       const existing = current.find((item) => item.id === asset.id)
@@ -2617,7 +2625,7 @@ function App() {
       historyId: entry.id,
       label: `${entry.resultSet ? '结果集' : '历史记录'}：${entry.resultName || historySourceName(entry)} · ${entry.createdAt}`,
     })
-    if (fullscreen) setIsResultFullscreen(true)
+    if (fullscreen) openResultFullscreen()
   }
   async function refreshData() {
     const workspaceModule = activeWorkspaceModuleRef.current
@@ -7268,7 +7276,7 @@ function App() {
                       className="native-icon-action"
                       title="全屏预览"
                       onClick={
-                        () => setIsResultFullscreen(true)}
+                        openResultFullscreen}
                       disabled={!resultText}
                     >
                       <Maximize2 size={18} />
@@ -7621,7 +7629,7 @@ function App() {
                     type="button"
                     title="全屏预览"
                     onClick={
-                      () => setIsResultFullscreen(true)}
+                      openResultFullscreen}
                     disabled={!resultText}
                   >
                     <Maximize2 size={15} />
@@ -8037,6 +8045,18 @@ function App() {
                 <div className="result-fullscreen-control-group" role="group" aria-label="视图设置">
                   <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
                   <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
+                  {resultMediaAssets.length ? (
+                    <NativeButton
+                      className={fullscreenMediaDetailsVisible ? 'native-action-button active' : 'native-action-button'}
+                      type="button"
+                      title={fullscreenMediaDetailsVisible ? '隐藏图片信息' : '显示图片信息'}
+                      aria-pressed={fullscreenMediaDetailsVisible}
+                      onClick={() => setFullscreenMediaDetailsVisible((visible) => !visible)}
+                    >
+                      {fullscreenMediaDetailsVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                      <span>图片信息</span>
+                    </NativeButton>
+                  ) : null}
                 </div>
                 <div className="result-fullscreen-control-group" role="group" aria-label="效果设置">
                   <NativeButton
@@ -8136,6 +8156,7 @@ function App() {
                       displayConfigs={groupDisplayConfigs}
                       expandedKeys={expandedResultKeys}
                       showDiagnostics={effectiveDisplayDiagnosticsVisible}
+                      showMediaDetails={fullscreenMediaDetailsVisible}
                       onFeedback={reportDisplayProblem}
                       onCopyDisplay={copyDisplayItem}
                       onToggleExpanded={toggleResultExpanded}

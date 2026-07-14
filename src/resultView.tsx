@@ -171,6 +171,7 @@ export function MediaResultGrid({
   displayConfigs = new Map<number, MaterialGroupDisplayConfig>(),
   expandedKeys = new Set<string>(),
   fullscreen = false,
+  showMediaDetails = true,
   showDiagnostics = false,
   onFeedback,
   onCopyDisplay,
@@ -186,6 +187,7 @@ export function MediaResultGrid({
   displayConfigs?: Map<number, MaterialGroupDisplayConfig>
   expandedKeys?: Set<string>
   fullscreen?: boolean
+  showMediaDetails?: boolean
   showDiagnostics?: boolean
   onFeedback?: (display: DisplayItem) => void
   onCopyDisplay?: (display: DisplayItem) => void
@@ -302,7 +304,7 @@ export function MediaResultGrid({
 
   return (
     <div
-      className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''}`}
+      className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${showMediaDetails ? '' : 'media-details-hidden'} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''}`}
       ref={setVirtualContainer}
     >
       {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
