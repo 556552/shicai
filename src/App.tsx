@@ -1040,6 +1040,12 @@ function App() {
       return
     }
     if (root.classList.contains('quote-manager-overlay')) {
+      if (root.querySelector('.quote-item-row.editing')) {
+        setEditingQuoteId(null)
+        setEditingQuoteValue('')
+        setEditingQuoteWeight(1)
+        return
+      }
       setQuoteManagerOpen(false)
       return
     }
@@ -8871,7 +8877,7 @@ function App() {
                   {filteredQuoteItems.length ? (
                     filteredQuoteItems.map(
                       (quote) => (
-                      <article className="quote-item-row" key={quote.id}>
+                      <article className={editingQuoteId === quote.id ? 'quote-item-row editing' : 'quote-item-row'} key={quote.id}>
                         <label className="native-switch">
                           <NativeTextField
                             type="checkbox"
@@ -8889,25 +8895,35 @@ function App() {
                           {editingQuoteId === quote.id ? (
                             <div className="quote-edit-form">
                               <NativeTextArea
+                                className="quote-edit-value"
                                 value={editingQuoteValue}
                                 onChange={
                                   (event) => setEditingQuoteValue(event.target.value)}
+                                onKeyDown={
+                                  (event) => {
+                                  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                                    event.preventDefault()
+                                    saveEditingQuote(quote)
+                                  }
+                                }}
+                                aria-label="语录内容"
+                                rows={1}
                                 spellCheck={false}
                                 autoFocus
                               />
-                              <label>
-                                <span>权重</span>
-                                <NativeTextField
-                                  type="number"
-                                  min={0}
-                                  step={0.1}
-                                  value={editingQuoteWeight}
-                                  onChange={
-                                    (event) =>
-                                    setEditingQuoteWeight(Number(event.target.value))
-                                  }
-                                />
-                              </label>
+                              <NativeTextField
+                                fieldClassName="quote-edit-weight"
+                                leadingIcon={<span>权重</span>}
+                                type="number"
+                                min={0}
+                                step={0.1}
+                                value={editingQuoteWeight}
+                                onChange={
+                                  (event) =>
+                                  setEditingQuoteWeight(Number(event.target.value))
+                                }
+                                aria-label="语录权重"
+                              />
                             </div>
                           ) : (
                             <>

@@ -502,6 +502,84 @@ test.describe('native visual acceptance', () => {
     await expect(trigger).toBeFocused()
   })
 
+  test('quote dialog keeps compact editing, responsive layout and nested confirm layering', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+
+    await page.getByTitle('管理语录库').click()
+    const dialog = page.getByRole('dialog', { name: '随机语录管理' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toHaveAttribute('aria-modal', 'true')
+
+    await dialog.getByTitle('编辑').first().click()
+    const editingRow = dialog.locator('.quote-item-row.editing')
+    await expect(editingRow).toBeVisible()
+
+    const editLayoutIssues = await editingRow.evaluate((row) => {
+      const issues: string[] = []
+      const form = row.querySelector<HTMLElement>('.quote-edit-form')
+      const value = row.querySelector<HTMLElement>('.quote-edit-value')
+      const weight = row.querySelector<HTMLElement>('.quote-edit-weight')
+      const actions = row.querySelector<HTMLElement>('.row-actions')
+      const rowRect = row.getBoundingClientRect()
+      const formRect = form?.getBoundingClientRect()
+      const valueRect = value?.getBoundingClientRect()
+      const weightRect = weight?.getBoundingClientRect()
+      const actionsRect = actions?.getBoundingClientRect()
+
+      if (getComputedStyle(row).gridTemplateColumns.split(' ').length !== 3) issues.push('quote editing row is not a three-column grid')
+      if (!form || getComputedStyle(form).gridTemplateColumns.split(' ').length !== 2) issues.push('quote edit form is not an inline two-column grid')
+      if (!value || !weight || !actions || !formRect || !valueRect || !weightRect || !actionsRect) return [...issues, 'quote edit controls missing']
+      if (rowRect.height > 72) issues.push(`quote editing row is too tall: ${Math.round(rowRect.height)}`)
+      if (Math.abs(valueRect.top - weightRect.top) > 2) issues.push('quote value and weight fields are not aligned')
+      if (formRect.right > actionsRect.left + 1) issues.push('quote edit form overlaps row actions')
+      if (row.scrollWidth > row.clientWidth + 2) issues.push('quote editing row overflows horizontally')
+      return issues
+    })
+    expect(editLayoutIssues).toEqual([])
+
+    await dialog.getByLabel('语录内容').press('Escape')
+    await expect(dialog.locator('.quote-item-row.editing')).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+
+    await dialog.locator('.quote-item-row').first().getByTitle('删除', { exact: true }).click()
+    const confirm = page.locator('.confirm-overlay').filter({ hasText: '删除语录' })
+    await expect(confirm).toBeVisible()
+    const confirmLayerIssue = await page.evaluate(() => {
+      const confirmOverlay = document.querySelector<HTMLElement>('.confirm-overlay')
+      const quoteOverlay = document.querySelector<HTMLElement>('.quote-manager-overlay')
+      if (!confirmOverlay || !quoteOverlay) return 'quote or confirm overlay missing'
+      return Number(getComputedStyle(confirmOverlay).zIndex) > Number(getComputedStyle(quoteOverlay).zIndex)
+        ? ''
+        : 'quote confirmation is below the manager dialog'
+    })
+    expect(confirmLayerIssue).toBe('')
+    await confirm.getByRole('button', { name: '取消' }).click()
+
+    const search = dialog.getByPlaceholder('搜索语录')
+    await search.fill('不存在的语录')
+    await expect(dialog.getByText('当前没有匹配语录')).toBeVisible()
+    await dialog.getByRole('button', { name: '重置筛选' }).click()
+    await expect(search).toHaveValue('')
+    await expect(dialog.locator('.quote-item-row')).toBeVisible()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await dialog.getByTitle('编辑').first().click()
+    const mobileIssues = await dialog.evaluate((root) => {
+      const issues: string[] = []
+      const manager = root.querySelector<HTMLElement>('.quote-manager')
+      const form = root.querySelector<HTMLElement>('.quote-edit-form')
+      const list = root.querySelector<HTMLElement>('.quote-item-list')
+      if (!manager || !form || !list) return ['mobile quote dialog regions missing']
+      if (getComputedStyle(form).gridTemplateColumns.split(' ').length !== 1) issues.push('mobile quote edit form does not stack')
+      if (manager.scrollWidth > manager.clientWidth + 2) issues.push('mobile quote manager overflows horizontally')
+      if (list.scrollWidth > list.clientWidth + 2) issues.push('mobile quote list overflows horizontally')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('mobile quote dialog creates page overflow')
+      return issues
+    })
+    expect(mobileIssues).toEqual([])
+  })
+
   test('sheet and library dialogs keep focus trap, Escape, busy blocking and native material', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
