@@ -520,7 +520,7 @@
 }
 
 .pdf-fullscreen-dialog .document-import-section-head .native-action-button {
-  min-height: 30px;
+  min-height: var(--apple-control-height);
   padding-inline: 9px;
   font-size: 12px;
 }
@@ -1244,8 +1244,8 @@
 .pdf-fullscreen-dialog .pdf-range-row input,
 .pdf-fullscreen-dialog .pdf-range-row > .native-action-button,
 .pdf-fullscreen-dialog .pdf-range-row .native-icon-action {
-  height: 30px;
-  min-height: 30px;
+  height: var(--apple-control-height);
+  min-height: var(--apple-control-height);
 }
 
 .pdf-fullscreen-dialog .pdf-range-row > .native-action-button {
@@ -1255,7 +1255,7 @@
 }
 
 .pdf-fullscreen-dialog .pdf-range-row .pdf-zoom-controls {
-  min-height: 30px;
+  min-height: var(--apple-control-height);
   flex: 0 0 auto;
   flex-wrap: nowrap;
   gap: 4px;
@@ -1272,7 +1272,7 @@
 }
 
 .pdf-fullscreen-dialog .pdf-gallery-session {
-  min-height: 38px;
+  min-height: var(--apple-touch-height);
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -1294,15 +1294,15 @@
 }
 
 .pdf-fullscreen-dialog .pdf-gallery-session-thumb-wrap {
-  flex-basis: 36px;
-  width: 36px;
+  flex-basis: calc(var(--apple-control-height) + 2px);
+  width: calc(var(--apple-control-height) + 2px);
   height: 32px;
   padding-top: 2px;
 }
 
 .pdf-fullscreen-dialog .pdf-gallery-session-thumb {
   width: 34px;
-  height: 30px;
+  height: calc(var(--apple-control-height) - 4px);
 }
 
 .pdf-fullscreen-dialog .pdf-gallery-session .button-row {
@@ -1338,7 +1338,7 @@
 .pdf-fullscreen-dialog .pdf-page-strip .pdf-page-thumb {
   flex-basis: 48px;
   width: 48px;
-  height: 50px;
+  height: calc(var(--apple-touch-height) + 6px);
   gap: 2px;
   padding: 2px;
 }
@@ -1356,7 +1356,7 @@
 }
 
 .pdf-fullscreen-dialog .pdf-source-pane-actions {
-  min-height: 30px;
+  min-height: var(--apple-control-height);
   gap: 5px;
 }
 
@@ -1420,7 +1420,7 @@
   bottom: 6px;
   z-index: 7;
   width: calc(100% - 16px);
-  max-height: 38px;
+  max-height: calc(var(--apple-control-height) + 4px);
   display: flex;
   align-items: center;
   justify-content: flex-start;
