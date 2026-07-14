@@ -581,7 +581,6 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
     const viewportWidth = window.innerWidth
     const background = root.querySelector<HTMLElement>('.fullscreen-dynamic-background')
     const panel = root.querySelector<HTMLElement>('.result-fullscreen-panel')
-    const canvas = root.querySelector<HTMLCanvasElement>('.fullscreen-dynamic-background canvas')
     const image = root.querySelector<HTMLImageElement>('.fullscreen-dynamic-background img')
     const backgroundRect = background?.getBoundingClientRect()
     const panelRect = panel?.getBoundingClientRect()
@@ -590,8 +589,6 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
       hasBackground: Boolean(background),
       hasPanel: Boolean(panel),
       renderState: background?.classList.contains('webgl-ready') ? 'webgl' : 'fallback',
-      canvasWidth: canvas?.width ?? 0,
-      canvasHeight: canvas?.height ?? 0,
       imageVisible: Boolean(imageRect && imageRect.width > 100 && imageRect.height > 100),
       backgroundCoversViewport: Boolean(
         backgroundRect &&
@@ -605,12 +602,9 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
 
   expect(report.hasBackground).toBe(true)
   expect(report.hasPanel).toBe(true)
-  if (report.renderState === 'webgl') {
-    expect(report.canvasWidth).toBeGreaterThan(200)
-    expect(report.canvasHeight).toBeGreaterThan(400)
-  } else {
-    expect(report.imageVisible).toBe(true)
-  }
+  expect(report.renderState).toBe('fallback')
+  expect(report.imageVisible).toBe(true)
+  await expect(page.locator('.fullscreen-dynamic-background')).toHaveClass(/quality-static/)
   expect(report.backgroundCoversViewport).toBe(true)
   expect(report.panelOverflowsX).toBeLessThanOrEqual(2)
 })

@@ -85,7 +85,11 @@ export function createBackgroundRenderProfile(
   const lumaMid = clamp((relativeLuma(primary) + relativeLuma(secondary) + relativeLuma(accent)) / 3, 0, 1)
   const chroma = clamp((rgbChroma(primary) + rgbChroma(secondary) + rgbChroma(accent)) / 3, 0, 1)
   const brightBackground = lumaMid > 0.58
-  const solidMaterial = safeEnvironment.materialMode === 'solid'
+  // Avoid stacking fullscreen WebGL with backdrop blur on constrained touch viewports.
+  const materialMode = safeEnvironment.materialMode === 'solid' || (safeEnvironment.narrowViewport && safeEnvironment.coarsePointer)
+    ? 'solid'
+    : 'glass'
+  const solidMaterial = materialMode === 'solid'
   const highContrast = safeEnvironment.contrastMode === 'high'
   const wideGamut = safeEnvironment.colorSpace === 'p3'
   const highRange = safeEnvironment.dynamicRange === 'high'
@@ -102,7 +106,7 @@ export function createBackgroundRenderProfile(
     accent: rgbUnit(accent),
     colorSpace: safeEnvironment.colorSpace,
     dynamicRange: safeEnvironment.dynamicRange,
-    materialMode: safeEnvironment.materialMode,
+    materialMode,
     contrastMode: safeEnvironment.contrastMode,
     lumaMid,
     chroma,

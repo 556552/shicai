@@ -102,4 +102,15 @@ describe('ambient visual algorithms', () => {
     expect(cssColorToRgbUnit(unsafeValue as never, unsafeValue as never)).toEqual([1, 1, 1])
     expect(cssColorToRgbUnit('', [0.5, 0.25, 0])).toEqual([128 / 255, 64 / 255, 0])
   })
+
+  it('uses a solid fullscreen material on constrained touch viewports', () => {
+    const profile = createBackgroundRenderProfile(null, {
+      coarsePointer: true,
+      narrowViewport: true,
+    } as never)
+
+    expect(profile.materialMode).toBe('solid')
+    expect(profile.materialBlurPx).toBe(0)
+    expect(profile.powerMode).toBe('constrained')
+  })
 })

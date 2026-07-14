@@ -3,6 +3,12 @@ import type { MobileView } from './appSupport'
 import type { WorkspaceModule } from './workspaceShell'
 
 const FULLSCREEN_BACKGROUND_MOTION_KEY = 'random-token-studio-fullscreen-background-motion'
+const FULLSCREEN_BACKGROUND_FALLBACK_QUERIES = [
+  '(prefers-reduced-motion: reduce)',
+  '(forced-colors: active)',
+  '(max-width: 780px)',
+  '(pointer: coarse)',
+] as const
 const WORKSPACE_MODULE_KEY = 'random-token-studio-workspace-module'
 const WORKSPACE_MODULES = new Set<WorkspaceModule>([
   'generator',
@@ -50,7 +56,7 @@ export function mobileViewForWorkspace(module: WorkspaceModule): MobileView {
 
 export function shouldUseFullscreenBackgroundFallback() {
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return false
-  return window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
+  return FULLSCREEN_BACKGROUND_FALLBACK_QUERIES.some((query) => window.matchMedia(query).matches)
 }
 
 export function readFullscreenBackgroundMotionPreference() {
@@ -67,10 +73,7 @@ export function writeFullscreenBackgroundMotionPreference(enabled: boolean) {
 
 export function listenToFullscreenBackgroundFallbackChange(listener: () => void) {
   if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return () => undefined
-  const queries = [
-    window.matchMedia('(prefers-reduced-motion: reduce)'),
-    window.matchMedia('(forced-colors: active)'),
-  ]
+  const queries = FULLSCREEN_BACKGROUND_FALLBACK_QUERIES.map((query) => window.matchMedia(query))
   const cleanup = queries.map((query) => {
     if (typeof query.addEventListener === 'function') {
       query.addEventListener('change', listener)
