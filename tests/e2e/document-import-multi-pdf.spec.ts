@@ -192,6 +192,8 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(sourcePanes.nth(1).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-b\.pdf/)
   await expect(sourcePanes.nth(1)).toHaveClass(/active/)
   await expect(dialog.locator('.pdf-source-tab.active')).toContainText('multi-a.pdf')
+  await expect(dialog.locator('.pdf-zoom-controls > span')).toHaveText('20%')
+  await expect(dialog.locator('.pdf-crop-zoom-shell').first()).toHaveAttribute('style', /width: 20%/)
   await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
   await dialog.getByRole('button', { name: /全屏编辑/ }).click()
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toBeVisible()
@@ -199,6 +201,20 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(dialog.locator('.document-import-inspector')).toBeHidden()
   await expect(dialog.locator('.pdf-source-pane')).toHaveCount(2)
   await expect(dialog.locator('.pdf-page-thumb')).toHaveCount(8)
+  const fullscreenLayout = await dialog.locator('.pdf-fullscreen-dialog').evaluate((root) => {
+    const rootRect = root.getBoundingClientRect()
+    const cropStage = root.querySelector<HTMLElement>('.pdf-crop-stage')
+    const pageStrip = root.querySelector<HTMLElement>('.pdf-page-strip.compact')
+    const editor = root.querySelector<HTMLElement>('.pdf-dual-editor')
+    return {
+      cropStageRatio: (cropStage?.getBoundingClientRect().height ?? 0) / Math.max(1, rootRect.height),
+      pageStripHeight: pageStrip?.getBoundingClientRect().height ?? 0,
+      editorBottomPadding: editor ? Number.parseFloat(getComputedStyle(editor).paddingBottom) : 999,
+    }
+  })
+  expect(fullscreenLayout.cropStageRatio).toBeGreaterThan(0.4)
+  expect(fullscreenLayout.pageStripHeight).toBeLessThanOrEqual(60)
+  expect(fullscreenLayout.editorBottomPadding).toBeLessThanOrEqual(60)
   await page.keyboard.press('Escape')
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()

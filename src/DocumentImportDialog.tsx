@@ -178,6 +178,7 @@ const MAX_RENDER_PAGES_MOBILE = 4
 const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
 const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
 const PDF_VIEW_SCALE_PRESETS = [0.01, 0.05, 0.1, 0.14, 0.2, 0.3, 0.4, 0.5]
+const DEFAULT_PDF_VIEW_SCALE = 0.2
 const PDF_MIN_VIEW_SCALE = PDF_VIEW_SCALE_PRESETS[0]
 const PDF_MAX_VIEW_SCALE = 2.5
 const PDF_VIEW_SCALE_STEP = 0.05
@@ -235,7 +236,7 @@ export function DocumentImportDialog({
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const [pdfFullscreen, setPdfFullscreen] = useState(false)
-  const [pdfViewScale, setPdfViewScale] = useState(1)
+  const [pdfViewScale, setPdfViewScale] = useState(DEFAULT_PDF_VIEW_SCALE)
   const pdfDocumentsRef = useRef<Map<string, PdfDocumentLike>>(new Map())
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
@@ -1512,7 +1513,7 @@ export function DocumentImportDialog({
     setDraggedItemImage(null)
     setActivePdfGalleryItemId('')
     setPdfFullscreen(false)
-    setPdfViewScale(1)
+    setPdfViewScale(DEFAULT_PDF_VIEW_SCALE)
     setStatusText('请选择 Markdown、文本、PDF 或图片文件')
   }
 
