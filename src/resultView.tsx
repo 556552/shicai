@@ -1232,7 +1232,7 @@ export function ImagePreviewViewer({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="image-viewer-toolbar" hidden={!toolbarVisible}>
+      {toolbarVisible ? <div className="image-viewer-toolbar">
         <div>
           <span>
             {viewer.index + 1} / {viewer.images.length}
@@ -1294,7 +1294,7 @@ export function ImagePreviewViewer({
             <X size={20} />
           </NativeButton>
         </div>
-      </div>
+      </div> : null}
       {!toolbarVisible ? (
         <div className="image-viewer-collapsed-actions">
           <NativeButton
