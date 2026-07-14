@@ -62,6 +62,32 @@
   justify-content: space-between;
 }
 
+/* 系统提示挂到 body 浮层，避免改变工作区布局高度。 */
+.system-notice-layer {
+  position: fixed;
+  top: calc(76px + env(safe-area-inset-top));
+  right: calc(18px + env(safe-area-inset-right));
+  z-index: 2000;
+  width: min(460px, calc(100vw - 36px));
+  pointer-events: none;
+}
+
+.system-notice-layer .notice {
+  width: 100%;
+  margin: 0;
+  border: 1px solid;
+  box-shadow: var(--apple-shadow-strong);
+  pointer-events: auto;
+}
+
+.system-notice-layer .notice span {
+  max-height: min(32dvh, 220px);
+  overflow: auto;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .connection-banner,
 .upload-progress {
   display: flex;

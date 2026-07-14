@@ -6276,13 +6276,17 @@ function App() {
       ) : null}
 
       {notice ? (
-        <div className="notice" role={liveRegionRole(notice)} aria-live="polite">
-          <span>{notice}</span>
-          <NativeButton className="native-icon-action quiet" title="关闭" onClick={
-            () => setNotice('')}>
-            <X size={16} />
-          </NativeButton>
-        </div>
+        <DialogPortal>
+          <div className="system-notice-layer">
+            <div className="notice" role={liveRegionRole(notice)} aria-live="polite">
+              <span>{notice}</span>
+              <NativeButton className="native-icon-action quiet" title="关闭" onClick={
+                () => setNotice('')}>
+                <X size={16} />
+              </NativeButton>
+            </div>
+          </div>
+        </DialogPortal>
       ) : null}
 
       <MobileTabBar<MobileView>

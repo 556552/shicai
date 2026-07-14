@@ -181,6 +181,14 @@
     -webkit-box-orient: vertical;
   }
 
+  .system-notice-layer {
+    top: auto;
+    right: calc(10px + env(safe-area-inset-right));
+    bottom: calc(var(--mobile-nav-height) + 10px + env(safe-area-inset-bottom));
+    left: calc(10px + env(safe-area-inset-left));
+    width: auto;
+  }
+
   .quote-widget-body {
     width: auto;
     flex: 1 0 min(170px, 48vw);
