@@ -1595,6 +1595,11 @@
   padding: 10px 12px;
 }
 
+/* 显式覆盖工具栏的 flex 布局，确保默认及手动收起都真正隐藏。 */
+.image-viewer-toolbar[hidden] {
+  display: none;
+}
+
 .image-viewer-toolbar > div:first-child {
   min-width: 0;
   display: grid;
