@@ -1,0 +1,242 @@
+/* Semantic type styles keep hierarchy consistent while the system font handles optical sizing. */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body,
+.app-shell {
+  font-family: var(--apple-font);
+  font-size: var(--apple-type-body);
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-body);
+  letter-spacing: 0;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  font-variant-ligatures: common-ligatures contextual;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:lang(zh),
+:lang(ja),
+:lang(ko) {
+  line-break: strict;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin-block: 0;
+  font-family: var(--apple-font);
+  font-weight: var(--apple-weight-semibold);
+  text-wrap: balance;
+}
+
+.brand-title span {
+  font-size: var(--apple-type-title-1);
+  font-weight: var(--apple-weight-bold);
+  line-height: var(--apple-leading-display);
+  letter-spacing: var(--apple-tracking-display);
+}
+
+.access-poem-line-featured {
+  font-size: var(--apple-type-large-title);
+  font-weight: var(--apple-weight-bold);
+  line-height: var(--apple-leading-display);
+  letter-spacing: var(--apple-tracking-display);
+}
+
+.access-poem-line {
+  font-size: var(--apple-type-title-2);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-reading);
+  letter-spacing: var(--apple-tracking-title);
+}
+
+.module-page-header strong {
+  font-size: var(--apple-type-title-1);
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-display);
+  letter-spacing: var(--apple-tracking-display);
+  text-wrap: balance;
+}
+
+.background-library-header strong,
+.document-import-header strong,
+.system-settings-header strong {
+  font-size: var(--apple-type-title-2);
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-title);
+  letter-spacing: var(--apple-tracking-title);
+  text-wrap: balance;
+}
+
+.native-dialog-header strong,
+.native-sheet-header strong,
+.material-detail-header strong,
+.material-editor-header strong,
+.quote-manager-header strong,
+.memory-study-header strong,
+.import-report-header strong,
+.panel-heading strong,
+.result-header strong,
+.history-tools strong,
+.memory-section-head strong {
+  font-size: var(--apple-type-title-3);
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-title);
+  letter-spacing: var(--apple-tracking-title);
+  text-wrap: balance;
+}
+
+:is(:lang(zh), :lang(ja), :lang(ko)) :is(
+  .brand-title span,
+  .access-poem-line-featured,
+  .access-poem-line,
+  .module-page-header strong,
+  .background-library-header strong,
+  .document-import-header strong,
+  .system-settings-header strong,
+  .native-dialog-header strong,
+  .native-sheet-header strong,
+  .panel-heading strong,
+  .result-header strong
+) {
+  letter-spacing: 0;
+}
+
+.eyebrow {
+  font-size: var(--apple-type-caption);
+  font-weight: var(--apple-weight-semibold);
+  line-height: 1.2;
+  letter-spacing: 0.025em;
+}
+
+small,
+.helper-text,
+.schema-box span,
+.material-display small,
+.quote-widget-body span,
+.document-import-header p,
+.document-import-section-head small,
+.memory-section-head small {
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-ui);
+  letter-spacing: var(--apple-tracking-ui);
+}
+
+button,
+input,
+textarea,
+select,
+.native-input,
+.native-text-field,
+.native-text-area,
+.native-menu {
+  font-family: var(--apple-font);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-ui);
+  letter-spacing: var(--apple-tracking-ui);
+}
+
+input,
+textarea,
+select,
+.native-input,
+.native-text-field,
+.native-text-area,
+.native-menu {
+  font-weight: var(--apple-weight-regular);
+}
+
+.native-button,
+.native-action-button,
+.generate-button,
+.tab,
+.material-input-tabs button,
+.result-density-toggle button,
+.load-more-button,
+.result-expand-button,
+.memory-show-more,
+.compact-toggle {
+  font-size: var(--apple-type-callout);
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-ui);
+  letter-spacing: var(--apple-tracking-ui);
+}
+
+.generator-library-select .native-select {
+  font-size: var(--apple-type-title-3);
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-title);
+  letter-spacing: var(--apple-tracking-title);
+}
+
+.module-page-summary span,
+.system-settings-summary span,
+.history-summary-strip span,
+.stat-strip span {
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-ui);
+}
+
+.module-page-summary,
+.system-settings-summary,
+.history-summary-strip,
+.stat-strip,
+.background-workspace-stats,
+.memory-summary-grid,
+.module-inspector-stats,
+.result-fullscreen-header,
+input[type='number'] {
+  font-variant-numeric: tabular-nums;
+}
+
+.display-markdown,
+.display-summary,
+.text-result-card pre,
+.media-result-card.layout-reader .media-result-content {
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-reading);
+  letter-spacing: 0;
+}
+
+.display-markdown p,
+.display-markdown li,
+.display-markdown blockquote,
+.display-summary,
+.material-value,
+.quote-item-content strong,
+.memory-review-preview {
+  text-wrap: pretty;
+}
+
+.pdf-gallery-session-thumb span,
+.pdf-fullscreen-dialog .pdf-range-row label span,
+.pdf-fullscreen-dialog .pdf-page-strip .pdf-page-thumb-index,
+.pdf-fullscreen-dialog .pdf-source-pane-current,
+.pdf-fullscreen-dialog .pdf-source-pane-current strong,
+.pdf-fullscreen-dialog .document-pdf-workbench > .pdf-slice-actions label span,
+.image-viewer-thumb span {
+  font-size: var(--apple-type-caption);
+  line-height: 1.2;
+}
+
+code,
+pre,
+kbd,
+samp,
+.display-code-language,
+.display-code-body {
+  font-family: var(--apple-mono);
+  font-variant-ligatures: none;
+  font-variant-numeric: tabular-nums;
+}

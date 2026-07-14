@@ -36,6 +36,7 @@ const sources = {
   effects: file('src/styles/apple-effects.css'),
   dialogs: file('src/styles/apple-dialogs.css'),
   mobile: file('src/styles/apple-mobile.css'),
+  typography: file('src/styles/apple-typography.css'),
   motion: file('src/styles/apple-motion.css'),
   accessibility: file('src/styles/apple-accessibility.css'),
 }
@@ -50,6 +51,7 @@ const css = [
   sources.effects,
   sources.dialogs,
   sources.mobile,
+  sources.typography,
   sources.motion,
   sources.accessibility,
 ].join('\n')
@@ -163,6 +165,19 @@ check(
 )
 check('全局字体使用 token', sources.shell.includes('font-family: var(--apple-font);'))
 check('控件字体使用 token', sources.controls.includes('font-family: var(--apple-font);'))
+check(
+  '语义排版系统',
+  includesAll(sources.tokens, [
+    '--apple-type-large-title:',
+    '--apple-type-body:',
+    '--apple-type-caption:',
+    '--apple-leading-reading:',
+    '--apple-type-adjustment:',
+  ]) && includesAll(sources.typography, [
+    'font-optical-sizing: auto;',
+    'font-variant-numeric: tabular-nums;',
+  ]),
+)
 
 check('标准控件高度 token', sources.tokens.includes('--apple-control-height: 34px;'))
 check('标准触控高度 token', sources.tokens.includes('--apple-touch-height: 44px;'))
