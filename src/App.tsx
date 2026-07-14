@@ -65,6 +65,7 @@ import {
   saveAccessToken,
 } from './backend'
 import {
+  saveDocumentDraftBatches,
   type DocumentImportDraft,
   type DocumentSaveResult,
 } from './documentImport'
@@ -4008,11 +4009,11 @@ function App() {
       setNotice('请先选择素材库')
       return { ok: false, savedCount: 0, failedMessage: '请先选择素材库' }
     }
-    return saveComplexDraftEntries(
-      drafts,
-      selectedGroupId,
-      `已从文档直接保存 ${drafts.length} 条素材`,
-    )
+    // 中文注释：文档切片数量不设硬上限，保存时按稳定的单任务容量分批提交后台队列。
+    return saveDocumentDraftBatches(drafts, MAX_COMPLEX_MATERIAL_ITEMS, (batch, savedBeforeBatch, totalCount) =>
+      saveComplexDraftEntries(batch, selectedGroupId, totalCount > batch.length
+        ? `已从文档分批暂存 ${savedBeforeBatch + batch.length}/${totalCount} 条素材`
+        : `已从文档直接保存 ${totalCount} 条素材`), yieldToMainThread)
   }
   function handleComplexTitleKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (!statusOk || busy || event.nativeEvent.isComposing || event.key !== 'Enter') return

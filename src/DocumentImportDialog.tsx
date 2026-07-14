@@ -63,7 +63,7 @@ import {
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
 import { MAX_IMAGES_PER_MATERIAL } from './modules/appSupport'
-import { batchSliceImageWithWorker } from './modules/importImageWorkerClient'
+import { batchAnalyzeImageRectsWithWorker, batchSliceImageWithWorker } from './modules/importImageWorkerClient'
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
 
@@ -166,7 +166,6 @@ const SMART_SLICE_PADDING = 18
 const PDF_RENDER_BACKGROUND = 'white'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
-const MAX_DOCUMENT_IMPORT_ITEMS = 2500
 const DOCUMENT_IMPORT_MAX_FILE_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES)
 const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES)
 // 中文注释：文档导入默认不限制原始文件大小；需要部署侧限流时可用 VITE_DOCUMENT_IMPORT_MAX_*_BYTES 配置。
@@ -1531,11 +1530,6 @@ export function DocumentImportDialog({
     }
     const nextBytes = nextItems.reduce((sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0), 0)
     const currentBytes = estimateImportItems(items).imageBytes
-    if (items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS) {
-      revokePreviewItems(nextItems)
-      setStatusText(`预览最多保留 ${MAX_DOCUMENT_IMPORT_ITEMS} 块，请先保存或删除部分内容后继续`)
-      return false
-    }
     if (currentBytes + nextBytes > MAX_PREVIEW_IMAGE_BYTES) {
       revokePreviewItems(nextItems)
       setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
@@ -1735,6 +1729,19 @@ export function DocumentImportDialog({
 
   async function slicePageByWhitespace(page: PdfPageImage) {
     const rects = await detectWhitespaceSliceRects(page)
+    const fileNamePrefix = `${safeBaseName(page.sourceFileName)}-p${padNumber(page.pageNumber)}`
+    const fileNames = rects.map((_, index) => `${fileNamePrefix}-${safeFileName(`智能切片 ${index + 1}`)}.webp`)
+    const slices = await batchSliceImageWithWorker(page.file, rects, fileNamePrefix, imageOutputFormat, imageQuality, trimBlankMargins, skipBlankSlices, fileNames)
+    if (slices) {
+      return slices.map((slice) => {
+        const baseRect = rects[slice.sourceIndex] ?? slice.rect
+        return croppedPageFileToPreviewItem(page, slice.rect, `智能切片 ${slice.sourceIndex + 1}`, slice.file, {
+          sliceMode: 'whitespace',
+          sliceIndex: slice.sourceIndex + 1,
+          detectedRect: roundCropRect(baseRect),
+        })
+      })
+    }
     const next: DocumentPreviewItem[] = []
     for (const [index, baseRect] of rects.entries()) {
       const rect = trimBlankMargins
@@ -1758,15 +1765,19 @@ export function DocumentImportDialog({
 
   async function detectWhitespaceSliceRects(page: PdfPageImage) {
     const bandHeight = Math.max(10, Math.min(SMART_SLICE_BAND_HEIGHT, Math.round(page.height / 100) || SMART_SLICE_BAND_HEIGHT))
+    const bandRects: CropRect[] = []
+    for (let y = 0; y < page.height; y += bandHeight) {
+      bandRects.push({ x: 0, y, width: page.width, height: Math.min(bandHeight, page.height - y) })
+    }
+    const batchAnalyses = await batchAnalyzeImageRectsWithWorker(page.file, bandRects, false)
     const ranges: Array<{ start: number; end: number }> = []
     let contentStart: number | null = null
     let lastContentEnd = 0
     let blankRun = 0
 
-    for (let y = 0; y < page.height; y += bandHeight) {
-      const height = Math.min(bandHeight, page.height - y)
-      const rect = { x: 0, y, width: page.width, height }
-      const stats = await imageRectAnalysis(page.file, page.previewUrl, rect, false)
+    for (const [index, rect] of bandRects.entries()) {
+      const stats = batchAnalyses?.[index] ?? await imageRectAnalysis(page.file, page.previewUrl, rect, false)
+      const { y, height } = rect
       if (stats.darkRatio >= SMART_SLICE_BLANK_DARK_RATIO) {
         contentStart ??= y
         lastContentEnd = y + height
@@ -1779,7 +1790,7 @@ export function DocumentImportDialog({
           blankRun = 0
         }
       }
-      if (Math.floor(y / bandHeight) % 18 === 0) await yieldToBrowser()
+      if (index % 18 === 0) await yieldToBrowser()
     }
 
     if (contentStart !== null && lastContentEnd - contentStart >= SMART_SLICE_MIN_CONTENT_HEIGHT) {

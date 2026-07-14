@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   documentSourceType,
   previewSmartDocumentText,
+  saveDocumentDraftBatches,
   smartInsertSeparators,
   splitDocumentText,
   shuffleDocumentItems,
@@ -17,6 +18,31 @@ const baseOptions: DocumentSplitOptions = {
 }
 
 describe('document import splitting', () => {
+  it('keeps already queued counts when an unlimited document save batch fails', async () => {
+    const batches: number[][] = []
+    const result = await saveDocumentDraftBatches([1, 2, 3, 4, 5], 2, async (batch) => {
+      batches.push(batch)
+      return batches.length === 1
+        ? { ok: true, savedCount: 2, queuedCount: 2 }
+        : { ok: false, savedCount: 0, failedMessage: 'failed' }
+    })
+
+    expect(batches).toEqual([[1, 2], [3, 4]])
+    expect(result).toEqual({ ok: false, savedCount: 2, queuedCount: 2, failedMessage: 'failed' })
+  })
+
+  it('saves beyond the legacy single-task item count without truncation', async () => {
+    const batchSizes: number[] = []
+    const drafts = Array.from({ length: 2501 }, (_, index) => index)
+    const result = await saveDocumentDraftBatches(drafts, 2500, async (batch) => {
+      batchSizes.push(batch.length)
+      return { ok: true, savedCount: batch.length, queuedCount: batch.length }
+    })
+
+    expect(batchSizes).toEqual([2500, 1])
+    expect(result).toEqual({ ok: true, savedCount: 2501, queuedCount: 2501 })
+  })
+
   it('splits markdown by headings in auto mode', () => {
     const blocks = splitDocumentText(
       '# 第一章\n内容一\n\n## 第二节\n内容二',

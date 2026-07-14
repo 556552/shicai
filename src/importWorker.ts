@@ -44,6 +44,18 @@ type AnalyzeImageRectRequest = {
   trim: boolean
 }
 
+type BatchAnalyzeImageRectsRequest = {
+  type: 'batchAnalyzeImageRects'
+  file: File
+  rects: Array<{
+    x: number
+    y: number
+    width: number
+    height: number
+  }>
+  trim: boolean
+}
+
 type BatchSliceImageRequest = {
   type: 'batchSliceImage'
   file: File
@@ -54,6 +66,7 @@ type BatchSliceImageRequest = {
     height: number
   }>
   fileNamePrefix: string
+  fileNames?: string[]
   mimeType: string
   quality: number
   trim: boolean
@@ -61,7 +74,7 @@ type BatchSliceImageRequest = {
   blankDarkRatio: number
 }
 
-type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequest | AnalyzeImageRectRequest | BatchSliceImageRequest
+type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequest | AnalyzeImageRectRequest | BatchAnalyzeImageRectsRequest | BatchSliceImageRequest
 
 async function sha256Hex(value: string | ArrayBuffer) {
   const input = typeof value === 'string' ? new TextEncoder().encode(value) : value
@@ -101,6 +114,10 @@ async function handleRequest(request: unknown) {
     }
     if (type === 'analyzeImageRect') {
       await analyzeImageRect(request as AnalyzeImageRectRequest)
+      return
+    }
+    if (type === 'batchAnalyzeImageRects') {
+      await batchAnalyzeImageRects(request as BatchAnalyzeImageRectsRequest)
       return
     }
     if (type === 'batchSliceImage') {
@@ -268,6 +285,24 @@ async function analyzeImageRect(request: AnalyzeImageRectRequest) {
   }
 }
 
+// 中文注释：智能切分按条带批量采样，同一页只解码一次，且不限制条带数量。
+async function batchAnalyzeImageRects(request: BatchAnalyzeImageRectsRequest) {
+  const file = safeGet(request, 'file')
+  if (!isFile(file)) throw new Error('图片文件无效')
+  const rects = Array.isArray(safeGet(request, 'rects')) ? safeGet(request, 'rects') as unknown[] : []
+  const trim = Boolean(safeGet(request, 'trim'))
+  const bitmap = await createImageBitmap(file)
+  try {
+    const analyses = rects.map((sourceRect, sourceIndex) => ({
+      ...analyzeBitmapRect(bitmap, normalizeCropRect(sourceRect, bitmap.width, bitmap.height), trim),
+      sourceIndex,
+    }))
+    self.postMessage({ type: 'batchImageRectAnalysis', analyses })
+  } finally {
+    bitmap.close()
+  }
+}
+
 // 中文注释：批量切片复用同一次图片解码，避免大页 PDF 切片时为每个切片反复创建 Worker 和 bitmap。
 async function batchSliceImage(request: BatchSliceImageRequest) {
   const file = safeGet(request, 'file')
@@ -279,6 +314,7 @@ async function batchSliceImage(request: BatchSliceImageRequest) {
   const skipBlank = Boolean(safeGet(request, 'skipBlank'))
   const blankDarkRatio = clampNumber(safeNumber(safeGet(request, 'blankDarkRatio')) ?? 0.006, 0, 1)
   const fileNamePrefix = safeText(safeGet(request, 'fileNamePrefix')) || file.name.replace(/\.[^.]+$/, '') || 'slice'
+  const fileNames = Array.isArray(safeGet(request, 'fileNames')) ? safeGet(request, 'fileNames') as unknown[] : []
   const bitmap = await createImageBitmap(file)
   try {
     const slices = []
@@ -304,7 +340,7 @@ async function batchSliceImage(request: BatchSliceImageRequest) {
       const blob = await canvas.convertToBlob({ type: mimeType, quality })
       slices.push({
         blob,
-        fileName: replaceImageExtension(`${fileNamePrefix}-${String(index + 1).padStart(3, '0')}`, blob.type || mimeType),
+        fileName: replaceImageExtension(safeText(fileNames[index]) || `${fileNamePrefix}-${String(index + 1).padStart(3, '0')}`, blob.type || mimeType),
         mimeType: blob.type || mimeType,
         rect,
         sourceIndex: index,

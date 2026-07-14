@@ -192,6 +192,7 @@ import {
 
 const MAX_GENERATION_COUNT = 10000
 const MAX_RANDOM_WEIGHT = 1_000_000
+const RANDOM_STATS_BATCH_SIZE = 1_000
 const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
 const startedAt = new Date().toISOString()
 
@@ -446,8 +447,10 @@ async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot,
   }
 
   const missedIds = candidateIds.filter((id) => !selectedSet.has(id))
-  if (missedIds.length) {
-    const placeholders = missedIds.map(() => '?').join(',')
+  // 中文注释：大素材库按批更新未命中统计，避免单条 SQL 参数过多导致生成完成后保存失败。
+  for (let offset = 0; offset < missedIds.length; offset += RANDOM_STATS_BATCH_SIZE) {
+    const missedIdBatch = missedIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)
+    const placeholders = missedIdBatch.map(() => '?').join(',')
     await conn.query(
       `INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds)
        SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 0, 1
@@ -458,7 +461,7 @@ async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot,
          unique_key = VALUES(unique_key),
          miss_rounds = miss_rounds + 1,
          updated_at = CURRENT_TIMESTAMP`,
-      missedIds,
+      missedIdBatch,
     )
   }
 

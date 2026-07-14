@@ -51,7 +51,7 @@ describe('failed import recovery regression', () => {
   it('keeps the import item preview limit literal for MySQL prepared statements', async () => {
     const captured: Array<{ sql: string; params: unknown[] }> = []
     const connection = {
-      async query(_sql: string, _params: unknown[]) {
+      async query() {
         return [[{ id: 7, total_count: 0 }]]
       },
       async execute(sql: string, params: unknown[]) {

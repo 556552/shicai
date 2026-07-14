@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 type WorkerMessageListener = (event: MessageEvent<unknown>) => void
 
 describe('import worker runtime guards', () => {
   it('turns malformed requests into stable worker responses', async () => {
+    vi.resetModules()
     const globalScope = globalThis as unknown as { self?: unknown }
     const previousSelf = globalScope.self
     const messages: unknown[] = []
@@ -46,6 +47,72 @@ describe('import worker runtime guards', () => {
         ],
       },
     ])
+  })
+
+  it('analyzes unlimited smart-slice bands with one image decode', async () => {
+    vi.resetModules()
+    const globalScope = globalThis as unknown as { self?: unknown }
+    const previousSelf = globalScope.self
+    const messages: unknown[] = []
+    let listener: WorkerMessageListener = () => undefined
+    const close = vi.fn()
+    const createImageBitmap = vi.fn().mockResolvedValue({ width: 120, height: 240, close })
+    class TestOffscreenCanvas {
+      width: number
+      height: number
+
+      constructor(width: number, height: number) {
+        this.width = width
+        this.height = height
+      }
+
+      getContext() {
+        return {
+          drawImage: vi.fn(),
+          getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) }),
+        }
+      }
+    }
+    vi.stubGlobal('createImageBitmap', createImageBitmap)
+    vi.stubGlobal('OffscreenCanvas', TestOffscreenCanvas)
+    globalScope.self = {
+      addEventListener(type: string, nextListener: WorkerMessageListener) {
+        if (type === 'message') listener = nextListener
+      },
+      postMessage(message: unknown) {
+        messages.push(message)
+      },
+    }
+
+    try {
+      await import('./importWorker')
+      const rects = Array.from({ length: 250 }, (_, index) => ({ x: 0, y: index, width: 120, height: 1 }))
+      listener({ data: {
+        type: 'batchAnalyzeImageRects',
+        file: new File(['page'], 'page.webp', { type: 'image/webp' }),
+        rects,
+        trim: false,
+      } } as MessageEvent<unknown>)
+      await waitForMessages(messages, 1)
+    } finally {
+      if (previousSelf === undefined) {
+        delete globalScope.self
+      } else {
+        globalScope.self = previousSelf
+      }
+      vi.unstubAllGlobals()
+    }
+
+    expect(createImageBitmap).toHaveBeenCalledTimes(1)
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(messages).toEqual([{
+      type: 'batchImageRectAnalysis',
+      analyses: expect.arrayContaining([
+        expect.objectContaining({ sourceIndex: 0, darkRatio: 1 }),
+        expect.objectContaining({ sourceIndex: 249, darkRatio: 1 }),
+      ]),
+    }])
+    expect((messages[0] as { analyses: unknown[] }).analyses).toHaveLength(250)
   })
 })
 

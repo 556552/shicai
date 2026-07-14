@@ -78,6 +78,27 @@ export type DocumentSaveResult = {
   failedMessage?: string
 }
 
+export async function saveDocumentDraftBatches<T>(
+  drafts: T[],
+  batchSize: number,
+  saveBatch: (batch: T[], savedBeforeBatch: number, totalCount: number) => Promise<DocumentSaveResult>,
+  afterBatch?: () => Promise<void>,
+): Promise<DocumentSaveResult> {
+  if (!drafts.length) return { ok: false, savedCount: 0 }
+  const safeBatchSize = Math.max(1, Math.floor(batchSize) || 1)
+  let savedCount = 0
+  let queuedCount = 0
+  // 中文注释：聚合每批结果，失败时保留此前已提交数量，便于调用方只移除已接受内容。
+  for (let offset = 0; offset < drafts.length; offset += safeBatchSize) {
+    const result = await saveBatch(drafts.slice(offset, offset + safeBatchSize), savedCount, drafts.length)
+    savedCount += result.savedCount
+    queuedCount += result.queuedCount ?? 0
+    if (!result.ok) return { ...result, savedCount, queuedCount: queuedCount || undefined }
+    await afterBatch?.()
+  }
+  return { ok: true, savedCount, queuedCount: queuedCount || undefined }
+}
+
 export type SmartDocumentPreviewResult = {
   result: SmartSeparatorResult
   blocks: DocumentTextBlock[]

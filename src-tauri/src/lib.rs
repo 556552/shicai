@@ -65,6 +65,7 @@ const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
 const IMPORT_STAGING_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const IMPORT_QUEUE_STALE_SECS: u64 = 30 * 60;
 const IMPORT_QUEUE_BATCH_LIMIT: u64 = 80;
+const RANDOM_STATS_BATCH_SIZE: usize = 1_000;
 const DISPLAY_CONFIG_VERSION: u64 = 4;
 const DEFAULT_MARKDOWN_RENDER_CHARS: u64 = 30_000;
 const DESKTOP_ACTOR_LABEL: &str = "tauri:desktop";
@@ -2909,13 +2910,13 @@ fn random_stats_group_ids(
             .and_then(|value| value.get("activeMixedGroupIds"))
             .and_then(|value| value.as_array())
         {
-            return values
-                .iter()
-                .filter_map(|value| value.as_u64())
-                .filter(|id| *id > 0)
-                .collect::<HashSet<_>>()
-                .into_iter()
-                .collect();
+            return unique_ids(
+                values
+                    .iter()
+                    .filter_map(|value| value.as_u64())
+                    .filter(|id| *id > 0)
+                    .collect(),
+            );
         }
     }
     group_id.filter(|id| *id > 0).into_iter().collect()
@@ -2947,21 +2948,27 @@ fn sync_random_item_stats(
         candidate_ids.extend(rows.into_iter().filter(|id| *id > 0));
     }
 
-    for item_id in candidate_ids.iter().filter(|id| !selected_set.contains(id)) {
-        conn.exec_drop(
+    let mut missed_ids = candidate_ids
+        .into_iter()
+        .filter(|id| !selected_set.contains(id))
+        .collect::<Vec<_>>();
+    missed_ids.sort_unstable();
+    // 中文注释：批量更新大素材库的未命中统计，避免每个候选执行一次数据库往返。
+    for missed_id_batch in missed_ids.chunks(RANDOM_STATS_BATCH_SIZE) {
+        conn.query_drop(format!(
             r#"
             INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds)
             SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 0, 1
             FROM material_items
-            WHERE id = :item_id
+            WHERE id IN ({})
             ON DUPLICATE KEY UPDATE
                 group_id = VALUES(group_id),
                 unique_key = VALUES(unique_key),
                 miss_rounds = miss_rounds + 1,
                 updated_at = CURRENT_TIMESTAMP
             "#,
-            params! { "item_id" => *item_id },
-        )
+            id_list(missed_id_batch),
+        ))
         .map_err(|err| format!("无法更新随机未中统计：{err}"))?;
     }
 
@@ -5618,12 +5625,7 @@ fn load_random_items_for_group_ids(
     limit: u64,
     seed: Option<&str>,
 ) -> AppResult<Vec<MaterialItem>> {
-    let ids: Vec<u64> = group_ids
-        .into_iter()
-        .filter(|id| *id > 0)
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
+    let ids = unique_ids(group_ids.into_iter().collect());
     if ids.is_empty() {
         return Ok(Vec::new());
     }

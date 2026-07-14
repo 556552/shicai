@@ -7,6 +7,65 @@ type WorkerCropRect = {
 
 type WorkerImageOutputFormat = 'image/webp' | 'image/jpeg' | 'image/png'
 
+export async function batchAnalyzeImageRectsWithWorker(
+  file: File,
+  rects: WorkerCropRect[],
+  trim: boolean,
+) {
+  if (!rects.length) return []
+  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
+    return null
+  }
+  try {
+    const worker = new Worker(new URL('../importWorker.ts', import.meta.url), { type: 'module' })
+    return await new Promise<Array<{ darkRatio: number; trimRect: WorkerCropRect; sourceIndex: number }>>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        worker.terminate()
+        reject(new Error('图片批量采样超时'))
+      }, Math.max(30_000, rects.length * 500))
+      worker.onmessage = (event: MessageEvent<{
+        type: string
+        analyses?: Array<{ darkRatio?: number; trimRect?: WorkerCropRect; sourceIndex?: number }>
+        message?: string
+      }>) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        if (event.data.type === 'error') {
+          reject(new Error(event.data.message || '图片批量采样失败'))
+          return
+        }
+        if (event.data.type !== 'batchImageRectAnalysis' || !Array.isArray(event.data.analyses)) {
+          reject(new Error('图片批量采样返回异常'))
+          return
+        }
+        const analyses = event.data.analyses.map((analysis, index) => ({
+          darkRatio: analysis.darkRatio,
+          trimRect: analysis.trimRect,
+          sourceIndex: analysis.sourceIndex ?? index,
+        }))
+        if (analyses.some((analysis) => typeof analysis.darkRatio !== 'number' || !analysis.trimRect)) {
+          reject(new Error('图片批量采样数据异常'))
+          return
+        }
+        resolve(analyses as Array<{ darkRatio: number; trimRect: WorkerCropRect; sourceIndex: number }>)
+      }
+      worker.onerror = (event) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        reject(event.error ?? new Error(event.message))
+      }
+      worker.postMessage({
+        type: 'batchAnalyzeImageRects',
+        file,
+        rects,
+        trim,
+      })
+    })
+  } catch {
+    return null
+  }
+}
+
 export async function batchSliceImageWithWorker(
   file: File,
   rects: WorkerCropRect[],
@@ -15,6 +74,7 @@ export async function batchSliceImageWithWorker(
   quality: number,
   trim: boolean,
   skipBlank: boolean,
+  fileNames?: string[],
 ) {
   if (!rects.length) return []
   if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
@@ -60,6 +120,7 @@ export async function batchSliceImageWithWorker(
         file,
         rects,
         fileNamePrefix,
+        fileNames,
         mimeType,
         quality,
         trim,
