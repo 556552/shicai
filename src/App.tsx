@@ -6131,9 +6131,25 @@ function App() {
       <AppToolbar>
         <div>
           <BrandTitle />
-          <div className={statusOk ? 'status status-ok' : 'status status-bad'} role={statusOk ? 'status' : liveRegionRole(statusMessage)} aria-live="polite">
-            <Database size={15} />
-            <span>{statusMessage}</span>
+          <div className="system-status-slot">
+            <div
+              className={statusOk ? 'status status-ok' : 'status status-bad'}
+              role={statusOk ? 'status' : liveRegionRole(statusMessage)}
+              aria-live="polite"
+              aria-hidden={notice ? true : undefined}
+            >
+              <Database size={15} />
+              <span>{statusMessage}</span>
+            </div>
+            {notice ? (
+              <div className="notice system-status-notice" role={liveRegionRole(notice)} aria-live="polite">
+                <span>{notice}</span>
+                <NativeButton className="native-icon-action quiet" title="关闭" onClick={
+                  () => setNotice('')}>
+                  <X size={16} />
+                </NativeButton>
+              </div>
+            ) : null}
           </div>
         </div>
         <section className="quote-widget" aria-label="随机语录">
@@ -6281,20 +6297,6 @@ function App() {
             </NativeButton>
           ) : null}
         </div>
-      ) : null}
-
-      {notice ? (
-        <DialogPortal>
-          <div className="system-notice-layer">
-            <div className="notice" role={liveRegionRole(notice)} aria-live="polite">
-              <span>{notice}</span>
-              <NativeButton className="native-icon-action quiet" title="关闭" onClick={
-                () => setNotice('')}>
-                <X size={16} />
-              </NativeButton>
-            </div>
-          </div>
-        </DialogPortal>
       ) : null}
 
       <MobileTabBar<MobileView>
