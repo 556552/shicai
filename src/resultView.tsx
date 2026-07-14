@@ -1118,6 +1118,8 @@ export function ImagePreviewViewer({
   const image = viewer.images[viewer.index]
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
+  // 预览时优先展示素材内容，详情工具栏按需展开。
+  const [toolbarVisible, setToolbarVisible] = useState(false)
   const dragStartRef = useRef<{ x: number; y: number; offsetX: number; offsetY: number } | null>(null)
   const movedRef = useRef(false)
   const previousResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, -1)
@@ -1219,7 +1221,7 @@ export function ImagePreviewViewer({
   return (
     <DialogPortal>
     <section
-      className="image-viewer-overlay"
+      className={`image-viewer-overlay${toolbarVisible ? '' : ' toolbar-hidden'}`}
       role="dialog"
       aria-modal="true"
       aria-label="图片预览"
@@ -1228,7 +1230,7 @@ export function ImagePreviewViewer({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="image-viewer-toolbar">
+      <div className="image-viewer-toolbar" hidden={!toolbarVisible}>
         <div>
           <span>
             {viewer.index + 1} / {viewer.images.length}
@@ -1277,11 +1279,36 @@ export function ImagePreviewViewer({
             () => updateScale(scale + 0.25)}>
             +
           </NativeButton>
+          <NativeButton
+            className="native-icon-action"
+            title="隐藏工具栏"
+            aria-label="隐藏工具栏"
+            aria-expanded="true"
+            onClick={() => setToolbarVisible(false)}
+          >
+            <ChevronUp size={20} />
+          </NativeButton>
           <NativeButton className="native-icon-action" title="关闭" onClick={onClose}>
             <X size={20} />
           </NativeButton>
         </div>
       </div>
+      {!toolbarVisible ? (
+        <div className="image-viewer-collapsed-actions">
+          <NativeButton
+            className="native-icon-action"
+            title="显示工具栏"
+            aria-label="显示工具栏"
+            aria-expanded="false"
+            onClick={() => setToolbarVisible(true)}
+          >
+            <ChevronDown size={20} />
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="关闭" onClick={onClose}>
+            <X size={20} />
+          </NativeButton>
+        </div>
+      ) : null}
       <NativeButton
         className="image-viewer-nav previous"
         title="上一张（键盘 ←）"
