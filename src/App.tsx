@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Command as CommandIcon,
   Copy,
-  Database,
   Download,
   Eye,
   EyeOff,
@@ -128,6 +127,7 @@ import {
   Workspace
 } from './ui/native'
 import { useDialogA11y } from './modules/dialogA11y'
+import { SystemStatusNotice } from './modules/systemStatusNotice'
 import {
   DISPLAY_PRESETS,
   displayCopyText,
@@ -6141,26 +6141,12 @@ function App() {
       <AppToolbar>
         <div>
           <BrandTitle />
-          <div className="system-status-slot">
-            <div
-              className={statusOk ? 'status status-ok' : 'status status-bad'}
-              role={statusOk ? 'status' : liveRegionRole(statusMessage)}
-              aria-live="polite"
-              aria-hidden={notice ? true : undefined}
-            >
-              <Database size={15} />
-              <span>{statusMessage}</span>
-            </div>
-            {notice ? (
-              <div className="notice system-status-notice" role={liveRegionRole(notice)} aria-live="polite">
-                <span>{notice}</span>
-                <NativeButton className="native-icon-action quiet" title="关闭" onClick={
-                  () => setNotice('')}>
-                  <X size={16} />
-                </NativeButton>
-              </div>
-            ) : null}
-          </div>
+          <SystemStatusNotice
+            notice={notice}
+            onClose={() => setNotice('')}
+            statusMessage={statusMessage}
+            statusOk={statusOk}
+          />
         </div>
         <section className="quote-widget" aria-label="随机语录">
           <Quote size={18} />

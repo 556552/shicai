@@ -62,19 +62,15 @@
   justify-content: space-between;
 }
 
-/* 系统提示以 MySQL 状态为锚点覆盖展开，不参与顶栏布局计算。 */
+/* MySQL 状态仅提供锚点；消息挂到 body，避免被全屏弹层拦截操作。 */
 .system-status-slot {
-  position: relative;
   width: fit-content;
 }
 
-.system-status-slot .system-status-notice {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 2;
+.system-status-notice.notice {
+  position: fixed;
+  z-index: 2000;
   width: max-content;
-  min-width: 100%;
   max-width: min(560px, calc(100vw - 36px));
   align-items: flex-start;
   margin: 0;
@@ -84,7 +80,7 @@
   transform-origin: left center;
 }
 
-.system-status-slot .system-status-notice span {
+.system-status-notice.notice span {
   display: block;
   overflow: visible;
   text-overflow: clip;
