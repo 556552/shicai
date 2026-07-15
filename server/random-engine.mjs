@@ -345,21 +345,62 @@ function createWeightedSampler(items, random) {
 }
 
 function weightedSampleWithoutRepeat(items, count, random) {
-  return items
-    .map((item, order) => ({
+  if (!count) return []
+  const selected = []
+  items.forEach((item, order) => {
+    const weight = boundedPositiveWeight(item.weight)
+    if (weight <= 0) return
+    const entry = {
       item,
       order,
-      weight: boundedPositiveWeight(item.weight),
-    }))
-    .filter((entry) => entry.weight > 0)
-    .map((entry) => ({
-      item: entry.item,
-      order: entry.order,
-      score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(random))) / entry.weight,
-    }))
-    .sort((left, right) => left.score - right.score || left.order - right.order)
-    .slice(0, count)
-    .map((entry) => entry.item)
+      score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(random))) / weight,
+    }
+
+    if (selected.length < count) {
+      selected.push(entry)
+      siftWeightedSampleUp(selected, selected.length - 1)
+      return
+    }
+    if (compareWeightedSampleEntries(entry, selected[0]) >= 0) return
+    selected[0] = entry
+    siftWeightedSampleDown(selected, 0)
+  })
+
+  return selected.sort(compareWeightedSampleEntries).map((entry) => entry.item)
+}
+
+function compareWeightedSampleEntries(left, right) {
+  return left.score - right.score || left.order - right.order
+}
+
+// 只保留分数最小的 count 项，避免小批量抽取时对整个候选池再次排序。
+function siftWeightedSampleUp(heap, start) {
+  let index = start
+  while (index > 0) {
+    const parent = Math.floor((index - 1) / 2)
+    if (compareWeightedSampleEntries(heap[parent], heap[index]) >= 0) return
+    const current = heap[index]
+    heap[index] = heap[parent]
+    heap[parent] = current
+    index = parent
+  }
+}
+
+function siftWeightedSampleDown(heap, start) {
+  let index = start
+  while (true) {
+    const left = index * 2 + 1
+    if (left >= heap.length) return
+    const right = left + 1
+    const largest = right < heap.length && compareWeightedSampleEntries(heap[right], heap[left]) > 0
+      ? right
+      : left
+    if (compareWeightedSampleEntries(heap[index], heap[largest]) >= 0) return
+    const current = heap[index]
+    heap[index] = heap[largest]
+    heap[largest] = current
+    index = largest
+  }
 }
 
 function pickWithRepeat(pool, count, random) {

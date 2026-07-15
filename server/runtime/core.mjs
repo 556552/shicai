@@ -287,23 +287,27 @@ async function loadRandomItemStats(conn, itemIds) {
   }
 
   try {
-    const placeholders = [...trackedIds].map(() => '?').join(',')
-    const [rows] = await conn.query(
-      `SELECT item_id, hit_count, miss_rounds, last_hit_history_id,
-        DATE_FORMAT(last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at
-       FROM random_item_stats
-       WHERE item_id IN (${placeholders})`,
-      [...trackedIds],
-    )
-    for (const row of rows) {
-      const id = String(row.item_id)
-      stats[id] = {
-        hitCount: Number(row.hit_count ?? 0),
-        missRounds: Number(row.miss_rounds ?? 0),
-        lastHitRound: row.last_hit_history_id ? Number(row.miss_rounds ?? 0) : undefined,
-        lastHitAt: row.last_hit_at ?? undefined,
+    const trackedIdList = [...trackedIds]
+    for (let offset = 0; offset < trackedIdList.length; offset += RANDOM_STATS_BATCH_SIZE) {
+      const trackedIdBatch = trackedIdList.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)
+      const placeholders = trackedIdBatch.map(() => '?').join(',')
+      const [rows] = await conn.query(
+        `SELECT item_id, hit_count, miss_rounds, last_hit_history_id,
+          DATE_FORMAT(last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at
+         FROM random_item_stats
+         WHERE item_id IN (${placeholders})`,
+        trackedIdBatch,
+      )
+      for (const row of rows) {
+        const id = String(row.item_id)
+        stats[id] = {
+          hitCount: Number(row.hit_count ?? 0),
+          missRounds: Number(row.miss_rounds ?? 0),
+          lastHitRound: row.last_hit_history_id ? Number(row.miss_rounds ?? 0) : undefined,
+          lastHitAt: row.last_hit_at ?? undefined,
+        }
+        trackedIds.delete(id)
       }
-      trackedIds.delete(id)
     }
   } catch (error) {
     if (error?.code !== 'ER_NO_SUCH_TABLE') throw error

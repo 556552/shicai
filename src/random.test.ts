@@ -70,6 +70,25 @@ describe('random core', () => {
     expect(selected.map((item) => item.value).sort()).toEqual(['A', 'B'])
   })
 
+  it('keeps bounded sampling identical to a full deterministic ranking', () => {
+    const items = Array.from({ length: 10_000 }, (_, index) => ({
+      value: `item-${index}`,
+      weight: (index % 13) + 1,
+    }))
+    const expectedRandom = createSeededRandom('bounded-sample')
+    const expected = items
+      .map((item, order) => ({
+        item,
+        order,
+        score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(expectedRandom))) / item.weight,
+      }))
+      .sort((left, right) => left.score - right.score || left.order - right.order)
+      .slice(0, 7)
+      .map((entry) => entry.item)
+
+    expect(weightedSampleWithoutRepeat(items, 7, createSeededRandom('bounded-sample'))).toEqual(expected)
+  })
+
   it('normalizes invalid custom random source values', () => {
     expect(safeRandomUnit(() => {
       throw new Error('rng failed')
@@ -168,6 +187,12 @@ describe('browser random candidate SQL', () => {
     expect(browserMaterialHelpers).not.toContain('ORDER BY RAND')
     expect(tauriLibSource).toContain('random_candidate_offset')
     expect(tauriLibSource).not.toContain('ORDER BY RAND')
+  })
+
+  it('loads random fairness statistics in bounded database batches', () => {
+    expect(browserCoreSource).toContain('offset < trackedIdList.length; offset += RANDOM_STATS_BATCH_SIZE')
+    expect(browserCoreSource).toContain('trackedIdList.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)')
+    expect(browserCoreSource).toContain('trackedIdBatch.map(() =>')
   })
 
   it('batches large random-stat updates and keeps mixed seed inputs deterministic', () => {
