@@ -1,4 +1,5 @@
 import { BarChart3, Download, RotateCcw, Save, Trash2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import type { ExtendedOutputFormat } from '../random'
 import { normalizeRandomWeight, type RandomExcludeScope, type RandomFairnessMode, type RandomWeightMode } from '../randomEngine'
 import {
@@ -15,8 +16,41 @@ import {
 import {
   NativeButton,
   NativeMenu,
+  NativeSegmentedControl,
   NativeTextField
 } from '../ui/native'
+
+export type GenerationSettingsLayersProps = {
+  basic: ReactNode
+  advanced: ReactNode
+}
+
+export function GenerationSettingsLayers({ basic, advanced }: GenerationSettingsLayersProps) {
+  const [level, setLevel] = useState<'basic' | 'advanced'>('basic')
+
+  return (
+    <section className="generation-settings-layers" data-settings-level={level}>
+      <div className="generation-settings-level">
+        <div>
+          <strong>生成设置</strong>
+          <small>{level === 'basic' ? '完成常用生成配置' : '精细控制随机、公平性与展示'}</small>
+        </div>
+        <NativeSegmentedControl
+          label="生成设置层级"
+          value={level}
+          onChange={setLevel}
+          options={[
+            { value: 'basic', label: '基础' },
+            { value: 'advanced', label: '高级' },
+          ]}
+        />
+      </div>
+      <div className="generation-settings-content">
+        {level === 'basic' ? basic : advanced}
+      </div>
+    </section>
+  )
+}
 
 type FairnessRateRow = {
   actualRate: number

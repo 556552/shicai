@@ -546,6 +546,67 @@
   box-shadow: none;
 }
 
+.generation-settings-layers,
+.generation-settings-content {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.generation-settings-layers {
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.generation-settings-level {
+  display: grid;
+  gap: 10px;
+}
+
+.generation-settings-level > div:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.generation-settings-level strong,
+.generation-display-settings > span {
+  color: var(--apple-text);
+  font-size: 13px;
+  font-weight: 760;
+}
+
+.generation-settings-level small {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.generation-settings-level .native-segmented {
+  width: 100%;
+}
+
+.generation-display-settings {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.generation-display-settings .result-display-mode,
+.generation-display-settings .result-density-toggle {
+  width: 100%;
+}
+
+.generation-display-settings .result-display-mode label,
+.generation-display-settings .result-density-toggle {
+  justify-content: space-between;
+}
+
 .generator-page .display-config-head,
 .generator-page .panel-heading {
   border-color: var(--apple-separator);

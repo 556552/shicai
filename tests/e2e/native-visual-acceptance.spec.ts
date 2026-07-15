@@ -295,7 +295,7 @@ test.describe('native visual acceptance', () => {
 
     expect(report).toEqual([])
 
-    for (const name of ['素材库', '背景库', '导入任务', '历史', '记忆', '生成']) {
+    for (const name of ['生成', '素材库', '历史', '记忆', '导入任务']) {
       await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(name) }).click()
       await expect(page.locator('.module-inspector-page')).toBeVisible()
     }
@@ -315,7 +315,12 @@ test.describe('native visual acceptance', () => {
     ]
 
     for (const module of modules) {
-      await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(module.label) }).click()
+      if (module.label === '背景库') {
+        await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+        await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
+      } else {
+        await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(module.label) }).click()
+      }
       await expect(page.locator(module.page)).toBeVisible()
       await expect(page.locator(module.inspector)).toBeVisible()
 
@@ -451,14 +456,15 @@ test.describe('native visual acceptance', () => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
 
-    const trigger = page.getByLabel('打开 MySQL 与运维设置')
+    const trigger = page.getByLabel('打开设置')
     await trigger.click()
 
-    const dialog = page.getByRole('dialog', { name: 'MySQL 与运维设置' })
+    const dialog = page.getByRole('dialog', { name: '系统设置' })
     const systemOverlay = page.locator('.system-settings-overlay')
     await expect(dialog).toBeVisible()
     await expect(systemOverlay).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
+    await dialog.getByRole('button', { name: '高级' }).click()
 
     const visualIssues = await page.evaluate(() => {
       const issues: string[] = []
@@ -639,7 +645,8 @@ test.describe('native visual acceptance', () => {
     await expect(importDialog).toBeHidden()
     await expect(importTrigger).toBeFocused()
 
-    await page.locator('.workspace-module-nav').getByRole('button', { name: /背景库/ }).click()
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+    await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
     const backgroundTrigger = page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first()
     await backgroundTrigger.click()
     const backgroundDialog = page.locator('.background-library-backdrop')

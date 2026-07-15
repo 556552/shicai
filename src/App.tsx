@@ -27,6 +27,7 @@ import {
   Quote,
   RefreshCw,
   Save,
+  Search,
   Settings,
   Shuffle,
   Sparkles,
@@ -161,6 +162,7 @@ import {
   GenerationBasicsPanel,
   GenerationOptionsPanel,
   GenerationPresetPanel,
+  GenerationSettingsLayers,
   type AutomationTaskConfig,
   type ConfigTemplate,
   type GlobalSearchResult,
@@ -6176,8 +6178,14 @@ function App() {
           </NativeButton>
         </section>
         <div className="topbar-actions">
+          <NativeButton className="native-icon-action" title="全局搜索" onClick={() => openGlobalSearchCommand()}>
+            <Search size={18} />
+          </NativeButton>
           <NativeButton className="native-icon-action" title="命令面板" onClick={() => setCommandPaletteOpen(true)}>
             <CommandIcon size={18} />
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="设置" onClick={openSystemSettingsCommand} disabled={busy}>
+            <Settings size={18} />
           </NativeButton>
           <NativeButton className="native-icon-action" title="切换深色 / 浅色模式" onClick={toggleThemeMode} disabled={!statusOk || busy}>
             {themeMode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
@@ -6246,17 +6254,14 @@ function App() {
       ) : null}
 
       <MobileTabBar<MobileView>
-        activeValue={mobileView}
+        activeValue={mobileView === 'groups' || mobileView === 'backgrounds' ? 'materials' : mobileView}
         onChange={showMobileView}
         items={[
-          { value: 'groups', label: '导航', icon: <Layers size={18} /> },
-          { value: 'materials', label: '素材', icon: <FileText size={18} /> },
-          { value: 'backgrounds', label: '背景', icon: <ImagePlus size={18} /> },
           { value: 'generator', label: '生成', icon: <Shuffle size={18} /> },
+          { value: 'materials', label: '素材', icon: <Layers size={18} /> },
           { value: 'history', label: '历史', icon: <History size={18} /> },
           { value: 'memory', label: '记忆', icon: <Brain size={18} /> },
           { value: 'imports', label: '导入', icon: <Upload size={18} /> },
-          { value: 'mysql', label: '设置', icon: <Settings size={18} /> },
         ]}
       />
 
@@ -6306,21 +6311,27 @@ function App() {
                     <strong>素材库</strong>
                     <small>{materialLibraryGroups.length} 个素材库 · {libraryMaterialTotalCount} 条素材</small>
                   </div>
-                  <div className="material-library-create">
-                    <NativeTextField
-                      value={newGroupName}
-                      onChange={
-                        (event) => setNewGroupName(event.target.value)}
-                      onKeyDown={
-                        (event) => {
-                        if (event.key === 'Enter') void createGroup()
-                      }}
-                      placeholder="新素材库"
-                      disabled={!statusOk || busy}
-                    />
-                    <NativeButton className="native-icon-action primary" title="新增素材库" onClick={createGroup} disabled={!statusOk || busy}>
-                      <Plus size={18} />
+                  <div className="material-library-header-actions">
+                    <NativeButton className="native-action-button" type="button" onClick={() => openWorkspaceModule('backgrounds')}>
+                      <ImagePlus size={16} />
+                      <span>背景库 · {backgroundAssetTotalCount}</span>
                     </NativeButton>
+                    <div className="material-library-create">
+                      <NativeTextField
+                        value={newGroupName}
+                        onChange={
+                          (event) => setNewGroupName(event.target.value)}
+                        onKeyDown={
+                          (event) => {
+                          if (event.key === 'Enter') void createGroup()
+                        }}
+                        placeholder="新素材库"
+                        disabled={!statusOk || busy}
+                      />
+                      <NativeButton className="native-icon-action primary" title="新增素材库" onClick={createGroup} disabled={!statusOk || busy}>
+                        <Plus size={18} />
+                      </NativeButton>
+                    </div>
                   </div>
                 </div>
 
@@ -7053,6 +7064,14 @@ function App() {
                   <NativeButton
                     className="native-action-button"
                     type="button"
+                    onClick={() => openWorkspaceModule('materials')}
+                  >
+                    <Layers size={16} />
+                    <span>返回素材库</span>
+                  </NativeButton>
+                  <NativeButton
+                    className="native-action-button"
+                    type="button"
                     onClick={
                       () => void loadBackgroundAssets()}
                     disabled={!statusOk || backgroundAssetsLoading}
@@ -7209,17 +7228,6 @@ function App() {
                     {resultSource ? <span className="result-source">{resultSource.label}</span> : null}
                   </div>
                   <div className="button-row result-actions">
-                    <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
-                    <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
-                    <NativeButton
-                      className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
-                      type="button"
-                      onClick={
-                        () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
-                    >
-                      <Settings size={17} />
-                      <span>诊断</span>
-                    </NativeButton>
                     <NativeButton
                       className="native-icon-action"
                       title="全屏预览"
@@ -7603,74 +7611,6 @@ function App() {
                   </NativeButton>
                 </div>
               </NativeInspectorSection>
-              <GenerationPresetPanel
-                presets={data?.presets ?? []}
-                selectedPresetId={selectedPresetId}
-                selectedPreset={selectedPreset}
-                presetName={presetName}
-                statusOk={statusOk}
-                busy={busy}
-                onPresetSelect={
-                  (presetId) => {
-                  const preset = data?.presets.find(
-                    (item) => item.id === presetId)
-                  if (preset) applyPreset(preset)
-                  else setSelectedPresetId(null)
-                }}
-                onPresetNameChange={setPresetName}
-                onSavePreset={savePreset}
-                onDeletePreset={requestDeletePreset}
-              />
-
-              <GenerationBasicsPanel
-                generationCount={generationCount}
-                outputFormat={outputFormat}
-                outputTemplate={outputTemplate}
-                onGenerationCountChange={setGenerationCount}
-                onOutputFormatChange={
-                  (value) => {
-                  setOutputFormat(value)
-                  persistSettings({ defaultOutputFormat: value })
-                }}
-                onOutputTemplateChange={setOutputTemplate}
-              />
-
-              <RandomRulePanel
-                randomSeed={randomSeed}
-                randomWeightMode={randomWeightMode}
-                useMixedGroups={useMixedGroups}
-                tagOptions={materialTagOptions}
-                randomTagFilter={randomTagFilter}
-                randomTypeFilter={randomTypeFilter}
-                randomTagQuotaText={randomTagQuotaText}
-                randomTypeQuotaText={randomTypeQuotaText}
-                recentHistoryExcludeCount={recentHistoryExcludeCount}
-                excludePreviousResult={excludePreviousResult}
-                randomExcludeScope={randomExcludeScope}
-                randomFairnessMode={randomFairnessMode}
-                randomCooldownRounds={randomCooldownRounds}
-                randomRecentPenalty={randomRecentPenalty}
-                randomPityAfterMisses={randomPityAfterMisses}
-                randomLongMissedBoost={randomLongMissedBoost}
-                randomMaxBoost={randomMaxBoost}
-                candidateText={`当前候选 ${randomCandidateSummary}；固定种子可复现同一规则下的生成结果。`}
-                onRandomSeedChange={setRandomSeed}
-                onRandomWeightModeChange={setRandomWeightMode}
-                onRandomTagFilterChange={setRandomTagFilter}
-                onRandomTypeFilterChange={setRandomTypeFilter}
-                onRandomTagQuotaTextChange={setRandomTagQuotaText}
-                onRandomTypeQuotaTextChange={setRandomTypeQuotaText}
-                onRecentHistoryExcludeCountChange={setRecentHistoryExcludeCount}
-                onExcludePreviousResultChange={setExcludePreviousResult}
-                onRandomExcludeScopeChange={setRandomExcludeScope}
-                onRandomFairnessModeChange={setRandomFairnessMode}
-                onRandomCooldownRoundsChange={setRandomCooldownRounds}
-                onRandomRecentPenaltyChange={setRandomRecentPenalty}
-                onRandomPityAfterMissesChange={setRandomPityAfterMisses}
-                onRandomLongMissedBoostChange={setRandomLongMissedBoost}
-                onRandomMaxBoostChange={setRandomMaxBoost}
-              />
-
               <RandomPoolStatusPanel
                 availableCount={randomPoolRisk.availableCount}
                 uniqueCount={randomPoolRisk.uniqueCount}
@@ -7678,96 +7618,181 @@ function App() {
                 warnings={randomPoolRisk.warnings}
                 errors={randomPoolRisk.errors}
               />
-
-              {selectedGroup && activeGroupDisplayConfig ? (
-                <DisplayConfigInspectorPanel
-                  groupName={selectedGroup.name}
-                  config={activeGroupDisplayConfig}
-                  feedback={selectedGroup.displayFeedback ?? null}
-                  issues={activeDisplayConfigIssues}
-                  statusOk={statusOk}
-                  busy={busy}
-                  onApplyPreset={applySelectedDisplayPreset}
-                  onSave={saveGroupDisplayConfig}
-                  onUpdateConfig={updateGroupDisplayConfigDraft}
-                />
-              ) : null}
-
-              <MixedGroupsPanel
-                groups={data?.groups ?? []}
-                useMixedGroups={useMixedGroups}
-                selectedMixedGroupIds={selectedMixedGroupIds}
-                groupRatios={groupRatios}
-                groupQuotas={groupQuotas}
-                onUseMixedGroupsChange={setUseMixedGroups}
-                onMixedGroupSelectionChange={
-                  (groupId, selected) =>
-                  setSelectedMixedGroupIds(
-                    (current) => {
-                    const next = new Set(current)
-                    if (selected) next.add(groupId)
-                    else next.delete(groupId)
-                    return next
-                  })
-                }
-                onGroupRatioChange={
-                  (groupId, ratio) =>
-                  setGroupRatios(
-                    (current) => ({
-                    ...current,
-                    [groupId]: ratio,
-                  }))
-                }
-                onGroupQuotaChange={
-                  (groupId, count) =>
-                  setGroupQuotas(
-                    (current) => ({
-                    ...current,
-                    [groupId]: count,
-                  }))
-                }
-              />
-
-              <GenerationOptionsPanel
-                allowRepeat={allowRepeat}
-                includeIndex={includeIndex}
-                onAllowRepeatChange={
-                  (value) => {
-                  setAllowRepeat(value)
-                  persistSettings({ defaultAllowRepeat: value })
-                }}
-                onIncludeIndexChange={
-                  (value) => {
-                  setIncludeIndex(value)
-                  persistSettings({ includeIndex: value })
-                }}
-              />
-
-              <RandomStatsPanel
-                rows={randomStatsRows}
-                loading={randomStatsLoading}
-                disabled={!statusOk || busy}
-                onLoad={loadRandomStats}
-                onClearCurrent={
-                  () => requestClearRandomStats('current')}
-                onClearAll={
-                  () => requestClearRandomStats('all')}
-                onExport={exportRandomStats}
-              />
-
-              <RandomSimulationPanel
-                rows={randomSimulationRows}
-                running={randomSimulationRunning}
-                disabled={busy || randomPoolRisk.errors.length > 0 || (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)}
-                onRun={runRandomSimulation}
-              />
-
-              <RandomFairnessAnalysisPanel
-                rows={randomStatsRows}
-                simulationRows={randomSimulationRows}
-                weightMode={useMixedGroups ? 'groupRatio' : randomWeightMode}
-                groupRatios={groupRatios}
-                pityAfterMisses={randomPityAfterMisses}
+              <GenerationSettingsLayers
+                basic={(
+                  <>
+                    <div className="generation-display-settings">
+                      <span>结果展示</span>
+                      <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
+                      <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
+                    </div>
+                    <GenerationPresetPanel
+                      presets={data?.presets ?? []}
+                      selectedPresetId={selectedPresetId}
+                      selectedPreset={selectedPreset}
+                      presetName={presetName}
+                      statusOk={statusOk}
+                      busy={busy}
+                      onPresetSelect={
+                        (presetId) => {
+                        const preset = data?.presets.find(
+                          (item) => item.id === presetId)
+                        if (preset) applyPreset(preset)
+                        else setSelectedPresetId(null)
+                      }}
+                      onPresetNameChange={setPresetName}
+                      onSavePreset={savePreset}
+                      onDeletePreset={requestDeletePreset}
+                    />
+                    <GenerationBasicsPanel
+                      generationCount={generationCount}
+                      outputFormat={outputFormat}
+                      outputTemplate={outputTemplate}
+                      onGenerationCountChange={setGenerationCount}
+                      onOutputFormatChange={
+                        (value) => {
+                        setOutputFormat(value)
+                        persistSettings({ defaultOutputFormat: value })
+                      }}
+                      onOutputTemplateChange={setOutputTemplate}
+                    />
+                    <GenerationOptionsPanel
+                      allowRepeat={allowRepeat}
+                      includeIndex={includeIndex}
+                      onAllowRepeatChange={
+                        (value) => {
+                        setAllowRepeat(value)
+                        persistSettings({ defaultAllowRepeat: value })
+                      }}
+                      onIncludeIndexChange={
+                        (value) => {
+                        setIncludeIndex(value)
+                        persistSettings({ includeIndex: value })
+                      }}
+                    />
+                  </>
+                )}
+                advanced={(
+                  <>
+                    <RandomRulePanel
+                      randomSeed={randomSeed}
+                      randomWeightMode={randomWeightMode}
+                      useMixedGroups={useMixedGroups}
+                      tagOptions={materialTagOptions}
+                      randomTagFilter={randomTagFilter}
+                      randomTypeFilter={randomTypeFilter}
+                      randomTagQuotaText={randomTagQuotaText}
+                      randomTypeQuotaText={randomTypeQuotaText}
+                      recentHistoryExcludeCount={recentHistoryExcludeCount}
+                      excludePreviousResult={excludePreviousResult}
+                      randomExcludeScope={randomExcludeScope}
+                      randomFairnessMode={randomFairnessMode}
+                      randomCooldownRounds={randomCooldownRounds}
+                      randomRecentPenalty={randomRecentPenalty}
+                      randomPityAfterMisses={randomPityAfterMisses}
+                      randomLongMissedBoost={randomLongMissedBoost}
+                      randomMaxBoost={randomMaxBoost}
+                      candidateText={`当前候选 ${randomCandidateSummary}；固定种子可复现同一规则下的生成结果。`}
+                      onRandomSeedChange={setRandomSeed}
+                      onRandomWeightModeChange={setRandomWeightMode}
+                      onRandomTagFilterChange={setRandomTagFilter}
+                      onRandomTypeFilterChange={setRandomTypeFilter}
+                      onRandomTagQuotaTextChange={setRandomTagQuotaText}
+                      onRandomTypeQuotaTextChange={setRandomTypeQuotaText}
+                      onRecentHistoryExcludeCountChange={setRecentHistoryExcludeCount}
+                      onExcludePreviousResultChange={setExcludePreviousResult}
+                      onRandomExcludeScopeChange={setRandomExcludeScope}
+                      onRandomFairnessModeChange={setRandomFairnessMode}
+                      onRandomCooldownRoundsChange={setRandomCooldownRounds}
+                      onRandomRecentPenaltyChange={setRandomRecentPenalty}
+                      onRandomPityAfterMissesChange={setRandomPityAfterMisses}
+                      onRandomLongMissedBoostChange={setRandomLongMissedBoost}
+                      onRandomMaxBoostChange={setRandomMaxBoost}
+                    />
+                    <div className="generation-display-settings advanced">
+                      <span>展示与诊断</span>
+                      <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
+                      <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
+                      <NativeButton
+                        className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
+                        type="button"
+                        onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                      >
+                        <Settings size={16} />
+                        <span>诊断信息</span>
+                      </NativeButton>
+                    </div>
+                    {selectedGroup && activeGroupDisplayConfig ? (
+                      <DisplayConfigInspectorPanel
+                        groupName={selectedGroup.name}
+                        config={activeGroupDisplayConfig}
+                        feedback={selectedGroup.displayFeedback ?? null}
+                        issues={activeDisplayConfigIssues}
+                        statusOk={statusOk}
+                        busy={busy}
+                        onApplyPreset={applySelectedDisplayPreset}
+                        onSave={saveGroupDisplayConfig}
+                        onUpdateConfig={updateGroupDisplayConfigDraft}
+                      />
+                    ) : null}
+                    <MixedGroupsPanel
+                      groups={data?.groups ?? []}
+                      useMixedGroups={useMixedGroups}
+                      selectedMixedGroupIds={selectedMixedGroupIds}
+                      groupRatios={groupRatios}
+                      groupQuotas={groupQuotas}
+                      onUseMixedGroupsChange={setUseMixedGroups}
+                      onMixedGroupSelectionChange={
+                        (groupId, selected) =>
+                        setSelectedMixedGroupIds(
+                          (current) => {
+                          const next = new Set(current)
+                          if (selected) next.add(groupId)
+                          else next.delete(groupId)
+                          return next
+                        })
+                      }
+                      onGroupRatioChange={
+                        (groupId, ratio) =>
+                        setGroupRatios(
+                          (current) => ({
+                          ...current,
+                          [groupId]: ratio,
+                        }))
+                      }
+                      onGroupQuotaChange={
+                        (groupId, count) =>
+                        setGroupQuotas(
+                          (current) => ({
+                          ...current,
+                          [groupId]: count,
+                        }))
+                      }
+                    />
+                    <RandomStatsPanel
+                      rows={randomStatsRows}
+                      loading={randomStatsLoading}
+                      disabled={!statusOk || busy}
+                      onLoad={loadRandomStats}
+                      onClearCurrent={() => requestClearRandomStats('current')}
+                      onClearAll={() => requestClearRandomStats('all')}
+                      onExport={exportRandomStats}
+                    />
+                    <RandomSimulationPanel
+                      rows={randomSimulationRows}
+                      running={randomSimulationRunning}
+                      disabled={busy || randomPoolRisk.errors.length > 0 || (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)}
+                      onRun={runRandomSimulation}
+                    />
+                    <RandomFairnessAnalysisPanel
+                      rows={randomStatsRows}
+                      simulationRows={randomSimulationRows}
+                      weightMode={useMixedGroups ? 'groupRatio' : randomWeightMode}
+                      groupRatios={groupRatios}
+                      pityAfterMisses={randomPityAfterMisses}
+                    />
+                  </>
+                )}
               />
 
               <NativeButton
@@ -7916,6 +7941,7 @@ function App() {
           themeMode={themeMode}
           browserAccessQrSvg={browserAccessQrSvg}
           workspaceModuleOrder={workspaceModuleOrder}
+          initialSettingsLevel={systemTagSearchTerm ? 'advanced' : 'basic'}
           initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
           onThemeModeChange={updateThemeMode}

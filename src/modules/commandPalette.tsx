@@ -23,7 +23,7 @@ export type CommandPaletteProps = {
 }
 
 const COMMAND_RESULT_LIMIT = 14
-const WORKSPACE_SHORTCUT_MODULES: CommandWorkspaceModule[] = ['generator', 'materials', 'history', 'memory', 'backgrounds', 'imports']
+const WORKSPACE_SHORTCUT_MODULES: CommandWorkspaceModule[] = ['generator', 'materials', 'history', 'memory', 'imports']
 const WORKSPACE_SHORTCUT_MODULE_SET = new Set<CommandWorkspaceModule>(WORKSPACE_SHORTCUT_MODULES)
 
 export type CommandWorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
@@ -137,10 +137,9 @@ function workspaceCommandMeta({
       keywords: ['memory', 'review', '复习'],
     },
     backgrounds: {
-      title: '切换到背景库',
-      section: '工作区',
+      title: '打开背景库',
+      section: '素材库',
       description: `${backgroundAssetTotalCount} 张背景`,
-      shortcut: '⌘ 5',
       icon: <ImagePlus size={17} />,
       keywords: ['background', 'image', '背景'],
     },
@@ -148,7 +147,7 @@ function workspaceCommandMeta({
       title: '切换到导入任务',
       section: '工作区',
       description: `活动任务 ${runningImportCount}`,
-      shortcut: '⌘ 6',
+      shortcut: '⌘ 5',
       icon: <Upload size={17} />,
       keywords: ['import', 'task', '导入'],
     },
@@ -286,7 +285,7 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
     },
     {
       id: 'system-settings',
-      title: '打开设置 / 运维',
+      title: '打开设置',
       section: '系统',
       description: '数据库、标签、模板、自动化和数据治理',
       icon: <Settings size={17} />,
@@ -294,6 +293,11 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
       disabled: options.busy,
       disabledReason: '正在执行其他操作',
       action: options.onOpenSystemSettings,
+    },
+    {
+      id: 'background-library',
+      ...workspaceMeta.backgrounds,
+      action: () => options.onOpenWorkspace('backgrounds'),
     },
     ...shortcutModules.map((module, index) => ({
       id: `workspace:${module}`,

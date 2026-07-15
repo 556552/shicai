@@ -688,7 +688,18 @@
 
   .system-settings-header {
     min-height: var(--apple-touch-height);
+    flex-wrap: wrap;
     padding: 10px 12px;
+  }
+
+  .system-settings-title {
+    flex: 1 1 160px;
+  }
+
+  .system-settings-level-switch {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
   }
 
   .system-settings-summary {
@@ -987,6 +998,17 @@
   .material-library-create {
     width: 100%;
     flex-basis: auto;
+  }
+
+  .material-library-header-actions {
+    width: 100%;
+    display: grid !important;
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .material-library-header-actions .material-library-create {
+    width: 100%;
   }
 
   .material-library-grid {

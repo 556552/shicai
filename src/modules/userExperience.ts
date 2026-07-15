@@ -23,7 +23,6 @@ export const DEFAULT_WORKSPACE_MODULE_ORDER: WorkspaceModule[] = [
   'materials',
   'history',
   'memory',
-  'backgrounds',
   'imports',
 ]
 
@@ -83,7 +82,11 @@ export const STARTER_QUOTE_LINES = [
   '随机不是无规则，公平性需要被观察和解释。',
 ]
 
-const WORKSPACE_MODULE_SET = new Set<WorkspaceModule>(DEFAULT_WORKSPACE_MODULE_ORDER)
+const WORKSPACE_MODULE_SET = new Set<WorkspaceModule>([
+  ...DEFAULT_WORKSPACE_MODULE_ORDER,
+  'backgrounds',
+])
+const PRIMARY_WORKSPACE_MODULE_SET = new Set<WorkspaceModule>(DEFAULT_WORKSPACE_MODULE_ORDER)
 const THEME_MODE_SET = new Set<UserThemeMode>(THEME_OPTIONS.map((option) => option.value))
 
 function readLocalStorageJson(key: string): unknown {
@@ -117,7 +120,7 @@ export function workspaceModuleLabel(module: WorkspaceModule) {
 export function normalizeWorkspaceModuleOrder(value: unknown): WorkspaceModule[] {
   const raw = Array.isArray(value) ? value : []
   const order = raw.filter((item): item is WorkspaceModule =>
-    WORKSPACE_MODULE_SET.has(item as WorkspaceModule),
+    PRIMARY_WORKSPACE_MODULE_SET.has(item as WorkspaceModule),
   )
   return [...new Set([...order, ...DEFAULT_WORKSPACE_MODULE_ORDER])]
 }

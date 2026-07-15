@@ -118,6 +118,7 @@ export type SystemSettingsDialogProps = {
   themeMode: UserThemeMode
   browserAccessQrSvg: string
   workspaceModuleOrder: WorkspaceModule[]
+  initialSettingsLevel?: 'basic' | 'advanced'
   initialTagSearch?: string
   onClose: () => void
   onThemeModeChange: (mode: UserThemeMode) => void | Promise<void>
@@ -191,6 +192,7 @@ export function SystemSettingsDialog({
   themeMode,
   browserAccessQrSvg,
   workspaceModuleOrder,
+  initialSettingsLevel = 'basic',
   initialTagSearch,
   onClose,
   onThemeModeChange,
@@ -239,6 +241,7 @@ export function SystemSettingsDialog({
   onRevokeAccessSessions,
   onSaveAccessMode,
 }: SystemSettingsDialogProps) {
+  const [settingsLevel, setSettingsLevel] = useState<'basic' | 'advanced'>(initialSettingsLevel)
   const [dbProfileName, setDbProfileName] = useState('')
   const [dbProfiles, setDbProfiles] = useState<DbConfigProfile[]>(loadDbConfigProfiles)
   const activeProfileId = useMemo(() => dbConfigProfileId(dbConfig), [dbConfig])
@@ -274,7 +277,7 @@ export function SystemSettingsDialog({
       className="system-settings-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="MySQL 与运维设置"
+      aria-label="系统设置"
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
       onMouseDown={
@@ -282,18 +285,28 @@ export function SystemSettingsDialog({
         if (!busy && event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="system-settings-drawer">
+      <div className="system-settings-drawer" data-settings-level={settingsLevel}>
         <header className="system-settings-header">
           <div className="system-settings-title">
             <span className="eyebrow">系统</span>
-            <strong>MySQL 与运维设置</strong>
-            <small>{statusOk ? '数据库已连接' : '请先配置并初始化数据库'}</small>
+            <strong>设置</strong>
+            <small>{settingsLevel === 'basic' ? '常用体验与连接设置' : '模板、自动化与数据治理'}</small>
           </div>
+          <NativeSegmentedControl
+            className="system-settings-level-switch"
+            label="设置层级"
+            value={settingsLevel}
+            onChange={setSettingsLevel}
+            options={[
+              { value: 'basic', label: '基础' },
+              { value: 'advanced', label: '高级' },
+            ]}
+          />
           <NativeButton
             className="native-icon-action"
             type="button"
             title="关闭"
-            aria-label="关闭 MySQL 与运维设置"
+            aria-label="关闭系统设置"
             onClick={onClose}
             disabled={busy}
           >
@@ -322,6 +335,8 @@ export function SystemSettingsDialog({
 
         <div className="system-settings-body mysql-page">
           <div className="system-settings-primary">
+            {settingsLevel === 'basic' ? (
+              <>
             <section className="system-settings-card system-settings-connection-card">
               <div className="system-settings-card-head">
                 <span className="eyebrow">连接</span>
@@ -509,6 +524,10 @@ export function SystemSettingsDialog({
               </div>
             </section>
 
+              </>
+            ) : (
+              <div className="system-settings-advanced-content">
+
             <TagCenterPanel
               busy={busy}
               initialTags={tagStats}
@@ -605,8 +624,11 @@ export function SystemSettingsDialog({
                 </div>
               ) : null}
             </section>
+              </div>
+            )}
           </div>
 
+          {settingsLevel === 'advanced' ? (
           <aside className="system-settings-governance" aria-label="运维与恢复">
             <div className="system-settings-card-head system-settings-governance-head">
               <span className="eyebrow">治理</span>
@@ -637,6 +659,7 @@ export function SystemSettingsDialog({
               onSaveAccessMode={onSaveAccessMode}
             />
           </aside>
+          ) : null}
         </div>
       </div>
     </section>

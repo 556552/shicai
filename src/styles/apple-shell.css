@@ -302,8 +302,11 @@ body,
 }
 
 .workspace-module-nav {
+  min-height: 0;
   display: grid;
+  align-content: start;
   gap: 16px;
+  overflow-y: auto;
   padding-bottom: 12px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--apple-separator);
@@ -854,6 +857,11 @@ body,
   backdrop-filter: blur(22px) saturate(1.7);
 }
 
+.system-settings-level-switch {
+  min-width: 180px;
+  margin-left: auto;
+}
+
 .system-settings-title,
 .system-settings-card-head {
   min-width: 0;
@@ -868,6 +876,17 @@ body,
   gap: 12px;
   padding: 12px;
   overflow: hidden;
+}
+
+.system-settings-drawer[data-settings-level='basic'] .system-settings-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.system-settings-advanced-content {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .system-settings-primary,
@@ -1706,6 +1725,18 @@ body,
   grid-template-columns: minmax(160px, 1fr) 40px;
   align-items: center;
   gap: 8px;
+}
+
+.material-library-header-actions {
+  display: flex !important;
+  grid-auto-flow: column;
+  grid-template-columns: auto minmax(240px, 360px);
+  align-items: center;
+  gap: 8px !important;
+}
+
+.material-library-header-actions .material-library-create {
+  width: min(360px, 38vw);
 }
 
 .material-library-grid {

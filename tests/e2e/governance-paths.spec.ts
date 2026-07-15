@@ -254,9 +254,10 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
   await mockApp(page)
   await openGovernanceApp(page)
 
-  await page.getByLabel('打开 MySQL 与运维设置').click()
-  const settingsDialog = page.getByRole('dialog', { name: /MySQL 与运维设置/ })
+  await page.getByLabel('打开设置').click()
+  const settingsDialog = page.getByRole('dialog', { name: '系统设置' })
   await expect(settingsDialog).toBeVisible()
+  await settingsDialog.getByRole('button', { name: '高级' }).click()
   const fileChooserPromise = page.waitForEvent('filechooser')
   await settingsDialog.getByRole('button', { name: /导入恢复/ }).click()
   const fileChooser = await fileChooserPromise
@@ -271,7 +272,7 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
   await restoreDialog.getByRole('button', { name: '确认覆盖恢复' }).click()
   await restoreResponse
 
-  await page.getByRole('button', { name: '关闭 MySQL 与运维设置' }).click()
+  await page.getByRole('button', { name: '关闭系统设置' }).click()
   await expect(page.getByText('恢复素材库').first()).toBeVisible()
   await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
   await page.getByRole('button', { name: /打开当前库/ }).click()

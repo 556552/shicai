@@ -38,6 +38,8 @@ export function writeLocalStorageItem(key: string, value: string) {
 export function readStoredWorkspaceModule(): WorkspaceModule {
   if (typeof window === 'undefined') return 'materials'
   const stored = readLocalStorageItem(WORKSPACE_MODULE_KEY)
+  // 背景库已归入素材资源，旧版本停留页升级后回到素材库。
+  if (stored === 'backgrounds') return 'materials'
   return WORKSPACE_MODULES.has(stored as WorkspaceModule) ? (stored as WorkspaceModule) : 'materials'
 }
 
