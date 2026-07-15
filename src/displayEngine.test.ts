@@ -186,6 +186,9 @@ describe('display engine', () => {
     expect(config.fieldMappings).toHaveLength(1)
     expect(config.fieldMappings[0]).toMatchObject({ index: 0, label: '编号', visible: true })
     expect(normalizeDisplayConfig(Symbol('bad-config') as never).presetId).toBe('default')
+    expect(normalizeDisplayConfig(Object.create(null, {
+      presetId: { get: () => { throw new Error('bad preset') } },
+    }) as never).presetId).toBe('default')
     expect(config.fieldSource.pattern).toBe('')
     expect(config.templates.title).toBe('')
   })
@@ -215,6 +218,30 @@ describe('display engine', () => {
     expect(resolveResultDisplayMode('auto', null as never)).toBe('card')
     expect(summarizeDisplayQuality(null as never).total).toBe(0)
     expect(comparison.total).toBe(0)
+  })
+
+  it('isolates a throwing display item and preserves a readable fallback', () => {
+    const input = Object.create(null, {
+      id: { value: 'unsafe-item' },
+      index: { value: 3 },
+      missing: { get: () => { throw new Error('bad missing flag') } },
+      text: { value: '仍然保留的原文' },
+    }) as DisplayInput
+    const display = buildDisplayItem(input)
+
+    expect(display.id).toBe('unsafe-item')
+    expect(display.preferredMode).toBe('raw')
+    expect(display.rawText).toBe('仍然保留的原文')
+    expect(display.quality.reasons).toContain('algorithm_fallback')
+  })
+
+  it('keeps complete raw text while bounding analysis work for oversized content', () => {
+    const text = `超长内容\n${'正文段落'.repeat(60000)}`
+    const display = item(text)
+
+    expect(display.rawText).toBe(text)
+    expect(display.diagnostics.metrics.charCount).toBe(text.length)
+    expect(display.preferredMode).toBe('reader')
   })
 
   it('uses explicit field source config before automatic field splitting', () => {
@@ -261,8 +288,18 @@ describe('display engine', () => {
       ],
     })
     const display = item('aaa:secret', { config })
+    const optionalRepeat = item('aaaa:secret', {
+      config: normalizeDisplayConfig({
+        fieldSource: { type: 'regex', pattern: '^([a-z]?)+:(.+)$' },
+        fieldMappings: [
+          { index: 0, label: '重复段' },
+          { index: 1, label: '内容' },
+        ],
+      }),
+    })
 
     expect(display.fields.map((field) => field.value)).not.toEqual(['aaa', 'secret'])
+    expect(optionalRepeat.fields.map((field) => field.value)).not.toEqual(['a', 'secret'])
   })
 
   it('falls back to list for many plain items and raw for low quality items', () => {

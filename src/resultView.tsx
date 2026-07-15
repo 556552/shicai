@@ -19,7 +19,6 @@ import {
   useState,
 } from 'react'
 import {
-  DISPLAY_ALGORITHM_VERSION,
   buildDisplayItem,
   buildPendingDisplayItem,
   displayModeLabel,
@@ -35,6 +34,16 @@ import {
   type ResultItemDisplayMode,
   type ResultDisplayMode,
 } from './displayEngine'
+import {
+  buildVirtualOffsets,
+  displayCacheKey,
+  displayInputsCacheKey,
+  displayWorkerTimeoutMs,
+  findVirtualIndex,
+  normalizeDisplayWorkerResponse,
+  type DisplayWorkerResponse,
+} from './displayRuntime'
+import { imageViewerStepIndex, isImageViewerMaterialBoundary } from './imageViewerNavigation'
 import { materialAssetImageSrc } from './modules/appSupport'
 import type {
   MaterialAsset,
@@ -62,6 +71,7 @@ const FAILED_IMAGE_SRC_CACHE_LIMIT = 300
 const IMAGE_VIEWER_SWIPE_MIN_DISTANCE = 52
 const IMAGE_VIEWER_SWIPE_AXIS_RATIO = 1.2
 const failedImageSrcCache = new Set<string>()
+const emptyVirtualHeights = new Map<number, number>()
 const LazyMarkdownDisplay = lazy(() =>
   import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
 )
@@ -253,6 +263,7 @@ export function MediaResultGrid({
     })
   }, [assets, displayConfig, displayConfigs, payload.items, payload.sequence, visibleLimit])
   const displayInputs = useMemo(() => entrySources.map((source) => source.displayInput), [entrySources])
+  const displayInputKey = useMemo(() => displayInputsCacheKey(displayInputs), [displayInputs])
   const displayItems = useDisplayItems(displayInputs)
   const resultImages: PreviewImage[] = []
   const entryModels = entrySources.map((source, sourceIndex) => {
@@ -301,6 +312,7 @@ export function MediaResultGrid({
     entryModels.length,
     virtualRowHeight(resolvedMode, density),
     !fullscreen && entryModels.length > VIRTUAL_RESULT_THRESHOLD,
+    `${displayInputKey}:${resolvedMode}:${density}`,
   )
   const visibleModels = entryModels.slice(virtualStart, virtualEnd)
 
@@ -386,6 +398,7 @@ export function TextResultPreview({
     }),
   ), [displayConfig, visibleRawItems])
   const displayItems = useDisplayItems(displayInputs)
+  const displayInputKey = useMemo(() => displayInputsCacheKey(displayInputs), [displayInputs])
   const markdownConfig = useMemo(() => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
   const [
@@ -400,6 +413,7 @@ export function TextResultPreview({
     displayItems.length,
     virtualRowHeight(resolvedMode, density),
     !fullscreen && displayItems.length > VIRTUAL_RESULT_THRESHOLD,
+    `${displayInputKey}:${resolvedMode}:${density}`,
   )
   const visibleDisplayItems = displayItems.slice(virtualStart, virtualEnd)
 
@@ -446,17 +460,9 @@ export function TextResultPreview({
   )
 }
 
-type DisplayWorkerResponse = {
-  jobId: number
-  start: number
-  items: DisplayItem[]
-  done: boolean
-  error?: string
-}
-
 function useDisplayItems(inputs: DisplayInput[]) {
   const [displayCache] = useState(() => new Map<string, DisplayItem>())
-  const inputKey = displayInputsKey(inputs)
+  const inputKey = useMemo(() => displayInputsCacheKey(inputs), [inputs])
   const workerEnabled = shouldUseDisplayWorker(inputs)
   const [workerItems, setWorkerItems] = useState<{ inputKey: string; items: DisplayItem[] } | null>(null)
   const initialWorkerItems = useMemo(() => {
@@ -495,13 +501,20 @@ function useDisplayItems(inputs: DisplayInput[]) {
       cancelled = true
       worker.terminate()
       setWorkerItems(null)
-    }, DISPLAY_WORKER_TIMEOUT_MS)
+    }, Math.max(DISPLAY_WORKER_TIMEOUT_MS, displayWorkerTimeoutMs(inputs)))
 
     worker.onmessage = (event: MessageEvent<DisplayWorkerResponse>) => {
-      const message = event.data
-      if (cancelled || message.jobId !== jobId) return
+      if (cancelled) return
+      const message = normalizeDisplayWorkerResponse(event.data, jobId, inputs.length)
+      if (!message) {
+        clearWorkerTimeout()
+        worker.terminate()
+        setWorkerItems(null)
+        return
+      }
       if (message.error) {
         clearWorkerTimeout()
+        worker.terminate()
         setWorkerItems(null)
         return
       }
@@ -518,13 +531,23 @@ function useDisplayItems(inputs: DisplayInput[]) {
         trimDisplayCache(displayCache)
         return { inputKey, items: next }
       })
-      if (message.done) clearWorkerTimeout()
+      if (message.done) {
+        clearWorkerTimeout()
+        worker.terminate()
+      }
     }
     worker.onerror = () => {
       clearWorkerTimeout()
+      worker.terminate()
       if (!cancelled) setWorkerItems(null)
     }
-    worker.postMessage({ jobId, inputs, batchSize: DISPLAY_WORKER_BATCH_SIZE })
+    try {
+      worker.postMessage({ jobId, inputs, batchSize: DISPLAY_WORKER_BATCH_SIZE })
+    } catch {
+      clearWorkerTimeout()
+      worker.terminate()
+      window.setTimeout(() => setWorkerItems(null), 0)
+    }
 
     return () => {
       cancelled = true
@@ -548,32 +571,28 @@ function shouldUseDisplayWorker(inputs: DisplayInput[]) {
   return inputs.some((input) => normalizeDisplayConfig(input.config).featureFlags.worker)
 }
 
-function displayInputsKey(inputs: DisplayInput[]) {
-  return inputs.map(displayCacheKey).join('\n')
-}
-
-function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabled: boolean) {
+function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabled: boolean, resetKey: string) {
   const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null)
-  const [measuredHeights, setMeasuredHeights] = useState(() => new Map<number, number>())
-  const measuredHeightsRef = useRef(measuredHeights)
+  const [measurementState, setMeasurementState] = useState(() => ({
+    key: resetKey,
+    values: new Map<number, number>(),
+  }))
+  const measuredHeights = measurementState.key === resetKey ? measurementState.values : emptyVirtualHeights
+  const measuredHeightsRef = useRef({ key: resetKey, values: measuredHeights })
   const observers = useRef(new Map<number, ResizeObserver>())
   const setVirtualContainer = useCallback((element: HTMLDivElement | null) => {
     setContainerElement(element)
   }, [])
-  const [range, setRange] = useState({
-    start: 0,
-    end: total,
-    before: 0,
-    after: 0,
-  })
+  const initialRange = initialVirtualRange(total, estimatedRowHeight, enabled)
+  const [range, setRange] = useState(() => ({ key: resetKey, ...initialRange }))
   const offsets = useMemo(
     () => buildVirtualOffsets(total, estimatedRowHeight, measuredHeights),
     [estimatedRowHeight, measuredHeights, total],
   )
 
   useEffect(() => {
-    measuredHeightsRef.current = measuredHeights
-  }, [measuredHeights])
+    measuredHeightsRef.current = { key: resetKey, values: measuredHeights }
+  }, [measuredHeights, resetKey])
 
   const measureVirtualItem = useCallback((index: number, element: HTMLElement | null) => {
     const existingObserver = observers.current.get(index)
@@ -585,12 +604,15 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
 
     const updateHeight = () => {
       const nextHeight = Math.ceil(element.getBoundingClientRect().height)
-      const currentHeight = measuredHeightsRef.current.get(index)
+      const currentMeasurements = measuredHeightsRef.current.key === resetKey
+        ? measuredHeightsRef.current.values
+        : emptyVirtualHeights
+      const currentHeight = currentMeasurements.get(index)
       if (nextHeight > 0 && Math.abs((currentHeight ?? 0) - nextHeight) > 1) {
-        const nextMeasurements = new Map(measuredHeightsRef.current)
+        const nextMeasurements = new Map(currentMeasurements)
         nextMeasurements.set(index, nextHeight)
-        measuredHeightsRef.current = nextMeasurements
-        setMeasuredHeights(nextMeasurements)
+        measuredHeightsRef.current = { key: resetKey, values: nextMeasurements }
+        setMeasurementState({ key: resetKey, values: nextMeasurements })
       }
     }
 
@@ -602,7 +624,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     } else {
       window.requestAnimationFrame(updateHeight)
     }
-  }, [enabled])
+  }, [enabled, resetKey])
 
   useEffect(() => () => {
     observers.current.forEach((observer) => observer.disconnect())
@@ -626,6 +648,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       const start = Math.max(0, firstVisible - VIRTUAL_OVERSCAN)
       const end = Math.min(total, lastVisible + VIRTUAL_OVERSCAN + 1)
       const nextRange = {
+        key: resetKey,
         start,
         end,
         before: offsets[start] ?? 0,
@@ -633,6 +656,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       }
       setRange((current) => {
         if (
+          current.key === nextRange.key &&
           current.start === nextRange.start &&
           current.end === nextRange.end &&
           current.before === nextRange.before &&
@@ -656,10 +680,10 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       scroller.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
     }
-  }, [containerElement, enabled, offsets, total])
+  }, [containerElement, enabled, offsets, resetKey, total])
 
-  const effectiveRange = enabled && containerElement
-    ? range
+  const effectiveRange = enabled
+    ? (range.key === resetKey ? range : initialRange)
     : { start: 0, end: total, before: 0, after: 0 }
 
   return [
@@ -673,27 +697,14 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
   ] as const
 }
 
-function buildVirtualOffsets(total: number, estimatedRowHeight: number, measuredHeights: Map<number, number>) {
-  const offsets = new Array<number>(total + 1)
-  offsets[0] = 0
-  for (let index = 0; index < total; index += 1) {
-    offsets[index + 1] = offsets[index] + (measuredHeights.get(index) ?? estimatedRowHeight)
+function initialVirtualRange(total: number, estimatedRowHeight: number, enabled: boolean) {
+  const end = enabled ? Math.min(total, VIRTUAL_OVERSCAN * 2 + 1) : total
+  return {
+    start: 0,
+    end,
+    before: 0,
+    after: enabled ? Math.max(0, total - end) * estimatedRowHeight : 0,
   }
-  return offsets
-}
-
-function findVirtualIndex(offsets: number[], position: number) {
-  let low = 0
-  let high = Math.max(0, offsets.length - 1)
-  while (low < high) {
-    const mid = Math.floor((low + high) / 2)
-    if (offsets[mid] <= position) {
-      low = mid + 1
-    } else {
-      high = mid
-    }
-  }
-  return Math.max(0, low - 1)
 }
 
 function nearestScrollableParent(element: HTMLElement) {
@@ -728,20 +739,6 @@ function trimDisplayCache(cache: Map<string, DisplayItem>) {
     if (!firstKey) return
     cache.delete(firstKey)
   }
-}
-
-function displayCacheKey(input: DisplayInput) {
-  return JSON.stringify({
-    algorithmVersion: DISPLAY_ALGORITHM_VERSION,
-    id: input.id,
-    index: input.index,
-    title: input.title ?? '',
-    text: input.text ?? '',
-    itemType: input.itemType ?? '',
-    assetCount: input.assetCount ?? 0,
-    missing: Boolean(input.missing),
-    config: input.config ?? null,
-  })
 }
 
 function resolveItemDisplayMode(
@@ -1137,6 +1134,19 @@ export function ImagePreviewViewer({
     () => previewThumbIndexes(viewer.images.length, viewer.index),
     [viewer.images.length, viewer.index],
   )
+  const currentIndexRef = useRef(viewer.index)
+  const moveTo = useCallback((nextIndex: number) => {
+    if (nextIndex < 0 || nextIndex >= viewer.images.length) return
+    currentIndexRef.current = nextIndex
+    onMove(nextIndex)
+  }, [onMove, viewer.images.length])
+  const moveBy = useCallback((direction: -1 | 1) => {
+    moveTo(imageViewerStepIndex(currentIndexRef.current, viewer.images.length, direction))
+  }, [moveTo, viewer.images.length])
+
+  useEffect(() => {
+    currentIndexRef.current = viewer.index
+  }, [viewer.index])
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -1161,12 +1171,11 @@ export function ImagePreviewViewer({
         event.preventDefault()
         event.stopPropagation()
         event.stopImmediatePropagation()
-        const nextIndex = viewer.index + (event.key === 'ArrowLeft' ? -1 : 1)
-        if (nextIndex >= 0 && nextIndex < viewer.images.length) onMove(nextIndex)
+        moveBy(event.key === 'ArrowLeft' ? -1 : 1)
         return
       }
-      if (event.key === '[' && previousResultImageIndex >= 0) onMove(previousResultImageIndex)
-      if (event.key === ']' && nextResultImageIndex >= 0) onMove(nextResultImageIndex)
+      if (event.key === '[' && previousResultImageIndex >= 0) moveTo(previousResultImageIndex)
+      if (event.key === ']' && nextResultImageIndex >= 0) moveTo(nextResultImageIndex)
       if (event.key === '0') {
         setScale(1)
         setOffset({ x: 0, y: 0 })
@@ -1176,19 +1185,13 @@ export function ImagePreviewViewer({
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [
     nextResultImageIndex,
+    moveBy,
+    moveTo,
     onClose,
-    onMove,
     previousResultImageIndex,
-    viewer.images.length,
-    viewer.index,
   ])
 
   if (!image) return null
-
-  const moveTo = (nextIndex: number) => {
-    if (nextIndex < 0 || nextIndex >= viewer.images.length) return
-    onMove(nextIndex)
-  }
 
   const updateScale = (nextScale: number) => {
     const clamped = Math.min(5, Math.max(1, nextScale))
@@ -1231,7 +1234,7 @@ export function ImagePreviewViewer({
     const dy = event.clientY - start.y
     // 未放大时仅响应明确的横向滑动，避免手指轻微移动导致误翻页。
     if (Math.abs(dx) < IMAGE_VIEWER_SWIPE_MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * IMAGE_VIEWER_SWIPE_AXIS_RATIO) return
-    moveTo(viewer.index + (dx < 0 ? 1 : -1))
+    moveBy(dx < 0 ? 1 : -1)
   }
 
   const handlePointerCancel = () => {
@@ -1337,7 +1340,7 @@ export function ImagePreviewViewer({
         aria-label="上一张"
         aria-keyshortcuts="ArrowLeft"
         onClick={
-          () => moveTo(viewer.index - 1)}
+          () => moveBy(-1)}
         disabled={viewer.index === 0}
       >
         <ChevronLeft aria-hidden="true" />
@@ -1383,7 +1386,7 @@ export function ImagePreviewViewer({
               <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span>
             ) : (
               <NativeButton
-                className={thumbIndex === viewer.index ? 'image-viewer-thumb active' : 'image-viewer-thumb'}
+                className={imageViewerThumbClass(viewer.images, thumbIndex, viewer.index, thumbIndexes[itemIndex - 1])}
                 type="button"
                 title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName}
                 onClick={
@@ -1408,7 +1411,7 @@ export function ImagePreviewViewer({
         aria-label="下一张"
         aria-keyshortcuts="ArrowRight"
         onClick={
-          () => moveTo(viewer.index + 1)}
+          () => moveBy(1)}
         disabled={viewer.index >= viewer.images.length - 1}
       >
         <ChevronRight aria-hidden="true" />
@@ -1458,6 +1461,23 @@ function imageResultJumpIndex(images: PreviewImage[], current: number, direction
   }
   if (targetResultIndex === undefined) return -1
   return images.findIndex((image) => image.resultIndex === targetResultIndex)
+}
+
+function imageViewerThumbClass(
+  images: PreviewImage[],
+  thumbIndex: number,
+  currentIndex: number,
+  previousThumbIndex: number | undefined,
+) {
+  return [
+    'image-viewer-thumb',
+    thumbIndex === currentIndex ? 'active' : '',
+    previousThumbIndex !== undefined
+      && previousThumbIndex >= 0
+      && isImageViewerMaterialBoundary(images, previousThumbIndex, thumbIndex)
+      ? 'material-start'
+      : '',
+  ].filter(Boolean).join(' ')
 }
 
 function formatFileSize(bytes: number) {

@@ -7,6 +7,7 @@ export const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
 export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
 const DISPLAY_REGEX_MAX_PATTERN_CHARS = 240
 const DISPLAY_REGEX_MAX_INPUT_CHARS = 12000
+const DISPLAY_ANALYSIS_MAX_CHARS = 200000
 
 export type ResultDisplayMode = 'auto' | 'card' | 'list' | 'table' | 'raw'
 export type ResultItemDisplayMode = Exclude<ResultDisplayMode, 'auto'> | 'reader'
@@ -363,6 +364,15 @@ export const DISPLAY_PRESETS: Array<{
 ]
 
 export function buildDisplayItem(input: DisplayInput): DisplayItem {
+  try {
+    return buildDisplayItemInternal(input)
+  } catch {
+    // A malformed item must not prevent the remaining result set from rendering.
+    return buildFallbackDisplayItem(input)
+  }
+}
+
+function buildDisplayItemInternal(input: DisplayInput): DisplayItem {
   const source = input && typeof input === 'object' ? input : {} as DisplayInput
   if (source.missing) {
     return buildMissingItem(source)
@@ -422,8 +432,8 @@ export function buildDisplayItem(input: DisplayInput): DisplayItem {
 
 export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
   const source = input && typeof input === 'object' ? input : {} as DisplayInput
-  const rawText = normalizeLineBreaks(source.text).trim()
-  const title = normalizeInline(source.title) || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
+  const rawText = normalizeLineBreaks(safeRecordValue(source, 'text')).trim()
+  const title = normalizeInline(safeRecordValue(source, 'title')) || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
   const quality: DisplayQuality = {
     score: 70,
     duplicated: false,
@@ -438,9 +448,9 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
   }
 
   return {
-    id: safeText(source.id) || 'display-item',
-    index: normalizeCount(source.index, 0),
-    kind: source.missing ? 'missing' : 'plain',
+    id: safeText(safeRecordValue(source, 'id')) || 'display-item',
+    index: normalizeCount(safeRecordValue(source, 'index'), 0),
+    kind: safeRecordValue(source, 'missing') ? 'missing' : 'plain',
     preferredMode: rawText.length > 260 ? 'raw' : 'list',
     layoutHint: rawText.length > 260 ? 'raw' : 'balanced',
     confidence: 0.45,
@@ -470,6 +480,73 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
         charCount: rawText.length,
         lineCount: rawText ? normalizeLineBreaks(rawText).split('\n').length : 0,
         tokenCount: rawText ? rawText.split(/\s+/).filter(Boolean).length : 0,
+        cjkRatio: 0,
+        tableLike: false,
+        codeLike: false,
+      },
+    },
+  }
+}
+
+function buildFallbackDisplayItem(input: unknown): DisplayItem {
+  const id = safeText(safeRecordValue(input, 'id')) || 'display-item'
+  const index = normalizeCount(safeRecordValue(input, 'index'), 0)
+  if (safeRecordValue(input, 'missing')) return buildMissingItem({ id, index, missing: true })
+
+  const rawText = normalizeLineBreaks(safeRecordValue(input, 'text'))
+  const title = clampText(
+    normalizeInline(safeRecordValue(input, 'title')) || firstMeaningfulLine(rawText) || '未命名素材',
+    120,
+  )
+  const body = rawText.trim()
+  const lineCount = countMeaningfulTextLines(body)
+  const overflowRisk = body.length > 420
+  const quality: DisplayQuality = {
+    score: body ? 55 : 70,
+    duplicated: false,
+    overflowRisk,
+    tooNarrow: false,
+    titleTooLong: title.length > 90,
+    bodyTooLong: body.length > 260,
+    lowStructureConfidence: true,
+    importantTextClipped: false,
+    reasons: ['algorithm_fallback'],
+    recommendedFallback: 'raw',
+  }
+
+  return {
+    id,
+    index,
+    kind: 'plain',
+    preferredMode: 'raw',
+    layoutHint: 'raw',
+    confidence: 0,
+    riskFlags: overflowRisk ? ['overflow_risk', 'low_structure_confidence'] : ['low_structure_confidence'],
+    title,
+    subtitle: body ? `文本 · ${lineCount} 行 / ${body.length} 字符` : '文本',
+    summary: clampText(firstMeaningfulLine(body), 140),
+    fields: [],
+    body,
+    rawText,
+    duplicateBody: false,
+    complexity: overflowRisk ? 10 : 1,
+    quality,
+    rules: [{
+      id: 'algorithm-fallback',
+      label: '原文兜底',
+      reason: '单条素材无法完成结构分析，已隔离异常并保留原文。',
+      impact: 'fallback',
+    }],
+    diagnostics: {
+      algorithmVersion: DISPLAY_ALGORITHM_VERSION,
+      configVersion: DISPLAY_CONFIG_VERSION,
+      presetId: 'default',
+      modeReason: 'algorithm fallback',
+      qualityReason: 'algorithm_fallback',
+      metrics: {
+        charCount: body.length,
+        lineCount,
+        tokenCount: 0,
         cjkRatio: 0,
         tableLike: false,
         codeLike: false,
@@ -616,8 +693,17 @@ export function compareDisplayAlgorithms(
 function withDisplayConfigOverrides(input: DisplayInput, overrides: MaterialGroupDisplayConfig): DisplayInput {
   const source = input && typeof input === 'object' ? input : {} as DisplayInput
   return {
-    ...source,
-    config: mergeDisplayConfig(source.config, overrides),
+    id: safeText(safeRecordValue(source, 'id')),
+    index: normalizeCount(safeRecordValue(source, 'index'), 0),
+    title: safeRecordValue(source, 'title') as DisplayInput['title'],
+    text: safeRecordValue(source, 'text') as DisplayInput['text'],
+    itemType: safeRecordValue(source, 'itemType') as DisplayInput['itemType'],
+    assetCount: safeRecordValue(source, 'assetCount') as DisplayInput['assetCount'],
+    missing: Boolean(safeRecordValue(source, 'missing')),
+    config: mergeDisplayConfig(
+      safeRecordValue(source, 'config') as MaterialGroupDisplayConfig | null | undefined,
+      overrides,
+    ),
   }
 }
 
@@ -625,14 +711,18 @@ function mergeDisplayConfig(
   source: MaterialGroupDisplayConfig | null | undefined,
   overrides: MaterialGroupDisplayConfig,
 ): MaterialGroupDisplayConfig {
-  return {
-    ...(source ?? {}),
-    ...overrides,
-    fieldSource: { ...(source?.fieldSource ?? {}), ...(overrides.fieldSource ?? {}) },
-    templates: { ...(source?.templates ?? {}), ...(overrides.templates ?? {}) },
-    reader: { ...(source?.reader ?? {}), ...(overrides.reader ?? {}) },
-    markdown: { ...(source?.markdown ?? {}), ...(overrides.markdown ?? {}) },
-    featureFlags: { ...(source?.featureFlags ?? {}), ...(overrides.featureFlags ?? {}) },
+  try {
+    return {
+      ...(source ?? {}),
+      ...overrides,
+      fieldSource: { ...(source?.fieldSource ?? {}), ...(overrides.fieldSource ?? {}) },
+      templates: { ...(source?.templates ?? {}), ...(overrides.templates ?? {}) },
+      reader: { ...(source?.reader ?? {}), ...(overrides.reader ?? {}) },
+      markdown: { ...(source?.markdown ?? {}), ...(overrides.markdown ?? {}) },
+      featureFlags: { ...(source?.featureFlags ?? {}), ...(overrides.featureFlags ?? {}) },
+    }
+  } catch {
+    return overrides
   }
 }
 
@@ -696,6 +786,16 @@ export function displayModeLabel(mode: ResultDisplayMode) {
 
 export function normalizeDisplayConfig(
   config: MaterialGroupDisplayConfig | null | undefined = {},
+): Required<MaterialGroupDisplayConfig> {
+  try {
+    return normalizeDisplayConfigInternal(config)
+  } catch {
+    return normalizeDisplayConfigInternal({})
+  }
+}
+
+function normalizeDisplayConfigInternal(
+  config: MaterialGroupDisplayConfig | null | undefined,
 ): Required<MaterialGroupDisplayConfig> {
   const source: Partial<MaterialGroupDisplayConfig> = isDisplayRecord(config) ? config : {}
   const preset = DISPLAY_PRESETS.find((item) => item.id === source.presetId)?.config ?? DISPLAY_PRESETS[0].config
@@ -959,25 +1059,28 @@ function buildMissingItem(input: DisplayInput): DisplayItem {
 }
 
 function analyzeText(text: string): TextMetrics {
-  const normalized = normalizeLineBreaks(text).trim()
+  const fullText = normalizeLineBreaks(text).trim()
+  // Bound structural analysis memory while preserving the complete raw text for viewing and export.
+  const normalized = fullText.slice(0, DISPLAY_ANALYSIS_MAX_CHARS)
   const lines = normalized.split('\n').map((line) => line.trim()).filter(Boolean)
-  const charCount = normalized.length
+  const charCount = fullText.length
   const tokenCount = normalized ? normalized.split(/\s+/).filter(Boolean).length : 0
   const cjkCount = (normalized.match(/[\u4e00-\u9fa5]/g) ?? []).length
   const punctuationCount = (normalized.match(/[，。；、,.|:：;()[\]{}]/g) ?? []).length
   const tabCount = (normalized.match(/\t/g) ?? []).length
   const longSpaceCount = (normalized.match(/[^\S\r\n]{2,}/g) ?? []).length
+  const analyzedCharCount = normalized.length
 
   return {
     normalized,
     lines,
     charCount,
-    lineCount: lines.length,
+    lineCount: fullText.length === normalized.length ? lines.length : countMeaningfulTextLines(fullText),
     tokenCount,
     tabCount,
     longSpaceCount,
-    cjkRatio: charCount ? cjkCount / charCount : 0,
-    punctuationRatio: charCount ? punctuationCount / charCount : 0,
+    cjkRatio: analyzedCharCount ? cjkCount / analyzedCharCount : 0,
+    punctuationRatio: analyzedCharCount ? punctuationCount / analyzedCharCount : 0,
     codeLike: isCodeLike(normalized, lines),
     tableLike: isTableLike(normalized, lines, tabCount, longSpaceCount),
   }
@@ -1087,11 +1190,14 @@ function displayBody(text: string, title: string, kind: DisplayKind, duplicateBo
   if (!normalized) return ''
   if (kind === 'table' || kind === 'code') return normalized
 
-  const lines = normalized.split('\n')
-  if (duplicateBody && kind === 'longText') return lines.slice(1).join('\n').trim()
+  const firstLineEnd = normalized.indexOf('\n')
+  if (duplicateBody && kind === 'longText') {
+    return firstLineEnd >= 0 ? normalized.slice(firstLineEnd + 1).trim() : ''
+  }
   if (duplicateBody) return ''
-  if (normalizeInline(lines[0] ?? '') === normalizeInline(title)) {
-    return lines.slice(1).join('\n').trim()
+  const firstLine = firstLineEnd >= 0 ? normalized.slice(0, firstLineEnd) : normalized
+  if (normalizeInline(firstLine) === normalizeInline(title)) {
+    return firstLineEnd >= 0 ? normalized.slice(firstLineEnd + 1).trim() : ''
   }
   return normalized
 }
@@ -1391,7 +1497,7 @@ function isDuplicateBody(title: string, text: string, kind: DisplayKind) {
   if (kind === 'structured') return true
   if (kind === 'code' || kind === 'table') return false
   if (kind === 'longText') {
-    const lines = normalizeLineBreaks(text).split('\n').map((line) => line.trim()).filter(Boolean)
+    const lines = firstMeaningfulLines(text, 2)
     return lines.length > 1 && normalizeInline(lines[0]) === normalizeInline(title)
   }
   const firstLine = firstMeaningfulLine(text)
@@ -1501,8 +1607,9 @@ function isSafeFieldRegexPattern(pattern: string) {
   if (/\(\?(?:=|!|<=|<!)/.test(source)) return false
 
   const compact = source.replace(/\\./g, '')
-  const repeatedGroupWithInnerRepeat = /\((?:[^()[\]]|\[[^\]]*\])*(?:[+*]|\{\d+(?:,\d*)?})(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
-  if (repeatedGroupWithInnerRepeat.test(compact)) return false
+  const quantifierSource = compact.replace(/\(\?(?::|<[A-Za-z][A-Za-z0-9_]*>)/g, '(')
+  const repeatedGroupWithInnerRepeat = /\((?:[^()[\]]|\[[^\]]*\])*(?:[+*?]|\{\d+(?:,\d*)?})(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
+  if (repeatedGroupWithInnerRepeat.test(quantifierSource)) return false
 
   const repeatedAlternationGroup = /\((?:[^()[\]]|\[[^\]]*\])*\|(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
   if (repeatedAlternationGroup.test(compact)) return false
@@ -1684,7 +1791,34 @@ function kindLabel(kind: DisplayKind) {
 }
 
 function firstMeaningfulLine(text: unknown) {
-  return normalizeLineBreaks(text).split('\n').map((line) => line.trim()).find(Boolean) ?? ''
+  return firstMeaningfulLines(text, 1)[0] ?? ''
+}
+
+function firstMeaningfulLines(text: unknown, limit: number) {
+  const normalized = normalizeLineBreaks(text)
+  const lines: string[] = []
+  let start = 0
+  while (start <= normalized.length && lines.length < limit) {
+    const end = normalized.indexOf('\n', start)
+    const line = normalized.slice(start, end < 0 ? normalized.length : end).trim()
+    if (line) lines.push(line)
+    if (end < 0) break
+    start = end + 1
+  }
+  return lines
+}
+
+function countMeaningfulTextLines(text: string) {
+  if (!text) return 0
+  let count = 0
+  let start = 0
+  while (start <= text.length) {
+    const end = text.indexOf('\n', start)
+    if (text.slice(start, end < 0 ? text.length : end).trim()) count += 1
+    if (end < 0) break
+    start = end + 1
+  }
+  return count
 }
 
 function normalizeLineBreaks(text: unknown) {
@@ -1712,6 +1846,15 @@ function safeText(value: unknown) {
 
 function isDisplayRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function safeRecordValue<T = unknown>(value: unknown, key: string): T | undefined {
+  if (!isDisplayRecord(value)) return undefined
+  try {
+    return value[key] as T | undefined
+  } catch {
+    return undefined
+  }
 }
 
 function compactParts(parts: string[]) {
