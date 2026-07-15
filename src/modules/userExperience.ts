@@ -106,7 +106,7 @@ function writeLocalStorageJson(key: string, value: unknown) {
 }
 
 export function normalizeThemeMode(value: unknown): UserThemeMode {
-  const mode = `${value ?? ''}`.trim() as UserThemeMode
+  const mode = safeText(value).trim() as UserThemeMode
   return THEME_MODE_SET.has(mode) ? mode : 'system'
 }
 
@@ -146,19 +146,20 @@ export function moveWorkspaceModuleInOrder(
 
 function normalizeRecentOpenEntry(value: unknown): RecentOpenEntry | null {
   if (!value || typeof value !== 'object') return null
-  const entry = value as Partial<RecentOpenEntry>
-  const title = `${entry.title ?? ''}`.trim()
-  const id = `${entry.id ?? ''}`.trim()
+  const title = safeText(safeGet(value, 'title')).trim()
+  const id = safeText(safeGet(value, 'id')).trim()
+  const kind = safeText(safeGet(value, 'kind'))
+  const module = safeGet(value, 'module') as WorkspaceModule
   if (!id || !title) return null
   return {
     id,
-    kind: entry.kind === 'material_group' || entry.kind === 'global_search' ? entry.kind : 'module',
+    kind: kind === 'material_group' || kind === 'global_search' ? kind : 'module',
     title,
-    subtitle: entry.subtitle ? `${entry.subtitle}` : undefined,
-    module: WORKSPACE_MODULE_SET.has(entry.module as WorkspaceModule) ? entry.module : undefined,
-    groupId: Number.isFinite(Number(entry.groupId)) ? Number(entry.groupId) : undefined,
-    query: entry.query ? `${entry.query}` : undefined,
-    openedAt: entry.openedAt ? `${entry.openedAt}` : new Date().toISOString(),
+    subtitle: safeText(safeGet(value, 'subtitle')) || undefined,
+    module: WORKSPACE_MODULE_SET.has(module) ? module : undefined,
+    groupId: safePositiveNumber(safeGet(value, 'groupId')),
+    query: safeText(safeGet(value, 'query')) || undefined,
+    openedAt: safeText(safeGet(value, 'openedAt')) || new Date().toISOString(),
   }
 }
 
@@ -170,14 +171,43 @@ export function readRecentOpenEntries(): RecentOpenEntry[] {
 }
 
 export function writeRecentOpenEntries(entries: RecentOpenEntry[]) {
-  writeLocalStorageJson(RECENT_OPEN_ENTRIES_KEY, entries.slice(0, RECENT_OPEN_LIMIT))
+  const sourceEntries = Array.isArray(entries) ? entries : []
+  writeLocalStorageJson(RECENT_OPEN_ENTRIES_KEY, sourceEntries.slice(0, RECENT_OPEN_LIMIT))
 }
 
 export function rememberRecentOpenEntry(entries: RecentOpenEntry[], entry: RecentOpenEntry) {
   const normalized = normalizeRecentOpenEntry(entry)
-  if (!normalized) return entries
+  const sourceEntries = Array.isArray(entries) ? entries : []
+  if (!normalized) return sourceEntries
   return [
     { ...normalized, openedAt: new Date().toISOString() },
-    ...entries.filter((item) => item.id !== normalized.id),
+    ...sourceEntries.filter((item) => item.id !== normalized.id),
   ].slice(0, RECENT_OPEN_LIMIT)
+}
+
+function safeGet(value: unknown, key: string) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  try {
+    return (value as Record<string, unknown>)[key]
+  } catch {
+    return undefined
+  }
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
+}
+
+function safePositiveNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) && number > 0 ? number : undefined
+  } catch {
+    return undefined
+  }
 }

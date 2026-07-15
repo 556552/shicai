@@ -114,15 +114,42 @@ function validIso(value: unknown) {
 }
 
 function boundedNumber(value: unknown, fallback: number, min: number, max: number) {
-  const number = Math.floor(Number(value))
+  const number = Math.floor(safeNumber(value) ?? NaN)
   if (!Number.isFinite(number)) return fallback
   return Math.max(min, Math.min(max, number))
 }
 
 function optionalPositiveNumber(value: unknown) {
   if (value === null || value === undefined || value === '') return null
-  const number = Math.floor(Number(value))
+  const number = Math.floor(safeNumber(value) ?? NaN)
   return Number.isFinite(number) && number > 0 ? number : null
+}
+
+function safeGet(value: unknown, key: string) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  try {
+    return (value as Record<string, unknown>)[key]
+  } catch {
+    return undefined
+  }
+}
+
+function safeNumber(value: unknown) {
+  try {
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  } catch {
+    return null
+  }
+}
+
+function safeText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
 }
 
 export function isEventAutomationTask(kind: AutomationTaskKind) {
@@ -130,30 +157,40 @@ export function isEventAutomationTask(kind: AutomationTaskKind) {
 }
 
 export function normalizeAutomationTask(kind: AutomationTaskKind, value: Partial<AutomationTaskConfig> | null | undefined): AutomationTaskConfig {
-  const defaults = DEFAULT_TASKS[kind]
-  const eventDriven = isEventAutomationTask(kind)
+  const safeKind = isAutomationTaskKind(kind) ? kind : 'generate'
+  const defaults = DEFAULT_TASKS[safeKind]
+  const eventDriven = isEventAutomationTask(safeKind)
+  const source = value && typeof value === 'object' ? value : {}
+  const lastStatus = safeGet(source, 'lastStatus')
   return {
     ...defaults,
-    ...value,
-    kind,
-    enabled: Boolean(value?.enabled),
+    kind: safeKind,
+    enabled: Boolean(safeGet(source, 'enabled')),
     intervalMinutes: eventDriven
       ? 0
-      : boundedNumber(value?.intervalMinutes, defaults.intervalMinutes, 1, 43200),
-    nextRunAt: eventDriven ? null : validIso(value?.nextRunAt),
-    lastRunAt: validIso(value?.lastRunAt),
-    lastStatus: ['idle', 'running', 'success', 'error'].includes(`${value?.lastStatus ?? ''}`)
-      ? value?.lastStatus as AutomationTaskStatus
+      : boundedNumber(safeGet(source, 'intervalMinutes'), defaults.intervalMinutes, 1, 43200),
+    nextRunAt: eventDriven ? null : validIso(safeGet(source, 'nextRunAt')),
+    lastRunAt: validIso(safeGet(source, 'lastRunAt')),
+    lastStatus: isAutomationTaskStatus(lastStatus)
+      ? lastStatus
       : 'idle',
-    lastMessage: `${value?.lastMessage ?? ''}`.slice(0, 240),
-    historyRetentionDays: kind === 'history_cleanup'
-      ? boundedNumber(value?.historyRetentionDays, defaults.historyRetentionDays ?? 90, 1, 3650)
+    lastMessage: safeText(safeGet(source, 'lastMessage')).slice(0, 240),
+    historyRetentionDays: safeKind === 'history_cleanup'
+      ? boundedNumber(safeGet(source, 'historyRetentionDays'), defaults.historyRetentionDays ?? 90, 1, 3650)
       : undefined,
-    directoryPath: kind === 'directory_import' ? `${value?.directoryPath ?? ''}`.slice(0, 500) : undefined,
-    directoryTargetGroupId: kind === 'directory_import'
-      ? optionalPositiveNumber(value?.directoryTargetGroupId)
+    directoryPath: safeKind === 'directory_import' ? safeText(safeGet(source, 'directoryPath')).slice(0, 500) : undefined,
+    directoryTargetGroupId: safeKind === 'directory_import'
+      ? optionalPositiveNumber(safeGet(source, 'directoryTargetGroupId'))
       : undefined,
   }
+}
+
+function isAutomationTaskKind(value: unknown): value is AutomationTaskKind {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(AUTOMATION_TASK_META, value)
+}
+
+function isAutomationTaskStatus(value: unknown): value is AutomationTaskStatus {
+  return value === 'idle' || value === 'running' || value === 'success' || value === 'error'
 }
 
 export function createDefaultAutomationState(): AutomationState {
@@ -167,14 +204,13 @@ export function createDefaultAutomationState(): AutomationState {
 }
 
 export function normalizeAutomationState(value: unknown): AutomationState {
-  const source = value && typeof value === 'object' && 'tasks' in value
-    ? value as { tasks?: Partial<Record<AutomationTaskKind, Partial<AutomationTaskConfig>>> }
-    : {}
+  const source = value && typeof value === 'object' ? value : {}
+  const sourceTasks = safeGet(source, 'tasks')
   return {
     version: 1,
     tasks: AUTOMATION_TASK_ORDER.reduce((tasks, kind) => ({
       ...tasks,
-      [kind]: normalizeAutomationTask(kind, source.tasks?.[kind]),
+      [kind]: normalizeAutomationTask(kind, safeGet(sourceTasks, kind) as Partial<AutomationTaskConfig> | null | undefined),
     }), {} as Record<AutomationTaskKind, AutomationTaskConfig>),
   }
 }
