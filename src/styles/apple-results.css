@@ -159,15 +159,15 @@
 }
 
 .media-result-card.expanded {
-  border-color: rgba(250, 36, 60, 0.34);
+  border-color: color-mix(in srgb, var(--semantic-action-primary), transparent 66%);
   background: var(--apple-red-soft);
   box-shadow: none;
 }
 
 .media-result-card:focus-within,
 .text-result-card:focus-within {
-  border-color: rgba(250, 36, 60, 0.42);
-  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.12);
+  border-color: color-mix(in srgb, var(--semantic-action-primary), transparent 58%);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
 .media-result-card-head strong,
@@ -222,16 +222,16 @@
 .media-result-card.low-quality,
 .media-result-card.display-card-error,
 .import-report-item.failed {
-  border-color: rgba(250, 36, 60, 0.32);
-  background: var(--apple-red-soft);
+  border-color: var(--semantic-status-danger-border);
+  background: var(--semantic-status-danger-bg);
 }
 
 .import-report-item.saved,
 .smart-separator-warning.high,
 .document-ocr-quality.ready {
-  border-color: rgba(52, 199, 89, 0.34);
-  color: #0a7f38;
-  background: var(--apple-green-soft);
+  border-color: var(--semantic-status-success-border);
+  color: var(--semantic-status-success);
+  background: var(--semantic-status-success-bg);
 }
 
 .media-result-image-frame,
@@ -247,7 +247,7 @@
 .pdf-page-strip button.active,
 .image-viewer-thumb.active {
   border-color: var(--apple-accent);
-  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.14);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
 .result-fullscreen {

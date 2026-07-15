@@ -30,7 +30,7 @@
 }
 
 .native-button-primary {
-  color: #ffffff;
+  color: var(--semantic-text-inverse);
   background: var(--apple-accent);
 }
 
@@ -44,9 +44,9 @@
 }
 
 .native-button-danger {
-  color: var(--apple-accent-pressed);
-  border-color: rgba(250, 36, 60, 0.22);
-  background: var(--apple-red-soft);
+  color: var(--semantic-status-danger);
+  border-color: var(--semantic-status-danger-border);
+  background: var(--semantic-status-danger-bg);
 }
 
 .native-button:disabled,
@@ -98,8 +98,8 @@
 
 .native-field-shell:focus-within,
 .native-search-field:focus-within {
-  border-color: rgba(250, 36, 60, 0.62);
-  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.16);
+  border-color: var(--semantic-action-primary);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
 .native-field-shell .native-input,
@@ -399,7 +399,7 @@
 }
 
 .native-segmented-option.active {
-  color: #ffffff;
+  color: var(--semantic-text-inverse);
   background: var(--apple-accent);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
 }

@@ -166,7 +166,7 @@ body,
 
 .quote-click-target:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.18);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
 .quote-click-target.active {
@@ -234,7 +234,7 @@ body,
 
 @keyframes quote-click-pulse {
   50% {
-    background: rgba(250, 36, 60, 0.08);
+    background: var(--semantic-action-soft);
     transform: scale(0.985);
   }
 }
@@ -1680,8 +1680,8 @@ body,
 }
 
 .generator-library-select label:focus-within {
-  border-color: rgba(0, 122, 255, 0.62);
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.16);
+  border-color: var(--semantic-action-primary);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
 .generator-library-select label::after {
@@ -2162,7 +2162,7 @@ body,
 
 .workspace-module-memory .memory-page {
   display: grid;
-  grid-template-columns: minmax(520px, 1.35fr) minmax(320px, 0.78fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.78fr);
   grid-auto-rows: min-content;
   align-content: start;
   gap: 14px;

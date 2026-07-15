@@ -268,8 +268,14 @@ check(
 )
 check(
   '平面材质 token',
-  includesAll(sources.tokens, ['--apple-shadow: none;', '--apple-bg: #1f1f1f;', '--apple-surface: #262628;']),
-  '暗色基底和普通面板阴影必须与 Apple Music 平面层级保持一致',
+  includesAll(sources.tokens, [
+    '--apple-shadow: none;',
+    '--apple-bg: var(--semantic-canvas);',
+    '--apple-surface: var(--semantic-surface);',
+    '--semantic-canvas: #1f1f1f;',
+    '--semantic-surface: #262628;',
+  ]),
+  '语义别名、暗色基底和普通面板阴影必须与 Apple Music 平面层级保持一致',
 )
 check(
   '环境光关闭',

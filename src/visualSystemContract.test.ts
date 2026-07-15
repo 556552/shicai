@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import appSource from './App.tsx?raw'
+import historySource from './modules/historyPanel.tsx?raw'
+import identitySource from './modules/workspaceIdentity.tsx?raw'
+import workspaceSource from './modules/workspaceShell.tsx?raw'
+
+// Keep test-only file access out of the browser type surface used by the application build.
+const nodeFsSpecifier = 'node:fs'
+const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier)
+const identityStyles = readFileSync(new URL('./styles/apple-identity.css', import.meta.url), 'utf8')
+const panelStyles = readFileSync(new URL('./styles/apple-panels.css', import.meta.url), 'utf8')
+const resultStyles = readFileSync(new URL('./styles/apple-results.css', import.meta.url), 'utf8')
+const tokenStyles = readFileSync(new URL('./styles/apple-tokens.css', import.meta.url), 'utf8')
+
+function selectorBlock(source: string, selector: string) {
+  const start = source.indexOf(`${selector} {`)
+  if (start < 0) return ''
+  const bodyStart = source.indexOf('{', start) + 1
+  const end = source.indexOf('\n}', bodyStart)
+  return end < 0 ? '' : source.slice(bodyStart, end)
+}
+
+function hexToken(source: string, name: string) {
+  return source.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? ''
+}
+
+function relativeLuminance(hex: string) {
+  const channels = hex.slice(1).match(/.{2}/g)?.map((value) => Number.parseInt(value, 16) / 255) ?? []
+  const linear = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+function contrastRatio(first: string, second: string) {
+  const firstLuminance = relativeLuminance(first)
+  const secondLuminance = relativeLuminance(second)
+  return (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05)
+}
+
+describe('visual system contract', () => {
+  it('keeps semantic colors centralized and legacy aliases token-driven', () => {
+    for (const token of [
+      'semantic-text-primary',
+      'semantic-text-secondary',
+      'semantic-text-tertiary',
+      'semantic-action-primary',
+      'semantic-status-info',
+      'semantic-status-success',
+      'semantic-status-warning',
+      'semantic-status-danger',
+      'semantic-module-generator',
+      'semantic-module-materials',
+      'semantic-module-history',
+      'semantic-module-memory',
+    ]) {
+      expect(tokenStyles).toContain(`--${token}:`)
+    }
+    expect(tokenStyles).toContain('--apple-text: var(--semantic-text-primary)')
+    expect(tokenStyles).toContain('--apple-accent: var(--semantic-action-primary)')
+    expect(panelStyles).toContain('var(--semantic-status-')
+    expect(resultStyles).toContain('var(--semantic-status-')
+  })
+
+  it('maintains readable text and primary actions in light and dark themes', () => {
+    const lightBlock = selectorBlock(tokenStyles, ':root')
+    const darkBlock = selectorBlock(tokenStyles, ':root[data-theme="dark"]')
+
+    expect(contrastRatio(hexToken(lightBlock, 'semantic-text-secondary'), hexToken(lightBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(hexToken(lightBlock, 'semantic-text-tertiary'), hexToken(lightBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(hexToken(lightBlock, 'semantic-text-inverse'), hexToken(lightBlock, 'semantic-action-primary'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(hexToken(darkBlock, 'semantic-text-secondary'), hexToken(darkBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(hexToken(darkBlock, 'semantic-text-tertiary'), hexToken(darkBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(hexToken(darkBlock, 'semantic-text-inverse'), hexToken(darkBlock, 'semantic-action-primary'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('uses one icon geometry and one page hierarchy across the four core pages', () => {
+    expect(identitySource).toContain('WORKSPACE_ICON_SIZES')
+    expect(identitySource).toContain('strokeWidth={1.9}')
+    expect(workspaceSource).toContain('<WorkspaceIcon module={module} size={size} />')
+    expect(identityStyles).toContain('.workspace-identity-navigation')
+    expect(identityStyles).toContain('.workspace-page-header')
+    expect(identityStyles).toContain('.workspace-metric-strip')
+    expect(identitySource).toContain('WorkspacePageOverview')
+
+    for (const module of ['materials', 'generator', 'memory']) {
+      expect(appSource).toContain(`module="${module}"`)
+    }
+    expect(historySource).toContain('module="history"')
+    expect(appSource.match(/<WorkspacePageOverview/g)).toHaveLength(3)
+    expect(historySource).toContain('<WorkspacePageOverview')
+  })
+})

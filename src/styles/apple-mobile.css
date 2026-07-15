@@ -377,8 +377,7 @@
   }
 
   .generator-workspace-page .result-source,
-  .generator-workspace-page .module-page-header span,
-  .generator-workspace-page .module-page-header small {
+  .generator-workspace-page .workspace-page-header-copy > small {
     width: 100%;
     max-width: 100%;
     min-width: 0;
@@ -393,38 +392,22 @@
     min-width: 0;
   }
 
-  .generator-workspace-page .result-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--apple-touch-height);
+  .generator-workspace-page .result-header {
     align-items: stretch;
-    justify-content: stretch;
+    flex-direction: column;
+  }
+
+  .generator-workspace-page .result-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
     width: 100%;
-  }
-
-  .generator-workspace-page .result-actions .result-display-mode,
-  .generator-workspace-page .result-actions .result-density-toggle,
-  .generator-workspace-page .result-actions .native-action-button {
-    width: 100%;
-    max-width: none;
-  }
-
-  .generator-workspace-page .result-actions .result-display-mode,
-  .generator-workspace-page .result-actions .result-density-toggle {
-    grid-column: 1 / -1;
-  }
-
-  .generator-workspace-page .result-actions .result-display-mode label,
-  .generator-workspace-page .result-actions .result-density-toggle {
-    width: 100%;
-  }
-
-  .generator-workspace-page .result-actions .result-density-toggle {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    flex-wrap: nowrap;
   }
 
   .generator-workspace-page .result-actions .native-action-button {
-    grid-column: 1 / 2;
+    width: var(--apple-touch-height);
+    max-width: var(--apple-touch-height);
   }
 
   .ambient-workbench.mobile-view-groups .workspace {
@@ -859,6 +842,42 @@
   .material-library-page .module-page-header {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .workspace-page-header {
+    min-height: 0;
+    align-items: stretch;
+    flex-direction: column;
+    padding: 11px;
+  }
+
+  .workspace-page-header-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .workspace-page-header-actions > .button-row,
+  .workspace-page-header-actions > .native-action-button,
+  .workspace-page-header-actions > .generate-button {
+    width: 100%;
+  }
+
+  .workspace-metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0;
+    gap: 6px;
+  }
+
+  .workspace-metric-strip > span {
+    min-height: 54px;
+    display: grid;
+    justify-content: stretch;
+    padding: 8px 9px;
+  }
+
+  .workspace-metric-strip > span > small,
+  .workspace-metric-strip > span > strong {
+    white-space: nowrap;
   }
 
   .module-page-summary,

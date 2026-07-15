@@ -1,6 +1,7 @@
-import { ArrowRight, Brain, Command, Copy, History, ImagePlus, Layers, Moon, Quote, RefreshCw, Settings, Shuffle, Sparkles, Upload } from 'lucide-react'
+import { ArrowRight, Command, Copy, Layers, Moon, Quote, RefreshCw, Settings, Shuffle, Sparkles, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearchField } from '../ui/native'
+import { WorkspaceIcon } from './workspaceIdentity'
 
 export type CommandPaletteItem = {
   id: string
@@ -109,7 +110,7 @@ function workspaceCommandMeta({
       section: '工作区',
       description: randomCandidateSummary,
       shortcut: '⌘ 1',
-      icon: <Shuffle size={17} />,
+      icon: <WorkspaceIcon module="generator" size="compact" />,
       keywords: ['generate', 'random', '抽取'],
     },
     materials: {
@@ -117,7 +118,7 @@ function workspaceCommandMeta({
       section: '工作区',
       description: `${materialGroups.length} 个素材库，${materialGroups.reduce((total, group) => total + group.itemCount, 0)} 条素材`,
       shortcut: '⌘ 2',
-      icon: <Layers size={17} />,
+      icon: <WorkspaceIcon module="materials" size="compact" />,
       keywords: ['material', 'library', '素材'],
     },
     history: {
@@ -125,7 +126,7 @@ function workspaceCommandMeta({
       section: '工作区',
       description: `${historyTotal} 条历史`,
       shortcut: '⌘ 3',
-      icon: <History size={17} />,
+      icon: <WorkspaceIcon module="history" size="compact" />,
       keywords: ['history', 'record', '历史'],
     },
     memory: {
@@ -133,14 +134,14 @@ function workspaceCommandMeta({
       section: '工作区',
       description: `${memoryDueCount} 条待复习`,
       shortcut: '⌘ 4',
-      icon: <Brain size={17} />,
+      icon: <WorkspaceIcon module="memory" size="compact" />,
       keywords: ['memory', 'review', '复习'],
     },
     backgrounds: {
       title: '打开背景库',
       section: '素材库',
       description: `${backgroundAssetTotalCount} 张背景`,
-      icon: <ImagePlus size={17} />,
+      icon: <WorkspaceIcon module="backgrounds" size="compact" />,
       keywords: ['background', 'image', '背景'],
     },
     imports: {
@@ -148,7 +149,7 @@ function workspaceCommandMeta({
       section: '工作区',
       description: `活动任务 ${runningImportCount}`,
       shortcut: '⌘ 5',
-      icon: <Upload size={17} />,
+      icon: <WorkspaceIcon module="imports" size="compact" />,
       keywords: ['import', 'task', '导入'],
     },
   }

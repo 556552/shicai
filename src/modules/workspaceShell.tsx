@@ -1,8 +1,9 @@
-import { ArrowRight, Brain, Command, History, ImagePlus, Layers, Quote, Save, Settings, Shuffle, Tags, Upload, X } from 'lucide-react'
+import { ArrowRight, Command, History, Layers, Quote, Save, Settings, Tags, Upload, X } from 'lucide-react'
 import type { Ref } from 'react'
 import { NativeButton, NativeSearchField } from '../ui/native'
 import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult, SavedGlobalSearch } from './globalSearchTypes'
 import { normalizeWorkspaceModuleOrder, workspaceModuleLabel, type RecentOpenEntry } from './userExperience'
+import { WorkspaceIcon, type WorkspaceIconSize } from './workspaceIdentity'
 
 export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
 
@@ -42,13 +43,8 @@ function globalSearchIcon(kind: GlobalSearchKind) {
   return <Tags size={16} />
 }
 
-function workspaceModuleIcon(module: WorkspaceModule, size = 20) {
-  if (module === 'generator') return <Shuffle size={size} />
-  if (module === 'history') return <History size={size} />
-  if (module === 'memory') return <Brain size={size} />
-  if (module === 'materials') return <Layers size={size} />
-  if (module === 'backgrounds') return <ImagePlus size={size} />
-  return <Upload size={size} />
+function workspaceModuleIcon(module: WorkspaceModule, size: WorkspaceIconSize = 'navigation') {
+  return <WorkspaceIcon module={module} size={size} />
 }
 
 export function WorkspaceNavigation({
@@ -168,7 +164,7 @@ export function WorkspaceNavigation({
               >
                 {entry.kind === 'global_search'
                   ? <Command size={15} />
-                  : workspaceModuleIcon(entry.module ?? (entry.kind === 'material_group' ? 'materials' : 'generator'), 15)}
+                  : workspaceModuleIcon(entry.module ?? (entry.kind === 'material_group' ? 'materials' : 'generator'), 'compact')}
                 <span>
                   <strong>{entry.title}</strong>
                   <small>{entry.subtitle ?? (entry.module ? workspaceModuleLabel(entry.module) : '最近打开')}</small>
@@ -215,7 +211,7 @@ export function WorkspaceNavigation({
         <span>工作区</span>
         {normalizedModuleOrder.map((module) => (
           <NativeButton
-            className={moduleRowClass(effectiveActiveModule, module)}
+            className={`${moduleRowClass(effectiveActiveModule, module)} module-nav-${module}`}
             type="button"
             aria-current={effectiveActiveModule === module ? 'page' : undefined}
             key={module}

@@ -1,4 +1,4 @@
-import { Copy, Download, Maximize2, Pin, RefreshCw, Search, Settings, Trash2 } from 'lucide-react'
+import { Copy, Download, Maximize2, Pin, RefreshCw, Settings, Trash2 } from 'lucide-react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import {
   historyFavorite,
@@ -13,6 +13,7 @@ import {
   NativeSearchField,
   NativeTextField
 } from '../ui/native'
+import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
 export type HistoryPanelVirtualWindow = {
   enabled: boolean
@@ -98,8 +99,44 @@ export function HistoryPanel({
 
   return (
     <div className="tab-page history-page workspace-module-page history-workspace-page">
+      <WorkspacePageOverview
+        module="history"
+        eyebrow="活动记录"
+        title="生成历史"
+        description={`${totalCount ?? histories.length} 条记录 · 可回放规则、复制或导出结果`}
+        actions={(
+          <div className="button-row">
+            <NativeButton
+              className="native-action-button"
+              type="button"
+              onClick={onExportFiltered}
+              disabled={!histories.length}
+            >
+              <Download size={16} />
+              <span>导出筛选结果</span>
+            </NativeButton>
+            <NativeButton
+              className="native-icon-action danger"
+              title="清空历史"
+              onClick={onClearHistory}
+              disabled={!histories.length}
+            >
+              <Trash2 size={17} />
+            </NativeButton>
+          </div>
+        )}
+        summary={{
+          ariaLabel: '历史摘要',
+          className: 'history-summary-strip',
+          items: [
+            { label: '当前结果', value: histories.length },
+            { label: '全部记录', value: totalCount ?? histories.length },
+            { label: '收藏记录', value: favoriteHistoryIds.size, tone: favoriteHistoryIds.size ? 'warning' : 'neutral' },
+            { label: '列表模式', value: virtualEnabled ? '高性能' : '标准' },
+          ],
+        }}
+      />
       <div className="history-tools">
-        <strong>{totalCount === undefined ? `${histories.length} 条历史` : `${totalCount} 条历史`}</strong>
         <NativeSearchField
           fieldClassName="search-box"
           value={searchTerm}
@@ -153,28 +190,6 @@ export function HistoryPanel({
           />
           <span>收藏</span>
         </label>
-        <NativeButton
-          className="native-icon-action"
-          title="导出当前筛选历史"
-          onClick={onExportFiltered}
-          disabled={!histories.length}
-        >
-          <Download size={18} />
-        </NativeButton>
-        <NativeButton
-          className="native-icon-action danger"
-          title="清空历史"
-          onClick={onClearHistory}
-          disabled={!histories.length}
-        >
-          <Trash2 size={18} />
-        </NativeButton>
-      </div>
-      <div className="history-summary-strip" aria-label="历史摘要">
-        <span>当前 {histories.length}</span>
-        <span>总计 {totalCount ?? histories.length}</span>
-        <span>收藏 {favoriteHistoryIds.size}</span>
-        <span>{virtualEnabled ? '虚拟滚动' : '标准列表'}</span>
       </div>
       <div className={virtualEnabled ? 'history-list virtualized' : 'history-list'} ref={historyContainerRef}>
         {virtualBefore ? <div className="list-virtual-spacer" style={{ height: virtualBefore }} /> : null}
@@ -192,14 +207,17 @@ export function HistoryPanel({
                   (event) => openHistoryFromKeyboard(event, entry)}
               >
                 <div className="history-row-main">
-                  <div>
-                    <strong>{entry.resultName || entry.sourceLabel || entry.groupName || '未知来源'}</strong>
-                    <span>
-                      {entry.resultSet ? '结果集 · ' : ''}
-                      {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
-                      {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
-                      {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符
-                    </span>
+                  <div className="history-row-heading">
+                    <WorkspaceIcon module="history" size="compact" />
+                    <div>
+                      <strong>{entry.resultName || entry.sourceLabel || entry.groupName || '未知来源'}</strong>
+                      <span>
+                        {entry.resultSet ? '结果集 · ' : ''}
+                        {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
+                        {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
+                        {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符
+                      </span>
+                    </div>
                   </div>
                   <pre>{entry.resultPreview}</pre>
                   <div className="button-row">
@@ -239,7 +257,7 @@ export function HistoryPanel({
         ) : (
           <NativeEmptyState
             className="native-empty-state"
-            icon={<Search size={22} />}
+            icon={<WorkspaceIcon module="history" size="empty" />}
             title="没有匹配的历史"
             description={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? '可以重置筛选条件查看完整历史。' : '生成结果后，这里会保留可复用的历史记录。'}
             action={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? (

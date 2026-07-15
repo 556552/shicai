@@ -4,7 +4,7 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 [tabindex]:focus-visible {
-  outline: 3px solid rgba(250, 36, 60, 0.28);
+  outline: 3px solid var(--semantic-focus-ring);
   outline-offset: 2px;
 }
 

@@ -261,9 +261,9 @@
 }
 
 .status-ok {
-  color: #0a7f38;
-  border-color: rgba(52, 199, 89, 0.36);
-  background: var(--apple-green-soft);
+  color: var(--semantic-status-success);
+  border-color: var(--semantic-status-success-border);
+  background: var(--semantic-status-success-bg);
 }
 
 .notice,
@@ -272,9 +272,9 @@
 .smart-separator-warning,
 .document-ocr-quality.warning,
 .memory-action-notice {
-  color: #8a5a00;
-  border-color: rgba(255, 204, 0, 0.34);
-  background: var(--apple-yellow-soft);
+  color: var(--semantic-status-warning);
+  border-color: var(--semantic-status-warning-border);
+  background: var(--semantic-status-warning-bg);
 }
 
 .group-row,
@@ -302,7 +302,7 @@
 
 .group-list:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 3px rgba(250, 36, 60, 0.12);
+  box-shadow: inset 0 0 0 3px var(--semantic-focus-ring);
 }
 
 .group-row::before {
@@ -344,8 +344,8 @@
 .document-preview-item:focus-within,
 .import-report-item:focus-within,
 .import-task-item:focus-within {
-  border-color: rgba(250, 36, 60, 0.38);
-  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.1);
+  border-color: var(--semantic-action-primary);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
   outline: none;
 }
 
@@ -449,7 +449,7 @@
 
 .group-main:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.16);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
 .list-tools,
@@ -1090,13 +1090,13 @@
 }
 
 .memory-review-metrics span:first-child {
-  color: #0a7f38;
-  background: var(--apple-green-soft);
+  color: var(--semantic-status-success);
+  background: var(--semantic-status-success-bg);
 }
 
 .memory-review-metrics strong {
-  color: #9a3412;
-  background: var(--apple-yellow-soft);
+  color: var(--semantic-status-warning);
+  background: var(--semantic-status-warning-bg);
 }
 
 .memory-review-actions {
@@ -1317,9 +1317,9 @@
 }
 
 .memory-chip.active {
-  border-color: rgba(0, 122, 255, 0.45);
-  color: var(--apple-blue);
-  background: rgba(0, 122, 255, 0.08);
+  border-color: var(--semantic-status-info-border);
+  color: var(--semantic-status-info);
+  background: var(--semantic-status-info-bg);
 }
 
 .memory-chip input {
@@ -1452,10 +1452,10 @@
   gap: 8px;
   min-height: var(--apple-control-height);
   padding: 7px 9px;
-  border: 1px solid rgba(52, 199, 89, 0.36);
+  border: 1px solid var(--semantic-status-success-border);
   border-radius: var(--apple-radius-panel);
-  color: #0a7f38;
-  background: var(--apple-green-soft);
+  color: var(--semantic-status-success);
+  background: var(--semantic-status-success-bg);
   font-size: 12px;
 }
 

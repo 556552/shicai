@@ -32,6 +32,7 @@ import {
   NativeMenu,
   NativeTextField
 } from '../ui/native'
+import { WorkspaceIcon } from './workspaceIdentity'
 
 function scrollMemoryPageToTop() {
   document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -259,7 +260,7 @@ export function MemoryDueReviewPanel({
         ) : (
           <NativeEmptyState
             className="native-empty-state"
-            icon={<Brain size={22} />}
+            icon={<WorkspaceIcon module="memory" size="empty" />}
             title="当前没有到期复习"
             description="可以刷新数据，或把旧历史加入记忆后等待系统安排下一次复习。"
             action={(
@@ -587,7 +588,7 @@ export function MemoryLeechPanel({
         ) : (
           <NativeEmptyState
             className="native-empty-state"
-            icon={<Brain size={22} />}
+            icon={<WorkspaceIcon module="memory" size="empty" />}
             title="暂时没有难记项"
             description="出现多次忘记的内容后，会自动进入这里集中复习。"
             action={(

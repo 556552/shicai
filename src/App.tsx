@@ -13,7 +13,6 @@ import {
   Eye,
   EyeOff,
   FileText,
-  History,
   ImagePlus,
   Layers,
   ListPlus,
@@ -197,6 +196,8 @@ import {
   SmartSeparatorPreviewDialog,
   SystemSettingsDialog,
   WorkspaceNavigation,
+  WorkspaceIcon,
+  WorkspacePageOverview,
   WorkspaceSystemButton,
   appendStoredDisplayFeedback,
   complexDraftBatches,
@@ -6257,11 +6258,11 @@ function App() {
         activeValue={mobileView === 'groups' || mobileView === 'backgrounds' ? 'materials' : mobileView}
         onChange={showMobileView}
         items={[
-          { value: 'generator', label: '生成', icon: <Shuffle size={18} /> },
-          { value: 'materials', label: '素材', icon: <Layers size={18} /> },
-          { value: 'history', label: '历史', icon: <History size={18} /> },
-          { value: 'memory', label: '记忆', icon: <Brain size={18} /> },
-          { value: 'imports', label: '导入', icon: <Upload size={18} /> },
+          { value: 'generator', label: '生成', icon: <WorkspaceIcon module="generator" /> },
+          { value: 'materials', label: '素材', icon: <WorkspaceIcon module="materials" /> },
+          { value: 'history', label: '历史', icon: <WorkspaceIcon module="history" /> },
+          { value: 'memory', label: '记忆', icon: <WorkspaceIcon module="memory" /> },
+          { value: 'imports', label: '导入', icon: <WorkspaceIcon module="imports" /> },
         ]}
       />
 
@@ -6305,43 +6306,41 @@ function App() {
           {activeWorkspaceModule === 'materials' ? (
             <>
               <section className="workspace-module-page material-library-page">
-                <div className="module-page-header">
-                  <div>
-                    <span className="eyebrow">资料库</span>
-                    <strong>素材库</strong>
-                    <small>{materialLibraryGroups.length} 个素材库 · {libraryMaterialTotalCount} 条素材</small>
-                  </div>
-                  <div className="material-library-header-actions">
-                    <NativeButton className="native-action-button" type="button" onClick={() => openWorkspaceModule('backgrounds')}>
-                      <ImagePlus size={16} />
-                      <span>背景库 · {backgroundAssetTotalCount}</span>
-                    </NativeButton>
-                    <div className="material-library-create">
-                      <NativeTextField
-                        value={newGroupName}
-                        onChange={
-                          (event) => setNewGroupName(event.target.value)}
-                        onKeyDown={
-                          (event) => {
-                          if (event.key === 'Enter') void createGroup()
-                        }}
-                        placeholder="新素材库"
-                        disabled={!statusOk || busy}
-                      />
-                      <NativeButton className="native-icon-action primary" title="新增素材库" onClick={createGroup} disabled={!statusOk || busy}>
-                        <Plus size={18} />
+                <WorkspacePageOverview
+                  module="materials"
+                  eyebrow="内容资产"
+                  title="素材库"
+                  description={`${materialLibraryGroups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
+                  actions={(
+                    <div className="material-library-header-actions">
+                      <NativeButton className="native-action-button" type="button" onClick={() => openWorkspaceModule('backgrounds')}>
+                        <ImagePlus size={16} />
+                        <span>背景库 · {backgroundAssetTotalCount}</span>
                       </NativeButton>
+                      <div className="material-library-create">
+                        <NativeTextField
+                          value={newGroupName}
+                          onChange={
+                            (event) => setNewGroupName(event.target.value)}
+                          onKeyDown={
+                            (event) => {
+                            if (event.key === 'Enter') void createGroup()
+                          }}
+                          placeholder="新素材库"
+                          disabled={!statusOk || busy}
+                        />
+                        <NativeButton className="native-icon-action primary" title="新增素材库" onClick={createGroup} disabled={!statusOk || busy}>
+                          <Plus size={18} />
+                        </NativeButton>
+                      </div>
                     </div>
-                  </div>
-                </div>
-
-                <div className="module-page-summary" aria-label="素材库摘要">
-                  <span>素材库 {materialLibraryGroups.length}</span>
-                  <span>素材 {libraryMaterialTotalCount}</span>
-                  <span>当前 {selectedGroup?.name ?? '未选择'}</span>
-                  <span>可用 {selectedGroupEnabledCount}</span>
-                </div>
-
+                  )}
+                  summary={{ ariaLabel: '素材库摘要', items: [
+                      { label: '素材库', value: materialLibraryGroups.length }, { label: '素材总数', value: libraryMaterialTotalCount },
+                      { label: '当前选择', value: selectedGroup?.name ?? '未选择', tone: selectedGroup ? 'info' : 'neutral' },
+                      { label: '当前可用', value: selectedGroupEnabledCount, tone: selectedGroupEnabledCount ? 'success' : 'warning' },
+                    ] }}
+                />
                 <div className="material-library-grid" aria-label="素材库列表">
                   {materialLibraryGroups.length ? visibleMaterialLibraryGroups.map(
                     (group) => {
@@ -6351,6 +6350,7 @@ function App() {
                       <article className={active ? 'material-library-card active' : 'material-library-card'} key={group.id}>
                         {renamingGroupId === group.id ? (
                           <div className="material-library-card-main editing">
+                            <WorkspaceIcon module="materials" size="card" />
                             <span className="material-library-card-copy">
                               <NativeTextField
                                 className="native-inline-input"
@@ -6376,8 +6376,12 @@ function App() {
                               () => void openMaterialLibrary(group.id)}
                             disabled={!statusOk || busy}
                           >
+                            <WorkspaceIcon module="materials" size="card" />
                             <span className="material-library-card-copy">
-                              <strong>{group.name}</strong>
+                              <span className="material-library-card-title-line">
+                                <strong>{group.name}</strong>
+                                {active ? <em>当前</em> : null}
+                              </span>
                               <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材</small>
                             </span>
                           </NativeButton>
@@ -6433,7 +6437,7 @@ function App() {
                   }) : (
                     <NativeEmptyState
                       className="native-empty-state"
-                      icon={<Layers size={22} />}
+                      icon={<WorkspaceIcon module="materials" size="empty" />}
                       title="暂无素材库"
                       description="先创建一个素材库，再导入文本、图片或文档素材。"
                       action={(
@@ -7177,12 +7181,10 @@ function App() {
 
           {activeWorkspaceModule === 'generator' ? (
             <section className="workspace-module-page generator-workspace-page">
-              <div className="module-page-header">
-                <div className="generator-source-heading">
-                  <span className="eyebrow">生成</span>
-                  {useMixedGroups ? (
-                    <strong>混合素材库</strong>
-                  ) : (
+              <WorkspacePageOverview
+                module="generator"
+                eyebrow="生成工作台"
+                title={useMixedGroups ? '混合素材库' : (
                     <NativeSelectField
                       className="generator-library-select"
                       label="素材库"
@@ -7193,29 +7195,29 @@ function App() {
                       disabled={!statusOk || busy || !materialLibraryGroups.length}
                       title="选择生成素材库"
                     />
-                  )}
-                  <small>{randomCandidateSummary}</small>
-                </div>
-                <NativeButton
-                  className="generate-button"
-                  onClick={generate}
-                  disabled={
-	                    !statusOk ||
-	                    busy ||
-	                    randomPoolRisk.errors.length > 0 ||
-	                    (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
-                  }
-                >
-                  <Play size={20} fill="currentColor" />
-                  <span>生成</span>
-                </NativeButton>
-              </div>
-              <div className="module-page-summary generator-summary" aria-label="生成摘要">
-                <span>{randomCandidateSummary}</span>
-                <span>输出 {resultCount} 条</span>
-                <span>{displayModeLabel(resultDisplayMode)}</span>
-                <span>{resultSource ? '历史回放' : '当前会话'}</span>
-              </div>
+                )}
+                description={randomCandidateSummary}
+                actions={(
+                  <NativeButton
+                    className="generate-button"
+                    onClick={generate}
+                    disabled={
+	                      !statusOk ||
+	                      busy ||
+	                      randomPoolRisk.errors.length > 0 ||
+	                      (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+                    }
+                  >
+                    <Play size={20} fill="currentColor" />
+                    <span>生成</span>
+                  </NativeButton>
+                )}
+                summary={{ ariaLabel: '生成摘要', className: 'generator-summary', items: [
+                    { label: '候选池', value: randomCandidateSummary, tone: randomPoolRisk.errors.length ? 'danger' : 'success' }, { label: '输出数量', value: `${resultCount} 条` },
+                    { label: '展示方式', value: displayModeLabel(resultDisplayMode), tone: 'info' },
+                    { label: '结果来源', value: resultSource ? '历史回放' : '当前会话' },
+                  ] }}
+              />
               <AmbientSurface
                 className="result-ambient-panel"
                 visual={activeAmbientVisual}
@@ -7494,23 +7496,24 @@ function App() {
 
           {activeWorkspaceModule === 'memory' ? (
             <div className="tab-page memory-page workspace-module-page memory-workspace-page">
-              <div className="module-page-header memory-module-header">
-                <div>
-                  <span className="eyebrow">记忆</span>
-                  <strong>主动回忆</strong>
-                  <small>{data?.memory.dueReviews.length ?? 0} 条到期 · {data?.memory.upcomingReviews.length ?? 0} 条即将复习</small>
-                </div>
-                <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
-                  <RefreshCw size={16} />
-                  <span>刷新</span>
-                </NativeButton>
-              </div>
-              <div className="module-page-summary memory-module-summary" aria-label="记忆摘要">
-                <span>计划 {memorySummary?.totalPlans ?? 0}</span>
-                <span>到期 {memorySummary?.dueCount ?? 0}</span>
-                <span>逾期 {memorySummary?.overdueCount ?? 0}</span>
-                <span>记得 {memorySummary?.recallRate ?? 0}%</span>
-              </div>
+              <WorkspacePageOverview
+                module="memory"
+                className="memory-module-header"
+                eyebrow="记忆训练"
+                title="主动回忆"
+                description={`${data?.memory.dueReviews.length ?? 0} 条到期 · ${data?.memory.upcomingReviews.length ?? 0} 条即将复习`}
+                actions={(
+                  <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
+                    <RefreshCw size={16} />
+                    <span>刷新</span>
+                  </NativeButton>
+                )}
+                summary={{ ariaLabel: '记忆摘要', className: 'memory-module-summary', items: [
+                    { label: '记忆计划', value: memorySummary?.totalPlans ?? 0 }, { label: '今日到期', value: memorySummary?.dueCount ?? 0, tone: memorySummary?.dueCount ? 'warning' : 'success' },
+                    { label: '已经逾期', value: memorySummary?.overdueCount ?? 0, tone: memorySummary?.overdueCount ? 'danger' : 'success' },
+                    { label: '记忆率', value: `${memorySummary?.recallRate ?? 0}%`, tone: 'success' },
+                  ] }}
+              />
               <MemorySettingsPanel
                 settings={data?.settings ?? null}
                 groups={data?.groups ?? []}

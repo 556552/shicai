@@ -59,8 +59,8 @@ select:focus,
 .code-input-shell:focus-within,
 .image-drop-zone:focus-visible,
 .material-display-button:focus-visible {
-  border-color: rgba(250, 36, 60, 0.62);
-  box-shadow: 0 0 0 3px rgba(250, 36, 60, 0.16);
+  border-color: var(--semantic-action-primary);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
   outline: none;
 }
 
@@ -146,7 +146,7 @@ select:focus,
 .result-density-toggle button.active,
 .memory-rating.good,
 .memory-rating.easy {
-  color: #ffffff;
+  color: var(--semantic-text-inverse);
   background: var(--apple-accent);
 }
 
@@ -161,7 +161,7 @@ select:focus,
 
 .native-icon-action.danger:hover:not(:disabled),
 .native-action-button.danger-text:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--apple-accent), transparent 82%);
+  background: var(--semantic-status-danger-bg);
 }
 
 .native-action-button.active {
@@ -172,9 +172,9 @@ select:focus,
 .status-bad,
 .native-action-button.danger-text,
 .native-icon-action.danger {
-  color: var(--apple-accent-pressed);
-  border-color: rgba(250, 36, 60, 0.22);
-  background: var(--apple-red-soft);
+  color: var(--semantic-status-danger);
+  border-color: var(--semantic-status-danger-border);
+  background: var(--semantic-status-danger-bg);
 }
 
 .generate-button {
@@ -205,7 +205,7 @@ select:focus,
 .tab.active,
 .material-input-tabs button.active,
 .result-density-toggle button.active {
-  color: #ffffff;
+  color: var(--semantic-text-inverse);
   background: var(--apple-accent);
   box-shadow: none;
 }
