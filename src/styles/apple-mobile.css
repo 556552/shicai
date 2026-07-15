@@ -266,6 +266,26 @@
     scroll-padding-bottom: calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom));
   }
 
+  .ambient-workbench .site-compliance-footer {
+    position: fixed;
+    right: 0;
+    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
+    left: 0;
+    z-index: 899;
+    min-height: 28px;
+    padding:
+      4px
+      calc(10px + env(safe-area-inset-right))
+      4px
+      calc(10px + env(safe-area-inset-left));
+    font-size: 11px;
+  }
+
+  .ambient-workbench .workspace {
+    padding-bottom: calc(var(--mobile-nav-height) + 54px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(var(--mobile-nav-height) + 54px + env(safe-area-inset-bottom));
+  }
+
   .ambient-workbench .group-panel,
   .ambient-workbench .material-panel,
   .ambient-workbench .side-panel {

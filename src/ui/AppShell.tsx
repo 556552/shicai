@@ -1,4 +1,5 @@
 import { type HTMLAttributes, type ReactNode } from 'react'
+import { SiteComplianceFooter } from '../modules/siteCompliance'
 import { nativeClassNames } from './nativeClassNames'
 
 type AppShellProps = HTMLAttributes<HTMLElement>
@@ -26,6 +27,7 @@ export function AppShell({ children, className, ...props }: AppShellProps) {
   return (
     <main className={nativeClassNames('app-shell app-native-shell', className)} {...props}>
       {children}
+      <SiteComplianceFooter />
     </main>
   )
 }
