@@ -90,6 +90,36 @@
   -webkit-line-clamp: unset;
 }
 
+.technical-notice-content {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.technical-notice-details summary {
+  width: fit-content;
+  color: var(--apple-text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.technical-notice-details > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.technical-notice-details code {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+.technical-notice-details .native-action-button {
+  min-height: 28px;
+  flex: 0 0 auto;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .system-status-notice {
     animation: system-status-notice-enter var(--apple-motion-standard) var(--apple-spring) both;

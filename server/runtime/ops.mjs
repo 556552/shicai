@@ -9,7 +9,9 @@ import { withConfiguredConn } from './schema.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
 import {
   APP_LATEST_VERSION,
+  APP_RELEASE_ID,
   APP_RELEASE_NOTES_URL,
+  APP_RELEASE_SHA,
   BACKUP_REMOTE_DEST,
   OPS_ALERT_MIN_INTERVAL_MS,
   OPS_ALERT_WEBHOOK_URL,
@@ -174,6 +176,10 @@ async function versionReport() {
   const upgradeAvailable = Boolean(latestKnown && compareVersions(pkg.version, latestKnown) < 0)
   return {
     current: pkg.version,
+    release: {
+      id: APP_RELEASE_ID || null,
+      sha: APP_RELEASE_SHA || null,
+    },
     latestKnown,
     upgradeAvailable,
     releaseNotesUrl: APP_RELEASE_NOTES_URL || null,
@@ -876,6 +882,7 @@ async function publicHealthStatus(sourceStatus = null) {
     ok: Boolean(status.database?.ok && status.migration?.ok),
     service: status.service,
     version: status.version?.current ?? '0.0.0',
+    release: status.version?.release ?? { id: null, sha: null },
     time: status.time,
     uptimeSeconds: status.uptimeSeconds,
     checks: {

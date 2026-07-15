@@ -45,12 +45,13 @@ import {
 } from './displayRuntime'
 import { imageViewerStepIndex, isImageViewerMaterialBoundary } from './imageViewerNavigation'
 import { materialAssetImageSrc } from './modules/appSupport'
-import type {
-  MaterialAsset,
-  MediaHistoryPayload,
-  PreviewImage,
-  ImageViewerState,
-  ResultDensity,
+import {
+  type MaterialAsset,
+  type MediaHistoryPayload,
+  type PreviewImage,
+  type ImageViewerState,
+  RESULT_DENSITY_OPTIONS,
+  type ResultDensity,
 } from './resultTypes'
 import {
   DialogPortal,
@@ -88,12 +89,7 @@ export function ResultDensityToggle({
       className="result-density-toggle"
       label="结果密度"
       onChange={onChange}
-      options={[
-        { value: 'comfortable', label: '舒适' },
-        { value: 'standard', label: '标准' },
-        { value: 'compact', label: '紧凑' },
-        { value: 'presentation', label: '演示' },
-      ]}
+      options={RESULT_DENSITY_OPTIONS}
       value={density}
     />
   )

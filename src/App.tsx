@@ -129,7 +129,7 @@ import {
 } from './ui/native'
 import { useDialogA11y } from './modules/dialogA11y'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
-import { SystemStatusNotice } from './modules/systemStatusNotice'
+import { SystemStatusNotice, TechnicalNoticeContent } from './modules/systemStatusNotice'
 import {
   DISPLAY_PRESETS,
   displayCopyText,
@@ -139,12 +139,13 @@ import {
   type MaterialGroupDisplayConfig,
   type ResultDisplayMode,
 } from './displayEngine'
-import type {
-  ImageViewerState,
-  MaterialAsset,
-  PreviewImage,
-  ResultDensity,
-  ResultPayloadMeta,
+import {
+  type ImageViewerState,
+  type MaterialAsset,
+  type PreviewImage,
+  type ResultDensity,
+  type ResultPayloadMeta,
+  resultDensityLabel,
 } from './resultTypes'
 import {
   BrandTitle,
@@ -6050,7 +6051,7 @@ function App() {
             <p>
               {accessState === 'checking'
                 ? '正在检查访问状态'
-                : '请输入电脑终端显示的访问密码'}
+                : '请输入电脑终端首次显示的配对码或已配置的访问密码'}
             </p>
           </div>
 
@@ -6065,17 +6066,18 @@ function App() {
                   (event) => {
                   if (event.key === 'Enter') verifyAccess()
                 }}
-                placeholder="访问密码"
+                placeholder="配对码或访问密码"
                 autoFocus
               />
               <NativeButton className="generate-button" onClick={verifyAccess} disabled={busy}>
                 <Play size={18} fill="currentColor" />
                 <span>进入</span>
               </NativeButton>
+              <small className="access-pairing-help">配对码仅显示一次；忘记时可在电脑运行 npm run mobile:reset-access 后重启服务。</small>
             </>
           ) : null}
 
-          {notice ? <div className="access-notice" role={liveRegionRole(notice)} aria-live="polite">{notice}</div> : null}
+          {notice ? <div className="access-notice" role={liveRegionRole(notice)} aria-live="polite"><TechnicalNoticeContent key={notice} message={notice} /></div> : null}
         </section>
       </AppShell>
     )
@@ -7586,7 +7588,7 @@ function App() {
                   <span>来源</span>
                   <strong>{resultSource?.label ?? '当前生成'}</strong>
                   <span>展示</span>
-                  <strong>{displayModeLabel(resultDisplayMode)} · {resultDensity === 'comfortable' ? '舒适' : resultDensity === 'compact' ? '紧凑' : '标准'}</strong>
+                  <strong>{displayModeLabel(resultDisplayMode)} · {resultDensityLabel(resultDensity)}</strong>
                 </div>
                 <div className="button-row stretch">
                   <NativeButton className="native-action-button" type="button" onClick={

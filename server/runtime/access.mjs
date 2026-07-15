@@ -15,6 +15,7 @@ import {
   ACCESS_SESSION_HISTORY_LIMIT,
   ACCESS_TOKEN_TTL_MS,
   MAX_LOG_BYTES,
+  PUBLIC_ORIGIN,
   TRUST_PROXY_HEADERS,
   accessLogPath,
   accessPath,
@@ -27,6 +28,7 @@ const sessionTokens = new Map()
 const accessFailures = new Map()
 const accessFailureRecords = []
 const WEAK_ACCESS_PASSWORD_PLACEHOLDERS = new Set(['change-this-mobile-access-password'])
+const ACCESS_PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 let accessConfig = null
 
 export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
@@ -90,11 +92,14 @@ function timingSafeCompare(left, right) {
 }
 
 function verifyPasswordHash(password, config) {
+  const normalizedPassword = config.credentialFormat === 'pairing-code-v1'
+    ? `${password}`.replace(/[^A-Za-z0-9]/g, '').toUpperCase().match(/.{1,4}/g)?.join('-') ?? ''
+    : `${password}`
   if (config.algorithm === ACCESS_PASSWORD_ALGORITHM) {
     const iterations = Number(config.iterations) || ACCESS_PASSWORD_ITERATIONS
-    return timingSafeCompare(hashPassword(password, config.salt, iterations), config.passwordHash)
+    return timingSafeCompare(hashPassword(normalizedPassword, config.salt, iterations), config.passwordHash)
   }
-  return timingSafeCompare(legacyHashPassword(password, config.salt), config.passwordHash)
+  return timingSafeCompare(legacyHashPassword(normalizedPassword, config.salt), config.passwordHash)
 }
 
 function createAccessConfig(password, source) {
@@ -107,7 +112,7 @@ function createAccessConfig(password, source) {
     algorithm: ACCESS_PASSWORD_ALGORITHM,
     iterations: ACCESS_PASSWORD_ITERATIONS,
     passwordHash: hashPassword(password, salt),
-    ...(source === 'generated' ? { createdAt: new Date().toISOString() } : {}),
+    ...(source === 'generated' ? { createdAt: new Date().toISOString(), credentialFormat: 'pairing-code-v1' } : {}),
   }
 }
 
@@ -139,6 +144,7 @@ function normalizeStoredAccessConfig(value) {
     algorithm,
     ...(iterations ? { iterations } : {}),
     passwordHash,
+    ...(value.credentialFormat === 'pairing-code-v1' ? { credentialFormat: 'pairing-code-v1' } : {}),
     ...(value.createdAt ? { createdAt: `${value.createdAt}` } : {}),
   }
 }
@@ -158,9 +164,12 @@ async function readStoredAccessConfig({ warn = true } = {}) {
   return null
 }
 
-async function readAccessConfig() {
+async function readAccessConfig({ allowGeneratedPassword = false, resetGenerated = false } = {}) {
   const envPassword = process.env.MOBILE_ACCESS_PASSWORD
   if (envPassword) {
+    if (resetGenerated) {
+      throw new Error('当前密码来自 MOBILE_ACCESS_PASSWORD；请修改该环境变量后重新启动服务')
+    }
     if (WEAK_ACCESS_PASSWORD_PLACEHOLDERS.has(`${envPassword}`.trim().toLowerCase())) {
       throw new Error('MOBILE_ACCESS_PASSWORD 仍是示例占位值，请替换为独立强密码')
     }
@@ -171,16 +180,27 @@ async function readAccessConfig() {
     }
   }
 
-  const stored = await readStoredAccessConfig()
+  const stored = resetGenerated ? null : await readStoredAccessConfig()
   if (stored) return stored
 
-  const password = randomBytes(16).toString('base64url')
+  if (!allowGeneratedPassword) {
+    throw new Error('未配置 MOBILE_ACCESS_PASSWORD，且当前为非交互启动；请设置环境变量后重启服务')
+  }
+
+  const password = generateAccessPairingCode()
   const config = createAccessConfig(password, 'generated')
   await writePrivateTextFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
   return {
     ...config,
     generatedPassword: password,
   }
+}
+
+export function generateAccessPairingCode() {
+  // 32 字符字母表避免取模偏差，同时排除易混淆字符，兼顾移动端输入和足够熵值。
+  const bytes = randomBytes(16)
+  const characters = [...bytes].map((value) => ACCESS_PAIRING_CODE_ALPHABET[value & 31]).join('')
+  return characters.match(/.{4}/g).join('-')
 }
 
 function verifyAccessPassword(password) {
@@ -281,8 +301,8 @@ function summarizeAccessSessions(req, limit = 50) {
     .slice(0, safeLimit)
 }
 
-function trustedForwardedHeader(req, name) {
-  if (!TRUST_PROXY_HEADERS) return ''
+function trustedForwardedHeader(req, name, trustProxyHeaders = TRUST_PROXY_HEADERS) {
+  if (!trustProxyHeaders) return ''
   const header = req.headers[name]
   return `${Array.isArray(header) ? header[0] : header ?? ''}`.split(',')[0].trim()
 }
@@ -477,15 +497,16 @@ function requestAccessToken(req) {
   }
 }
 
-function requestIsSecure(req) {
-  const forwardedProto = req ? trustedForwardedHeader(req, 'x-forwarded-proto').toLowerCase() : ''
+function requestIsSecure(req, { publicOrigin = PUBLIC_ORIGIN, trustProxyHeaders = TRUST_PROXY_HEADERS } = {}) {
+  if (publicOrigin) return new URL(publicOrigin).protocol === 'https:'
+  const forwardedProto = req ? trustedForwardedHeader(req, 'x-forwarded-proto', trustProxyHeaders).toLowerCase() : ''
   return forwardedProto === 'https' || Boolean(req?.socket?.encrypted)
 }
 
-function accessCookieSecureAttribute(req) {
-  if (/^(1|true|yes)$/i.test(ACCESS_COOKIE_SECURE_MODE)) return '; Secure'
-  if (/^(0|false|no)$/i.test(ACCESS_COOKIE_SECURE_MODE)) return ''
-  return requestIsSecure(req) ? '; Secure' : ''
+function accessCookieSecureAttribute(req, { secureMode = ACCESS_COOKIE_SECURE_MODE, ...options } = {}) {
+  if (/^(1|true|yes)$/i.test(secureMode)) return '; Secure'
+  if (/^(0|false|no)$/i.test(secureMode)) return ''
+  return requestIsSecure(req, options) ? '; Secure' : ''
 }
 
 function setAccessCookie(res, token, req) {
@@ -572,34 +593,47 @@ function requestIpAllowed(req) {
   return ACCESS_ALLOWED_IPS.includes(ip)
 }
 
-function responseCorsOrigin(req) {
+function responseCorsOrigin(req, { publicOrigin = PUBLIC_ORIGIN, trustProxyHeaders = TRUST_PROXY_HEADERS } = {}) {
   const origin = req.headers.origin
   if (!origin) return ''
   if (ACCESS_CONTROL_ALLOW_ORIGIN === '*') return '*'
   const allowedOrigins =
     ACCESS_CONTROL_ALLOW_ORIGIN === 'same-origin'
-      ? [requestHostOrigin(req)]
+      ? [requestHostOrigin(req, { publicOrigin, trustProxyHeaders })]
       : ACCESS_CONTROL_ALLOW_ORIGIN.split(',').map((value) => value.trim()).filter(Boolean)
   return allowedOrigins.includes(origin) ? origin : ''
 }
 
-function requestHostOrigin(req) {
-  const proto = trustedForwardedHeader(req, 'x-forwarded-proto') || 'http'
-  const host = trustedForwardedHeader(req, 'x-forwarded-host') || req.headers.host
+function requestHostOrigin(req, { publicOrigin = PUBLIC_ORIGIN, trustProxyHeaders = TRUST_PROXY_HEADERS } = {}) {
+  if (publicOrigin) return publicOrigin
+  const proto = trustedForwardedHeader(req, 'x-forwarded-proto', trustProxyHeaders) || 'http'
+  const host = trustedForwardedHeader(req, 'x-forwarded-host', trustProxyHeaders) || req.headers.host
   return host ? `${proto}://${Array.isArray(host) ? host[0] : host}` : ''
 }
 
-export async function initializeAccessConfig() {
-  accessConfig = await readAccessConfig()
-  return accessConfig
+export async function initializeAccessConfig(options) {
+  accessConfig = await readAccessConfig(options)
+  return getAccessConfig()
 }
 
 export function getAccessConfig() {
-  return accessConfig
+  if (!accessConfig) return null
+  return {
+    required: Boolean(accessConfig.required),
+    readOnly: Boolean(accessConfig.readOnly),
+    source: `${accessConfig.source ?? 'unknown'}`.slice(0, 40),
+  }
+}
+
+export function consumeGeneratedAccessPassword() {
+  const password = accessConfig?.generatedPassword ?? ''
+  if (accessConfig) delete accessConfig.generatedPassword
+  return password
 }
 
 export {
   accessClientKey,
+  accessCookieSecureAttribute,
   accessReadOnly,
   accessTokenCanWrite,
   accessTokenAllowsCommand,
@@ -618,6 +652,8 @@ export {
   requestAccessToken,
   requestId,
   requestIpAllowed,
+  requestHostOrigin,
+  requestIsSecure,
   requestOriginAllowed,
   responseCorsOrigin,
   requestAccessCanWrite,

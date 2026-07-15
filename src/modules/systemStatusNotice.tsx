@@ -1,6 +1,8 @@
-import { Database, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { Copy, Database, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { writeCodeBlockClipboardText } from '../codeBlockUtils'
 import { liveRegionRole, shouldAutoDismissNotice } from './a11yStatus'
+import { requestDiagnostic } from './requestDiagnostics'
 import { useAnchoredOverlay } from './useAnchoredOverlay'
 import { DialogPortal, NativeButton } from '../ui/native'
 
@@ -10,6 +12,39 @@ type SystemStatusNoticeProps = {
   onClose: () => void
   statusMessage: string
   statusOk: boolean
+}
+
+export function TechnicalNoticeContent({ message }: { message: string }) {
+  const diagnostic = requestDiagnostic(message)
+  const [copied, setCopied] = useState(false)
+
+  async function copyRequestId() {
+    if (!diagnostic.requestId) return
+    try {
+      await writeCodeBlockClipboardText(diagnostic.requestId)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div className="technical-notice-content">
+      <span>{diagnostic.message}</span>
+      {diagnostic.requestId ? (
+        <details className="technical-notice-details">
+          <summary>技术详情</summary>
+          <div>
+            <code>请求 ID：{diagnostic.requestId}</code>
+            <NativeButton className="native-action-button compact" type="button" onClick={copyRequestId}>
+              <Copy size={14} />
+              <span>{copied ? '已复制' : '复制请求 ID'}</span>
+            </NativeButton>
+          </div>
+        </details>
+      ) : null}
+    </div>
+  )
 }
 
 export function SystemStatusNotice({
@@ -52,7 +87,7 @@ export function SystemStatusNotice({
             aria-live="polite"
             style={overlayStyle}
           >
-            <span>{notice}</span>
+            <TechnicalNoticeContent key={notice} message={notice} />
             <NativeButton className="native-icon-action quiet" title="关闭" onClick={onClose}>
               <X size={16} />
             </NativeButton>

@@ -42,12 +42,24 @@ type OfflineEditQueuePatch = Partial<Pick<
 >>
 
 const OFFLINE_EDIT_QUEUE_KEY = 'random-token-studio-offline-edit-queue-v1'
-const MAX_OFFLINE_EDIT_ENTRIES = 200
+export const MAX_OFFLINE_EDIT_ENTRIES = Math.min(
+  5000,
+  Math.max(10, Math.trunc(Number(import.meta.env.VITE_OFFLINE_EDIT_QUEUE_LIMIT) || 200)),
+)
 
-export function readOfflineEditQueue(): OfflineEditQueueEntry[] {
-  if (typeof window === 'undefined') return []
+type OfflineEditQueueStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+export class OfflineEditQueueCapacityError extends Error {
+  constructor(limit: number) {
+    super(`离线队列已满（${limit} 项），本次内容未暂存；请联网同步或清理失败项后重试`)
+    this.name = 'OfflineEditQueueCapacityError'
+  }
+}
+
+export function readOfflineEditQueue(storage = browserQueueStorage()): OfflineEditQueueEntry[] {
+  if (!storage) return []
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(OFFLINE_EDIT_QUEUE_KEY) || '[]')
+    const parsed = JSON.parse(storage.getItem(OFFLINE_EDIT_QUEUE_KEY) || '[]')
     return Array.isArray(parsed)
       ? parsed.map(normalizeOfflineEditEntry).filter((entry): entry is OfflineEditQueueEntry => Boolean(entry))
       : []
@@ -56,7 +68,17 @@ export function readOfflineEditQueue(): OfflineEditQueueEntry[] {
   }
 }
 
-export function appendOfflineEditQueue(payload: OfflineEditPayload, requestId = createOfflineEditRequestId()) {
+export function appendOfflineEditQueue(
+  payload: OfflineEditPayload,
+  requestId = createOfflineEditRequestId(),
+  options: { maxEntries?: number; storage?: OfflineEditQueueStorage } = {},
+) {
+  const storage = options.storage ?? browserQueueStorage()
+  const queue = readOfflineEditQueue(storage)
+  const existing = queue.find((item) => item.id === requestId)
+  if (existing) return { entry: existing, queue }
+  const maxEntries = Math.max(1, Math.trunc(options.maxEntries ?? MAX_OFFLINE_EDIT_ENTRIES))
+  if (queue.length >= maxEntries) throw new OfflineEditQueueCapacityError(maxEntries)
   const now = new Date().toISOString()
   const entry: OfflineEditQueueEntry = {
     ...payload,
@@ -68,9 +90,9 @@ export function appendOfflineEditQueue(payload: OfflineEditPayload, requestId = 
     lastAttemptAt: null,
     errorMessage: null,
   }
-  const queue = [...readOfflineEditQueue(), entry].slice(-MAX_OFFLINE_EDIT_ENTRIES)
-  writeOfflineEditQueue(queue)
-  return { entry, queue }
+  const nextQueue = [...queue, entry]
+  writeOfflineEditQueue(nextQueue, storage)
+  return { entry, queue: nextQueue }
 }
 
 export function removeOfflineEditQueueEntry(id: string) {
@@ -108,12 +130,20 @@ export function isOfflineQueueableError(error: unknown) {
   return /无法连接服务器|请求超时|Failed to fetch|NetworkError|Load failed|offline|断开/i.test(message)
 }
 
-function writeOfflineEditQueue(queue: OfflineEditQueueEntry[]) {
-  if (typeof window === 'undefined') throw new Error('当前环境不支持离线暂存')
+function writeOfflineEditQueue(queue: OfflineEditQueueEntry[], storage = browserQueueStorage()) {
+  if (!storage) throw new Error('当前环境不支持离线暂存')
   try {
-    window.localStorage.setItem(OFFLINE_EDIT_QUEUE_KEY, JSON.stringify(queue))
+    storage.setItem(OFFLINE_EDIT_QUEUE_KEY, JSON.stringify(queue))
   } catch (error) {
     throw new Error('本地存储不可用，无法离线暂存', { cause: error })
+  }
+}
+
+function browserQueueStorage(): OfflineEditQueueStorage | undefined {
+  try {
+    return typeof window === 'undefined' ? undefined : window.localStorage
+  } catch {
+    return undefined
   }
 }
 

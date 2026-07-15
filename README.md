@@ -85,7 +85,7 @@ http://192.168.x.x:4174
 
 局域网 IP 的普通 HTTP 模式用于直接访问，不具备浏览器要求的 PWA 安全上下文。需要安装到主屏幕并使用离线缓存时，请通过配置真实域名的 Caddy HTTPS 入口访问；页面只会在 HTTPS 或 localhost 下注册 Service Worker。
 
-首次启动手机服务时，会在终端显示一个手机访问密码，并保存到 `server-data/access.json`。手机打开地址后需要输入该密码。忘记密码时，可以删除 `server-data/access.json` 后重新启动服务生成新密码。
+首次以交互终端启动手机服务时，会显示一次手机配对码；`server-data/access.json` 只保存不可逆摘要，不保存明文。手机打开地址后输入配对码即可。忘记或需要轮换时，先停止服务，运行 `npm run mobile:reset-access` 记录新码，再重新启动。非交互启动不会生成不可见凭据，必须显式设置 `MOBILE_ACCESS_PASSWORD`。
 
 也可以用环境变量指定固定密码：
 
@@ -94,6 +94,10 @@ MOBILE_ACCESS_PASSWORD=你的密码 npm run mobile
 ```
 
 Docker 或云部署前建议复制 `.env.example` 为 `.env`，至少设置 `MYSQL_ROOT_PASSWORD` 和 `MOBILE_ACCESS_PASSWORD`。短生命周期初始化容器会为新旧数据卷补建仅拥有当前业务库权限的 `random_token_studio_app`；`DB_PASSWORD` 留空时自动生成独立密码并以 `0600` 保存，应用容器不会获得 root 凭据。镜像源、容量限制等环境差异通过 `.env` 配置，不需要改源码。
+
+使用 Caddy 的 HTTPS 域名时，同时设置 `SITE_ADDRESS=example.com` 和 `PUBLIC_ORIGIN=https://example.com`。Compose 内置代理默认信任 Caddy 写入的转发头；裸机直接启动 Node 服务时保持 `TRUST_PROXY_HEADERS` 关闭，只有位于可信反向代理后才显式开启。
+
+`npm run deploy:cloud` 只发布干净 Git 提交快照，为源码提交和 Docker 镜像生成唯一发布 ID，并在健康检查中核对提交 SHA。每次切换前都会保留完整代码回滚点和数据库备份；需要人工回滚最近版本时使用 `npm run rollback:cloud`，也可通过 `ROLLBACK_RELEASE=app.prev-...` 指定历史回滚目录。代码回滚保留当前数据库；如版本包含不向后兼容的数据迁移，应先执行备份恢复预检再按维护流程恢复数据库。
 
 如果已经执行过 `npm run build`，也可以只启动手机服务：
 

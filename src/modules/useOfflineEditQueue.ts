@@ -140,9 +140,17 @@ export function useOfflineEditQueue({
     queueFallback: (requestId?: string) => void,
   ) => {
     const requestId = browserMode ? createOfflineEditRequestId() : undefined
+    const persistOfflineFallback = () => {
+      try {
+        queueFallback(requestId)
+        return true
+      } catch (error) {
+        setNotice(errorMessage(error))
+        return false
+      }
+    }
     if (browserMode && !isOnline) {
-      queueFallback(requestId)
-      return true
+      return persistOfflineFallback()
     }
     setBusy(true)
     try {
@@ -151,8 +159,7 @@ export function useOfflineEditQueue({
     } catch (error) {
       if (browserMode && isOfflineQueueableError(error)) {
         setIsOnline(false)
-        queueFallback(requestId)
-        return true
+        return persistOfflineFallback()
       }
       setNotice(errorMessage(error))
       return false

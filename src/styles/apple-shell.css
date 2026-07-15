@@ -1433,6 +1433,12 @@ body,
   color: var(--apple-text-secondary);
 }
 
+.access-pairing-help {
+  color: var(--apple-text-tertiary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .access-poem-stage {
   width: min(760px, 100%);
   display: grid;

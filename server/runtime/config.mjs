@@ -33,6 +33,22 @@ export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACK
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_APP_QUOTE_ITEMS = readNumberEnv('MAX_APP_QUOTE_ITEMS', 20000, { integer: true, min: 100, max: 1000000 })
 
+export function normalizePublicOrigin(value) {
+  const text = `${value ?? ''}`.trim()
+  if (!text) return ''
+  let url
+  try {
+    url = new URL(text)
+  } catch {
+    throw new Error('PUBLIC_ORIGIN 必须是完整的 HTTP 或 HTTPS 来源，例如 https://example.com')
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('PUBLIC_ORIGIN 只能包含协议、域名和可选端口，例如 https://example.com')
+  }
+  return url.origin
+}
+
+export const PUBLIC_ORIGIN = normalizePublicOrigin(process.env.PUBLIC_ORIGIN)
 export const ACCESS_CONTROL_ALLOW_ORIGIN = process.env.ACCESS_CONTROL_ALLOW_ORIGIN ?? 'same-origin'
 export const TRUST_PROXY_HEADERS = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? '')
 export const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
@@ -59,6 +75,8 @@ export const OPS_DISK_MAX_USED_PERCENT = readNumberEnv('OPS_DISK_MAX_USED_PERCEN
 export const BACKUP_REMOTE_DEST = `${process.env.BACKUP_REMOTE_DEST ?? ''}`.trim()
 export const APP_LATEST_VERSION = `${process.env.APP_LATEST_VERSION ?? ''}`.trim()
 export const APP_RELEASE_NOTES_URL = `${process.env.APP_RELEASE_NOTES_URL ?? ''}`.trim()
+export const APP_RELEASE_SHA = `${process.env.APP_RELEASE_SHA ?? ''}`.trim().slice(0, 64)
+export const APP_RELEASE_ID = `${process.env.APP_RELEASE_ID ?? ''}`.trim().slice(0, 120)
 export const OPEN_WEBHOOK_TIMEOUT_MS = readNumberEnv('OPEN_WEBHOOK_TIMEOUT_MS', 5000, { integer: true, min: 500, max: 60000 })
 export const OPEN_WEBHOOK_ALLOWED_HOSTS = (process.env.OPEN_WEBHOOK_ALLOWED_HOSTS ?? '')
   .split(',')

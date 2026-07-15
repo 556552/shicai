@@ -72,6 +72,17 @@ export type MediaHistoryPayload = {
 
 export type ResultDensity = 'comfortable' | 'standard' | 'compact' | 'presentation'
 
+export const RESULT_DENSITY_OPTIONS: Array<{ value: ResultDensity; label: string }> = [
+  { value: 'comfortable', label: '舒适' },
+  { value: 'standard', label: '标准' },
+  { value: 'compact', label: '紧凑' },
+  { value: 'presentation', label: '演示' },
+]
+
+export function resultDensityLabel(density: ResultDensity) {
+  return RESULT_DENSITY_OPTIONS.find((option) => option.value === density)?.label ?? '标准'
+}
+
 export type PreviewImage = {
   src: string
   thumbnailSrc?: string

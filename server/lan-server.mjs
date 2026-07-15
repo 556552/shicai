@@ -23,6 +23,7 @@ import {
   accessTokenAllowsCommand,
   accessReadOnly,
   assertCommandWritable,
+  consumeGeneratedAccessPassword,
   getAccessConfig,
   initializeAccessConfig,
   logAccess,
@@ -263,7 +264,18 @@ server.on('error', (error) => {
   process.exit(1)
 })
 
-await initializeAccessConfig()
+const resetGeneratedAccess = process.argv.includes('--reset-access')
+await initializeAccessConfig({
+  // 非交互环境必须显式配置密码，避免生成一个无人能看到的凭据。
+  allowGeneratedPassword: Boolean(process.stdout.isTTY) || resetGeneratedAccess,
+  resetGenerated: resetGeneratedAccess,
+})
+if (resetGeneratedAccess) {
+  const generatedPassword = consumeGeneratedAccessPassword()
+  console.log(`新的手机配对码：${generatedPassword}`)
+  console.log('配对码不会以明文保存。请妥善记录，然后重新启动手机服务。')
+  process.exit(0)
+}
 runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
 runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
 runBackgroundTask('import-queue', () => runImportQueueOnce(commands))
@@ -272,14 +284,16 @@ setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImpo
 
 server.listen(PORT, HOST, () => {
   const accessConfig = getAccessConfig()
+  const generatedPassword = consumeGeneratedAccessPassword()
   console.log('蓍蔡手机服务已启动')
   if (accessConfig.required) {
-    if (accessConfig.generatedPassword) {
-      console.log('已生成手机访问密码，保存在 server-data/access.json。请在服务器本机查看，不在启动日志中输出。')
+    if (generatedPassword) {
+      console.log(`手机首次配对码：${generatedPassword}`)
+      console.log('该配对码仅在本次启动显示，不会以明文保存；需要轮换时运行 npm run mobile:reset-access。')
     } else if (accessConfig.source === 'env') {
       console.log('手机访问密码来自 MOBILE_ACCESS_PASSWORD 环境变量')
     } else {
-      console.log('手机访问密码已配置。如需重置，可删除 server-data/access.json 后重启服务。')
+      console.log('手机访问密码已配置。如需轮换，运行 npm run mobile:reset-access。')
     }
   }
   console.log('请确保手机和电脑连接同一个 Wi-Fi，然后在 iPhone Safari 打开：')
