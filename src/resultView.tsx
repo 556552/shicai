@@ -1134,6 +1134,7 @@ export function ImagePreviewViewer({
     () => previewThumbIndexes(viewer.images.length, viewer.index),
     [viewer.images.length, viewer.index],
   )
+  // 连续触发统一读取即时索引，避免同一渲染帧重复跳到同一张。
   const currentIndexRef = useRef(viewer.index)
   const moveTo = useCallback((nextIndex: number) => {
     if (nextIndex < 0 || nextIndex >= viewer.images.length) return

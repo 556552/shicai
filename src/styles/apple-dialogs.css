@@ -1879,6 +1879,11 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
+/* 仅在素材边界增加空位，缩略图索引与跨素材导航仍保持连续。 */
+.image-viewer-thumb.material-start {
+  margin-inline-start: clamp(18px, 2vw, 28px);
+}
+
 .image-viewer-thumb img {
   width: 100%;
   height: 100%;

@@ -109,6 +109,7 @@ import {
   ResultDensityToggle,
   TextResultPreview,
 } from './resultView'
+import { createImageViewerState } from './imageViewerNavigation'
 import {
   AppShell,
   AppToolbar,
@@ -1298,12 +1299,8 @@ function App() {
     })
   }
   function openImageViewer(images: PreviewImage[], index: number) {
-    const available = images.filter((image) => image.src)
-    if (!available.length) return
-    setImageViewer({
-      images: available,
-      index: Math.min(Math.max(0, index), available.length - 1),
-    })
+    const nextViewer = createImageViewerState(images, index)
+    if (nextViewer) setImageViewer(nextViewer)
   }
   async function confirmRequestedAction() {
     const action = confirmAction
