@@ -710,6 +710,116 @@ export function DocumentImportDialog({
     }
   }
 
+  async function addRenderedPdfPagesToCurrentGallery() {
+    if (!activePdfSource || !pdfPages.length) {
+      setStatusText('请先渲染 PDF 页面')
+      return
+    }
+    await addPdfPagesToCurrentGallery(
+      [{ source: activePdfSource, pages: [...pdfPages].sort((left, right) => left.pageNumber - right.pageNumber) }],
+      '已渲染页',
+    )
+  }
+
+  async function addCurrentPdfRangePagesToCurrentGallery() {
+    if (!activePdfSource) {
+      setStatusText('请先导入 PDF')
+      return
+    }
+    const range = normalizePageRange(pageStart, pageEnd, activePdfSource.pageCount)
+    await addPdfPagesToCurrentGallery(
+      [{ source: activePdfSource, from: range.from, to: range.to }],
+      `第 ${range.from}-${range.to} 页`,
+    )
+  }
+
+  async function addCurrentPdfAllPagesToCurrentGallery() {
+    if (!activePdfSource) {
+      setStatusText('请先导入 PDF')
+      return
+    }
+    await addPdfPagesToCurrentGallery(
+      [{ source: activePdfSource, from: 1, to: activePdfSource.pageCount }],
+      '当前 PDF 全部页',
+    )
+  }
+
+  async function addAllPdfSourcesPagesToCurrentGallery() {
+    if (pdfSources.length < 1) {
+      setStatusText('请先导入 PDF')
+      return
+    }
+    await addPdfPagesToCurrentGallery(
+      pdfSources.map((source) => ({ source, from: 1, to: source.pageCount })),
+      '全部 PDF 来源',
+    )
+  }
+
+  async function addPdfPagesToCurrentGallery(
+    requests: Array<{ source: PdfSource; from?: number; to?: number; pages?: PdfPageImage[] }>,
+    label: string,
+  ) {
+    const totalPages = requests.reduce((sum, request) => {
+      if (request.pages) return sum + request.pages.length
+      const range = normalizePageRange(request.from ?? 1, request.to ?? request.source.pageCount, request.source.pageCount)
+      return sum + range.to - range.from + 1
+    }, 0)
+    if (!totalPages) {
+      setStatusText('没有可加入的 PDF 页面')
+      return
+    }
+    if (!canAppendImagesToCurrentGallery(totalPages)) return
+    const jobId = startDocumentJob()
+    setLoading(true)
+    try {
+      const pages: PdfPageImage[] = []
+      for (const request of requests) {
+        if (!isCurrentDocumentJob(jobId)) return
+        const sourcePages = request.pages ?? await ensurePdfPagesForRange(
+          request.source,
+          request.from ?? 1,
+          request.to ?? request.source.pageCount,
+          jobId,
+        )
+        pages.push(...sourcePages)
+        setStatusText(`正在准备 ${label}：${pages.length}/${totalPages} 页`)
+        await yieldToBrowser()
+      }
+      if (!isCurrentDocumentJob(jobId)) return
+      const currentBytes = estimateImportItems(items).imageBytes
+      let incomingBytes = 0
+      const nextItems: DocumentPreviewItem[] = []
+      for (const page of pages) {
+        incomingBytes += page.file.size
+        if (currentBytes + incomingBytes > MAX_PREVIEW_IMAGE_BYTES) {
+          revokePreviewItems(nextItems)
+          setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续加入`)
+          return
+        }
+        nextItems.push(pageToPreviewItem(page))
+      }
+      const target = pdfGalleryTarget
+      const message = target
+        ? `已将 ${label} ${nextItems.length} 页整页加入「${target.title}」，当前素材共 ${target.images.length + nextItems.length} 张图`
+        : `已用 ${label} ${nextItems.length} 页整页创建当前多图素材`
+      addPreviewItemsToCurrentGallery(nextItems, message)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
+    }
+  }
+
+  function canAppendImagesToCurrentGallery(count: number) {
+    const currentCount = pdfGalleryTarget?.images.length ?? 0
+    if (currentCount + count > MAX_IMAGES_PER_MATERIAL) {
+      setStatusText(`单条素材最多 ${MAX_IMAGES_PER_MATERIAL} 张图片，当前已有 ${currentCount} 张，本次不能再加入 ${count} 张`)
+      return false
+    }
+    return true
+  }
+
   async function addCurrentCrop() {
     if (!activePage || !cropRect) {
       setStatusText('请先在页面上拖拽框选区域')
@@ -1572,6 +1682,25 @@ export function DocumentImportDialog({
     }))
   }
 
+  function mergePdfPages(nextPages: PdfPageImage[], sourceId: string) {
+    if (!sourceId || !nextPages.length) return
+    setPdfSources((current) => current.map((source) => {
+      if (source.id !== sourceId) return source
+      const pagesByNumber = new Map(source.pages.map((page) => [page.pageNumber, page]))
+      for (const page of nextPages) {
+        const previous = pagesByNumber.get(page.pageNumber)
+        if (previous && previous.id !== page.id) revokePdfPages([previous])
+        pagesByNumber.set(page.pageNumber, page)
+      }
+      const pages = [...pagesByNumber.values()].sort((left, right) => left.pageNumber - right.pageNumber)
+      return {
+        ...source,
+        pages,
+        activePageId: (source.activePageId || pages[0]?.id) ?? '',
+      }
+    }))
+  }
+
   function textBlocksToItems(blocks: DocumentTextBlock[]) {
     orderCounterRef.current = 0
     return blocks.map((block) => ({
@@ -2260,6 +2389,9 @@ export function DocumentImportDialog({
                 <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPagesToPreview}>
                   整页加入
                 </NativeButton>
+                <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={17} />} onClick={addRenderedPdfPagesToCurrentGallery}>
+                  整页入当前
+                </NativeButton>
               </div>
             </div>
 
@@ -2409,6 +2541,12 @@ export function DocumentImportDialog({
                     <NativeButton className="native-action-button" disabled={!pdfGalleryTarget} leadingIcon={<Eye size={16} />} onClick={previewCurrentPdfGallery}>
                       预览当前素材
                     </NativeButton>
+                    <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ImagePlus size={16} />} onClick={addRenderedPdfPagesToCurrentGallery}>
+                      已渲染页入当前
+                    </NativeButton>
+                    <NativeButton className="native-action-button" disabled={loading || !activePdfSource} leadingIcon={<ImagePlus size={16} />} onClick={addCurrentPdfRangePagesToCurrentGallery}>
+                      页码入当前
+                    </NativeButton>
                     <NativeButton className="native-action-button" disabled={!pdfGalleryTarget} onClick={startNextPdfGalleryItem}>
                       新建下一条素材
                     </NativeButton>
@@ -2519,6 +2657,12 @@ export function DocumentImportDialog({
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || !pdfPages.length} leadingIcon={<ListPlus size={17} />} onClick={smartSliceRenderedPages}>
                     智能已渲染页
+                  </NativeButton>
+                  <NativeButton className="native-action-button" disabled={loading || !activePdfSource} leadingIcon={<ImagePlus size={17} />} onClick={addCurrentPdfAllPagesToCurrentGallery}>
+                    当前PDF全部页
+                  </NativeButton>
+                  <NativeButton className="native-action-button" disabled={loading || pdfSources.length < 1} leadingIcon={<ImagePlus size={17} />} onClick={addAllPdfSourcesPagesToCurrentGallery}>
+                    全部PDF来源
                   </NativeButton>
                   <NativeButton className="native-action-button" disabled={loading || selectedImageItems.length < 2} leadingIcon={<ImagePlus size={17} />} onClick={mergeSelectedImages}>
                     合并选中
@@ -2905,6 +3049,37 @@ export function DocumentImportDialog({
     </DialogPortal>
   )
 
+  async function ensurePdfPagesForRange(source: PdfSource, fromPage: number, toPage: number, jobId: number) {
+    const pdf = pdfDocumentsRef.current.get(source.id)
+    if (!pdf) throw new Error(`PDF 来源不可用：${source.fileName}`)
+    const range = normalizePageRange(fromPage, toPage, source.pageCount)
+    const pageNumbers = pageNumberRange(range.from, range.to)
+    const pagesByNumber = new Map(source.pages.map((page) => [page.pageNumber, page]))
+    const missingPageNumbers = pageNumbers.filter((pageNumber) => !pagesByNumber.has(pageNumber))
+
+    for (let index = 0; index < missingPageNumbers.length; index += pdfRenderLimit) {
+      if (!isCurrentDocumentJob(jobId)) return []
+      const batch = missingPageNumbers.slice(index, index + pdfRenderLimit)
+      const first = batch[0] ?? range.from
+      const last = batch.at(-1) ?? first
+      setStatusText(`正在渲染 ${source.fileName} 第 ${first}-${last} 页`)
+      const renderedPages = await renderPdfPageNumbers(pdf, source.id, source.fileName, batch, () => isCurrentDocumentJob(jobId), (pageNumber) => {
+        setStatusText(`正在渲染 ${source.fileName} 第 ${pageNumber}/${source.pageCount} 页`)
+      })
+      if (!isCurrentDocumentJob(jobId)) {
+        revokePdfPages(renderedPages)
+        return []
+      }
+      renderedPages.forEach((page) => pagesByNumber.set(page.pageNumber, page))
+      mergePdfPages(renderedPages, source.id)
+      await yieldToBrowser()
+    }
+
+    return pageNumbers
+      .map((pageNumber) => pagesByNumber.get(pageNumber))
+      .filter((page): page is PdfPageImage => Boolean(page))
+  }
+
   async function renderPdfPages(
     pdf: PdfDocumentLike,
     sourceId: string,
@@ -2914,14 +3089,25 @@ export function DocumentImportDialog({
     shouldContinue: () => boolean = () => true,
     onProgress?: (pageNumber: number) => void,
   ) {
+    return renderPdfPageNumbers(pdf, sourceId, name, pageNumberRange(fromPage, toPage), shouldContinue, onProgress)
+  }
+
+  async function renderPdfPageNumbers(
+    pdf: PdfDocumentLike,
+    sourceId: string,
+    name: string,
+    pageNumbers: number[],
+    shouldContinue: () => boolean = () => true,
+    onProgress?: (pageNumber: number) => void,
+  ) {
     const pages: PdfPageImage[] = []
     try {
-      for (let pageNumber = fromPage; pageNumber <= toPage; pageNumber += 1) {
+      for (const [index, pageNumber] of pageNumbers.entries()) {
         if (!shouldContinue()) break
         onProgress?.(pageNumber)
         const page = await renderPdfPageImage(pdf, sourceId, name, pageNumber)
         pages.push(page)
-        if (pageNumber % 2 === 0) await yieldToBrowser()
+        if ((index + 1) % 2 === 0) await yieldToBrowser()
       }
       return pages
     } catch (error) {
@@ -3302,6 +3488,18 @@ function canvasToImageBlob(canvas: HTMLCanvasElement, mimeType: ImageOutputForma
 
 function clampPage(value: number, pageCount: number) {
   return Math.min(pageCount, Math.max(1, Math.round(value || 1)))
+}
+
+function normalizePageRange(start: number, end: number, pageCount: number) {
+  const from = clampPage(Math.min(start, end), pageCount)
+  const to = clampPage(Math.max(start, end), pageCount)
+  return { from, to }
+}
+
+function pageNumberRange(fromPage: number, toPage: number) {
+  const from = Math.min(fromPage, toPage)
+  const to = Math.max(fromPage, toPage)
+  return Array.from({ length: Math.max(0, to - from + 1) }, (_, index) => from + index)
 }
 
 function clampNumber(value: number, min: number, max: number) {

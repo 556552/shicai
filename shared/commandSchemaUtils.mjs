@@ -5,7 +5,7 @@ export const MAX_RANDOM_WEIGHT = 1_000_000
 export const MAX_TAG_NAME_LENGTH = 32, MAX_TAG_GROUP_LENGTH = 64, MAX_CLIENT_REQUEST_ID_LENGTH = 80
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024, MAX_THUMBNAIL_BYTES = 1024 * 1024
 export const MAX_IMAGE_BASE64_LENGTH = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256, MAX_THUMBNAIL_BASE64_LENGTH = Math.ceil(MAX_THUMBNAIL_BYTES * 4 / 3) + 256
-export const MAX_COMPLEX_MATERIAL_ITEMS = 2_500, MAX_IMAGE_UPLOADS_PER_REQUEST = 120, MAX_IMAGES_PER_MATERIAL = 1000
+export const MAX_COMPLEX_MATERIAL_ITEMS = 2_500, MAX_IMAGE_UPLOADS_PER_REQUEST = 120, MAX_IMAGES_PER_MATERIAL = 2000
 
 export function plainObject(value, label = 'payload') {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} 必须是对象`)

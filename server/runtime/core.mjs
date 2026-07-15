@@ -197,7 +197,7 @@ const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
 const startedAt = new Date().toISOString()
 
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
-const MAX_IMAGES_PER_MATERIAL = 1000
+const MAX_IMAGES_PER_MATERIAL = 2000
 const MAX_IMAGE_UPLOADS_PER_REQUEST = 120
 
 function materialRandomCandidates(items) {
