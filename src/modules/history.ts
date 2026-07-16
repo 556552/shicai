@@ -3,7 +3,6 @@ export {
   historyFavorite,
   historySourceName,
 } from './appSupport'
-export { HistoryPanel } from './historyPanel'
 export type { HistoryPanelProps, HistoryPanelVirtualWindow } from './historyPanel'
 export type {
   GenerationHistory,

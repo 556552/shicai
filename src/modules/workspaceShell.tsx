@@ -2,10 +2,18 @@ import { ArrowRight, Command, History, Layers, Quote, Save, Settings, Tags, Uplo
 import type { Ref } from 'react'
 import { NativeButton, NativeSearchField } from '../ui/native'
 import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult, SavedGlobalSearch } from './globalSearchTypes'
-import { normalizeWorkspaceModuleOrder, workspaceModuleLabel, type RecentOpenEntry } from './userExperience'
+import type { RecentOpenEntry } from './userExperience'
 import { WorkspaceIcon, type WorkspaceIconSize } from './workspaceIdentity'
+import {
+  normalizeWorkspaceModuleOrder,
+  preloadWorkspaceModule,
+  workspaceModuleDescription,
+  workspaceModuleAllowed,
+  workspaceModuleLabel,
+  type WorkspaceModule,
+} from './workspaceRegistry'
 
-export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
+export type { WorkspaceModule } from './workspaceRegistry'
 
 export type WorkspaceNavigationProps = {
   activeModule: WorkspaceModule
@@ -14,6 +22,7 @@ export type WorkspaceNavigationProps = {
   memoryDueCount: number
   materialTotalCount: number
   moduleOrder: WorkspaceModule[]
+  permissions?: ReadonlySet<string>
   backgroundTotalCount: number
   runningImportCount: number
   recentOpenEntries: RecentOpenEntry[]
@@ -54,6 +63,7 @@ export function WorkspaceNavigation({
   memoryDueCount,
   materialTotalCount,
   moduleOrder,
+  permissions,
   backgroundTotalCount,
   runningImportCount,
   recentOpenEntries,
@@ -73,14 +83,15 @@ export function WorkspaceNavigation({
   const visibleGlobalSearchGroups = globalSearchResult?.groups.filter((group) => group.count > 0) ?? []
   const hasGlobalSearchShortcuts = !globalSearchQuery.trim() && (globalSearchRecent.length > 0 || globalSearchSaved.length > 0)
   const normalizedModuleOrder = normalizeWorkspaceModuleOrder(moduleOrder)
+    .filter((module) => workspaceModuleAllowed(module, permissions))
   const effectiveActiveModule = activeModule === 'backgrounds' ? 'materials' : activeModule
-  const moduleDescriptions: Record<WorkspaceModule, string> = {
-    generator: randomCandidateSummary,
-    history: `${historyTotal} 条`,
-    memory: `${memoryDueCount} 待复习`,
-    materials: `${materialTotalCount} 条素材`,
-    backgrounds: `${backgroundTotalCount} 张背景`,
-    imports: `活动 ${runningImportCount}`,
+  const moduleMetrics = {
+    backgrounds: backgroundTotalCount,
+    history: historyTotal,
+    imports: runningImportCount,
+    materials: materialTotalCount,
+    memory: memoryDueCount,
+    random: randomCandidateSummary,
   }
 
   return (
@@ -215,12 +226,14 @@ export function WorkspaceNavigation({
             type="button"
             aria-current={effectiveActiveModule === module ? 'page' : undefined}
             key={module}
+            onFocus={() => void preloadWorkspaceModule(module)}
+            onMouseEnter={() => void preloadWorkspaceModule(module)}
             onClick={
               () => onOpenModule(module)}
           >
             {workspaceModuleIcon(module)}
             <strong>{workspaceModuleLabel(module)}</strong>
-            <small>{moduleDescriptions[module]}</small>
+            <small>{workspaceModuleDescription(module, moduleMetrics)}</small>
           </NativeButton>
         ))}
       </div>

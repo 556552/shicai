@@ -23,7 +23,8 @@ RELEASE_ID="${TIMESTAMP}-${SHORT_SHA}"
 STAGING_DIR="${REMOTE_ROOT}/deploy-${RELEASE_ID}"
 ROLLBACK_DIR="${REMOTE_ROOT}/app.prev-${RELEASE_ID}"
 APP_REPOSITORY="${COMPOSE_PROJECT}_app"
-APP_IMAGE="${APP_REPOSITORY}:release-${RELEASE_ID}"
+# 同一提交只对应同一个只读镜像标签，时间戳仅用于部署记录和回滚目录。
+APP_IMAGE="${APP_REPOSITORY}:sha-${GIT_SHA}"
 SWITCHED=0
 REMOTE_COMPOSE='compose() { if docker compose version >/dev/null 2>&1; then docker compose "$@"; elif command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"; else echo "缺少 Docker Compose" >&2; return 1; fi; };'
 
@@ -97,7 +98,7 @@ if [[ -n "${BUILD_MEMORY}" ]]; then
   BUILD_MEMORY_FLAG="--memory '${BUILD_MEMORY}'"
 fi
 # compose 是 shell 函数，显式导出变量才能让 Compose 将构建参数传给 Docker。
-remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; export NPM_REGISTRY='${NPM_REGISTRY}'; export NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}'; export DOCKER_BUILDKIT='${DOCKER_BUILDKIT}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null; compose -p '${COMPOSE_PROJECT}' build ${BUILD_MEMORY_FLAG} app"
+remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; export NPM_REGISTRY='${NPM_REGISTRY}'; export NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}'; export DOCKER_BUILDKIT='${DOCKER_BUILDKIT}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null; if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}' || { echo '同名 SHA 镜像身份不一致，拒绝覆盖' >&2; exit 1; }; echo '复用不可变 SHA 镜像：${APP_IMAGE}'; else compose -p '${COMPOSE_PROJECT}' build ${BUILD_MEMORY_FLAG} app; fi"
 APP_EXISTS="$(remote "if [ -d '${APP_DIR}' ]; then echo 1; else echo 0; fi")"
 
 if [[ "${SKIP_BACKUP:-0}" != "1" && "${APP_EXISTS}" == "1" ]]; then

@@ -72,8 +72,10 @@ const DESKTOP_ACTOR_LABEL: &str = "tauri:desktop";
 static BACKGROUND_SUMMARY_CACHE: OnceLock<Mutex<Option<BackgroundAssetSummary>>> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct DbConfig {
+    driver: String,
+    path: String,
     host: String,
     port: u16,
     user: String,
@@ -84,6 +86,8 @@ pub(crate) struct DbConfig {
 impl Default for DbConfig {
     fn default() -> Self {
         Self {
+            driver: "mysql".to_string(),
+            path: String::new(),
             host: "127.0.0.1".to_string(),
             port: 3306,
             user: "root".to_string(),
@@ -1456,6 +1460,9 @@ fn merge_saved_password(app: &AppHandle, mut config: DbConfig) -> DbConfig {
 }
 
 fn validate_config(config: &DbConfig) -> AppResult<()> {
+    if config.driver != "mysql" {
+        return Err("当前桌面后端使用 MySQL；SQLite 本地模式请通过浏览器服务启动".to_string());
+    }
     if config.host.trim().is_empty() {
         return Err("MySQL 主机不能为空".to_string());
     }

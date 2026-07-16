@@ -1,0 +1,26 @@
+# 长期架构与质量闭环
+
+## 模块注册表
+
+`src/modules/workspaceRegistry.ts` 是工作区模块的唯一注册入口。导航、命令面板、权限过滤、模块名称/图标及懒加载都从注册表派生。新增模块时只注册一次，不再分别修改多套静态映射。重量较高且相对低频的历史、导入和背景工作区已从 `App.tsx` 拆出；结构治理把 `App.tsx` 的物理行数预算收紧到 9120，后续拆分只能向下演进。
+
+权限采用能力字符串。`*` 表示完整本地能力；服务部署可向工作区传入能力集合，未授权模块不会进入导航或命令入口。预加载只在聚焦、悬停或真正打开模块时发生。
+
+## 数据库模式
+
+- 本地直接运行 `npm run mobile:server` 默认使用 SQLite，数据文件为 `server-data/random-token-studio.sqlite3`；可用 `SQLITE_PATH` 覆盖。
+- Docker Compose 明确使用 MySQL，保持多实例、远程服务和既有备份运维能力。
+- 裸机 MySQL 部署设置 `DB_DRIVER=mysql`，并继续使用 `DB_HOST`、`DB_PORT`、`DB_USER`、`DB_PASSWORD(_FILE)`、`DB_NAME`。
+- 旧 `server-data/mysql-config.json` 会按 MySQL 配置迁移读取，新配置统一写入 `database-config.json`。
+
+运行 `npm run check:sqlite` 会在系统临时目录执行完整 schema 迁移、写入和查询，不污染产品数据。
+
+## 质量闭环
+
+- Playwright 同时注册 Chromium 与 WebKit；阶段 4 用例在两种引擎上运行核心页面和 axe 严重/致命规则。
+- 四个核心页面拥有确定性、页面级 Chromium 视觉基线；旧视觉套件仍固定 Chromium，避免不同渲染引擎争用同一基线。
+- `performance-budget.json` 管理首屏 JS、CSS、gzip、总量和请求数预算，`npm run check:performance` 在构建产物上强制执行。
+- macOS 发布流水线只接受当前提交 SHA，要求 Developer ID 签名与 Apple 公证凭据，构建后执行 `codesign`、Gatekeeper 和 stapler 验证。
+- 每个桌面发布生成包含 Git SHA、文件大小和 SHA-256 的 `release-manifest.json`；云端镜像使用 `sha-<完整提交 SHA>` 标签及 OCI revision 标签，不再以时间戳产生可变镜像身份。
+
+日常轻量验证使用 `npm run check:sqlite`、`npm run check:release`、`npm run check:structure` 和 `npx tsc -b --noEmit`。完整 WebKit/视觉/性能验证由阶段 4 CI 在构建后执行。

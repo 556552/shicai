@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test'
+import { defineConfig, devices } from '@playwright/test'
 import net from 'node:net'
 
 const DEFAULT_E2E_PORT = 4197
@@ -7,6 +7,7 @@ const port = process.env.E2E_PORT ? preferredPort : await findAvailablePort(pref
 process.env.E2E_PORT = String(port)
 const serverTimeout = Number(process.env.E2E_SERVER_TIMEOUT ?? 45_000)
 const workers = Math.max(1, Math.floor(Number(process.env.E2E_WORKERS ?? 1)) || 1)
+const useViteDevServer = process.env.E2E_DEV_SERVER === '1'
 
 function readPort(value: string | undefined, fallback: number) {
   const port = Number(value ?? fallback)
@@ -40,10 +41,22 @@ export default defineConfig({
   workers,
   use: {
     baseURL: `http://127.0.0.1:${port}`,
+    screenshot: 'only-on-failure',
+    serviceWorkers: 'block',
+    trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'webkit-mobile', use: { ...devices['iPhone 13'] } },
+  ],
+  // 中文注释：项目名不进入文件名，既保留既有基线，也保证页面基线可跨 CI 路径复用。
+  snapshotPathTemplate: '{testDir}/{testFilePath}-snapshots/{arg}-{platform}{ext}',
   webServer: {
-    command: `MOBILE_PORT=${port} MOBILE_ACCESS_PASSWORD=e2e-test node server/lan-server.mjs`,
-    url: `http://127.0.0.1:${port}/api/health`,
+    command: useViteDevServer
+      ? `npx vite --host 127.0.0.1 --port ${port}`
+      : `MOBILE_PORT=${port} MOBILE_ACCESS_PASSWORD=e2e-test DB_DRIVER=sqlite SQLITE_PATH=/tmp/random-token-studio-e2e-${port}.sqlite3 node server/lan-server.mjs`,
+    url: useViteDevServer ? `http://127.0.0.1:${port}` : `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: serverTimeout,
   },

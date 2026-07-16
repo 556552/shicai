@@ -1,0 +1,66 @@
+name: Signed Immutable macOS Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  signed-macos:
+    runs-on: macos-latest
+    env:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify immutable source and signing credentials
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            test -n "${!name}" || { echo "Missing release secret: $name" >&2; exit 1; }
+          done
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            test "$(git rev-list -n 1 "$GITHUB_REF_NAME")" = "$GITHUB_SHA"
+          fi
+      - run: npm ci
+      - run: npm run check:sqlite
+      - run: npm run check:release
+      - run: npx tsc -b --noEmit --pretty false
+      - name: Build, sign and notarize
+        uses: tauri-apps/tauri-action@v1
+        with:
+          args: --bundles app
+      - name: Verify signature, notarization and artifact identity
+        run: |
+          app_path="$(find src-tauri/target/release/bundle -type d -name '*.app' -print -quit)"
+          test -n "$app_path"
+          codesign --verify --deep --strict --verbose=2 "$app_path"
+          spctl --assess --type execute --verbose=2 "$app_path"
+          xcrun stapler validate "$app_path"
+          mkdir -p release-artifacts
+          ditto -c -k --keepParent "$app_path" "release-artifacts/random-token-studio-${GITHUB_SHA}.zip"
+          node scripts/create-release-manifest.mjs release-artifacts release-artifacts/release-manifest.json
+          shasum -a 256 release-artifacts/* > release-artifacts/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-macos-${{ github.sha }}
+          path: release-artifacts
+          if-no-files-found: error
+      - name: Publish immutable tagged release
+        if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" release-artifacts/* --target "$GITHUB_SHA" --verify-tag --generate-notes

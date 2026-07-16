@@ -199,6 +199,24 @@
   background: var(--workspace-accent-soft);
 }
 
+.workspace-module-loading {
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--apple-text);
+}
+
+.workspace-module-loading > span {
+  display: grid;
+  gap: 3px;
+}
+
+.workspace-module-loading small {
+  color: var(--apple-text-secondary);
+}
+
 .workspace-metric-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Brain, Database, FileText, History, ImagePlus, Layers, Monitor, Moon, QrCode, RefreshCw, RotateCcw, Settings, Shuffle, Sun, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Database, FileText, Monitor, Moon, QrCode, RefreshCw, RotateCcw, Settings, Sun, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type {
   DataDiagnostics,
@@ -23,8 +23,9 @@ import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from '.
 import { AnalyticsReportPanel } from './analyticsReportPanel'
 import { DialogPortal, NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import type { OperationJournalQuery } from './backendHooks'
-import type { WorkspaceModule } from './workspaceShell'
-import { THEME_OPTIONS, workspaceModuleLabel, type UserThemeMode } from './userExperience'
+import { WorkspaceIcon } from './workspaceIdentity'
+import { workspaceModuleLabel, type WorkspaceModule } from './workspaceRegistry'
+import { THEME_OPTIONS, type UserThemeMode } from './userExperience'
 
 type DbConfigProfile = {
   id: string
@@ -68,10 +69,12 @@ function saveDbConfigProfiles(profiles: DbConfigProfile[]) {
 }
 
 function dbConfigProfileId(config: DbConfig) {
+  if (config.driver === 'sqlite') return `sqlite|${config.path}`
   return [config.host.trim(), config.port, config.user.trim(), config.database.trim()].join('|')
 }
 
 function dbConfigProfileName(config: DbConfig) {
+  if (config.driver === 'sqlite') return `本地 · ${config.path || 'SQLite'}`
   return `${config.user || 'user'}@${config.host || 'host'}:${config.port || 3306}/${config.database || 'database'}`
 }
 
@@ -86,12 +89,7 @@ const THEME_SEGMENTED_OPTIONS = THEME_OPTIONS.map((option) => ({
 }))
 
 function workspaceOrderIcon(module: WorkspaceModule) {
-  if (module === 'generator') return <Shuffle size={16} />
-  if (module === 'history') return <History size={16} />
-  if (module === 'memory') return <Brain size={16} />
-  if (module === 'materials') return <Layers size={16} />
-  if (module === 'backgrounds') return <ImagePlus size={16} />
-  return <Upload size={16} />
+  return <WorkspaceIcon module={module} size="compact" />
 }
 
 export type SystemSettingsDialogProps = {
@@ -340,11 +338,35 @@ export function SystemSettingsDialog({
             <section className="system-settings-card system-settings-connection-card">
               <div className="system-settings-card-head">
                 <span className="eyebrow">连接</span>
-                <strong>本地 MySQL</strong>
-                <small>用于保存素材、生成历史、图片资源和系统规则。</small>
+                <strong>{dbConfig.driver === 'mysql' ? 'MySQL 服务数据库' : 'SQLite 本地数据库'}</strong>
+                <small>{dbConfig.driver === 'mysql' ? '适合服务器部署与多连接访问。' : '零配置、单文件，适合本机默认使用。'}</small>
               </div>
 
+              <NativeSegmentedControl<'sqlite' | 'mysql'>
+                label="数据库模式"
+                value={dbConfig.driver ?? 'sqlite'}
+                onChange={(driver) => onDbConfigChange({
+                  driver,
+                  path: dbConfig.path || 'server-data/random-token-studio.sqlite3',
+                  port: driver === 'mysql' ? dbConfig.port || 3306 : 0,
+                })}
+                options={[
+                  { value: 'sqlite', label: '本地 SQLite' },
+                  { value: 'mysql', label: '服务 MySQL' },
+                ]}
+              />
+
               <div className="form-grid mysql-grid">
+                {dbConfig.driver === 'sqlite' ? (
+                  <label className="wide">
+                    <span>数据文件</span>
+                    <NativeTextField
+                      value={dbConfig.path ?? ''}
+                      onChange={(event) => onDbConfigChange({ path: event.target.value })}
+                    />
+                  </label>
+                ) : (
+                  <>
                 <label>
                   <span>主机</span>
                   <NativeTextField
@@ -389,6 +411,8 @@ export function SystemSettingsDialog({
                       (event) => onDbConfigChange({ database: event.target.value })}
                   />
                 </label>
+                  </>
+                )}
               </div>
 
               <div className="db-profile-box">
@@ -404,12 +428,12 @@ export function SystemSettingsDialog({
                   </NativeButton>
                 </div>
                 {dbProfiles.length ? (
-                  <div className="db-profile-list" aria-label="MySQL 配置档案">
+                  <div className="db-profile-list" aria-label="数据库配置档案">
                     {dbProfiles.map((profile) => (
                       <div className="db-profile-row" key={profile.id}>
                         <span>
                           <strong>{profile.name}</strong>
-                          <small>{profile.config.host}:{profile.config.port}/{profile.config.database}</small>
+                          <small>{profile.config.driver === 'sqlite' ? profile.config.path : `${profile.config.host}:${profile.config.port}/${profile.config.database}`}</small>
                         </span>
                         <div className="button-row">
                           <NativeButton

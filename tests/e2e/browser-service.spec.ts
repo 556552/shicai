@@ -53,6 +53,56 @@ test('browser service protects ops status with access token', async ({ request }
   expect(body.imageStorage).toMatchObject({ ok: expect.any(Boolean) })
 })
 
+test('browser service loads the complete application contract from local SQLite', async ({ request }) => {
+  const verified = await request.post('/api/verify_access', {
+    data: { password: 'e2e-test' },
+  })
+  expect(verified.ok()).toBe(true)
+  const { token } = await verified.json()
+
+  const response = await request.post('/api/load_app_data', {
+    headers: { 'x-access-token': token },
+    data: {},
+  })
+  expect(response.ok()).toBe(true)
+  const data = await response.json()
+  expect(data.dbConfig).toMatchObject({ driver: 'sqlite' })
+  expect(data.status).toMatchObject({ ok: true })
+  expect(Array.isArray(data.groups)).toBe(true)
+  expect(Array.isArray(data.history)).toBe(true)
+})
+
+test('local SQLite supports the core create, write and generate flow', async ({ request }) => {
+  const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
+  const { token } = await verified.json()
+  const headers = { 'x-access-token': token }
+  const name = `SQLite 核心闭环 ${Date.now()}`
+
+  const created = await request.post('/api/create_group', { headers, data: { name } })
+  expect(created.ok()).toBe(true)
+  const createdBody = await created.json()
+  const groupId = Number(createdBody.data.activeGroupId)
+  expect(groupId).toBeGreaterThan(0)
+
+  const added = await request.post('/api/add_items', {
+    headers,
+    data: { groupId, rawText: 'SQLite 本地素材', autoDeduplicate: true, requestId: `sqlite-e2e-${groupId}` },
+  })
+  expect(added.ok(), await added.text()).toBe(true)
+
+  const generated = await request.post('/api/generate_random_selection', {
+    headers,
+    data: {
+      groupId,
+      groupIds: [],
+      rule: { count: 1, allowRepeat: false, seed: 'sqlite-e2e', filters: { tags: [], itemTypes: [], groupIds: [] } },
+      previous: { selectedItemIds: [], selectedUniqueKeys: [] },
+    },
+  })
+  expect(generated.ok()).toBe(true)
+  await expect(generated.json()).resolves.toMatchObject({ values: ['SQLite 本地素材'] })
+})
+
 test('browser service returns stable errors for malformed json', async ({ request }) => {
   const response = await request.post('/api/verify_access', {
     headers: {

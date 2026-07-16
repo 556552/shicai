@@ -150,6 +150,7 @@ import {
 import {
   BrandTitle,
   BackgroundsInspector,
+  BackgroundsWorkspacePage,
   buildAppCommandPaletteItems,
   COMPACT_RESULT_PAGE_SIZE,
   ConfirmDialog,
@@ -167,12 +168,10 @@ import {
   type GlobalSearchResult,
   HISTORY_FAVORITES_KEY,
   HistoryInspector,
-  HistoryPanel,
   IMPORT_CLEANUP_SCOPES,
   IMPORT_FILE_ACCEPT,
   ImportReportDialog,
   ImportPreviewDialog,
-  ImportTaskPanel,
   ImportsInspector,
   MAX_COMPLEX_BATCH_BYTES,
   MAX_COMPLEX_MATERIAL_ITEMS,
@@ -197,8 +196,12 @@ import {
   SystemSettingsDialog,
   WorkspaceNavigation,
   WorkspaceIcon,
+  WorkspaceModuleLoading,
   WorkspacePageOverview,
   WorkspaceSystemButton,
+  preloadWorkspaceModule,
+  registeredWorkspaceModules,
+  workspaceRegistration,
   appendStoredDisplayFeedback,
   complexDraftBatches,
   complexDraftTitle,
@@ -273,7 +276,6 @@ import {
   BackgroundLibraryPanel,
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
   FullscreenDynamicBackground,
-  backgroundAssetImageSrc,
   backgroundRenderProfileClassName,
   backgroundRenderProfileStyle,
   backgroundPaletteStyle,
@@ -458,6 +460,16 @@ type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileF
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
+
+const HistoryPanel = lazy(async () => {
+  const module = await preloadWorkspaceModule('history') as typeof import('./modules/historyPanel')
+  return { default: module.HistoryPanel }
+})
+
+const ImportsWorkspacePage = lazy(async () => {
+  const module = await preloadWorkspaceModule('imports') as typeof import('./modules/importsWorkspacePage')
+  return { default: module.ImportsWorkspacePage }
+})
 
 function App() {
   const [data, setData] = useState<AppData | null>(null)
@@ -5804,6 +5816,7 @@ function App() {
     })
   }
   function openWorkspaceModule(module: WorkspaceModule) {
+    void preloadWorkspaceModule(module)
     updateActiveWorkspaceModule(module)
     setMaterialLibraryDialogOpen(false)
     setBackgroundLibraryOpen(false)
@@ -5986,6 +5999,10 @@ function App() {
     }
   }
 
+  const workspacePermissions = useMemo<ReadonlySet<string>>(
+    () => accessState === 'unlocked' ? new Set(['*']) : new Set(),
+    [accessState],
+  )
   const commandPaletteItems = buildAppCommandPaletteItems({
     backgroundAssetTotalCount,
     busy,
@@ -5995,6 +6012,7 @@ function App() {
     materialGroups: materialLibraryGroups,
     memoryDueCount: data?.memory.dueReviews.length ?? 0,
     moduleOrder: workspaceModuleOrder,
+    permissions: workspacePermissions,
     randomCandidateSummary,
     randomPoolError: randomPoolRisk.errors[0],
     resultCount,
@@ -6101,7 +6119,7 @@ function App() {
             statusOk={statusOk}
           />
         </div>
-        <section className="quote-widget" aria-label="随机语录">
+        <section className="quote-widget" aria-label="随机语录" tabIndex={0}>
           <Quote size={18} />
           <NativeButton
             type="button"
@@ -6257,13 +6275,11 @@ function App() {
       <MobileTabBar<MobileView>
         activeValue={mobileView === 'groups' || mobileView === 'backgrounds' ? 'materials' : mobileView}
         onChange={showMobileView}
-        items={[
-          { value: 'generator', label: '生成', icon: <WorkspaceIcon module="generator" /> },
-          { value: 'materials', label: '素材', icon: <WorkspaceIcon module="materials" /> },
-          { value: 'history', label: '历史', icon: <WorkspaceIcon module="history" /> },
-          { value: 'memory', label: '记忆', icon: <WorkspaceIcon module="memory" /> },
-          { value: 'imports', label: '导入', icon: <WorkspaceIcon module="imports" /> },
-        ]}
+        items={registeredWorkspaceModules({ mobile: true }).map((module) => ({
+          value: module,
+          label: workspaceRegistration(module).label.replace('库', '').replace('任务', ''),
+          icon: <WorkspaceIcon module={module} />,
+        }))}
       />
 
       <Workspace>
@@ -6276,6 +6292,7 @@ function App() {
               memoryDueCount={data?.memory.dueReviews.length ?? 0}
               materialTotalCount={libraryMaterialTotalCount}
               moduleOrder={workspaceModuleOrder}
+              permissions={workspacePermissions}
               backgroundTotalCount={backgroundAssetTotalCount}
               runningImportCount={runningImportSessions.length}
               recentOpenEntries={recentOpenEntries}
@@ -7057,126 +7074,21 @@ function App() {
           ) : null}
 
           {activeWorkspaceModule === 'backgrounds' ? (
-            <section className="workspace-module-page background-workspace-page">
-              <div className="module-page-header">
-                <div>
-                  <span className="eyebrow">资料库</span>
-                  <strong>图片背景库</strong>
-                  <small>{backgroundAssetTotalCount} 张背景 · {enabledBackgroundAssetCount} 张参与随机</small>
-                </div>
-                <div className="button-row background-workspace-actions">
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    onClick={() => openWorkspaceModule('materials')}
-                  >
-                    <Layers size={16} />
-                    <span>返回素材库</span>
-                  </NativeButton>
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    onClick={
-                      () => void loadBackgroundAssets()}
-                    disabled={!statusOk || backgroundAssetsLoading}
-                  >
-                    <RefreshCw size={16} />
-                    <span>{backgroundAssetsLoading ? '刷新中' : '刷新'}</span>
-                  </NativeButton>
-                  <NativeButton
-                    className="native-action-button primary"
-                    type="button"
-                    onClick={
-                      () => setBackgroundLibraryOpen(true)}
-                    disabled={!statusOk || busy}
-                  >
-                    <ImagePlus size={16} />
-                    <span>管理背景库</span>
-                  </NativeButton>
-                </div>
-              </div>
-
-              <div className="module-page-summary" aria-label="背景库摘要">
-                <span>总数 {backgroundAssetTotalCount}</span>
-                <span>可随机 {enabledBackgroundAssetCount}</span>
-                <span>权重 {backgroundAssetWeightTotal.toFixed(1)}</span>
-                <span>当前 {fullscreenBackground?.title || fullscreenBackground?.fileName || '未选择'}</span>
-              </div>
-
-              <div className="background-workspace-grid">
-                <section className="background-workspace-card featured">
-                  <div className="background-workspace-preview">
-                    {fullscreenBackground ? (
-                      <NativeButton
-                        className="background-workspace-preview-button"
-                        type="button"
-                        aria-label={`查看背景详情：${fullscreenBackground.title || fullscreenBackground.fileName}`}
-                        title="查看详情"
-                        onClick={
-                          () => setBackgroundDetailAsset(fullscreenBackground)}
-                      >
-                        <img
-                          src={backgroundAssetImageSrc(fullscreenBackground, 'thumbnail')}
-                          alt={fullscreenBackground.title || fullscreenBackground.fileName}
-                          draggable={false}
-                          loading="lazy"
-                          decoding="async"
-                        />
-                        <span>查看详情</span>
-                      </NativeButton>
-                    ) : (
-                      <ImagePlus size={32} />
-                    )}
-                  </div>
-                  <div>
-                    <span className="eyebrow">当前全屏背景</span>
-                    <strong>{fullscreenBackground?.title || fullscreenBackground?.fileName || '尚未选择'}</strong>
-                    <small>{fullscreenBackground ? '进入全屏结果页时会作为当前背景候选。' : '打开背景库后可选择一张图片作为当前背景。'}</small>
-                  </div>
-                </section>
-
-                <section className="background-workspace-card">
-                  <span className="eyebrow">随机池</span>
-                  <strong>{enabledBackgroundAssetCount} / {backgroundAssetTotalCount} 张</strong>
-                  <small>启用且权重大于 0 的图片会参与全屏结果页随机取色与背景展示。</small>
-                  <div className="background-workspace-stats">
-                    <span>总权重 {backgroundAssetWeightTotal.toFixed(1)}</span>
-                    <span>停用 {backgroundSummary.disabledCount} 张</span>
-                  </div>
-                </section>
-
-                <section className="background-workspace-card">
-                  <span className="eyebrow">最近背景</span>
-                  {backgroundAssets.length ? (
-                    <div className="background-workspace-strip" aria-label="最近背景图片">
-                      {backgroundAssets.slice(0, 4).map(
-                        (asset) => (
-                        <NativeButton
-                          className="background-workspace-thumb-button"
-                          type="button"
-                          aria-label={`查看背景详情：${asset.title || asset.fileName}`}
-                          title="查看详情"
-                          key={asset.id}
-                          onClick={
-                            () => setBackgroundDetailAsset(asset)}
-                        >
-                          <img
-                            src={backgroundAssetImageSrc(asset, 'thumbnail')}
-                            alt={asset.title || asset.fileName}
-                            draggable={false}
-                            loading="lazy"
-                            decoding="async"
-                          />
-                          <span>查看详情</span>
-                        </NativeButton>
-                      ))}
-                    </div>
-                  ) : (
-                    <small>还没有背景图片，点击管理背景库导入。</small>
-                  )}
-                </section>
-              </div>
-            </section>
+            <BackgroundsWorkspacePage
+              assets={backgroundAssets}
+              busy={busy}
+              current={fullscreenBackground}
+              enabledCount={enabledBackgroundAssetCount}
+              loading={backgroundAssetsLoading}
+              statusOk={statusOk}
+              summary={backgroundSummary}
+              totalCount={backgroundAssetTotalCount}
+              weightTotal={backgroundAssetWeightTotal}
+              onLoad={() => void loadBackgroundAssets()}
+              onManage={() => setBackgroundLibraryOpen(true)}
+              onOpenMaterials={() => openWorkspaceModule('materials')}
+              onSelectDetail={setBackgroundDetailAsset}
+            />
           ) : null}
 
           {activeWorkspaceModule === 'generator' ? (
@@ -7403,95 +7315,66 @@ function App() {
           ) : null}
 
           {activeWorkspaceModule === 'imports' ? (
-            <section className="workspace-module-page import-workspace-page">
-              <div className="module-page-header">
-                <div>
-                  <span className="eyebrow">资料库</span>
-                  <strong>导入任务</strong>
-                  <small>活动 {runningImportSessions.length} · 最近 {recentImportSessions.length}</small>
-                </div>
-                <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
-                  <FileText size={16} />
-                  <span>导入文档</span>
-                </NativeButton>
-              </div>
-              <div className="module-page-summary" aria-label="导入任务摘要">
-                <span>活动 {runningImportSessions.length}</span>
-                <span>最近 {recentImportSessions.length}</span>
-                <span>{importTaskSearch.trim() ? `筛选 ${visibleImportSessions.length}` : `展示 ${visibleImportSessions.length}`}</span>
-                <span>{hasLiveImportSession ? '自动刷新' : '队列空闲'}</span>
-              </div>
-              {visibleImportSessions.length || importTaskSearch.trim() ? (
-                <ImportTaskPanel
-                  sessions={visibleImportSessions}
-                  runningCount={runningImportSessions.length}
-                  recentCount={recentImportSessions.length}
-                  searchTerm={importTaskSearch}
-                  cleanupScope={importCleanupScope}
-                  busy={busy}
-                  onSearchTermChange={setImportTaskSearch}
-                  onCleanupScopeChange={setImportCleanupScope}
-                  onCleanup={cleanupImportSessions}
-                  onRefresh={
-                    () => void refreshImportSessions()}
-                  onPriorityChange={updateImportSessionPriority}
-                  onResume={resumeImportSession}
-                  onPause={pauseImportSession}
-                  onCancel={cancelImportSession}
-                  onRetryFailed={retryFailedImportSession}
-                  onOpenReport={
-                    (session) => void openImportSessionReport(session)}
-                  onOpenTargetGroup={openImportTargetGroup}
-                  onRollback={rollbackImportSession}
-                />
-              ) : (
-                <NativeEmptyState
-                  className="native-empty-state"
-                  icon={<Upload size={22} />}
-                  title="暂无导入任务"
-                  description="导入 Markdown / PDF 或图片后，任务进度、报告和回滚入口会显示在这里。"
-                  action={(
-                    <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
-                      <FileText size={16} />
-                      <span>导入文档</span>
-                    </NativeButton>
-                  )}
-                />
-              )}
-            </section>
+            <Suspense fallback={<WorkspaceModuleLoading module="imports" />}>
+              <ImportsWorkspacePage
+                sessions={visibleImportSessions}
+                runningCount={runningImportSessions.length}
+                recentCount={recentImportSessions.length}
+                searchTerm={importTaskSearch}
+                cleanupScope={importCleanupScope}
+                busy={busy}
+                statusOk={statusOk}
+                hasLiveSession={hasLiveImportSession}
+                onOpenDocumentImport={openDocumentImport}
+                onSearchTermChange={setImportTaskSearch}
+                onCleanupScopeChange={setImportCleanupScope}
+                onCleanup={cleanupImportSessions}
+                onRefresh={() => void refreshImportSessions()}
+                onPriorityChange={updateImportSessionPriority}
+                onResume={resumeImportSession}
+                onPause={pauseImportSession}
+                onCancel={cancelImportSession}
+                onRetryFailed={retryFailedImportSession}
+                onOpenReport={(session) => void openImportSessionReport(session)}
+                onOpenTargetGroup={openImportTargetGroup}
+                onRollback={rollbackImportSession}
+              />
+            </Suspense>
           ) : null}
 
           {activeWorkspaceModule === 'history' ? (
-            <HistoryPanel
-              groups={data?.groups ?? []}
-              histories={selectedHistory}
-              visibleHistories={visibleHistoryItems}
-              favoriteHistoryIds={favoriteHistoryIds}
-              virtualWindow={historyVirtual}
-              totalCount={data?.historyPage?.total}
-              searchTerm={historySearchTerm}
-              groupFilter={historyGroupFilter}
-              dateFilter={historyDateFilter}
-              sortMode={historySortMode}
-              favoriteOnly={historyFavoriteOnly}
-              hasMore={Boolean(data?.historyPage?.hasMore)}
-              loadingMore={historyPageLoading}
-              nextPageSize={Math.min(HISTORY_PAGE_SIZE, Math.max(0, (data?.historyPage?.total ?? 0) - selectedHistory.length))}
-              onSearchTermChange={setHistorySearchTerm}
-              onGroupFilterChange={setHistoryGroupFilter}
-              onDateFilterChange={setHistoryDateFilter}
-              onSortModeChange={setHistorySortMode}
-              onFavoriteOnlyChange={setHistoryFavoriteOnly}
-              onExportFiltered={exportFilteredHistory}
-              onClearHistory={requestClearHistory}
-              onToggleFavorite={toggleHistoryFavorite}
-              onApplyRule={applyHistoryRule}
-              onOpenHistory={openHistory}
-              onCopyHistory={copyHistory}
-              onExportHistory={exportHistory}
-              onDeleteHistory={requestDeleteHistory}
-              onLoadMore={loadMoreHistory}
-            />
+            <Suspense fallback={<WorkspaceModuleLoading module="history" />}>
+              <HistoryPanel
+                groups={data?.groups ?? []}
+                histories={selectedHistory}
+                visibleHistories={visibleHistoryItems}
+                favoriteHistoryIds={favoriteHistoryIds}
+                virtualWindow={historyVirtual}
+                totalCount={data?.historyPage?.total}
+                searchTerm={historySearchTerm}
+                groupFilter={historyGroupFilter}
+                dateFilter={historyDateFilter}
+                sortMode={historySortMode}
+                favoriteOnly={historyFavoriteOnly}
+                hasMore={Boolean(data?.historyPage?.hasMore)}
+                loadingMore={historyPageLoading}
+                nextPageSize={Math.min(HISTORY_PAGE_SIZE, Math.max(0, (data?.historyPage?.total ?? 0) - selectedHistory.length))}
+                onSearchTermChange={setHistorySearchTerm}
+                onGroupFilterChange={setHistoryGroupFilter}
+                onDateFilterChange={setHistoryDateFilter}
+                onSortModeChange={setHistorySortMode}
+                onFavoriteOnlyChange={setHistoryFavoriteOnly}
+                onExportFiltered={exportFilteredHistory}
+                onClearHistory={requestClearHistory}
+                onToggleFavorite={toggleHistoryFavorite}
+                onApplyRule={applyHistoryRule}
+                onOpenHistory={openHistory}
+                onCopyHistory={copyHistory}
+                onExportHistory={exportHistory}
+                onDeleteHistory={requestDeleteHistory}
+                onLoadMore={loadMoreHistory}
+              />
+            </Suspense>
           ) : null}
 
           {activeWorkspaceModule === 'memory' ? (

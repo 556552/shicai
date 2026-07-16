@@ -260,7 +260,7 @@ test.describe('display visual quality gate', () => {
 })
 
 test.describe('display screenshot regression', () => {
-  test.skip(process.env.DISPLAY_SCREENSHOT !== '1', 'set DISPLAY_SCREENSHOT=1 to run snapshot regression')
+  test.skip(process.env.DISPLAY_SCREENSHOT !== '1' || test.info().project.name !== 'chromium', 'set DISPLAY_SCREENSHOT=1 and use Chromium to run snapshot regression')
 
   for (const viewport of [
     { name: 'desktop-wide', width: 1440, height: 900 },

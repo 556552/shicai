@@ -11,7 +11,7 @@ import {
   type RecentOpenEntry,
   type UserThemeMode,
 } from './userExperience'
-import type { WorkspaceModule } from './workspaceShell'
+import type { WorkspaceModule } from './workspaceRegistry'
 
 export type UseExperiencePreferencesOptions = {
   browserAddress: string

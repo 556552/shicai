@@ -52,6 +52,7 @@ const ACCESS_SESSION_REVOKE_MODES = new Set(['others', 'session'])
 const TAG_CENTER_SOURCES = new Set(['all', 'material', 'quote', 'mixed', 'unused'])
 const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
+const DB_DRIVERS = new Set(['sqlite', 'mysql'])
 
 function validateGroupIdPayload(payload) {
   const source = plainObject(payload)
@@ -555,10 +556,28 @@ function validateUpdateBackgroundAsset(payload) {
 function validateDbConfigPayload(payload) {
   const source = plainObject(payload)
   const config = plainObject(source.config, '数据库配置')
+  const driver = allowedValue(config.driver, DB_DRIVERS, '数据库驱动', 'sqlite')
+  if (driver === 'sqlite') {
+    return {
+      ...source,
+      config: {
+        ...config,
+        driver,
+        path: requiredString(config.path, 'SQLite 数据文件', 1000),
+        host: '',
+        port: 0,
+        user: '',
+        password: '',
+        database: optionalString(config.database, '数据库名称', 120) ?? 'random_token_studio',
+      },
+    }
+  }
   return {
     ...source,
     config: {
       ...config,
+      driver,
+      path: optionalString(config.path, 'SQLite 数据文件', 1000) ?? '',
       host: requiredString(config.host, '数据库地址', 200),
       port: boundedInteger(config.port, '数据库端口', 1, 65535, 3306),
       user: requiredString(config.user, '数据库账号', 120),

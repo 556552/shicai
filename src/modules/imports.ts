@@ -31,7 +31,6 @@ export {
   upsertImportSession,
   writeSmartSeparatorSettings,
 } from './appSupport'
-export { ImportTaskPanel } from './importTaskPanel'
 export type { ImportTaskPanelProps } from './importTaskPanel'
 export type {
   ImportCleanupScope,

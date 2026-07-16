@@ -704,7 +704,7 @@ export function MemoryCurveCard() {
         </div>
         <Bell size={18} />
       </div>
-      <svg className="memory-curve" viewBox="0 0 320 120" role="img">
+      <svg className="memory-curve" viewBox="0 0 320 120" role="img" aria-label="随复习反馈动态延长间隔的记忆曲线">
         <path d="M18 22 C 62 46, 72 86, 96 94 C 126 74, 135 54, 154 34 C 184 58, 196 88, 220 96 C 252 76, 272 50, 302 26" />
         {[18, 96, 154, 220, 302].map(
           (x, index) => (

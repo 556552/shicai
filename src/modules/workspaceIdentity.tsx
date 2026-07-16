@@ -1,15 +1,5 @@
-import { Brain, History, ImagePlus, Layers, Shuffle, Upload, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { WorkspaceModule } from './workspaceShell'
-
-const WORKSPACE_ICONS: Record<WorkspaceModule, LucideIcon> = {
-  generator: Shuffle,
-  materials: Layers,
-  history: History,
-  memory: Brain,
-  backgrounds: ImagePlus,
-  imports: Upload,
-}
+import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
 
 const WORKSPACE_ICON_SIZES = {
   compact: 15,
@@ -29,7 +19,7 @@ export type WorkspaceIconProps = {
 
 /** Keeps workspace symbols visually consistent while their semantic color comes from CSS tokens. */
 export function WorkspaceIcon({ className = '', module, size = 'navigation' }: WorkspaceIconProps) {
-  const Icon = WORKSPACE_ICONS[module]
+  const Icon = workspaceRegistration(module).icon
   const classNames = ['workspace-identity-icon', `workspace-identity-${module}`, `workspace-identity-${size}`, className]
     .filter(Boolean)
     .join(' ')
@@ -117,5 +107,17 @@ export function WorkspacePageOverview({ summary, ...header }: WorkspacePageOverv
       <WorkspacePageHeader {...header} />
       <WorkspaceMetricStrip {...summary} />
     </>
+  )
+}
+
+export function WorkspaceModuleLoading({ module }: { module: WorkspaceModule }) {
+  return (
+    <section className="workspace-module-loading" role="status" aria-live="polite">
+      <WorkspaceIcon module={module} size="page" />
+      <span>
+        <strong>正在载入{workspaceRegistration(module).label}</strong>
+        <small>功能代码仅在需要时加载。</small>
+      </span>
+    </section>
   )
 }

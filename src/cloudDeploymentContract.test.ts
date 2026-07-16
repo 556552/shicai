@@ -22,7 +22,9 @@ describe('cloud deployment contract', () => {
   it('publishes an exact commit as an immutable and observable release', () => {
     expect(deployScript).toContain('diff --cached --quiet')
     expect(deployScript).toContain('archive --format=tar "${GIT_SHA}"')
-    expect(deployScript).toContain('APP_IMAGE="${APP_REPOSITORY}:release-${RELEASE_ID}"')
+    expect(deployScript).toContain('APP_IMAGE="${APP_REPOSITORY}:sha-${GIT_SHA}"')
+    expect(deployScript).toContain('复用不可变 SHA 镜像')
+    expect(dockerfile).toContain('org.opencontainers.image.revision=${APP_RELEASE_SHA}')
     expect(deployScript).toContain('APP_RELEASE_SHA=${GIT_SHA}')
     expect(deployScript).toContain('h.release?.sha === \\"${GIT_SHA}\\"')
     expect(composeFile).toContain('APP_RELEASE_SHA: ${APP_RELEASE_SHA:-}')

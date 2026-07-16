@@ -497,7 +497,7 @@ async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) 
 
   return {
     dbConfig,
-    status: { ok: true, message: 'MySQL 已连接' },
+    status: { ok: true, message: dbConfig.driver === 'sqlite' ? 'SQLite 已连接' : 'MySQL 已连接' },
     settings,
     groups,
     activeGroupId,

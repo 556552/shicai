@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MobileView } from './appSupport'
-import type { WorkspaceModule } from './workspaceShell'
+import { isWorkspaceModule, type WorkspaceModule } from './workspaceRegistry'
 
 const FULLSCREEN_BACKGROUND_MOTION_KEY = 'random-token-studio-fullscreen-background-motion'
 const FULLSCREEN_BACKGROUND_FALLBACK_QUERIES = [
@@ -10,14 +10,6 @@ const FULLSCREEN_BACKGROUND_FALLBACK_QUERIES = [
   '(pointer: coarse)',
 ] as const
 const WORKSPACE_MODULE_KEY = 'random-token-studio-workspace-module'
-const WORKSPACE_MODULES = new Set<WorkspaceModule>([
-  'generator',
-  'history',
-  'memory',
-  'materials',
-  'backgrounds',
-  'imports',
-])
 
 export function readLocalStorageItem(key: string) {
   try {
@@ -40,7 +32,7 @@ export function readStoredWorkspaceModule(): WorkspaceModule {
   const stored = readLocalStorageItem(WORKSPACE_MODULE_KEY)
   // 背景库已归入素材资源，旧版本停留页升级后回到素材库。
   if (stored === 'backgrounds') return 'materials'
-  return WORKSPACE_MODULES.has(stored as WorkspaceModule) ? (stored as WorkspaceModule) : 'materials'
+  return isWorkspaceModule(stored) ? stored : 'materials'
 }
 
 export function writeStoredWorkspaceModule(module: WorkspaceModule) {

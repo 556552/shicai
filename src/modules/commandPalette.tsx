@@ -2,6 +2,14 @@ import { ArrowRight, Command, Copy, Layers, Moon, Quote, RefreshCw, Settings, Sh
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearchField } from '../ui/native'
 import { WorkspaceIcon } from './workspaceIdentity'
+import {
+  DEFAULT_WORKSPACE_MODULE_ORDER,
+  normalizeWorkspaceModuleOrder,
+  workspaceModuleAllowed,
+  workspaceModuleDescription,
+  workspaceRegistration,
+  type WorkspaceModule,
+} from './workspaceRegistry'
 
 export type CommandPaletteItem = {
   id: string
@@ -24,10 +32,10 @@ export type CommandPaletteProps = {
 }
 
 const COMMAND_RESULT_LIMIT = 14
-const WORKSPACE_SHORTCUT_MODULES: CommandWorkspaceModule[] = ['generator', 'materials', 'history', 'memory', 'imports']
+const WORKSPACE_SHORTCUT_MODULES: CommandWorkspaceModule[] = [...DEFAULT_WORKSPACE_MODULE_ORDER]
 const WORKSPACE_SHORTCUT_MODULE_SET = new Set<CommandWorkspaceModule>(WORKSPACE_SHORTCUT_MODULES)
 
-export type CommandWorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
+export type CommandWorkspaceModule = WorkspaceModule
 
 export type CommandPaletteMaterialGroup = {
   id: number
@@ -45,6 +53,7 @@ export type BuildAppCommandPaletteItemsOptions = {
   materialGroups: CommandPaletteMaterialGroup[]
   memoryDueCount: number
   moduleOrder?: CommandWorkspaceModule[]
+  permissions?: ReadonlySet<string>
   randomCandidateSummary: string
   randomPoolError?: string
   resultCount: number
@@ -104,62 +113,31 @@ function workspaceCommandMeta({
   BuildAppCommandPaletteItemsOptions,
   'backgroundAssetTotalCount' | 'historyTotal' | 'materialGroups' | 'memoryDueCount' | 'randomCandidateSummary' | 'runningImportCount'
 >): Record<CommandWorkspaceModule, Pick<CommandPaletteItem, 'title' | 'section' | 'description' | 'shortcut' | 'icon' | 'keywords'>> {
-  return {
-    generator: {
-      title: '切换到生成',
-      section: '工作区',
-      description: randomCandidateSummary,
-      shortcut: '⌘ 1',
-      icon: <WorkspaceIcon module="generator" size="compact" />,
-      keywords: ['generate', 'random', '抽取'],
-    },
-    materials: {
-      title: '切换到素材库',
-      section: '工作区',
-      description: `${materialGroups.length} 个素材库，${materialGroups.reduce((total, group) => total + group.itemCount, 0)} 条素材`,
-      shortcut: '⌘ 2',
-      icon: <WorkspaceIcon module="materials" size="compact" />,
-      keywords: ['material', 'library', '素材'],
-    },
-    history: {
-      title: '切换到历史',
-      section: '工作区',
-      description: `${historyTotal} 条历史`,
-      shortcut: '⌘ 3',
-      icon: <WorkspaceIcon module="history" size="compact" />,
-      keywords: ['history', 'record', '历史'],
-    },
-    memory: {
-      title: '切换到记忆',
-      section: '工作区',
-      description: `${memoryDueCount} 条待复习`,
-      shortcut: '⌘ 4',
-      icon: <WorkspaceIcon module="memory" size="compact" />,
-      keywords: ['memory', 'review', '复习'],
-    },
-    backgrounds: {
-      title: '打开背景库',
-      section: '素材库',
-      description: `${backgroundAssetTotalCount} 张背景`,
-      icon: <WorkspaceIcon module="backgrounds" size="compact" />,
-      keywords: ['background', 'image', '背景'],
-    },
-    imports: {
-      title: '切换到导入任务',
-      section: '工作区',
-      description: `活动任务 ${runningImportCount}`,
-      shortcut: '⌘ 5',
-      icon: <WorkspaceIcon module="imports" size="compact" />,
-      keywords: ['import', 'task', '导入'],
-    },
+  const metrics = {
+    backgrounds: backgroundAssetTotalCount,
+    history: `${historyTotal} 条历史`,
+    imports: `活动任务 ${runningImportCount}`,
+    materials: `${materialGroups.length} 个素材库，${materialGroups.reduce((total, group) => total + group.itemCount, 0)} 条素材`,
+    memory: `${memoryDueCount} 条待复习`,
+    random: randomCandidateSummary,
   }
+  return Object.fromEntries(
+    (['generator', 'materials', 'history', 'memory', 'backgrounds', 'imports'] as const).map((module) => {
+      const registration = workspaceRegistration(module)
+      return [module, {
+        title: registration.commandTitle,
+        section: registration.section,
+        description: workspaceModuleDescription(module, metrics),
+        icon: <WorkspaceIcon module={module} size="compact" />,
+        keywords: [...registration.keywords],
+      }]
+    }),
+  ) as Record<CommandWorkspaceModule, Pick<CommandPaletteItem, 'title' | 'section' | 'description' | 'shortcut' | 'icon' | 'keywords'>>
 }
 
 function normalizeCommandModuleOrder(order?: CommandWorkspaceModule[]) {
-  const customOrder = Array.isArray(order)
-    ? order.filter((module): module is CommandWorkspaceModule => WORKSPACE_SHORTCUT_MODULE_SET.has(module))
-    : []
-  return [...new Set([...customOrder, ...WORKSPACE_SHORTCUT_MODULES])]
+  return normalizeWorkspaceModuleOrder(order)
+    .filter((module): module is CommandWorkspaceModule => WORKSPACE_SHORTCUT_MODULE_SET.has(module))
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -167,6 +145,7 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
   const blockedReason = !options.statusOk ? '数据库未连接' : options.busy ? '正在执行其他操作' : ''
   const workspaceMeta = workspaceCommandMeta(options)
   const shortcutModules = normalizeCommandModuleOrder(options.moduleOrder)
+    .filter((module) => workspaceModuleAllowed(module, options.permissions))
   return [
     {
       id: 'quick-generate',
@@ -298,6 +277,8 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
     {
       id: 'background-library',
       ...workspaceMeta.backgrounds,
+      disabled: !workspaceModuleAllowed('backgrounds', options.permissions),
+      disabledReason: '当前会话没有背景库访问权限',
       action: () => options.onOpenWorkspace('backgrounds'),
     },
     ...shortcutModules.map((module, index) => ({

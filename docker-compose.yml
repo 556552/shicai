@@ -27,6 +27,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      DB_DRIVER: mysql
       DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-3306}
       DB_USER: ${DB_USER:-random_token_studio_app}
@@ -56,6 +57,7 @@ services:
         VITE_POLICE_RECORD_CODE: ${VITE_POLICE_RECORD_CODE:-}
         VITE_POLICE_RECORD_URL: ${VITE_POLICE_RECORD_URL:-}
         VITE_POLICE_RECORD_ICON_URL: ${VITE_POLICE_RECORD_ICON_URL:-}
+        APP_RELEASE_SHA: ${APP_RELEASE_SHA:-development}
     restart: unless-stopped
     depends_on:
       db:
@@ -67,6 +69,7 @@ services:
       MOBILE_PORT: 4174
       MOBILE_ACCESS_PASSWORD: ${MOBILE_ACCESS_PASSWORD:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      DB_DRIVER: mysql
       DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-3306}
       DB_USER: ${DB_USER:-random_token_studio_app}

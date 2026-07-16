@@ -1,6 +1,7 @@
 import mysql from 'mysql2/promise'
 import { errorMessage } from '../utils/errors.mjs'
 import { DB_POOL_CONNECTION_LIMIT, readDbConfig, validateDbConfig } from './config.mjs'
+import { createSqliteConnection, createSqlitePool } from './sqlite.mjs'
 
 function mysqlConnectionOptions(config, includeDatabase = true) {
   validateDbConfig(config)
@@ -29,7 +30,30 @@ export function createMysqlPool(config) {
   })
 }
 
+export async function createDatabaseConnection(config, includeDatabase = true) {
+  validateDbConfig(config)
+  return config.driver === 'sqlite'
+    ? createSqliteConnection(config)
+    : createMysqlConnection(config, includeDatabase)
+}
+
+export function createDatabasePool(config) {
+  validateDbConfig(config)
+  return config.driver === 'sqlite' ? createSqlitePool(config) : createMysqlPool(config)
+}
+
 export async function testMysqlConnection(config) {
+  validateDbConfig(config)
+  if (config.driver === 'sqlite') {
+    const started = Date.now()
+    const conn = await createSqliteConnection(config)
+    try {
+      await conn.query('SELECT 1 AS ok')
+      return `SQLite 本地数据库可用（${Date.now() - started}ms）`
+    } finally {
+      await conn.end()
+    }
+  }
   let conn
   try {
     conn = await createMysqlConnection(config, false)
@@ -49,20 +73,22 @@ export async function databaseHealth(config = null) {
   let conn
   try {
     const started = Date.now()
-    conn = await createMysqlConnection(resolvedConfig)
+    conn = await createDatabaseConnection(resolvedConfig)
     await conn.query('SELECT 1')
     return {
       ok: true,
       latencyMs: Date.now() - started,
-      host: resolvedConfig.host,
-      database: resolvedConfig.database,
+      driver: resolvedConfig.driver,
+      host: resolvedConfig.driver === 'mysql' ? resolvedConfig.host : 'local',
+      database: resolvedConfig.driver === 'mysql' ? resolvedConfig.database : resolvedConfig.path,
     }
   } catch (error) {
     return {
       ok: false,
       message: errorMessage(error),
-      host: resolvedConfig.host,
-      database: resolvedConfig.database,
+      driver: resolvedConfig.driver,
+      host: resolvedConfig.driver === 'mysql' ? resolvedConfig.host : 'local',
+      database: resolvedConfig.driver === 'mysql' ? resolvedConfig.database : resolvedConfig.path,
     }
   } finally {
     await conn?.end()

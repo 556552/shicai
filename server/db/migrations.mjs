@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { createMysqlConnection, createMysqlPool } from './connection.mjs'
+import { createDatabaseConnection, createDatabasePool, createMysqlConnection } from './connection.mjs'
 import { DEFAULT_SETTINGS, loadSettings, saveSettingsToDb } from './settings.mjs'
 import { readDbConfig } from './config.mjs'
 
@@ -40,6 +40,7 @@ async function runSchemaMigrationsUnlocked(conn, migrations = []) {
 }
 
 async function withSchemaMigrationLock(conn, task) {
+  if (conn.driver === 'sqlite') return task()
   const [databaseRows] = await conn.query('SELECT DATABASE() AS database_name')
   const databaseName = `${databaseRows[0]?.database_name ?? 'default'}`.replace(/[^A-Za-z0-9_-]/g, '_')
   const lockName = `random-token-studio:${databaseName}:schema`.slice(0, 64)
@@ -61,12 +62,13 @@ export async function ensureDatabase(config, migrations = []) {
   let serverConn
   let conn
   try {
-    serverConn = await createMysqlConnection(config, false)
-    await serverConn.query(
-      `CREATE DATABASE IF NOT EXISTS \`${config.database.trim()}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
-    )
-
-    conn = await createMysqlConnection(config)
+    if (config.driver === 'mysql') {
+      serverConn = await createMysqlConnection(config, false)
+      await serverConn.query(
+        `CREATE DATABASE IF NOT EXISTS \`${config.database.trim()}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+      )
+    }
+    conn = await createDatabaseConnection(config)
     await runSchemaMigrations(conn, migrations)
     const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
     await saveSettingsToDb(conn, settings)
@@ -103,19 +105,15 @@ export async function withMigratedConnection(migrations, handler) {
 }
 
 function poolEntryFor(config, migrations) {
-  const fingerprint = JSON.stringify([
-    config.host.trim(),
-    Number(config.port),
-    config.user.trim(),
-    config.password ?? '',
-    config.database.trim(),
-  ])
+  const fingerprint = config.driver === 'sqlite'
+    ? JSON.stringify(['sqlite', config.path])
+    : JSON.stringify(['mysql', config.host.trim(), Number(config.port), config.user.trim(), config.password ?? '', config.database.trim()])
   if (activePoolEntry?.fingerprint === fingerprint) return activePoolEntry
 
   const previous = activePoolEntry
   const entry = {
     fingerprint,
-    pool: createMysqlPool(config),
+    pool: createDatabasePool(config),
     leases: 0,
     retired: false,
     ready: null,

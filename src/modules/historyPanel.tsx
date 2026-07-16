@@ -191,7 +191,12 @@ export function HistoryPanel({
           <span>收藏</span>
         </label>
       </div>
-      <div className={virtualEnabled ? 'history-list virtualized' : 'history-list'} ref={historyContainerRef}>
+      <div
+        className={virtualEnabled ? 'history-list virtualized' : 'history-list'}
+        ref={historyContainerRef}
+        tabIndex={0}
+        aria-label="历史记录列表"
+      >
         {virtualBefore ? <div className="list-virtual-spacer" style={{ height: virtualBefore }} /> : null}
         {histories.length ? (
           visibleHistories.map(

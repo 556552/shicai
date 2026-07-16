@@ -1,0 +1,231 @@
+import { mkdir } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import path from 'node:path'
+
+function sqliteError(error) {
+  const message = `${error?.message ?? error}`
+  if (/duplicate column name/i.test(message)) error.code = 'ER_DUP_FIELDNAME'
+  if (/index .* already exists/i.test(message)) error.code = 'ER_DUP_KEYNAME'
+  if (/no such index/i.test(message)) error.code = 'ER_CANT_DROP_FIELD_OR_KEY'
+  if (/unique constraint failed/i.test(message)) error.code = 'ER_DUP_ENTRY'
+  return error
+}
+
+function normalizeDate(value) {
+  if (!value) return null
+  const date = new Date(`${value}`.replace(' ', 'T') + (/[zZ]|[+-]\d\d:\d\d$/.test(`${value}`) ? '' : 'Z'))
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function mysqlDateFormat(value, format) {
+  const date = normalizeDate(value)
+  if (!date) return value ?? null
+  const parts = {
+    '%Y': `${date.getUTCFullYear()}`.padStart(4, '0'),
+    '%m': `${date.getUTCMonth() + 1}`.padStart(2, '0'),
+    '%d': `${date.getUTCDate()}`.padStart(2, '0'),
+    '%H': `${date.getUTCHours()}`.padStart(2, '0'),
+    '%i': `${date.getUTCMinutes()}`.padStart(2, '0'),
+    '%s': `${date.getUTCSeconds()}`.padStart(2, '0'),
+  }
+  return Object.entries(parts).reduce((output, [token, part]) => output.replaceAll(token, part), `${format}`)
+}
+
+function normalizeColumnTypes(sql) {
+  return sql
+    .replace(/\bAS\s+UNSIGNED\b/gi, 'AS INTEGER')
+    .replace(/\bBIGINT\s+UNSIGNED\b/gi, 'INTEGER')
+    .replace(/\bINT\s+UNSIGNED\b/gi, 'INTEGER')
+    .replace(/\bTINYINT\s*\(\s*1\s*\)/gi, 'INTEGER')
+    .replace(/\b(?:VAR)?CHAR\s*\(\s*\d+\s*\)/gi, 'TEXT')
+    .replace(/\bLONGTEXT\b/gi, 'TEXT')
+    .replace(/\bMEDIUMTEXT\b/gi, 'TEXT')
+    .replace(/\bDATETIME\b/gi, 'TEXT')
+    .replace(/\bTIMESTAMP\b/gi, 'TEXT')
+    .replace(/\bDOUBLE\b/gi, 'REAL')
+    .replace(/\bDECIMAL\s*\([^)]*\)/gi, 'REAL')
+    .replace(/\bENUM\s*\([^)]*\)/gi, 'TEXT')
+    .replace(/\bINT\b/gi, 'INTEGER')
+    .replace(/\s+ON\s+UPDATE\s+CURRENT_TIMESTAMP/gi, '')
+    .replace(/\s+UNSIGNED\b/gi, '')
+}
+
+function createTableSql(source) {
+  let sql = source
+    .replace(/\)\s*ENGINE\s*=\s*\w+[\s\S]*$/i, ')')
+    .replace(/\s+DEFAULT\s+CHARSET\s*=\s*\w+/gi, '')
+    .replace(/\s+CHARACTER\s+SET\s+\w+/gi, '')
+    .replace(/\s+COLLATE\s*=\s*\w+/gi, '')
+    .replace(/\s+COLLATE\s+utf8mb4_unicode_ci/gi, ' COLLATE NOCASE')
+    .replace(/(\bid\s+)BIGINT\s+UNSIGNED\s+NOT\s+NULL\s+AUTO_INCREMENT/gi, '$1INTEGER PRIMARY KEY AUTOINCREMENT')
+    .replace(/^\s*(?:KEY|FULLTEXT\s+KEY)\s+\w+\s*\([^\n]+\),?\s*$/gim, '')
+    .replace(/UNIQUE\s+KEY\s+\w+\s*\(([^)]+)\)/gi, 'UNIQUE ($1)')
+    .replace(/\b(\w+)\s*\(\s*\d+\s*\)/g, '$1')
+  if (/PRIMARY KEY AUTOINCREMENT/i.test(sql)) {
+    sql = sql.replace(/^\s*PRIMARY\s+KEY\s*\(\s*id\s*\),?\s*$/gim, '')
+  }
+  sql = normalizeColumnTypes(sql)
+    .replace(/,\s*\)/g, '\n)')
+  return sql
+}
+
+function intervalSql(sql) {
+  const unitSeconds = { SECOND: 1, MINUTE: 60, HOUR: 3600, DAY: 86400 }
+  let output = sql
+  output = output.replace(/DATE_(ADD|SUB)\((NOW\(\)|CURDATE\(\)|CURRENT_TIMESTAMP|date\('now'\)|[\w.]+),\s*INTERVAL\s+(\?|\d+)\s+(SECOND|MINUTE|HOUR|DAY)\)/gi,
+    (_match, operation, value, amount, unit) => {
+      const sign = operation.toUpperCase() === 'ADD' ? '+' : '-'
+      return `datetime(${value}, '${sign}' || ${amount} || ' ${unit.toLowerCase()}s')`
+    })
+  output = output.replace(/TIMESTAMPDIFF\((SECOND|MINUTE|HOUR|DAY),\s*(COALESCE\([^)]*\)|[\w.]+),\s*(CURRENT_TIMESTAMP|date\('now'\)|[\w.]+)\)/gi,
+    (_match, unit, start, end) => {
+      const divisor = unitSeconds[unit.toUpperCase()] ?? 1
+      return `CAST((julianday(${end}) - julianday(${start})) * 86400 / ${divisor} AS INTEGER)`
+    })
+  return output
+}
+
+function alterIndexSql(sql) {
+  const add = sql.match(/^\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+(UNIQUE\s+|FULLTEXT\s+)?KEY\s+(\w+)\s*\(([^)]+(?:\)\s*)?)\)\s*$/i)
+  if (add) {
+    const [, table, kind = '', name, columns] = add
+    const normalizedColumns = columns.replace(/(\w+)\s*\(\s*\d+\s*\)/g, '$1')
+    return `CREATE ${/UNIQUE/i.test(kind) ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS ${name} ON ${table} (${normalizedColumns})`
+  }
+  const drop = sql.match(/^\s*ALTER\s+TABLE\s+\w+\s+DROP\s+INDEX\s+(\w+)\s*$/i)
+  if (drop) return `DROP INDEX IF EXISTS ${drop[1]}`
+  if (/^\s*ALTER\s+TABLE\s+\w+\s+MODIFY\s+COLUMN/i.test(sql)) return ''
+  return sql
+}
+
+export function translateMysqlSql(source) {
+  let sql = `${source ?? ''}`.trim().replace(/;\s*$/, '')
+  if (!sql) return ''
+  if (/^CREATE\s+TABLE/i.test(sql)) return createTableSql(sql)
+  sql = alterIndexSql(sql)
+  if (!sql) return ''
+  sql = normalizeColumnTypes(sql)
+    .replace(/^UPDATE\s+(\w+)\s+(\w+)\s+SET\s+\2\./i, 'UPDATE $1 AS $2 SET ')
+    .replace(/INSERT\s+IGNORE/gi, 'INSERT OR IGNORE')
+    .replace(/\s+FOR\s+UPDATE\b/gi, '')
+    .replace(/\bNOW\(\)/gi, 'CURRENT_TIMESTAMP')
+    .replace(/\bCURDATE\(\)/gi, "date('now')")
+    .replace(/DATE_SUB\(CURRENT_TIMESTAMP,\s*INTERVAL\s+\?\s+DAY\)/gi, "datetime(CURRENT_TIMESTAMP, '-' || ? || ' days')")
+    .replace(/ON\s+DUPLICATE\s+KEY\s+UPDATE/gi, 'ON CONFLICT DO UPDATE SET')
+    .replace(/VALUES\((\w+)\)/gi, 'excluded.$1')
+    .replace(/(GENERATED\s+ALWAYS\s+AS\s*\([\s\S]+\))\s+STORED$/i, '$1 VIRTUAL')
+    .replace(/\bLAST_INSERT_ID\(\)/gi, 'last_insert_rowid()')
+    .replace(/\s+COLLATE\s+utf8mb4_unicode_ci/gi, ' COLLATE NOCASE')
+    // MySQL 用两个反斜杠表示单字符转义符，SQLite 字符串不会按该规则折叠。
+    .replace(/\s+ESCAPE\s+'\\\\'/gi, " ESCAPE '\\'")
+    .replace(/MATCH\(([^)]+)\)\s+AGAINST\s*\(\?\s+IN\s+BOOLEAN\s+MODE\)/gi, "LOWER(COALESCE($1, '')) LIKE LOWER(?)")
+  sql = intervalSql(sql)
+  const limitedDelete = sql.match(/^DELETE\s+FROM\s+(\w+)\s+WHERE\s+([\s\S]+)\s+LIMIT\s+(\?|\d+)$/i)
+  if (limitedDelete) {
+    const [, table, where, limit] = limitedDelete
+    return `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ${limit})`
+  }
+  return sql
+}
+
+function resultRows(rows) {
+  return rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [
+    key,
+    value instanceof Uint8Array && !Buffer.isBuffer(value) ? Buffer.from(value) : value,
+  ])))
+}
+
+export class SqliteConnection {
+  constructor(database, databasePath) {
+    this.database = database
+    this.databasePath = databasePath
+    this.driver = 'sqlite'
+    this.closed = false
+    database.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
+    database.function('CONCAT', { varargs: true }, (...values) => values.filter((value) => value !== null).join(''))
+    database.function('GREATEST', { varargs: true }, (...values) => Math.max(...values.map(Number)))
+    database.function('LEAST', { varargs: true }, (...values) => Math.min(...values.map(Number)))
+    database.function('IF', (condition, truthy, falsy) => condition ? truthy : falsy)
+    database.function('CHAR_LENGTH', (value) => [...`${value ?? ''}`].length)
+    database.function('FIELD', { varargs: true }, (value, ...candidates) => candidates.findIndex((candidate) => candidate === value) + 1)
+    database.function('STR_TO_DATE', (value, _format) => normalizeDate(value)?.toISOString().replace('T', ' ').slice(0, 19) ?? null)
+    database.function('DATE_FORMAT', mysqlDateFormat)
+    database.function('SHA2', (value, bits) => createHash(Number(bits) === 512 ? 'sha512' : 'sha256')
+      .update(`${value ?? ''}`)
+      .digest('hex'))
+    database.function('SUBSTRING_INDEX', (value, delimiter, count) => {
+      const parts = `${value ?? ''}`.split(`${delimiter ?? ''}`)
+      const size = Number(count)
+      if (!Number.isFinite(size) || size === 0) return ''
+      return size > 0 ? parts.slice(0, size).join(`${delimiter}`) : parts.slice(size).join(`${delimiter}`)
+    })
+    database.function('REGEXP', (pattern, value) => {
+      try { return new RegExp(`${pattern}`, 'iu').test(`${value ?? ''}`) ? 1 : 0 } catch { return 0 }
+    })
+  }
+
+  async query(source, params = []) {
+    let raw = `${source ?? ''}`.trim()
+    let queryParams = params
+    const bulkRows = Array.isArray(params) && params.length === 1 && Array.isArray(params[0])
+      ? params[0].filter(Array.isArray)
+      : []
+    if (/\bVALUES\s+\?\s*$/i.test(raw) && bulkRows.length) {
+      const placeholders = bulkRows.map((row) => `(${row.map(() => '?').join(', ')})`).join(', ')
+      raw = raw.replace(/\bVALUES\s+\?\s*$/i, `VALUES ${placeholders}`)
+      queryParams = bulkRows.flat()
+    }
+    if (/^SELECT\s+DATABASE\(\)/i.test(raw)) return [[{ database_name: this.databasePath }], []]
+    if (/^SELECT\s+GET_LOCK/i.test(raw)) return [[{ acquired: 1 }], []]
+    if (/^SELECT\s+RELEASE_LOCK/i.test(raw)) return [[{ released: 1 }], []]
+    if (/^UPDATE\s+\w+\s+\w+\s+INNER\s+JOIN/i.test(raw) && !/\bWHERE\b/i.test(raw)) return [{ affectedRows: 0 }, []]
+    const sql = translateMysqlSql(raw)
+    if (!sql) return [{ affectedRows: 0 }, []]
+    try {
+      const statement = this.database.prepare(sql)
+      const values = Array.isArray(queryParams) ? queryParams.map((value) => value === undefined ? null : value) : []
+      if (/^(?:SELECT|WITH|PRAGMA|EXPLAIN)\b/i.test(sql)) return [resultRows(statement.all(...values)), []]
+      const result = statement.run(...values)
+      return [{
+        affectedRows: Number(result.changes ?? 0),
+        changedRows: Number(result.changes ?? 0),
+        insertId: Number(result.lastInsertRowid ?? 0),
+      }, []]
+    } catch (error) {
+      error.sqliteSql = sql
+      if (process.env.SQLITE_DEBUG === '1') console.error(`[sqlite] ${sql}`)
+      throw sqliteError(error)
+    }
+  }
+
+  execute(source, params = []) {
+    return this.query(source, params)
+  }
+
+  async beginTransaction() { this.database.exec('BEGIN IMMEDIATE') }
+  async commit() { this.database.exec('COMMIT') }
+  async rollback() {
+    try { this.database.exec('ROLLBACK') } catch { /* no active transaction */ }
+  }
+  release() { this.close() }
+  async end() { this.close() }
+  close() {
+    if (this.closed) return
+    this.closed = true
+    this.database.close()
+  }
+}
+
+export async function createSqliteConnection(config) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const databasePath = path.resolve(config.path)
+  await mkdir(path.dirname(databasePath), { recursive: true })
+  return new SqliteConnection(new DatabaseSync(databasePath), databasePath)
+}
+
+export function createSqlitePool(config) {
+  return {
+    async getConnection() { return createSqliteConnection(config) },
+    async end() {},
+  }
+}

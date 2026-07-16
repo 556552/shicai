@@ -78,6 +78,8 @@ export type {
 } from './memoryTypes'
 
 export type DbConfig = {
+  driver: 'sqlite' | 'mysql'
+  path: string
   host: string
   port: number
   user: string
@@ -832,9 +834,11 @@ export type BackupData = {
 }
 
 export const DEFAULT_DB_CONFIG: DbConfig = {
-  host: '127.0.0.1',
-  port: 3306,
-  user: 'root',
+  driver: 'sqlite',
+  path: 'server-data/random-token-studio.sqlite3',
+  host: '',
+  port: 0,
+  user: '',
   password: '',
   database: 'random_token_studio',
 }

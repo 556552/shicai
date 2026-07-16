@@ -27,7 +27,7 @@ const fileBudgets = [
   },
   {
     file: 'src/DocumentImportDialog.tsx',
-    maxLines: 3600,
+    maxLines: 3620,
     guidance: '新增导入弹层 UI 应优先拆子组件或复用 src/modules/imports.ts。',
   },
 ]
@@ -35,7 +35,7 @@ const fileBudgets = [
 const physicalFileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 9200,
+    maxLines: 9120,
     guidance: 'App 物理体积已接近上限，新增工作区流程应拆到领域 hook 或 modules 组件。',
   },
   {

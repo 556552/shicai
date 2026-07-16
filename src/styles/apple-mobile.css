@@ -1153,12 +1153,12 @@
   }
 
   .mobile-nav-item.active {
-    color: var(--apple-accent);
+    color: var(--apple-accent-hover);
     background: var(--apple-red-soft);
   }
 
   .mobile-tab-bar .mobile-nav-item[aria-current='page'] {
-    color: var(--apple-accent);
+    color: var(--apple-accent-hover);
     background: var(--apple-red-soft);
   }
 

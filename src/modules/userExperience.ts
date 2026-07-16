@@ -1,5 +1,11 @@
 import type { ComplexMaterialPayload } from './appSupport'
-import type { WorkspaceModule } from './workspaceShell'
+import {
+  DEFAULT_WORKSPACE_MODULE_ORDER,
+  isWorkspaceModule,
+  normalizeWorkspaceModuleOrder,
+  workspaceModuleLabel,
+  type WorkspaceModule,
+} from './workspaceRegistry'
 
 export type UserThemeMode = 'system' | 'light' | 'dark'
 
@@ -18,28 +24,13 @@ const RECENT_OPEN_LIMIT = 10
 const RECENT_OPEN_ENTRIES_KEY = 'random-token-studio:recent-open:v1'
 const WORKSPACE_MODULE_ORDER_KEY = 'random-token-studio:workspace-module-order:v1'
 
-export const DEFAULT_WORKSPACE_MODULE_ORDER: WorkspaceModule[] = [
-  'generator',
-  'materials',
-  'history',
-  'memory',
-  'imports',
-]
+export { DEFAULT_WORKSPACE_MODULE_ORDER, normalizeWorkspaceModuleOrder, workspaceModuleLabel }
 
 export const THEME_OPTIONS: Array<{ value: UserThemeMode; label: string }> = [
   { value: 'system', label: '跟随系统' },
   { value: 'light', label: '浅色' },
   { value: 'dark', label: '深色' },
 ]
-
-export const WORKSPACE_MODULE_LABELS: Record<WorkspaceModule, string> = {
-  generator: '生成',
-  history: '历史',
-  memory: '记忆',
-  materials: '素材库',
-  backgrounds: '背景库',
-  imports: '导入任务',
-}
 
 export const STARTER_MATERIAL_GROUP_NAME = '新手示例素材库'
 export const STARTER_QUOTE_GROUP_NAME = '新手示例语录'
@@ -82,11 +73,6 @@ export const STARTER_QUOTE_LINES = [
   '随机不是无规则，公平性需要被观察和解释。',
 ]
 
-const WORKSPACE_MODULE_SET = new Set<WorkspaceModule>([
-  ...DEFAULT_WORKSPACE_MODULE_ORDER,
-  'backgrounds',
-])
-const PRIMARY_WORKSPACE_MODULE_SET = new Set<WorkspaceModule>(DEFAULT_WORKSPACE_MODULE_ORDER)
 const THEME_MODE_SET = new Set<UserThemeMode>(THEME_OPTIONS.map((option) => option.value))
 
 function readLocalStorageJson(key: string): unknown {
@@ -111,18 +97,6 @@ function writeLocalStorageJson(key: string, value: unknown) {
 export function normalizeThemeMode(value: unknown): UserThemeMode {
   const mode = safeText(value).trim() as UserThemeMode
   return THEME_MODE_SET.has(mode) ? mode : 'system'
-}
-
-export function workspaceModuleLabel(module: WorkspaceModule) {
-  return WORKSPACE_MODULE_LABELS[module] ?? module
-}
-
-export function normalizeWorkspaceModuleOrder(value: unknown): WorkspaceModule[] {
-  const raw = Array.isArray(value) ? value : []
-  const order = raw.filter((item): item is WorkspaceModule =>
-    PRIMARY_WORKSPACE_MODULE_SET.has(item as WorkspaceModule),
-  )
-  return [...new Set([...order, ...DEFAULT_WORKSPACE_MODULE_ORDER])]
 }
 
 export function readStoredWorkspaceModuleOrder(): WorkspaceModule[] {
@@ -159,7 +133,7 @@ function normalizeRecentOpenEntry(value: unknown): RecentOpenEntry | null {
     kind: kind === 'material_group' || kind === 'global_search' ? kind : 'module',
     title,
     subtitle: safeText(safeGet(value, 'subtitle')) || undefined,
-    module: WORKSPACE_MODULE_SET.has(module) ? module : undefined,
+    module: isWorkspaceModule(module) ? module : undefined,
     groupId: safePositiveNumber(safeGet(value, 'groupId')),
     query: safeText(safeGet(value, 'query')) || undefined,
     openedAt: safeText(safeGet(value, 'openedAt')) || new Date().toISOString(),
