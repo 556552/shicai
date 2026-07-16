@@ -129,13 +129,14 @@ export function GeneratorInspector({
               <span>结果展示</span>
               {displayControls}
             </div>
-            <GenerationPresetPanel {...preset} />
+            <GenerationPresetPanel {...preset} management={false} />
             <GenerationBasicsPanel {...basics} />
             <GenerationOptionsPanel {...options} />
           </>
         )}
         advanced={(
           <>
+            <GenerationPresetPanel {...preset} />
             <RandomRulePanel {...rule} />
             <div className="generation-display-settings advanced">
               <span>展示与诊断</span>

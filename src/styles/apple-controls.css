@@ -165,7 +165,7 @@ select:focus,
 }
 
 .native-action-button.active {
-  color: var(--apple-accent);
+  color: var(--semantic-action-on-soft);
   background: var(--apple-red-soft);
 }
 

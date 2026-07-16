@@ -36,6 +36,7 @@ export type {
   LastSave,
   MaterialDetail,
   MaterialDetailViewer,
+  MaterialCategory,
   MaterialGroup,
   MaterialInputMode,
   MaterialItemMetaPatch,

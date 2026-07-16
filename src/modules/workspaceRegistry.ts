@@ -38,7 +38,7 @@ const registrations = [
     mobile: true,
     icon: Shuffle,
     describe: (metrics) => metricDescription(metrics.random, '', '准备生成'),
-    load: () => import('./randomPanels'),
+    load: () => import('./generatorInspector'),
   },
   {
     id: 'materials',
@@ -51,7 +51,7 @@ const registrations = [
     mobile: true,
     icon: Layers,
     describe: (metrics) => metricDescription(metrics.materials, ' 条素材'),
-    load: () => import('./materialPanels'),
+    load: () => import('./materialLibraryWorkspace'),
   },
   {
     id: 'history',

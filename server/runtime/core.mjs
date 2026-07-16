@@ -815,7 +815,8 @@ async function collectBackupData(conn, options = {}) {
   if (estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
     throw new Error(`图片数据超过 ${formatBytes(MAX_BACKUP_ASSET_BYTES)}，请分批导出素材或先清理不需要的图片`)
   }
-  const [groupRows] = await conn.query('SELECT id, name, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
+  const [categoryRows] = await conn.query('SELECT id, name, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC')
+  const [groupRows] = await conn.query('SELECT id, name, category_id, sort_order, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
   const [itemRows] = await conn.query(
     `SELECT i.id, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight, i.content_hash,
        i.note, i.favorite, i.pinned, i.source_meta_json
@@ -930,12 +931,24 @@ async function collectBackupData(conn, options = {}) {
   `)
   const presets = await loadPresets(conn)
 
+  const categoryBackupIdById = new Map(
+    categoryRows.map((category) => [Number(category.id), `category-${category.id}`]),
+  )
+  const categories = categoryRows.map((category) => ({
+    backupId: categoryBackupIdById.get(Number(category.id)),
+    name: category.name,
+    sortOrder: Number(category.sort_order ?? 0),
+  }))
   const groupsById = new Map(
     groupRows.map((group) => [
       Number(group.id),
       {
         backupId: `group-${group.id}`,
         name: group.name,
+        categoryBackupId: group.category_id === null
+          ? null
+          : categoryBackupIdById.get(Number(group.category_id)) ?? null,
+        sortOrder: Number(group.sort_order ?? 0),
         displayConfig: normalizeGroupDisplayConfig(parseJsonObject(group.display_config_json)),
         items: [],
       },
@@ -1211,12 +1224,13 @@ async function collectBackupData(conn, options = {}) {
     .filter((log) => log.planBackupId && log.historyBackupId)
 
   return {
-    version: assetMode === 'path' ? 6 : 5,
+    version: assetMode === 'path' ? 7 : 6,
     exportedAt: new Date().toISOString(),
     assetBytes,
     warnings,
     defaultGroupName,
     settings,
+    categories,
     groups: [...groupsById.values()],
     quoteGroups,
     backgroundAssets,
@@ -1289,23 +1303,44 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
     await conn.query('DELETE FROM material_groups')
+    await conn.query('DELETE FROM material_categories')
     await conn.query('DELETE FROM background_assets')
     await conn.query('DELETE FROM quote_items')
     await conn.query('DELETE FROM quote_groups')
 
     const usedNames = new Set()
+    const usedCategoryNames = new Set()
+    const categoryKeyToId = new Map()
     const groupNameToId = new Map()
     const itemKeyToId = new Map()
     const historyKeyToId = new Map()
     const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
 
+    for (const category of Array.isArray(backup.categories) ? backup.categories : []) {
+      const categoryName = uniqueGroupName(category.name, usedCategoryNames)
+      const [result] = await conn.execute(
+        'INSERT INTO material_categories (name, sort_order) VALUES (?, ?)',
+        [categoryName, Math.max(0, Math.floor(Number(category.sortOrder ?? 0)))],
+      )
+      const categoryId = Number(result.insertId)
+      categoryKeyToId.set(categoryName, categoryId)
+      categoryKeyToId.set(`${category.name ?? ''}`.trim(), categoryId)
+      if (category.backupId) categoryKeyToId.set(`${category.backupId}`.trim(), categoryId)
+    }
+
     for (const group of groups) {
       const groupName = uniqueGroupName(group.name, usedNames)
       const displayConfig = normalizeGroupDisplayConfig(group.displayConfig)
-      const [result] = await conn.execute('INSERT INTO material_groups (name, display_config_json) VALUES (?, ?)', [
-        groupName,
-        JSON.stringify(displayConfig),
-      ])
+      const categoryId = categoryKeyToId.get(`${group.categoryBackupId ?? group.categoryName ?? ''}`.trim()) ?? null
+      const [result] = await conn.execute(
+        'INSERT INTO material_groups (name, category_id, sort_order, display_config_json) VALUES (?, ?, ?, ?)',
+        [
+          groupName,
+          categoryId,
+          Math.max(0, Math.floor(Number(group.sortOrder ?? 0))),
+          JSON.stringify(displayConfig),
+        ],
+      )
       const groupId = Number(result.insertId)
       groupNameToId.set(group.name, groupId)
       groupNameToId.set(groupName, groupId)

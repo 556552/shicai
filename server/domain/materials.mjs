@@ -44,6 +44,22 @@ export function createMaterialsCommands(ctx) {
       return service.create_group(payload, req)
     },
 
+    async create_material_category(payload, req) {
+      return service.create_material_category(payload, req)
+    },
+
+    async rename_material_category(payload, req) {
+      return service.rename_material_category(payload, req)
+    },
+
+    async delete_material_category(payload, req) {
+      return service.delete_material_category(payload, req)
+    },
+
+    async assign_groups_to_category(payload, req) {
+      return service.assign_groups_to_category(payload, req)
+    },
+
     async copy_group(payload, req) {
       return service.copy_group(payload, req)
     },

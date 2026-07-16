@@ -819,10 +819,10 @@ export function MaterialsInspector({
             className="native-action-button primary"
             type="button"
             onClick={onOpenCurrentOrCreate}
-            disabled={!statusOk || busy}
+            disabled={!statusOk || busy || !selectedGroupId}
           >
             <Layers size={16} />
-            <span>{selectedGroupId ? '打开当前库' : '创建素材库'}</span>
+            <span>{selectedGroupId ? '打开当前库' : '请先创建素材库'}</span>
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
             <RefreshCw size={16} />
@@ -1092,6 +1092,9 @@ export type MemoryInspectorProps = {
   dueCount: number
   upcomingCount: number
   leechCount: number
+  hasPlans: boolean
+  historyCount: number
+  autoAddEnabled: boolean
   statusOk: boolean
   busy: boolean
   onRequestNotificationPermission: () => void | Promise<void>
@@ -1105,6 +1108,9 @@ export function MemoryInspector({
   dueCount,
   upcomingCount,
   leechCount,
+  hasPlans,
+  historyCount,
+  autoAddEnabled,
   statusOk,
   busy,
   onRequestNotificationPermission,
@@ -1112,6 +1118,30 @@ export function MemoryInspector({
   onUndoLastReview,
   onRefresh,
 }: MemoryInspectorProps) {
+  if (!hasPlans) {
+    return (
+      <div className="tab-page module-inspector-page">
+        <NativeInspectorSection eyebrow="记忆" title={autoAddEnabled ? '等待首次生成' : '准备开始'}>
+          <p className="module-inspector-note">
+            {autoAddEnabled
+              ? '自动加入已开启，新的生成结果会进入记忆队列。'
+              : '在主区域开启自动加入，或将已有历史批量转为记忆计划。'}
+          </p>
+          <div className="module-inspector-action-list">
+            <NativeButton className="native-action-button" type="button" onClick={onBackfillMemory} disabled={!statusOk || busy || historyCount === 0}>
+              <History size={16} />
+              <span>{historyCount > 0 ? `加入 ${historyCount} 条历史` : '暂无历史可加入'}</span>
+            </NativeButton>
+            <NativeButton className="native-action-button" type="button" onClick={onRequestNotificationPermission} disabled={!statusOk || busy}>
+              <Clock3 size={16} />
+              <span>设置复习通知</span>
+            </NativeButton>
+          </div>
+        </NativeInspectorSection>
+      </div>
+    )
+  }
+
   return (
     <div className="tab-page module-inspector-page">
       <NativeInspectorSection eyebrow="记忆" title={`${dueCount} 待复习`}>

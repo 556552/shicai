@@ -247,6 +247,32 @@ function validateCreateGroup(payload) {
   return {
     ...source,
     name: requiredString(source.name, '素材库名称', 80),
+    categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'),
+  }
+}
+
+function validateCreateMaterialCategory(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    name: requiredString(source.name, '大类名称', 80),
+  }
+}
+
+function validateRenameMaterialCategory(payload) {
+  const source = validateIdPayload(payload, 'id', '大类 ID')
+  return {
+    ...source,
+    name: requiredString(source.name, '大类名称', 80),
+  }
+}
+
+function validateAssignGroupsToCategory(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupIds: positiveIntegerArray(source.groupIds, '素材库列表', 500, 1),
+    categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'),
   }
 }
 
@@ -980,12 +1006,14 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   cleanup_import_session_staging: validateImportSessionId,
   cleanup_import_sessions: validateCleanupImportSessions,
   cleanup_unused_tags: validateGroupIdPayload,
+  assign_groups_to_category: validateAssignGroupsToCategory,
   create_import_session: validateCreateImportSession,
   clear_group_items: (payload) => validateIdPayload(payload, 'groupId', '素材库 ID'),
   clear_random_stats: validateGroupIdPayload,
   copy_group: validateCopyGroup,
   copy_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
   create_group: validateCreateGroup,
+  create_material_category: validateCreateMaterialCategory,
   create_quote_group: validateQuoteGroup,
   create_backup: emptyPayload,
   commit_import_session: validateCommitImportSession,
@@ -993,6 +1021,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   delete_auto_tag_rule: validateAutoTagRuleMutation,
   delete_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
   delete_group: (payload) => validateIdPayload(payload, 'id', '素材库 ID'),
+  delete_material_category: (payload) => validateIdPayload(payload, 'id', '大类 ID'),
   delete_history: validateHistoryMutation,
   delete_item: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   delete_preset: validatePresetMutation,
@@ -1043,6 +1072,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   record_quote_click: (payload) => validateIdPayload(payload, 'id', '语录 ID'),
   record_display_observation: validateDisplayObservation,
   rename_group: validateRenameGroup,
+  rename_material_category: validateRenameMaterialCategory,
   rename_quote_group: validateRenameQuoteGroup,
   rename_tag: validateRenameTag,
   restore_material_version: validateRestoreMaterialVersion,

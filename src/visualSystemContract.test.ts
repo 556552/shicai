@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
 import historySource from './modules/historyPanel.tsx?raw'
 import identitySource from './modules/workspaceIdentity.tsx?raw'
+import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import workspaceSource from './modules/workspaceShell.tsx?raw'
 
 // Keep test-only file access out of the browser type surface used by the application build.
@@ -81,11 +82,13 @@ describe('visual system contract', () => {
     expect(identityStyles).toContain('.workspace-metric-strip')
     expect(identitySource).toContain('WorkspacePageOverview')
 
-    for (const module of ['materials', 'generator', 'memory']) {
+    for (const module of ['generator', 'memory']) {
       expect(appSource).toContain(`module="${module}"`)
     }
+    expect(materialWorkspaceSource).toContain('module="materials"')
     expect(historySource).toContain('module="history"')
-    expect(appSource.match(/<WorkspacePageOverview/g)).toHaveLength(3)
+    expect(appSource.match(/<WorkspacePageOverview/g)).toHaveLength(2)
+    expect(materialWorkspaceSource).toContain('<WorkspacePageOverview')
     expect(historySource).toContain('<WorkspacePageOverview')
   })
 })

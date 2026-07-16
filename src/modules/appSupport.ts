@@ -130,6 +130,8 @@ export type SmartSeparatorPreviewState = {
 export type MaterialGroup = {
   id: number
   name: string
+  categoryId?: number | null
+  sortOrder?: number
   displayConfig: MaterialGroupDisplayConfig
   displayFeedback?: DisplayConfigFeedback | null
   archived?: boolean
@@ -138,6 +140,16 @@ export type MaterialGroup = {
   updatedAt: string
   itemCount: number
   enabledCount?: number
+}
+
+export type MaterialCategory = {
+  id: number
+  name: string
+  sortOrder: number
+  groupCount: number
+  itemCount: number
+  createdAt: string
+  updatedAt: string
 }
 
 export type MaterialItem = {
@@ -581,6 +593,7 @@ export type AppData = {
   dbConfig: DbConfig
   status: ConnectionStatus
   settings: AppSettings
+  categories?: MaterialCategory[]
   groups: MaterialGroup[]
   activeGroupId: number | null
   items: MaterialItem[]
@@ -781,8 +794,17 @@ export type BackupData = {
   warnings?: string[]
   defaultGroupName: string | null
   settings: AppSettings
-  groups: Array<{
+  categories?: Array<{
+    backupId?: string
     name: string
+    sortOrder?: number
+  }>
+  groups: Array<{
+    backupId?: string
+    name: string
+    categoryBackupId?: string | null
+    categoryName?: string | null
+    sortOrder?: number
     items: Array<{
       backupId?: string
       itemType?: string

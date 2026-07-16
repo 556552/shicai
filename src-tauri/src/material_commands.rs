@@ -33,18 +33,189 @@ pub(crate) fn load_material_page(
 }
 
 #[tauri::command]
-pub(crate) fn create_group(app: AppHandle, name: String) -> AppResult<MutationResult> {
+pub(crate) fn create_group(
+    app: AppHandle,
+    name: String,
+    category_id: Option<u64>,
+) -> AppResult<MutationResult> {
     let name = non_empty_name(&name, "素材库名称")?;
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
+    if let Some(id) = category_id {
+        if !material_category_exists(&mut conn, id)? {
+            return Err("目标大类不存在".to_string());
+        }
+    }
     conn.exec_drop(
-        "INSERT INTO material_groups (name) VALUES (:name)",
-        params! { "name" => &name },
+        "INSERT INTO material_groups (name, category_id) VALUES (:name, :category_id)",
+        params! { "name" => &name, "category_id" => category_id },
     )
     .map_err(|err| format!("无法创建素材库：{err}"))?;
     Ok(MutationResult {
         message: format!("已创建素材库：{name}"),
         data: app_data(&app, Some(conn.last_insert_id())),
+    })
+}
+
+fn material_category_exists(conn: &mut PooledConn, id: u64) -> AppResult<bool> {
+    Ok(conn
+        .exec_first::<u64, _, _>(
+            "SELECT COUNT(*) FROM material_categories WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取素材库大类：{err}"))?
+        .unwrap_or_default()
+        > 0)
+}
+
+fn material_category_name_exists(
+    conn: &mut PooledConn,
+    name: &str,
+    excluded_id: Option<u64>,
+) -> AppResult<bool> {
+    let count = if let Some(id) = excluded_id {
+        conn.exec_first::<u64, _, _>(
+            "SELECT COUNT(*) FROM material_categories WHERE name = :name AND id <> :id",
+            params! { "name" => name, "id" => id },
+        )
+    } else {
+        conn.exec_first::<u64, _, _>(
+            "SELECT COUNT(*) FROM material_categories WHERE name = :name",
+            params! { "name" => name },
+        )
+    }
+    .map_err(|err| format!("无法检查大类名称：{err}"))?
+    .unwrap_or_default();
+    Ok(count > 0)
+}
+
+#[tauri::command]
+pub(crate) fn create_material_category(
+    app: AppHandle,
+    name: String,
+) -> AppResult<MutationResult> {
+    let name = non_empty_name(&name, "大类名称")?;
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if material_category_name_exists(&mut conn, &name, None)? {
+        return Err("大类名称已存在".to_string());
+    }
+    let sort_order = conn
+        .query_first::<u64, _>("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM material_categories")
+        .map_err(|err| format!("无法计算大类顺序：{err}"))?
+        .unwrap_or_default();
+    conn.exec_drop(
+        "INSERT INTO material_categories (name, sort_order) VALUES (:name, :sort_order)",
+        params! { "name" => &name, "sort_order" => sort_order },
+    )
+    .map_err(|err| format!("无法创建大类：{err}"))?;
+    Ok(MutationResult {
+        message: format!("已创建大类：{name}"),
+        data: app_data(&app, None),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn rename_material_category(
+    app: AppHandle,
+    id: u64,
+    name: String,
+) -> AppResult<MutationResult> {
+    let name = non_empty_name(&name, "大类名称")?;
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !material_category_exists(&mut conn, id)? {
+        return Err("大类不存在".to_string());
+    }
+    if material_category_name_exists(&mut conn, &name, Some(id))? {
+        return Err("大类名称已存在".to_string());
+    }
+    conn.exec_drop(
+        "UPDATE material_categories SET name = :name WHERE id = :id",
+        params! { "name" => &name, "id" => id },
+    )
+    .map_err(|err| format!("无法重命名大类：{err}"))?;
+    Ok(MutationResult {
+        message: "大类已重命名".to_string(),
+        data: app_data(&app, None),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn delete_material_category(app: AppHandle, id: u64) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if !material_category_exists(&mut conn, id)? {
+        return Err("大类不存在".to_string());
+    }
+    begin_transaction(&mut conn, "无法开始删除大类事务")?;
+    let result: AppResult<()> = (|| {
+        conn.exec_drop(
+            "UPDATE material_groups SET category_id = NULL WHERE category_id = :id AND deleted_at IS NULL",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法移出大类下的素材库：{err}"))?;
+        conn.exec_drop(
+            "DELETE FROM material_categories WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法删除大类：{err}"))?;
+        Ok(())
+    })();
+    match result {
+        Ok(()) => {
+            commit_transaction(&mut conn, "无法提交删除大类事务")?;
+            Ok(MutationResult {
+                message: "大类已删除，原素材库已移到未分类".to_string(),
+                data: app_data(&app, None),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+pub(crate) fn assign_groups_to_category(
+    app: AppHandle,
+    group_ids: Vec<u64>,
+    category_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    let group_ids = unique_ids(group_ids);
+    if group_ids.is_empty() {
+        return Err("请先选择素材库".to_string());
+    }
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    if let Some(id) = category_id {
+        if !material_category_exists(&mut conn, id)? {
+            return Err("目标大类不存在".to_string());
+        }
+    }
+    let group_id_list = id_list(&group_ids);
+    let existing_count = conn
+        .query_first::<u64, _>(format!(
+            "SELECT COUNT(*) FROM material_groups WHERE id IN ({group_id_list}) AND deleted_at IS NULL AND archived = 0"
+        ))
+        .map_err(|err| format!("无法读取素材库：{err}"))?
+        .unwrap_or_default();
+    if existing_count != group_ids.len() as u64 {
+        return Err("部分素材库不存在或已归档".to_string());
+    }
+    conn.exec_drop(
+        format!("UPDATE material_groups SET category_id = :category_id WHERE id IN ({group_id_list}) AND deleted_at IS NULL AND archived = 0"),
+        params! { "category_id" => category_id },
+    )
+    .map_err(|err| format!("无法整理素材库：{err}"))?;
+    Ok(MutationResult {
+        message: if category_id.is_some() {
+            format!("已整理 {} 个素材库", group_ids.len())
+        } else {
+            format!("已将 {} 个素材库移到未分类", group_ids.len())
+        },
+        data: app_data(&app, None),
     })
 }
 
@@ -82,9 +253,9 @@ fn material_group_copy_name(conn: &mut PooledConn, base_name: &str) -> AppResult
 pub(crate) fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    let (source_name, display_config_json) = conn
-        .exec_first::<(String, Option<String>), _, _>(
-            "SELECT name, display_config_json FROM material_groups WHERE id = :id AND deleted_at IS NULL AND archived = 0",
+    let (source_name, category_id, sort_order, display_config_json) = conn
+        .exec_first::<(String, Option<u64>, u64, Option<String>), _, _>(
+            "SELECT name, category_id, sort_order, display_config_json FROM material_groups WHERE id = :id AND deleted_at IS NULL AND archived = 0",
             params! { "id" => id },
         )
         .map_err(|err| format!("无法读取素材库：{err}"))?
@@ -96,8 +267,13 @@ pub(crate) fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppRe
     begin_transaction(&mut conn, "无法开始复制素材库事务")?;
     let result: AppResult<u64> = (|| {
         conn.exec_drop(
-            "INSERT INTO material_groups (name, display_config_json) VALUES (:name, :display_config_json)",
-            params! { "name" => &target_name, "display_config_json" => display_config_json },
+            "INSERT INTO material_groups (name, category_id, sort_order, display_config_json) VALUES (:name, :category_id, :sort_order, :display_config_json)",
+            params! {
+                "name" => &target_name,
+                "category_id" => category_id,
+                "sort_order" => sort_order,
+                "display_config_json" => display_config_json,
+            },
         )
         .map_err(|err| format!("无法复制素材库：{err}"))?;
         let new_group_id = conn.last_insert_id();
@@ -2054,11 +2230,21 @@ pub(crate) fn move_items_to_new_group(
             data: app_data(&app, group_id),
         });
     }
+    let category_id = if let Some(source_group_id) = group_id {
+        conn.exec_first::<Option<u64>, _, _>(
+            "SELECT category_id FROM material_groups WHERE id = :id AND deleted_at IS NULL",
+            params! { "id" => source_group_id },
+        )
+        .map_err(|err| format!("无法读取素材库大类：{err}"))?
+        .flatten()
+    } else {
+        None
+    };
     begin_transaction(&mut conn, "无法开始移动到新素材库事务")?;
     let result: AppResult<(u64, u64)> = (|| {
         conn.exec_drop(
-            "INSERT INTO material_groups (name) VALUES (:name)",
-            params! { "name" => &name },
+            "INSERT INTO material_groups (name, category_id) VALUES (:name, :category_id)",
+            params! { "name" => &name, "category_id" => category_id },
         )
         .map_err(|err| format!("无法创建素材库：{err}"))?;
         let new_group_id = conn.last_insert_id();

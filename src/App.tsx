@@ -157,7 +157,6 @@ import {
   DEFAULT_DB_CONFIG,
   DEFAULT_TEMPLATE,
   DISPLAY_DIAGNOSTICS_KEY,
-  GeneratorInspector,
   type AutomationTaskConfig,
   type ConfigTemplate,
   type GlobalSearchResult,
@@ -406,6 +405,7 @@ import type {
   ImportTaskItem,
   ImportTaskSession,
   LastSave,
+  MaterialCategory,
   MaterialDetail,
   MaterialDetailMode,
   MaterialDetailViewer,
@@ -460,6 +460,16 @@ const ImportsWorkspacePage = lazy(async () => {
   return { default: module.ImportsWorkspacePage }
 })
 
+const GeneratorInspector = lazy(async () => {
+  const module = await preloadWorkspaceModule('generator') as typeof import('./modules/generatorInspector')
+  return { default: module.GeneratorInspector }
+})
+
+const MaterialLibraryWorkspace = lazy(async () => {
+  const module = await preloadWorkspaceModule('materials') as typeof import('./modules/materialLibraryWorkspace')
+  return { default: module.MaterialLibraryWorkspace }
+})
+
 function App() {
   const [data, setData] = useState<AppData | null>(null)
   const [dbConfig, setDbConfig] = useState<DbConfig>(DEFAULT_DB_CONFIG)
@@ -469,9 +479,6 @@ function App() {
   const [mediaConsistencyReport, setMediaConsistencyReport] = useState<MediaConsistencyReport | null>(null)
   const [dataDiagnostics, setDataDiagnostics] = useState<DataDiagnostics | null>(null)
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null)
-  const [newGroupName, setNewGroupName] = useState('')
-  const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
-  const [renameValue, setRenameValue] = useState('')
   const [groupDisplayConfigDraft, setGroupDisplayConfigDraft] = useState<{
     groupId: number
     config: MaterialGroupDisplayConfig
@@ -648,7 +655,6 @@ function App() {
   const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
-  const [visibleMaterialLibraryCount, setVisibleMaterialLibraryCount] = useState(MATERIAL_LIBRARY_PAGE_SIZE)
   const [historySearchTerm, setHistorySearchTerm] = useState('')
   const [historySearchQuery, setHistorySearchQuery] = useState('')
   const [historyGroupFilter, setHistoryGroupFilter] = useState('current')
@@ -979,8 +985,6 @@ function App() {
     setEditingItemId(null)
     setEditingValue('')
     setEditingWeight(1)
-    setRenamingGroupId(null)
-    setRenameValue('')
     setMoveTargetGroupId(null)
     setBatchTagValue('')
     setMaterialInputMode('lines')
@@ -1715,8 +1719,6 @@ function App() {
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
   const materialLibraryGroups = useMemo(() => data?.groups ?? [], [data?.groups])
-  const visibleMaterialLibraryGroups = materialLibraryGroups.slice(0, visibleMaterialLibraryCount)
-  const hasMoreMaterialLibraries = visibleMaterialLibraryCount < materialLibraryGroups.length
   const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
   const generationMaterialOptions = useMemo(() => {
     const options = materialLibraryGroups.map((group) => ({
@@ -1735,10 +1737,6 @@ function App() {
   const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisibleMaterialLibraryCount(MATERIAL_LIBRARY_PAGE_SIZE), 0)
-    return () => window.clearTimeout(timer)
-  }, [materialLibraryGroups.length])
   const randomCandidateSummary = useMixedGroups
     ? `混合素材库 ${activeMixedGroupIds.length} 个`
     : data?.materialPage
@@ -1779,6 +1777,9 @@ function App() {
   )
 
   const memorySummary = data?.memory.summary
+  const memoryHasPlans = (memorySummary?.totalPlans ?? 0) > 0
+    || (data?.memory.dueReviews.length ?? 0) > 0
+    || (data?.memory.upcomingReviews.length ?? 0) > 0
   const maxMemoryDayCount = useMemo(
     () => Math.max(1, ...(data?.memory.dayCounts.map((day) => day.count) ?? [0])),
     [data?.memory.dayCounts],
@@ -3045,11 +3046,54 @@ function App() {
     if (!opened) return
     setNotice(`已打开${session.targetGroupName ?? `素材库 ${groupId}`}，可查看本次导入的 ${session.savedCount} 条素材`)
   }
-  async function createGroup() {
-    if (!newGroupName.trim()) return
-    await runAction(async () => {
-      const result = await materialBackend.createGroup(newGroupName)
-      setNewGroupName('')
+  async function createMaterialGroup(name: string, categoryId: number | null) {
+    return runAction(async () => {
+      const result = await materialBackend.createGroup(name, categoryId)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  async function createMaterialCategory(name: string) {
+    let createdCategoryId: number | null = null
+    const succeeded = await runAction(async () => {
+      const result = await materialBackend.createMaterialCategory(name)
+      const createdCategory = result.data.categories?.find((category) => category.name === name)
+      createdCategoryId = createdCategory?.id ?? null
+      applyData(result.data)
+      setNotice(result.message)
+    })
+    return succeeded ? createdCategoryId : null
+  }
+
+  async function renameMaterialCategory(categoryId: number, name: string) {
+    return runAction(async () => {
+      const result = await materialBackend.renameMaterialCategory(categoryId, name)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
+  function requestDeleteMaterialCategory(category: MaterialCategory) {
+    requestConfirm({
+      eyebrow: '删除素材库大类',
+      title: category.name,
+      description: `删除后，里面的 ${category.groupCount} 个素材库会回到“未分类”，素材库和素材不会删除。`,
+      confirmText: '删除大类',
+      danger: true,
+      onConfirm: async () => {
+        await runAction(async () => {
+          const result = await materialBackend.deleteMaterialCategory(category.id)
+          applyData(result.data)
+          setNotice(result.message)
+        })
+      },
+    })
+  }
+
+  async function assignMaterialGroups(groupIds: number[], categoryId: number | null) {
+    return runAction(async () => {
+      const result = await materialBackend.assignGroupsToCategory(groupIds, categoryId)
       applyData(result.data)
       setNotice(result.message)
     })
@@ -3094,12 +3138,9 @@ function App() {
       setNotice(`已载入新手示例数据：${STARTER_MATERIAL_GROUP_NAME} / ${STARTER_QUOTE_GROUP_NAME}`)
     })
   }
-  async function renameGroup() {
-    if (renamingGroupId === null || !renameValue.trim()) return
-    await runAction(async () => {
-      const result = await materialBackend.renameGroup(renamingGroupId, renameValue)
-      setRenamingGroupId(null)
-      setRenameValue('')
+  async function renameMaterialGroup(groupId: number, name: string) {
+    return runAction(async () => {
+      const result = await materialBackend.renameGroup(groupId, name)
       applyData(result.data)
       setNotice(result.message)
     })
@@ -6311,172 +6352,29 @@ function App() {
         <ContentPane>
           {activeWorkspaceModule === 'materials' ? (
             <>
-              <section className="workspace-module-page material-library-page">
-                <WorkspacePageOverview
-                  module="materials"
-                  eyebrow="内容资产"
-                  title="素材库"
-                  description={`${materialLibraryGroups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
-                  actions={(
-                    <div className="material-library-header-actions">
-                      <NativeButton className="native-action-button" type="button" onClick={() => openWorkspaceModule('backgrounds')}>
-                        <ImagePlus size={16} />
-                        <span>背景库 · {backgroundAssetTotalCount}</span>
-                      </NativeButton>
-                      <div className="material-library-create">
-                        <NativeTextField
-                          value={newGroupName}
-                          onChange={
-                            (event) => setNewGroupName(event.target.value)}
-                          onKeyDown={
-                            (event) => {
-                            if (event.key === 'Enter') void createGroup()
-                          }}
-                          placeholder="新素材库"
-                          disabled={!statusOk || busy}
-                        />
-                        <NativeButton className="native-icon-action primary" title="新增素材库" onClick={createGroup} disabled={!statusOk || busy}>
-                          <Plus size={18} />
-                        </NativeButton>
-                      </div>
-                    </div>
-                  )}
-                  summary={{ ariaLabel: '素材库摘要', items: [
-                      { label: '素材库', value: materialLibraryGroups.length }, { label: '素材总数', value: libraryMaterialTotalCount },
-                      { label: '当前选择', value: selectedGroup?.name ?? '未选择', tone: selectedGroup ? 'info' : 'neutral' },
-                      { label: '当前可用', value: selectedGroupEnabledCount, tone: selectedGroupEnabledCount ? 'success' : 'warning' },
-                    ] }}
+              <Suspense fallback={<WorkspaceModuleLoading module="materials" />}>
+                <MaterialLibraryWorkspace
+                  backgroundAssetTotalCount={backgroundAssetTotalCount}
+                  busy={busy}
+                  categories={data?.categories ?? []}
+                  groups={materialLibraryGroups}
+                  libraryMaterialTotalCount={libraryMaterialTotalCount}
+                  pageSize={MATERIAL_LIBRARY_PAGE_SIZE}
+                  selectedGroup={selectedGroup}
+                  selectedGroupId={selectedGroupId}
+                  statusOk={statusOk}
+                  onAssignGroups={assignMaterialGroups}
+                  onCreateCategory={createMaterialCategory}
+                  onCreateGroup={createMaterialGroup}
+                  onCreateStarterData={createStarterExampleData}
+                  onDeleteCategory={requestDeleteMaterialCategory}
+                  onDeleteGroup={setPendingDeleteGroup}
+                  onOpenBackgrounds={() => openWorkspaceModule('backgrounds')}
+                  onOpenGroup={openMaterialLibrary}
+                  onRenameCategory={renameMaterialCategory}
+                  onRenameGroup={renameMaterialGroup}
                 />
-                <div className="material-library-grid" aria-label="素材库列表">
-                  {materialLibraryGroups.length ? visibleMaterialLibraryGroups.map(
-                    (group) => {
-                    const active = group.id === selectedGroupId
-
-                    return (
-                      <article className={active ? 'material-library-card active' : 'material-library-card'} key={group.id}>
-                        {renamingGroupId === group.id ? (
-                          <div className="material-library-card-main editing">
-                            <WorkspaceIcon module="materials" size="card" />
-                            <span className="material-library-card-copy">
-                              <NativeTextField
-                                className="native-inline-input"
-                                value={renameValue}
-                                onChange={
-                                  (event) => setRenameValue(event.target.value)}
-                                onKeyDown={
-                                  (event) => {
-                                  if (event.key === 'Enter') void renameGroup()
-                                  if (event.key === 'Escape') setRenamingGroupId(null)
-                                }}
-                                autoFocus
-                              />
-                              <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材</small>
-                            </span>
-                          </div>
-                        ) : (
-                          <NativeButton
-                            className="material-library-card-main"
-                            type="button"
-                            aria-current={active ? 'page' : undefined}
-                            onClick={
-                              () => void openMaterialLibrary(group.id)}
-                            disabled={!statusOk || busy}
-                          >
-                            <WorkspaceIcon module="materials" size="card" />
-                            <span className="material-library-card-copy">
-                              <span className="material-library-card-title-line">
-                                <strong>{group.name}</strong>
-                                {active ? <em>当前</em> : null}
-                              </span>
-                              <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材</small>
-                            </span>
-                          </NativeButton>
-                        )}
-                        <div className="material-library-card-actions">
-                          {renamingGroupId === group.id ? (
-                            <>
-                              <NativeButton className="native-icon-action compact" title="保存" onClick={renameGroup} disabled={busy}>
-                                <Check size={15} />
-                              </NativeButton>
-                              <NativeButton className="native-icon-action compact" title="取消" onClick={
-                                () => setRenamingGroupId(null)} disabled={busy}>
-                                <X size={15} />
-                              </NativeButton>
-                            </>
-                          ) : (
-                            <>
-                              <NativeButton
-                                className="native-action-button"
-                                type="button"
-                                onClick={
-                                  () => void openMaterialLibrary(group.id)}
-                                disabled={!statusOk || busy}
-                              >
-                                打开
-                              </NativeButton>
-                              <NativeButton
-                                className="native-icon-action compact"
-                                title="重命名"
-                                onClick={
-                                  () => {
-                                  setRenamingGroupId(group.id)
-                                  setRenameValue(group.name)
-                                }}
-                                disabled={busy}
-                              >
-                                <Pencil size={15} />
-                              </NativeButton>
-                              <NativeButton
-                                className="native-icon-action compact danger"
-                                title="删除"
-                                onClick={
-                                  () => setPendingDeleteGroup(group)}
-                                disabled={busy}
-                              >
-                                <Trash2 size={15} />
-                              </NativeButton>
-                            </>
-                          )}
-                        </div>
-                      </article>
-                    )
-                  }) : (
-                    <NativeEmptyState
-                      className="native-empty-state"
-                      icon={<WorkspaceIcon module="materials" size="empty" />}
-                      title="暂无素材库"
-                      description="先创建一个素材库，再导入文本、图片或文档素材。"
-                      action={(
-                        <div className="empty-guide-actions">
-                          <NativeButton className="native-action-button primary" type="button" onClick={createGroup} disabled={!statusOk || busy || !newGroupName.trim()}>
-                            <Plus size={16} />
-                            <span>创建素材库</span>
-                          </NativeButton>
-                          <NativeButton className="native-action-button" type="button" onClick={createStarterExampleData} disabled={!statusOk || busy}>
-                            <Sparkles size={16} />
-                            <span>载入示例数据</span>
-                          </NativeButton>
-                        </div>
-                      )}
-                    />
-                  )}
-                </div>
-                {hasMoreMaterialLibraries ? (
-                  <NativeButton
-                    className="load-more-button material-library-load-more"
-                    type="button"
-                    onClick={
-                      () =>
-                      setVisibleMaterialLibraryCount(
-                        (count) =>
-                        Math.min(materialLibraryGroups.length, count + MATERIAL_LIBRARY_PAGE_SIZE),
-                      )
-                    }
-                  >
-                    继续显示 {Math.min(MATERIAL_LIBRARY_PAGE_SIZE, materialLibraryGroups.length - visibleMaterialLibraryCount)} 个素材库
-                  </NativeButton>
-                ) : null}
-              </section>
+              </Suspense>
 
               {materialLibraryDialogOpen ? (
                 <MaterialLibraryDialog
@@ -7114,7 +7012,7 @@ function App() {
                   </NativeButton>
                 )}
                 summary={{ ariaLabel: '生成摘要', className: 'generator-summary', items: [
-                    { label: '候选池', value: randomCandidateSummary, tone: randomPoolRisk.errors.length ? 'danger' : 'success' }, { label: '输出数量', value: `${resultCount} 条` },
+                    { label: '候选池', value: randomCandidateSummary, tone: randomPoolRisk.errors.length ? 'danger' : 'success' }, { label: '计划生成', value: `${generationCount} 条` },
                     { label: '展示方式', value: displayModeLabel(resultDisplayMode), tone: 'info' },
                     { label: '结果来源', value: resultSource ? '历史回放' : '当前会话' },
                   ] }}
@@ -7274,23 +7172,7 @@ function App() {
                       onFeedback={reportDisplayProblem}
                       onCopyDisplay={copyDisplayItem}
                       onToggleExpanded={toggleResultExpanded}
-                      emptyText="暂无结果。生成后会显示在这里；重新打开应用时会自动显示上次历史生成记录。"
-                      emptyAction={(
-                        <NativeButton
-                          className="native-action-button primary"
-                          type="button"
-                          onClick={generate}
-                          disabled={
-	                            !statusOk ||
-	                            busy ||
-	                            randomPoolRisk.errors.length > 0 ||
-	                            (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
-                          }
-                        >
-                          <Play size={16} fill="currentColor" />
-                          <span>立即生成</span>
-                        </NativeButton>
-                      )}
+                      emptyText="暂无结果。准备好后使用页面顶部的“生成”；重新打开应用时会自动显示上次历史生成记录。"
                     />
                     <LoadMoreButton
                       hiddenCount={hiddenResultCount}
@@ -7386,63 +7268,106 @@ function App() {
                     { label: '记忆率', value: `${memorySummary?.recallRate ?? 0}%`, tone: 'success' },
                   ] }}
               />
-              <MemorySettingsPanel
-                settings={data?.settings ?? null}
-                groups={data?.groups ?? []}
-                tagOptions={materialTagOptions}
-                statusOk={statusOk}
-                busy={busy}
-                onPersistSettings={persistSettings}
-                onRequestNotificationPermission={requestMemoryNotificationPermission}
-                onBackfillMemory={backfillMemory}
-                onUndoLastReview={undoLastMemoryReview}
-                onExportReviews={exportMemoryReviews}
-                onAdjustWeights={adjustMemoryWeights}
-              />
+              {memoryHasPlans ? (
+                <>
+                  <MemorySettingsPanel
+                    settings={data?.settings ?? null}
+                    groups={data?.groups ?? []}
+                    tagOptions={materialTagOptions}
+                    statusOk={statusOk}
+                    busy={busy}
+                    onPersistSettings={persistSettings}
+                    onRequestNotificationPermission={requestMemoryNotificationPermission}
+                    onBackfillMemory={backfillMemory}
+                    onUndoLastReview={undoLastMemoryReview}
+                    onExportReviews={exportMemoryReviews}
+                    onAdjustWeights={adjustMemoryWeights}
+                  />
 
-              <MemoryLeechPanel
-                className="memory-leech-panel"
-                reviews={leechReviews}
-                busy={busy}
-                onLoadTimeline={loadMemoryTimeline}
-                onBatchPostpone={() => batchHandleMemoryLeeches('postpone')}
-                onBatchReset={() => batchHandleMemoryLeeches('reset')}
-              />
-              <MemorySummaryGrid summary={memorySummary} />
-              <MemoryProgressPanel progress={data?.memory.progress} />
-              <MemoryCurveCard />
+                  <MemoryLeechPanel
+                    className="memory-leech-panel"
+                    reviews={leechReviews}
+                    busy={busy}
+                    onLoadTimeline={loadMemoryTimeline}
+                    onBatchPostpone={() => batchHandleMemoryLeeches('postpone')}
+                    onBatchReset={() => batchHandleMemoryLeeches('reset')}
+                  />
+                  <MemorySummaryGrid summary={memorySummary} />
+                  <MemoryProgressPanel progress={data?.memory.progress} />
+                  <MemoryCurveCard />
 
-              <MemoryDueReviewPanel
-                reviews={orderedMemoryDueReviews}
-                notice={memoryActionNotice}
-                notifyTime={data?.settings.memoryNotifyTime ?? '19:00'}
-                busy={busy}
-                onRefresh={refreshData}
-                onDismissNotice={() => setMemoryActionNotice('')}
-                onBeginReview={beginMemoryReview}
-                onLoadTimeline={loadMemoryTimeline}
-                onMoveReview={moveMemoryReview}
-                onUpdateReview={updateMemoryReview}
-              />
+                  <MemoryDueReviewPanel
+                    reviews={orderedMemoryDueReviews}
+                    notice={memoryActionNotice}
+                    notifyTime={data?.settings.memoryNotifyTime ?? '19:00'}
+                    busy={busy}
+                    onRefresh={refreshData}
+                    onDismissNotice={() => setMemoryActionNotice('')}
+                    onBeginReview={beginMemoryReview}
+                    onLoadTimeline={loadMemoryTimeline}
+                    onMoveReview={moveMemoryReview}
+                    onUpdateReview={updateMemoryReview}
+                  />
 
-              <MemoryFuturePanel
-                className="memory-future-panel"
-                dayCounts={data?.memory.dayCounts ?? []}
-                maxCount={maxMemoryDayCount}
-              />
+                  <MemoryFuturePanel
+                    className="memory-future-panel"
+                    dayCounts={data?.memory.dayCounts ?? []}
+                    maxCount={maxMemoryDayCount}
+                  />
 
-              <MemoryReviewStatsPanel
-                className="memory-review-stats-panel"
-                dayCounts={data?.memory.reviewDayCounts ?? []}
-                maxCount={maxMemoryReviewDayCount}
-                summary={memorySummary}
-              />
+                  <MemoryReviewStatsPanel
+                    className="memory-review-stats-panel"
+                    dayCounts={data?.memory.reviewDayCounts ?? []}
+                    maxCount={maxMemoryReviewDayCount}
+                    summary={memorySummary}
+                  />
 
-              <MemoryUpcomingPanel
-                className="memory-upcoming-panel"
-                reviews={data?.memory.upcomingReviews ?? []}
-                onLoadTimeline={loadMemoryTimeline}
-              />
+                  <MemoryUpcomingPanel
+                    className="memory-upcoming-panel"
+                    reviews={data?.memory.upcomingReviews ?? []}
+                    onLoadTimeline={loadMemoryTimeline}
+                  />
+                </>
+              ) : (
+                <section className="memory-onboarding" aria-label="开始使用记忆训练">
+                  <NativeEmptyState
+                    icon={<WorkspaceIcon module="memory" size="empty" />}
+                    title="建立第一条记忆计划"
+                    description={data?.settings.memoryAutoAddHistory
+                      ? '自动加入已经开启。完成一次生成后，结果会进入主动回忆队列，并根据你的反馈安排下次复习。'
+                      : '先开启“生成后自动加入”，新的生成结果会进入主动回忆队列；已有历史也可以批量加入。'}
+                    action={(
+                      <div className="memory-onboarding-actions">
+                        <ol className="memory-onboarding-path" aria-label="记忆训练流程">
+                          <li><span>1</span>生成内容</li>
+                          <li><span>2</span>主动回忆</li>
+                          <li><span>3</span>反馈调整</li>
+                        </ol>
+                        <div className="empty-guide-actions">
+                          <NativeButton
+                            className="native-action-button primary"
+                            type="button"
+                            onClick={() => {
+                              if (data?.settings.memoryAutoAddHistory) openWorkspaceModule('generator')
+                              else void persistSettings({ memoryEnabled: true, memoryAutoAddHistory: true })
+                            }}
+                            disabled={!statusOk || busy}
+                          >
+                            {data?.settings.memoryAutoAddHistory ? <Play size={16} fill="currentColor" /> : <Sparkles size={16} />}
+                            <span>{data?.settings.memoryAutoAddHistory ? '去生成内容' : '开启自动加入'}</span>
+                          </NativeButton>
+                          {(data?.historyPage?.total ?? selectedHistory.length) > 0 ? (
+                            <NativeButton className="native-action-button" type="button" onClick={backfillMemory} disabled={!statusOk || busy}>
+                              <CalendarDays size={16} />
+                              <span>加入已有历史</span>
+                            </NativeButton>
+                          ) : null}
+                        </div>
+                      </div>
+                    )}
+                  />
+                </section>
+              )}
             </div>
           ) : null}
 
@@ -7450,7 +7375,8 @@ function App() {
 
         <InspectorPane className={`module-inspector module-inspector-${activeWorkspaceModule}`}>
           {activeWorkspaceModule === 'generator' ? (
-            <GeneratorInspector
+            <Suspense fallback={<WorkspaceModuleLoading module="generator" />}>
+              <GeneratorInspector
               result={{
                 count: resultCount,
                 densityLabel: resultDensityLabel(resultDensity),
@@ -7599,7 +7525,8 @@ function App() {
                 groupRatios,
                 pityAfterMisses: randomPityAfterMisses,
               }}
-            />
+              />
+            </Suspense>
           ) : null}
 
           {activeWorkspaceModule === 'materials' ? (
@@ -7614,8 +7541,9 @@ function App() {
               busy={busy}
               selectedGroupId={selectedGroupId}
               activeGroupDisplayConfig={activeGroupDisplayConfig}
-              onOpenCurrentOrCreate={
-                () => selectedGroupId ? void openMaterialLibrary(selectedGroupId) : void createGroup()}
+              onOpenCurrentOrCreate={() => {
+                if (selectedGroupId) void openMaterialLibrary(selectedGroupId)
+              }}
               onRefresh={refreshData}
               onOpenDocumentImport={openDocumentImport}
               onUseComplexInput={
@@ -7685,6 +7613,9 @@ function App() {
               dueCount={data?.memory.dueReviews.length ?? 0}
               upcomingCount={data?.memory.upcomingReviews.length ?? 0}
               leechCount={leechReviews.length}
+              hasPlans={memoryHasPlans}
+              historyCount={data?.historyPage?.total ?? selectedHistory.length}
+              autoAddEnabled={data?.settings.memoryAutoAddHistory ?? false}
               statusOk={statusOk}
               busy={busy}
               onRequestNotificationPermission={requestMemoryNotificationPermission}

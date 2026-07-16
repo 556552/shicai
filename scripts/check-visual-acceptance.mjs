@@ -23,6 +23,7 @@ const sources = {
   dialogA11y: file('src/modules/dialogA11y.ts'),
   documentImport: file('src/DocumentImportDialog.tsx'),
   historyPanel: file('src/modules/historyPanel.tsx'),
+  materialLibraryWorkspace: file('src/modules/materialLibraryWorkspace.tsx'),
   backgroundsWorkspacePage: file('src/modules/backgroundsWorkspacePage.tsx'),
   importsWorkspacePage: file('src/modules/importsWorkspacePage.tsx'),
   materialPanels: file('src/modules/materialPanels.tsx'),
@@ -122,6 +123,7 @@ const workspacePages = [
 const workspacePageSources = [
   sources.app,
   sources.historyPanel,
+  sources.materialLibraryWorkspace,
   sources.backgroundsWorkspacePage,
   sources.importsWorkspacePage,
 ].join('\n')

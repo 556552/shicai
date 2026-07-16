@@ -1519,13 +1519,20 @@
 
 .text-result-empty {
   min-height: 96px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
   margin: 10px;
+  padding: 20px;
   border: 1px dashed var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
+  text-align: center;
+}
+
+.text-result-empty p {
+  max-width: 480px;
 }
 
 .material-list .native-empty-state,

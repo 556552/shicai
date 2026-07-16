@@ -332,9 +332,23 @@ impl Default for MaterialGroupDisplayConfig {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct MaterialCategory {
+    id: u64,
+    name: String,
+    sort_order: u64,
+    group_count: u64,
+    item_count: u64,
+    created_at: String,
+    updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct MaterialGroup {
     id: u64,
     name: String,
+    category_id: Option<u64>,
+    sort_order: u64,
     display_config: MaterialGroupDisplayConfig,
     archived: bool,
     archived_at: Option<String>,
@@ -622,6 +636,7 @@ pub(crate) struct AppData {
     db_config: DbConfig,
     status: ConnectionStatus,
     settings: AppSettings,
+    categories: Vec<MaterialCategory>,
     groups: Vec<MaterialGroup>,
     active_group_id: Option<u64>,
     items: Vec<MaterialItem>,
@@ -1241,10 +1256,26 @@ struct BackupItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct BackupMaterialCategory {
+    #[serde(default)]
+    backup_id: Option<String>,
+    name: String,
+    #[serde(default)]
+    sort_order: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct BackupGroup {
     #[serde(default)]
     backup_id: Option<String>,
     name: String,
+    #[serde(default)]
+    category_backup_id: Option<String>,
+    #[serde(default)]
+    category_name: Option<String>,
+    #[serde(default)]
+    sort_order: u64,
     #[serde(default)]
     display_config: MaterialGroupDisplayConfig,
     items: Vec<BackupItem>,
@@ -1395,6 +1426,8 @@ pub(crate) struct BackupData {
     warnings: Vec<String>,
     default_group_name: Option<String>,
     settings: AppSettings,
+    #[serde(default)]
+    categories: Vec<BackupMaterialCategory>,
     groups: Vec<BackupGroup>,
     #[serde(default)]
     background_assets: Vec<BackupBackgroundAsset>,
@@ -2952,6 +2985,14 @@ fn add_index_if_missing(conn: &mut PooledConn, table: &str, definition: &str) ->
     }
 }
 
+fn add_constraint_if_missing(conn: &mut PooledConn, table: &str, definition: &str) -> AppResult<()> {
+    match conn.query_drop(format!("ALTER TABLE {table} ADD CONSTRAINT {definition}")) {
+        Ok(()) => Ok(()),
+        Err(mysql::Error::MySqlError(err)) if err.code == 1826 => Ok(()),
+        Err(err) => Err(format!("无法更新 {table} 外键：{err}")),
+    }
+}
+
 fn drop_index_if_exists(conn: &mut PooledConn, table: &str, index: &str) -> AppResult<()> {
     match conn.query_drop(format!("ALTER TABLE {table} DROP INDEX {index}")) {
         Ok(()) => Ok(()),
@@ -2981,9 +3022,26 @@ fn create_config_template_schema(conn: &mut PooledConn) -> AppResult<()> {
 fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
         r#"
+        CREATE TABLE IF NOT EXISTS material_categories (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            name VARCHAR(120) NOT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_material_category_name (name),
+            KEY idx_material_categories_sort (sort_order, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建素材库大类表：{err}"))?;
+    conn.query_drop(
+        r#"
         CREATE TABLE IF NOT EXISTS material_groups (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             name VARCHAR(120) NOT NULL,
+            category_id BIGINT UNSIGNED NULL,
+            sort_order INT NOT NULL DEFAULT 0,
             display_config_json LONGTEXT NULL,
             archived TINYINT(1) NOT NULL DEFAULT 0,
             archived_at TIMESTAMP NULL,
@@ -2991,7 +3049,9 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             UNIQUE KEY uniq_material_group_name (name),
-            KEY idx_material_groups_archived (archived, id)
+            KEY idx_material_groups_archived (archived, id),
+            KEY idx_material_groups_category (category_id, sort_order, id),
+            CONSTRAINT fk_material_groups_category FOREIGN KEY (category_id) REFERENCES material_categories(id) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         "#,
     )
@@ -3001,9 +3061,12 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         "material_groups",
         "display_config_json LONGTEXT NULL",
     )?;
+    add_column_if_missing(conn, "material_groups", "category_id BIGINT UNSIGNED NULL")?;
+    add_column_if_missing(conn, "material_groups", "sort_order INT NOT NULL DEFAULT 0")?;
     add_column_if_missing(conn, "material_groups", "archived TINYINT(1) NOT NULL DEFAULT 0")?;
     add_column_if_missing(conn, "material_groups", "archived_at TIMESTAMP NULL")?;
     add_index_if_missing(conn, "material_groups", "KEY idx_material_groups_archived (archived, id)")?;
+    add_index_if_missing(conn, "material_groups", "KEY idx_material_groups_category (category_id, sort_order, id)")?;
 
     conn.query_drop(
         r#"
@@ -3726,6 +3789,8 @@ const BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_VERSION: u64 = 25;
 const BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_NAME: &str = "background_asset_soft_delete";
 const MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_VERSION: u64 = 26;
 const MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_NAME: &str = "mutation_request_idempotency";
+const MATERIAL_LIBRARY_CATEGORY_SCHEMA_VERSION: u64 = 27;
+const MATERIAL_LIBRARY_CATEGORY_SCHEMA_NAME: &str = "material_library_categories";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -4321,6 +4386,37 @@ fn create_mutation_request_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建幂等请求记录表：{err}"))
 }
 
+// 中文注释：大类是素材库的可选上层关系，删除大类时素材库只会回到未分类。
+fn add_material_library_category_schema(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        CREATE TABLE IF NOT EXISTS material_categories (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            name VARCHAR(120) NOT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_material_category_name (name),
+            KEY idx_material_categories_sort (sort_order, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        "#,
+    )
+    .map_err(|err| format!("无法创建素材库大类表：{err}"))?;
+    add_column_if_missing(conn, "material_groups", "category_id BIGINT UNSIGNED NULL")?;
+    add_column_if_missing(conn, "material_groups", "sort_order INT NOT NULL DEFAULT 0")?;
+    add_index_if_missing(
+        conn,
+        "material_groups",
+        "KEY idx_material_groups_category (category_id, sort_order, id)",
+    )?;
+    add_constraint_if_missing(
+        conn,
+        "material_groups",
+        "fk_material_groups_category FOREIGN KEY (category_id) REFERENCES material_categories(id) ON DELETE SET NULL",
+    )
+}
+
 fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
     if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
@@ -4513,6 +4609,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             conn,
             MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_VERSION,
             MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_NAME,
+        )?;
+    }
+    if !schema_migration_exists(conn, MATERIAL_LIBRARY_CATEGORY_SCHEMA_VERSION)? {
+        add_material_library_category_schema(conn)?;
+        record_schema_migration(
+            conn,
+            MATERIAL_LIBRARY_CATEGORY_SCHEMA_VERSION,
+            MATERIAL_LIBRARY_CATEGORY_SCHEMA_NAME,
         )?;
     }
     Ok(())
@@ -5059,12 +5163,54 @@ fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResu
     Ok(())
 }
 
+fn load_material_categories(conn: &mut PooledConn) -> AppResult<Vec<MaterialCategory>> {
+    conn.query_map(
+        r#"
+        SELECT c.id, c.name, c.sort_order,
+            COUNT(g.id) AS group_count,
+            COALESCE(SUM(g.item_count), 0) AS item_count,
+            DATE_FORMAT(c.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+            DATE_FORMAT(c.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+        FROM material_categories c
+        LEFT JOIN (
+            SELECT g.id, g.category_id, COUNT(i.id) AS item_count
+            FROM material_groups g
+            LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+            WHERE g.deleted_at IS NULL AND g.archived = 0
+            GROUP BY g.id, g.category_id
+        ) g ON g.category_id = c.id
+        GROUP BY c.id, c.name, c.sort_order, c.created_at, c.updated_at
+        ORDER BY c.sort_order ASC, c.id ASC
+        "#,
+        |(id, name, sort_order, group_count, item_count, created_at, updated_at): (
+            u64,
+            String,
+            u64,
+            u64,
+            u64,
+            String,
+            String,
+        )| MaterialCategory {
+            id,
+            name,
+            sort_order,
+            group_count,
+            item_count,
+            created_at,
+            updated_at,
+        },
+    )
+    .map_err(|err| format!("无法读取素材库大类：{err}"))
+}
+
 fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
     conn.query_map(
         r#"
         SELECT
             g.id,
             g.name,
+            g.category_id,
+            g.sort_order,
             g.display_config_json,
             g.archived,
             DATE_FORMAT(g.archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
@@ -5075,12 +5221,14 @@ fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
         FROM material_groups g
         LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
         WHERE g.deleted_at IS NULL AND g.archived = 0
-        GROUP BY g.id, g.name, g.display_config_json, g.archived, g.archived_at, g.created_at, g.updated_at
-        ORDER BY g.id ASC
+        GROUP BY g.id, g.name, g.category_id, g.sort_order, g.display_config_json, g.archived, g.archived_at, g.created_at, g.updated_at
+        ORDER BY g.sort_order ASC, g.id ASC
         "#,
-        |(id, name, display_config_json, archived, archived_at, created_at, updated_at, item_count, enabled_count): (
+        |(id, name, category_id, sort_order, display_config_json, archived, archived_at, created_at, updated_at, item_count, enabled_count): (
             u64,
             String,
+            Option<u64>,
+            u64,
             Option<String>,
             u8,
             Option<String>,
@@ -5091,6 +5239,8 @@ fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
         )| MaterialGroup {
             id,
             name,
+            category_id,
+            sort_order,
             display_config: parse_group_display_config(display_config_json),
             archived: archived != 0,
             archived_at,
@@ -8012,6 +8162,7 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
     run_schema_migrations(&mut conn)?;
     let settings = load_settings(&mut conn)?;
     let active_group_id = resolve_active_group_id(&mut conn, requested_group_id, &settings)?;
+    let categories = load_material_categories(&mut conn)?;
     let groups = load_groups(&mut conn)?;
     let material_page = load_material_page_rows(
         &mut conn,
@@ -8057,6 +8208,7 @@ fn connected_app_data(config: DbConfig, requested_group_id: Option<u64>) -> AppR
             message: "MySQL 已连接".to_string(),
         },
         settings,
+        categories,
         groups,
         active_group_id,
         items,
@@ -8082,6 +8234,7 @@ pub(crate) fn app_data(app: &AppHandle, requested_group_id: Option<u64>) -> AppD
                 message: err,
             },
             settings: AppSettings::default(),
+            categories: Vec::new(),
             groups: Vec::new(),
             active_group_id: None,
             items: Vec::new(),
@@ -8186,8 +8339,11 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
     let mut file_cache: HashMap<String, Option<String>> = HashMap::new();
     let mut asset_bytes = 0u64;
 
-    let groups: Vec<(u64, String, Option<String>)> = conn
-        .query("SELECT id, name, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC")
+    let categories: Vec<(u64, String, u64)> = conn
+        .query("SELECT id, name, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC")
+        .map_err(|err| format!("无法读取素材库大类：{err}"))?;
+    let groups: Vec<(u64, String, Option<u64>, u64, Option<String>)> = conn
+        .query("SELECT id, name, category_id, sort_order, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC")
         .map_err(|err| format!("无法读取素材库：{err}"))?;
     let items: Vec<Row> = conn
         .query(
@@ -8322,14 +8478,30 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
 
     let default_group_name = groups
         .iter()
-        .find(|(id, _, _)| Some(*id) == settings.default_group_id)
-        .map(|(_, name, _)| name.clone());
+        .find(|(id, _, _, _, _)| Some(*id) == settings.default_group_id)
+        .map(|(_, name, _, _, _)| name.clone());
+
+    let category_backup_id_by_id = categories
+        .iter()
+        .map(|(id, _, _)| (*id, format!("category-{id}")))
+        .collect::<HashMap<_, _>>();
+    let backup_categories = categories
+        .iter()
+        .map(|(id, name, sort_order)| BackupMaterialCategory {
+            backup_id: category_backup_id_by_id.get(id).cloned(),
+            name: name.clone(),
+            sort_order: *sort_order,
+        })
+        .collect();
 
     let backup_groups = groups
         .iter()
-        .map(|(id, name, display_config_json)| BackupGroup {
+        .map(|(id, name, category_id, sort_order, display_config_json)| BackupGroup {
             backup_id: Some(format!("group-{id}")),
             name: name.clone(),
+            category_backup_id: category_id.and_then(|value| category_backup_id_by_id.get(&value).cloned()),
+            category_name: None,
+            sort_order: *sort_order,
             display_config: parse_group_display_config(display_config_json.clone()),
             items: items_by_group.remove(id).unwrap_or_default(),
         })
@@ -8562,12 +8734,13 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
     let presets = load_presets(conn)?;
 
     Ok(BackupData {
-        version: 5,
+        version: 6,
         exported_at,
         asset_bytes,
         warnings,
         default_group_name,
         settings,
+        categories: backup_categories,
         groups: backup_groups,
         background_assets,
         quote_groups,
@@ -8588,6 +8761,7 @@ pub(crate) fn restore_backup_data(
         version,
         default_group_name,
         settings: backup_settings,
+        categories: backup_categories,
         groups: backup_groups,
         background_assets: backup_background_assets,
         quote_groups,
@@ -8632,6 +8806,8 @@ pub(crate) fn restore_backup_data(
             .map_err(|err| format!("无法清空规则预设：{err}"))?;
         conn.query_drop("DELETE FROM material_groups")
             .map_err(|err| format!("无法清空素材库：{err}"))?;
+        conn.query_drop("DELETE FROM material_categories")
+            .map_err(|err| format!("无法清空素材库大类：{err}"))?;
         conn.query_drop("DELETE FROM background_assets")
             .map_err(|err| format!("无法清空背景图库：{err}"))?;
         conn.query_drop("DELETE FROM quote_items")
@@ -8640,14 +8816,34 @@ pub(crate) fn restore_backup_data(
             .map_err(|err| format!("无法清空语录库：{err}"))?;
 
         let mut used_names = HashSet::new();
+        let mut used_category_names = HashSet::new();
+        let mut category_key_to_id: HashMap<String, u64> = HashMap::new();
         let mut group_name_to_id: HashMap<String, u64> = HashMap::new();
         let mut item_key_to_id: HashMap<String, u64> = HashMap::new();
         let mut history_key_to_id: HashMap<String, u64> = HashMap::new();
         let mut first_group_id = None;
+        for category in backup_categories {
+            let original_name = category.name.clone();
+            let category_name = unique_group_name(&original_name, &mut used_category_names)?;
+            conn.exec_drop(
+                "INSERT INTO material_categories (name, sort_order) VALUES (:name, :sort_order)",
+                params! { "name" => &category_name, "sort_order" => category.sort_order },
+            )
+            .map_err(|err| format!("无法恢复素材库大类：{err}"))?;
+            let category_id = conn.last_insert_id();
+            category_key_to_id.insert(original_name, category_id);
+            category_key_to_id.insert(category_name, category_id);
+            if let Some(backup_id) = category.backup_id.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+                category_key_to_id.insert(backup_id.to_string(), category_id);
+            }
+        }
         let groups = if backup_groups.is_empty() {
             vec![BackupGroup {
                 backup_id: None,
                 name: "默认素材库".to_string(),
+                category_backup_id: None,
+                category_name: None,
+                sort_order: 0,
                 display_config: MaterialGroupDisplayConfig::default(),
                 items: Vec::new(),
             }]
@@ -8661,9 +8857,19 @@ pub(crate) fn restore_backup_data(
             let display_config = normalize_group_display_config(group.display_config.clone());
             let display_config_json = serde_json::to_string(&display_config)
                 .map_err(|err| format!("无法保存素材库展示配置：{err}"))?;
+            let category_id = group
+                .category_backup_id
+                .as_deref()
+                .or(group.category_name.as_deref())
+                .and_then(|key| category_key_to_id.get(key.trim()).copied());
             conn.exec_drop(
-                "INSERT INTO material_groups (name, display_config_json) VALUES (:name, :display_config_json)",
-                params! { "name" => &group_name, "display_config_json" => display_config_json },
+                "INSERT INTO material_groups (name, category_id, sort_order, display_config_json) VALUES (:name, :category_id, :sort_order, :display_config_json)",
+                params! {
+                    "name" => &group_name,
+                    "category_id" => category_id,
+                    "sort_order" => group.sort_order,
+                    "display_config_json" => display_config_json,
+                },
             )
             .map_err(|err| format!("无法恢复素材库：{err}"))?;
             let group_id = conn.last_insert_id();

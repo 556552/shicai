@@ -331,6 +331,8 @@ async function loadGroups(conn) {
     SELECT
       g.id,
       g.name,
+      g.category_id,
+      g.sort_order,
       g.display_config_json,
       g.archived,
       DATE_FORMAT(g.archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
@@ -341,8 +343,8 @@ async function loadGroups(conn) {
     FROM material_groups g
     LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
     WHERE g.deleted_at IS NULL AND g.archived = 0
-    GROUP BY g.id, g.name, g.display_config_json, g.archived, g.archived_at, g.created_at, g.updated_at
-    ORDER BY g.id ASC
+    GROUP BY g.id, g.name, g.category_id, g.sort_order, g.display_config_json, g.archived, g.archived_at, g.created_at, g.updated_at
+    ORDER BY g.sort_order ASC, g.id ASC
   `)
   const displayFeedbackStats = await loadDisplayFeedbackStats(conn)
 
@@ -352,6 +354,8 @@ async function loadGroups(conn) {
     return {
       id,
       name: row.name,
+      categoryId: row.category_id === null ? null : Number(row.category_id),
+      sortOrder: Number(row.sort_order ?? 0),
       displayConfig,
       displayFeedback: buildDisplayFeedbackSuggestion(displayFeedbackStats.get(id) ?? createDisplayFeedbackStats(id), displayConfig),
       archived: Number(row.archived ?? 0) !== 0,
@@ -362,6 +366,38 @@ async function loadGroups(conn) {
       enabledCount: Number(row.enabled_item_count ?? 0),
     }
   })
+}
+
+async function loadMaterialCategories(conn) {
+  const [rows] = await conn.query(`
+    SELECT
+      c.id,
+      c.name,
+      c.sort_order,
+      DATE_FORMAT(c.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(c.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
+      COUNT(g.id) AS group_count,
+      COALESCE(SUM(g.item_count), 0) AS item_count
+    FROM material_categories c
+    LEFT JOIN (
+      SELECT g.id, g.category_id, COUNT(i.id) AS item_count
+      FROM material_groups g
+      LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+      WHERE g.deleted_at IS NULL AND g.archived = 0
+      GROUP BY g.id, g.category_id
+    ) g ON g.category_id = c.id
+    GROUP BY c.id, c.name, c.sort_order, c.created_at, c.updated_at
+    ORDER BY c.sort_order ASC, c.id ASC
+  `)
+  return rows.map((row) => ({
+    id: Number(row.id),
+    name: row.name,
+    sortOrder: Number(row.sort_order ?? 0),
+    groupCount: Number(row.group_count ?? 0),
+    itemCount: Number(row.item_count ?? 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }))
 }
 async function loadPresets(conn) {
   const [rows] = await conn.query(`
@@ -477,6 +513,7 @@ async function quoteGroupId(conn, quoteId) {
 async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) {
   const settings = await loadSettings(conn)
   const activeGroupId = await resolveActiveGroupId(conn, requestedGroupId, settings)
+  const categories = await loadMaterialCategories(conn)
   const groups = await loadGroups(conn)
   const materialPage = await loadMaterialPage(conn, {
     ...(options.materialQuery ?? {}),
@@ -499,6 +536,7 @@ async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) 
     dbConfig,
     status: { ok: true, message: dbConfig.driver === 'sqlite' ? 'SQLite 已连接' : 'MySQL 已连接' },
     settings,
+    categories,
     groups,
     activeGroupId,
     items: materialPage.items,
@@ -534,6 +572,7 @@ async function appData(requestedGroupId, options = {}) {
       dbConfig,
       status: { ok: false, message: errorMessage(error) },
       settings: DEFAULT_SETTINGS,
+      categories: [],
       groups: [],
       activeGroupId: null,
       items: [],
@@ -553,6 +592,7 @@ async function appData(requestedGroupId, options = {}) {
 
 export {
   appData,
+  loadMaterialCategories,
   loadGroups,
   loadPresets,
   loadQuoteGroups,

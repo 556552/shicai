@@ -1719,6 +1719,17 @@ body,
   overflow: hidden;
 }
 
+.workspace-page-header-materials {
+  min-height: 0;
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.workspace-page-header-materials .workspace-page-header-actions {
+  width: 100%;
+  justify-content: stretch;
+}
+
 .material-library-create {
   flex: 0 1 360px;
   display: grid;
@@ -1737,6 +1748,137 @@ body,
 
 .material-library-header-actions .material-library-create {
   width: min(360px, 38vw);
+}
+
+.material-library-browser {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.material-category-sidebar,
+.material-library-catalog {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.material-category-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  padding: 10px;
+}
+
+.material-category-heading,
+.material-category-create,
+.material-category-button,
+.material-library-batch-bar {
+  display: flex;
+  align-items: center;
+}
+
+.material-category-heading {
+  justify-content: space-between;
+  min-height: 28px;
+}
+
+.material-category-heading small,
+.material-category-button small {
+  color: var(--apple-text-secondary);
+}
+
+.material-category-create {
+  gap: 6px;
+}
+
+.material-category-create .native-text-field {
+  min-width: 0;
+}
+
+.material-category-list {
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.material-category-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.material-category-button {
+  min-width: 0;
+  min-height: var(--apple-control-height);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: transparent;
+  text-align: left;
+}
+
+.material-category-button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-category-button:hover,
+.material-category-button.active {
+  border-color: color-mix(in srgb, var(--semantic-module-materials), var(--apple-separator) 68%);
+  background: var(--semantic-module-materials-soft);
+}
+
+.material-category-button.active {
+  color: var(--semantic-status-info);
+  font-weight: var(--apple-weight-semibold);
+}
+
+.material-category-actions {
+  display: flex;
+  gap: 3px;
+}
+
+.material-category-actions .native-icon-action {
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.material-library-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  overflow: hidden;
+}
+
+.material-library-batch-bar {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.material-library-batch-bar strong {
+  margin-right: auto;
 }
 
 .material-library-grid {
@@ -1823,6 +1965,12 @@ body,
   background: var(--apple-accent);
 }
 
+.material-library-card.selected {
+  border-color: var(--semantic-module-materials);
+  background: var(--semantic-module-materials-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-module-materials), transparent 46%);
+}
+
 .material-library-card-main {
   min-width: 0;
   display: grid;
@@ -1837,6 +1985,34 @@ body,
 
 .material-library-card-main.editing {
   cursor: default;
+}
+
+.material-library-selection-indicator {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--apple-separator-strong);
+  border-radius: 8px;
+  color: #ffffff;
+  background: var(--apple-surface-secondary);
+}
+
+.material-library-card.selected .material-library-selection-indicator {
+  border-color: var(--semantic-module-materials);
+  background: var(--semantic-module-materials);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .material-category-actions {
+    opacity: 0;
+    transition: opacity var(--apple-motion-fast) var(--apple-ease);
+  }
+
+  .material-category-row:hover .material-category-actions,
+  .material-category-row:focus-within .material-category-actions {
+    opacity: 1;
+  }
 }
 
 .material-library-card-copy {
@@ -1898,6 +2074,16 @@ body,
     padding-right: 0;
     background-image: none;
     overflow: visible;
+  }
+
+  .workspace-module-materials .material-library-browser {
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+
+  .workspace-module-materials .material-category-sidebar,
+  .workspace-module-materials .material-library-catalog {
+    min-height: 360px;
   }
 
   .workspace-module-materials .material-library-card {
@@ -2172,6 +2358,58 @@ body,
 .workspace-module-memory .memory-module-header,
 .workspace-module-memory .memory-module-summary {
   grid-column: 1 / -1;
+}
+
+.workspace-module-memory .memory-onboarding {
+  grid-column: 1 / -1;
+  min-height: 460px;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.workspace-module-memory .memory-onboarding .native-empty-state {
+  width: min(100%, 620px);
+  min-height: 360px;
+  border: 0;
+  background: transparent;
+}
+
+.memory-onboarding-actions {
+  display: grid;
+  gap: 18px;
+}
+
+.memory-onboarding-path {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-onboarding-path li {
+  min-width: 112px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.memory-onboarding-path span {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--semantic-module-memory);
+  background: color-mix(in srgb, var(--semantic-module-memory), transparent 88%);
+  font-weight: 760;
 }
 
 .workspace-module-memory .memory-settings {

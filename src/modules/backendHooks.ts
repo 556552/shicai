@@ -357,8 +357,16 @@ export function useMaterialBackend() {
       callBackend<MutationResult>('batch_update_item_weights', { ids, groupId, weight }),
     clearGroupItems: (groupId: number) =>
       callBackend<MutationResult>('clear_group_items', { groupId }),
-    createGroup: (name: string) =>
-      callBackend<MutationResult>('create_group', { name }),
+    createGroup: (name: string, categoryId?: number | null) =>
+      callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null }),
+    createMaterialCategory: (name: string) =>
+      callBackend<MutationResult>('create_material_category', { name }),
+    renameMaterialCategory: (id: number, name: string) =>
+      callBackend<MutationResult>('rename_material_category', { id, name }),
+    deleteMaterialCategory: (id: number) =>
+      callBackend<MutationResult>('delete_material_category', { id }),
+    assignGroupsToCategory: (groupIds: number[], categoryId: number | null) =>
+      callBackend<MutationResult>('assign_groups_to_category', { groupIds, categoryId }),
     copyGroup: (id: number, name?: string) =>
       callBackend<MutationResult>('copy_group', { id, name }),
     deleteGroup: (id: number) =>

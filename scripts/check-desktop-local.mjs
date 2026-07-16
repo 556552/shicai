@@ -45,6 +45,16 @@ try {
   const groupId = Number(group.data.activeGroupId)
   assert.ok(groupId > 0)
 
+  const createdCategory = await post('create_material_category', { name: '桌面分类闭环' })
+  const categoryId = Number(createdCategory.data.categories.find((category) => category.name === '桌面分类闭环')?.id)
+  assert.ok(categoryId > 0)
+  const categorizedGroup = await post('create_group', { name: '桌面已分类素材库', categoryId })
+  assert.equal(categorizedGroup.data.groups.find((item) => item.name === '桌面已分类素材库')?.categoryId, categoryId)
+  const renamedCategory = await post('rename_material_category', { id: categoryId, name: '桌面分类已重命名' })
+  assert.equal(renamedCategory.data.categories.find((category) => category.id === categoryId)?.name, '桌面分类已重命名')
+  const assignedGroups = await post('assign_groups_to_category', { groupIds: [groupId], categoryId })
+  assert.equal(assignedGroups.data.groups.find((item) => item.id === groupId)?.categoryId, categoryId)
+
   const added = await post('add_items', {
     groupId,
     rawText: '桌面端全域搜索素材 #sidecar',
@@ -123,6 +133,17 @@ try {
   assert.ok(analytics && typeof analytics === 'object')
   const backup = await post('create_backup')
   assert.ok(Array.isArray(backup.groups) && backup.groups.length >= 2)
+  assert.ok(backup.categories.some((category) => category.name === '桌面分类已重命名'))
+  const deletedCategory = await post('delete_material_category', { id: categoryId })
+  assert.equal(deletedCategory.data.categories.some((category) => category.id === categoryId), false)
+  assert.equal(deletedCategory.data.groups.find((item) => item.id === groupId)?.categoryId, null)
+  const restoredBackup = await post('restore_backup', { backup })
+  const restoredCategory = restoredBackup.data.categories.find((category) => category.name === '桌面分类已重命名')
+  assert.ok(Number(restoredCategory?.id) > 0)
+  assert.equal(
+    restoredBackup.data.groups.find((item) => item.name === '桌面 SQLite 闭环')?.categoryId,
+    restoredCategory.id,
+  )
   console.log(`桌面 SQLite 全领域契约通过：${baseUrl}`)
 } finally {
   child.kill('SIGTERM')

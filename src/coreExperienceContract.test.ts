@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
 import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
+import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
@@ -25,7 +26,7 @@ describe('core experience contract', () => {
       'history',
       'memory',
     ])
-    expect(appSource).toContain("<span>背景库 · {backgroundAssetTotalCount}</span>")
+    expect(materialWorkspaceSource).toContain("<span>背景库 · {backgroundAssetTotalCount}</span>")
     expect(appSource).toContain("openWorkspaceModule('backgrounds')")
   })
 

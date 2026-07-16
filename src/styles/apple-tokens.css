@@ -22,6 +22,7 @@
   --semantic-action-primary: #e31b36;
   --semantic-action-hover: #c91831;
   --semantic-action-pressed: #a80f27;
+  --semantic-action-on-soft: #a80f27;
   --semantic-action-soft: rgba(227, 27, 54, 0.11);
   --semantic-focus-ring: rgba(227, 27, 54, 0.28);
   --semantic-status-info: #005ec4;
@@ -146,6 +147,7 @@
     --semantic-action-primary: #ff4d64;
     --semantic-action-hover: #ff6679;
     --semantic-action-pressed: #e93650;
+    --semantic-action-on-soft: #ff8b98;
     --semantic-action-soft: rgba(255, 77, 100, 0.17);
     --semantic-focus-ring: rgba(255, 77, 100, 0.38);
     --semantic-status-info: #78b7ff;
@@ -202,6 +204,7 @@
   --semantic-action-primary: #ff4d64;
   --semantic-action-hover: #ff6679;
   --semantic-action-pressed: #e93650;
+  --semantic-action-on-soft: #ff8b98;
   --semantic-action-soft: rgba(255, 77, 100, 0.17);
   --semantic-focus-ring: rgba(255, 77, 100, 0.38);
   --semantic-status-info: #78b7ff;

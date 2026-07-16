@@ -584,6 +584,20 @@
     order: 20;
   }
 
+  .workspace-module-memory .memory-onboarding {
+    min-height: 420px;
+    padding: 12px;
+  }
+
+  .workspace-module-memory .memory-onboarding .native-empty-state {
+    min-height: 360px;
+    padding: 18px 8px;
+  }
+
+  .memory-onboarding-path li {
+    min-width: 0;
+  }
+
   .workspace-module-memory .memory-module-header {
     order: 1;
   }
@@ -1028,6 +1042,35 @@
 
   .material-library-header-actions .material-library-create {
     width: 100%;
+  }
+
+  .material-library-browser {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .material-category-sidebar,
+  .material-library-catalog {
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .material-category-list {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 2px;
+  }
+
+  .material-category-list > .material-category-button,
+  .material-category-row {
+    flex: 0 0 min(220px, 72vw);
+  }
+
+  .material-library-batch-bar strong {
+    width: 100%;
+    margin-right: 0;
   }
 
   .material-library-grid {

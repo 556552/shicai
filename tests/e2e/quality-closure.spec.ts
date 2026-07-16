@@ -37,10 +37,20 @@ function appData() {
       memoryMaxDailyReviews: 50,
       memoryDesiredRetention: 0.9,
     },
-    categories: [],
+    categories: [{
+      id: 1,
+      name: '核心素材',
+      sortOrder: 0,
+      groupCount: 1,
+      itemCount: 1,
+      createdAt: FIXTURE_DATE,
+      updatedAt: FIXTURE_DATE,
+    }],
     groups: [{
       id: 1,
       name: '质量基线素材库',
+      categoryId: 1,
+      sortOrder: 0,
       displayConfig: null,
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
@@ -85,7 +95,12 @@ async function mockApp(page: Page) {
     const command = new URL(route.request().url()).pathname.split('/').pop()
     let body: unknown = {}
     if (command === 'access_status') body = { required: false, authenticated: true }
-    if (command === 'load_app_data' || command === 'save_app_settings') body = data
+    if (command === 'load_app_data') body = data
+    if (command === 'save_app_settings') {
+      const payload = route.request().postDataJSON() as { settings?: Partial<typeof data.settings> }
+      Object.assign(data.settings, payload.settings ?? {})
+      body = data
+    }
     if (command === 'list_import_sessions') body = []
     if (command === 'list_background_assets') {
       body = { items: [], total: 0, limit: 80, offset: 0, hasMore: false, summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 } }
@@ -120,6 +135,15 @@ for (const pageCase of pages) {
     await navigation.getByRole('button', { name: navigationName }).click()
     await expect(page.locator(pageCase.selector)).toBeVisible()
 
+    if (pageCase.id === 'materials') {
+      await expect(page.getByRole('button', { name: '核心素材 1' })).toBeVisible()
+      await page.getByRole('button', { name: '整理素材库' }).click()
+      await expect(page.getByRole('group', { name: '批量整理素材库' })).toBeVisible()
+      const groupCard = page.getByRole('button', { name: /质量基线素材库/ })
+      await groupCard.click()
+      await expect(groupCard).toHaveAttribute('aria-pressed', 'true')
+    }
+
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
       .analyze()
@@ -134,3 +158,15 @@ for (const pageCase of pages) {
     }
   })
 }
+
+test('memory onboarding creates a clear path into generation', async ({ page }, testInfo) => {
+  const navigation = testInfo.project.name === 'webkit-mobile'
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /记忆/ }).click()
+  await page.getByRole('button', { name: '开启自动加入' }).click()
+  const generationAction = page.getByRole('button', { name: '去生成内容' })
+  await expect(generationAction).toBeVisible()
+  await generationAction.click()
+  await expect(page.locator('.generator-workspace-page')).toBeVisible()
+})

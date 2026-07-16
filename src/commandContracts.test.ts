@@ -97,6 +97,8 @@ describe('command contracts', () => {
 
   it('validates shared material mutation schemas', () => {
     expect(commandHasSharedSchema('create_group')).toBe(true)
+    expect(commandHasSharedSchema('create_material_category')).toBe(true)
+    expect(commandHasSharedSchema('assign_groups_to_category')).toBe(true)
     expect(commandHasSharedSchema('batch_update_items')).toBe(true)
     expect(validateCommandPayload('rename_group', { id: '2', name: '  重要素材  ' })).toMatchObject({
       id: 2,
@@ -130,6 +132,11 @@ describe('command contracts', () => {
       replaceText: '  ',
     })
     expect(() => validateCommandPayload('create_group', { name: '' })).toThrow(/素材库名称/)
+    expect(validateCommandPayload('assign_groups_to_category', {
+      groupIds: ['2', 3],
+      categoryId: '',
+    })).toMatchObject({ groupIds: [2, 3], categoryId: null })
+    expect(() => validateCommandPayload('create_material_category', { name: '' })).toThrow(/大类名称/)
     expect(() => validateCommandPayload('batch_delete_items', { ids: [] })).toThrow(/素材列表/)
     expect(validateCommandPayload('add_items', {
       groupId: 2,

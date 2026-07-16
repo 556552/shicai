@@ -202,6 +202,7 @@ export type GenerationPresetPanelProps = {
   onPresetNameChange: (value: string) => void
   onSavePreset: () => void | Promise<void>
   onDeletePreset: () => void | Promise<void>
+  management?: boolean
 }
 
 export function GenerationPresetPanel({
@@ -215,9 +216,10 @@ export function GenerationPresetPanel({
   onPresetNameChange,
   onSavePreset,
   onDeletePreset,
+  management = true,
 }: GenerationPresetPanelProps) {
   return (
-    <div className="preset-panel">
+    <div className={management ? 'preset-panel' : 'preset-panel compact'}>
       <label>
         <span>规则预设</span>
         <NativeMenu
@@ -237,29 +239,33 @@ export function GenerationPresetPanel({
           ))}
         </NativeMenu>
       </label>
-      <label>
-        <span>预设名称</span>
-        <NativeTextField
-          value={presetName}
-          onChange={
-            (event) => onPresetNameChange(event.target.value)}
-          placeholder="例如：常用 100 条"
-        />
-      </label>
-      <div className="button-row stretch">
-        <NativeButton className="native-action-button" onClick={onSavePreset} disabled={!statusOk || busy}>
-          <Save size={17} />
-          <span>保存预设</span>
-        </NativeButton>
-        <NativeButton
-          className="native-action-button danger-text"
-          onClick={onDeletePreset}
-          disabled={!statusOk || busy || !selectedPreset}
-        >
-          <Trash2 size={17} />
-          <span>删除</span>
-        </NativeButton>
-      </div>
+      {management ? (
+        <>
+          <label>
+            <span>预设名称</span>
+            <NativeTextField
+              value={presetName}
+              onChange={
+                (event) => onPresetNameChange(event.target.value)}
+              placeholder="例如：常用 100 条"
+            />
+          </label>
+          <div className="button-row stretch">
+            <NativeButton className="native-action-button" onClick={onSavePreset} disabled={!statusOk || busy}>
+              <Save size={17} />
+              <span>保存预设</span>
+            </NativeButton>
+            <NativeButton
+              className="native-action-button danger-text"
+              onClick={onDeletePreset}
+              disabled={!statusOk || busy || !selectedPreset}
+            >
+              <Trash2 size={17} />
+              <span>删除</span>
+            </NativeButton>
+          </div>
+        </>
+      ) : null}
     </div>
   )
 }

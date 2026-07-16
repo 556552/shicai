@@ -194,9 +194,24 @@ async function rebuildTagIndex(conn) {
 }
 export async function createSchema(conn) {
   await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_categories (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(120) NOT NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_material_category_name (name),
+      KEY idx_material_categories_sort (sort_order, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query(`
     CREATE TABLE IF NOT EXISTS material_groups (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       name VARCHAR(120) NOT NULL,
+      category_id BIGINT UNSIGNED NULL,
+      sort_order INT NOT NULL DEFAULT 0,
       display_config_json LONGTEXT NULL,
       archived TINYINT(1) NOT NULL DEFAULT 0,
       archived_at TIMESTAMP NULL,
@@ -204,7 +219,12 @@ export async function createSchema(conn) {
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
       UNIQUE KEY uniq_material_group_name (name),
-      KEY idx_material_groups_archived (archived, id)
+      KEY idx_material_groups_archived (archived, id),
+      KEY idx_material_groups_category (category_id, sort_order, id),
+      CONSTRAINT fk_material_groups_category
+        FOREIGN KEY (category_id)
+        REFERENCES material_categories(id)
+        ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 
@@ -1399,6 +1419,40 @@ async function addBackgroundAssetSoftDeleteSchema(conn) {
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)')
 }
 
+// 中文注释：素材库大类只维护上层整理关系，不改变素材库和素材本身的归属。
+async function addMaterialCategorySchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_categories (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(120) NOT NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_material_category_name (name),
+      KEY idx_material_categories_sort (sort_order, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query('ALTER TABLE material_groups ADD COLUMN category_id BIGINT UNSIGNED NULL').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+  })
+  await conn.query('ALTER TABLE material_groups ADD COLUMN sort_order INT NOT NULL DEFAULT 0').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+  })
+  await conn.query('ALTER TABLE material_groups ADD KEY idx_material_groups_category (category_id, sort_order, id)').catch((error) => {
+    if (error?.code !== 'ER_DUP_KEYNAME') throw error
+  })
+  if (conn.driver !== 'sqlite') {
+    await conn.query(`
+      ALTER TABLE material_groups
+      ADD CONSTRAINT fk_material_groups_category
+      FOREIGN KEY (category_id) REFERENCES material_categories(id) ON DELETE SET NULL
+    `).catch((error) => {
+      if (!['ER_FK_DUP_NAME', 'ER_DUP_KEYNAME'].includes(error?.code)) throw error
+    })
+  }
+}
+
 export const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1529,6 +1583,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 26,
     name: 'mutation_request_idempotency',
     up: createMutationRequestSchema,
+  },
+  {
+    version: 27,
+    name: 'material_library_categories',
+    up: addMaterialCategorySchema,
   },
 ]
 

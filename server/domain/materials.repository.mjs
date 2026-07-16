@@ -81,6 +81,21 @@ export function createMaterialsRepository(ctx) {
     return name
   }
 
+  const materialCategoryExists = async (conn, categoryId) => {
+    const id = Number(categoryId)
+    if (!Number.isFinite(id) || id <= 0) return false
+    const [rows] = await conn.execute('SELECT id FROM material_categories WHERE id = ?', [id])
+    return rows.length > 0
+  }
+
+  const assertUniqueMaterialCategoryName = async (conn, name, excludedId = null) => {
+    const id = Number(excludedId)
+    const [rows] = Number.isFinite(id) && id > 0
+      ? await conn.execute('SELECT id FROM material_categories WHERE name = ? AND id <> ?', [name, id])
+      : await conn.execute('SELECT id FROM material_categories WHERE name = ?', [name])
+    if (rows.length) throw new Error('大类名称已存在')
+  }
+
   const selectedMaterialIds = async (conn, ids, groupId) => {
     const itemIds = uniquePositiveIds(ids)
     if (!itemIds.length) return []
@@ -305,10 +320,141 @@ export function createMaterialsRepository(ctx) {
   }
 
   const materialGroupCommands = {
+    async create_material_category(payload, req) {
+      const name = nonEmptyName(payload.name, '大类名称')
+      return withConfiguredConn(async (conn) => {
+        await assertUniqueMaterialCategoryName(conn, name)
+        const actor = actorLabel(req, payload)
+        const [sortRows] = await conn.query('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_sort_order FROM material_categories')
+        const [result] = await conn.execute(
+          'INSERT INTO material_categories (name, sort_order) VALUES (?, ?)',
+          [name, Number(sortRows[0]?.next_sort_order ?? 0)],
+        )
+        await writeOperationJournal(conn, {
+          action: 'create_material_category',
+          targetType: 'material_category',
+          actorLabel: actor,
+          reversible: false,
+          summary: `创建素材库大类：${name}`,
+          after: { categoryId: Number(result.insertId), name },
+        })
+        return {
+          message: `已创建大类：${name}`,
+          data: await appData(),
+        }
+      })
+    },
+
+    async rename_material_category(payload, req) {
+      const id = Number(payload.id)
+      const name = nonEmptyName(payload.name, '大类名称')
+      return withConfiguredConn(async (conn) => {
+        const [rows] = await conn.execute('SELECT id, name FROM material_categories WHERE id = ?', [id])
+        if (!rows.length) throw new Error('大类不存在')
+        await assertUniqueMaterialCategoryName(conn, name, id)
+        await conn.execute('UPDATE material_categories SET name = ? WHERE id = ?', [name, id])
+        await writeOperationJournal(conn, {
+          action: 'rename_material_category',
+          targetType: 'material_category',
+          actorLabel: actorLabel(req, payload),
+          reversible: false,
+          summary: `重命名素材库大类：${rows[0].name} -> ${name}`,
+          before: { categoryId: id, name: rows[0].name },
+          after: { categoryId: id, name },
+        })
+        return {
+          message: '大类已重命名',
+          data: await appData(),
+        }
+      })
+    },
+
+    async delete_material_category(payload, req) {
+      const id = Number(payload.id)
+      return withConfiguredConn(async (conn) => {
+        const [rows] = await conn.execute('SELECT id, name FROM material_categories WHERE id = ?', [id])
+        if (!rows.length) throw new Error('大类不存在')
+        const actor = actorLabel(req, payload)
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.execute(
+            'UPDATE material_groups SET category_id = NULL WHERE category_id = ? AND deleted_at IS NULL',
+            [id],
+          )
+          await conn.execute('DELETE FROM material_categories WHERE id = ?', [id])
+          await writeOperationJournal(conn, {
+            action: 'delete_material_category',
+            targetType: 'material_category',
+            actorLabel: actor,
+            reversible: false,
+            summary: `删除素材库大类：${rows[0].name}`,
+            before: { categoryId: id, name: rows[0].name },
+            after: { unclassifiedGroupCount: Number(result.affectedRows ?? 0) },
+          })
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        return {
+          message: '大类已删除，原素材库已移到未分类',
+          data: await appData(),
+        }
+      })
+    },
+
+    async assign_groups_to_category(payload, req) {
+      const groupIds = uniquePositiveIds(payload.groupIds)
+      const categoryId = payload.categoryId === null || payload.categoryId === undefined ? null : Number(payload.categoryId)
+      if (!groupIds.length) throw new Error('请先选择素材库')
+      return withConfiguredConn(async (conn) => {
+        if (categoryId !== null && !(await materialCategoryExists(conn, categoryId))) throw new Error('目标大类不存在')
+        const placeholders = groupIds.map(() => '?').join(',')
+        const [groups] = await conn.query(
+          `SELECT id, category_id FROM material_groups WHERE id IN (${placeholders}) AND deleted_at IS NULL AND archived = 0`,
+          groupIds,
+        )
+        if (groups.length !== groupIds.length) throw new Error('部分素材库不存在或已归档')
+        const actor = actorLabel(req, payload)
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.query(
+            `UPDATE material_groups SET category_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL AND archived = 0`,
+            [categoryId, ...groupIds],
+          )
+          await writeOperationJournal(conn, {
+            action: 'assign_groups_to_category',
+            targetType: 'material_group',
+            actorLabel: actor,
+            reversible: false,
+            summary: `${categoryId === null ? '移到未分类' : '归类'} ${Number(result.affectedRows ?? 0)} 个素材库`,
+            payload: { groupIds, categoryId },
+            before: { groups: groups.map((group) => ({ id: Number(group.id), categoryId: group.category_id === null ? null : Number(group.category_id) })) },
+            after: { categoryId, updatedCount: Number(result.affectedRows ?? 0) },
+          })
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        return {
+          message: categoryId === null
+            ? `已将 ${groupIds.length} 个素材库移到未分类`
+            : `已整理 ${groupIds.length} 个素材库`,
+          data: await appData(),
+        }
+      })
+    },
+
     async create_group(payload) {
       const name = nonEmptyName(payload.name, '素材库名称')
       return withConfiguredConn(async (conn) => {
-        const [result] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', [name])
+        const categoryId = payload.categoryId === null || payload.categoryId === undefined ? null : Number(payload.categoryId)
+        if (categoryId !== null && !(await materialCategoryExists(conn, categoryId))) throw new Error('目标大类不存在')
+        const [result] = await conn.execute(
+          'INSERT INTO material_groups (name, category_id) VALUES (?, ?)',
+          [name, categoryId],
+        )
         return {
           message: `已创建素材库：${name}`,
           data: await appData(Number(result.insertId)),
@@ -321,7 +467,7 @@ export function createMaterialsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const [groupRows] = await conn.execute(
-          'SELECT id, name, display_config_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
+          'SELECT id, name, category_id, sort_order, display_config_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
           [id],
         )
         if (!groupRows.length) throw new Error('素材库不存在')
@@ -331,8 +477,8 @@ export function createMaterialsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const [groupResult] = await conn.execute(
-            'INSERT INTO material_groups (name, display_config_json) VALUES (?, ?)',
-            [name, groupRows[0].display_config_json ?? null],
+            'INSERT INTO material_groups (name, category_id, sort_order, display_config_json) VALUES (?, ?, ?, ?)',
+            [name, groupRows[0].category_id ?? null, Number(groupRows[0].sort_order ?? 0), groupRows[0].display_config_json ?? null],
           )
           const targetGroupId = Number(groupResult.insertId)
           const [items] = await conn.execute(
@@ -1277,9 +1423,17 @@ export function createMaterialsRepository(ctx) {
         const selectedIds = await selectedMaterialIds(conn, ids, payload.groupId)
         if (!selectedIds.length) throw new Error('请先选择素材')
         const placeholders = selectedIds.map(() => '?').join(',')
+        const sourceGroupId = Number(payload.groupId)
+        const [sourceGroups] = Number.isFinite(sourceGroupId) && sourceGroupId > 0
+          ? await conn.execute('SELECT category_id FROM material_groups WHERE id = ? AND deleted_at IS NULL', [sourceGroupId])
+          : [[]]
+        const categoryId = sourceGroups[0]?.category_id ?? null
         await conn.beginTransaction()
         try {
-          const [groupResult] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', [name])
+          const [groupResult] = await conn.execute(
+            'INSERT INTO material_groups (name, category_id) VALUES (?, ?)',
+            [name, categoryId],
+          )
           const targetGroupId = Number(groupResult.insertId)
           const [result] = await conn.query(
             `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
