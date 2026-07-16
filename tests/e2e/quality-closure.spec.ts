@@ -137,6 +137,10 @@ for (const pageCase of pages) {
 
     if (pageCase.id === 'materials') {
       await expect(page.getByRole('button', { name: '核心素材 1' })).toBeVisible()
+      if (testInfo.project.name === 'webkit-mobile') {
+        const categorySidebarHeight = await page.locator('.material-category-sidebar').evaluate((element) => element.getBoundingClientRect().height)
+        expect(categorySidebarHeight).toBeLessThan(240)
+      }
       await page.getByRole('button', { name: '整理素材库' }).click()
       await expect(page.getByRole('group', { name: '批量整理素材库' })).toBeVisible()
       const groupCard = page.getByRole('button', { name: /质量基线素材库/ })
@@ -179,4 +183,26 @@ test('history onboarding creates a clear path into generation', async ({ page },
   await expect(page.getByText('生成第一条可回放记录', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '去生成第一批内容' }).click()
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
+})
+
+test('imports onboarding presents one clear primary action', async ({ page }, testInfo) => {
+  const navigation = testInfo.project.name === 'webkit-mobile'
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /导入/ }).click()
+  await expect(page.locator('.import-workspace-page')).toBeVisible()
+  await expect(page.locator('.import-workspace-page').getByRole('button', { name: '导入文档', exact: true })).toHaveCount(1)
+  await expect(page.locator('.module-inspector-imports').getByRole('button', { name: '导入文档', exact: true })).toHaveCount(0)
+  await expect(page.getByText('等待首次导入', { exact: true })).toBeAttached()
+})
+
+test('system settings reports the active database driver truthfully', async ({ page }, testInfo) => {
+  const settingsButton = testInfo.project.name === 'webkit-mobile'
+    ? page.getByRole('button', { name: '设置', exact: true })
+    : page.locator('.sidebar-system-button')
+  await settingsButton.click()
+  const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('SQLite 已连接', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('MySQL 已连接', { exact: true })).toHaveCount(0)
 })

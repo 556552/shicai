@@ -16,6 +16,7 @@ export function ImportsWorkspacePage({
   ...tasks
 }: ImportsWorkspacePageProps) {
   const filtered = Boolean(tasks.searchTerm.trim())
+  const firstRun = !filtered && tasks.runningCount === 0 && tasks.recentCount === 0 && tasks.sessions.length === 0
   return (
     <section className="workspace-module-page import-workspace-page">
       <WorkspacePageOverview
@@ -23,7 +24,7 @@ export function ImportsWorkspacePage({
         eyebrow="导入队列"
         title="导入任务"
         description={`活动 ${tasks.runningCount} · 最近 ${tasks.recentCount}`}
-        actions={(
+        actions={firstRun ? null : (
           <NativeButton className="native-action-button primary" type="button" onClick={onOpenDocumentImport} disabled={!statusOk || tasks.busy}>
             <FileText size={16} />
             <span>导入文档</span>

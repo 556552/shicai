@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
 import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
+import importsWorkspaceSource from './modules/importsWorkspacePage.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
+import moduleInspectorsSource from './modules/moduleInspectors.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
@@ -47,5 +49,14 @@ describe('core experience contract', () => {
     expect(systemSettingsSource).toContain('data-settings-level={settingsLevel}')
     expect(systemSettingsSource).toContain("settingsLevel === 'basic'")
     expect(systemSettingsSource).toContain("settingsLevel === 'advanced'")
+  })
+
+  it('keeps first-run actions singular, actionable, and truthful', () => {
+    expect(appSource).toContain('添加第一批素材')
+    expect(appSource).toContain('素材库还没有可用内容。先添加素材或导入文档')
+    expect(importsWorkspaceSource).toContain('actions={firstRun ? null : (')
+    expect(moduleInspectorsSource).toContain('从主区域导入文档后，这里会持续显示任务进度、报告和回滚入口。')
+    expect(systemSettingsSource).toContain("dbConfig.driver === 'sqlite'")
+    expect(systemSettingsSource).toContain("'SQLite 已连接'")
   })
 })

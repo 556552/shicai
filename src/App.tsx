@@ -149,7 +149,6 @@ import {
 import {
   BrandTitle,
   BackgroundsInspector,
-  BackgroundsWorkspacePage,
   buildAppCommandPaletteItems,
   COMPACT_RESULT_PAGE_SIZE,
   ConfirmDialog,
@@ -181,7 +180,6 @@ import {
   MemoryTimelineDialog,
   SAMPLE_TEXT,
   SmartSeparatorPreviewDialog,
-  SystemSettingsDialog,
   WorkspaceNavigation,
   WorkspaceIcon,
   WorkspaceModuleLoading,
@@ -464,6 +462,32 @@ const MemoryWorkspace = lazy(async () => {
   const module = await preloadWorkspaceModule('memory') as typeof import('./modules/memoryWorkspace')
   return { default: module.MemoryWorkspace }
 })
+
+const BackgroundsWorkspacePage = lazy(async () => {
+  const module = await preloadWorkspaceModule('backgrounds') as typeof import('./modules/backgroundsWorkspacePage')
+  return { default: module.BackgroundsWorkspacePage }
+})
+
+const loadSystemSettingsDialog = () => import('./modules/systemSettingsDialog')
+const SystemSettingsDialog = lazy(async () => {
+  const module = await loadSystemSettingsDialog()
+  return { default: module.SystemSettingsDialog }
+})
+
+function SystemSettingsLoadingDialog() {
+  return (
+    <DialogPortal>
+      <section className="system-settings-overlay" role="dialog" aria-modal="true" aria-label="正在打开系统设置" aria-busy="true">
+        <div className="system-settings-drawer">
+          <section className="workspace-module-loading" role="status" aria-live="polite">
+            <Settings size={24} />
+            <span><strong>正在打开设置</strong><small>管理工具仅在需要时加载。</small></span>
+          </section>
+        </div>
+      </section>
+    </DialogPortal>
+  )
+}
 
 function App() {
   const [data, setData] = useState<AppData | null>(null)
@@ -6329,6 +6353,7 @@ function App() {
               busy={busy}
               triggerRef={systemSettingsTriggerRef}
               onOpen={openSystemSettingsCommand}
+              onPreload={() => void loadSystemSettingsDialog()}
             />
           )}
         />
@@ -6945,21 +6970,23 @@ function App() {
           ) : null}
 
           {activeWorkspaceModule === 'backgrounds' ? (
-            <BackgroundsWorkspacePage
-              assets={backgroundAssets}
-              busy={busy}
-              current={fullscreenBackground}
-              enabledCount={enabledBackgroundAssetCount}
-              loading={backgroundAssetsLoading}
-              statusOk={statusOk}
-              summary={backgroundSummary}
-              totalCount={backgroundAssetTotalCount}
-              weightTotal={backgroundAssetWeightTotal}
-              onLoad={() => void loadBackgroundAssets()}
-              onManage={() => setBackgroundLibraryOpen(true)}
-              onOpenMaterials={() => openWorkspaceModule('materials')}
-              onSelectDetail={setBackgroundDetailAsset}
-            />
+            <Suspense fallback={<WorkspaceModuleLoading module="backgrounds" />}>
+              <BackgroundsWorkspacePage
+                assets={backgroundAssets}
+                busy={busy}
+                current={fullscreenBackground}
+                enabledCount={enabledBackgroundAssetCount}
+                loading={backgroundAssetsLoading}
+                statusOk={statusOk}
+                summary={backgroundSummary}
+                totalCount={backgroundAssetTotalCount}
+                weightTotal={backgroundAssetWeightTotal}
+                onLoad={() => void loadBackgroundAssets()}
+                onManage={() => setBackgroundLibraryOpen(true)}
+                onOpenMaterials={() => openWorkspaceModule('materials')}
+                onSelectDetail={setBackgroundDetailAsset}
+              />
+            </Suspense>
           ) : null}
 
           {activeWorkspaceModule === 'generator' ? (
@@ -7156,7 +7183,31 @@ function App() {
                       onFeedback={reportDisplayProblem}
                       onCopyDisplay={copyDisplayItem}
                       onToggleExpanded={toggleResultExpanded}
-                      emptyText="暂无结果。准备好后使用页面顶部的“生成”；重新打开应用时会自动显示上次历史生成记录。"
+                      emptyText={libraryMaterialTotalCount === 0
+                        ? '素材库还没有可用内容。先添加素材或导入文档，完成后即可在这里生成结果。'
+                        : !useMixedGroups && !canGenerateFromCurrentGroup
+                          ? '当前素材库没有可用内容。可以添加素材，或在页面顶部切换到其他素材库。'
+                          : '准备好后使用页面顶部的“生成”；重新打开应用时会自动显示上次历史生成记录。'}
+                      emptyAction={!useMixedGroups && !canGenerateFromCurrentGroup ? (
+                        <div className="empty-guide-actions">
+                          <NativeButton
+                            className="native-action-button primary"
+                            type="button"
+                            onClick={() => {
+                              if (selectedGroupId) void openMaterialLibrary(selectedGroupId)
+                              else openWorkspaceModule('materials')
+                            }}
+                            disabled={!statusOk || busy}
+                          >
+                            <Layers size={16} />
+                            <span>{selectedGroupId ? '添加第一批素材' : '前往素材库'}</span>
+                          </NativeButton>
+                          <NativeButton className="native-action-button" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
+                            <FileText size={16} />
+                            <span>导入文档</span>
+                          </NativeButton>
+                        </div>
+                      ) : undefined}
                     />
                     <LoadMoreButton
                       hiddenCount={hiddenResultCount}
@@ -7536,7 +7587,8 @@ function App() {
       />
 
       {mysqlSettingsOpen ? (
-        <SystemSettingsDialog
+        <Suspense fallback={<SystemSettingsLoadingDialog />}>
+          <SystemSettingsDialog
           busy={busy}
           statusOk={statusOk}
           browserMode={browserMode}
@@ -7610,7 +7662,8 @@ function App() {
           onLoadAccessAudit={loadAccessAudit}
           onRevokeAccessSessions={revokeAccessSessions}
           onSaveAccessMode={saveAccessMode}
-        />
+          />
+        </Suspense>
       ) : null}
 
       {isResultFullscreen ? (

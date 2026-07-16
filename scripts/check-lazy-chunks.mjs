@@ -12,14 +12,22 @@ if (preloadedFeatures.length) {
 const assetDirectory = 'dist/assets'
 const assetNames = readdirSync(assetDirectory)
 const memoryChunk = assetNames.find((name) => /^memoryWorkspace-[\w-]+\.js$/.test(name))
+const backgroundsChunk = assetNames.find((name) => /^backgroundsWorkspacePage-[\w-]+\.js$/.test(name))
+const settingsChunk = assetNames.find((name) => /^systemSettingsDialog-[\w-]+\.js$/.test(name))
 const entryScript = assetNames.find((name) => /^index-[\w-]+\.js$/.test(name))
 
 if (!memoryChunk) throw new Error('记忆工作区必须生成独立按需分包。')
+if (!backgroundsChunk) throw new Error('背景工作区必须生成独立按需分包。')
+if (!settingsChunk) throw new Error('系统设置必须生成独立按需分包。')
 if (!entryScript) throw new Error('无法定位首屏 JavaScript 产物。')
 
 const entrySource = readFileSync(join(assetDirectory, entryScript), 'utf8')
 if (entrySource.includes('自适应记忆曲线') || entrySource.includes('暂时没有难记项')) {
   throw new Error('记忆面板代码不应进入首屏 JavaScript。')
 }
+if (entrySource.includes('模板、自动化与数据治理') || entrySource.includes('全局标签管理')) {
+  throw new Error('系统设置与治理工具不应进入首屏 JavaScript。')
+}
+if (entrySource.includes('背景库摘要')) throw new Error('背景工作区页面不应进入首屏 JavaScript。')
 
 console.log('Lazy feature chunk check passed.')

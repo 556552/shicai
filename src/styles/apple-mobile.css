@@ -1060,8 +1060,8 @@
     overflow: visible;
   }
 
-  .material-category-sidebar,
-  .material-library-catalog {
+  .workspace-module-materials .material-category-sidebar,
+  .workspace-module-materials .material-library-catalog {
     min-height: auto;
     overflow: visible;
   }
@@ -1071,11 +1071,18 @@
     overflow-x: auto;
     overflow-y: hidden;
     padding-bottom: 2px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .material-category-list::-webkit-scrollbar {
+    display: none;
   }
 
   .material-category-list > .material-category-button,
   .material-category-row {
     flex: 0 0 min(220px, 72vw);
+    scroll-snap-align: start;
   }
 
   .material-library-batch-bar strong {

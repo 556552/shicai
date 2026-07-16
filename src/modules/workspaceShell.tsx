@@ -245,12 +245,14 @@ export type WorkspaceSystemButtonProps = {
   busy: boolean
   triggerRef: Ref<HTMLButtonElement>
   onOpen: () => void
+  onPreload?: () => void
 }
 
 export function WorkspaceSystemButton({
   busy,
   triggerRef,
   onOpen,
+  onPreload,
 }: WorkspaceSystemButtonProps) {
   return (
     <div className="sidebar-system-launcher">
@@ -261,6 +263,8 @@ export function WorkspaceSystemButton({
         title="打开设置"
         aria-label="打开设置"
         onClick={onOpen}
+        onFocus={onPreload}
+        onPointerEnter={onPreload}
         disabled={busy}
       >
         <Settings size={20} />

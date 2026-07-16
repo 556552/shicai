@@ -315,7 +315,9 @@ export function SystemSettingsDialog({
         <div className="system-settings-summary" aria-label="系统状态摘要">
           <span>
             <small>数据库</small>
-            <strong>{statusOk ? 'MySQL 已连接' : 'MySQL 未就绪'}</strong>
+            <strong>{dbConfig.driver === 'sqlite'
+              ? statusOk ? 'SQLite 已连接' : 'SQLite 未就绪'
+              : statusOk ? 'MySQL 已连接' : 'MySQL 未就绪'}</strong>
           </span>
           <span>
             <small>运行模式</small>

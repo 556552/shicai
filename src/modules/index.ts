@@ -11,7 +11,16 @@ export * from './backendHooks'
 export * from './imports'
 export * from './random'
 export * from './history'
-export * from './tags'
+export type {
+  AutoTagMatchMode,
+  AutoTagRule,
+  AutoTagRuleDraft,
+  AutoTagSource,
+  TagCenterEntry,
+  TagCenterQuery,
+  TagCenterResult,
+  TagCenterSource,
+} from './tagCenterTypes'
 export * from './memory'
 export * from './quotes'
 export * from './ops'
@@ -28,12 +37,6 @@ export * from './commandPalette'
 export * from './workspaceShell'
 export * from './workspaceIdentity'
 export * from './workspaceRegistry'
-export * from './backgroundsWorkspacePage'
-export * from './systemSettingsDialog'
-export * from './automationPanel'
-export * from './openCapabilitiesPanel'
-export * from './analyticsReportPanel'
-export * from './templateCenterPanel'
 export * from './importReportDialog'
 export * from './materialDetailDialog'
 export * from './memoryDialogs'

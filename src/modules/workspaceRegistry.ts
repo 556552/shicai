@@ -103,7 +103,7 @@ const registrations = [
     mobile: false,
     icon: ImagePlus,
     describe: (metrics) => metricDescription(metrics.backgrounds, ' 张背景'),
-    load: () => import('./moduleInspectors'),
+    load: () => import('./backgroundsWorkspacePage'),
   },
 ] as const satisfies readonly WorkspaceModuleRegistration[]
 

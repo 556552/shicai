@@ -974,6 +974,20 @@ export function ImportsInspector({
   onRefresh,
   onCleanup,
 }: ImportsInspectorProps) {
+  if (sessionCount === 0) {
+    return (
+      <div className="tab-page module-inspector-page">
+        <NativeInspectorSection eyebrow="导入任务" title="等待首次导入">
+          <p className="module-inspector-note">从主区域导入文档后，这里会持续显示任务进度、报告和回滚入口。</p>
+          <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={!statusOk || busy}>
+            <RefreshCw size={16} />
+            <span>刷新任务</span>
+          </NativeButton>
+        </NativeInspectorSection>
+      </div>
+    )
+  }
+
   return (
     <div className="tab-page module-inspector-page">
       <NativeInspectorSection eyebrow="导入任务" title={`${runningCount} 个活动`}>
