@@ -612,6 +612,15 @@ function requestHostOrigin(req, { publicOrigin = PUBLIC_ORIGIN, trustProxyHeader
 }
 
 export async function initializeAccessConfig(options) {
+  if (/^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')) {
+    const desktopPassword = `${process.env.DESKTOP_ACCESS_PASSWORD ?? ''}`
+    if (!/^[a-f0-9]{64}$/i.test(desktopPassword)) {
+      throw new Error('桌面本地服务缺少有效的临时访问密钥')
+    }
+    // loopback 并非进程隔离边界；每次桌面启动均使用只存在于内存中的独立密钥。
+    accessConfig = { ...createAccessConfig(desktopPassword, 'desktop'), readOnly: false }
+    return getAccessConfig()
+  }
   accessConfig = await readAccessConfig(options)
   return getAccessConfig()
 }

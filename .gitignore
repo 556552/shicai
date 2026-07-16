@@ -14,6 +14,8 @@ playwright-report
 test-results
 server-data
 backups
+src-tauri/binaries/node-runtime-*
+src-tauri/resources/local-service.mjs
 *.local
 .env
 .env.*

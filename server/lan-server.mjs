@@ -285,6 +285,10 @@ setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImpo
 server.listen(PORT, HOST, () => {
   const accessConfig = getAccessConfig()
   const generatedPassword = consumeGeneratedAccessPassword()
+  if (/^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')) {
+    console.log(`蓍蔡桌面本地服务已启动：http://127.0.0.1:${PORT}`)
+    return
+  }
   console.log('蓍蔡手机服务已启动')
   if (accessConfig.required) {
     if (generatedPassword) {

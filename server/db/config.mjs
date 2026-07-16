@@ -7,8 +7,8 @@ import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-fi
 
 const dbDir = path.dirname(fileURLToPath(import.meta.url))
 
-export const DB_PROJECT_ROOT = path.resolve(dbDir, '..', '..')
-export const DB_DATA_DIR = path.join(DB_PROJECT_ROOT, 'server-data')
+export const DB_PROJECT_ROOT = path.resolve(process.env.APP_RESOURCE_ROOT || path.resolve(dbDir, '..', '..'))
+export const DB_DATA_DIR = path.resolve(process.env.APP_DATA_DIR || path.join(DB_PROJECT_ROOT, 'server-data'))
 export const DB_CONFIG_PATH = path.join(DB_DATA_DIR, 'database-config.json')
 export const LEGACY_MYSQL_CONFIG_PATH = path.join(DB_DATA_DIR, 'mysql-config.json')
 export const DEFAULT_SQLITE_PATH = path.join(DB_DATA_DIR, 'random-token-studio.sqlite3')

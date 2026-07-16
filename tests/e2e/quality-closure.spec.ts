@@ -123,8 +123,7 @@ for (const pageCase of pages) {
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
       .analyze()
-    const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact ?? ''))
-    expect(blocking, JSON.stringify(blocking, null, 2)).toEqual([])
+    expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
 
     if (testInfo.project.name === 'chromium') {
       await expect(page).toHaveScreenshot(`core-${pageCase.id}.png`, {

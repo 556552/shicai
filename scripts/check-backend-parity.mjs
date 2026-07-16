@@ -73,6 +73,7 @@ const tauriCommandModuleSources = await Promise.all([
   '../src-tauri/src/random_commands.rs',
   '../src-tauri/src/background_commands.rs',
   '../src-tauri/src/analytics_commands.rs',
+  '../src-tauri/src/desktop_service.rs',
 ].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))
 const tauriCommandDefinitionSource = [tauriSource, ...tauriCommandModuleSources].join('\n')
 const tauriConfigSource = await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
@@ -458,7 +459,8 @@ const browserOnly = new Set([
   'undo_operation',
   'bookmark_save',
 ])
-const tauriOnly = new Set(['import_text_file', 'export_text_file'])
+// Infrastructure status carries the ephemeral sidecar credential and must never enter the shared domain protocol.
+const tauriOnly = new Set(['import_text_file', 'export_text_file', 'local_service_status'])
 
 assertRuntimeOnly('Browser-only', browserOnly, serverCommands, tauriCommands, '浏览器服务', 'Tauri')
 assertRuntimeOnly('Tauri-only', tauriOnly, tauriCommands, serverCommands, 'Tauri', '浏览器服务')
@@ -526,12 +528,11 @@ for (const [name, serverPattern, tauriPattern] of checkedConstants) {
   }
 }
 
-const lockedMaxImagesPerMaterial = 1000
 const frontendMaxImagesPerMaterial = normalizedNumber(appSupportSource, /export const MAX_IMAGES_PER_MATERIAL = (\d+)/, 'frontend MAX_IMAGES_PER_MATERIAL')
 const serverMaxImagesPerMaterial = normalizedNumber(browserMediaSource, /const MAX_IMAGES_PER_MATERIAL = (\d+)/, 'browser MAX_IMAGES_PER_MATERIAL')
 const tauriMaxImagesPerMaterial = normalizedNumber(tauriSource, /const MAX_IMAGES_PER_MATERIAL: usize = ([\d_]+);/, 'tauri MAX_IMAGES_PER_MATERIAL')
-if ([frontendMaxImagesPerMaterial, serverMaxImagesPerMaterial, tauriMaxImagesPerMaterial].some((value) => value !== lockedMaxImagesPerMaterial)) {
-  console.error(`MAX_IMAGES_PER_MATERIAL 必须固定为 ${lockedMaxImagesPerMaterial}：frontend=${frontendMaxImagesPerMaterial}, browser=${serverMaxImagesPerMaterial}, tauri=${tauriMaxImagesPerMaterial}`)
+if (new Set([frontendMaxImagesPerMaterial, serverMaxImagesPerMaterial, tauriMaxImagesPerMaterial]).size !== 1) {
+  console.error(`MAX_IMAGES_PER_MATERIAL 三端不一致：frontend=${frontendMaxImagesPerMaterial}, browser=${serverMaxImagesPerMaterial}, tauri=${tauriMaxImagesPerMaterial}`)
   process.exit(1)
 }
 

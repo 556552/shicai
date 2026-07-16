@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   signed-macos:
@@ -20,14 +22,14 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           ref: ${{ github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
       - name: Verify immutable source and signing credentials
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -38,11 +40,15 @@ jobs:
             test "$(git rev-list -n 1 "$GITHUB_REF_NAME")" = "$GITHUB_SHA"
           fi
       - run: npm ci
+      - run: npm run check:version
       - run: npm run check:sqlite
+      - run: npm run check:desktop
       - run: npm run check:release
       - run: npx tsc -b --noEmit --pretty false
+      - run: cargo check --locked
+        working-directory: src-tauri
       - name: Build, sign and notarize
-        uses: tauri-apps/tauri-action@v1
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
         with:
           args: --bundles app
       - name: Verify signature, notarization and artifact identity
@@ -54,13 +60,19 @@ jobs:
           xcrun stapler validate "$app_path"
           mkdir -p release-artifacts
           ditto -c -k --keepParent "$app_path" "release-artifacts/random-token-studio-${GITHUB_SHA}.zip"
+          npm sbom --sbom-format cyclonedx > release-artifacts/npm-sbom.cdx.json
+          cargo metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml > release-artifacts/cargo-metadata.json
           node scripts/create-release-manifest.mjs release-artifacts release-artifacts/release-manifest.json
           shasum -a 256 release-artifacts/* > release-artifacts/SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: signed-macos-${{ github.sha }}
           path: release-artifacts
           if-no-files-found: error
+      - name: Attest release provenance
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: release-artifacts/*
       - name: Publish immutable tagged release
         if: github.ref_type == 'tag'
         run: gh release create "$GITHUB_REF_NAME" release-artifacts/* --target "$GITHUB_SHA" --verify-tag --generate-notes

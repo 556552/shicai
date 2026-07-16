@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
+import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
@@ -40,7 +41,8 @@ describe('core experience contract', () => {
     expect(randomPanelsSource).toContain('data-settings-level={level}')
     expect(randomPanelsSource).toContain("{ value: 'basic', label: '基础' }")
     expect(randomPanelsSource).toContain("{ value: 'advanced', label: '高级' }")
-    expect(appSource).toContain('<GenerationSettingsLayers')
+    expect(appSource).toContain('<GeneratorInspector')
+    expect(generatorInspectorSource).toContain('<GenerationSettingsLayers')
     expect(systemSettingsSource).toContain('data-settings-level={settingsLevel}')
     expect(systemSettingsSource).toContain("settingsLevel === 'basic'")
     expect(systemSettingsSource).toContain("settingsLevel === 'advanced'")

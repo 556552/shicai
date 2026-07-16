@@ -1,5 +1,6 @@
 pub(crate) fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -8,10 +9,12 @@ pub(crate) fn run() {
                         .build(),
                 )?;
             }
+            crate::desktop_service::start(app)?;
             crate::import_commands::start_import_queue(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            crate::desktop_service::local_service_status,
             crate::app_commands::load_app_data,
             crate::global_search::global_search,
             crate::config_templates::load_config_templates,

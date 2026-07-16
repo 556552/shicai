@@ -31,6 +31,7 @@ mod operation_journal;
 mod db_helpers;
 mod background_commands;
 mod analytics_commands;
+mod desktop_service;
 
 pub(crate) use db_helpers::{begin_transaction, commit_transaction, id_list, rollback_transaction, soft_delete_rows, unique_ids};
 pub(crate) use operation_journal::{deleted_after_json, write_data_version, write_operation_journal};

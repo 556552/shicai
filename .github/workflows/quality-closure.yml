@@ -5,22 +5,38 @@ on:
     paths:
       - 'src/**'
       - 'server/**'
+      - 'shared/**'
+      - 'src-tauri/**'
       - 'tests/e2e/**'
       - 'scripts/check-performance-budget.mjs'
       - 'performance-budget.json'
       - 'playwright.config.ts'
       - 'package*.json'
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'scripts/prepare-desktop-sidecar.mjs'
+      - 'scripts/check-desktop-local.mjs'
+      - 'scripts/check-version-sync.mjs'
+      - '.github/workflows/immutable-release.yml'
       - '.github/workflows/quality-closure.yml'
   push:
     branches: [main]
     paths:
       - 'src/**'
       - 'server/**'
+      - 'shared/**'
+      - 'src-tauri/**'
       - 'tests/e2e/**'
       - 'scripts/check-performance-budget.mjs'
       - 'performance-budget.json'
       - 'playwright.config.ts'
       - 'package*.json'
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - 'scripts/prepare-desktop-sidecar.mjs'
+      - 'scripts/check-desktop-local.mjs'
+      - 'scripts/check-version-sync.mjs'
+      - '.github/workflows/immutable-release.yml'
       - '.github/workflows/quality-closure.yml'
   workflow_dispatch:
 
@@ -28,13 +44,15 @@ jobs:
   contracts-and-performance:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run check:version
       - run: npm run check:sqlite
+      - run: npm run check:desktop
       - run: npm run check:release
       - run: npx tsc -b --noEmit --pretty false
       - run: npm run build
@@ -42,16 +60,20 @@ jobs:
   webkit-axe-and-page-baselines:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
       - run: npm ci
+      - run: npm run check:desktop
+      - run: cargo check --locked
+        working-directory: src-tauri
       - run: npx playwright install chromium webkit
       - run: npm run build
       - run: npm run test:quality
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: quality-closure-${{ github.sha }}

@@ -101,6 +101,8 @@ function alterIndexSql(sql) {
 export function translateMysqlSql(source) {
   let sql = `${source ?? ''}`.trim().replace(/;\s*$/, '')
   if (!sql) return ''
+  if (/^SET\s+TRANSACTION\s+ISOLATION\s+LEVEL\b/i.test(sql)) return ''
+  if (/^START\s+TRANSACTION(?:\s+WITH\s+CONSISTENT\s+SNAPSHOT)?$/i.test(sql)) return 'BEGIN'
   if (/^CREATE\s+TABLE/i.test(sql)) return createTableSql(sql)
   sql = alterIndexSql(sql)
   if (!sql) return ''
@@ -150,6 +152,7 @@ export class SqliteConnection {
     database.function('FIELD', { varargs: true }, (value, ...candidates) => candidates.findIndex((candidate) => candidate === value) + 1)
     database.function('STR_TO_DATE', (value, _format) => normalizeDate(value)?.toISOString().replace('T', ' ').slice(0, 19) ?? null)
     database.function('DATE_FORMAT', mysqlDateFormat)
+    database.function('HOUR', (value) => normalizeDate(value)?.getUTCHours() ?? null)
     database.function('SHA2', (value, bits) => createHash(Number(bits) === 512 ? 'sha512' : 'sha256')
       .update(`${value ?? ''}`)
       .digest('hex'))
@@ -167,12 +170,13 @@ export class SqliteConnection {
   async query(source, params = []) {
     let raw = `${source ?? ''}`.trim()
     let queryParams = params
+    const bulkValuesPattern = /\bVALUES\s+\?(?=\s+(?:ON\s+DUPLICATE\s+KEY|ON\s+CONFLICT)|\s*$)/i
     const bulkRows = Array.isArray(params) && params.length === 1 && Array.isArray(params[0])
       ? params[0].filter(Array.isArray)
       : []
-    if (/\bVALUES\s+\?\s*$/i.test(raw) && bulkRows.length) {
+    if (bulkValuesPattern.test(raw) && bulkRows.length) {
       const placeholders = bulkRows.map((row) => `(${row.map(() => '?').join(', ')})`).join(', ')
-      raw = raw.replace(/\bVALUES\s+\?\s*$/i, `VALUES ${placeholders}`)
+      raw = raw.replace(bulkValuesPattern, `VALUES ${placeholders}`)
       queryParams = bulkRows.flat()
     }
     if (/^SELECT\s+DATABASE\(\)/i.test(raw)) return [[{ database_name: this.databasePath }], []]

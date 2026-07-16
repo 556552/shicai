@@ -4,9 +4,10 @@ import { readNumberEnv } from '../utils/numbers.mjs'
 
 export const PORT = readNumberEnv('MOBILE_PORT', 4174, { integer: true, min: 1, max: 65535 })
 export const HOST = `${process.env.MOBILE_HOST ?? '0.0.0.0'}`.trim() || '0.0.0.0'
-export const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-export const distDir = path.join(projectRoot, 'dist')
-export const dataDir = path.join(projectRoot, 'server-data')
+export const projectRoot = path.resolve(process.env.APP_RESOURCE_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'))
+export const distDir = path.resolve(process.env.APP_STATIC_DIR || path.join(projectRoot, 'dist'))
+// 桌面 sidecar 的应用资源目录只读，数据必须落到 Tauri 分配的用户数据目录。
+export const dataDir = path.resolve(process.env.APP_DATA_DIR || path.join(projectRoot, 'server-data'))
 export const accessPath = path.join(dataDir, 'access.json')
 export const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
 export const logsDir = path.join(dataDir, 'logs')

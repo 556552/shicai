@@ -23,6 +23,8 @@ const sources = {
   dialogA11y: file('src/modules/dialogA11y.ts'),
   documentImport: file('src/DocumentImportDialog.tsx'),
   historyPanel: file('src/modules/historyPanel.tsx'),
+  backgroundsWorkspacePage: file('src/modules/backgroundsWorkspacePage.tsx'),
+  importsWorkspacePage: file('src/modules/importsWorkspacePage.tsx'),
   materialPanels: file('src/modules/materialPanels.tsx'),
   systemSettingsDialog: optionalFile('src/modules/systemSettingsDialog.tsx'),
   nativeDialog: file('src/ui/NativeDialog.tsx'),
@@ -117,11 +119,17 @@ const workspacePages = [
   ['history', 'HistoryPanel', '历史摘要'],
   ['memory', 'memory-page workspace-module-page', '记忆摘要'],
 ]
+const workspacePageSources = [
+  sources.app,
+  sources.historyPanel,
+  sources.backgroundsWorkspacePage,
+  sources.importsWorkspacePage,
+].join('\n')
 
 for (const [module, pageClass, summaryLabel] of workspacePages) {
   check(`页面覆盖 ${module}`, sources.app.includes(`activeWorkspaceModule === '${module}'`), '缺少工作区模块分支')
-  check(`页面内容 ${module}`, sources.app.includes(pageClass) || sources.app.includes(`<${pageClass}`), `缺少 ${pageClass}`)
-  check(`页面摘要 ${module}`, (sources.app + sources.historyPanel).includes(summaryLabel), `缺少 ${summaryLabel}`)
+  check(`页面内容 ${module}`, workspacePageSources.includes(pageClass) || workspacePageSources.includes(`<${pageClass}`), `缺少 ${pageClass}`)
+  check(`页面摘要 ${module}`, workspacePageSources.includes(summaryLabel), `缺少 ${summaryLabel}`)
 }
 
 check(
