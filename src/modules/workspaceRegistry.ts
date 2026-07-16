@@ -77,7 +77,7 @@ const registrations = [
     mobile: true,
     icon: Brain,
     describe: (metrics) => metricDescription(metrics.memory, ' 待复习'),
-    load: () => import('./memoryPanels'),
+    load: () => import('./memoryWorkspace'),
   },
   {
     id: 'imports',

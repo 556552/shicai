@@ -2571,6 +2571,23 @@ body,
   margin: 10px 0;
 }
 
+.workspace-module-history .history-onboarding {
+  min-height: 460px;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.workspace-module-history .history-onboarding .native-empty-state {
+  width: min(100%, 620px);
+  min-height: 360px;
+  border: 0;
+  background: transparent;
+}
+
 .workspace-module-history .history-list:not(.virtualized) {
   flex: 0 0 auto;
   overflow: visible;

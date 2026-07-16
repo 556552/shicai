@@ -7,7 +7,6 @@ export function createHistoryRepository(ctx) {
     createHistoryMediaSnapshot,
     createMemoryPlanForHistory,
     historyWhereClause,
-    loadHistory,
     loadHistoryPage,
     loadHistorySnapshots,
     loadSettings,

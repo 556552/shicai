@@ -594,6 +594,16 @@
     padding: 18px 8px;
   }
 
+  .workspace-module-history .history-onboarding {
+    min-height: 420px;
+    padding: 12px;
+  }
+
+  .workspace-module-history .history-onboarding .native-empty-state {
+    min-height: 360px;
+    padding: 18px 8px;
+  }
+
   .memory-onboarding-path li {
     min-width: 0;
   }

@@ -102,8 +102,8 @@ export function createQuotesRepository(ctx) {
 
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        let message = ''
-        let insertedIds = []
+        let message
+        let insertedIds
         await conn.beginTransaction()
         try {
           const [groupRows] = await conn.execute(

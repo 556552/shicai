@@ -249,17 +249,7 @@ import {
   materialTypeLabel,
   materialsTextForGroup,
   mergeImportReportSessionFromList,
-  MemoryCurveCard,
-  MemoryDueReviewPanel,
-  MemoryFuturePanel,
-  MemoryLeechPanel,
-  MemoryProgressPanel,
-  MemoryReviewStatsPanel,
-  MemorySettingsPanel,
   memorySourceName,
-  MemorySummaryGrid,
-  MemoryUpcomingPanel,
-  useMemoryReviewOrder,
   BackgroundAssetDetailDialog,
   BackgroundLibraryPanel,
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
@@ -468,6 +458,11 @@ const GeneratorInspector = lazy(async () => {
 const MaterialLibraryWorkspace = lazy(async () => {
   const module = await preloadWorkspaceModule('materials') as typeof import('./modules/materialLibraryWorkspace')
   return { default: module.MaterialLibraryWorkspace }
+})
+
+const MemoryWorkspace = lazy(async () => {
+  const module = await preloadWorkspaceModule('memory') as typeof import('./modules/memoryWorkspace')
+  return { default: module.MemoryWorkspace }
 })
 
 function App() {
@@ -1780,14 +1775,6 @@ function App() {
   const memoryHasPlans = (memorySummary?.totalPlans ?? 0) > 0
     || (data?.memory.dueReviews.length ?? 0) > 0
     || (data?.memory.upcomingReviews.length ?? 0) > 0
-  const maxMemoryDayCount = useMemo(
-    () => Math.max(1, ...(data?.memory.dayCounts.map((day) => day.count) ?? [0])),
-    [data?.memory.dayCounts],
-  )
-  const maxMemoryReviewDayCount = useMemo(
-    () => Math.max(1, ...(data?.memory.reviewDayCounts.map((day) => day.count) ?? [0])),
-    [data?.memory.reviewDayCounts],
-  )
   const fallbackMemoryReviewItems = useMemo(() => {
     if (!activeMemoryReview || !memoryAnswerVisible) return []
     return parseResultForFullscreen(
@@ -1806,9 +1793,6 @@ function App() {
       (left, right) => right.lapseCount - left.lapseCount || timeValue(left.effectiveDueAt) - timeValue(right.effectiveDueAt),
     )
   }, [data?.memory.dueReviews, data?.memory.upcomingReviews])
-  const { orderedReviews: orderedMemoryDueReviews, moveReview: moveMemoryReview } = useMemoryReviewOrder(
-    data?.memory.dueReviews ?? [],
-  )
   useEffect(() => {
     if (!enabledQuoteItems.length) {
       const timer = window.setTimeout(() => setCurrentQuoteId(null), 0)
@@ -7244,131 +7228,41 @@ function App() {
                 onExportHistory={exportHistory}
                 onDeleteHistory={requestDeleteHistory}
                 onLoadMore={loadMoreHistory}
+                onOpenGenerator={() => openWorkspaceModule('generator')}
               />
             </Suspense>
           ) : null}
 
           {activeWorkspaceModule === 'memory' ? (
-            <div className="tab-page memory-page workspace-module-page memory-workspace-page">
-              <WorkspacePageOverview
-                module="memory"
-                className="memory-module-header"
-                eyebrow="记忆训练"
-                title="主动回忆"
-                description={`${data?.memory.dueReviews.length ?? 0} 条到期 · ${data?.memory.upcomingReviews.length ?? 0} 条即将复习`}
-                actions={(
-                  <NativeButton className="native-action-button" type="button" onClick={refreshData} disabled={busy}>
-                    <RefreshCw size={16} />
-                    <span>刷新</span>
-                  </NativeButton>
-                )}
-                summary={{ ariaLabel: '记忆摘要', className: 'memory-module-summary', items: [
-                    { label: '记忆计划', value: memorySummary?.totalPlans ?? 0 }, { label: '今日到期', value: memorySummary?.dueCount ?? 0, tone: memorySummary?.dueCount ? 'warning' : 'success' },
-                    { label: '已经逾期', value: memorySummary?.overdueCount ?? 0, tone: memorySummary?.overdueCount ? 'danger' : 'success' },
-                    { label: '记忆率', value: `${memorySummary?.recallRate ?? 0}%`, tone: 'success' },
-                  ] }}
+            <Suspense fallback={<WorkspaceModuleLoading module="memory" />}>
+              <MemoryWorkspace
+                data={data?.memory}
+                settings={data?.settings ?? null}
+                groups={data?.groups ?? []}
+                tagOptions={materialTagOptions}
+                summary={memorySummary}
+                hasPlans={memoryHasPlans}
+                leechReviews={leechReviews}
+                actionNotice={memoryActionNotice}
+                historyCount={data?.historyPage?.total ?? selectedHistory.length}
+                statusOk={statusOk}
+                busy={busy}
+                onRefresh={refreshData}
+                onPersistSettings={persistSettings}
+                onRequestNotificationPermission={requestMemoryNotificationPermission}
+                onBackfillMemory={backfillMemory}
+                onUndoLastReview={undoLastMemoryReview}
+                onExportReviews={exportMemoryReviews}
+                onAdjustWeights={adjustMemoryWeights}
+                onBatchHandleLeeches={batchHandleMemoryLeeches}
+                onLoadTimeline={loadMemoryTimeline}
+                onDismissNotice={() => setMemoryActionNotice('')}
+                onBeginReview={beginMemoryReview}
+                onUpdateReview={updateMemoryReview}
+                onOpenGenerator={() => openWorkspaceModule('generator')}
+                onEnableAutoAdd={() => persistSettings({ memoryEnabled: true, memoryAutoAddHistory: true })}
               />
-              {memoryHasPlans ? (
-                <>
-                  <MemorySettingsPanel
-                    settings={data?.settings ?? null}
-                    groups={data?.groups ?? []}
-                    tagOptions={materialTagOptions}
-                    statusOk={statusOk}
-                    busy={busy}
-                    onPersistSettings={persistSettings}
-                    onRequestNotificationPermission={requestMemoryNotificationPermission}
-                    onBackfillMemory={backfillMemory}
-                    onUndoLastReview={undoLastMemoryReview}
-                    onExportReviews={exportMemoryReviews}
-                    onAdjustWeights={adjustMemoryWeights}
-                  />
-
-                  <MemoryLeechPanel
-                    className="memory-leech-panel"
-                    reviews={leechReviews}
-                    busy={busy}
-                    onLoadTimeline={loadMemoryTimeline}
-                    onBatchPostpone={() => batchHandleMemoryLeeches('postpone')}
-                    onBatchReset={() => batchHandleMemoryLeeches('reset')}
-                  />
-                  <MemorySummaryGrid summary={memorySummary} />
-                  <MemoryProgressPanel progress={data?.memory.progress} />
-                  <MemoryCurveCard />
-
-                  <MemoryDueReviewPanel
-                    reviews={orderedMemoryDueReviews}
-                    notice={memoryActionNotice}
-                    notifyTime={data?.settings.memoryNotifyTime ?? '19:00'}
-                    busy={busy}
-                    onRefresh={refreshData}
-                    onDismissNotice={() => setMemoryActionNotice('')}
-                    onBeginReview={beginMemoryReview}
-                    onLoadTimeline={loadMemoryTimeline}
-                    onMoveReview={moveMemoryReview}
-                    onUpdateReview={updateMemoryReview}
-                  />
-
-                  <MemoryFuturePanel
-                    className="memory-future-panel"
-                    dayCounts={data?.memory.dayCounts ?? []}
-                    maxCount={maxMemoryDayCount}
-                  />
-
-                  <MemoryReviewStatsPanel
-                    className="memory-review-stats-panel"
-                    dayCounts={data?.memory.reviewDayCounts ?? []}
-                    maxCount={maxMemoryReviewDayCount}
-                    summary={memorySummary}
-                  />
-
-                  <MemoryUpcomingPanel
-                    className="memory-upcoming-panel"
-                    reviews={data?.memory.upcomingReviews ?? []}
-                    onLoadTimeline={loadMemoryTimeline}
-                  />
-                </>
-              ) : (
-                <section className="memory-onboarding" aria-label="开始使用记忆训练">
-                  <NativeEmptyState
-                    icon={<WorkspaceIcon module="memory" size="empty" />}
-                    title="建立第一条记忆计划"
-                    description={data?.settings.memoryAutoAddHistory
-                      ? '自动加入已经开启。完成一次生成后，结果会进入主动回忆队列，并根据你的反馈安排下次复习。'
-                      : '先开启“生成后自动加入”，新的生成结果会进入主动回忆队列；已有历史也可以批量加入。'}
-                    action={(
-                      <div className="memory-onboarding-actions">
-                        <ol className="memory-onboarding-path" aria-label="记忆训练流程">
-                          <li><span>1</span>生成内容</li>
-                          <li><span>2</span>主动回忆</li>
-                          <li><span>3</span>反馈调整</li>
-                        </ol>
-                        <div className="empty-guide-actions">
-                          <NativeButton
-                            className="native-action-button primary"
-                            type="button"
-                            onClick={() => {
-                              if (data?.settings.memoryAutoAddHistory) openWorkspaceModule('generator')
-                              else void persistSettings({ memoryEnabled: true, memoryAutoAddHistory: true })
-                            }}
-                            disabled={!statusOk || busy}
-                          >
-                            {data?.settings.memoryAutoAddHistory ? <Play size={16} fill="currentColor" /> : <Sparkles size={16} />}
-                            <span>{data?.settings.memoryAutoAddHistory ? '去生成内容' : '开启自动加入'}</span>
-                          </NativeButton>
-                          {(data?.historyPage?.total ?? selectedHistory.length) > 0 ? (
-                            <NativeButton className="native-action-button" type="button" onClick={backfillMemory} disabled={!statusOk || busy}>
-                              <CalendarDays size={16} />
-                              <span>加入已有历史</span>
-                            </NativeButton>
-                          ) : null}
-                        </div>
-                      </div>
-                    )}
-                  />
-                </section>
-              )}
-            </div>
+            </Suspense>
           ) : null}
 
         </ContentPane>
@@ -7600,10 +7494,16 @@ function App() {
               busy={busy}
               hasMore={Boolean(data?.historyPage?.hasMore)}
               loadingMore={historyPageLoading}
+              firstRun={(data?.historyPage?.total ?? selectedHistory.length) === 0
+                && !historySearchTerm
+                && !historyDateFilter
+                && !historyFavoriteOnly
+                && historyGroupFilter === 'current'}
               onExportFiltered={exportFilteredHistory}
               onRequestClear={requestClearHistory}
               onLoadMore={loadMoreHistory}
               onRefresh={refreshData}
+              onOpenGenerator={() => openWorkspaceModule('generator')}
             />
           ) : null}
 

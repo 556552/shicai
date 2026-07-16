@@ -295,10 +295,10 @@ for (const { file, source } of serverDomainSources) {
     console.error(`command 文件不能包含数据库或事务调用：${file}`)
     process.exit(1)
   }
-  const domainCommands = [...source.matchAll(/\n    async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
+  const domainCommands = [...source.matchAll(/\n\s{4}async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
   if (!domainCommands.length) throw new Error(`浏览器服务 command domain 为空：${file}`)
-  const serviceCommands = [...serviceSource.matchAll(/\n    async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
-  const repositoryCommands = [...repositorySource.matchAll(/\n    async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
+  const serviceCommands = [...serviceSource.matchAll(/\n\s{4}async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
+  const repositoryCommands = [...repositorySource.matchAll(/\n\s{4}async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
   assertSameList(`${file} commands/service`, domainCommands.sort(), serviceCommands.sort())
   assertSameList(`${file} service/repository`, serviceCommands.sort(), repositoryCommands.sort())
   serverCommandNames.push(...domainCommands)
@@ -653,8 +653,8 @@ assertSameList(
 )
 assertSameList(
   'RandomSelectionMeta 字段',
-  objectKeys(frontendRandomSource, /const meta: RandomSelectionMeta = \{([\s\S]*?)\n  \}/, 'frontend meta'),
-  objectKeys(serverRandomSource, /const meta = \{([\s\S]*?)\n  \}/, 'server meta'),
+  objectKeys(frontendRandomSource, /const meta: RandomSelectionMeta = \{([\s\S]*?)\n\s{2}\}/, 'frontend meta'),
+  objectKeys(serverRandomSource, /const meta = \{([\s\S]*?)\n\s{2}\}/, 'server meta'),
 )
 
 const serverMigrations = [...browserRuntimeSource.matchAll(/version:\s*(\d+),\s*\n\s*name:\s*'([^']+)'/g)]

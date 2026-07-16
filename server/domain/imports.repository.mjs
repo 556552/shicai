@@ -717,20 +717,20 @@ export function createImportsRepository(ctx) {
                 createdMaterialItem = true
               } catch (error) {
                 if (error?.code !== 'ER_DUP_ENTRY') throw error
-	                const [existingRows] = await conn.execute(
-	                  `SELECT id
-	                   FROM material_items
-	                   WHERE client_request_id = ?
-	                     AND client_request_index = ?
-	                     AND client_request_hash = ?
-	                     AND import_session_id = ?
-	                     AND deleted_at IS NULL
-	                   LIMIT 1`,
-	                  [requestId, item.sortOrder, requestHash, sessionId],
-	                )
-	                itemId = Number(existingRows[0]?.id ?? 0)
-	                if (!itemId) throw new Error('保存请求编号已被不同内容使用')
-	              }
+                const [existingRows] = await conn.execute(
+                  `SELECT id
+                   FROM material_items
+                   WHERE client_request_id = ?
+                     AND client_request_index = ?
+                     AND client_request_hash = ?
+                     AND import_session_id = ?
+                     AND deleted_at IS NULL
+                   LIMIT 1`,
+                  [requestId, item.sortOrder, requestHash, sessionId],
+                )
+                itemId = Number(existingRows[0]?.id ?? 0)
+                if (!itemId) throw new Error('保存请求编号已被不同内容使用', { cause: error })
+              }
 
               if (createdMaterialItem) {
                 const { writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta)

@@ -1,4 +1,4 @@
-import { Copy, Download, Maximize2, Pin, RefreshCw, Settings, Trash2 } from 'lucide-react'
+import { Copy, Download, Maximize2, Pin, RefreshCw, Settings, Sparkles, Trash2 } from 'lucide-react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import {
   historyFavorite,
@@ -51,6 +51,7 @@ export type HistoryPanelProps = {
   onExportHistory: (entry: GenerationHistory) => void | Promise<void>
   onDeleteHistory: (entry: GenerationHistory) => void | Promise<void>
   onLoadMore: () => void | Promise<void>
+  onOpenGenerator: () => void
 }
 
 export function HistoryPanel({
@@ -82,6 +83,7 @@ export function HistoryPanel({
   onExportHistory,
   onDeleteHistory,
   onLoadMore,
+  onOpenGenerator,
 }: HistoryPanelProps) {
   const {
     enabled: virtualEnabled,
@@ -89,6 +91,8 @@ export function HistoryPanel({
     after: virtualAfter,
     containerRef: historyContainerRef,
   } = virtualWindow
+  const hasActiveFilter = Boolean(searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current')
+  const isFirstRun = !hasActiveFilter && (totalCount ?? histories.length) === 0
 
   function openHistoryFromKeyboard(event: ReactKeyboardEvent<HTMLElement>, entry: GenerationHistory) {
     if (event.target !== event.currentTarget) return
@@ -104,7 +108,7 @@ export function HistoryPanel({
         eyebrow="活动记录"
         title="生成历史"
         description={`${totalCount ?? histories.length} 条记录 · 可回放规则、复制或导出结果`}
-        actions={(
+        actions={isFirstRun ? null : (
           <div className="button-row">
             <NativeButton
               className="native-action-button"
@@ -136,7 +140,25 @@ export function HistoryPanel({
           ],
         }}
       />
-      <div className="history-tools">
+      {isFirstRun ? (
+        <section className="history-onboarding" aria-label="开始使用生成历史">
+          <NativeEmptyState
+            icon={<WorkspaceIcon module="history" size="empty" />}
+            title="生成第一条可回放记录"
+            description="每次生成都会自动保存规则与结果。之后可以一键复用、收藏、复制或导出，不必重新配置。"
+            action={(
+              <div className="empty-guide-actions">
+                <NativeButton className="native-action-button primary" type="button" onClick={onOpenGenerator}>
+                  <Sparkles size={16} />
+                  <span>去生成第一批内容</span>
+                </NativeButton>
+              </div>
+            )}
+          />
+        </section>
+      ) : (
+        <>
+          <div className="history-tools">
         <NativeSearchField
           fieldClassName="search-box"
           value={searchTerm}
@@ -190,13 +212,13 @@ export function HistoryPanel({
           />
           <span>收藏</span>
         </label>
-      </div>
-      <div
-        className={virtualEnabled ? 'history-list virtualized' : 'history-list'}
-        ref={historyContainerRef}
-        tabIndex={0}
-        aria-label="历史记录列表"
-      >
+          </div>
+          <div
+            className={virtualEnabled ? 'history-list virtualized' : 'history-list'}
+            ref={historyContainerRef}
+            tabIndex={0}
+            aria-label="历史记录列表"
+          >
         {virtualBefore ? <div className="list-virtual-spacer" style={{ height: virtualBefore }} /> : null}
         {histories.length ? (
           visibleHistories.map(
@@ -264,8 +286,8 @@ export function HistoryPanel({
             className="native-empty-state"
             icon={<WorkspaceIcon module="history" size="empty" />}
             title="没有匹配的历史"
-            description={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? '可以重置筛选条件查看完整历史。' : '生成结果后，这里会保留可复用的历史记录。'}
-            action={searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current' ? (
+            description={hasActiveFilter ? '可以重置筛选条件查看完整历史。' : '生成结果后，这里会保留可复用的历史记录。'}
+            action={hasActiveFilter ? (
               <NativeButton
                 className="native-action-button"
                 type="button"
@@ -289,7 +311,9 @@ export function HistoryPanel({
             {loadingMore ? '加载中' : `继续加载 ${nextPageSize} 条`}
           </NativeButton>
         ) : null}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

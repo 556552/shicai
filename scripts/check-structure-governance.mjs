@@ -35,7 +35,7 @@ const fileBudgets = [
 const physicalFileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 9120,
+    maxLines: 8900,
     guidance: 'App 物理体积已接近上限，新增工作区流程应拆到领域 hook 或 modules 组件。',
   },
   {

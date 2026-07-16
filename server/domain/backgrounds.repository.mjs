@@ -82,7 +82,7 @@ export function createBackgroundsRepository(ctx) {
           excludeScope: 'itemId',
           engine: 'server',
         }
-        let selected = null
+        let selected
         try {
           selected = generateRandomSelection(rule, candidates, previous).selections[0]?.item ?? null
         } catch (error) {
@@ -222,7 +222,7 @@ export function createBackgroundsRepository(ctx) {
         if (!rows[0]) return { deletedCount: 0, message: '背景图片不存在' }
         const actor = actorLabel(req, payload)
         await conn.beginTransaction()
-        let deletedCount = 0
+        let deletedCount
         try {
           deletedCount = await softDeleteRows(conn, 'background_assets', [id], actor)
           if (deletedCount) {

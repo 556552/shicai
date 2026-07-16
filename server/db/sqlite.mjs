@@ -150,7 +150,10 @@ export class SqliteConnection {
     database.function('IF', (condition, truthy, falsy) => condition ? truthy : falsy)
     database.function('CHAR_LENGTH', (value) => [...`${value ?? ''}`].length)
     database.function('FIELD', { varargs: true }, (value, ...candidates) => candidates.findIndex((candidate) => candidate === value) + 1)
-    database.function('STR_TO_DATE', (value, _format) => normalizeDate(value)?.toISOString().replace('T', ' ').slice(0, 19) ?? null)
+    database.function('STR_TO_DATE', (value, format) => {
+      void format
+      return normalizeDate(value)?.toISOString().replace('T', ' ').slice(0, 19) ?? null
+    })
     database.function('DATE_FORMAT', mysqlDateFormat)
     database.function('HOUR', (value) => normalizeDate(value)?.getUTCHours() ?? null)
     database.function('SHA2', (value, bits) => createHash(Number(bits) === 512 ? 'sha512' : 'sha256')

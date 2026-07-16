@@ -572,8 +572,8 @@ export function createMaterialsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         await conn.beginTransaction()
-        let fallbackGroupId = id
-        let groupName = ''
+        let fallbackGroupId
+        let groupName
         try {
           const [activeRows] = archived
             ? await conn.query(
@@ -729,7 +729,7 @@ export function createMaterialsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         await conn.beginTransaction()
-        let fallbackGroupId = null
+        let fallbackGroupId
         try {
           const [activeRows] = await conn.query(
             'SELECT id, name FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id FOR UPDATE',
@@ -783,8 +783,8 @@ export function createMaterialsRepository(ctx) {
 
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        let message = ''
-        let insertedIds = []
+        let message
+        let insertedIds
         await conn.beginTransaction()
         try {
           const [groupRows] = await conn.execute(

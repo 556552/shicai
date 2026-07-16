@@ -3,7 +3,6 @@ import { extname, join, relative } from 'node:path'
 
 const ROOT = process.cwd()
 const SRC_ROOT = join(ROOT, 'src')
-const STYLE_ROOT = join(SRC_ROOT, 'styles')
 const SCANNED_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx'])
 const CSS_EXTENSIONS = new Set(['.css'])
 const LEGACY_CLASS_TOKENS = new Set([

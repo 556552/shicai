@@ -210,7 +210,7 @@ async function postOpenWebhook(settings, event, payload) {
       message: response.ok ? 'Webhook 回调已发送' : `Webhook 返回 ${response.status}`,
     }
   } catch (error) {
-    if (error?.name === 'AbortError') throw new Error('Webhook 请求超时')
+    if (error?.name === 'AbortError') throw new Error('Webhook 请求超时', { cause: error })
     throw error
   } finally {
     clearTimeout(timeoutId)

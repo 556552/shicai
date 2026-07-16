@@ -218,7 +218,7 @@ export function createTagsRepository(ctx) {
         try {
           if (rule.id) {
             if (!(await autoTagRuleExists(conn, rule.id))) throw new Error('自动打标签规则不存在')
-            const [result] = await conn.execute(
+            await conn.execute(
               `UPDATE auto_tag_rules
                SET name = ?, source_type = ?, match_mode = ?, pattern = ?, target_tags_json = ?, enabled = ?, priority = ?
                WHERE id = ?`,

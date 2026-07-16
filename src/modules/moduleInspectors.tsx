@@ -1021,10 +1021,12 @@ export type HistoryInspectorProps = {
   busy: boolean
   hasMore: boolean
   loadingMore: boolean
+  firstRun: boolean
   onExportFiltered: () => void | Promise<void>
   onRequestClear: () => void
   onLoadMore: () => void | Promise<void>
   onRefresh: () => void | Promise<void>
+  onOpenGenerator: () => void
 }
 
 export function HistoryInspector({
@@ -1036,11 +1038,33 @@ export function HistoryInspector({
   busy,
   hasMore,
   loadingMore,
+  firstRun,
   onExportFiltered,
   onRequestClear,
   onLoadMore,
   onRefresh,
+  onOpenGenerator,
 }: HistoryInspectorProps) {
+  if (firstRun) {
+    return (
+      <div className="tab-page module-inspector-page">
+        <NativeInspectorSection eyebrow="历史" title="等待首次生成">
+          <p className="module-inspector-note">生成后会自动保存本次规则与结果，方便后续回放和复用。</p>
+          <div className="module-inspector-action-list">
+            <NativeButton className="native-action-button" type="button" onClick={onOpenGenerator}>
+              <Sparkles size={16} />
+              <span>开始生成</span>
+            </NativeButton>
+            <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
+              <RefreshCw size={16} />
+              <span>刷新历史</span>
+            </NativeButton>
+          </div>
+        </NativeInspectorSection>
+      </div>
+    )
+  }
+
   return (
     <div className="tab-page module-inspector-page">
       <NativeInspectorSection eyebrow="历史" title={`${totalCount} 条`}>

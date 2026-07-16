@@ -170,3 +170,13 @@ test('memory onboarding creates a clear path into generation', async ({ page }, 
   await generationAction.click()
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
 })
+
+test('history onboarding creates a clear path into generation', async ({ page }, testInfo) => {
+  const navigation = testInfo.project.name === 'webkit-mobile'
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /历史/ }).click()
+  await expect(page.getByText('生成第一条可回放记录', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '去生成第一批内容' }).click()
+  await expect(page.locator('.generator-workspace-page')).toBeVisible()
+})

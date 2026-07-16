@@ -1,24 +1,19 @@
-import { createReadStream } from 'node:fs'
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { mergeStoredPassword, readPublicDbConfig, writeDbConfig } from '../db/config.mjs'
+import { mergeStoredPassword, writeDbConfig } from '../db/config.mjs'
 import { testMysqlConnection } from '../db/connection.mjs'
 import {
   DEFAULT_SETTINGS,
   loadSettings,
-  normalizeDailyReviewLimit,
   normalizeDesiredRetention,
   normalizeMemoryAlgorithmMode,
-  normalizeNotifyTime,
-  normalizeResultDensity,
-  normalizeResultDisplayMode,
   saveSettingsToDb,
 } from '../db/settings.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
-import { errorMessage, httpError } from '../utils/errors.mjs'
+import { errorMessage } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { nonEmptyName, optionalLabel, parseLines, uniqueGroupName } from '../utils/names.mjs'
-import { boundedPositiveInteger, formatBytes, numberOrZero, pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
+import { boundedPositiveInteger, formatBytes, numberOrZero, safeNumber } from '../utils/numbers.mjs'
 import { allowedValue, objectOrEmpty } from '../utils/validation.mjs'
 import {
   assetStoredPaths,
@@ -30,14 +25,12 @@ import {
   resolveMaterialAssetPath,
   saveBackgroundAsset,
   saveMaterialAsset,
-  serveMediaAsset,
   sha256,
 } from '../media/assets.mjs'
 import {
   backgroundAssetFromRow,
   backgroundAssetSummary,
   backgroundOrderBy,
-  backgroundRandomCandidates,
   backgroundWhereClause,
   normalizeBackgroundMotionPreset,
   normalizeBackgroundPalette,
@@ -51,7 +44,6 @@ import {
   MAX_ZIP_RESTORE_BYTES,
   PORT,
   SECURITY_HEADERS,
-  dataDir,
   distDir,
   mimeTypes,
 } from './config.mjs'
@@ -63,7 +55,6 @@ import {
   assertAccessNotLocked,
   clearAccessFailures,
   getAccessConfig,
-  initializeAccessConfig,
   issueAccessToken,
   loadAccessAudit,
   logAccess,
@@ -194,8 +185,6 @@ import {
 const MAX_GENERATION_COUNT = 10000
 const RANDOM_STATS_BATCH_SIZE = 1_000
 const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
-const startedAt = new Date().toISOString()
-
 const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 2000
 const MAX_IMAGE_UPLOADS_PER_REQUEST = 120
@@ -695,7 +684,6 @@ async function undoOperation(conn, operationId, actor) {
     return { defaultGroupId, message: '已回滚备份恢复' }
   }
 
-  let committed = false
   await conn.beginTransaction()
   try {
     let message = '操作已撤销'

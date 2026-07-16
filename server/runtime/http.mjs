@@ -175,7 +175,7 @@ async function serveStatic(req, res) {
       actualFilePath = fallbackPath
       usedHashedAssetFallback = true
       fileStat = await stat(actualFilePath)
-      if (!fileStat.isFile()) throw new Error('not a file')
+      if (!fileStat.isFile()) throw new Error('not a file', { cause: error })
     }
 
     const cacheControl =

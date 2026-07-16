@@ -232,7 +232,11 @@ function prepareRandomPool(rule, candidates, previous) {
       return true
     })
     .sort(stableCandidateSort)
-    .map(({ groupRatio: _groupRatio, ...candidate }) => candidate)
+    .map((candidate) => {
+      const output = { ...candidate }
+      delete output.groupRatio
+      return output
+    })
 
   const uniquePool = aggregateUniqueCandidates(pool)
   diagnostics.effectiveCandidateCount = pool.length

@@ -24,6 +24,7 @@ const sources = {
   documentImport: file('src/DocumentImportDialog.tsx'),
   historyPanel: file('src/modules/historyPanel.tsx'),
   materialLibraryWorkspace: file('src/modules/materialLibraryWorkspace.tsx'),
+  memoryWorkspace: file('src/modules/memoryWorkspace.tsx'),
   backgroundsWorkspacePage: file('src/modules/backgroundsWorkspacePage.tsx'),
   importsWorkspacePage: file('src/modules/importsWorkspacePage.tsx'),
   materialPanels: file('src/modules/materialPanels.tsx'),
@@ -126,6 +127,7 @@ const workspacePageSources = [
   sources.materialLibraryWorkspace,
   sources.backgroundsWorkspacePage,
   sources.importsWorkspacePage,
+  sources.memoryWorkspace,
 ].join('\n')
 
 for (const [module, pageClass, summaryLabel] of workspacePages) {

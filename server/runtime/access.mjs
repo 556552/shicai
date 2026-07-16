@@ -461,7 +461,8 @@ function accessReadOnly() {
 }
 
 async function persistAccessConfig(config) {
-  const { generatedPassword: _generatedPassword, ...persisted } = config ?? {}
+  const persisted = { ...(config ?? {}) }
+  delete persisted.generatedPassword
   await writePrivateTextFile(accessPath, `${JSON.stringify(persisted, null, 2)}\n`)
 }
 

@@ -120,8 +120,8 @@ function adaptiveMemoryOutcome(plan, rating) {
   const retrievability = memoryRetrievability(plan.elapsed_days, previousStability)
   const desiredRetention = normalizeDesiredRetention(plan.desired_retention)
 
-  let difficulty = previousDifficulty
-  let stability = previousStability
+  let difficulty
+  let stability
   let intervalMinutes
 
   if (reviewCount === 0) {
