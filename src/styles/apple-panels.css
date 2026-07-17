@@ -353,7 +353,7 @@
 .quote-group-row.active,
 .document-preview-item.selected {
   color: var(--apple-accent);
-  background: var(--apple-red-soft);
+  background: var(--apple-selection-soft);
 }
 
 .group-row.active::before {
@@ -1518,21 +1518,27 @@
 }
 
 .text-result-empty {
-  min-height: 96px;
+  min-height: 220px;
   display: grid;
   align-content: center;
   justify-items: center;
   gap: 6px;
-  margin: 10px;
-  padding: 20px;
-  border: 1px dashed var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-secondary);
+  margin: 0;
+  padding: 28px 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   text-align: center;
 }
 
 .text-result-empty p {
   max-width: 480px;
+}
+
+.empty-guide-actions .native-action-button.quiet {
+  border-color: transparent;
+  color: var(--apple-accent);
+  background: transparent;
 }
 
 .material-list .native-empty-state,

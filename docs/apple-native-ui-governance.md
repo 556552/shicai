@@ -39,7 +39,7 @@
 
 - 字体必须使用 `--apple-font`，代码内容使用 `--apple-mono`。
 - 普通控件高度使用 `--apple-control-height`，主操作和触控目标使用 `--apple-touch-height`。
-- 常规控件和面板圆角使用 `--apple-radius-control` / `--apple-radius-panel`。
+- 常规控件、内容面板和浮层分别使用 `--apple-radius-control` / `--apple-radius-panel` / `--apple-radius-overlay`，不得用单一圆角抹平层级。
 - toolbar、sidebar、sheet、dialog、result header 可以使用克制的 blur + saturate，但背景必须是单色或单层半透明色。
 - 常规界面禁止装饰渐变、白色内高光、环境光和强调色光晕；普通面板不投影，浮层阴影统一使用 token。渐变只允许用于用户主动配置的全屏背景。
 - hover、active、selected、focus-visible、disabled、loading 状态必须完整。

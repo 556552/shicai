@@ -306,7 +306,7 @@
 
 .material-version-row.active {
   border-color: color-mix(in srgb, var(--apple-accent), transparent 42%);
-  background: var(--apple-red-soft);
+  background: var(--apple-selection-soft);
 }
 
 .material-version-row strong,
@@ -377,7 +377,7 @@
 }
 
 .material-version-field.changed {
-  background: var(--apple-red-soft);
+  background: var(--apple-action-soft);
 }
 
 .material-version-field span {

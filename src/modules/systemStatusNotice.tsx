@@ -70,15 +70,19 @@ export function SystemStatusNotice({
 
   return (
     <div className="system-status-slot" ref={anchorRef}>
-      <div
-        className={statusOk ? 'status status-ok' : 'status status-bad'}
-        role={statusOk ? 'status' : liveRegionRole(statusMessage)}
-        aria-live="polite"
-        aria-hidden={notice ? true : undefined}
-      >
-        <Database size={15} />
-        <span>{statusMessage}</span>
-      </div>
+      {statusOk ? (
+        <span className="visually-hidden" role="status" aria-live="polite">{statusMessage}</span>
+      ) : (
+        <div
+          className="status status-bad"
+          role={liveRegionRole(statusMessage)}
+          aria-live="polite"
+          aria-hidden={notice ? true : undefined}
+        >
+          <Database size={15} />
+          <span>{statusMessage}</span>
+        </div>
+      )}
       {notice && overlayStyle ? (
         <DialogPortal>
           <div

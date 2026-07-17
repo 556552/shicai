@@ -63,9 +63,9 @@
   flex-direction: column;
   overflow: hidden;
   margin-top: 2px;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: var(--apple-shadow);
 }
 
@@ -99,7 +99,7 @@
   min-height: 240px;
   overflow: auto;
   border-color: var(--apple-separator);
-  background: var(--apple-surface-secondary);
+  background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -395,7 +395,7 @@
 
 .ambient-group-row.active {
   border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 45%);
-  background: var(--apple-red-soft);
+  background: var(--apple-selection-soft);
   box-shadow: inset 3px 0 0 var(--apple-accent);
 }
 
@@ -471,12 +471,12 @@
 
 @media (prefers-color-scheme: dark) {
   .result-ambient-panel {
-    background: var(--apple-surface);
+    background: transparent;
   }
 
   .result-ambient-panel .media-result-box,
   .result-ambient-panel .text-result-preview {
-    background: var(--apple-surface-secondary);
+    background: transparent;
   }
 }
 
@@ -876,7 +876,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
+  border-radius: var(--apple-radius-overlay);
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow-strong);
 }
@@ -974,7 +974,7 @@
 .background-library-dropzone.dragging {
   color: var(--apple-accent);
   border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 26%);
-  background: var(--apple-red-soft);
+  background: var(--apple-action-soft);
 }
 
 .background-library-grid {
@@ -1681,6 +1681,16 @@
 .result-fullscreen .text-result-preview.fullscreen.presentation .text-result-list {
   grid-template-columns: repeat(auto-fit, minmax(min(720px, 100%), 1fr));
   gap: 22px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.mode-reader,
+.result-fullscreen .text-result-preview.fullscreen.mode-reader .text-result-list,
+.result-fullscreen .media-result-grid.fullscreen.mode-list,
+.result-fullscreen .text-result-preview.fullscreen.mode-list .text-result-list {
+  width: min(820px, 100%);
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: center;
+  margin-inline: auto;
 }
 
 .result-fullscreen .media-result-grid.fullscreen.comfortable.mode-card,

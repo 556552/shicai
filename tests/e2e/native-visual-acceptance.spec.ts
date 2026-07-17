@@ -397,7 +397,7 @@ test.describe('native visual acceptance', () => {
     expect(report.distinct).toBe(true)
     expect(report.action).toContain('#006dcc')
     expect(report.destructive).toContain('#c7001a')
-    expect(report.focus).toContain('0, 122, 255')
+    expect(report.focus).toMatch(/0, 122, 255|#007aff/i)
   })
 
   test('workspace modules meet page-level native visual budgets', async ({ page }) => {
@@ -583,7 +583,7 @@ test.describe('native visual acceptance', () => {
 
       if (!overlayStyle?.backdropFilter.includes('blur') || !overlayStyle.backdropFilter.includes('saturate')) issues.push('system overlay material missing blur/saturate')
       if (!drawer || !drawerRect || drawerRect.width < 900) issues.push('system drawer is too narrow for desktop settings')
-      if (drawerStyle?.borderRadius !== '8px') issues.push(`system drawer radius not native: ${drawerStyle?.borderRadius}`)
+      if (drawerStyle?.borderRadius !== '18px') issues.push(`system drawer radius does not use the overlay role: ${drawerStyle?.borderRadius}`)
       if (!body || bodyStyle?.display !== 'grid') issues.push('system settings body is not grid')
       if (bodyStyle && bodyStyle.gridTemplateColumns.split(' ').length < 2) issues.push('system settings desktop layout is not two columns')
       if (!summary || summaryStyle?.display !== 'grid') issues.push('system summary is not structured grid')

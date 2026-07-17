@@ -551,7 +551,7 @@
 
 .native-sidebar-row.active {
   color: var(--apple-accent);
-  background: var(--apple-red-soft);
+  background: var(--apple-selection-soft);
 }
 
 .native-sidebar-row-icon,
@@ -601,7 +601,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
+  border-radius: var(--apple-radius-overlay);
   color: var(--apple-text);
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow-strong);

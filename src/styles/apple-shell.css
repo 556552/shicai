@@ -901,12 +901,18 @@ body,
 
 .module-nav-row.active {
   color: var(--apple-accent);
-  background: var(--apple-red-soft);
+  background: var(--apple-selection-soft);
 }
 
 .material-panel {
   border-color: rgba(60, 60, 67, 0.12);
   background: var(--apple-surface);
+}
+
+.content-pane.material-panel {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .side-panel {
@@ -977,7 +983,7 @@ body,
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
+  border-radius: var(--apple-radius-overlay);
   background: var(--apple-surface-solid);
   box-shadow: var(--apple-shadow-strong);
   -webkit-backdrop-filter: blur(26px) saturate(1.65);
@@ -1292,7 +1298,7 @@ body,
 }
 
 .tag-center-error {
-  color: var(--apple-red);
+  color: var(--apple-destructive);
   font-size: 12px;
 }
 
@@ -1730,7 +1736,7 @@ body,
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   overflow: auto;
 }
 
@@ -1740,7 +1746,7 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 4px 2px 10px;
+  padding: 8px 2px 6px;
 }
 
 .module-page-header > div {
@@ -1757,7 +1763,7 @@ body,
 
 .module-page-header small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .module-page-summary,
@@ -1903,9 +1909,9 @@ body,
 .material-library-catalog {
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .material-category-sidebar {
@@ -1913,7 +1919,8 @@ body,
   flex-direction: column;
   gap: 10px;
   overflow: hidden;
-  padding: 10px;
+  padding: 8px 16px 8px 0;
+  border-right: 1px solid var(--apple-separator);
 }
 
 .material-category-heading,
@@ -1981,12 +1988,12 @@ body,
 
 .material-category-button:hover,
 .material-category-button.active {
-  border-color: color-mix(in srgb, var(--semantic-module-materials), var(--apple-separator) 68%);
-  background: var(--semantic-module-materials-soft);
+  border-color: transparent;
+  background: var(--apple-selection-soft);
 }
 
 .material-category-button.active {
-  color: var(--semantic-status-info);
+  color: var(--apple-selected);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -2005,7 +2012,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 10px;
+  padding: 8px 0 8px 2px;
   overflow: hidden;
 }
 
@@ -2071,9 +2078,10 @@ body,
   gap: 10px;
   overflow: hidden;
   padding: 10px;
-  border: 1px solid var(--apple-separator);
+  border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface);
+  background: var(--apple-surface-solid);
+  box-shadow: 0 0 0 1px var(--apple-separator);
   transition:
     border-color 150ms var(--apple-ease),
     box-shadow 150ms var(--apple-ease),
@@ -2081,29 +2089,34 @@ body,
 }
 
 .material-library-card::before {
-  content: '';
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 0;
-  width: 3px;
-  border-radius: 0 999px 999px 0;
-  background: transparent;
+  display: none;
 }
 
 .material-library-card:hover {
-  border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 70%);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.07);
-  transform: translateY(-1px);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--apple-surface-solid), var(--apple-control) 24%);
+  box-shadow: 0 0 0 1px var(--apple-separator-strong);
+  transform: none;
 }
 
 .material-library-card.active {
-  border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 30%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--apple-accent), transparent 54%);
+  border-color: transparent;
 }
 
 .material-library-card.active::before {
-  background: var(--apple-accent);
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .material-library-card-actions .native-icon-action {
+    opacity: 0;
+    transition: opacity var(--apple-motion-fast) var(--apple-ease);
+  }
+
+  .material-library-card:hover .material-library-card-actions .native-icon-action,
+  .material-library-card:focus-within .material-library-card-actions .native-icon-action {
+    opacity: 1;
+  }
 }
 
 .material-library-card.selected {
@@ -2378,7 +2391,7 @@ body,
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
+  border-radius: var(--apple-radius-overlay);
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow-strong);
 }
@@ -2507,9 +2520,9 @@ body,
   display: grid;
   place-items: center;
   padding: 24px;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-secondary);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .workspace-module-memory .memory-onboarding .native-empty-state {
@@ -2717,9 +2730,9 @@ body,
   display: grid;
   place-items: center;
   padding: 24px;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-secondary);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .workspace-module-history .history-onboarding .native-empty-state {
@@ -3085,7 +3098,7 @@ body,
 
 .governance-issue-type.missing {
   color: var(--apple-accent-pressed);
-  background: var(--apple-red-soft);
+  background: var(--apple-action-soft);
 }
 
 .governance-issue-type.orphan {
@@ -3099,8 +3112,8 @@ body,
 }
 
 .governance-issue-type.critical {
-  color: var(--apple-red);
-  background: var(--apple-red-soft);
+  color: var(--apple-destructive);
+  background: var(--apple-destructive-soft);
 }
 
 .governance-issue-type.warning {
@@ -3207,7 +3220,7 @@ body,
 }
 
 .automation-task-status.error {
-  color: var(--apple-red);
+  color: var(--apple-destructive);
 }
 
 .automation-task-status.running {
@@ -3559,7 +3572,7 @@ body,
 }
 
 .analytics-empty-state.warning {
-  color: var(--apple-red);
+  color: var(--semantic-status-warning);
 }
 
 .analytics-empty-rows {

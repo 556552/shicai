@@ -16,7 +16,7 @@ import {
   Layers,
   ListPlus,
   Lock,
-  Maximize2,
+  Monitor,
   Moon,
   MoreHorizontal,
   PanelRight,
@@ -130,6 +130,7 @@ import {
 import { useDialogA11y } from './modules/dialogA11y'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { SystemStatusNotice, TechnicalNoticeContent } from './modules/systemStatusNotice'
+import { ResultActions } from './modules/resultActions'
 import {
   DISPLAY_PRESETS,
   displayCopyText,
@@ -6193,7 +6194,7 @@ function App() {
         <div className="topbar-context">
           <WorkspaceIcon module={activeWorkspaceModule} size="page" />
           <span className="topbar-context-copy">
-            <small>当前工作区 · {workspaceRegistration(activeWorkspaceModule).label}</small>
+            <small>{workspaceRegistration(activeWorkspaceModule).label}</small>
             <strong>{activeWorkspaceModule === 'generator' || activeWorkspaceModule === 'materials'
               ? selectedGroup?.name ?? '尚未选择素材库'
               : workspaceRegistration(activeWorkspaceModule).commandTitle}</strong>
@@ -6209,7 +6210,7 @@ function App() {
           <NativeButton className="native-icon-action" data-topbar-primary-action title="全局搜索" aria-label="全局搜索" onClick={() => openGlobalSearchCommand()}>
             <Search size={18} />
           </NativeButton>
-          <NativeButton className="native-icon-action" data-topbar-primary-action title="命令面板" aria-label="命令面板" onClick={() => setCommandPaletteOpen(true)}>
+          <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={() => setCommandPaletteOpen(true)}>
             <CommandIcon size={18} />
           </NativeButton>
           <NativeButton
@@ -6257,8 +6258,8 @@ function App() {
                 <NativeButton onClick={() => { setTopbarMoreOpen(false); openSystemSettingsCommand() }} disabled={busy}>
                   <Settings size={17} /><span>设置</span>
                 </NativeButton>
-                <NativeButton onClick={() => { setTopbarMoreOpen(false); toggleThemeMode() }} disabled={!statusOk || busy}>
-                  {themeMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>主题</span>
+                <NativeButton aria-label={themeMode === 'dark' ? '切换到浅色模式' : themeMode === 'light' ? '跟随系统外观' : '切换到深色模式'} onClick={() => { setTopbarMoreOpen(false); toggleThemeMode() }} disabled={!statusOk || busy}>
+                  {themeMode === 'dark' ? <Sun size={17} /> : themeMode === 'light' ? <Monitor size={17} /> : <Moon size={17} />}<span>{themeMode === 'dark' ? '浅色模式' : themeMode === 'light' ? '跟随系统' : '深色模式'}</span>
                 </NativeButton>
                 <NativeButton onClick={() => { setTopbarMoreOpen(false); setQuoteManagerOpen(true) }} disabled={!statusOk || busy}>
                   <BookOpen size={17} /><span>语录管理</span>
@@ -7044,9 +7045,10 @@ function App() {
                   </NativeButton>
                 )}
                 summary={{ ariaLabel: '生成摘要', className: 'generator-summary', items: [
-                    { label: '候选池', value: randomCandidateSummary, tone: randomPoolRisk.errors.length ? 'danger' : 'success' }, { label: '计划生成', value: `${generationCount} 条` },
-                    { label: '展示方式', value: displayModeLabel(resultDisplayMode), tone: 'info' },
-                    { label: '结果来源', value: resultSource ? '历史回放' : '当前会话' },
+                    { label: '可用素材', value: `${randomPoolRisk.availableCount} 条`, tone: randomPoolRisk.errors.length ? 'danger' : 'success' },
+                    { label: '生成数量', value: `${generationCount} 条` },
+                    { label: '排版', value: displayModeLabel(resultDisplayMode) },
+                    ...(resultSource ? [{ label: '最近结果', value: '历史回放' }] : []),
                   ] }}
               />
               {generationProgress ? (
@@ -7074,39 +7076,20 @@ function App() {
                     <strong>{resultCount} 条</strong>
                     {resultSource ? <span className="result-source">{resultSource.label}</span> : null}
                   </div>
-                  <div className="button-row result-actions">
-                    <NativeButton
-                      className="native-icon-action"
-                      data-testid="generation-fullscreen"
-                      title="全屏预览"
-                      onClick={
-                        openResultFullscreen}
-                      disabled={!resultText}
-                    >
-                      <Maximize2 size={18} />
-                    </NativeButton>
-                    <NativeButton
-                      className="native-icon-action"
-                      title="复制"
-                      onClick={
-                        () => copyResult()}
-                      disabled={!resultText}
-                    >
-                      <Copy size={18} />
-                    </NativeButton>
-                    <NativeButton
-                      className="native-icon-action"
-                      title="导出"
-                      onClick={
-                        () => exportResult()}
-                      disabled={!resultText}
-                    >
-                      <Download size={18} />
-                    </NativeButton>
-                  </div>
+                  {resultText ? (
+                    <ResultActions
+                      canPersist={statusOk && !busy && Boolean(resultText.trim())}
+                      onCopy={() => copyResult()}
+                      onCreateLibrary={createMaterialLibraryFromResult}
+                      onEdit={() => setResultEditMode(true)}
+                      onExport={exportResult}
+                      onFullscreen={openResultFullscreen}
+                      onSave={saveCurrentResultSet}
+                    />
+                  ) : null}
                 </div>
 
-                {resultText ? (
+                {resultText && resultEditMode ? (
                   <div className="result-draft-panel">
                     <div className="result-draft-toolbar">
                       <NativeTextField
@@ -7117,9 +7100,9 @@ function App() {
                         title="结果集名称"
                       />
                       <NativeButton className="native-action-button" type="button" onClick={
-                        () => setResultEditMode((value) => !value)}>
+                        () => setResultEditMode(false)}>
                         <Pencil size={16} />
-                        <span>{resultEditMode ? '收起编辑' : '编辑结果'}</span>
+                        <span>完成编辑</span>
                       </NativeButton>
                       <NativeButton className="native-action-button" type="button" onClick={saveCurrentResultSet} disabled={!statusOk || busy || !resultText.trim()}>
                         <Save size={16} />
@@ -7238,7 +7221,7 @@ function App() {
                             <Layers size={16} />
                             <span>{selectedGroupId ? '添加第一批素材' : '前往素材库'}</span>
                           </NativeButton>
-                          <NativeButton className="native-action-button" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
+                          <NativeButton className="native-action-button quiet" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
                             <FileText size={16} />
                             <span>导入文档</span>
                           </NativeButton>

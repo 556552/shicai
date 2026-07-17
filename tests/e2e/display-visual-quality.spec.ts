@@ -255,7 +255,9 @@ async function generateLargeResult(page: Page) {
 test('result row editor opens only on demand', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await generateLargeResult(page)
-  await page.getByRole('button', { name: '编辑结果' }).click()
+  const results = page.getByTestId('generation-results')
+  await results.getByRole('button', { name: '更多结果操作' }).click()
+  await results.getByRole('button', { name: '编辑结果' }).click()
   await expect(page.locator('.result-row-editor')).toBeVisible()
 })
 
@@ -315,7 +317,8 @@ test('fullscreen result order does not create a featured first card', async ({ p
   })
 
   expect(hierarchy).toHaveLength(2)
-  expect(hierarchy[0]).toEqual(hierarchy[1])
+  expect({ ...hierarchy[0], top: 0 }).toEqual({ ...hierarchy[1], top: 0 })
+  expect(hierarchy[1].top).toBeGreaterThanOrEqual(hierarchy[0].top)
 })
 
 test.describe('display visual quality gate', () => {

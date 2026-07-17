@@ -205,9 +205,9 @@ for (const sourceName of ['controls', 'primitives', 'dialogs', 'shell', 'effects
 
 check('旧 panel 精确类已移除', !/(^|[\s,{])\.panel(?:[\s,{:]|$)/m.test(css) && !sources.app.includes('className="panel '))
 
-check('圆角 token 8px', includesAll(sources.tokens, ['--apple-radius-control: 8px;', '--apple-radius-panel: 8px;']))
+check('分层圆角 token', includesAll(sources.tokens, ['--apple-radius-control: 8px;', '--apple-radius-panel: 14px;', '--apple-radius-overlay: 18px;']))
 const disallowedRadius = /border-radius:\s*(?:4|6|7|10|12|14|16|18)px\b/g
-check('圆角无非标准硬编码', !disallowedRadius.test(css), '发现非 8px 的硬编码圆角')
+check('圆角只使用语义 token', !disallowedRadius.test(css), '发现绕过 control / panel / overlay token 的硬编码圆角')
 
 for (const selector of [
   '.topbar',

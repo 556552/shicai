@@ -91,7 +91,8 @@
   --apple-green: var(--semantic-status-success-visual);
   --apple-yellow: var(--semantic-status-warning-visual);
   --apple-orange: var(--semantic-status-warning-visual);
-  --apple-red-soft: var(--semantic-selected-bg);
+  --apple-selection-soft: var(--semantic-selected-bg);
+  --apple-destructive-soft: var(--semantic-status-danger-bg);
   --apple-action-soft: var(--semantic-action-soft);
   --apple-blue-soft: var(--semantic-status-info-bg);
   --apple-green-soft: var(--semantic-status-success-bg);
@@ -100,7 +101,8 @@
   --apple-touch-height: 44px;
   --mobile-nav-height: 0px;
   --apple-radius-control: 8px;
-  --apple-radius-panel: 8px;
+  --apple-radius-panel: 14px;
+  --apple-radius-overlay: 18px;
   --apple-shadow: none;
   --apple-shadow-strong: var(--semantic-shadow-floating);
   --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -111,10 +113,10 @@
   --apple-type-title-2: clamp(1.0625rem, calc(1rem + 0.25vw + var(--apple-type-adjustment)), 1.25rem);
   --apple-type-title-3: clamp(0.9375rem, calc(0.9375rem + var(--apple-type-adjustment)), 1.125rem);
   --apple-type-headline: clamp(0.875rem, calc(0.875rem + var(--apple-type-adjustment)), 1rem);
-  --apple-type-body: clamp(0.8125rem, calc(0.875rem + var(--apple-type-adjustment)), 1.125rem);
-  --apple-type-callout: clamp(0.75rem, calc(0.8125rem + var(--apple-type-adjustment)), 1rem);
-  --apple-type-subheadline: clamp(0.75rem, calc(0.75rem + var(--apple-type-adjustment)), 0.9375rem);
-  --apple-type-caption: clamp(0.6875rem, calc(0.6875rem + var(--apple-type-adjustment)), 0.8125rem);
+  --apple-type-body: clamp(0.9375rem, calc(0.9375rem + var(--apple-type-adjustment)), 1.125rem);
+  --apple-type-callout: clamp(0.8125rem, calc(0.875rem + var(--apple-type-adjustment)), 1rem);
+  --apple-type-subheadline: clamp(0.8125rem, calc(0.8125rem + var(--apple-type-adjustment)), 0.9375rem);
+  --apple-type-caption: clamp(0.75rem, calc(0.75rem + var(--apple-type-adjustment)), 0.8125rem);
   --apple-weight-regular: 400;
   --apple-weight-medium: 500;
   --apple-weight-semibold: 600;

@@ -134,7 +134,7 @@
 
 .document-toolbar-status b {
   color: var(--apple-accent);
-  background: var(--apple-red-soft);
+  background: var(--apple-action-soft);
 }
 
 .document-import-body {
@@ -252,7 +252,7 @@
 
 .pdf-crop-selection-panel.invalid {
   border-color: color-mix(in srgb, var(--apple-accent), transparent 54%);
-  background: var(--apple-red-soft);
+  background: var(--apple-destructive-soft);
 }
 
 .document-preview-list {

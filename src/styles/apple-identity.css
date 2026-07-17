@@ -111,7 +111,7 @@
 
 .module-nav-row.active {
   color: var(--workspace-nav-color, var(--apple-accent));
-  background: var(--workspace-nav-soft, var(--apple-red-soft));
+  background: var(--workspace-nav-soft, var(--apple-selection-soft));
 }
 
 .module-nav-generator {
@@ -144,13 +144,18 @@
   background: color-mix(in srgb, var(--workspace-nav-color), transparent 84%);
 }
 
+.module-nav-row:not(.active) .workspace-identity-icon {
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+}
+
 .workspace-page-header {
-  min-height: 82px;
-  padding: 12px 14px;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface);
-  box-shadow: inset 0 2px 0 var(--workspace-accent);
+  min-height: 68px;
+  padding: 6px 2px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .workspace-page-identity {
@@ -168,7 +173,7 @@
 
 .workspace-page-header-copy .eyebrow {
   margin: 0;
-  color: var(--workspace-accent);
+  color: var(--apple-text-secondary);
 }
 
 .workspace-page-header-copy > strong,
@@ -195,8 +200,7 @@
 }
 
 .workspace-page-header .workspace-identity-icon {
-  color: var(--workspace-accent);
-  background: var(--workspace-accent-soft);
+  display: none;
 }
 
 .workspace-module-loading {
@@ -218,10 +222,12 @@
 }
 
 .workspace-metric-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  padding: 0;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  padding: 2px 0;
   overflow: visible;
   border: 0;
   background: transparent;
@@ -229,72 +235,71 @@
 
 .workspace-metric-strip > span {
   min-width: 0;
-  min-height: 56px;
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  padding: 9px 11px;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  color: var(--apple-text);
-  background: var(--apple-surface);
-  box-shadow: inset 0 2px 0 var(--workspace-accent, var(--apple-separator-strong));
+  min-height: 28px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 12px;
+  border: 0;
+  border-right: 1px solid var(--apple-separator);
+  border-radius: 0;
+  color: var(--apple-text-secondary);
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace-metric-strip > span:first-child {
+  padding-left: 0;
+}
+
+.workspace-metric-strip > span:last-child {
+  border-right: 0;
 }
 
 .workspace-metric-strip > span > small,
 .workspace-metric-strip > span > strong {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .workspace-metric-strip > span > small {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: var(--apple-weight-medium);
 }
 
 .workspace-metric-strip > span > strong {
-  color: inherit;
-  font-size: 14px;
+  color: var(--apple-text);
+  font-size: 13px;
   font-weight: var(--apple-weight-semibold);
 }
 
 .workspace-metric-strip > span[data-tone='info'] {
   color: var(--semantic-status-info);
-  border-color: var(--semantic-status-info-border);
-  background: var(--semantic-status-info-bg);
-  box-shadow: none;
 }
 
 .workspace-metric-strip > span[data-tone='success'] {
   color: var(--semantic-status-success);
-  border-color: var(--semantic-status-success-border);
-  background: var(--semantic-status-success-bg);
-  box-shadow: none;
 }
 
 .workspace-metric-strip > span[data-tone='warning'] {
   color: var(--semantic-status-warning);
-  border-color: var(--semantic-status-warning-border);
-  background: var(--semantic-status-warning-bg);
-  box-shadow: none;
 }
 
 .workspace-metric-strip > span[data-tone='danger'] {
   color: var(--semantic-status-danger);
-  border-color: var(--semantic-status-danger-border);
-  background: var(--semantic-status-danger-bg);
-  box-shadow: none;
+}
+
+.workspace-metric-strip > span[data-tone] > strong {
+  color: inherit;
 }
 
 .generator-workspace-page .result-ambient-panel {
-  border-top-color: var(--semantic-module-generator);
+  border-top-color: transparent;
 }
 
 .generator-workspace-page .result-header {
-  box-shadow: inset 3px 0 0 var(--semantic-module-generator);
+  box-shadow: none;
 }
 
 .material-library-card-main {
@@ -317,24 +322,25 @@
   flex: 0 0 auto;
   padding: 2px 6px;
   border-radius: 999px;
-  color: var(--semantic-status-info);
-  background: var(--semantic-module-materials-soft);
-  font-size: 10px;
+  color: var(--semantic-action-on-soft);
+  background: var(--apple-action-soft);
+  font-size: 12px;
   font-style: normal;
   font-weight: var(--apple-weight-semibold);
 }
 
 .material-library-card:hover {
-  border-color: color-mix(in srgb, var(--semantic-module-materials), var(--apple-separator) 66%);
+  border-color: transparent;
 }
 
 .material-library-card.active {
-  border-color: color-mix(in srgb, var(--semantic-module-materials), var(--apple-separator) 28%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-module-materials), transparent 58%);
+  border-color: transparent;
+  background: var(--apple-selection-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--semantic-module-materials), transparent 72%);
 }
 
 .material-library-card.active::before {
-  background: var(--semantic-module-materials);
+  display: none;
 }
 
 .history-row-heading {

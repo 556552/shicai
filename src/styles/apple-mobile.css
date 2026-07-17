@@ -98,6 +98,7 @@
 
   .topbar {
     position: sticky;
+    min-height: auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: stretch;
@@ -110,7 +111,8 @@
   }
 
   .topbar > div:first-child {
-    grid-column: 1 / -1;
+    grid-column: 1 / 2;
+    grid-row: 1;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -156,7 +158,7 @@
 
   .topbar-actions {
     grid-column: 2 / 3;
-    grid-row: 2;
+    grid-row: 1;
     width: auto;
     align-self: stretch;
     justify-content: flex-end;
@@ -164,6 +166,10 @@
     gap: 4px;
     min-width: 0;
     margin-left: 0;
+  }
+
+  .topbar-actions [data-mobile-secondary-action] {
+    display: none;
   }
 
   .topbar-actions .native-action-button {
@@ -518,6 +524,12 @@
   .ambient-workbench .content-pane,
   .ambient-workbench .side-panel {
     max-height: none;
+  }
+
+  .ambient-workbench .content-pane {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
   .ambient-workbench.mobile-view-materials .material-panel,
@@ -894,6 +906,10 @@
     flex: 1 1 150px;
   }
 
+  .empty-guide-actions .native-action-button.quiet {
+    flex: 0 1 auto;
+  }
+
   .governance-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -935,21 +951,23 @@
   }
 
   .workspace-metric-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     padding: 0;
-    gap: 6px;
+    gap: 2px 0;
   }
 
   .workspace-metric-strip > span {
-    min-height: 54px;
-    display: grid;
-    justify-content: stretch;
-    padding: 8px 9px;
+    min-height: 26px;
+    display: inline-flex;
+    flex: 0 1 auto;
+    padding: 3px 8px;
   }
 
   .workspace-metric-strip > span > small,
   .workspace-metric-strip > span > strong {
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .module-page-summary,
@@ -1258,12 +1276,12 @@
 
   .mobile-nav-item.active {
     color: var(--apple-accent-hover);
-    background: var(--apple-red-soft);
+    background: var(--apple-selection-soft);
   }
 
   .mobile-tab-bar .mobile-nav-item[aria-current='page'] {
     color: var(--apple-accent-hover);
-    background: var(--apple-red-soft);
+    background: var(--apple-selection-soft);
   }
 
   .mobile-more-sheet {

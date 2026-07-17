@@ -3803,8 +3803,7 @@ function selectedPresetName(presets: DocumentImportPreset[], presetId: string) {
 function writeLocalStorageItem(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value)
-  } catch {
-    // 导入预设和报告属于辅助信息，存储失败时不应影响当前导入流程。
+  } catch { // 辅助偏好存储失败不应阻断当前导入流程。
   }
 }
 
