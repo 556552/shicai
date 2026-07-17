@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
-import qrcode from 'qrcode-generator'
+import { useEffect, useState } from 'react'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
   moveWorkspaceModuleInOrder,
@@ -19,27 +18,11 @@ import {
 import type { WorkspaceModule } from './workspaceRegistry'
 
 export type UseExperiencePreferencesOptions = {
-  browserAddress: string
-  browserMode: boolean
   themeMode: UserThemeMode
   onThemeModeChange: (mode: UserThemeMode) => void
 }
 
-function mobileAccessQrSvg(value: string) {
-  if (!value.trim()) return ''
-  try {
-    const qr = qrcode(0, 'M')
-    qr.addData(value)
-    qr.make()
-    return qr.createSvgTag({ scalable: true, margin: 2, cellSize: 4 })
-  } catch {
-    return ''
-  }
-}
-
 export function useExperiencePreferences({
-  browserAddress,
-  browserMode,
   themeMode,
   onThemeModeChange,
 }: UseExperiencePreferencesOptions) {
@@ -50,11 +33,6 @@ export function useExperiencePreferences({
     () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches === true,
   )
   const resolvedThemeMode = resolveThemeMode(themeMode, systemPrefersDark)
-  const browserAccessQrSvg = useMemo(
-    () => browserMode ? mobileAccessQrSvg(browserAddress) : '',
-    [browserAddress, browserMode],
-  )
-
   useEffect(() => {
     const root = document.documentElement
     if (themeMode === 'system') {
@@ -114,7 +92,6 @@ export function useExperiencePreferences({
   }
 
   return {
-    browserAccessQrSvg,
     inspectorModeFor,
     moveWorkspaceModulePreference,
     recentOpenEntries,

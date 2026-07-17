@@ -49,6 +49,16 @@ function emitBuildIdentity(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
+  build: {
+    rolldownOptions: {
+      output: {
+        // 合并首屏依赖，避免按需功能降低体积后反而增加首屏请求。
+        codeSplitting: {
+          groups: [{ name: 'initial-deps', tags: ['$initial'] }],
+        },
+      },
+    },
+  },
   define: {
     'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildIdentity.buildId),
   },

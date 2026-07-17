@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Database, FileText, Monitor, Moon, QrCode, RefreshCw, RotateCcw, Settings, Sun, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import qrcode from 'qrcode-generator'
 import type {
   DataDiagnostics,
   DbConfig,
@@ -36,6 +37,18 @@ type DbConfigProfile = {
 }
 
 const DB_CONFIG_PROFILES_KEY = 'random-token-studio-db-config-profiles'
+
+function mobileAccessQrSvg(value: string) {
+  if (!value.trim()) return ''
+  try {
+    const qr = qrcode(0, 'M')
+    qr.addData(value)
+    qr.make()
+    return qr.createSvgTag({ scalable: true, margin: 2, cellSize: 4 })
+  } catch {
+    return ''
+  }
+}
 
 function dbConfigProfileConfig(config: DbConfig): DbConfig {
   return {
@@ -114,7 +127,6 @@ export type SystemSettingsDialogProps = {
   openCapabilitySettings: OpenCapabilitySettings
   memoryDueCount: number
   themeMode: UserThemeMode
-  browserAccessQrSvg: string
   workspaceModuleOrder: WorkspaceModule[]
   initialSettingsLevel?: 'basic' | 'advanced'
   initialTagSearch?: string
@@ -188,7 +200,6 @@ export function SystemSettingsDialog({
   openCapabilitySettings,
   memoryDueCount,
   themeMode,
-  browserAccessQrSvg,
   workspaceModuleOrder,
   initialSettingsLevel = 'basic',
   initialTagSearch,
@@ -243,6 +254,10 @@ export function SystemSettingsDialog({
   const [dbProfileName, setDbProfileName] = useState('')
   const [dbProfiles, setDbProfiles] = useState<DbConfigProfile[]>(loadDbConfigProfiles)
   const activeProfileId = useMemo(() => dbConfigProfileId(dbConfig), [dbConfig])
+  const browserAccessQrSvg = useMemo(
+    () => browserMode ? mobileAccessQrSvg(browserAddress) : '',
+    [browserAddress, browserMode],
+  )
 
   function persistDbProfiles(next: DbConfigProfile[]) {
     setDbProfiles(next)

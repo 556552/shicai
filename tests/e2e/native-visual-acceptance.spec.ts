@@ -732,6 +732,7 @@ test.describe('native visual acceptance', () => {
     await expect(dialog).toBeVisible()
     await expect(systemOverlay).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
+    await expect(dialog.locator('.mobile-access-qr span svg')).toBeVisible()
     await dialog.getByRole('button', { name: '高级' }).click()
 
     const visualIssues = await page.evaluate(() => {

@@ -1,4 +1,3 @@
-import { readSheet } from 'read-excel-file/browser'
 import { backendResourceUrl } from '../backend'
 import { yieldToMainThread } from './appRuntime'
 import {
@@ -1521,6 +1520,7 @@ export async function importedValuesFromBinary(imported: {
   type: string
 }) {
   if (/\.xlsx$/i.test(imported.fileName)) {
+    const { readSheet } = await import('read-excel-file/browser')
     const file = new File([imported.content], imported.fileName, {
       type:
         imported.type ||

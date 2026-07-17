@@ -255,7 +255,6 @@ import {
   BackgroundAssetDetailDialog,
   BackgroundLibraryPanel,
   DEFAULT_BACKGROUND_ASSET_SUMMARY,
-  FullscreenDynamicBackground,
   backgroundRenderProfileClassName,
   backgroundRenderProfileStyle,
   backgroundPaletteStyle,
@@ -445,6 +444,10 @@ import type {
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
+)
+
+const FullscreenDynamicBackground = lazy(() =>
+  import('./modules/FullscreenDynamicBackground').then((module) => ({ default: module.FullscreenDynamicBackground })),
 )
 
 const HistoryPanel = lazy(async () => {
@@ -801,7 +804,6 @@ function App() {
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
   const themeMode = normalizeThemeMode(data?.settings.theme)
   const {
-    browserAccessQrSvg,
     inspectorModeFor,
     moveWorkspaceModulePreference,
     recentOpenEntries,
@@ -813,8 +815,6 @@ function App() {
     updateThemeMode,
     workspaceModuleOrder,
   } = useExperiencePreferences({
-    browserAddress,
-    browserMode,
     themeMode,
     onThemeModeChange: updateThemeModeSetting,
   })
@@ -7658,7 +7658,6 @@ function App() {
           openCapabilitySettings={openCapabilitySettings}
           memoryDueCount={data?.memory.dueReviews.length ?? 0}
           themeMode={themeMode}
-          browserAccessQrSvg={browserAccessQrSvg}
           workspaceModuleOrder={workspaceModuleOrder}
           initialSettingsLevel={systemTagSearchTerm ? 'advanced' : 'basic'}
           initialTagSearch={systemTagSearchTerm}
@@ -7728,12 +7727,14 @@ function App() {
             if (event.key === 'Tab') revealFullscreenControls()
           }}
         >
-          <FullscreenDynamicBackground
-            asset={fullscreenBackground}
-            motionEnabled={fullscreenBackgroundMotionActive}
-            profile={fullscreenBackgroundRenderProfile}
-            quality={fullscreenBackgroundQuality}
-          />
+          <Suspense fallback={null}>
+            <FullscreenDynamicBackground
+              asset={fullscreenBackground}
+              motionEnabled={fullscreenBackgroundMotionActive}
+              profile={fullscreenBackgroundRenderProfile}
+              quality={fullscreenBackgroundQuality}
+            />
+          </Suspense>
           <div className="result-fullscreen-panel">
             <header className="result-fullscreen-header">
               <div>
