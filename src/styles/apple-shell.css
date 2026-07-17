@@ -81,10 +81,10 @@ body,
   justify-content: space-between;
   gap: 18px;
   padding: 10px 20px;
-  border-bottom: 1px solid var(--apple-separator);
-  background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(24px) saturate(1.8);
-  backdrop-filter: blur(24px) saturate(1.8);
+  border-bottom: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .app-toolbar {
@@ -208,6 +208,23 @@ body,
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Navigation and commands form one restrained functional layer above the content canvas. */
+.topbar-actions {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--apple-functional-glass-border);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-functional-glass);
+  box-shadow: var(--apple-functional-glass-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  backdrop-filter: blur(22px) saturate(1.35);
+}
+
+.topbar-actions > .native-icon-action,
+.topbar-actions > .topbar-more-anchor > .native-icon-action {
+  background: transparent;
 }
 
 .quote-widget > svg,
@@ -459,13 +476,13 @@ body,
 }
 
 .global-search-field-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 32px;
+  display: flex;
   gap: 6px;
   align-items: center;
 }
 
 .global-search-panel .native-search-field {
+  flex: 1 1 auto;
   width: 100%;
 }
 
@@ -478,6 +495,11 @@ body,
   align-items: center;
   justify-content: center;
   border-radius: var(--apple-radius-control);
+}
+
+/* Saving a search is contextual, so it appears only after a query exists. */
+.global-search-icon-button:disabled {
+  display: none;
 }
 
 .global-search-shortcuts {
@@ -2731,10 +2753,6 @@ body,
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .workspace-module-memory .memory-settings {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .workspace-module-memory .memory-summary-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -3727,7 +3745,11 @@ body,
     background: rgba(28, 28, 30, 0.72);
   }
 
-  .access-shell {
-    background: var(--apple-bg);
+}
+
+@media (min-width: 781px) {
+  /* Desktop search already has a persistent home in the sidebar. */
+  .topbar-actions > [aria-label='全局搜索'] {
+    display: none;
   }
 }

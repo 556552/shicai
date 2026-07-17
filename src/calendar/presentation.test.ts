@@ -35,5 +35,8 @@ describe('calendar result presentation', () => {
     const text = formatBaziResultText(await calculateBazi(exactInput))
     expect(text).toContain('计算说明：')
     expect(text).toContain('当前采用子初换日')
+    expect(text).toContain('午时 ·')
+    expect(text).toContain('适用时间：2026-07-17 12:00:00 — 2026-07-17 12:00:01')
+    expect(text).toContain('计算档案：')
   })
 })

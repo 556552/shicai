@@ -28,19 +28,35 @@
 .bazi-submit-row,
 .bazi-submit-row p,
 .bazi-message,
+.bazi-form-dirty,
+.bazi-stale-banner,
+.bazi-advanced summary,
 .bazi-evidence summary,
+.bazi-explanation summary,
 .bazi-trace summary {
   display: flex;
   align-items: center;
 }
 
 .bazi-header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.bazi-page-title {
+  margin: 0;
+  color: inherit;
+  font-size: 24px;
+  font-weight: var(--apple-weight-semibold);
+  line-height: 1.12;
+  letter-spacing: var(--apple-tracking-display);
+  text-wrap: balance;
 }
 
 .bazi-workbench {
   display: grid;
-  grid-template-columns: minmax(360px, 0.82fr) minmax(420px, 1.18fr);
+  grid-template-columns: minmax(370px, 0.82fr) minmax(460px, 1.18fr);
   align-items: start;
   gap: 14px;
   margin-top: 14px;
@@ -60,13 +76,18 @@
   padding: 18px;
 }
 
+.bazi-results {
+  min-width: 0;
+}
+
 .bazi-section-heading {
   display: grid;
   gap: 3px;
   margin-bottom: 16px;
 }
 
-.bazi-section-heading > span {
+.bazi-section-heading > h2 {
+  margin: 0;
   color: var(--apple-text);
   font-size: 16px;
   font-weight: 720;
@@ -76,7 +97,6 @@
 .bazi-helper,
 .bazi-submit-row p,
 .bazi-empty-state p,
-.bazi-candidate-card header span,
 .bazi-interval-list,
 .bazi-trace-grid span,
 .bazi-boundary-list small {
@@ -107,8 +127,20 @@
   min-width: 0;
 }
 
+.bazi-zone-description,
+.bazi-range-helper {
+  color: var(--apple-text-tertiary);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.bazi-range-helper {
+  grid-column: 1 / -1;
+}
+
 .bazi-field-group,
 .bazi-time-fields,
+.bazi-advanced,
 .bazi-evidence {
   margin-top: 16px;
 }
@@ -118,14 +150,19 @@
   line-height: 1.5;
 }
 
+.bazi-advanced,
 .bazi-evidence,
+.bazi-explanation,
 .bazi-trace {
   border-top: 1px solid var(--apple-separator);
   padding-top: 14px;
 }
 
+.bazi-advanced summary,
 .bazi-evidence summary,
+.bazi-explanation summary,
 .bazi-trace summary {
+  min-height: 28px;
   gap: 6px;
   color: var(--apple-text-secondary);
   cursor: pointer;
@@ -134,18 +171,44 @@
   list-style: none;
 }
 
+.bazi-advanced summary span,
+.bazi-evidence summary span,
+.bazi-explanation summary span,
+.bazi-trace summary span {
+  color: var(--apple-text-secondary);
+}
+
+.bazi-advanced summary small,
+.bazi-evidence summary small,
+.bazi-trace summary small {
+  margin-left: auto;
+  color: var(--apple-text-tertiary);
+  font-size: 11px;
+  font-weight: 560;
+}
+
+.bazi-advanced summary::-webkit-details-marker,
 .bazi-evidence summary::-webkit-details-marker,
+.bazi-explanation summary::-webkit-details-marker,
 .bazi-trace summary::-webkit-details-marker {
   display: none;
 }
 
+.bazi-advanced[open] summary svg,
 .bazi-evidence[open] summary svg,
+.bazi-explanation[open] summary svg,
 .bazi-trace[open] summary svg {
   transform: rotate(180deg);
 }
 
+.bazi-advanced-content,
 .bazi-evidence .bazi-form-grid {
   margin-top: 12px;
+}
+
+.bazi-advanced-content {
+  display: grid;
+  gap: 7px;
 }
 
 .bazi-submit-row {
@@ -165,6 +228,54 @@
   flex: 0 0 auto;
 }
 
+.bazi-form-dirty,
+.bazi-stale-banner {
+  gap: 9px;
+  border: 1px solid color-mix(in srgb, var(--semantic-status-warning) 28%, var(--apple-separator));
+  color: var(--apple-text-secondary);
+  background: color-mix(in srgb, var(--semantic-status-warning) 8%, var(--apple-surface));
+}
+
+.bazi-form-dirty {
+  margin-top: 14px;
+  padding: 9px 10px;
+  border-radius: 10px;
+}
+
+.bazi-form-dirty > span,
+.bazi-stale-banner > span {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bazi-form-dirty strong,
+.bazi-stale-banner strong {
+  color: var(--apple-text);
+  font-size: 12px;
+}
+
+.bazi-form-dirty small,
+.bazi-stale-banner small {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.bazi-stale-banner {
+  margin-bottom: 12px;
+  padding: 10px 11px;
+  border-radius: 12px;
+}
+
+.bazi-stale-banner .native-button {
+  flex: 0 0 auto;
+}
+
+.bazi-results.is-stale > :not(.bazi-result-heading, .bazi-stale-banner) {
+  opacity: .58;
+}
+
 .bazi-message {
   gap: 6px;
   margin: 12px 0 0;
@@ -180,7 +291,7 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  min-height: 340px;
+  min-height: 360px;
   padding: 40px;
   text-align: center;
 }
@@ -199,7 +310,9 @@
   font-size: 34px;
 }
 
-.bazi-empty-state strong {
+.bazi-empty-state h2 {
+  margin: 0;
+  color: var(--apple-text);
   font-size: 16px;
 }
 
@@ -208,6 +321,33 @@
   margin: 8px 0 0;
   font-size: 13px;
   line-height: 1.6;
+}
+
+.bazi-empty-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  margin-top: 20px;
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+}
+
+.bazi-empty-steps span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bazi-empty-steps b {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--semantic-module-bazi);
+  background: var(--semantic-module-bazi-soft);
+  font-size: 10px;
 }
 
 .bazi-warning-list {
@@ -226,66 +366,125 @@
   margin: 0;
 }
 
-.bazi-result-guide {
+.bazi-timeline {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 8px;
   margin-bottom: 12px;
 }
 
-.bazi-result-guide > div {
+.bazi-timeline button {
   min-width: 0;
-  padding: 10px 11px;
-  border: 1px solid color-mix(in srgb, var(--semantic-module-bazi) 12%, var(--apple-separator));
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--semantic-module-bazi) 4%, var(--apple-surface));
-}
-
-.bazi-result-guide span,
-.bazi-interval-list > small {
-  color: var(--apple-text-tertiary);
-  font-size: 10px;
-  font-weight: 680;
-  letter-spacing: .03em;
-}
-
-.bazi-result-guide p {
-  margin: 5px 0 0;
-  color: var(--apple-text-secondary);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.bazi-candidate-list {
+  min-height: 58px;
   display: grid;
-  gap: 10px;
+  align-content: center;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: 11px;
+  color: var(--apple-text-secondary);
+  background: var(--apple-surface-secondary);
+  text-align: left;
+  transition: border-color 150ms var(--apple-ease), background 150ms var(--apple-ease), transform 150ms var(--apple-ease);
 }
 
-.bazi-candidate-card {
+.bazi-timeline button:hover {
+  border-color: color-mix(in srgb, var(--semantic-module-bazi) 38%, var(--apple-separator));
+}
+
+.bazi-timeline button:active {
+  transform: scale(.98);
+}
+
+.bazi-timeline button.active {
+  border-color: color-mix(in srgb, var(--semantic-module-bazi) 64%, var(--apple-separator));
+  color: var(--apple-text);
+  background: var(--semantic-module-bazi-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-module-bazi) 18%, transparent);
+}
+
+.bazi-timeline button span {
+  font-size: 13px;
+  font-weight: 720;
+}
+
+.bazi-timeline button small,
+.bazi-timeline button i {
+  overflow: hidden;
+  font-size: 10px;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bazi-timeline button i {
+  color: var(--semantic-module-bazi);
+  font-weight: 650;
+}
+
+.bazi-candidate-detail {
   overflow: hidden;
   border: 1px solid var(--apple-separator);
   border-radius: 14px;
   background: var(--apple-surface-secondary);
 }
 
-.bazi-candidate-card header {
+.bazi-candidate-detail > header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px 8px;
+  padding: 12px 14px 9px;
 }
 
-.bazi-candidate-card header span {
+.bazi-candidate-detail > header span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--semantic-module-bazi);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bazi-candidate-detail > header h3 {
+  margin: 0;
+  color: var(--apple-text-secondary);
   font-size: 11px;
   font-weight: 680;
   letter-spacing: .04em;
-  text-transform: uppercase;
 }
 
-.bazi-candidate-card header strong {
-  font-size: 13px;
-  letter-spacing: .08em;
+.bazi-explanation {
+  margin-top: 14px;
+}
+
+.bazi-explanation-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.bazi-explanation-grid > div {
+  min-width: 0;
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--semantic-module-bazi) 4%, var(--apple-surface));
+}
+
+.bazi-explanation-grid span,
+.bazi-interval-list > small {
+  color: var(--apple-text-tertiary);
+  font-size: 11px;
+  font-weight: 680;
+  letter-spacing: .03em;
+}
+
+.bazi-explanation-grid p {
+  margin: 5px 0 0;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .bazi-pillars {
@@ -307,6 +506,11 @@
   background: var(--apple-surface);
 }
 
+.bazi-pillar.is-variable {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--semantic-module-bazi) 72%, transparent);
+  background: color-mix(in srgb, var(--semantic-module-bazi) 4%, var(--apple-surface));
+}
+
 .bazi-pillar small {
   color: var(--apple-text-tertiary);
   font-size: 11px;
@@ -324,20 +528,43 @@
 
 .bazi-interval-list {
   display: grid;
-  gap: 4px;
+  gap: 7px;
   padding: 10px 14px 12px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
-.bazi-interval-list > small {
-  margin-bottom: 2px;
+.bazi-interval-list > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.bazi-interval-list span {
+.bazi-interval-list > div span {
+  color: var(--apple-text-tertiary);
+  font-size: 11px;
+  text-align: right;
+}
+
+.bazi-interval-list p {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
+  margin: 0;
+  color: var(--apple-text-secondary);
+}
+
+.bazi-interval-list p span {
+  color: var(--apple-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.bazi-interval-list p small {
+  color: var(--semantic-module-bazi);
+  font-size: 10px;
+  font-weight: 650;
 }
 
 .bazi-interval-list i {
@@ -413,6 +640,13 @@
   }
 }
 
+@media (min-width: 1181px) {
+  .bazi-input-card {
+    position: sticky;
+    top: 0;
+  }
+}
+
 @media (max-width: 760px) {
   .workspace-module-bazi .workspace {
     grid-template-areas: "content";
@@ -425,7 +659,7 @@
 
   .bazi-form-grid,
   .bazi-trace-grid,
-  .bazi-result-guide {
+  .bazi-explanation-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -442,6 +676,65 @@
   .bazi-submit-row .native-button {
     justify-content: center;
     width: 100%;
+  }
+
+  .bazi-header-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .bazi-header-actions .native-button {
+    min-height: var(--apple-touch-height);
+  }
+
+  .bazi-advanced summary,
+  .bazi-evidence summary,
+  .bazi-explanation summary,
+  .bazi-trace summary {
+    min-height: var(--apple-touch-height);
+  }
+
+  .bazi-timeline {
+    display: flex;
+    margin-right: -14px;
+    padding-right: 14px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+  }
+
+  .bazi-timeline button {
+    min-width: 126px;
+    min-height: var(--apple-touch-height);
+    scroll-snap-align: start;
+  }
+
+  .bazi-stale-banner {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .bazi-stale-banner .native-button {
+    width: 100%;
+  }
+
+  .bazi-empty-state {
+    min-height: 300px;
+    padding: 28px 20px;
+  }
+
+  .bazi-empty-steps {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .bazi-interval-list > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .bazi-interval-list > div span {
+    text-align: left;
   }
 
   .bazi-boundary-list li {

@@ -1,5 +1,6 @@
 import { ImagePlus, Layers, RefreshCw } from 'lucide-react'
 import type { MouseEvent } from 'react'
+import '../styles/apple-effects.css'
 import { NativeButton } from '../ui/native'
 import { backgroundAssetImageSrc, type BackgroundAsset, type BackgroundAssetSummary } from './backgrounds'
 import { WorkspacePageOverview } from './workspaceIdentity'

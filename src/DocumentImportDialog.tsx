@@ -2054,7 +2054,7 @@ export function DocumentImportDialog({
               {importDisplaySize ? ` · ${formatFileSize(importDisplaySize)}` : ''}
             </p>
           </div>
-          <NativeButton className="native-icon-action" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
+          <NativeButton autoFocus className="native-icon-action" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
         </header>
 
         <ol className="document-import-stages" aria-label="导入进度">

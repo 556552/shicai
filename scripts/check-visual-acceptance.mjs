@@ -210,7 +210,7 @@ const disallowedRadius = /border-radius:\s*(?:4|6|7|10|12|14|16|18)px\b/g
 check('圆角只使用语义 token', !disallowedRadius.test(css), '发现绕过 control / panel / overlay token 的硬编码圆角')
 
 for (const selector of [
-  '.topbar',
+  '.topbar-actions',
   '.quote-widget',
   '.system-settings-overlay',
   '.material-library-dialog-overlay',
@@ -288,6 +288,29 @@ check(
     '--semantic-surface: #262628;',
   ]),
   '语义别名、暗色基底和普通面板阴影必须与 Apple Music 平面层级保持一致',
+)
+check(
+  '功能层材质 token',
+  includesAll(sources.tokens, [
+    '--apple-functional-glass:',
+    '--apple-functional-glass-border:',
+    '--apple-functional-glass-shadow:',
+  ]) && includesAll(sources.shell, [
+    '.topbar-actions',
+    'background: var(--apple-functional-glass);',
+  ]) && includesAll(sources.mobile, [
+    '.mobile-nav',
+    'border-radius: var(--apple-radius-overlay);',
+    'overflow: hidden;',
+  ]),
+  '玻璃材质只能作为导航和命令的功能层，并保持移动导航固定可见',
+)
+check(
+  '禁用主操作语义',
+  blocksFor('.generate-button:disabled').some(
+    (block) => /opacity:\s*1/.test(block) && /background:\s*var\(--apple-control\)/.test(block),
+  ) && includesAll(sources.app, ['label: \'下一步\'', "value: '添加素材'"]),
+  '不可执行的生成按钮必须回归中性，无素材摘要必须给出恢复动作',
 )
 check(
   '环境光关闭',

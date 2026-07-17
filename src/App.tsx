@@ -446,9 +446,8 @@ const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
 
-const FullscreenDynamicBackground = lazy(() =>
-  import('./modules/FullscreenDynamicBackground').then((module) => ({ default: module.FullscreenDynamicBackground })),
-)
+const loadFullscreenPresentation = () => import('./modules/FullscreenDynamicBackground')
+const FullscreenDynamicBackground = lazy(async () => ({ default: (await loadFullscreenPresentation()).FullscreenDynamicBackground }))
 
 const HistoryPanel = lazy(async () => {
   const module = await preloadWorkspaceModule('history') as typeof import('./modules/historyPanel')
@@ -875,11 +874,12 @@ function App() {
   const closeDocumentImport = useCallback(() => {
     setDocumentImportOpen(false)
   }, [])
-  const openBackgroundLibrary = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
-    backgroundLibraryTriggerRef.current = event?.currentTarget ?? (document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null)
-    setBackgroundLibraryOpen(true)
+  const openBackgroundLibrary = useCallback(async (event?: ReactMouseEvent<HTMLElement>) => {
+    backgroundLibraryTriggerRef.current = event?.currentTarget ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+    try {
+      await preloadWorkspaceModule('backgrounds')
+      setBackgroundLibraryOpen(true)
+    } catch (error) { setNotice(`背景库载入失败：${errorMessage(error)}`) }
   }, [])
   const resolveDialogRestoreFocusTarget = useCallback((root: HTMLElement) => {
     if (root.classList.contains('background-library-backdrop')) {
@@ -1828,6 +1828,7 @@ function App() {
     () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
     [resultText, resultDisplayFormat, resultDisplayIncludeIndex],
   )
+  useEffect(() => { if (resultText) void loadFullscreenPresentation().catch(() => undefined) }, [resultText])
   const complexTextSummary = useMemo(() => formatTextStats(complexText), [complexText])
   const complexEditorTextSummary = useMemo(
     () => formatTextStats(complexEditorText),
@@ -2395,7 +2396,9 @@ function App() {
       Math.min(resultDisplayTotal, current + resultPageSize),
     )
   }
-  function openResultFullscreen() {
+  async function openResultFullscreen() {
+    try { await loadFullscreenPresentation() }
+    catch (error) { setNotice(`全屏预览载入失败：${errorMessage(error)}`); return }
     // 每次进入全屏时优先展示图片内容，详细信息按需开启。
     setFullscreenMediaDetailsVisible(false)
     setFullscreenMoreOpen(false)
@@ -7065,8 +7068,14 @@ function App() {
                 )}
                 summary={{ ariaLabel: '生成摘要', className: 'generator-summary', items: [
                     { label: '可用素材', value: `${randomPoolRisk.availableCount} 条`, tone: randomPoolRisk.errors.length ? 'danger' : 'success' },
-                    { label: '生成数量', value: `${generationCount} 条` },
-                    { label: '排版', value: displayModeLabel(resultDisplayMode) },
+                    randomPoolRisk.availableCount > 0
+                      ? {
+                          label: '生成数量',
+                          value: `${generationCount} 条${allowRepeat && generationCount > randomPoolRisk.availableCount ? ' · 含重复' : ''}`,
+                          tone: allowRepeat && generationCount > randomPoolRisk.availableCount ? 'warning' : 'neutral',
+                        }
+                      : { label: '下一步', value: '添加素材', tone: 'info' },
+                    ...(randomPoolRisk.availableCount > 0 ? [{ label: '排版', value: displayModeLabel(resultDisplayMode) }] : []),
                     ...(resultSource ? [{ label: '最近结果', value: '历史回放' }] : []),
                   ] }}
               />

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { savedAccessToken } from '../backend'
+import '../styles/apple-effects.css'
 import type { BackgroundAsset, BackgroundMotionPreset } from './backgrounds'
 import { backgroundAssetImageSrc, backgroundPaletteStyle } from './backgrounds'
 import {

@@ -184,6 +184,14 @@ select:focus,
   box-shadow: none;
 }
 
+/* A disabled primary action must not look tappable or compete with the recovery path. */
+.generate-button:disabled {
+  opacity: 1;
+  color: var(--apple-text-tertiary);
+  border-color: var(--apple-separator);
+  background: var(--apple-control);
+}
+
 .tabs,
 .material-input-tabs,
 .result-density-toggle {

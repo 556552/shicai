@@ -40,11 +40,14 @@
 - 字体必须使用 `--apple-font`，代码内容使用 `--apple-mono`。
 - 普通控件高度使用 `--apple-control-height`，主操作和触控目标使用 `--apple-touch-height`。
 - 常规控件、内容面板和浮层分别使用 `--apple-radius-control` / `--apple-radius-panel` / `--apple-radius-overlay`，不得用单一圆角抹平层级。
-- toolbar、sidebar、sheet、dialog、result header 可以使用克制的 blur + saturate，但背景必须是单色或单层半透明色。
+- Liquid Glass 只用于导航、工具组、浮动控制等功能层，不得覆盖正文、卡片或结果内容层；同一视口应尽量只保留一个主要玻璃层。
+- toolbar 默认透明，相关操作应组成单一、克制的功能玻璃组；不得为了材质感让整条顶栏持续模糊内容。
 - 常规界面禁止装饰渐变、白色内高光、环境光和强调色光晕；普通面板不投影，浮层阴影统一使用 token。渐变只允许用于用户主动配置的全屏背景。
+- 品牌色、普通操作、焦点、选中、阅读强调和危险操作必须使用不同的语义 token；系统红只表达危险或不可逆操作。
 - hover、active、selected、focus-visible、disabled、loading 状态必须完整。
 - 深色模式必须通过 token 和媒体查询覆盖，不允许在业务代码写死浅色前景/背景。
-- 移动端必须覆盖 safe-area，不能出现横向滚动、底部 tab 遮挡和旧三栏叠加。
+- 移动端必须覆盖 safe-area，不能出现横向滚动、底部 tab 遮挡和旧三栏叠加；底部主导航默认不超过五项且不得依赖横向滚动发现入口。
+- 全屏结果默认只保留内容、复制、更多和关闭；外观、密度、导出及诊断能力按需显现，不能与结果正文争夺首屏。
 
 ## 动效、密度和图标
 
@@ -62,6 +65,7 @@
 - 关闭后焦点必须回到触发按钮。
 - 背景内容必须通过 inert / aria-hidden 隔离。
 - 错误信息使用 `role="alert"`，状态提示使用 `role="status"` 或统一 live region。
+- 可确定的长任务必须显示阶段或进度，并提供取消或安全离开路径；不可确定进度时也必须说明当前阶段与下一步。
 
 ## 自动门禁
 
@@ -92,7 +96,7 @@ Playwright 必须覆盖：
 - MySQL / 系统设置
 - 所有通用弹层
 
-验收内容包括系统字体、控件高度、8px 圆角、平面材质、无装饰渐变和光晕、必要的 blur/saturate、hover / active / selected / focus、safe-area、横向溢出、dialog aria、Escape、focus trap、busy 阻断、关闭后焦点恢复。
+验收内容包括系统字体、控件高度、分层语义圆角、内容层平面材质、功能层克制玻璃、无装饰渐变和光晕、hover / active / selected / focus、safe-area、横向溢出、底部导航完整可见、全屏默认工具数量、dialog aria、Escape、focus trap、busy 阻断、关闭后焦点恢复。
 
 ## 视觉预算
 

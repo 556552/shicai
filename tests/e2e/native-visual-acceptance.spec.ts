@@ -471,6 +471,7 @@ test.describe('native visual acceptance', () => {
       }
       const workspace = style('.workspace')
       const topbar = style('.topbar')
+      const topbarActionsMaterial = style('.topbar-actions')
       const button = style('.native-button')
       const body = getComputedStyle(document.body)
       const panes = ['.group-panel', '.material-panel']
@@ -478,7 +479,7 @@ test.describe('native visual acceptance', () => {
 
       if (!workspace || workspace.display !== 'grid') issues.push('workspace is not grid')
       if (!topbar || topbar.display !== 'flex') issues.push('topbar is not flex')
-      if (!topbar?.backdropFilter.includes('blur') || !topbar.backdropFilter.includes('saturate')) issues.push('topbar material missing blur/saturate')
+      if (!topbarActionsMaterial?.backdropFilter.includes('blur') || !topbarActionsMaterial.backdropFilter.includes('saturate')) issues.push('topbar functional layer missing blur/saturate')
       if (!body.fontFamily.includes('Apple') && !body.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${body.fontFamily}`)
       if (button && Number.parseFloat(button.minHeight) < 34) issues.push(`native button too small: ${button.minHeight}`)
       if (document.querySelector('.group-panel .group-list')) issues.push('legacy material group list is visible in sidebar')
@@ -596,7 +597,7 @@ test.describe('native visual acceptance', () => {
         const issues: string[] = []
         const pageRoot = document.querySelector<HTMLElement>(pageSelector)
         const inspector = document.querySelector<HTMLElement>(inspectorSelector)
-        const topbar = document.querySelector<HTMLElement>('.topbar')
+        const topbarActions = document.querySelector<HTMLElement>('.topbar-actions')
         const bodyStyle = getComputedStyle(document.body)
         const domNodeCount = document.querySelectorAll('*').length
         const backdropFilterCount = [...document.querySelectorAll<HTMLElement>('*')]
@@ -614,7 +615,7 @@ test.describe('native visual acceptance', () => {
         if (domNodeCount > 5200) issues.push(`domNodeCount too high: ${domNodeCount}`)
         if (backdropFilterCount > 48) issues.push(`backdropFilterCount too high: ${backdropFilterCount}`)
         if (!bodyStyle.fontFamily.includes('Apple') && !bodyStyle.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${bodyStyle.fontFamily}`)
-        if (!topbar || !getComputedStyle(topbar).backdropFilter.includes('blur')) issues.push('topbar material missing blur')
+        if (!topbarActions || !getComputedStyle(topbarActions).backdropFilter.includes('blur')) issues.push('topbar functional layer missing blur')
 
         const controls = [...document.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action, .native-field, .native-select')]
           .filter((element) => element.offsetParent !== null)
@@ -1102,16 +1103,19 @@ test.describe('native visual acceptance', () => {
     const report = await page.evaluate(() => {
       const issues: string[] = []
       const nav = document.querySelector<HTMLElement>('.mobile-nav')
-      const topbar = document.querySelector<HTMLElement>('.topbar')
+      const topbarActions = document.querySelector<HTMLElement>('.topbar-actions')
       const appShell = document.querySelector<HTMLElement>('.app-shell')
       const navStyle = nav ? getComputedStyle(nav) : null
-      const topbarStyle = topbar ? getComputedStyle(topbar) : null
+      const topbarActionsStyle = topbarActions ? getComputedStyle(topbarActions) : null
       const shellStyle = appShell ? getComputedStyle(appShell) : null
 
       if (!nav || nav.getBoundingClientRect().bottom > window.innerHeight + 1) issues.push('mobile nav exceeds viewport')
+      if (nav && (nav.getBoundingClientRect().left < 7 || nav.getBoundingClientRect().right > window.innerWidth - 7)) issues.push('mobile nav is not a floating functional layer')
       if (!navStyle?.paddingBottom.includes('px')) issues.push('mobile nav safe-area padding not computed')
+      if (navStyle?.borderRadius !== '18px') issues.push(`mobile nav radius is not overlay scale: ${navStyle?.borderRadius}`)
+      if (!navStyle?.backdropFilter.includes('blur')) issues.push('mobile nav material missing blur')
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('horizontal overflow on mobile')
-      if (!topbarStyle?.backdropFilter.includes('blur')) issues.push('dark topbar material missing blur')
+      if (!topbarActionsStyle?.backdropFilter.includes('blur')) issues.push('dark topbar functional layer missing blur')
       if (shellStyle?.backgroundColor === 'rgb(255, 255, 255)') issues.push('dark mode shell stayed pure white')
       return issues
     })

@@ -1,3 +1,102 @@
+.ambient-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.ambient-surface > .ambient-field,
+.ambient-surface > .ambient-field::after,
+.ambient-shader-backdrop {
+  display: none;
+}
+
+.ambient-shader-backdrop canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  filter: saturate(1.35) contrast(1.08);
+  mix-blend-mode: screen;
+  transition: opacity 420ms var(--apple-ease);
+}
+
+.ambient-shader-backdrop.ready {
+  opacity: 0.86;
+}
+
+.ambient-shader-backdrop.ready canvas {
+  opacity: 0.78;
+}
+
+.ambient-surface > .ambient-content {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ambient-focus > .ambient-field {
+  opacity: 0.62;
+}
+
+.ambient-presentation > .ambient-field {
+  inset: -18%;
+  filter: blur(34px) saturate(1.55);
+  opacity: 0.9;
+}
+
+.result-ambient-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: var(--apple-shadow);
+}
+
+.result-ambient-panel > .ambient-field {
+  display: none;
+}
+
+.result-ambient-panel > .ambient-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 10px;
+}
+
+.result-ambient-panel .result-header {
+  margin: 0;
+  padding: 6px 2px 8px;
+  background: transparent;
+}
+
+.result-ambient-panel .media-result-box,
+.result-ambient-panel .text-result-preview {
+  flex: 1 1 240px;
+  min-height: 240px;
+  overflow: auto;
+  border-color: var(--apple-separator);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.result-ambient-panel .media-result-card,
+.result-ambient-panel .text-result-card {
+  border-left-color: var(--apple-separator);
+}
+
 .result-header {
   position: sticky;
   top: 0;

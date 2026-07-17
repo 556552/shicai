@@ -156,6 +156,36 @@ test('a completely empty library offers a working creation path', async ({ page 
   await expect(page.getByRole('textbox', { name: '新素材库名称' })).toBeFocused()
 })
 
+test('empty generation state keeps the recovery action visually primary', async ({ page }) => {
+  const data = appData()
+  data.groups[0].itemCount = 0
+  data.groups[0].enabledCount = 0
+  data.categories[0].itemCount = 0
+  data.items = []
+  data.materialPage.total = 0
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await page.locator('[data-workspace-module="generator"]').click()
+  await expect(page.locator('.generator-workspace-page')).toBeVisible()
+
+  const generationAction = page.locator('.generator-workspace-page').getByRole('button', { name: '生成', exact: true })
+  await expect(generationAction).toBeDisabled()
+  await expect(page.getByLabel('生成摘要')).toContainText('下一步添加素材')
+  await expect(page.getByLabel('生成摘要')).not.toContainText('生成数量')
+  const colors = await generationAction.evaluate((button) => {
+    const root = getComputedStyle(document.documentElement)
+    return {
+      background: getComputedStyle(button).backgroundColor,
+      accent: root.getPropertyValue('--semantic-action-primary').trim(),
+      neutral: root.getPropertyValue('--semantic-control').trim(),
+    }
+  })
+  expect(colors.background).not.toBe(colors.accent)
+  expect(colors.neutral).not.toBe('')
+})
+
 const pages = [
   { id: 'generator', nav: /生成/, selector: '.generator-workspace-page' },
   { id: 'materials', nav: /素材库/, selector: '.material-library-page' },
@@ -338,7 +368,7 @@ test('performance telemetry stays opt-in and module CSS loads on demand', async 
     .filter((entry) => /\/(?:calendar\/solver|assets\/(?:solver|pillars)-)/.test(entry.name)).length)
   expect(await calendarEngineRequests()).toBe(0)
   await page.locator('.bazi-page input[type="date"]').fill('1990-01-01')
-  await page.getByRole('button', { name: '生成全部候选' }).click()
+  await page.locator('.bazi-submit-row button[type="submit"]').click()
   await expect(page.locator('.bazi-results')).toBeVisible()
   await expect.poll(calendarEngineRequests).toBeGreaterThan(0)
 })
