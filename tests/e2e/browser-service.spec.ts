@@ -231,6 +231,82 @@ test('document import queue persists text and ordered multi-image material end t
   expect(rolledBack.items.some((item: { title: string }) => item.title === '导入多图闭环')).toBe(false)
 })
 
+test('document import queue retries only the selected failed item', async ({ request }) => {
+  const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
+  const { token } = await verified.json()
+  const headers = { 'x-access-token': token }
+  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const call = async (command: string, data: Record<string, unknown>) => {
+    const response = await request.post(`/api/${command}`, { headers, data })
+    expect(response.ok(), `${command}: ${await response.text()}`).toBe(true)
+    return response.json()
+  }
+
+  const created = await call('create_group', { name: `失败项重试 ${unique}` })
+  const groupId = Number(created.data.activeGroupId)
+  const session = await call('create_import_session', {
+    sessionKey: `e2e-import-retry-${unique}`,
+    targetGroupId: groupId,
+    status: 'preparing',
+    sourceType: 'document',
+    sourceFileName: 'retry-e2e.md',
+    sourceFileSize: 64,
+    totalCount: 2,
+    estimatedBytes: 64,
+    config: { source: 'browser-service-retry-e2e' },
+    targetPolicy: { mode: 'single', fallbackGroupId: groupId },
+    checkpoint: {},
+  })
+  await call('upsert_import_items', {
+    sessionId: session.id,
+    items: [0, 1].map((index) => ({
+      clientItemId: `failed-text-${index + 1}`,
+      targetGroupId: groupId,
+      status: 'failed',
+      itemType: 'text',
+      title: `失败文本 ${index + 1}`,
+      text: `失败重试文本 ${index + 1} ${unique}`,
+      textPreview: `失败重试文本 ${index + 1} ${unique}`,
+      tags: ['e2e'],
+      sourceMeta: { fileName: 'retry-e2e.md', imageCount: 0 },
+      errorMessage: '模拟失败',
+      originalSize: 32,
+      compressedSize: 32,
+      sortOrder: index,
+    })),
+  })
+  await call('update_import_session', {
+    sessionId: session.id,
+    status: 'failed',
+    preparedCount: 2,
+    failedCount: 2,
+    errorMessage: '模拟部分失败',
+  })
+
+  const beforeRetry = await call('load_import_session_detail', { sessionId: session.id })
+  expect(beforeRetry.items.map((item: { status: string }) => item.status)).toEqual(['failed', 'failed'])
+  await call('retry_import_item', { sessionId: session.id, itemId: beforeRetry.items[0].id })
+
+  let detail: {
+    status: string
+    savedCount: number
+    failedCount: number
+    items: Array<{ status: string }>
+  } | null = null
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    detail = await call('load_import_session_detail', { sessionId: session.id })
+    if (detail.status === 'failed' && detail.savedCount === 1) break
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  expect(detail).toMatchObject({ status: 'failed', savedCount: 1, failedCount: 1 })
+  expect(detail?.items.map((item: { status: string }) => item.status)).toEqual(['saved', 'failed'])
+
+  const appData = await call('load_app_data', { groupId })
+  expect(appData.items.some((item: { value: string }) => item.value === `失败重试文本 1 ${unique}`)).toBe(true)
+  expect(appData.items.some((item: { value: string }) => item.value === `失败重试文本 2 ${unique}`)).toBe(false)
+  await call('rollback_import_session', { sessionId: session.id })
+})
+
 test('browser service returns stable errors for malformed json', async ({ request }) => {
   const response = await request.post('/api/verify_access', {
     headers: {

@@ -68,7 +68,7 @@ describe('failed import recovery regression', () => {
     expect(materialHelpersSource).toContain('assets.slice(start, start + 100)')
   })
 
-  it('commits an empty import session without requiring a context request id normalizer', async () => {
+  it('commits an empty leased import session without requiring a context request id normalizer', async () => {
     const connection = {
       async query(sql: string) {
         if (sql.includes('FROM import_items')) return [[]]
@@ -81,7 +81,8 @@ describe('failed import recovery regression', () => {
       loadImportSession: async () => ({
         id: 12,
         sessionKey: 'import-session-12',
-        status: 'queued',
+        status: 'running',
+        lockedBy: 'test-worker',
         targetGroupId: 7,
         savedCount: 0,
         skippedCount: 0,
@@ -90,12 +91,63 @@ describe('failed import recovery regression', () => {
       withConfiguredConn: async (handler: (conn: typeof connection) => Promise<unknown>) => handler(connection),
     })
 
-    await expect(repository.commit_import_session({ sessionId: 12 })).resolves.toMatchObject({
+    await expect(repository.commit_import_session({ sessionId: 12, _queueWorkerId: 'test-worker' })).resolves.toMatchObject({
       message: '没有需要继续保存的导入项',
       savedCount: 0,
       skippedCount: 0,
       failedCount: 0,
     })
+  })
+
+  it('rejects direct commits that do not own the background queue lease', async () => {
+    const repository = createImportsRepository({
+      actorLabel: () => 'test',
+      loadImportSession: async () => ({
+        id: 13,
+        sessionKey: 'import-session-13',
+        status: 'running',
+        lockedBy: 'real-worker',
+      }),
+      withConfiguredConn: async (handler: (conn: object) => Promise<unknown>) => handler({}),
+    })
+
+    await expect(repository.commit_import_session({ sessionId: 13 })).rejects.toThrow(/后台队列/)
+  })
+
+  it('does not let stale preparation updates overwrite a queued task', async () => {
+    let updateCalled = false
+    const current = { id: 14, status: 'queued', preparedCount: 3, uploadedCount: 3 }
+    const repository = createImportsRepository({
+      loadImportSession: async () => current,
+      normalizeImportStatus: (value: unknown, fallback: string) => `${value ?? fallback}`,
+      withConfiguredConn: async (handler: (conn: object) => Promise<unknown>) => handler({
+        async execute() {
+          updateCalled = true
+          return [{ affectedRows: 1 }]
+        },
+      }),
+    })
+
+    await expect(repository.update_import_session({
+      sessionId: 14,
+      status: 'preparing',
+      uploadedCount: 1,
+    })).resolves.toEqual(current)
+    expect(updateCalled).toBe(false)
+  })
+
+  it.each(['running', 'cancelled'])('retains %s task staging files for recovery', async (status) => {
+    let removed = false
+    const repository = createImportsRepository({
+      loadImportSession: async () => ({ id: 15, status }),
+      removeImportSessionStaging: async () => {
+        removed = true
+      },
+      withConfiguredConn: async (handler: (conn: object) => Promise<unknown>) => handler({}),
+    })
+
+    await expect(repository.cleanup_import_session_staging({ sessionId: 15 })).rejects.toThrow(/暂存文件需要保留/)
+    expect(removed).toBe(false)
   })
 
   it('keeps the import item preview limit literal for MySQL prepared statements', async () => {
@@ -131,7 +183,11 @@ describe('failed import recovery regression', () => {
 
   it('refuses to enqueue image imports whose staging file disappeared', async () => {
     const connection = {
+      async beginTransaction() {},
+      async commit() {},
+      async rollback() {},
       async execute(sql: string) {
+        if (sql.includes('FOR UPDATE')) return [[{ status: 'preparing' }]]
         if (sql.includes('SELECT ii.*')) {
           return [[{ client_item_id: 'image-1', item_type: 'image', asset_count: 1 }]]
         }

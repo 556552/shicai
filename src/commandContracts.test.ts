@@ -281,6 +281,19 @@ describe('command contracts', () => {
       sessionId: 2,
       assetIndex: 0,
     })
+    expect(validateCommandPayload('update_import_session', {
+      sessionId: 2,
+      status: 'preparing',
+      uploadedCount: 3,
+    })).toMatchObject({ status: 'preparing', uploadedCount: 3 })
+    expect(() => validateCommandPayload('update_import_session', {
+      sessionId: 2,
+      status: 'running',
+    })).toThrow(/准备接口/)
+    expect(validateCommandPayload('commit_import_session', {
+      sessionId: 2,
+      _queueWorkerId: 'spoofed-worker',
+    })).not.toHaveProperty('_queueWorkerId')
     expect(() => validateCommandPayload('revoke_access_sessions', {
       mode: 'session',
     })).toThrow(/会话 ID/)

@@ -54,6 +54,7 @@ export function ImportReportDialog({
   onExportJson,
   onExportCsv,
 }: ImportReportDialogProps) {
+  const retryAvailable = ['failed', 'paused', 'cancelled'].includes(session.status)
   return (
     <DialogPortal>
     <section
@@ -74,7 +75,7 @@ export function ImportReportDialog({
             </small>
           </div>
           <div className="button-row">
-            {session.failedCount ? (
+            {session.failedCount && retryAvailable ? (
               <NativeButton className="native-action-button" onClick={
                 () => onRetryFailed(session)} disabled={busy}>
                 <RefreshCw size={17} />
@@ -157,7 +158,7 @@ export function ImportReportDialog({
                   {item.retryCount ? ` · 重试 ${item.retryCount}` : ''}
                 </small>
               </div>
-              {item.status === 'failed' ? (
+              {item.status === 'failed' && retryAvailable ? (
                 <NativeButton className="native-action-button" onClick={
                   () => onRetryItem(session, item)} disabled={busy}>
                   <RefreshCw size={15} />

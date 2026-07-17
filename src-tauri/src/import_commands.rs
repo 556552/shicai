@@ -1,6 +1,21 @@
 use super::*;
 
 const IMPORT_SESSION_LIST_ITEM_LIMIT: u64 = 24;
+const IMPORT_QUEUE_MAX_RETRIES: u64 = 5;
+static IMPORT_QUEUE_WORKER_ID: OnceLock<String> = OnceLock::new();
+
+fn import_queue_worker_id() -> &'static str {
+    IMPORT_QUEUE_WORKER_ID.get_or_init(|| {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        format!("tauri-{}-{nonce:x}", std::process::id())
+            .chars()
+            .take(80)
+            .collect()
+    })
+}
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -29,16 +44,31 @@ pub(crate) fn stage_import_item_asset(
         thumbnail_data_base64,
     })?;
     let required_bytes = image.bytes.len() as u64
-        + image.thumbnail.as_ref().map(|thumbnail| thumbnail.bytes.len() as u64).unwrap_or_default();
+        + image
+            .thumbnail
+            .as_ref()
+            .map(|thumbnail| thumbnail.bytes.len() as u64)
+            .unwrap_or_default();
     let status = import_storage_status(&app, required_bytes)?;
-    if !status.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(true) {
-        return Err(status.get("warning").and_then(serde_json::Value::as_str).unwrap_or("磁盘剩余空间不足").to_string());
+    if !status
+        .get("ok")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
+    {
+        return Err(status
+            .get("warning")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("磁盘剩余空间不足")
+            .to_string());
     }
 
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let session = load_import_session(&mut conn, session_id)?;
-    if !matches!(session.status.as_str(), "pending" | "preparing" | "failed" | "paused") {
+    if !matches!(
+        session.status.as_str(),
+        "pending" | "preparing" | "failed" | "paused"
+    ) {
         return Err("导入任务已经进入保存阶段，不能继续追加图片".to_string());
     }
     let item_id = conn
@@ -63,19 +93,40 @@ pub(crate) fn stage_import_item_asset(
         )
         .map_err(|err| format!("无法读取旧暂存图片：{err}"))?;
     let old_path_set = old_paths.iter().flatten().cloned().collect::<HashSet<_>>();
-    let relative_path = import_staging_relative_path(&session.session_key, &client_item_id, asset_index, &image.mime_type, &image.content_hash)?;
-    let thumbnail_relative_path = image.thumbnail.as_ref().map(|thumbnail| {
-        import_staging_relative_path(&session.session_key, &client_item_id, asset_index, &thumbnail.mime_type, &sha256_hex(&thumbnail.bytes))
-    }).transpose()?;
-    let cleanup_new_paths = [Some(relative_path.as_str()), thumbnail_relative_path.as_deref()]
-        .into_iter()
-        .flatten()
-        .filter(|path| !old_path_set.contains(*path))
-        .map(ToString::to_string)
-        .collect::<Vec<_>>();
+    let relative_path = import_staging_relative_path(
+        &session.session_key,
+        &client_item_id,
+        asset_index,
+        &image.mime_type,
+        &image.content_hash,
+    )?;
+    let thumbnail_relative_path = image
+        .thumbnail
+        .as_ref()
+        .map(|thumbnail| {
+            import_staging_relative_path(
+                &session.session_key,
+                &client_item_id,
+                asset_index,
+                &thumbnail.mime_type,
+                &sha256_hex(&thumbnail.bytes),
+            )
+        })
+        .transpose()?;
+    let cleanup_new_paths = [
+        Some(relative_path.as_str()),
+        thumbnail_relative_path.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|path| !old_path_set.contains(*path))
+    .map(ToString::to_string)
+    .collect::<Vec<_>>();
     let absolute_path = import_staging_asset_path(&app, &relative_path)?;
     write_import_staging_file(&absolute_path, &image.bytes)?;
-    if let (Some(thumbnail), Some(thumbnail_relative_path)) = (image.thumbnail.as_ref(), thumbnail_relative_path.as_ref()) {
+    if let (Some(thumbnail), Some(thumbnail_relative_path)) =
+        (image.thumbnail.as_ref(), thumbnail_relative_path.as_ref())
+    {
         let thumbnail_path = match import_staging_asset_path(&app, thumbnail_relative_path) {
             Ok(path) => path,
             Err(err) => {
@@ -101,7 +152,10 @@ pub(crate) fn stage_import_item_asset(
             )
             .map_err(|err| format!("无法锁定导入任务：{err}"))?
             .ok_or_else(|| "导入任务不存在".to_string())?;
-        if !matches!(locked_status.as_str(), "pending" | "preparing" | "failed" | "paused") {
+        if !matches!(
+            locked_status.as_str(),
+            "pending" | "preparing" | "failed" | "paused"
+        ) {
             return Err("导入任务已经进入保存阶段，不能继续追加图片".to_string());
         }
         conn.exec_drop(
@@ -156,7 +210,9 @@ pub(crate) fn stage_import_item_asset(
             "stage_asset",
             None,
             Some("uploaded"),
-            Some(serde_json::json!({ "clientItemId": client_item_id, "assetIndex": asset_index, "fileSize": image.bytes.len() })),
+            Some(
+                serde_json::json!({ "clientItemId": client_item_id, "assetIndex": asset_index, "fileSize": image.bytes.len() }),
+            ),
             Some(item_id),
         )?;
         Ok(())
@@ -171,11 +227,19 @@ pub(crate) fn stage_import_item_asset(
         remove_import_staging_files(&app, &cleanup_new_paths);
         return Err(format!("无法提交导入暂存事务：{err}"));
     }
-    let keep_paths = [Some(relative_path.as_str()), thumbnail_relative_path.as_deref()];
+    let keep_paths = [
+        Some(relative_path.as_str()),
+        thumbnail_relative_path.as_deref(),
+    ];
     let removable = old_paths
         .into_iter()
         .flatten()
-        .filter(|path| !keep_paths.iter().flatten().any(|keep| path.as_str() == *keep))
+        .filter(|path| {
+            !keep_paths
+                .iter()
+                .flatten()
+                .any(|keep| path.as_str() == *keep)
+        })
         .collect::<Vec<_>>();
     remove_import_staging_files(&app, &removable);
     Ok(serde_json::json!({
@@ -189,7 +253,11 @@ pub(crate) fn stage_import_item_asset(
     }))
 }
 #[tauri::command]
-pub(crate) fn check_import_capacity(app: AppHandle, estimated_bytes: Option<u64>, required_bytes: Option<u64>) -> AppResult<serde_json::Value> {
+pub(crate) fn check_import_capacity(
+    app: AppHandle,
+    estimated_bytes: Option<u64>,
+    required_bytes: Option<u64>,
+) -> AppResult<serde_json::Value> {
     import_storage_status(&app, estimated_bytes.or(required_bytes).unwrap_or_default())
 }
 
@@ -235,7 +303,8 @@ pub(crate) fn list_import_sessions(
                       )
                 )
             )
-        "#.to_string();
+        "#
+        .to_string();
         for _ in 0..12 {
             query_params.push(Value::from(keyword.clone()));
         }
@@ -267,11 +336,17 @@ pub(crate) fn list_import_sessions(
             Params::Positional(query_params),
         )
         .map_err(|err| format!("无法读取导入任务：{err}"))?;
-    let sessions = rows.into_iter().map(import_session_from_row).collect::<Vec<_>>();
+    let sessions = rows
+        .into_iter()
+        .map(import_session_from_row)
+        .collect::<Vec<_>>();
     if sessions.is_empty() {
         return Ok(Vec::new());
     }
-    let session_ids = sessions.iter().map(|session| session.id).collect::<Vec<_>>();
+    let session_ids = sessions
+        .iter()
+        .map(|session| session.id)
+        .collect::<Vec<_>>();
     let mut items_by_session: HashMap<u64, Vec<ImportItem>> = HashMap::new();
     for session_id in &session_ids {
         let item_rows: Vec<Row> = conn
@@ -296,7 +371,10 @@ pub(crate) fn list_import_sessions(
                 params! { "session_id" => session_id, "item_limit" => IMPORT_SESSION_LIST_ITEM_LIMIT },
             )
             .map_err(|err| format!("无法读取导入明细：{err}"))?;
-        items_by_session.insert(*session_id, item_rows.into_iter().map(import_item_from_row).collect());
+        items_by_session.insert(
+            *session_id,
+            item_rows.into_iter().map(import_item_from_row).collect(),
+        );
     }
     Ok(sessions
         .into_iter()
@@ -310,7 +388,10 @@ pub(crate) fn list_import_sessions(
 }
 
 #[tauri::command]
-pub(crate) fn load_import_session_detail(app: AppHandle, id: u64) -> AppResult<ImportSessionWithItems> {
+pub(crate) fn load_import_session_detail(
+    app: AppHandle,
+    id: u64,
+) -> AppResult<ImportSessionWithItems> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let session = load_import_session(&mut conn, id)?;
@@ -328,7 +409,10 @@ pub(crate) fn load_import_session_detail(app: AppHandle, id: u64) -> AppResult<I
             params! { "session_id" => id },
         )
         .map_err(|err| format!("无法读取导入明细：{err}"))?;
-    let items = rows.into_iter().map(import_item_from_row).collect::<Vec<_>>();
+    let items = rows
+        .into_iter()
+        .map(import_item_from_row)
+        .collect::<Vec<_>>();
     Ok(ImportSessionWithItems {
         item_preview_count: items.len() as u64,
         items,
@@ -368,7 +452,12 @@ pub(crate) fn create_import_session(
         .map(|value| value.trim().chars().take(255).collect::<String>())
         .filter(|value| !value.is_empty());
     let source_file_size = source_file_size.unwrap_or_default();
-    let source_file_hash = source_file_hash.unwrap_or_default().trim().chars().take(64).collect::<String>();
+    let source_file_hash = source_file_hash
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(64)
+        .collect::<String>();
     let total_count = total_count.unwrap_or_default();
     let ensure_identity = |existing: &ImportSession| -> AppResult<()> {
         if existing.target_group_id != target_group_id
@@ -444,7 +533,11 @@ pub(crate) fn create_import_session(
 }
 
 #[tauri::command]
-pub(crate) fn get_import_item_asset(app: AppHandle, session_id: u64, client_item_id: String) -> AppResult<serde_json::Value> {
+pub(crate) fn get_import_item_asset(
+    app: AppHandle,
+    session_id: u64,
+    client_item_id: String,
+) -> AppResult<serde_json::Value> {
     let client_item_id = client_item_id.trim().chars().take(120).collect::<String>();
     if client_item_id.is_empty() {
         return Err("导入明细不存在".to_string());
@@ -481,111 +574,23 @@ pub(crate) fn get_import_item_asset(app: AppHandle, session_id: u64, client_item
     Ok(serde_json::json!({ "assets": assets }))
 }
 
-#[tauri::command]
-pub(crate) fn cleanup_import_session_staging(app: AppHandle, session_id: u64) -> AppResult<serde_json::Value> {
-    let config = read_db_config(&app);
-    let mut conn = mysql_conn(&config)?;
-    let _ = load_import_session(&mut conn, session_id)?;
-    remove_import_session_staging(&mut conn, &app, session_id)?;
-    cleanup_expired_import_staging(&app);
-    write_import_audit(&mut conn, session_id, "cleanup_staging", None, None, None, None)?;
-    Ok(serde_json::json!({ "ok": true }))
-}
-
-#[tauri::command]
-pub(crate) fn cleanup_import_sessions(
-    app: AppHandle,
-    statuses: Option<Vec<String>>,
-    older_than_days: Option<u64>,
-    include_staging: Option<bool>,
-) -> AppResult<serde_json::Value> {
-    let statuses = normalize_import_cleanup_statuses(statuses);
-    let older_than_days = older_than_days.unwrap_or_default();
-    let include_staging = include_staging.unwrap_or(true);
-    let placeholders = vec!["?"; statuses.len()].join(",");
-    let mut where_sql = format!(
-        "deleted_at IS NULL AND status IN ({placeholders})"
-    );
-    let mut params = statuses
-        .iter()
-        .cloned()
-        .map(Value::from)
-        .collect::<Vec<_>>();
-    if older_than_days > 0 {
-        where_sql.push_str(" AND updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)");
-        params.push(Value::from(older_than_days));
-    }
-
-    let config = read_db_config(&app);
-    let mut conn = mysql_conn(&config)?;
-    let query = format!("SELECT id FROM import_sessions WHERE {where_sql} ORDER BY updated_at ASC, id ASC");
-    let rows: Vec<Row> = conn
-        .exec(query, Params::Positional(params))
-        .map_err(|err| format!("无法读取可清理导入任务：{err}"))?;
-    let session_ids = rows
-        .into_iter()
-        .filter_map(|row| row.get::<u64, _>("id"))
-        .collect::<Vec<_>>();
-    if session_ids.is_empty() {
-        return Ok(serde_json::json!({
-            "deletedCount": 0,
-            "message": "没有可清理的导入任务",
-        }));
-    }
-    if include_staging {
-        for session_id in &session_ids {
-            remove_import_session_staging(&mut conn, &app, *session_id)?;
-        }
-    }
-    let update_placeholders = vec!["?"; session_ids.len()].join(",");
-    let update_params = session_ids.iter().copied().map(Value::from).collect::<Vec<_>>();
-    conn.exec_drop(
-        format!(
-            "UPDATE import_sessions SET deleted_at = CURRENT_TIMESTAMP, locked_by = NULL, locked_at = NULL, heartbeat_at = NULL WHERE id IN ({update_placeholders})"
-        ),
-        Params::Positional(update_params),
-    )
-    .map_err(|err| format!("无法清理导入任务：{err}"))?;
-    for session_id in &session_ids {
-        write_import_audit(
-            &mut conn,
-            *session_id,
-            "cleanup_session",
-            None,
-            None,
-            Some(serde_json::json!({
-                "statuses": statuses.clone(),
-                "olderThanDays": older_than_days,
-                "includeStaging": include_staging,
-            })),
-            None,
-        )?;
-    }
-    Ok(serde_json::json!({
-        "deletedCount": session_ids.len(),
-        "message": format!("已清理 {} 个导入任务", session_ids.len()),
-    }))
-}
-
-#[tauri::command]
-pub(crate) fn enqueue_import_session(app: AppHandle, session_id: u64, priority: Option<u64>) -> AppResult<ImportSession> {
-    let config = read_db_config(&app);
-    let mut conn = mysql_conn(&config)?;
-    let current = load_import_session(&mut conn, session_id)?;
-    if matches!(current.status.as_str(), "queued" | "running" | "completed") {
-        return Ok(current);
-    }
-    if !matches!(current.status.as_str(), "pending" | "preparing" | "paused" | "failed" | "cancelled") {
-        return Err("导入任务状态已变化，请刷新后重试".to_string());
-    }
+fn assert_import_session_ready(
+    app: &AppHandle,
+    conn: &mut PooledConn,
+    current: &ImportSession,
+) -> AppResult<()> {
     let item_rows: Vec<Row> = conn
         .exec(
             "SELECT client_item_id, item_type, source_meta_json FROM import_items WHERE session_id = :session_id",
-            params! { "session_id" => session_id },
+            params! { "session_id" => current.id },
         )
         .map_err(|err| format!("无法校验导入明细：{err}"))?;
     if item_rows.len() as u64 != current.total_count {
-        return Err(format!("导入明细不完整：应有 {} 条，当前 {} 条", current.total_count, item_rows.len()));
+        return Err(format!(
+            "导入明细不完整：应有 {} 条，当前 {} 条",
+            current.total_count,
+            item_rows.len()
+        ));
     }
     let asset_rows: Vec<Row> = conn
         .exec(
@@ -595,7 +600,7 @@ pub(crate) fn enqueue_import_session(app: AppHandle, session_id: u64, priority: 
             FROM import_item_assets
             WHERE session_id = :session_id
             "#,
-            params! { "session_id" => session_id },
+            params! { "session_id" => current.id },
         )
         .map_err(|err| format!("无法校验导入暂存图片：{err}"))?;
     let mut asset_counts: HashMap<String, u64> = HashMap::new();
@@ -604,14 +609,17 @@ pub(crate) fn enqueue_import_session(app: AppHandle, session_id: u64, priority: 
         let file_name = row_string(&row, "file_name");
         let file_size = row.get::<u64, _>("file_size").unwrap_or_default();
         let staging_file_path = row_string(&row, "staging_file_path");
-        let metadata = fs::metadata(import_staging_asset_path(&app, &staging_file_path)?)
+        let metadata = fs::metadata(import_staging_asset_path(app, &staging_file_path)?)
             .map_err(|_| format!("导入暂存文件缺失：{file_name}"))?;
-        if !metadata.is_file() || metadata.len() == 0 || (file_size > 0 && metadata.len() != file_size) {
+        if !metadata.is_file()
+            || metadata.len() == 0
+            || (file_size > 0 && metadata.len() != file_size)
+        {
             return Err(format!("导入暂存文件无效：{file_name}"));
         }
         if let Some(thumbnail_path) = row_opt_string(&row, "thumbnail_staging_file_path") {
             let thumbnail_size = row.get::<u64, _>("thumbnail_size").unwrap_or_default();
-            let thumbnail_metadata = fs::metadata(import_staging_asset_path(&app, &thumbnail_path)?)
+            let thumbnail_metadata = fs::metadata(import_staging_asset_path(app, &thumbnail_path)?)
                 .map_err(|_| format!("导入暂存缩略图缺失：{file_name}"))?;
             if !thumbnail_metadata.is_file()
                 || thumbnail_metadata.len() == 0
@@ -633,15 +641,164 @@ pub(crate) fn enqueue_import_session(app: AppHandle, session_id: u64, priority: 
             .and_then(|value| value.get("imageCount").and_then(serde_json::Value::as_u64))
             .unwrap_or(1)
             .max(1);
-        let actual_count = asset_counts.get(&client_item_id).copied().unwrap_or_default();
+        let actual_count = asset_counts
+            .get(&client_item_id)
+            .copied()
+            .unwrap_or_default();
         if actual_count < expected_count {
             return Err(format!(
                 "导入图片暂存不完整：{client_item_id} 应有 {expected_count} 张，当前 {actual_count} 张"
             ));
         }
     }
-    conn.exec_drop(
-        r#"
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn cleanup_import_session_staging(
+    app: AppHandle,
+    session_id: u64,
+) -> AppResult<serde_json::Value> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    // Cancelled sessions are resumable, so their staged files must remain intact.
+    if !matches!(current.status.as_str(), "completed" | "rolled_back") {
+        return Err("导入任务尚未结束，暂存文件需要保留以便继续或重试".to_string());
+    }
+    remove_import_session_staging(&mut conn, &app, session_id)?;
+    cleanup_expired_import_staging(&app);
+    write_import_audit(
+        &mut conn,
+        session_id,
+        "cleanup_staging",
+        None,
+        None,
+        None,
+        None,
+    )?;
+    Ok(serde_json::json!({ "ok": true }))
+}
+
+#[tauri::command]
+pub(crate) fn cleanup_import_sessions(
+    app: AppHandle,
+    statuses: Option<Vec<String>>,
+    older_than_days: Option<u64>,
+    include_staging: Option<bool>,
+) -> AppResult<serde_json::Value> {
+    let statuses = normalize_import_cleanup_statuses(statuses);
+    let older_than_days = older_than_days.unwrap_or_default();
+    let include_staging = include_staging.unwrap_or(true);
+    let placeholders = vec!["?"; statuses.len()].join(",");
+    let mut where_sql = format!("deleted_at IS NULL AND status IN ({placeholders})");
+    let mut params = statuses
+        .iter()
+        .cloned()
+        .map(Value::from)
+        .collect::<Vec<_>>();
+    if older_than_days > 0 {
+        where_sql.push_str(" AND updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)");
+        params.push(Value::from(older_than_days));
+    }
+
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let query =
+        format!("SELECT id FROM import_sessions WHERE {where_sql} ORDER BY updated_at ASC, id ASC");
+    let rows: Vec<Row> = conn
+        .exec(query, Params::Positional(params))
+        .map_err(|err| format!("无法读取可清理导入任务：{err}"))?;
+    let session_ids = rows
+        .into_iter()
+        .filter_map(|row| row.get::<u64, _>("id"))
+        .collect::<Vec<_>>();
+    if session_ids.is_empty() {
+        return Ok(serde_json::json!({
+            "deletedCount": 0,
+            "message": "没有可清理的导入任务",
+        }));
+    }
+    let status_placeholders = vec!["?"; statuses.len()].join(",");
+    let mut deleted_session_ids = Vec::new();
+    for session_id in &session_ids {
+        let mut update_params = vec![Value::from(*session_id)];
+        update_params.extend(statuses.iter().cloned().map(Value::from));
+        conn.exec_drop(
+            format!(
+                "UPDATE import_sessions SET deleted_at = CURRENT_TIMESTAMP, locked_by = NULL, locked_at = NULL, heartbeat_at = NULL WHERE id = ? AND deleted_at IS NULL AND status IN ({status_placeholders})"
+            ),
+            Params::Positional(update_params),
+        )
+        .map_err(|err| format!("无法清理导入任务：{err}"))?;
+        if conn.affected_rows() == 0 {
+            continue;
+        }
+        if include_staging {
+            remove_import_session_staging(&mut conn, &app, *session_id)?;
+        }
+        write_import_audit(
+            &mut conn,
+            *session_id,
+            "cleanup_session",
+            None,
+            None,
+            Some(serde_json::json!({
+                "statuses": statuses.clone(),
+                "olderThanDays": older_than_days,
+                "includeStaging": include_staging,
+            })),
+            None,
+        )?;
+        deleted_session_ids.push(*session_id);
+    }
+    let message = if deleted_session_ids.is_empty() {
+        "没有可清理的导入任务".to_string()
+    } else {
+        format!("已清理 {} 个导入任务", deleted_session_ids.len())
+    };
+    Ok(serde_json::json!({
+        "deletedCount": deleted_session_ids.len(),
+        "message": message,
+    }))
+}
+
+#[tauri::command]
+pub(crate) fn enqueue_import_session(
+    app: AppHandle,
+    session_id: u64,
+    priority: Option<u64>,
+) -> AppResult<ImportSession> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let current = load_import_session(&mut conn, session_id)?;
+    if matches!(current.status.as_str(), "queued" | "running" | "completed") {
+        return Ok(current);
+    }
+    if !matches!(
+        current.status.as_str(),
+        "pending" | "preparing" | "paused" | "failed" | "cancelled"
+    ) {
+        return Err("导入任务状态已变化，请刷新后重试".to_string());
+    }
+    begin_transaction(&mut conn, "无法开始加入导入队列事务")?;
+    let enqueue_result: AppResult<()> = (|| {
+        let locked_status = conn
+            .exec_first::<String, _, _>(
+                "SELECT status FROM import_sessions WHERE id = :id FOR UPDATE",
+                params! { "id" => session_id },
+            )
+            .map_err(|err| format!("无法锁定导入任务：{err}"))?
+            .ok_or_else(|| "导入任务不存在".to_string())?;
+        if matches!(locked_status.as_str(), "queued" | "running" | "completed") {
+            return Ok(());
+        }
+        if locked_status != current.status {
+            return Err("导入任务状态已变化，请刷新后重试".to_string());
+        }
+        assert_import_session_ready(&app, &mut conn, &current)?;
+        conn.exec_drop(
+            r#"
         UPDATE import_sessions
         SET status = 'queued',
             priority = :priority,
@@ -652,37 +809,60 @@ pub(crate) fn enqueue_import_session(app: AppHandle, session_id: u64, priority: 
             heartbeat_at = NULL,
             error_message = NULL,
             next_retry_at = NULL
-        WHERE id = :id AND status IN ('pending', 'preparing', 'paused', 'failed', 'cancelled')
+        WHERE id = :id AND status = :current_status
         "#,
-        params! { "id" => session_id, "priority" => priority.unwrap_or_default() },
-    )
-    .map_err(|err| format!("无法加入导入队列：{err}"))?;
-    if conn.affected_rows() == 0 {
-        return Err("导入任务状态已变化，请刷新后重试".to_string());
+            params! {
+                "id" => session_id,
+                "priority" => priority.unwrap_or_default(),
+                "current_status" => &current.status,
+            },
+        )
+        .map_err(|err| format!("无法加入导入队列：{err}"))?;
+        if conn.affected_rows() == 0 {
+            return Err("导入任务状态已变化，请刷新后重试".to_string());
+        }
+        write_import_audit(
+            &mut conn,
+            session_id,
+            "enqueue",
+            Some(&current.status),
+            Some("queued"),
+            None,
+            None,
+        )?;
+        Ok(())
+    })();
+    match enqueue_result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交导入队列任务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
     }
-    write_import_audit(
-        &mut conn,
-        session_id,
-        "enqueue",
-        Some(&current.status),
-        Some("queued"),
-        None,
-        None,
-    )?;
     load_import_session(&mut conn, session_id)
 }
 
 #[tauri::command]
-pub(crate) fn update_import_session_priority(app: AppHandle, session_id: u64, priority: Option<u64>) -> AppResult<ImportSession> {
+pub(crate) fn update_import_session_priority(
+    app: AppHandle,
+    session_id: u64,
+    priority: Option<u64>,
+) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let current = load_import_session(&mut conn, session_id)?;
     let priority = priority.unwrap_or_default();
+    if matches!(current.status.as_str(), "completed" | "rolled_back") {
+        return Ok(current);
+    }
     conn.exec_drop(
-        "UPDATE import_sessions SET priority = :priority WHERE id = :id AND status NOT IN ('completed', 'rolled_back')",
-        params! { "id" => session_id, "priority" => priority },
+        "UPDATE import_sessions SET priority = :priority WHERE id = :id AND status = :current_status",
+        params! { "id" => session_id, "priority" => priority, "current_status" => &current.status },
     )
     .map_err(|err| format!("无法更新导入优先级：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return load_import_session(&mut conn, session_id);
+    }
     write_import_audit(
         &mut conn,
         session_id,
@@ -700,11 +880,20 @@ pub(crate) fn pause_import_session(app: AppHandle, session_id: u64) -> AppResult
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let current = load_import_session(&mut conn, session_id)?;
+    if matches!(
+        current.status.as_str(),
+        "completed" | "rolled_back" | "cancelled" | "paused"
+    ) {
+        return Ok(current);
+    }
     conn.exec_drop(
-        "UPDATE import_sessions SET status = 'paused', pause_requested = 1, locked_by = NULL, locked_at = NULL WHERE id = :id AND status NOT IN ('completed', 'rolled_back')",
-        params! { "id" => session_id },
+        "UPDATE import_sessions SET status = 'paused', pause_requested = 1, locked_by = NULL, locked_at = NULL, heartbeat_at = NULL WHERE id = :id AND status = :current_status",
+        params! { "id" => session_id, "current_status" => &current.status },
     )
     .map_err(|err| format!("无法暂停导入任务：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return load_import_session(&mut conn, session_id);
+    }
     write_import_audit(
         &mut conn,
         session_id,
@@ -722,6 +911,12 @@ pub(crate) fn cancel_import_session(app: AppHandle, session_id: u64) -> AppResul
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let current = load_import_session(&mut conn, session_id)?;
+    if matches!(
+        current.status.as_str(),
+        "completed" | "rolled_back" | "cancelled"
+    ) {
+        return Ok(current);
+    }
     conn.exec_drop(
         r#"
         UPDATE import_sessions
@@ -729,12 +924,16 @@ pub(crate) fn cancel_import_session(app: AppHandle, session_id: u64) -> AppResul
             cancel_requested = 1,
             locked_by = NULL,
             locked_at = NULL,
+            heartbeat_at = NULL,
             completed_at = CURRENT_TIMESTAMP
-        WHERE id = :id AND status NOT IN ('completed', 'rolled_back')
+        WHERE id = :id AND status = :current_status
         "#,
-        params! { "id" => session_id },
+        params! { "id" => session_id, "current_status" => &current.status },
     )
     .map_err(|err| format!("无法取消导入任务：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return load_import_session(&mut conn, session_id);
+    }
     write_import_audit(
         &mut conn,
         session_id,
@@ -748,102 +947,173 @@ pub(crate) fn cancel_import_session(app: AppHandle, session_id: u64) -> AppResul
 }
 
 #[tauri::command]
-pub(crate) fn retry_failed_import_items(app: AppHandle, session_id: u64) -> AppResult<ImportSession> {
+pub(crate) fn retry_failed_import_items(
+    app: AppHandle,
+    session_id: u64,
+) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let current = load_import_session(&mut conn, session_id)?;
-    conn.exec_drop(
-        "UPDATE import_items SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END, error_message = NULL WHERE session_id = :session_id AND status = 'failed'",
-        params! { "session_id" => session_id },
-    )
-    .map_err(|err| format!("无法重置失败项：{err}"))?;
-    conn.exec_drop(
-        r#"
-        UPDATE import_sessions
-        SET status = 'queued',
-            failed_count = 0,
-            error_message = NULL,
-            pause_requested = 0,
-            cancel_requested = 0,
-            retry_count = retry_count + 1,
-            next_retry_at = NULL,
-            completed_at = NULL
-        WHERE id = :id AND status NOT IN ('completed', 'rolled_back')
-        "#,
-        params! { "id" => session_id },
-    )
-    .map_err(|err| format!("无法重试导入任务：{err}"))?;
-    write_import_audit(
-        &mut conn,
-        session_id,
-        "retry_failed",
-        Some(&current.status),
-        Some("queued"),
-        None,
-        None,
-    )?;
+    if !matches!(current.status.as_str(), "failed" | "paused" | "cancelled") {
+        return Err("当前导入任务不需要重试".to_string());
+    }
+    begin_transaction(&mut conn, "无法开始重试导入事务")?;
+    let retry_result: AppResult<()> = (|| {
+        let locked_status = conn
+            .exec_first::<String, _, _>(
+                "SELECT status FROM import_sessions WHERE id = :id FOR UPDATE",
+                params! { "id" => session_id },
+            )
+            .map_err(|err| format!("无法锁定导入任务：{err}"))?
+            .ok_or_else(|| "导入任务不存在".to_string())?;
+        if locked_status != current.status {
+            return Err("导入任务状态已变化，请刷新后重试".to_string());
+        }
+        assert_import_session_ready(&app, &mut conn, &current)?;
+        conn.exec_drop(
+            "UPDATE import_items SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END, error_message = NULL WHERE session_id = :session_id AND status = 'failed'",
+            params! { "session_id" => session_id },
+        )
+        .map_err(|err| format!("无法重置失败项：{err}"))?;
+        if conn.affected_rows() == 0 {
+            return Err("当前导入任务没有失败项".to_string());
+        }
+        conn.exec_drop(
+            r#"
+            UPDATE import_sessions
+            SET status = 'queued',
+                failed_count = 0,
+                error_message = NULL,
+                pause_requested = 0,
+                cancel_requested = 0,
+                retry_count = retry_count + 1,
+                next_retry_at = NULL,
+                completed_at = NULL
+            WHERE id = :id AND status = :current_status
+            "#,
+            params! { "id" => session_id, "current_status" => &current.status },
+        )
+        .map_err(|err| format!("无法重试导入任务：{err}"))?;
+        if conn.affected_rows() == 0 {
+            return Err("导入任务状态已变化，请刷新后重试".to_string());
+        }
+        write_import_audit(
+            &mut conn,
+            session_id,
+            "retry_failed",
+            Some(&current.status),
+            Some("queued"),
+            None,
+            None,
+        )?;
+        Ok(())
+    })();
+    match retry_result {
+        Ok(()) => commit_transaction(&mut conn, "无法提交重试导入任务")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
     load_import_session(&mut conn, session_id)
 }
 
 #[tauri::command]
-pub(crate) fn retry_import_item(app: AppHandle, session_id: u64, item_id: u64) -> AppResult<ImportSession> {
+pub(crate) fn retry_import_item(
+    app: AppHandle,
+    session_id: u64,
+    item_id: u64,
+) -> AppResult<ImportSession> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let current = load_import_session(&mut conn, session_id)?;
-    conn.exec_drop(
-        r#"
-        UPDATE import_items
-        SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END,
-            error_message = NULL
-        WHERE session_id = :session_id AND id = :item_id AND status = 'failed'
-        "#,
-        params! { "session_id" => session_id, "item_id" => item_id },
-    )
-    .map_err(|err| format!("无法重置失败项：{err}"))?;
-    if conn.affected_rows() == 0 {
-        return Err("该失败项已不存在或不需要重试".to_string());
+    if !matches!(current.status.as_str(), "failed" | "paused" | "cancelled") {
+        return Err("当前导入任务不需要重试".to_string());
     }
-    let failed_count = conn
-        .exec_first::<Option<u64>, _, _>(
-            "SELECT COUNT(*) AS failed_count FROM import_items WHERE session_id = :session_id AND status = 'failed'",
-            params! { "session_id" => session_id },
+    begin_transaction(&mut conn, "无法开始重试导入明细事务")?;
+    let retry_result: AppResult<u64> = (|| {
+        let locked_status = conn
+            .exec_first::<String, _, _>(
+                "SELECT status FROM import_sessions WHERE id = :id FOR UPDATE",
+                params! { "id" => session_id },
+            )
+            .map_err(|err| format!("无法锁定导入任务：{err}"))?
+            .ok_or_else(|| "导入任务不存在".to_string())?;
+        if locked_status != current.status {
+            return Err("导入任务状态已变化，请刷新后重试".to_string());
+        }
+        assert_import_session_ready(&app, &mut conn, &current)?;
+        conn.exec_drop(
+            r#"
+            UPDATE import_items
+            SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END,
+                error_message = NULL
+            WHERE session_id = :session_id AND id = :item_id AND status = 'failed'
+            "#,
+            params! { "session_id" => session_id, "item_id" => item_id },
         )
-        .map_err(|err| format!("无法统计失败项：{err}"))?
-        .flatten()
-        .unwrap_or(0);
-    conn.exec_drop(
-        r#"
-        UPDATE import_sessions
-        SET status = 'queued',
-            failed_count = :failed_count,
-            error_message = CASE WHEN :failed_count_for_error = 0 THEN NULL ELSE error_message END,
-            pause_requested = 0,
-            cancel_requested = 0,
-            retry_count = retry_count + 1,
-            next_retry_at = NULL,
-            completed_at = NULL
-        WHERE id = :id AND status NOT IN ('completed', 'rolled_back')
-        "#,
-        params! {
-            "id" => session_id,
-            "failed_count" => failed_count,
-            "failed_count_for_error" => failed_count,
-        },
-    )
-    .map_err(|err| format!("无法重试导入明细：{err}"))?;
-    write_import_audit(
-        &mut conn,
-        session_id,
-        "retry_item",
-        Some(&current.status),
-        Some("queued"),
-        None,
-        None,
-    )?;
+        .map_err(|err| format!("无法重置失败项：{err}"))?;
+        if conn.affected_rows() == 0 {
+            return Err("该失败项已不存在或不需要重试".to_string());
+        }
+        let failed_count = conn
+            .exec_first::<Option<u64>, _, _>(
+                "SELECT COUNT(*) AS failed_count FROM import_items WHERE session_id = :session_id AND status = 'failed'",
+                params! { "session_id" => session_id },
+            )
+            .map_err(|err| format!("无法统计失败项：{err}"))?
+            .flatten()
+            .unwrap_or(0);
+        conn.exec_drop(
+            r#"
+            UPDATE import_sessions
+            SET status = 'queued',
+                failed_count = :failed_count,
+                error_message = CASE WHEN :failed_count_for_error = 0 THEN NULL ELSE error_message END,
+                pause_requested = 0,
+                cancel_requested = 0,
+                retry_count = retry_count + 1,
+                next_retry_at = NULL,
+                completed_at = NULL
+            WHERE id = :id AND status = :current_status
+            "#,
+            params! {
+                "id" => session_id,
+                "failed_count" => failed_count,
+                "failed_count_for_error" => failed_count,
+                "current_status" => &current.status,
+            },
+        )
+        .map_err(|err| format!("无法重试导入明细：{err}"))?;
+        if conn.affected_rows() == 0 {
+            return Err("导入任务状态已变化，请刷新后重试".to_string());
+        }
+        write_import_audit(
+            &mut conn,
+            session_id,
+            "retry_item",
+            Some(&current.status),
+            Some("queued"),
+            None,
+            None,
+        )?;
+        Ok(failed_count)
+    })();
+    match retry_result {
+        Ok(_) => commit_transaction(&mut conn, "无法提交重试导入明细")?,
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            return Err(error);
+        }
+    }
     load_import_session(&mut conn, session_id)
 }
 
-fn heartbeat_import_lease(conn: &mut PooledConn, session_id: u64, worker_id: &str) -> AppResult<()> {
+fn heartbeat_import_lease(
+    conn: &mut PooledConn,
+    session_id: u64,
+    worker_id: &str,
+) -> AppResult<()> {
     conn.exec_drop(
         r#"
         UPDATE import_sessions
@@ -877,14 +1147,33 @@ pub(crate) fn commit_import_session(
     default_group_id: Option<u64>,
     request_id: Option<String>,
 ) -> AppResult<serde_json::Value> {
+    let _ = (
+        app,
+        session_id,
+        client_item_ids,
+        auto_deduplicate,
+        default_group_id,
+        request_id,
+    );
+    Err("导入保存只能由后台队列执行，请先将任务加入队列".to_string())
+}
+
+fn commit_import_session_with_lease(
+    app: AppHandle,
+    session_id: u64,
+    client_item_ids: Option<Vec<String>>,
+    auto_deduplicate: Option<bool>,
+    default_group_id: Option<u64>,
+    request_id: Option<String>,
+    expected_worker_id: &str,
+) -> AppResult<serde_json::Value> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let session = load_import_session(&mut conn, session_id)?;
-    let queue_worker_id = if session.status == "running" {
-        session.locked_by.clone()
-    } else {
-        None
-    };
+    if session.status != "running" || session.locked_by.as_deref() != Some(expected_worker_id) {
+        return Err("导入任务执行权已变化，当前批次已停止".to_string());
+    }
+    let queue_worker_id = expected_worker_id.to_string();
     let default_group_id = default_group_id.or(session.target_group_id);
     let requested_ids = client_item_ids
         .unwrap_or_default()
@@ -892,9 +1181,9 @@ pub(crate) fn commit_import_session(
         .map(|id| id.trim().chars().take(120).collect::<String>())
         .filter(|id| !id.is_empty())
         .collect::<Vec<_>>();
-    let request_id = normalize_client_request_id(request_id.or_else(|| {
-        Some(format!("{}-commit", session.session_key))
-    }))?;
+    let request_id = normalize_client_request_id(
+        request_id.or_else(|| Some(format!("{}-commit", session.session_key))),
+    )?;
     let filter = if requested_ids.is_empty() {
         String::new()
     } else {
@@ -914,7 +1203,7 @@ pub(crate) fn commit_import_session(
                 DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
             FROM import_items
             WHERE session_id = {session_id}
-                AND status NOT IN ('saved', 'skipped', 'rolled_back')
+                AND status IN ('draft', 'rendered', 'compressed', 'uploaded')
                 {filter}
             ORDER BY sort_order ASC, id ASC
             "#
@@ -972,30 +1261,13 @@ pub(crate) fn commit_import_session(
     let mut skipped_items = Vec::new();
     let mut failed_items = Vec::new();
     let mut committed = false;
-    let mut lease_conn = if queue_worker_id.is_some() {
-        Some(mysql_conn(&config)?)
-    } else {
-        None
-    };
-    if let (Some(worker_id), Some(lease_conn)) = (queue_worker_id.as_deref(), lease_conn.as_mut()) {
-        heartbeat_import_lease(lease_conn, session_id, worker_id)?;
-    } else {
-        conn.exec_drop(
-            "UPDATE import_sessions SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = :id AND status IN ('pending', 'preparing', 'queued', 'paused', 'failed')",
-            params! { "id" => session_id },
-        )
-        .map_err(|err| format!("无法更新导入任务：{err}"))?;
-        if conn.affected_rows() == 0 {
-            return Err("导入任务状态已变化，请刷新后重试".to_string());
-        }
-    }
+    let mut lease_conn = mysql_conn(&config)?;
+    heartbeat_import_lease(&mut lease_conn, session_id, &queue_worker_id)?;
     conn.query_drop("START TRANSACTION")
         .map_err(|err| format!("无法开始导入提交：{err}"))?;
     let save_result: AppResult<()> = (|| {
         for item in &items {
-            if let (Some(worker_id), Some(lease_conn)) = (queue_worker_id.as_deref(), lease_conn.as_mut()) {
-                heartbeat_import_lease(lease_conn, session_id, worker_id)?;
-            }
+            heartbeat_import_lease(&mut lease_conn, session_id, &queue_worker_id)?;
             let savepoint = format!("import_item_{}", item.id);
             conn.query_drop(format!("SAVEPOINT {savepoint}"))
                 .map_err(|err| format!("无法创建导入明细回滚点：{err}"))?;
@@ -1062,7 +1334,11 @@ pub(crate) fn commit_import_session(
                     .iter()
                     .map(|asset| asset.file_name.clone())
                     .collect::<Vec<_>>();
-                let title = material_title_from_names(optional_title(Some(item.title.clone())), &text, &image_names);
+                let title = material_title_from_names(
+                    optional_title(Some(item.title.clone())),
+                    &text,
+                    &image_names,
+                );
                 let value = if text.is_empty() {
                     image_names.join("\n")
                 } else {
@@ -1071,12 +1347,10 @@ pub(crate) fn commit_import_session(
                 let item_type = material_item_type(&text, assets.len()).to_string();
                 let mut tags = item.tags.clone();
                 tags.extend(import_source_tags(&item.source_meta));
-                let normalized_tags = normalize_backup_tags(
-                    &tags,
-                    &[title.as_deref().unwrap_or(""), value.as_str()],
-                );
-                let tags_json = serde_json::to_string(&normalized_tags)
-                    .unwrap_or_else(|_| "[]".to_string());
+                let normalized_tags =
+                    normalize_backup_tags(&tags, &[title.as_deref().unwrap_or(""), value.as_str()]);
+                let tags_json =
+                    serde_json::to_string(&normalized_tags).unwrap_or_else(|_| "[]".to_string());
                 let source_meta = serde_json::json!({
                     "source": item.source_meta.clone().unwrap_or(serde_json::Value::Null),
                     "importSessionId": session_id,
@@ -1114,10 +1388,10 @@ pub(crate) fn commit_import_session(
                 let mut existing_request = false;
                 let item_id = match insert_result {
                     Ok(()) => conn.last_insert_id(),
-	                    Err(mysql::Error::MySqlError(err)) if err.code == 1062 => {
-	                        existing_request = true;
-	                        conn.exec_first::<u64, _, _>(
-	                            "SELECT id
+                    Err(mysql::Error::MySqlError(err)) if err.code == 1062 => {
+                        existing_request = true;
+                        conn.exec_first::<u64, _, _>(
+                            "SELECT id
 	                             FROM material_items
 	                             WHERE client_request_id = :request_id
 	                               AND client_request_index = :request_index
@@ -1125,27 +1399,26 @@ pub(crate) fn commit_import_session(
 	                               AND import_session_id = :import_session_id
 	                               AND deleted_at IS NULL
 	                             LIMIT 1",
-	                            params! {
-	                                "request_id" => request_id.as_deref(),
-	                                "request_index" => item.sort_order,
-	                                "request_hash" => request_hash.as_deref(),
-	                                "import_session_id" => session_id,
-	                            },
-	                        )
-	                        .map_err(|err| format!("无法读取已保存素材：{err}"))?
-	                        .ok_or_else(|| "保存请求编号已被不同内容使用".to_string())?
-	                    }
+                            params! {
+                                "request_id" => request_id.as_deref(),
+                                "request_index" => item.sort_order,
+                                "request_hash" => request_hash.as_deref(),
+                                "import_session_id" => session_id,
+                            },
+                        )
+                        .map_err(|err| format!("无法读取已保存素材：{err}"))?
+                        .ok_or_else(|| "保存请求编号已被不同内容使用".to_string())?
+                    }
                     Err(err) => return Err(format!("无法保存导入素材：{err}")),
                 };
                 if !existing_request {
                     for (image_index, asset) in assets.iter().enumerate() {
-                        if let (Some(worker_id), Some(lease_conn)) =
-                            (queue_worker_id.as_deref(), lease_conn.as_mut())
-                        {
-                            heartbeat_import_lease(lease_conn, session_id, worker_id)?;
-                        }
-                        let bytes = fs::read(import_staging_asset_path(&app, &asset.staging_file_path)?)
-                            .map_err(|err| format!("无法读取暂存图片 {}：{err}", asset.file_name))?;
+                        heartbeat_import_lease(&mut lease_conn, session_id, &queue_worker_id)?;
+                        let bytes =
+                            fs::read(import_staging_asset_path(&app, &asset.staging_file_path)?)
+                                .map_err(|err| {
+                                    format!("无法读取暂存图片 {}：{err}", asset.file_name)
+                                })?;
                         if bytes.is_empty() {
                             return Err(format!("暂存图片为空：{}", asset.file_name));
                         }
@@ -1176,8 +1449,10 @@ pub(crate) fn commit_import_session(
                             asset.thumbnail_staging_file_path.as_ref(),
                             asset.thumbnail_mime_type.as_ref(),
                         ) {
-                            let thumbnail_bytes = fs::read(import_staging_asset_path(&app, staging_path)?)
-                                .map_err(|err| format!("无法读取暂存缩略图 {}：{err}", asset.file_name))?;
+                            let thumbnail_bytes =
+                                fs::read(import_staging_asset_path(&app, staging_path)?).map_err(
+                                    |err| format!("无法读取暂存缩略图 {}：{err}", asset.file_name),
+                                )?;
                             if !thumbnail_bytes.is_empty() {
                                 let thumbnail_hash = sha256_hex(&thumbnail_bytes);
                                 let thumbnail_extension = image_extension(mime_type)?;
@@ -1189,10 +1464,12 @@ pub(crate) fn commit_import_session(
                                     thumbnail_extension
                                 );
                                 let thumbnail_absolute_path = upload_dir.join(&thumbnail_name);
-                                fs::write(&thumbnail_absolute_path, &thumbnail_bytes)
-                                    .map_err(|err| format!("无法保存缩略图 {}：{err}", asset.file_name))?;
+                                fs::write(&thumbnail_absolute_path, &thumbnail_bytes).map_err(
+                                    |err| format!("无法保存缩略图 {}：{err}", asset.file_name),
+                                )?;
                                 item_written_paths.push(thumbnail_absolute_path);
-                                thumbnail_path = Some(format!("uploads/materials/{thumbnail_name}"));
+                                thumbnail_path =
+                                    Some(format!("uploads/materials/{thumbnail_name}"));
                                 thumbnail_mime_type = Some(mime_type.clone());
                                 thumbnail_size = thumbnail_bytes.len() as u64;
                             }
@@ -1273,6 +1550,8 @@ pub(crate) fn commit_import_session(
                     SUM(status = 'saved') AS saved_count,
                     SUM(status = 'skipped') AS skipped_count,
                     SUM(status = 'failed') AS failed_count,
+                    MAX(CASE WHEN status = 'failed' THEN error_message END) AS failure_message,
+                    SUM(status IN ('draft', 'rendered', 'compressed', 'uploaded')) AS processable_count,
                     SUM(status NOT IN ('saved', 'skipped', 'rolled_back')) AS remaining_count
                 FROM import_items
                 WHERE session_id = :session_id
@@ -1281,16 +1560,38 @@ pub(crate) fn commit_import_session(
             )
             .map_err(|err| format!("无法统计导入任务：{err}"))?
             .ok_or_else(|| "导入任务不存在".to_string())?;
-        let saved_count = count_row.get::<Option<u64>, _>("saved_count").flatten().unwrap_or(0);
-        let skipped_count = count_row.get::<Option<u64>, _>("skipped_count").flatten().unwrap_or(0);
-        let failed_count = count_row.get::<Option<u64>, _>("failed_count").flatten().unwrap_or(0);
-        let remaining_count = count_row.get::<Option<u64>, _>("remaining_count").flatten().unwrap_or(0);
-        let next_status = if remaining_count == 0 && failed_count == 0 {
-            "completed"
-        } else if !failed_items.is_empty() {
+        let saved_count = count_row
+            .get::<Option<u64>, _>("saved_count")
+            .flatten()
+            .unwrap_or(0);
+        let skipped_count = count_row
+            .get::<Option<u64>, _>("skipped_count")
+            .flatten()
+            .unwrap_or(0);
+        let failed_count = count_row
+            .get::<Option<u64>, _>("failed_count")
+            .flatten()
+            .unwrap_or(0);
+        let failure_message = failed_items
+            .first()
+            .and_then(|item| item.get("errorMessage"))
+            .and_then(serde_json::Value::as_str)
+            .map(ToString::to_string)
+            .or_else(|| row_opt_string(&count_row, "failure_message"));
+        let processable_count = count_row
+            .get::<Option<u64>, _>("processable_count")
+            .flatten()
+            .unwrap_or(0);
+        let remaining_count = count_row
+            .get::<Option<u64>, _>("remaining_count")
+            .flatten()
+            .unwrap_or(0);
+        let next_status = if processable_count > 0 && failed_items.is_empty() {
+            "running"
+        } else if failed_count > 0 {
             "failed"
         } else {
-            "running"
+            "completed"
         };
         conn.exec_drop(
             r#"
@@ -1307,7 +1608,8 @@ pub(crate) fn commit_import_session(
                 heartbeat_at = CASE WHEN :status_for_lock = 'running' THEN heartbeat_at ELSE NULL END,
                 completed_at = CASE WHEN :status_for_complete IN ('completed', 'failed') THEN CURRENT_TIMESTAMP ELSE completed_at END
             WHERE id = :id
-              AND (:lease_owner IS NULL OR (status = 'running' AND locked_by = :lease_guard))
+              AND status = 'running'
+              AND locked_by = :lease_guard
             "#,
             params! {
                 "status" => next_status,
@@ -1321,25 +1623,24 @@ pub(crate) fn commit_import_session(
                     "failedCount": failed_count,
                     "remainingCount": remaining_count,
                 }).to_string(),
-                "error_message" => failed_items
-                    .first()
-                    .and_then(|item| item.get("errorMessage"))
-                    .and_then(serde_json::Value::as_str),
+                "error_message" => failure_message.as_deref(),
                 "status_for_lock" => next_status,
                 "status_for_complete" => next_status,
                 "id" => session_id,
-                "lease_owner" => queue_worker_id.as_deref(),
-                "lease_guard" => queue_worker_id.as_deref(),
+                "lease_guard" => &queue_worker_id,
             },
         )
         .map_err(|err| format!("无法更新导入任务：{err}"))?;
-        if queue_worker_id.is_some() && conn.affected_rows() == 0 {
+        if conn.affected_rows() == 0 {
             return Err("导入任务执行权已变化，当前批次已回滚".to_string());
         }
         if !saved_items.is_empty() {
             let item_ids = saved_items
                 .iter()
-                .filter_map(|item| item.get("materialItemId").and_then(serde_json::Value::as_u64))
+                .filter_map(|item| {
+                    item.get("materialItemId")
+                        .and_then(serde_json::Value::as_u64)
+                })
                 .collect::<Vec<_>>();
             write_operation_journal(
                 &mut conn,
@@ -1389,7 +1690,11 @@ pub(crate) fn commit_import_session(
         return Err(err);
     }
     let message = if failed_items.is_empty() {
-        format!("已保存 {} 条，跳过 {} 条", saved_items.len(), skipped_items.len())
+        format!(
+            "已保存 {} 条，跳过 {} 条",
+            saved_items.len(),
+            skipped_items.len()
+        )
     } else {
         format!(
             "已保存 {} 条，跳过 {} 条，失败 {} 条",
@@ -1471,17 +1776,18 @@ fn claim_queued_import_session(app: &AppHandle) -> AppResult<Option<ImportSessio
         return Ok(None);
     };
     let session = import_session_from_row(row);
+    let worker_id = import_queue_worker_id();
     conn.exec_drop(
         r#"
         UPDATE import_sessions
         SET status = 'running',
-            locked_by = 'tauri',
+            locked_by = :worker_id,
             locked_at = CURRENT_TIMESTAMP,
             heartbeat_at = CURRENT_TIMESTAMP,
             started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
         WHERE id = :id AND status = 'queued'
         "#,
-        params! { "id" => session.id },
+        params! { "id" => session.id, "worker_id" => worker_id },
     )
     .map_err(|err| format!("无法领取导入任务：{err}"))?;
     if conn.affected_rows() == 0 {
@@ -1490,7 +1796,12 @@ fn claim_queued_import_session(app: &AppHandle) -> AppResult<Option<ImportSessio
     Ok(Some(session))
 }
 
-fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> AppResult<Option<(ImportSession, Vec<String>)>> {
+fn next_queued_import_batch(
+    app: &AppHandle,
+    session_id: u64,
+    worker_id: &str,
+    limit: u64,
+) -> AppResult<Option<(ImportSession, Vec<String>)>> {
     let config = read_db_config(app);
     let mut conn = mysql_conn(&config)?;
     let session = load_import_session(&mut conn, session_id)?;
@@ -1525,15 +1836,15 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
         return Ok(None);
     }
     conn.exec_drop(
-        "UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = :id AND status = 'running' AND locked_by = 'tauri'",
-        params! { "id" => session_id },
+        "UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = :id AND status = 'running' AND locked_by = :worker_id",
+        params! { "id" => session_id, "worker_id" => worker_id },
     )
     .map_err(|err| format!("无法更新导入队列心跳：{err}"))?;
     let owns_lease = conn.affected_rows() > 0
         || conn
             .exec_first::<u8, _, _>(
-                "SELECT 1 FROM import_sessions WHERE id = :id AND status = 'running' AND locked_by = 'tauri' LIMIT 1",
-                params! { "id" => session_id },
+                "SELECT 1 FROM import_sessions WHERE id = :id AND status = 'running' AND locked_by = :worker_id LIMIT 1",
+                params! { "id" => session_id, "worker_id" => worker_id },
             )
             .map_err(|err| format!("无法校验导入队列执行权：{err}"))?
             .is_some();
@@ -1546,7 +1857,7 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
             SELECT client_item_id
             FROM import_items
             WHERE session_id = :session_id
-                AND status NOT IN ('saved', 'skipped', 'rolled_back')
+                AND status IN ('draft', 'rendered', 'compressed', 'uploaded')
             ORDER BY sort_order ASC, id ASC
             LIMIT :limit
             "#,
@@ -1558,22 +1869,39 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
         conn.exec_drop(
             r#"
             UPDATE import_sessions s
-            SET status = 'completed',
+            SET status = CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM import_items failed
+                        WHERE failed.session_id = s.id AND failed.status = 'failed'
+                    ) THEN 'failed'
+                    ELSE 'completed'
+                END,
+                failed_count = (
+                    SELECT COUNT(*) FROM import_items failed
+                    WHERE failed.session_id = s.id AND failed.status = 'failed'
+                ),
+                error_message = CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM import_items failed
+                        WHERE failed.session_id = s.id AND failed.status = 'failed'
+                    ) THEN COALESCE(error_message, '部分导入项失败，可在任务报告中单独重试')
+                    ELSE NULL
+                END,
                 locked_by = NULL,
                 locked_at = NULL,
                 heartbeat_at = NULL,
                 completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
             WHERE s.id = :id
                 AND s.status = 'running'
-                AND s.locked_by = 'tauri'
+                AND s.locked_by = :worker_id
                 AND NOT EXISTS (
                     SELECT 1
                     FROM import_items ii
-                    WHERE ii.session_id = :session_id
-                        AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
+                    WHERE ii.session_id = s.id
+                        AND ii.status IN ('draft', 'rendered', 'compressed', 'uploaded')
                 )
             "#,
-            params! { "id" => session_id, "session_id" => session_id },
+            params! { "id" => session_id, "worker_id" => worker_id },
         )
         .map_err(|err| format!("无法完成空导入任务：{err}"))?;
         Ok(None)
@@ -1582,18 +1910,25 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
     }
 }
 
-fn commit_queued_import_session(app: AppHandle, session: ImportSession) -> AppResult<()> {
+fn commit_queued_import_session(
+    app: AppHandle,
+    session: ImportSession,
+    worker_id: &str,
+) -> AppResult<()> {
     loop {
-        let Some((latest, client_item_ids)) = next_queued_import_batch(&app, session.id, IMPORT_QUEUE_BATCH_LIMIT)? else {
+        let Some((latest, client_item_ids)) =
+            next_queued_import_batch(&app, session.id, worker_id, IMPORT_QUEUE_BATCH_LIMIT)?
+        else {
             return Ok(());
         };
-        let result = commit_import_session(
+        let result = commit_import_session_with_lease(
             app.clone(),
             latest.id,
             Some(client_item_ids),
             Some(true),
             latest.target_group_id,
             Some(format!("{}-commit", latest.session_key)),
+            worker_id,
         )?;
         if result
             .get("failedItems")
@@ -1606,32 +1941,97 @@ fn commit_queued_import_session(app: AppHandle, session: ImportSession) -> AppRe
     }
 }
 
+fn transient_import_queue_error(message: &str) -> bool {
+    let normalized = message.to_lowercase();
+    [
+        "connection reset",
+        "connection refused",
+        "connection closed",
+        "connection error",
+        "could not connect",
+        "server has gone away",
+        "server disconnected",
+        "lost connection",
+        "broken pipe",
+        "temporarily unavailable",
+        "timed out",
+        "timeout",
+        "deadlock",
+        "lock wait timeout",
+        "连接中断",
+        "连接超时",
+        "数据库暂时不可用",
+    ]
+    .iter()
+    .any(|pattern| normalized.contains(pattern))
+}
+
+fn fail_native_import_session(
+    conn: &mut PooledConn,
+    session_id: u64,
+    worker_id: &str,
+    error: &str,
+) -> AppResult<()> {
+    let retry_count = conn
+        .exec_first::<u64, _, _>(
+            "SELECT retry_count FROM import_sessions WHERE id = :id AND status = 'running' AND locked_by = :worker_id LIMIT 1",
+            params! { "id" => session_id, "worker_id" => worker_id },
+        )
+        .map_err(|err| format!("无法读取导入重试状态：{err}"))?;
+    let Some(retry_count) = retry_count else {
+        return Ok(());
+    };
+    let next_retry_count = retry_count.saturating_add(1);
+    let retryable =
+        transient_import_queue_error(error) && next_retry_count <= IMPORT_QUEUE_MAX_RETRIES;
+    let next_status = if retryable { "queued" } else { "failed" };
+    let retry_delay_seconds = if retryable {
+        (5_u64.saturating_mul(2_u64.saturating_pow(next_retry_count.saturating_sub(1) as u32)))
+            .min(600)
+    } else {
+        0
+    };
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET status = :status,
+            error_message = :error_message,
+            locked_by = NULL,
+            locked_at = NULL,
+            heartbeat_at = NULL,
+            next_retry_at = CASE
+                WHEN :status_for_retry = 'queued'
+                THEN DATE_ADD(CURRENT_TIMESTAMP, INTERVAL :retry_delay SECOND)
+                ELSE NULL
+            END,
+            completed_at = CASE WHEN :status_for_complete = 'failed' THEN CURRENT_TIMESTAMP ELSE NULL END,
+            retry_count = :retry_count
+        WHERE id = :id AND status = 'running' AND locked_by = :worker_id
+        "#,
+        params! {
+            "id" => session_id,
+            "worker_id" => worker_id,
+            "status" => next_status,
+            "status_for_retry" => next_status,
+            "status_for_complete" => next_status,
+            "error_message" => error.chars().take(2000).collect::<String>(),
+            "retry_delay" => retry_delay_seconds,
+            "retry_count" => next_retry_count,
+        },
+    )
+    .map_err(|err| format!("无法记录导入失败状态：{err}"))
+}
+
 fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
     let Some(session) = claim_queued_import_session(&app)? else {
         return Ok(());
     };
     let session_id = session.id;
-    if let Err(err) = commit_queued_import_session(app.clone(), session) {
+    let worker_id = import_queue_worker_id();
+    if let Err(err) = commit_queued_import_session(app.clone(), session, worker_id) {
         let config = read_db_config(&app);
         let status_result = mysql_conn(&config).and_then(|mut conn| {
-            conn.exec_drop(
-                r#"
-                UPDATE import_sessions
-                SET status = 'failed',
-                    error_message = :error_message,
-                    locked_by = NULL,
-                    locked_at = NULL,
-                    heartbeat_at = NULL,
-                    completed_at = CURRENT_TIMESTAMP,
-                    retry_count = retry_count + 1
-                WHERE id = :id AND status = 'running' AND locked_by = 'tauri'
-                "#,
-                params! {
-                    "id" => session_id,
-                    "error_message" => err.chars().take(2000).collect::<String>(),
-                },
-            )
-            .map_err(|status_err| format!("无法记录导入失败状态：{status_err}"))
+            fail_native_import_session(&mut conn, session_id, worker_id, &err)
         });
         return match status_result {
             Ok(()) => Err(err),
@@ -1678,7 +2078,8 @@ pub(crate) fn upsert_import_items(
             return Err("导入任务已经进入队列，不能覆盖导入明细".to_string());
         }
         for (index, item) in items.iter().enumerate() {
-            let client_item_id = normalize_short_label(Some(item.client_item_id.clone()), "item", 120);
+            let client_item_id =
+                normalize_short_label(Some(item.client_item_id.clone()), "item", 120);
             let text_content = if item.text.trim().is_empty() {
                 item.text_preview.trim()
             } else {
@@ -1791,20 +2192,29 @@ pub(crate) fn update_import_session(
     let mut conn = mysql_conn(&config)?;
     let current = load_import_session(&mut conn, session_id)?;
     let next_status = normalize_import_status(status, &current.status);
+    if !matches!(current.status.as_str(), "pending" | "preparing") {
+        return Ok(current);
+    }
+    if !matches!(
+        next_status.as_str(),
+        "pending" | "preparing" | "failed" | "cancelled"
+    ) {
+        return Err("导入准备接口不能修改后台队列状态".to_string());
+    }
     conn.exec_drop(
         r#"
         UPDATE import_sessions
         SET status = :status,
-            prepared_count = :prepared_count,
-            uploaded_count = :uploaded_count,
-            saved_count = :saved_count,
-            skipped_count = :skipped_count,
-            failed_count = :failed_count,
+            prepared_count = GREATEST(prepared_count, :prepared_count),
+            uploaded_count = GREATEST(uploaded_count, :uploaded_count),
+            saved_count = GREATEST(saved_count, :saved_count),
+            skipped_count = GREATEST(skipped_count, :skipped_count),
+            failed_count = GREATEST(failed_count, :failed_count),
             checkpoint_json = :checkpoint_json,
             error_message = :error_message,
             started_at = CASE WHEN :status_for_start = 'running' AND started_at IS NULL THEN CURRENT_TIMESTAMP ELSE started_at END,
             completed_at = CASE WHEN :status_for_complete IN ('completed', 'cancelled', 'failed', 'rolled_back') THEN CURRENT_TIMESTAMP ELSE completed_at END
-        WHERE id = :id AND status NOT IN ('completed', 'failed', 'cancelled', 'rolled_back')
+        WHERE id = :id AND status = :current_status
         "#,
         params! {
             "id" => session_id,
@@ -1820,6 +2230,7 @@ pub(crate) fn update_import_session(
             }),
             "status_for_start" => &next_status,
             "status_for_complete" => &next_status,
+            "current_status" => &current.status,
         },
     )
     .map_err(|err| format!("无法更新导入任务：{err}"))?;
@@ -1851,7 +2262,12 @@ pub(crate) fn update_import_items(
     let result: AppResult<u64> = (|| {
         let mut updated_count = 0;
         for item in items {
-            let client_item_id = item.client_item_id.trim().chars().take(120).collect::<String>();
+            let client_item_id = item
+                .client_item_id
+                .trim()
+                .chars()
+                .take(120)
+                .collect::<String>();
             if client_item_id.is_empty() {
                 continue;
             }
@@ -1902,7 +2318,10 @@ pub(crate) fn update_import_items(
 }
 
 #[tauri::command]
-pub(crate) fn rollback_import_session(app: AppHandle, session_id: u64) -> AppResult<MutationResult> {
+pub(crate) fn rollback_import_session(
+    app: AppHandle,
+    session_id: u64,
+) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let session = load_import_session(&mut conn, session_id)?;
@@ -1924,7 +2343,9 @@ pub(crate) fn rollback_import_session(app: AppHandle, session_id: u64) -> AppRes
                 "rollback_import_session",
                 "material_item",
                 &format!("撤回导入 {deleted_count} 条素材"),
-                Some(serde_json::json!({ "sessionId": session_id, "sessionKey": session.session_key.clone() })),
+                Some(
+                    serde_json::json!({ "sessionId": session_id, "sessionKey": session.session_key.clone() }),
+                ),
                 Some(serde_json::json!({ "itemIds": ids })),
                 Some(deleted_after_json()),
             )?;
