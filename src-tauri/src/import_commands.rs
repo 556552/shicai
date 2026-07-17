@@ -94,6 +94,16 @@ pub(crate) fn stage_import_item_asset(
         return Err(format!("无法开始导入暂存事务：{err}"));
     }
     let persist_result: AppResult<()> = (|| {
+        let locked_status = conn
+            .exec_first::<String, _, _>(
+                "SELECT status FROM import_sessions WHERE id = :id FOR UPDATE",
+                params! { "id" => session_id },
+            )
+            .map_err(|err| format!("无法锁定导入任务：{err}"))?
+            .ok_or_else(|| "导入任务不存在".to_string())?;
+        if !matches!(locked_status.as_str(), "pending" | "preparing" | "failed" | "paused") {
+            return Err("导入任务已经进入保存阶段，不能继续追加图片".to_string());
+        }
         conn.exec_drop(
             r#"
             INSERT INTO import_item_assets
@@ -833,6 +843,31 @@ pub(crate) fn retry_import_item(app: AppHandle, session_id: u64, item_id: u64) -
     load_import_session(&mut conn, session_id)
 }
 
+fn heartbeat_import_lease(conn: &mut PooledConn, session_id: u64, worker_id: &str) -> AppResult<()> {
+    conn.exec_drop(
+        r#"
+        UPDATE import_sessions
+        SET heartbeat_at = CURRENT_TIMESTAMP,
+            started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
+        WHERE id = :id AND status = 'running' AND locked_by = :worker_id
+        "#,
+        params! { "id" => session_id, "worker_id" => worker_id },
+    )
+    .map_err(|err| format!("无法更新导入队列心跳：{err}"))?;
+    let owns_lease = conn.affected_rows() > 0
+        || conn
+            .exec_first::<u8, _, _>(
+                "SELECT 1 FROM import_sessions WHERE id = :id AND status = 'running' AND locked_by = :worker_id LIMIT 1",
+                params! { "id" => session_id, "worker_id" => worker_id },
+            )
+            .map_err(|err| format!("无法校验导入队列执行权：{err}"))?
+            .is_some();
+    if !owns_lease {
+        return Err("导入任务执行权已变化，当前批次已停止".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn commit_import_session(
     app: AppHandle,
@@ -845,6 +880,11 @@ pub(crate) fn commit_import_session(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     let session = load_import_session(&mut conn, session_id)?;
+    let queue_worker_id = if session.status == "running" {
+        session.locked_by.clone()
+    } else {
+        None
+    };
     let default_group_id = default_group_id.or(session.target_group_id);
     let requested_ids = client_item_ids
         .unwrap_or_default()
@@ -932,15 +972,30 @@ pub(crate) fn commit_import_session(
     let mut skipped_items = Vec::new();
     let mut failed_items = Vec::new();
     let mut committed = false;
-    conn.query_drop("START TRANSACTION")
-        .map_err(|err| format!("无法开始导入提交：{err}"))?;
-    let save_result: AppResult<()> = (|| {
+    let mut lease_conn = if queue_worker_id.is_some() {
+        Some(mysql_conn(&config)?)
+    } else {
+        None
+    };
+    if let (Some(worker_id), Some(lease_conn)) = (queue_worker_id.as_deref(), lease_conn.as_mut()) {
+        heartbeat_import_lease(lease_conn, session_id, worker_id)?;
+    } else {
         conn.exec_drop(
-            "UPDATE import_sessions SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = :id",
+            "UPDATE import_sessions SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = :id AND status IN ('pending', 'preparing', 'queued', 'paused', 'failed')",
             params! { "id" => session_id },
         )
         .map_err(|err| format!("无法更新导入任务：{err}"))?;
+        if conn.affected_rows() == 0 {
+            return Err("导入任务状态已变化，请刷新后重试".to_string());
+        }
+    }
+    conn.query_drop("START TRANSACTION")
+        .map_err(|err| format!("无法开始导入提交：{err}"))?;
+    let save_result: AppResult<()> = (|| {
         for item in &items {
+            if let (Some(worker_id), Some(lease_conn)) = (queue_worker_id.as_deref(), lease_conn.as_mut()) {
+                heartbeat_import_lease(lease_conn, session_id, worker_id)?;
+            }
             let savepoint = format!("import_item_{}", item.id);
             conn.query_drop(format!("SAVEPOINT {savepoint}"))
                 .map_err(|err| format!("无法创建导入明细回滚点：{err}"))?;
@@ -1084,6 +1139,11 @@ pub(crate) fn commit_import_session(
                 };
                 if !existing_request {
                     for (image_index, asset) in assets.iter().enumerate() {
+                        if let (Some(worker_id), Some(lease_conn)) =
+                            (queue_worker_id.as_deref(), lease_conn.as_mut())
+                        {
+                            heartbeat_import_lease(lease_conn, session_id, worker_id)?;
+                        }
                         let bytes = fs::read(import_staging_asset_path(&app, &asset.staging_file_path)?)
                             .map_err(|err| format!("无法读取暂存图片 {}：{err}", asset.file_name))?;
                         if bytes.is_empty() {
@@ -1247,6 +1307,7 @@ pub(crate) fn commit_import_session(
                 heartbeat_at = CASE WHEN :status_for_lock = 'running' THEN heartbeat_at ELSE NULL END,
                 completed_at = CASE WHEN :status_for_complete IN ('completed', 'failed') THEN CURRENT_TIMESTAMP ELSE completed_at END
             WHERE id = :id
+              AND (:lease_owner IS NULL OR (status = 'running' AND locked_by = :lease_guard))
             "#,
             params! {
                 "status" => next_status,
@@ -1267,9 +1328,14 @@ pub(crate) fn commit_import_session(
                 "status_for_lock" => next_status,
                 "status_for_complete" => next_status,
                 "id" => session_id,
+                "lease_owner" => queue_worker_id.as_deref(),
+                "lease_guard" => queue_worker_id.as_deref(),
             },
         )
         .map_err(|err| format!("无法更新导入任务：{err}"))?;
+        if queue_worker_id.is_some() && conn.affected_rows() == 0 {
+            return Err("导入任务执行权已变化，当前批次已回滚".to_string());
+        }
         if !saved_items.is_empty() {
             let item_ids = saved_items
                 .iter()
@@ -1459,10 +1525,21 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
         return Ok(None);
     }
     conn.exec_drop(
-        "UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = :id",
+        "UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = :id AND status = 'running' AND locked_by = 'tauri'",
         params! { "id" => session_id },
     )
     .map_err(|err| format!("无法更新导入队列心跳：{err}"))?;
+    let owns_lease = conn.affected_rows() > 0
+        || conn
+            .exec_first::<u8, _, _>(
+                "SELECT 1 FROM import_sessions WHERE id = :id AND status = 'running' AND locked_by = 'tauri' LIMIT 1",
+                params! { "id" => session_id },
+            )
+            .map_err(|err| format!("无法校验导入队列执行权：{err}"))?
+            .is_some();
+    if !owns_lease {
+        return Ok(None);
+    }
     let client_item_ids: Vec<String> = conn
         .exec_map(
             r#"
@@ -1488,6 +1565,7 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
                 completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
             WHERE s.id = :id
                 AND s.status = 'running'
+                AND s.locked_by = 'tauri'
                 AND NOT EXISTS (
                     SELECT 1
                     FROM import_items ii
@@ -1546,7 +1624,7 @@ fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
                     heartbeat_at = NULL,
                     completed_at = CURRENT_TIMESTAMP,
                     retry_count = retry_count + 1
-                WHERE id = :id AND status = 'running'
+                WHERE id = :id AND status = 'running' AND locked_by = 'tauri'
                 "#,
                 params! {
                     "id" => session_id,
@@ -1583,9 +1661,22 @@ pub(crate) fn upsert_import_items(
     }
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    let _ = load_import_session(&mut conn, session_id)?;
+    let session = load_import_session(&mut conn, session_id)?;
+    if !matches!(session.status.as_str(), "pending" | "preparing") {
+        return Err("导入任务已经进入队列，不能覆盖导入明细".to_string());
+    }
     begin_transaction(&mut conn, "无法开始保存导入明细事务")?;
     let result: AppResult<u64> = (|| {
+        let locked_status = conn
+            .exec_first::<String, _, _>(
+                "SELECT status FROM import_sessions WHERE id = :id FOR UPDATE",
+                params! { "id" => session_id },
+            )
+            .map_err(|err| format!("无法锁定导入任务：{err}"))?
+            .ok_or_else(|| "导入任务不存在".to_string())?;
+        if !matches!(locked_status.as_str(), "pending" | "preparing") {
+            return Err("导入任务已经进入队列，不能覆盖导入明细".to_string());
+        }
         for (index, item) in items.iter().enumerate() {
             let client_item_id = normalize_short_label(Some(item.client_item_id.clone()), "item", 120);
             let text_content = if item.text.trim().is_empty() {

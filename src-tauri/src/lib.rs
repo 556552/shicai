@@ -2305,10 +2305,11 @@ fn remove_import_staging_files(app: &AppHandle, file_paths: &[String]) {
 }
 
 fn write_import_staging_file(path: &Path, bytes: &[u8]) -> AppResult<()> {
-    if let Ok(existing) = fs::read(path) {
-        if existing == bytes {
-            return Ok(());
-        }
+    match fs::read(path) {
+        Ok(existing) if existing == bytes => return Ok(()),
+        Ok(_) => return Err("导入暂存文件内容冲突，请清理该任务后重试".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("无法校验导入暂存文件：{error}")),
     }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|err| format!("无法创建导入暂存目录：{err}"))?;
@@ -2319,7 +2320,10 @@ fn write_import_staging_file(path: &Path, bytes: &[u8]) -> AppResult<()> {
         .unwrap_or_default()
         .as_nanos();
     let temporary_path = path.with_file_name(format!(".{file_name}.tmp-{}-{nonce}", std::process::id()));
-    fs::write(&temporary_path, bytes).map_err(|err| format!("无法写入导入临时文件：{err}"))?;
+    if let Err(err) = fs::write(&temporary_path, bytes) {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!("无法写入导入临时文件：{err}"));
+    }
     if let Err(err) = fs::rename(&temporary_path, path) {
         let _ = fs::remove_file(&temporary_path);
         return Err(format!("无法提交导入暂存文件：{err}"));

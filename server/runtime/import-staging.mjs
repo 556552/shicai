@@ -504,6 +504,13 @@ async function importStorageStatus(requiredBytes = 0) {
 
 async function writeImportStagingFile(targetPath, content) {
   await mkdir(path.dirname(targetPath), { recursive: true })
+  try {
+    const existing = await readFile(targetPath)
+    if (existing.equals(content)) return
+    throw new Error('导入暂存文件内容冲突，请清理该任务后重试')
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
   const temporaryPath = `${targetPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
   try {
     await writeFile(temporaryPath, content)

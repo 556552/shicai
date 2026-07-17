@@ -129,6 +129,15 @@ describe('import queue state machine', () => {
     const transactionIndex = browserImportsRepository.indexOf('await conn.beginTransaction()', leaseCheckIndex)
     expect(leaseCheckIndex).toBeGreaterThan(-1)
     expect(transactionIndex).toBeGreaterThan(leaseCheckIndex)
+
+    const nativeCommitSection = tauriImportCommands.slice(
+      tauriImportCommands.indexOf('pub(crate) fn commit_import_session'),
+      tauriImportCommands.indexOf('fn recover_stale_import_sessions'),
+    )
+    expect(nativeCommitSection).toContain('heartbeat_import_lease')
+    expect(nativeCommitSection).toContain(':lease_owner IS NULL')
+    expect(tauriImportCommands).toContain("status = 'running' AND locked_by = 'tauri'")
+    expect(tauriImportCommands).toContain('无法校验导入队列执行权')
   })
 
   it('keeps native session creation idempotent and validates staged files before enqueue', () => {
@@ -156,6 +165,18 @@ describe('import queue state machine', () => {
     expect(stageSection).toContain('ROLLBACK')
     expect(stageSection).toContain('COMMIT')
     expect(stageSection).toContain('cleanup_new_paths')
+    expect(stageSection).toContain('FOR UPDATE')
     expect(stageSection).toContain('导入任务已经进入保存阶段')
+  })
+
+  it('locks preparation state before retrying item or asset writes', () => {
+    const nativeUpsertStart = tauriImportCommands.indexOf('pub(crate) fn upsert_import_items')
+    const nativeUpsertSection = tauriImportCommands.slice(
+      nativeUpsertStart,
+      tauriImportCommands.indexOf('pub(crate) fn update_import_session', nativeUpsertStart),
+    )
+    expect(browserImportsRepository.match(/SELECT status FROM import_sessions WHERE id = \? FOR UPDATE/g)).toHaveLength(2)
+    expect(nativeUpsertSection).toContain('SELECT status FROM import_sessions WHERE id = :id FOR UPDATE')
+    expect(nativeUpsertSection).toContain('导入任务已经进入队列')
   })
 })

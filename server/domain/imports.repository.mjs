@@ -310,6 +310,13 @@ export function createImportsRepository(ctx) {
             await writeImportStagingFile(resolveImportStagingPath(thumbnailRelativePath), image.thumbnail.buffer)
           }
           await conn.beginTransaction()
+          const [lockedSessionRows] = await conn.execute(
+            'SELECT status FROM import_sessions WHERE id = ? FOR UPDATE',
+            [sessionId],
+          )
+          if (!['pending', 'preparing', 'failed', 'paused'].includes(lockedSessionRows[0]?.status)) {
+            throw new Error('导入任务已经进入保存阶段，不能继续追加图片')
+          }
           await conn.execute(
             `INSERT INTO import_item_assets
               (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
@@ -716,7 +723,15 @@ export function createImportsRepository(ctx) {
                WHERE id = ? AND status = 'running' AND locked_by = ?`,
               [sessionId, queueWorkerId],
             )
-            if (!Number(leaseResult.affectedRows ?? 0)) {
+            let ownsLease = Number(leaseResult.affectedRows ?? 0) > 0
+            if (!ownsLease) {
+              const [leaseRows] = await conn.execute(
+                "SELECT id FROM import_sessions WHERE id = ? AND status = 'running' AND locked_by = ? LIMIT 1",
+                [sessionId, queueWorkerId],
+              )
+              ownsLease = leaseRows.length > 0
+            }
+            if (!ownsLease) {
               const error = new Error('导入任务执行权已变化，当前批次未执行')
               error.code = 'IMPORT_QUEUE_LEASE_LOST'
               throw error
@@ -970,6 +985,13 @@ export function createImportsRepository(ctx) {
         }
         await conn.beginTransaction()
         try {
+          const [lockedSessionRows] = await conn.execute(
+            'SELECT status FROM import_sessions WHERE id = ? FOR UPDATE',
+            [sessionId],
+          )
+          if (!['pending', 'preparing'].includes(lockedSessionRows[0]?.status)) {
+            throw new Error('导入任务已经进入队列，不能覆盖导入明细')
+          }
           const values = items.map((item, index) => {
             const textContent = `${item.text ?? item.textPreview ?? ''}`.trim()
             const textPreview = importTextPreview(item.textPreview || textContent)
