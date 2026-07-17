@@ -26,4 +26,11 @@ describe('document import dialog contract', () => {
     expect(dialogSource).toContain('items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS')
     expect(appSource).toContain('saveDocumentDraftBatches(drafts, MAX_COMPLEX_MATERIAL_ITEMS')
   })
+
+  it('keeps document file size unlimited by default while preserving optional deployment limits', () => {
+    expect(dialogSource).toContain('optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES)')
+    expect(dialogSource).toContain('optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES)')
+    expect(dialogSource).not.toContain('?? 100 * 1024 * 1024')
+    expect(dialogSource).not.toContain('?? 300 * 1024 * 1024')
+  })
 })

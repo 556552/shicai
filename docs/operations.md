@@ -86,7 +86,7 @@ npm run check:structure
 - `DB_POOL_CONNECTION_LIMIT`：浏览器服务的 MySQL 连接池上限，默认 10。
 - `MUTATION_REQUEST_TTL_DAYS`：离线写入幂等请求记录保留天数，默认 30 天。
 - `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 20000；超大语录库可按部署容量调整。
-- `VITE_DOCUMENT_IMPORT_MAX_ITEMS` / `VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES` / `VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES`：文档预览块数、单文件和单批文件容量，默认 5000、100MB 和 300MB；这些值在构建前端镜像时生效。
+- `VITE_DOCUMENT_IMPORT_MAX_ITEMS` / `VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES` / `VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES`：文档预览块数、单文件和单批文件容量；预览块默认 5000，容量默认 `0`（不限制），这些值在构建前端镜像时生效。
 - `MAX_ZIP_RESTORE_ENTRIES` / `MAX_ZIP_ENTRY_BYTES` / `MAX_ZIP_MANIFEST_BYTES`：ZIP 恢复的文件数量、单文件和 manifest 大小限制。
 - `OPEN_WEBHOOK_TIMEOUT_MS` / `OPEN_WEBHOOK_ALLOWED_HOSTS`：开放能力 webhook 的发送超时和可选主机允许列表。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
@@ -166,14 +166,17 @@ npm run deploy:cloud
 - `SKIP_BACKUP=1`：跳过发布前完整备份，仅用于明确知道不需要备份的场景。
 - `CLEANUP_DOCKER_IMAGES=0`：跳过发布成功后的 Docker 镜像清理。
 - `ROLLBACK_IMAGE_KEEP`：发布成功后保留的 `app_app:rollback-*` 镜像数量，默认 `2`。
-- `DOCKER_BUILDKIT`：远端构建开关，默认 `0`，避免缺少 buildx 时 Compose v2 的 BuildKit 构建异常变慢。
-- `NPM_REGISTRY`：远端 Docker 构建时传给 `npm ci` 的 registry，可在网络较慢时设置为内网或镜像源。
+- `DEPLOY_BUILD_MODE`：默认 `local`，必须在本机构建发布镜像并上传到服务器。
+- `LOCAL_IMAGE_PLATFORM`：默认 `linux/amd64`，确保 Apple Silicon 等本机也构建服务器可运行镜像。
+- `REMOTE_DOCKER_BUILD=1`：仅和 `DEPLOY_BUILD_MODE=remote` 同时设置时允许服务器兜底构建；日常发布不要使用。
+- `DOCKER_BUILDKIT`：远端兜底构建开关，默认 `0`，避免缺少 buildx 时 Compose v2 的 BuildKit 构建异常变慢。
+- `NPM_REGISTRY`：Docker 构建时传给 `npm ci` 的 registry，可在网络较慢时设置为内网或镜像源。
 
-部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`，首次部署时使用本地 `.env` 初始化、构建 Docker 镜像、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理 dangling images 并只保留最近的 rollback 镜像。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`、在本机按 `linux/amd64` 构建带 release SHA 和备案 `VITE_*` 的镜像、上传镜像并在服务器 `docker load`、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理 dangling images 并只保留最近的 rollback 镜像。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
 
 ### 镜像构建与清理方案
 
-当前默认方案是在服务器构建镜像。优点是链路简单，只需要 SSH、Docker 和源码；缺点是每次发布会占用服务器 CPU，并产生 Docker 构建残留。部署脚本已在成功发布后执行安全清理：
+当前默认方案是在本机构建发布镜像并上传到服务器。服务器只负责 `docker load`、备份、切换目录和重启服务，避免小规格实例在 `npm run build` 和 Docker 构建阶段出现 CPU、内存峰值。部署脚本已在成功发布后执行安全清理：
 
 ```bash
 docker image prune -f
@@ -181,7 +184,7 @@ docker image prune -f
 
 并按 `ROLLBACK_IMAGE_KEEP` 删除更旧的 `app_app:rollback-*` 镜像。清理不会删除运行中的容器镜像，也不会删除数据库 volume。
 
-若发布频率较高，可以改为 CI 构建镜像、服务器只拉取镜像。推荐流程是：CI 拉取 main、运行测试、构建并推送 `registry/app:<git-sha>`，服务器部署脚本只更新 `.env` 中的镜像 tag 后执行 `docker compose pull app && docker compose up -d app caddy`。这个方案能减少服务器 CPU 峰值和构建垃圾，但需要维护镜像仓库、镜像 tag 回滚策略和 registry 登录凭据。
+若发布频率继续提高，可以改为 CI 构建镜像、服务器只拉取镜像。推荐流程是：CI 拉取 main、运行测试、构建并推送 `registry/app:<git-sha>`，服务器部署脚本只更新 `.env` 中的镜像 tag 后执行 `docker compose pull app && docker compose up -d app caddy`。这个方案能进一步减少本机依赖和上传时间，但需要维护镜像仓库、镜像 tag 回滚策略和 registry 登录凭据。
 
 ## 数据库迁移
 

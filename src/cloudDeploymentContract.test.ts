@@ -11,10 +11,20 @@ describe('cloud deployment contract', () => {
     expect(composeFile).toContain('SITE_ADDRESS: "${SITE_ADDRESS:-:80}"')
   })
 
-  it('keeps resource-constrained cloud builds configurable', () => {
+  it('keeps release image builds on the local machine by default', () => {
+    expect(deployScript).toContain('DEPLOY_BUILD_MODE="${DEPLOY_BUILD_MODE:-local}"')
+    expect(deployScript).toContain('LOCAL_IMAGE_PLATFORM="${LOCAL_IMAGE_PLATFORM:-linux/amd64}"')
+    expect(deployScript).toContain('REMOTE_DOCKER_BUILD="${REMOTE_DOCKER_BUILD:-0}"')
+    expect(deployScript).toContain('必须同时设置 DEPLOY_BUILD_MODE=remote REMOTE_DOCKER_BUILD=1')
+    expect(deployScript).toContain('docker build "${LOCAL_DOCKER_BUILD_ARGS[@]}" -t "${APP_IMAGE}" "${LOCAL_CONTEXT_DIR}"')
+    expect(deployScript).toContain('docker save "${APP_IMAGE}"')
+    expect(deployScript).toContain('docker load')
+  })
+
+  it('keeps the explicit remote-build fallback resource constrained', () => {
     expect(deployScript).toContain('BUILD_MEMORY="${BUILD_MEMORY:-}"')
     expect(deployScript).toContain('NODE_BUILD_MAX_OLD_SPACE_SIZE="${NODE_BUILD_MAX_OLD_SPACE_SIZE:-}"')
-    expect(deployScript).toContain('build ${BUILD_MEMORY_FLAG} app')
+    expect(deployScript).toContain('build ${build_memory_flag} app')
     expect(composeFile).toContain('NODE_BUILD_MAX_OLD_SPACE_SIZE: ${NODE_BUILD_MAX_OLD_SPACE_SIZE:-}')
     expect(dockerfile).toContain('NODE_OPTIONS="--max-old-space-size=$NODE_BUILD_MAX_OLD_SPACE_SIZE" npm run build')
   })

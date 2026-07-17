@@ -26,7 +26,7 @@ CLOUD_HOST=<服务器IP或域名> CLOUD_SSH_KEY=<SSH key 路径> npm run deploy:
 npm run deploy:cloud
 ```
 
-脚本会执行上传、Docker 构建、发布前备份、健康检查、Caddy 校验和失败回滚。脚本会自动兼容 `docker-compose` 和 `docker compose`。不要手动在生产目录直接覆盖文件，除非是明确的紧急修复。
+脚本默认会在本机构建 `linux/amd64` 发布镜像，上传到服务器执行 `docker load`，然后完成发布前备份、健康检查、Caddy 校验和失败回滚。脚本会自动兼容 `docker-compose` 和 `docker compose`。不要手动在生产目录直接覆盖文件，除非是明确的紧急修复。
 
 域名切换时先在服务器 `/opt/random-token-studio/app/.env` 设置 `SITE_ADDRESS=<真实域名>`，再执行发布。该文件会被后续发布保留；Caddyfile 本身必须受版本控制。
 
