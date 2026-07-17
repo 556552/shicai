@@ -6323,7 +6323,7 @@ function App() {
           </span>
           <progress value={uploadProgress.done} max={Math.max(1, uploadProgress.total)} />
           {uploadProgress.cancelable ? (
-            <NativeButton className="native-action-button danger-text" onClick={cancelCurrentSave}>
+            <NativeButton className="native-action-button quiet" onClick={cancelCurrentSave}>
               <X size={15} />
               <span>取消</span>
             </NativeButton>
@@ -6440,6 +6440,8 @@ function App() {
                   value={bulkInput}
                   onChange={
                     (event) => setBulkInput(event.target.value)}
+                  aria-label="按行添加素材，每行一条"
+                  placeholder="每行输入一条素材"
                   spellCheck={false}
                   disabled={!statusOk || busy}
                 />
@@ -6459,7 +6461,7 @@ function App() {
                   <div className="button-row">
                     <NativeButton className="native-action-button" onClick={importText} disabled={!statusOk || busy}>
                       <Upload size={17} />
-                      <span>导入</span>
+                      <span>导入文本</span>
                     </NativeButton>
                     {lastSave?.groupId === selectedGroupId && lastSave.itemIds.length ? (
                       <NativeButton
@@ -6475,10 +6477,10 @@ function App() {
                     <NativeButton
                       className="native-action-button primary"
                       onClick={addMaterials}
-                      disabled={!statusOk || busy}
+                      disabled={!statusOk || busy || !bulkInput.trim()}
                     >
                       <Save size={17} />
-                      <span>保存</span>
+                      <span>保存素材</span>
                     </NativeButton>
                   </div>
                 </div>
@@ -6745,7 +6747,7 @@ function App() {
             )}
           </div>
 
-          <MaterialToolsPanel
+          {currentItems.length ? <MaterialToolsPanel
             groups={data?.groups ?? []}
             selectedGroupId={selectedGroupId}
             selectedCount={selectedItemIds.size}
@@ -6797,7 +6799,7 @@ function App() {
             onRequestBatchDeleteItems={requestBatchDeleteItems}
             onClearSelectedItems={
               () => setSelectedItemIds(new Set())}
-          />
+          /> : null}
 
           <div className={materialVirtual.enabled ? 'material-list virtualized' : 'material-list'} ref={materialVirtual.containerRef}>
             {materialVirtual.before ? <div className="list-virtual-spacer" style={{ height: materialVirtual.before }} /> : null}
@@ -6825,8 +6827,7 @@ function App() {
                     <span>重置筛选</span>
                   </NativeButton>
                 ) : (
-                  <NativeButton className="native-action-button primary" type="button" onClick={
-                    () => setMaterialInputMode('complex')}>
+                  <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport}>
                     <FileText size={16} />
                     <span>导入文档</span>
                   </NativeButton>

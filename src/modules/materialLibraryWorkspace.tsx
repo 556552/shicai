@@ -94,6 +94,7 @@ export function MaterialLibraryWorkspace({
   )
   const visibleGroups = filteredGroups.slice(0, visibleGroupCount)
   const hasMoreGroups = visibleGroupCount < filteredGroups.length
+  const onboardingGroup = selectedGroup ?? groups[0] ?? null
 
   function showCategory(filter: MaterialCategoryFilter) {
     setCategoryFilter(filter)
@@ -338,7 +339,7 @@ export function MaterialLibraryWorkspace({
               const selected = validSelectedGroupIds.has(group.id)
               const categoryName = group.categoryId == null ? '未分类' : categoryNames.get(group.categoryId) ?? '未分类'
               return (
-                <article className={['material-library-card', active ? 'active' : '', selected ? 'selected' : ''].filter(Boolean).join(' ')} key={group.id}>
+                <article className={['material-library-card', active ? 'active' : '', selected ? 'selected' : ''].filter(Boolean).join(' ')} data-material-group-id={group.id} key={group.id}>
                   {renamingGroupId === group.id ? (
                     <div className="material-library-card-main editing">
                       <WorkspaceIcon module="materials" size="card" />
@@ -389,7 +390,6 @@ export function MaterialLibraryWorkspace({
                         </>
                       ) : (
                         <>
-                          <NativeButton className="native-action-button" type="button" onClick={(event) => void onOpenGroup(group.id, event)} disabled={!statusOk || busy}>打开</NativeButton>
                           <NativeButton
                             className="native-icon-action compact"
                             type="button"
@@ -430,6 +430,30 @@ export function MaterialLibraryWorkspace({
               />
             )}
           </div>
+          {!organizing && onboardingGroup && libraryMaterialTotalCount === 0 ? (
+            <section className="material-library-onboarding" aria-labelledby="material-library-onboarding-title">
+              <span>
+                <small>开始使用</small>
+                <strong id="material-library-onboarding-title">添加第一批素材</strong>
+                <p>加入文字、图片或文档，让生成工作区拥有可用内容。</p>
+              </span>
+              <div className="material-library-onboarding-actions">
+                <NativeButton
+                  className="native-action-button primary"
+                  type="button"
+                  onClick={() => void onOpenGroup(onboardingGroup.id)}
+                  disabled={!statusOk || busy}
+                >
+                  <Plus size={16} />
+                  <span>添加素材</span>
+                </NativeButton>
+                <NativeButton className="native-action-button quiet" type="button" onClick={onCreateStarterData} disabled={!statusOk || busy}>
+                  <Sparkles size={16} />
+                  <span>载入示例</span>
+                </NativeButton>
+              </div>
+            </section>
+          ) : null}
           {hasMoreGroups ? (
             <NativeButton
               className="load-more-button material-library-load-more"

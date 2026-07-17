@@ -814,7 +814,7 @@ test.describe('native visual acceptance', () => {
     await expect(backgroundTrigger).toBeFocused()
 
     await workspaceModuleButton(page, 'materials').click()
-    const materialTrigger = page.locator('.material-library-card').first().getByRole('button', { name: /^打开$/ })
+    const materialTrigger = page.locator('[data-material-group-id] .material-library-card-main').first()
     await materialTrigger.click()
     const materialDialog = page.locator('.material-library-dialog-overlay')
     await expect(materialDialog).toBeVisible()
@@ -951,7 +951,7 @@ test.describe('native visual acceptance', () => {
 
     await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
     await expect(page.locator('.workspace-module-materials')).toBeVisible()
-    await page.locator('.material-library-card').first().getByRole('button', { name: /^打开$/ }).click()
+    await page.locator('[data-material-group-id] .material-library-card-main').first().click()
     await expect(page.locator('.material-library-dialog-overlay')).toBeVisible()
 
     const materialDialogReport = await page.evaluate(() => {

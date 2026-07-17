@@ -48,6 +48,21 @@
   justify-content: flex-start;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .media-result-card .display-card-menu-anchor,
+  .text-result-card .display-card-menu-anchor {
+    opacity: 0;
+    transition: opacity var(--apple-motion-fast) var(--apple-ease);
+  }
+
+  .media-result-card:hover .display-card-menu-anchor,
+  .media-result-card:focus-within .display-card-menu-anchor,
+  .text-result-card:hover .display-card-menu-anchor,
+  .text-result-card:focus-within .display-card-menu-anchor {
+    opacity: 1;
+  }
+}
+
 .result-actions .result-display-mode label,
 .result-actions .result-density-toggle {
   background: var(--apple-control);

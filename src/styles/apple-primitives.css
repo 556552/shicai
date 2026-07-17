@@ -665,10 +665,10 @@
   align-content: center;
   gap: 8px;
   padding: 24px;
-  border: 1px dashed var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
+  border: 0;
+  border-radius: 0;
   color: var(--apple-text-secondary);
-  background: var(--apple-surface-secondary);
+  background: transparent;
   text-align: center;
 }
 

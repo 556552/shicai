@@ -143,7 +143,7 @@ export function ImportTaskPanel({
                   </NativeButton>
                 ) : null}
                 {session.status === 'queued' || session.status === 'running' || session.status === 'preparing' ? (
-                  <NativeButton className="native-action-button danger-text" onClick={
+                  <NativeButton className="native-action-button" onClick={
                     () => onCancel(session)} disabled={busy}>
                     <X size={15} />
                     <span>取消</span>

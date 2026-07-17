@@ -89,8 +89,7 @@ function appData() {
   }
 }
 
-async function mockApp(page: Page) {
-  const data = appData()
+async function mockApp(page: Page, data = appData()) {
   await page.route('**/api/*', (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
     let body: unknown = {}
@@ -108,6 +107,32 @@ async function mockApp(page: Page) {
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
   })
 }
+
+test('empty material library keeps first-use controls focused', async ({ page }) => {
+  const data = appData()
+  data.groups[0].itemCount = 0
+  data.groups[0].enabledCount = 0
+  data.categories[0].itemCount = 0
+  data.items = []
+  data.materialPage.total = 0
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+
+  const navigation = await page.locator('.mobile-nav').isVisible()
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /素材/ }).click()
+  await page.getByRole('button', { name: '添加素材', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '素材库内容' })
+  await expect(dialog.getByRole('textbox', { name: '按行添加素材，每行一条' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '保存素材', exact: true })).toBeDisabled()
+  await expect(dialog.locator('.list-tools')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: '导入文档', exact: true })).toHaveCount(1)
+  await dialog.getByRole('textbox', { name: '按行添加素材，每行一条' }).fill('第一条素材')
+  await expect(dialog.getByRole('button', { name: '保存素材', exact: true })).toBeEnabled()
+})
 
 const pages = [
   { id: 'generator', nav: /生成/, selector: '.generator-workspace-page' },
@@ -142,6 +167,7 @@ for (const pageCase of pages) {
 
     if (pageCase.id === 'materials') {
       await expect(page.getByRole('button', { name: '核心素材 1' })).toBeVisible()
+      await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '打开', exact: true })).toHaveCount(0)
       if (testInfo.project.name === 'webkit-mobile') {
         const categorySidebarHeight = await page.locator('.material-category-sidebar').evaluate((element) => element.getBoundingClientRect().height)
         expect(categorySidebarHeight).toBeLessThan(240)
@@ -191,10 +217,12 @@ test('history onboarding creates a clear path into generation', async ({ page },
 })
 
 test('imports onboarding presents one clear primary action', async ({ page }, testInfo) => {
-  const navigation = testInfo.project.name === 'webkit-mobile'
-    ? page.locator('.mobile-nav')
-    : page.locator('.workspace-module-nav')
-  await navigation.getByRole('button', { name: /导入/ }).click()
+  if (testInfo.project.name === 'webkit-mobile') {
+    await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
+    await page.getByRole('dialog', { name: '更多工作区' }).getByRole('button', { name: /导入任务/ }).click()
+  } else {
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /导入/ }).click()
+  }
   await expect(page.locator('.import-workspace-page')).toBeVisible()
   await expect(page.locator('.import-workspace-page').getByRole('button', { name: '导入文档', exact: true })).toHaveCount(1)
   await expect(page.locator('.module-inspector-imports').getByRole('button', { name: '导入文档', exact: true })).toHaveCount(0)
@@ -205,7 +233,7 @@ test('system settings reports the active database driver truthfully', async ({ p
   const settingsButton = testInfo.project.name === 'webkit-mobile'
     ? page.locator('.topbar-more-anchor').getByRole('button', { name: '设置', exact: true })
     : page.locator('.sidebar-system-button')
-  if (testInfo.project.name === 'webkit-mobile') await page.getByRole('button', { name: '更多', exact: true }).click()
+  if (testInfo.project.name === 'webkit-mobile') await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
   await settingsButton.click()
   const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
   await expect(dialog).toBeVisible()

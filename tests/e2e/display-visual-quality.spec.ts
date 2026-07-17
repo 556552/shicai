@@ -261,6 +261,16 @@ test('result row editor opens only on demand', async ({ page }) => {
   await expect(page.locator('.result-row-editor')).toBeVisible()
 })
 
+test('secondary result actions stay quiet but remain keyboard reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await generateLargeResult(page)
+  const firstCard = page.locator('.media-result-card').first()
+  const actions = firstCard.locator('.display-card-menu-anchor')
+  await expect(actions).toHaveCSS('opacity', '0')
+  await actions.getByRole('button', { name: '第 1 条结果更多操作' }).focus()
+  await expect(actions).toHaveCSS('opacity', '1')
+})
+
 test('cancelling during history save keeps results and stops downstream requests', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await openGenerator(page)
@@ -331,6 +341,10 @@ test.describe('display visual quality gate', () => {
       await generateLargeResult(page)
 
       const resultBox = page.locator('.media-result-box')
+      await expect(page.locator('.media-result-card .display-card-menu-anchor').first()).toHaveCSS(
+        'opacity',
+        viewport.name === 'mobile' ? '1' : '0',
+      )
       await testInfo.attach(`display-${viewport.name}.png`, {
         body: await resultBox.screenshot({ animations: 'disabled' }),
         contentType: 'image/png',

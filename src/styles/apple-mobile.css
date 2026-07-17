@@ -635,6 +635,11 @@
     min-width: 0;
   }
 
+  .media-result-card .display-card-menu-anchor,
+  .text-result-card .display-card-menu-anchor {
+    opacity: 1;
+  }
+
   .workspace-module-memory .memory-page {
     display: flex;
     flex-direction: column;
@@ -908,6 +913,22 @@
 
   .empty-guide-actions .native-action-button.quiet {
     flex: 0 1 auto;
+  }
+
+  .material-library-onboarding {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px 2px 4px;
+  }
+
+  .material-library-onboarding-actions {
+    width: 100%;
+  }
+
+  .material-library-onboarding-actions .native-action-button {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .governance-row {

@@ -335,8 +335,8 @@
 
 .material-library-card.active {
   border-color: transparent;
-  background: var(--apple-selection-soft);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--semantic-module-materials), transparent 72%);
+  background: var(--apple-surface-solid);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--semantic-module-materials), transparent 58%);
 }
 
 .material-library-card.active::before {
