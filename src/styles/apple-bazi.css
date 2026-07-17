@@ -1,0 +1,416 @@
+.workspace-module-bazi,
+.workspace-page-header-bazi {
+  --workspace-identity-accent: var(--semantic-module-bazi);
+  --workspace-identity-soft: var(--semantic-module-bazi-soft);
+}
+
+.workspace-identity-bazi {
+  color: var(--semantic-module-bazi);
+  background: var(--semantic-module-bazi-soft);
+}
+
+.workspace-module-bazi .workspace {
+  grid-template-areas: "library content";
+  grid-template-columns: minmax(232px, 280px) minmax(520px, 1fr);
+}
+
+.module-inspector-bazi {
+  display: none;
+}
+
+.bazi-page {
+  height: 100%;
+  overflow: auto;
+  padding: 18px;
+}
+
+.bazi-header-actions,
+.bazi-submit-row,
+.bazi-submit-row p,
+.bazi-message,
+.bazi-evidence summary,
+.bazi-trace summary {
+  display: flex;
+  align-items: center;
+}
+
+.bazi-header-actions {
+  gap: 8px;
+}
+
+.bazi-workbench {
+  display: grid;
+  grid-template-columns: minmax(360px, 0.82fr) minmax(420px, 1.18fr);
+  align-items: start;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.bazi-input-card,
+.bazi-results,
+.bazi-empty-state {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow);
+}
+
+.bazi-input-card,
+.bazi-results {
+  padding: 18px;
+}
+
+.bazi-section-heading {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 16px;
+}
+
+.bazi-section-heading > span {
+  color: var(--apple-text);
+  font-size: 16px;
+  font-weight: 720;
+}
+
+.bazi-section-heading > small,
+.bazi-helper,
+.bazi-submit-row p,
+.bazi-empty-state p,
+.bazi-candidate-card header span,
+.bazi-interval-list,
+.bazi-trace-grid span,
+.bazi-boundary-list small {
+  color: var(--apple-text-secondary);
+}
+
+.bazi-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bazi-field,
+.bazi-field-group {
+  display: grid;
+  gap: 7px;
+}
+
+.bazi-field > span,
+.bazi-field-label,
+.bazi-input-card .native-select-field label > span {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.bazi-zone-field {
+  min-width: 0;
+}
+
+.bazi-field-group,
+.bazi-time-fields,
+.bazi-evidence {
+  margin-top: 16px;
+}
+
+.bazi-helper {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.bazi-evidence,
+.bazi-trace {
+  border-top: 1px solid var(--apple-separator);
+  padding-top: 14px;
+}
+
+.bazi-evidence summary,
+.bazi-trace summary {
+  gap: 6px;
+  color: var(--apple-text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 640;
+  list-style: none;
+}
+
+.bazi-evidence summary::-webkit-details-marker,
+.bazi-trace summary::-webkit-details-marker {
+  display: none;
+}
+
+.bazi-evidence[open] summary svg,
+.bazi-trace[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.bazi-evidence .bazi-form-grid {
+  margin-top: 12px;
+}
+
+.bazi-submit-row {
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.bazi-submit-row p {
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.bazi-submit-row .native-button {
+  flex: 0 0 auto;
+}
+
+.bazi-message {
+  gap: 6px;
+  margin: 12px 0 0;
+  color: var(--semantic-status-success);
+  font-size: 13px;
+}
+
+.bazi-message-error {
+  color: var(--semantic-status-danger);
+}
+
+.bazi-empty-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 340px;
+  padding: 40px;
+  text-align: center;
+}
+
+.bazi-empty-glyph {
+  display: grid;
+  width: 72px;
+  height: 72px;
+  place-items: center;
+  margin-bottom: 18px;
+  border: 1px solid color-mix(in srgb, var(--semantic-module-bazi) 22%, var(--apple-separator));
+  border-radius: 22px;
+  color: var(--semantic-module-bazi);
+  background: var(--semantic-module-bazi-soft);
+  font-family: "Songti SC", "STSong", serif;
+  font-size: 34px;
+}
+
+.bazi-empty-state strong {
+  font-size: 16px;
+}
+
+.bazi-empty-state p {
+  max-width: 420px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.bazi-warning-list {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--semantic-status-warning);
+  background: color-mix(in srgb, #e2a320 10%, var(--apple-surface));
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.bazi-warning-list p {
+  margin: 0;
+}
+
+.bazi-candidate-list {
+  display: grid;
+  gap: 10px;
+}
+
+.bazi-candidate-card {
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: 14px;
+  background: var(--apple-surface-secondary);
+}
+
+.bazi-candidate-card header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 8px;
+}
+
+.bazi-candidate-card header span {
+  font-size: 11px;
+  font-weight: 680;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.bazi-candidate-card header strong {
+  font-size: 13px;
+  letter-spacing: .08em;
+}
+
+.bazi-pillars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: 11px;
+  background: var(--apple-separator);
+}
+
+.bazi-pillar {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 9px 6px 10px;
+  background: var(--apple-surface);
+}
+
+.bazi-pillar small {
+  color: var(--apple-text-tertiary);
+  font-size: 11px;
+}
+
+.bazi-pillar strong {
+  display: grid;
+  gap: 1px;
+  color: var(--apple-text);
+  font-family: "Songti SC", "STSong", serif;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.05;
+}
+
+.bazi-interval-list {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px 12px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.bazi-interval-list span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bazi-interval-list i {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-radius: 50%;
+  background: var(--semantic-module-bazi);
+}
+
+.bazi-trace {
+  margin-top: 16px;
+}
+
+.bazi-trace-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.bazi-trace-grid > div {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--apple-surface-secondary);
+}
+
+.bazi-trace-grid span {
+  font-size: 11px;
+}
+
+.bazi-trace-grid code {
+  overflow-wrap: anywhere;
+  color: var(--apple-text);
+  font-size: 10px;
+}
+
+.bazi-boundary-list {
+  display: grid;
+  gap: 7px;
+  max-height: 260px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.bazi-boundary-list li {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.3fr) minmax(100px, .8fr) minmax(70px, .5fr);
+  gap: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--apple-separator);
+  font-size: 11px;
+}
+
+.bazi-boundary-list time {
+  color: var(--apple-text-secondary);
+  font-family: var(--apple-mono, ui-monospace, monospace);
+}
+
+@media (max-width: 1180px) {
+  .workspace-module-bazi .workspace {
+    grid-template-columns: minmax(210px, 260px) minmax(0, 1fr);
+  }
+
+  .bazi-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .workspace-module-bazi .workspace {
+    grid-template-areas: "content";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bazi-page {
+    padding: 12px;
+  }
+
+  .bazi-form-grid,
+  .bazi-trace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bazi-input-card,
+  .bazi-results {
+    padding: 14px;
+  }
+
+  .bazi-submit-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bazi-submit-row .native-button {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .bazi-boundary-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+}

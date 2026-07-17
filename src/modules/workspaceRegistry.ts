@@ -1,6 +1,6 @@
-import { Brain, History, ImagePlus, Layers, Shuffle, Upload, type LucideIcon } from 'lucide-react'
+import { Brain, CalendarRange, History, ImagePlus, Layers, Shuffle, Upload, type LucideIcon } from 'lucide-react'
 
-export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports'
+export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports' | 'bazi'
 export type WorkspacePermission = `workspace.${WorkspaceModule}.view`
 
 export type WorkspaceModuleMetrics = Partial<Record<
@@ -52,6 +52,19 @@ const registrations = [
     icon: Layers,
     describe: (metrics) => metricDescription(metrics.materials, ' 条素材'),
     load: () => import('./materialLibraryWorkspace'),
+  },
+  {
+    id: 'bazi',
+    label: '历法',
+    commandTitle: '打开生辰候选排盘',
+    section: '工具',
+    keywords: ['bazi', 'calendar', '八字', '生辰', '时辰', '历法'],
+    permission: 'workspace.bazi.view',
+    primary: true,
+    mobile: true,
+    icon: CalendarRange,
+    describe: () => '未知时辰候选排盘',
+    load: () => import('./baziWorkspace'),
   },
   {
     id: 'history',

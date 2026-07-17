@@ -468,6 +468,10 @@ const BackgroundsWorkspacePage = lazy(async () => {
   return { default: module.BackgroundsWorkspacePage }
 })
 
+const BaziWorkspace = lazy(async () => ({
+  default: ((await preloadWorkspaceModule('bazi')) as typeof import('./modules/baziWorkspace')).BaziWorkspace,
+}))
+
 const loadSystemSettingsDialog = () => import('./modules/systemSettingsDialog')
 const SystemSettingsDialog = lazy(async () => {
   const module = await loadSystemSettingsDialog()
@@ -6054,7 +6058,7 @@ function App() {
     if (view === 'groups' || view === 'materials') {
       updateActiveWorkspaceModule('materials')
     }
-    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'backgrounds' || view === 'imports') {
+    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'backgrounds' || view === 'imports' || view === 'bazi') {
       updateActiveWorkspaceModule(view)
     }
   }
@@ -7012,6 +7016,8 @@ function App() {
               />
             </Suspense>
           ) : null}
+
+          {activeWorkspaceModule === 'bazi' ? <Suspense fallback={<WorkspaceModuleLoading module="bazi" />}><BaziWorkspace /></Suspense> : null}
 
           {activeWorkspaceModule === 'generator' ? (
             <section className="workspace-module-page generator-workspace-page">

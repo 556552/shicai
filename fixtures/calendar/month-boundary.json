@@ -1,0 +1,983 @@
+{
+  "schemaVersion": "calendar-golden-v1",
+  "reference": "Twelve Jie boundaries at -1s, exact, +1s",
+  "referenceVersions": {
+    "lunar": "lunar-javascript@1.7.7",
+    "timezone": "moment-timezone@0.6.2/2026b"
+  },
+  "vectorCount": 36,
+  "vectors": [
+    {
+      "id": "jie-小寒-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 1,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 16,
+            "minute": 23,
+            "second": 9
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "乙巳 戊子 己卯 壬申"
+        ]
+      }
+    },
+    {
+      "id": "jie-小寒-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 1,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 16,
+            "minute": 23,
+            "second": 10
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "乙巳 己丑 己卯 壬申"
+        ]
+      }
+    },
+    {
+      "id": "jie-小寒-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 1,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 16,
+            "minute": 23,
+            "second": 11
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "乙巳 己丑 己卯 壬申"
+        ]
+      }
+    },
+    {
+      "id": "jie-立春-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 4,
+            "minute": 2,
+            "second": 7
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "乙巳 己丑 己酉 丙寅"
+        ]
+      }
+    },
+    {
+      "id": "jie-立春-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 4,
+            "minute": 2,
+            "second": 8
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 庚寅 己酉 丙寅"
+        ]
+      }
+    },
+    {
+      "id": "jie-立春-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 4,
+            "minute": 2,
+            "second": 9
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 庚寅 己酉 丙寅"
+        ]
+      }
+    },
+    {
+      "id": "jie-惊蛰-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 3,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 21,
+            "minute": 58,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 庚寅 戊寅 癸亥"
+        ]
+      }
+    },
+    {
+      "id": "jie-惊蛰-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 3,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 21,
+            "minute": 59,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 辛卯 戊寅 癸亥"
+        ]
+      }
+    },
+    {
+      "id": "jie-惊蛰-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 3,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 21,
+            "minute": 59,
+            "second": 1
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 辛卯 戊寅 癸亥"
+        ]
+      }
+    },
+    {
+      "id": "jie-清明-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 4,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 2,
+            "minute": 39,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 辛卯 己酉 乙丑"
+        ]
+      }
+    },
+    {
+      "id": "jie-清明-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 4,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 2,
+            "minute": 40,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 壬辰 己酉 乙丑"
+        ]
+      }
+    },
+    {
+      "id": "jie-清明-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 4,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 2,
+            "minute": 40,
+            "second": 1
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 壬辰 己酉 乙丑"
+        ]
+      }
+    },
+    {
+      "id": "jie-立夏-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 5,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 19,
+            "minute": 48,
+            "second": 43
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 壬辰 己卯 甲戌"
+        ]
+      }
+    },
+    {
+      "id": "jie-立夏-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 5,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 19,
+            "minute": 48,
+            "second": 44
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 癸巳 己卯 甲戌"
+        ]
+      }
+    },
+    {
+      "id": "jie-立夏-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 5,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 19,
+            "minute": 48,
+            "second": 45
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 癸巳 己卯 甲戌"
+        ]
+      }
+    },
+    {
+      "id": "jie-芒种-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 6,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 23,
+            "minute": 48,
+            "second": 20
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 癸巳 辛亥 戊子"
+        ]
+      }
+    },
+    {
+      "id": "jie-芒种-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 6,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 23,
+            "minute": 48,
+            "second": 21
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 甲午 辛亥 戊子"
+        ]
+      }
+    },
+    {
+      "id": "jie-芒种-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 6,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 23,
+            "minute": 48,
+            "second": 22
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 甲午 辛亥 戊子"
+        ]
+      }
+    },
+    {
+      "id": "jie-小暑-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 9,
+            "minute": 56,
+            "second": 56
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 甲午 壬午 乙巳"
+        ]
+      }
+    },
+    {
+      "id": "jie-小暑-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 9,
+            "minute": 56,
+            "second": 57
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 乙未 壬午 乙巳"
+        ]
+      }
+    },
+    {
+      "id": "jie-小暑-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 9,
+            "minute": 56,
+            "second": 58
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 乙未 壬午 乙巳"
+        ]
+      }
+    },
+    {
+      "id": "jie-立秋-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 8,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 19,
+            "minute": 42,
+            "second": 42
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 乙未 癸丑 壬戌"
+        ]
+      }
+    },
+    {
+      "id": "jie-立秋-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 8,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 19,
+            "minute": 42,
+            "second": 43
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 丙申 癸丑 壬戌"
+        ]
+      }
+    },
+    {
+      "id": "jie-立秋-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 8,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 19,
+            "minute": 42,
+            "second": 44
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 丙申 癸丑 壬戌"
+        ]
+      }
+    },
+    {
+      "id": "jie-白露-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 9,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 22,
+            "minute": 41,
+            "second": 15
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 丙申 甲申 乙亥"
+        ]
+      }
+    },
+    {
+      "id": "jie-白露-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 9,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 22,
+            "minute": 41,
+            "second": 16
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 丁酉 甲申 乙亥"
+        ]
+      }
+    },
+    {
+      "id": "jie-白露-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 9,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 22,
+            "minute": 41,
+            "second": 17
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 丁酉 甲申 乙亥"
+        ]
+      }
+    },
+    {
+      "id": "jie-寒露-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 10,
+          "day": 8
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 14,
+            "minute": 29,
+            "second": 16
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 丁酉 乙卯 癸未"
+        ]
+      }
+    },
+    {
+      "id": "jie-寒露-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 10,
+          "day": 8
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 14,
+            "minute": 29,
+            "second": 17
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 戊戌 乙卯 癸未"
+        ]
+      }
+    },
+    {
+      "id": "jie-寒露-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 10,
+          "day": 8
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 14,
+            "minute": 29,
+            "second": 18
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 戊戌 乙卯 癸未"
+        ]
+      }
+    },
+    {
+      "id": "jie-立冬-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 17,
+            "minute": 52,
+            "second": 4
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 戊戌 乙酉 乙酉"
+        ]
+      }
+    },
+    {
+      "id": "jie-立冬-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 17,
+            "minute": 52,
+            "second": 5
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 己亥 乙酉 乙酉"
+        ]
+      }
+    },
+    {
+      "id": "jie-立冬-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 11,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 17,
+            "minute": 52,
+            "second": 6
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 己亥 乙酉 乙酉"
+        ]
+      }
+    },
+    {
+      "id": "jie-大雪-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 10,
+            "minute": 52,
+            "second": 31
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 己亥 乙卯 辛巳"
+        ]
+      }
+    },
+    {
+      "id": "jie-大雪-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 10,
+            "minute": 52,
+            "second": 32
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 庚子 乙卯 辛巳"
+        ]
+      }
+    },
+    {
+      "id": "jie-大雪-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 12,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 10,
+            "minute": 52,
+            "second": 33
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 庚子 乙卯 辛巳"
+        ]
+      }
+    }
+  ]
+}

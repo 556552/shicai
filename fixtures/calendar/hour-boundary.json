@@ -1,0 +1,659 @@
+{
+  "schemaVersion": "calendar-golden-v1",
+  "reference": "All twelve two-hour civil boundaries",
+  "referenceVersions": {
+    "lunar": "lunar-javascript@1.7.7",
+    "timezone": "moment-timezone@0.6.2/2026b"
+  },
+  "vectorCount": 24,
+  "vectors": [
+    {
+      "id": "hour-01-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 0,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 戊子"
+        ]
+      }
+    },
+    {
+      "id": "hour-01-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 1,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 己丑"
+        ]
+      }
+    },
+    {
+      "id": "hour-03-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 2,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 己丑"
+        ]
+      }
+    },
+    {
+      "id": "hour-03-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 3,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 庚寅"
+        ]
+      }
+    },
+    {
+      "id": "hour-05-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 4,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 庚寅"
+        ]
+      }
+    },
+    {
+      "id": "hour-05-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 5,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 辛卯"
+        ]
+      }
+    },
+    {
+      "id": "hour-07-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 6,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 辛卯"
+        ]
+      }
+    },
+    {
+      "id": "hour-07-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 7,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 壬辰"
+        ]
+      }
+    },
+    {
+      "id": "hour-09-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 8,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 壬辰"
+        ]
+      }
+    },
+    {
+      "id": "hour-09-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 9,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 癸巳"
+        ]
+      }
+    },
+    {
+      "id": "hour-11-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 10,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 癸巳"
+        ]
+      }
+    },
+    {
+      "id": "hour-11-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 11,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 甲午"
+        ]
+      }
+    },
+    {
+      "id": "hour-13-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 甲午"
+        ]
+      }
+    },
+    {
+      "id": "hour-13-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 13,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 乙未"
+        ]
+      }
+    },
+    {
+      "id": "hour-15-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 14,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 乙未"
+        ]
+      }
+    },
+    {
+      "id": "hour-15-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 15,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 丙申"
+        ]
+      }
+    },
+    {
+      "id": "hour-17-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 16,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 丙申"
+        ]
+      }
+    },
+    {
+      "id": "hour-17-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 17,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 丁酉"
+        ]
+      }
+    },
+    {
+      "id": "hour-19-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 18,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 丁酉"
+        ]
+      }
+    },
+    {
+      "id": "hour-19-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 19,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 戊戌"
+        ]
+      }
+    },
+    {
+      "id": "hour-21-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 20,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 戊戌"
+        ]
+      }
+    },
+    {
+      "id": "hour-21-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 21,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 己亥"
+        ]
+      }
+    },
+    {
+      "id": "hour-23-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 22,
+            "minute": 59,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丙寅 己亥"
+        ]
+      }
+    },
+    {
+      "id": "hour-23-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 23,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丙子 丁卯 庚子"
+        ]
+      }
+    }
+  ]
+}

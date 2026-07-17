@@ -13,10 +13,11 @@ import {
 } from './modules/userExperience'
 
 describe('core experience contract', () => {
-  it('keeps exactly five configurable primary workspaces and migrates the former background entry', () => {
+  it('keeps the configurable primary workspaces and migrates the former background entry', () => {
     expect(DEFAULT_WORKSPACE_MODULE_ORDER).toEqual([
       'generator',
       'materials',
+      'bazi',
       'history',
       'memory',
       'imports',
@@ -25,6 +26,7 @@ describe('core experience contract', () => {
       'imports',
       'generator',
       'materials',
+      'bazi',
       'history',
       'memory',
     ])
@@ -43,7 +45,7 @@ describe('core experience contract', () => {
   it('keeps generation and system settings progressively disclosed', () => {
     expect(randomPanelsSource).toContain('data-settings-level={level}')
     expect(randomPanelsSource).toContain("{ value: 'basic', label: '基础' }")
-    expect(randomPanelsSource).toContain("{ value: 'advanced', label: '高级' }")
+    expect(randomPanelsSource).toContain("{ value: 'advanced', label: '高级', testId: 'generation-advanced-toggle' }")
     expect(appSource).toContain('<GeneratorInspector')
     expect(generatorInspectorSource).toContain('<GenerationSettingsLayers')
     expect(systemSettingsSource).toContain('data-settings-level={settingsLevel}')

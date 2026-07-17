@@ -1,0 +1,254 @@
+{
+  "schemaVersion": "calendar-golden-v1",
+  "reference": "Li Chun boundary at -1s, exact, +1s",
+  "referenceVersions": {
+    "lunar": "lunar-javascript@1.7.7",
+    "timezone": "moment-timezone@0.6.2/2026b"
+  },
+  "vectorCount": 9,
+  "vectors": [
+    {
+      "id": "li-chun-1990-before",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 10,
+            "minute": 13,
+            "second": 59
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己巳 丁丑 庚子 辛巳"
+        ]
+      }
+    },
+    {
+      "id": "li-chun-1990-exact",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 10,
+            "minute": 14,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚午 戊寅 庚子 辛巳"
+        ]
+      }
+    },
+    {
+      "id": "li-chun-1990-after",
+      "input": {
+        "date": {
+          "year": 1990,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 10,
+            "minute": 14,
+            "second": 1
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚午 戊寅 庚子 辛巳"
+        ]
+      }
+    },
+    {
+      "id": "li-chun-2000-before",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 20,
+            "minute": 40,
+            "second": 23
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 壬辰 庚戌"
+        ]
+      }
+    },
+    {
+      "id": "li-chun-2000-exact",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 20,
+            "minute": 40,
+            "second": 24
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 壬辰 庚戌"
+        ]
+      }
+    },
+    {
+      "id": "li-chun-2000-after",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 20,
+            "minute": 40,
+            "second": 25
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 壬辰 庚戌"
+        ]
+      }
+    },
+    {
+      "id": "li-chun-2026-before",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 4,
+            "minute": 2,
+            "second": 7
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "乙巳 己丑 己酉 丙寅"
+        ]
+      }
+    },
+    {
+      "id": "li-chun-2026-exact",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 4,
+            "minute": 2,
+            "second": 8
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 庚寅 己酉 丙寅"
+        ]
+      }
+    },
+    {
+      "id": "li-chun-2026-after",
+      "input": {
+        "date": {
+          "year": 2026,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 4,
+            "minute": 2,
+            "second": 9
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "丙午 庚寅 己酉 丙寅"
+        ]
+      }
+    }
+  ]
+}

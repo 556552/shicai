@@ -4,10 +4,10 @@ import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearc
 import { WorkspaceIcon } from './workspaceIdentity'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
+  WORKSPACE_MODULE_REGISTRY,
   normalizeWorkspaceModuleOrder,
   workspaceModuleAllowed,
   workspaceModuleDescription,
-  workspaceRegistration,
   type WorkspaceModule,
 } from './workspaceRegistry'
 
@@ -122,8 +122,8 @@ function workspaceCommandMeta({
     random: randomCandidateSummary,
   }
   return Object.fromEntries(
-    (['generator', 'materials', 'history', 'memory', 'backgrounds', 'imports'] as const).map((module) => {
-      const registration = workspaceRegistration(module)
+    WORKSPACE_MODULE_REGISTRY.map((registration) => {
+      const module = registration.id
       return [module, {
         title: registration.commandTitle,
         section: registration.section,

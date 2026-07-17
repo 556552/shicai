@@ -535,6 +535,24 @@
     overscroll-behavior-y: auto;
   }
 
+  .ambient-workbench.mobile-view-bazi .workspace {
+    grid-template-areas: "content";
+    grid-template-rows: max-content;
+    align-content: start;
+  }
+
+  .ambient-workbench.mobile-view-bazi .material-panel {
+    display: flex;
+    min-height: 0;
+  }
+
+  .ambient-workbench.mobile-view-bazi .content-pane,
+  .ambient-workbench.mobile-view-bazi .bazi-page {
+    height: auto;
+    min-height: max-content;
+    overflow: visible;
+  }
+
   .generator-workspace-page .result-ambient-panel {
     flex: 0 0 auto;
     height: calc(100vh - 248px);

@@ -1,0 +1,237 @@
+{
+  "schemaVersion": "calendar-golden-v1",
+  "reference": "Pinned IANA transition and fractional-offset cases",
+  "referenceVersions": {
+    "lunar": "lunar-javascript@1.7.7",
+    "timezone": "moment-timezone@0.6.2/2026b"
+  },
+  "vectorCount": 12,
+  "vectors": [
+    {
+      "id": "shanghai-standard",
+      "local": {
+        "date": {
+          "year": 1990,
+          "month": 1,
+          "day": 1
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "expectedInstants": [
+        "1990-01-01T04:00:00Z"
+      ]
+    },
+    {
+      "id": "new-york-overlap",
+      "local": {
+        "date": {
+          "year": 2024,
+          "month": 11,
+          "day": 3
+        },
+        "time": {
+          "hour": 1,
+          "minute": 30,
+          "second": 0
+        },
+        "zoneId": "America/New_York"
+      },
+      "expectedInstants": [
+        "2024-11-03T05:30:00Z",
+        "2024-11-03T06:30:00Z"
+      ]
+    },
+    {
+      "id": "new-york-gap",
+      "local": {
+        "date": {
+          "year": 2024,
+          "month": 3,
+          "day": 10
+        },
+        "time": {
+          "hour": 2,
+          "minute": 30,
+          "second": 0
+        },
+        "zoneId": "America/New_York"
+      },
+      "expectedInstants": []
+    },
+    {
+      "id": "kathmandu-quarter",
+      "local": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 17
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "Asia/Kathmandu"
+      },
+      "expectedInstants": [
+        "2026-07-17T06:15:00Z"
+      ]
+    },
+    {
+      "id": "kolkata-half",
+      "local": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 17
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "Asia/Kolkata"
+      },
+      "expectedInstants": [
+        "2026-07-17T06:30:00Z"
+      ]
+    },
+    {
+      "id": "eucla-quarter",
+      "local": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 17
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "Australia/Eucla"
+      },
+      "expectedInstants": [
+        "2026-07-17T03:15:00Z"
+      ]
+    },
+    {
+      "id": "st-johns-half",
+      "local": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 17
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "America/St_Johns"
+      },
+      "expectedInstants": [
+        "2026-07-17T14:30:00Z"
+      ]
+    },
+    {
+      "id": "chatham-quarter",
+      "local": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 17
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "Pacific/Chatham"
+      },
+      "expectedInstants": [
+        "2026-07-16T23:15:00Z"
+      ]
+    },
+    {
+      "id": "apia-skipped-day",
+      "local": {
+        "date": {
+          "year": 2011,
+          "month": 12,
+          "day": 30
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "Pacific/Apia"
+      },
+      "expectedInstants": []
+    },
+    {
+      "id": "lord-howe-overlap",
+      "local": {
+        "date": {
+          "year": 2024,
+          "month": 4,
+          "day": 7
+        },
+        "time": {
+          "hour": 1,
+          "minute": 45,
+          "second": 0
+        },
+        "zoneId": "Australia/Lord_Howe"
+      },
+      "expectedInstants": [
+        "2024-04-06T14:45:00Z",
+        "2024-04-06T15:15:00Z"
+      ]
+    },
+    {
+      "id": "utc",
+      "local": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 17
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "UTC"
+      },
+      "expectedInstants": [
+        "2026-07-17T12:00:00Z"
+      ]
+    },
+    {
+      "id": "paris-summer",
+      "local": {
+        "date": {
+          "year": 2026,
+          "month": 7,
+          "day": 17
+        },
+        "time": {
+          "hour": 12,
+          "minute": 0,
+          "second": 0
+        },
+        "zoneId": "Europe/Paris"
+      },
+      "expectedInstants": [
+        "2026-07-17T10:00:00Z"
+      ]
+    }
+  ]
+}

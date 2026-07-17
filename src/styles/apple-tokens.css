@@ -52,6 +52,8 @@
   --semantic-module-imports-soft: rgba(0, 111, 120, 0.12);
   --semantic-module-backgrounds: #8a3fa0;
   --semantic-module-backgrounds-soft: rgba(138, 63, 160, 0.12);
+  --semantic-module-bazi: #9a4534;
+  --semantic-module-bazi-soft: rgba(154, 69, 52, 0.12);
   --semantic-shadow-floating: 0 14px 42px rgba(0, 0, 0, 0.15);
   --apple-bg: var(--semantic-canvas);
   --apple-bg-elevated: var(--semantic-canvas-raised);
@@ -177,6 +179,8 @@
     --semantic-module-imports-soft: rgba(113, 210, 218, 0.16);
     --semantic-module-backgrounds: #dda1ec;
     --semantic-module-backgrounds-soft: rgba(221, 161, 236, 0.17);
+    --semantic-module-bazi: #f0a08e;
+    --semantic-module-bazi-soft: rgba(240, 160, 142, 0.17);
     --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.3);
   }
 }
@@ -234,5 +238,7 @@
   --semantic-module-imports-soft: rgba(113, 210, 218, 0.16);
   --semantic-module-backgrounds: #dda1ec;
   --semantic-module-backgrounds-soft: rgba(221, 161, 236, 0.17);
+  --semantic-module-bazi: #f0a08e;
+  --semantic-module-bazi-soft: rgba(240, 160, 142, 0.17);
   --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.3);
 }

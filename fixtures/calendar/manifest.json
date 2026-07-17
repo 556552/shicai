@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "calendar-golden-manifest-v1",
+  "totalVectors": 151,
+  "files": [
+    {
+      "name": "fixed-pillars.json",
+      "sha256": "30e85d34b70c350a3972339f43415fccf02e2a5da8a58fd5290d16ecb70681c0",
+      "vectors": 60
+    },
+    {
+      "name": "year-boundary.json",
+      "sha256": "c3155fc19920017babddc88659e0aaef0e9d1760122b5c3ecbf4a814b173b952",
+      "vectors": 9
+    },
+    {
+      "name": "month-boundary.json",
+      "sha256": "1acae85ca3353b62c0381593b46dbab0a608631bcd223a8b2f1f60f3219c9870",
+      "vectors": 36
+    },
+    {
+      "name": "day-boundary.json",
+      "sha256": "8e893ec0e7dda6028d1ed1473fb6b20979d35baf37501fa9e2329968bc815180",
+      "vectors": 10
+    },
+    {
+      "name": "hour-boundary.json",
+      "sha256": "e589dc4a168e321cbe9883dbbd6efde7512439405849eb8aed3b6d8ac1c70475",
+      "vectors": 24
+    },
+    {
+      "name": "timezone.json",
+      "sha256": "c98e5f8065107770dc99b347f28374effbb8172458fcd543feeb3b0a9fdc7640",
+      "vectors": 12
+    }
+  ]
+}
