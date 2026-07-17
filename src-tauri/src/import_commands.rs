@@ -552,11 +552,14 @@ pub(crate) fn enqueue_import_session(app: AppHandle, session_id: u64, priority: 
             heartbeat_at = NULL,
             error_message = NULL,
             next_retry_at = NULL
-        WHERE id = :id AND status NOT IN ('completed', 'rolled_back')
+        WHERE id = :id AND status IN ('pending', 'preparing', 'paused', 'failed', 'cancelled')
         "#,
         params! { "id" => session_id, "priority" => priority.unwrap_or_default() },
     )
     .map_err(|err| format!("无法加入导入队列：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return Err("导入任务状态已变化，请刷新后重试".to_string());
+    }
     write_import_audit(
         &mut conn,
         session_id,
@@ -1385,6 +1388,26 @@ fn next_queued_import_batch(app: &AppHandle, session_id: u64, limit: u64) -> App
         )
         .map_err(|err| format!("无法读取导入批次：{err}"))?;
     if client_item_ids.is_empty() {
+        conn.exec_drop(
+            r#"
+            UPDATE import_sessions s
+            SET status = 'completed',
+                locked_by = NULL,
+                locked_at = NULL,
+                heartbeat_at = NULL,
+                completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
+            WHERE s.id = :id
+                AND s.status = 'running'
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM import_items ii
+                    WHERE ii.session_id = :session_id
+                        AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
+                )
+            "#,
+            params! { "id" => session_id, "session_id" => session_id },
+        )
+        .map_err(|err| format!("无法完成空导入任务：{err}"))?;
         Ok(None)
     } else {
         Ok(Some((session, client_item_ids)))
@@ -1419,7 +1442,35 @@ fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
     let Some(session) = claim_queued_import_session(&app)? else {
         return Ok(());
     };
-    commit_queued_import_session(app, session)
+    let session_id = session.id;
+    if let Err(err) = commit_queued_import_session(app.clone(), session) {
+        let config = read_db_config(&app);
+        let status_result = mysql_conn(&config).and_then(|mut conn| {
+            conn.exec_drop(
+                r#"
+                UPDATE import_sessions
+                SET status = 'failed',
+                    error_message = :error_message,
+                    locked_by = NULL,
+                    locked_at = NULL,
+                    heartbeat_at = NULL,
+                    completed_at = CURRENT_TIMESTAMP,
+                    retry_count = retry_count + 1
+                WHERE id = :id AND status = 'running'
+                "#,
+                params! {
+                    "id" => session_id,
+                    "error_message" => err.chars().take(2000).collect::<String>(),
+                },
+            )
+            .map_err(|status_err| format!("无法记录导入失败状态：{status_err}"))
+        });
+        return match status_result {
+            Ok(()) => Err(err),
+            Err(status_err) => Err(format!("{err}；{status_err}")),
+        };
+    }
+    Ok(())
 }
 
 pub(crate) fn start_import_queue(app: AppHandle) {
@@ -1572,7 +1623,7 @@ pub(crate) fn update_import_session(
             error_message = :error_message,
             started_at = CASE WHEN :status_for_start = 'running' AND started_at IS NULL THEN CURRENT_TIMESTAMP ELSE started_at END,
             completed_at = CASE WHEN :status_for_complete IN ('completed', 'cancelled', 'failed', 'rolled_back') THEN CURRENT_TIMESTAMP ELSE completed_at END
-        WHERE id = :id
+        WHERE id = :id AND status NOT IN ('completed', 'failed', 'cancelled', 'rolled_back')
         "#,
         params! {
             "id" => session_id,
@@ -1591,6 +1642,9 @@ pub(crate) fn update_import_session(
         },
     )
     .map_err(|err| format!("无法更新导入任务：{err}"))?;
+    if conn.affected_rows() == 0 {
+        return load_import_session(&mut conn, session_id);
+    }
     write_import_audit(
         &mut conn,
         session_id,

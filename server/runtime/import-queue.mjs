@@ -33,6 +33,43 @@ function isDeadLocalImportWorker(lockLabel) {
   return Boolean(pid && pid !== process.pid && !processIsRunning(pid))
 }
 
+async function completeImportSessionIfIdle(conn, sessionId) {
+  const [result] = await conn.execute(
+    `UPDATE import_sessions s
+     SET status = 'completed',
+         locked_by = NULL,
+         locked_at = NULL,
+         heartbeat_at = NULL,
+         completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
+     WHERE s.id = ?
+       AND s.status = 'running'
+       AND NOT EXISTS (
+         SELECT 1
+         FROM import_items ii
+         WHERE ii.session_id = ?
+           AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
+       )`,
+    [sessionId, sessionId],
+  )
+  return Number(result.affectedRows ?? 0) > 0
+}
+
+async function failRunningImportSession(conn, sessionId, error) {
+  const message = errorMessage(error).slice(0, 2000) || '后台导入队列执行失败'
+  await conn.execute(
+    `UPDATE import_sessions
+     SET status = 'failed',
+         error_message = ?,
+         locked_by = NULL,
+         locked_at = NULL,
+         heartbeat_at = NULL,
+         completed_at = CURRENT_TIMESTAMP,
+         retry_count = retry_count + 1
+     WHERE id = ? AND status = 'running'`,
+    [message, sessionId],
+  )
+}
+
 async function claimQueuedImportSession() {
   return withConfiguredConn(async (conn) => {
     const workerId = importQueueWorkerId
@@ -145,6 +182,7 @@ async function nextQueuedImportBatch(sessionId, limit = 80) {
        LIMIT ${batchLimit}`,
       [sessionId],
     )
+    if (!rows.length) await completeImportSessionIfIdle(conn, sessionId)
     return {
       session,
       clientItemIds: rows.map((row) => row.client_item_id),
@@ -170,11 +208,17 @@ async function commitQueuedImportSession(session, commands) {
 async function runImportQueueOnce(commands) {
   if (importQueueRunning) return
   importQueueRunning = true
+  let session = null
   try {
-    const session = await claimQueuedImportSession()
+    session = await claimQueuedImportSession()
     if (!session) return
     await commitQueuedImportSession(session, commands)
   } catch (error) {
+    if (session?.id) {
+      await withConfiguredConn((conn) => failRunningImportSession(conn, session.id, error)).catch((statusError) => {
+        console.error(`[import-queue] 无法记录失败状态：${errorMessage(statusError)}`)
+      })
+    }
     console.error(`[import-queue] ${errorMessage(error)}`)
   } finally {
     importQueueRunning = false
@@ -183,6 +227,8 @@ async function runImportQueueOnce(commands) {
 
 export {
   claimQueuedImportSession,
+  completeImportSessionIfIdle,
+  failRunningImportSession,
   recoverStaleImportSessions,
   runImportQueueOnce,
 }

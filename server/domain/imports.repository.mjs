@@ -430,7 +430,7 @@ export function createImportsRepository(ctx) {
       if (!sessionId) throw new Error('导入任务不存在')
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
-        await conn.execute(
+        const [result] = await conn.execute(
           `UPDATE import_sessions
            SET status = 'queued',
                priority = ?,
@@ -441,9 +441,10 @@ export function createImportsRepository(ctx) {
                heartbeat_at = NULL,
                error_message = NULL,
                next_retry_at = NULL
-           WHERE id = ? AND status NOT IN ('completed', 'rolled_back')`,
+           WHERE id = ? AND status IN ('pending', 'preparing', 'paused', 'failed', 'cancelled')`,
           [numberOrZero(payload.priority), sessionId],
         )
+        if (!Number(result.affectedRows ?? 0)) throw new Error('导入任务状态已变化，请刷新后重试')
         await writeImportAudit(conn, sessionId, 'enqueue', current.status, 'queued', payload)
         return loadImportSession(conn, sessionId)
       })
@@ -930,7 +931,7 @@ export function createImportsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         const nextStatus = normalizeImportStatus(payload.status, current.status)
-        await conn.execute(
+        const [result] = await conn.execute(
           `UPDATE import_sessions
            SET status = ?,
                prepared_count = ?,
@@ -942,7 +943,7 @@ export function createImportsRepository(ctx) {
                error_message = ?,
                started_at = CASE WHEN ? = 'running' AND started_at IS NULL THEN CURRENT_TIMESTAMP ELSE started_at END,
                completed_at = CASE WHEN ? IN ('completed', 'cancelled', 'failed', 'rolled_back') THEN CURRENT_TIMESTAMP ELSE completed_at END
-           WHERE id = ?`,
+           WHERE id = ? AND status NOT IN ('completed', 'failed', 'cancelled', 'rolled_back')`,
           [
             nextStatus,
             numberOrZero(payload.preparedCount ?? current.preparedCount),
@@ -957,6 +958,7 @@ export function createImportsRepository(ctx) {
             sessionId,
           ],
         )
+        if (!Number(result.affectedRows ?? 0)) return loadImportSession(conn, sessionId)
         await writeImportAudit(conn, sessionId, 'update_session', current.status, nextStatus, payload)
         return loadImportSession(conn, sessionId)
       })

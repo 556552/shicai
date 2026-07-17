@@ -2100,22 +2100,33 @@ function App() {
   }, [hasLiveImportSession, importSessionPollingNeeded, refreshImportSessions, statusOk])
   useEffect(() => {
     if (!statusOk) return
-    const completedWithSavedItems = importSessions.filter((session) =>
-      session.status === 'completed' && session.savedCount > 0,
-    )
-    const hasNewCompletedImport = completedWithSavedItems.some((session) => {
-      const syncKey = `${session.id}:${session.savedCount}:${session.completedAt ?? session.updatedAt}`
-      if (syncedCompletedImportRef.current.has(syncKey)) return false
-      syncedCompletedImportRef.current.add(syncKey)
-      return true
-    })
-    if (hasNewCompletedImport) {
-      void (async () => {
-        await loadDataForGroup(selectedGroupId)
-        if (automationCenter.isEnabled('post_import_rules')) {
+    const pendingSyncKeys = importSessions
+      .filter((session) => session.status === 'completed' && session.savedCount > 0)
+      .map((session) => `${session.id}:${session.savedCount}:${session.completedAt ?? session.updatedAt}`)
+      .filter((syncKey) => !syncedCompletedImportRef.current.has(syncKey))
+    if (!pendingSyncKeys.length) return
+    let cancelled = false
+    let retryTimer = 0
+    const syncCompletedImports = async () => {
+      const refreshed = await loadDataForGroup(selectedGroupId)
+      if (cancelled) return
+      if (!refreshed) {
+        retryTimer = window.setTimeout(() => void syncCompletedImports(), IMPORT_SESSION_POLL_MS)
+        return
+      }
+      pendingSyncKeys.forEach((syncKey) => syncedCompletedImportRef.current.add(syncKey))
+      if (automationCenter.isEnabled('post_import_rules')) {
+        try {
           await automationCenter.runNow('post_import_rules')
+        } catch (error) {
+          setNotice(`导入后规则执行失败：${errorMessage(error)}`)
         }
-      })()
+      }
+    }
+    void syncCompletedImports()
+    return () => {
+      cancelled = true
+      window.clearTimeout(retryTimer)
     }
   }, [automationCenter, importSessions, loadDataForGroup, selectedGroupId, statusOk])
   useEffect(() => {
@@ -3857,13 +3868,13 @@ function App() {
       setNotice(storageWarning)
       return { ok: false, savedCount: 0, failedMessage: storageWarning }
     }
-    let savedCount = 0
+    const savedCount = 0
+    let queuedCount = 0
     let failedMessage = ''
     let cancelled = false
     const skippedCount = 0
     let queued = false
     let importTask: Awaited<ReturnType<typeof createImportTaskForDrafts>> | null = null
-    let activeImportSession: ImportTaskSession | null = null
     saveCancelRequestedRef.current = false
     await runAction(async () => {
       let uploadedImages = 0
@@ -3873,9 +3884,8 @@ function App() {
       const batches = complexDraftBatches(drafts)
       try {
         importTask = await createImportTaskForDrafts(drafts, activeGroupId)
-        activeImportSession = importTask.session
         await safeUpdateImportSession(importTask.session, {
-          status: 'running',
+          status: 'preparing',
           preparedCount: drafts.length,
           checkpoint: { batchIndex: 0, savedCount: 0 },
         })
@@ -3949,23 +3959,17 @@ function App() {
         return
       }
       if (!importTask) return
-      await importBackend.enqueueImportSession(importTask.session.id)
+      const queuedSession = await importBackend.enqueueImportSession(importTask.session.id)
+      currentImportSessionRef.current = queuedSession
+      setImportSessions((current) => upsertImportSession(current, queuedSession))
       queued = true
-      savedCount = drafts.length
+      queuedCount = drafts.length
       setNotice(successMessage ?? `已暂存 ${drafts.length} 条素材并提交后台导入队列`)
       setUploadProgress(null)
     })
-    if (activeImportSession && queued) {
-      await safeUpdateImportSession(activeImportSession, {
-        status: 'queued',
-        preparedCount: drafts.length,
-        uploadedCount: drafts.length,
-        checkpoint: { queued: true, stagedCount: drafts.length },
-      })
-    }
     void refreshImportSessions()
     if (failedMessage) return { ok: false, savedCount, failedMessage }
-    return { ok: queued && !cancelled, savedCount: queued ? drafts.length : savedCount, queuedCount: queued ? drafts.length : undefined, cancelled }
+    return { ok: queued && !cancelled, savedCount, queuedCount: queuedCount || undefined, cancelled }
   }
   async function saveComplexMaterials() {
     if (selectedGroupId === null) {
@@ -3981,8 +3985,9 @@ function App() {
 
     const activeGroupId = selectedGroupId
     const saveResult = await saveComplexDraftEntries(complexDrafts, activeGroupId)
-    if (!saveResult.savedCount) return
-    setComplexDrafts((current) => current.slice(saveResult.savedCount))
+    const acceptedCount = saveResult.savedCount + (saveResult.queuedCount ?? 0)
+    if (!acceptedCount) return
+    setComplexDrafts((current) => current.slice(acceptedCount))
     setExpandedComplexDraftIds(new Set())
     if (saveResult.ok) {
       setComplexTitle('')
