@@ -144,13 +144,16 @@ select:focus-visible,
 
 .app-initial-loading > .app-initial-loading-error {
   max-width: min(420px, calc(100% - 36px));
+  max-height: calc(100% - 36px);
   display: grid;
   gap: 5px;
+  overflow: auto;
   padding: 12px;
   border: 1px solid var(--semantic-status-danger-border);
   border-radius: var(--apple-radius-panel);
   color: var(--semantic-status-danger);
   background: var(--semantic-status-danger-bg);
+  overflow-wrap: anywhere;
 }
 
 .app-initial-loading-error button {

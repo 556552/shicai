@@ -279,6 +279,42 @@ async function openApp(page: Page, data = appData()) {
 }
 
 test.describe('native visual acceptance', () => {
+  test('long initial loading failures keep their recovery action reachable', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    const failure = `载入失败：${'网络网关返回了无法识别的诊断信息，'.repeat(24)}https://example.invalid/${'unbroken-path-'.repeat(18)}`
+    await page.route('**/api/*', (route) => {
+      const command = new URL(route.request().url()).pathname.split('/').pop()
+      if (command === 'access_status') {
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) })
+      }
+      if (command === 'load_app_data') {
+        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: failure }) })
+      }
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+    const loading = page.getByRole('alert', { name: '应用载入失败' })
+    const recovery = loading.getByRole('button', { name: '重试', exact: true })
+    await expect(loading).toBeVisible({ timeout: 15_000 })
+    const issues = await loading.evaluate((root) => {
+      const error = root.querySelector<HTMLElement>('.app-initial-loading-error')
+      const button = error?.querySelector<HTMLElement>('button')
+      const issues: string[] = []
+      if (!error || !button) return ['loading error recovery regions missing']
+      const rootRect = root.getBoundingClientRect()
+      const errorRect = error.getBoundingClientRect()
+      if (errorRect.bottom > rootRect.bottom + 1) issues.push('loading error card is clipped outside its shell')
+      if (!['auto', 'scroll'].includes(getComputedStyle(error).overflowY)) issues.push('long loading error is not scrollable')
+      if (error.scrollWidth > error.clientWidth + 1) issues.push('long loading error overflows horizontally')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('loading failure creates page overflow')
+      return issues
+    })
+    expect(issues).toEqual([])
+    await recovery.scrollIntoViewIfNeeded()
+    await expect(recovery).toBeInViewport()
+  })
+
   test('ultranarrow access and workspace surfaces remain reachable without control overlap', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
     await page.route('**/api/*', (route) => {
@@ -350,6 +386,62 @@ test.describe('native visual acceptance', () => {
       return issues
     })
     expect(dialogIssues).toEqual([])
+  })
+
+  test('landscape dialogs keep headers, work areas and actions inside the viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await openApp(page)
+    await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
+    await page.locator('[data-mobile-more-module="imports"]').click()
+    await page.locator('.import-workspace-page').getByRole('button', { name: '导入文档', exact: true }).click()
+
+    const dialog = page.getByRole('dialog', { name: '文档导入拆分' })
+    await expect(dialog).toBeVisible()
+    const issues = await dialog.evaluate((root) => {
+      const panel = root.querySelector<HTMLElement>('.document-import-dialog')
+      const body = root.querySelector<HTMLElement>('.document-import-body')
+      const footer = root.querySelector<HTMLElement>('.document-import-footer')
+      const buttons = [...root.querySelectorAll<HTMLElement>('.document-import-footer button')]
+      const issues: string[] = []
+      if (!panel || !body || !footer || !buttons.length) return ['landscape import regions missing']
+      const panelRect = panel.getBoundingClientRect()
+      const bodyRect = body.getBoundingClientRect()
+      const footerRect = footer.getBoundingClientRect()
+      if (bodyRect.height < 80) issues.push(`landscape import workbench collapsed: ${Math.round(bodyRect.height)}`)
+      if (footerRect.bottom > panelRect.bottom + 1) issues.push('landscape import footer extends outside dialog')
+      if (buttons.some((button) => {
+        const rect = button.getBoundingClientRect()
+        return rect.left < footerRect.left - 1 || rect.right > footerRect.right + 1
+      })) issues.push('landscape import action extends outside footer')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('landscape import creates page overflow')
+      return issues
+    })
+    expect(issues).toEqual([])
+
+    await dialog.getByTitle('关闭').click()
+    await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
+    await page.locator('.topbar-more-anchor').getByRole('button', { name: '语录管理', exact: true }).click()
+    const quoteDialog = page.getByRole('dialog', { name: '随机语录管理' })
+    await expect(quoteDialog).toBeVisible()
+    const quoteIssues = await quoteDialog.evaluate((root) => {
+      const panel = root.querySelector<HTMLElement>('.quote-manager')
+      const header = root.querySelector<HTMLElement>('.quote-manager-header')
+      const body = root.querySelector<HTMLElement>('.quote-manager-body')
+      const close = root.querySelector<HTMLElement>('.quote-manager-header [aria-label="关闭"]')
+      const issues: string[] = []
+      if (!panel || !header || !body || !close) return ['landscape quote regions missing']
+      const panelRect = panel.getBoundingClientRect()
+      const headerRect = header.getBoundingClientRect()
+      const bodyRect = body.getBoundingClientRect()
+      if (panelRect.top < -1 || panelRect.bottom > window.innerHeight + 1) {
+        issues.push(`landscape quote dialog extends outside viewport: ${Math.round(panelRect.top)}-${Math.round(panelRect.bottom)}/${window.innerHeight}`)
+      }
+      if (headerRect.top < -1 || close.getBoundingClientRect().top < -1) issues.push('landscape quote header is unreachable')
+      if (bodyRect.height < 120) issues.push(`landscape quote body collapsed: ${Math.round(bodyRect.height)}`)
+      if (panel.scrollWidth > panel.clientWidth + 1) issues.push('landscape quote dialog overflows horizontally')
+      return issues
+    })
+    expect(quoteIssues).toEqual([])
   })
 
   test('workspace navigation stays unique with and without recent entries', async ({ page }) => {
