@@ -259,6 +259,65 @@ test('result row editor opens only on demand', async ({ page }) => {
   await expect(page.locator('.result-row-editor')).toBeVisible()
 })
 
+test('cancelling during history save keeps results and stops downstream requests', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openGenerator(page)
+
+  let releaseSave = () => {}
+  let markSaveStarted = () => {}
+  const saveRelease = new Promise<void>((resolve) => { releaseSave = resolve })
+  const saveStarted = new Promise<void>((resolve) => { markSaveStarted = resolve })
+  let historyDetailRequests = 0
+  await page.unroute('**/api/save_generation_history')
+  await page.route('**/api/save_generation_history', async (route) => {
+    markSaveStarted()
+    await saveRelease
+    await route.abort('aborted')
+  })
+  await page.unroute('**/api/load_history_detail')
+  await page.route('**/api/load_history_detail', (route) => {
+    historyDetailRequests += 1
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) })
+  })
+
+  const inspector = page.locator('.module-inspector-generator')
+  await inspector.getByTestId('generation-count').fill('12')
+  await inspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
+  await submitGeneration(page)
+  await saveStarted
+  await page.locator('.generation-progress').getByRole('button', { name: '取消' }).click()
+  releaseSave()
+
+  await expect(page.locator('.generation-progress')).toHaveCount(0)
+  await expect(page.getByTestId('generation-results').locator('.media-result-box')).toBeVisible()
+  await expect(page.locator('.system-status-notice')).toContainText('已停止后续请求')
+  expect(historyDetailRequests).toBe(0)
+})
+
+test('fullscreen result order does not create a featured first card', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await generateLargeResult(page)
+  await openFullscreenResults(page)
+
+  const hierarchy = await page.locator('.result-fullscreen-panel').evaluate((panel) => {
+    const cards = [...panel.querySelectorAll<HTMLElement>('.media-result-card')].slice(0, 2)
+    return cards.map((card) => {
+      const rect = card.getBoundingClientRect()
+      const style = getComputedStyle(card)
+      return {
+        background: style.backgroundColor,
+        border: style.borderColor,
+        gridColumn: style.gridColumn,
+        top: Math.round(rect.top),
+        width: Math.round(rect.width),
+      }
+    })
+  })
+
+  expect(hierarchy).toHaveLength(2)
+  expect(hierarchy[0]).toEqual(hierarchy[1])
+})
+
 test.describe('display visual quality gate', () => {
   for (const viewport of [
     { name: 'desktop', width: 1440, height: 900 },

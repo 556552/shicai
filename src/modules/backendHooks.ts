@@ -375,8 +375,8 @@ export function useMaterialBackend() {
       callBackend<MutationResult>('archive_group', { id, archived }),
     deleteItem: (id: number) =>
       callBackend<MutationResult>('delete_item', { id }),
-    getMaterialDetail: (id: number) =>
-      callBackend<MaterialDetail>('get_material_detail', { id }),
+    getMaterialDetail: (id: number, options?: BackendRequestOptions) =>
+      callBackend<MaterialDetail>('get_material_detail', { id }, options),
     loadMaterialPage: (query: MaterialQueryPayload) =>
       callBackend<PagedResult<MaterialItem>>('load_material_page', query),
     loadMaterialVersions: (targetId: number, limit = 30) =>
@@ -412,8 +412,8 @@ export function useGenerationBackend() {
       callBackend<MutationResult>('delete_preset', { id, groupId }),
     loadRandomStats: (groupId?: number | null) =>
       callBackend<RandomStatsRow[]>('load_random_stats', { groupId: groupId ?? undefined }),
-    saveGenerationHistory: (payload: SaveHistoryPayload) =>
-      callBackend<SaveGenerationHistoryResult>('save_generation_history', payload),
+    saveGenerationHistory: (payload: SaveHistoryPayload, options?: BackendRequestOptions) =>
+      callBackend<SaveGenerationHistoryResult>('save_generation_history', payload, options),
     savePreset: (payload: {
       name: string
       countRequested: number
@@ -432,8 +432,8 @@ export function useHistoryBackend() {
       callBackend<AppData>('clear_history', query),
     deleteHistory: (id: number, groupId: number | null) =>
       callBackend<AppData>('delete_history', { id, groupId }),
-    loadHistoryDetail: (id: number) =>
-      callBackend<HistoryResultDetail>('load_history_detail', { id }),
+    loadHistoryDetail: (id: number, options?: BackendRequestOptions) =>
+      callBackend<HistoryResultDetail>('load_history_detail', { id }, options),
     loadHistoryPage: (query: HistoryQueryPayload) =>
       callBackend<PagedResult<GenerationHistory>>('load_history_page', query),
     loadHistoryResult: (id: number) =>

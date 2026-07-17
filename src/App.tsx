@@ -54,6 +54,7 @@ import {
 } from 'react'
 import './styles/apple-system.css'
 import {
+  assertBackendRequestActive,
   BROWSER_BACKUP_RESTORE_MAX_BYTES,
   clearAccessToken,
   downloadBackupZipFromBrowser,
@@ -159,6 +160,7 @@ import {
   type AutomationTaskConfig,
   type ConfigTemplate,
   type GlobalSearchResult,
+  hydrateResultDraftMedia,
   HISTORY_FAVORITES_KEY,
   HistoryInspector,
   IMPORT_CLEANUP_SCOPES,
@@ -4598,30 +4600,6 @@ function App() {
     }
   }
 
-  async function hydrateDraftMedia(rows: ResultDraftRow[], meta: ResultPayloadMeta) {
-    const payload = resultPayloadFromSelections(rows.map((row) => row.selection), meta)
-    const assets: MaterialAsset[] = []
-    for (const row of rows) {
-      const item = row.selection.item
-      const payloadItem = payload.items[String(item.id)]
-      if (payloadItem && item.itemType !== 'image' && item.itemType !== 'gallery') payloadItem.text = row.value
-    }
-    if (!statusOk) return { payload, assets }
-
-    const loadedItemIds = new Set<number>()
-    for (const row of rows) {
-      const item = row.selection.item
-      const payloadItem = payload.items[String(item.id)]
-      if (!item.assetCount || loadedItemIds.has(item.id)) continue
-      loadedItemIds.add(item.id)
-      const detail = await materialBackend.getMaterialDetail(item.id).catch(() => null)
-      if (!detail) continue
-      if (payloadItem) payloadItem.assetIds = detail.assets.map((asset) => asset.id)
-      assets.push(...detail.assets)
-    }
-    return { payload, assets }
-  }
-
   async function applyDraftRows(
     rows: ResultDraftRow[],
     meta: ResultPayloadMeta,
@@ -4629,11 +4607,19 @@ function App() {
     displayFormat = resultDisplayFormat,
     displayIncludeIndex = resultDisplayIncludeIndex,
     displayTemplate = resultRuleSnapshot?.outputTemplate ?? outputTemplate,
+    signal?: AbortSignal,
   ) {
     const values = rows.map((row) => row.value)
     const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
     const resultUniqueKeys = rows.map((row) => row.selection.uniqueKey)
-    const media = await hydrateDraftMedia(rows, meta)
+    const media = await hydrateResultDraftMedia({
+      loadMaterialDetail: materialBackend.getMaterialDetail,
+      meta,
+      rows,
+      signal,
+      statusOk,
+    })
+    assertBackendRequestActive(signal)
     setExpandedResultKeys(new Set())
     setResultRows(rows)
     setResultEditMode(false)
@@ -4696,7 +4682,7 @@ function App() {
       const autoName = generatedResultName(sourceName, rows.length)
       const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
       setGenerationProgress({ current: 3, detail: `正在排版 ${rows.length} 条结果`, label: '正在构建结果', total: 4 })
-      await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate)
+      await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate, generationController.signal)
       if (generationCancelRequestedRef.current) {
         setNotice('已停止后续保存，结果保留在当前页面')
         return
@@ -4722,7 +4708,7 @@ function App() {
             resultItemIds,
             resultMeta: drawn.meta,
             ruleSnapshot,
-          })
+          }, { signal: generationController.signal })
           applyData(saved.data)
           setResultRows(rows)
           setResultEditMode(false)
@@ -4736,12 +4722,14 @@ function App() {
             historyId: saved.historyId,
             label: `本次生成：${sourceName}`,
           })
-          const detail = await historyBackend.loadHistoryDetail(saved.historyId)
+          const detail = await historyBackend.loadHistoryDetail(saved.historyId, { signal: generationController.signal })
           setResultMediaPayload(detail.payload ?? resultPayloadFromSelections(drawn.selections, drawn.meta))
           setResultMediaAssets(detail.assets)
           setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
         } catch (error) {
-          setNotice(`已生成，历史保存失败：${errorMessage(error)}`)
+          setNotice(generationController.signal.aborted
+            ? '已停止后续请求，当前结果保留在页面中'
+            : `已生成，历史保存失败：${errorMessage(error)}`)
         }
       }
       })

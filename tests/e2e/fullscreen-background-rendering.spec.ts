@@ -353,7 +353,14 @@ async function openBackgroundWorkspace(page: Page) {
   await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible({ timeout: 15_000 })
   const backgroundPage = page.locator('.background-workspace-page')
   if (!(await backgroundPage.isVisible())) {
-    await page.locator('.module-nav-row').filter({ hasText: '背景库' }).first().click()
+    const desktopMaterials = page.locator('[data-workspace-module="materials"]')
+    if (await desktopMaterials.isVisible()) {
+      await desktopMaterials.click()
+      await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
+    } else {
+      await page.locator('[data-mobile-tab-value="more"]').click()
+      await page.locator('[data-mobile-more-module="backgrounds"]').click()
+    }
   }
   await expect(backgroundPage).toBeVisible()
 }
@@ -637,19 +644,22 @@ test('fullscreen keeps the selected background until switch background is clicke
   await page.getByRole('button', { name: '设为当前' }).first().click()
   await expect(page.locator('.background-workspace-page .module-page-summary')).toContainText(backgroundAsset.title)
 
-  await page.locator('.module-nav-row').filter({ hasText: '生成' }).first().click()
+  await page.locator('[data-workspace-module="generator"]').click()
   await generateAndOpenFullscreen(page)
   await expectFullscreenBackgroundSource(page, backgroundAsset)
   expect(pickCount).toBe(0)
 
   const background = page.locator('.fullscreen-dynamic-background')
-  await page.locator('.result-fullscreen').getByTitle('打开图片背景库').click()
+  const fullscreen = page.locator('.result-fullscreen')
+  await fullscreen.getByTitle('更多结果操作').click()
+  await fullscreen.getByRole('button', { name: '背景库', exact: true }).click()
   await expect(page.locator('.background-library-backdrop')).toBeVisible()
   await expect(background).toHaveClass(/motion-still/)
   await expect(background).toHaveClass(/quality-static/)
   await page.locator('.background-library-backdrop').getByTitle('关闭').click()
 
-  await page.locator('.result-fullscreen').getByTitle('随机切换背景').click()
+  await fullscreen.getByTitle('更多结果操作').click()
+  await fullscreen.getByRole('button', { name: '换背景', exact: true }).click()
   await expectFullscreenBackgroundSource(page, alternateBackgroundAsset)
   expect(pickCount).toBe(1)
 })
@@ -734,7 +744,7 @@ test('mobile background library and detail keep scrollable, contained layout', a
   await page.goto('/')
 
   await expect(page.locator('.mobile-nav')).toBeVisible()
-  await expect(page.locator('.background-workspace-page')).toBeVisible()
+  await openBackgroundWorkspace(page)
   await page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first().click()
   const dialog = page.locator('.background-library-backdrop')
   await expect(dialog).toBeVisible()

@@ -1,9 +1,9 @@
 import { useCallback, useReducer } from 'react'
-import { BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES } from '../backend'
+import { assertBackendRequestActive, BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES, type BackendRequestOptions } from '../backend'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { ExtendedOutputFormat } from '../random'
 import type { RandomSelection } from '../randomEngine'
-import type { MaterialAsset, MediaHistoryPayload, ResultDensity } from '../resultTypes'
+import type { MaterialAsset, MediaHistoryPayload, ResultDensity, ResultPayloadMeta } from '../resultTypes'
 import {
   MEDIA_RESULT_PAGE_SIZE,
   dateStamp,
@@ -11,10 +11,12 @@ import {
   type GenerationRuleSnapshot,
   type HistoryQueryPayload,
   type MaterialItem,
+  type MaterialDetail,
   type MaterialQueryPayload,
   type MaterialVersionEntry,
   type MaterialVersionSnapshot,
   type ResultSource,
+  resultPayloadFromSelections,
 } from './appSupport'
 import type { BackgroundQueryPayload } from './backgrounds'
 import type { MaterialDetailMode } from './materialDetailDialog'
@@ -45,6 +47,46 @@ export type ResultDraftRow = {
   selection: RandomSelection<MaterialItem>
   value: string
   locked: boolean
+}
+
+export async function hydrateResultDraftMedia({
+  loadMaterialDetail,
+  meta,
+  rows,
+  signal,
+  statusOk,
+}: {
+  loadMaterialDetail: (id: number, options?: BackendRequestOptions) => Promise<MaterialDetail>
+  meta: ResultPayloadMeta
+  rows: ResultDraftRow[]
+  signal?: AbortSignal
+  statusOk: boolean
+}) {
+  const payload = resultPayloadFromSelections(rows.map((row) => row.selection), meta)
+  const assets: MaterialAsset[] = []
+  rows.forEach((row) => {
+    const item = row.selection.item
+    const payloadItem = payload.items[String(item.id)]
+    if (payloadItem && item.itemType !== 'image' && item.itemType !== 'gallery') payloadItem.text = row.value
+  })
+  if (!statusOk) return { payload, assets }
+
+  const loadedItemIds = new Set<number>()
+  for (const row of rows) {
+    assertBackendRequestActive(signal)
+    const item = row.selection.item
+    const payloadItem = payload.items[String(item.id)]
+    if (!item.assetCount || loadedItemIds.has(item.id)) continue
+    loadedItemIds.add(item.id)
+    const detail = await loadMaterialDetail(item.id, { signal }).catch(() => {
+      assertBackendRequestActive(signal)
+      return null
+    })
+    if (!detail) continue
+    if (payloadItem) payloadItem.assetIds = detail.assets.map((asset) => asset.id)
+    assets.push(...detail.assets)
+  }
+  return { payload, assets }
 }
 
 export type RandomQuotaRule = {
