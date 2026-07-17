@@ -208,6 +208,21 @@ async function mockApp(page: Page) {
       })
     }
     if (command === 'list_import_sessions') return respond(importSessions)
+    if (command === 'check_import_capacity') {
+      return respond({ ok: true, freeBytes: 1_000_000_000, totalBytes: 2_000_000_000, stagingBytes: 0, requiredBytes: 0, watermarkBytes: 0, warning: '' })
+    }
+    if (command === 'create_import_session') {
+      const payload = route.request().postDataJSON() as Record<string, unknown>
+      return respond({ ...importSessions[0], ...payload, id: 99, items: [], targetGroupName: '默认素材库' })
+    }
+    if (command === 'update_import_session') {
+      const payload = route.request().postDataJSON() as Record<string, unknown>
+      return respond({ ...importSessions[0], ...payload, id: 99, items: [], targetGroupName: '默认素材库' })
+    }
+    if (command === 'enqueue_import_session') {
+      return respond({ ...importSessions[0], id: 99, status: 'queued', items: [], targetGroupName: '默认素材库' })
+    }
+    if (command === 'upsert_import_items') return respond({ ok: true, message: 'fixture' })
     if (command === 'list_background_assets') return respond(backgroundPage)
     if (command === 'load_recycle_bin' || command === 'load_operation_journal') return respond([])
     if (command === 'ops_status') return respond({ ok: true, service: 'fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1, database: { ok: true }, disk: { ok: true }, backup: { ok: true } })
@@ -259,6 +274,17 @@ async function openApp(page: Page) {
 }
 
 test.describe('native visual acceptance', () => {
+  test('workspace navigation stays unique with and without recent entries', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await openApp(page)
+
+    await expect(page.locator('[data-recent-open-type]')).toHaveCount(0)
+    await expect(workspaceModuleButton(page, 'materials')).toHaveCount(1)
+    await workspaceModuleButton(page, 'materials').click()
+    await expect(page.locator('[data-recent-open-type="module"]').first()).toBeVisible()
+    await expect(workspaceModuleButton(page, 'materials')).toHaveCount(1)
+  })
+
   test('desktop shell uses the native three-pane system without legacy sidebar lists', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
@@ -664,6 +690,28 @@ test.describe('native visual acceptance', () => {
       await expect(importDialog).toBeHidden()
       await expect(importTrigger).toBeFocused()
     }
+
+    await importTrigger.click()
+    await expect(importDialog).toBeVisible()
+    await importDialog.click({ position: { x: 2, y: 2 } })
+    await expect(importDialog).toBeHidden()
+    await expect(importTrigger).toBeFocused()
+
+    await importTrigger.click()
+    const fileChooserPromise = page.waitForEvent('filechooser')
+    await importDialog.locator('.document-import-toolbar').getByRole('button', { name: '选择文档', exact: true }).click()
+    const fileChooser = await fileChooserPromise
+    await fileChooser.setFiles({
+      name: 'focus-restore.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('焦点恢复验收\n\n导入完成后应返回原始触发按钮。'),
+    })
+    await expect(importDialog.locator('.document-preview-item')).toBeVisible()
+    const directSave = importDialog.getByRole('button', { name: '直接保存', exact: true })
+    await expect(directSave).toBeEnabled()
+    await directSave.click()
+    await expect(importDialog).toBeHidden()
+    await expect(importTrigger).toBeFocused()
 
     await workspaceModuleButton(page, 'materials').click()
     await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()

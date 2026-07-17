@@ -1969,13 +1969,8 @@
 
   .result-fullscreen .result-fullscreen-toolbar {
     justify-content: flex-start;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .result-fullscreen .result-fullscreen-toolbar::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
+    overflow: visible;
   }
 
   .result-fullscreen .result-fullscreen-control-group,

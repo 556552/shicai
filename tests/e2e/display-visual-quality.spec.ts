@@ -235,6 +235,8 @@ async function waitForGeneratedResults(page: Page) {
 }
 
 async function openFullscreenResults(page: Page) {
+  const noticeClose = page.locator('.system-status-notice').getByTitle('关闭')
+  if (await noticeClose.isVisible().catch(() => false)) await noticeClose.click()
   await page.getByTestId('generation-fullscreen').click()
   await expect(page.locator('.result-fullscreen-panel')).toBeVisible()
 }
@@ -295,19 +297,37 @@ test.describe('display visual quality gate', () => {
 
       expect(report.issues).toEqual([])
       expect(report.cardCount).toBeGreaterThan(0)
+
+      if (viewport.name === 'mobile') {
+        await openFullscreenResults(page)
+        const toolbarIssues = await page.locator('.result-fullscreen-toolbar').evaluate((toolbar) => {
+          const issues: string[] = []
+          const toolbarRect = toolbar.getBoundingClientRect()
+          const panel = toolbar.closest<HTMLElement>('.result-fullscreen-panel')
+          const panelRect = panel?.getBoundingClientRect()
+          if (!panelRect) return ['fullscreen panel missing']
+          if (toolbar.scrollWidth > toolbar.clientWidth + 1) issues.push('fullscreen toolbar requires horizontal scrolling')
+          for (const [index, control] of [...toolbar.querySelectorAll<HTMLElement>('button, select')].entries()) {
+            const rect = control.getBoundingClientRect()
+            if (rect.left < panelRect.left - 1 || rect.right > panelRect.right + 1) issues.push(`toolbar control ${index} is clipped`)
+            if (rect.top < toolbarRect.top - 1 || rect.bottom > toolbarRect.bottom + 1) issues.push(`toolbar control ${index} escapes toolbar bounds`)
+          }
+          return issues
+        })
+        expect(toolbarIssues).toEqual([])
+      }
     })
   }
 })
 
 test.describe('display screenshot regression', () => {
-  test.skip(({ browserName }) => process.env.DISPLAY_SCREENSHOT !== '1' || browserName !== 'chromium', 'set DISPLAY_SCREENSHOT=1 and use Chromium to run snapshot regression')
-
   for (const viewport of [
     { name: 'desktop-wide', width: 1440, height: 900 },
     { name: 'desktop', width: 1280, height: 800 },
     { name: 'mobile', width: 390, height: 844 },
   ]) {
-    test(`${viewport.name} result area matches baseline`, async ({ page }) => {
+    test(`${viewport.name} result area matches baseline`, async ({ page, browserName }, testInfo) => {
+      test.skip(process.env.DISPLAY_SCREENSHOT !== '1' || !['chromium', 'webkit'].includes(browserName) || testInfo.project.name === 'webkit-mobile', 'set DISPLAY_SCREENSHOT=1 and use Chromium or desktop WebKit')
       await page.setViewportSize(viewport)
       await generateLargeResult(page)
       await page.addStyleTag({
@@ -317,13 +337,14 @@ test.describe('display screenshot regression', () => {
           .media-result-box::-webkit-scrollbar { display: none; }
         `,
       })
-      await expect(page.locator('.media-result-box')).toHaveScreenshot(`display-${viewport.name}.png`, {
+      const engineSuffix = browserName === 'webkit' ? '-webkit' : ''
+      await expect(page.locator('.media-result-box')).toHaveScreenshot(`display-${viewport.name}${engineSuffix}.png`, {
         animations: 'disabled',
         maxDiffPixelRatio: 0.02,
       })
 
       await openFullscreenResults(page)
-      await expect(page.locator('.result-fullscreen-panel')).toHaveScreenshot(`display-fullscreen-${viewport.name}.png`, {
+      await expect(page.locator('.result-fullscreen-panel')).toHaveScreenshot(`display-fullscreen-${viewport.name}${engineSuffix}.png`, {
         animations: 'disabled',
         maxDiffPixelRatio: 0.02,
       })
