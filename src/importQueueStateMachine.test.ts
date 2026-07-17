@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { completeImportSessionIfIdle, failRunningImportSession, importBatchClientIds, importQueueFailurePolicy, recoverKnownImportFailures } from '../server/runtime/import-queue.mjs'
 import appSource from './App.tsx?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
+import importQueueSource from '../server/runtime/import-queue.mjs?raw'
 import importStagingSource from '../server/runtime/import-staging.mjs?raw'
 import tauriImportCommands from '../src-tauri/src/import_commands.rs?raw'
 import commandMetadata from '../shared/commandMetadata.mjs?raw'
@@ -117,5 +118,44 @@ describe('import queue state machine', () => {
     expect(refreshIndex).toBeGreaterThan(-1)
     expect(synchronizedIndex).toBeGreaterThan(refreshIndex)
     expect(appSource).toContain('window.setTimeout(() => void syncCompletedImports(), IMPORT_SESSION_POLL_MS)')
+  })
+
+  it('binds queue heartbeats and commits to the current worker lease', () => {
+    expect(importQueueSource).toContain("status = 'running' AND locked_by = ?")
+    expect(browserImportsRepository).toContain('IMPORT_QUEUE_LEASE_LOST')
+    expect(browserImportsRepository).toContain("AND status = 'running' AND locked_by = ?")
+
+    const leaseCheckIndex = browserImportsRepository.indexOf('started_at = COALESCE(started_at, CURRENT_TIMESTAMP)')
+    const transactionIndex = browserImportsRepository.indexOf('await conn.beginTransaction()', leaseCheckIndex)
+    expect(leaseCheckIndex).toBeGreaterThan(-1)
+    expect(transactionIndex).toBeGreaterThan(leaseCheckIndex)
+  })
+
+  it('keeps native session creation idempotent and validates staged files before enqueue', () => {
+    const createSection = tauriImportCommands.slice(
+      tauriImportCommands.indexOf('pub(crate) fn create_import_session'),
+      tauriImportCommands.indexOf('pub(crate) fn get_import_item_asset'),
+    )
+    const enqueueSection = tauriImportCommands.slice(
+      tauriImportCommands.indexOf('pub(crate) fn enqueue_import_session'),
+      tauriImportCommands.indexOf('pub(crate) fn update_import_session_priority'),
+    )
+
+    expect(createSection).toContain('INSERT IGNORE INTO import_sessions')
+    expect(createSection).not.toContain('ON DUPLICATE KEY UPDATE')
+    expect(createSection).not.toContain('DELETE FROM import_items')
+    expect(createSection).toContain('导入任务编号已被不同内容使用')
+    expect(enqueueSection).toContain('"queued" | "running" | "completed"')
+    expect(enqueueSection).toContain('fs::metadata')
+    expect(enqueueSection).toContain('导入图片暂存不完整')
+  })
+
+  it('wraps native asset staging in a transaction and preserves retry-safe files', () => {
+    const stageSection = tauriImportCommands.slice(0, tauriImportCommands.indexOf('pub(crate) fn check_import_capacity'))
+    expect(stageSection).toContain('START TRANSACTION')
+    expect(stageSection).toContain('ROLLBACK')
+    expect(stageSection).toContain('COMMIT')
+    expect(stageSection).toContain('cleanup_new_paths')
+    expect(stageSection).toContain('导入任务已经进入保存阶段')
   })
 })
