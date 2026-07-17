@@ -103,4 +103,15 @@ describe('Calendar Engine V1 contract', () => {
     )
     expect(formatZonedInstant(instant, 'Africa/Blantyre')).toBe('1900-01-01T12:00:00+02:10:18[Africa/Blantyre]')
   })
+
+  it('supports the complete first and last V1 birth dates', async () => {
+    const first = await calculateBazi({ ...validInput, date: { year: 1900, month: 1, day: 1 } })
+    const last = await calculateBazi({
+      ...validInput,
+      date: { year: 2100, month: 12, day: 31 },
+      time: { kind: 'unknown' },
+    })
+    expect(first.candidates).toHaveLength(1)
+    expect(last.candidates.length).toBeGreaterThan(1)
+  })
 })

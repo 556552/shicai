@@ -1,6 +1,7 @@
 export * from './errors'
 export * from './facts'
 export * from './pillars'
+export * from './presentation'
 export * from './result'
 export * from './solver'
 export * from './time'

@@ -1,4 +1,5 @@
 import { calendarError } from './errors'
+import { CALENDAR_SUPPORTED_RANGE } from './types'
 import type { CivilDate, CivilTime, EpochNanoseconds } from './types'
 
 export const NS_PER_SECOND = 1_000_000_000n
@@ -21,8 +22,20 @@ export function daysInMonth(year: number, month: number) {
 }
 
 export function validateCivilDate(date: CivilDate) {
-  if (!Number.isInteger(date.year) || date.year < 1900 || date.year > 2100) {
-    throw calendarError('DATA_OUT_OF_RANGE', '当前历法数据支持 1900 至 2100 年。', { year: date.year })
+  validateGregorianDate(date)
+  if (date.year < CALENDAR_SUPPORTED_RANGE.minYear || date.year > CALENDAR_SUPPORTED_RANGE.maxYear) {
+    throw calendarError(
+      'DATA_OUT_OF_RANGE',
+      `当前历法数据支持 ${CALENDAR_SUPPORTED_RANGE.minYear} 至 ${CALENDAR_SUPPORTED_RANGE.maxYear} 年。`,
+      { year: date.year },
+    )
+  }
+}
+
+/** Gregorian validity is separate from the narrower V1 birth-input range. */
+export function validateGregorianDate(date: CivilDate) {
+  if (!Number.isInteger(date.year)) {
+    throw calendarError('INVALID_DATE', '年份无效。', { year: date.year })
   }
   if (!Number.isInteger(date.month) || date.month < 1 || date.month > 12) {
     throw calendarError('INVALID_DATE', '月份无效。', { month: date.month })

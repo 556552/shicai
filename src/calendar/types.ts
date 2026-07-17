@@ -1,5 +1,7 @@
 export type EpochNanoseconds = bigint
 
+export const CALENDAR_SUPPORTED_RANGE = Object.freeze({ minYear: 1900, maxYear: 2100 })
+
 export type CivilDate = {
   year: number
   month: number

@@ -2,15 +2,18 @@ import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Copy, Download, Play, ShieldCheck } from 'lucide-react'
 import { downloadTextFileFromBrowser } from '../backend'
 import {
+  CALENDAR_SUPPORTED_RANGE,
   MIDNIGHT_BAZI_RULE,
   STANDARD_BAZI_RULE,
   availableTimeZones,
   calculateBazi,
+  describeBaziResult,
   formatBaziResultText,
   parseCivilDate,
   parseCivilTime,
   pillarsKey,
   serializeBaziResult,
+  timezoneDataVersion,
   type CalendarEngineResult,
   type CalendarInput,
 } from '../calendar'
@@ -64,6 +67,7 @@ function CandidateCard({ candidate, index }: { candidate: CalendarEngineResult['
         ))}
       </div>
       <div className="bazi-interval-list">
+        <small>适用出生时间（结束时刻不包含）</small>
         {candidate.intervals.map((interval, intervalIndex) => (
           <span key={`${interval.start}-${intervalIndex}`}>
             <i aria-hidden="true" />
@@ -91,6 +95,8 @@ export function BaziWorkspace() {
   const [notice, setNotice] = useState('')
   const [calculating, setCalculating] = useState(false)
   const zoneNames = useMemo(() => availableTimeZones(), [])
+  const timezoneVersion = useMemo(() => timezoneDataVersion().split('/').at(-1) ?? 'unknown', [])
+  const resultExplanation = useMemo(() => result ? describeBaziResult(result) : null, [result])
 
   function buildInput(): CalendarInput {
     const civilDate = parseCivilDate(date)
@@ -148,8 +154,8 @@ export function BaziWorkspace() {
     { label: '计算规则', value: result.rule.label },
     { label: '计算指纹', value: result.fingerprint.slice(0, 10) },
   ] : [
-    { label: '历法范围', value: '1900—2100' },
-    { label: '时区', value: 'IANA 2026b' },
+    { label: '历法范围', value: `${CALENDAR_SUPPORTED_RANGE.minYear}—${CALENDAR_SUPPORTED_RANGE.maxYear}` },
+    { label: '时区', value: `IANA ${timezoneVersion}` },
     { label: '区间规则', value: '[开始, 结束)' },
     { label: '计算方式', value: '本地完成' },
   ]
@@ -179,7 +185,14 @@ export function BaziWorkspace() {
           <div className="bazi-form-grid">
             <label className="bazi-field">
               <span>出生日期</span>
-              <NativeTextField type="date" min="1900-01-01" max="2100-12-31" value={date} onChange={(event) => setDate(event.target.value)} required />
+              <NativeTextField
+                type="date"
+                min={`${CALENDAR_SUPPORTED_RANGE.minYear}-01-01`}
+                max={`${CALENDAR_SUPPORTED_RANGE.maxYear}-12-31`}
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+                required
+              />
             </label>
             <label className="bazi-field bazi-zone-field">
               <span>出生地时区</span>
@@ -219,7 +232,9 @@ export function BaziWorkspace() {
           <div className="bazi-field-group">
             <span className="bazi-field-label">换日口径</span>
             <NativeSegmentedControl label="换日规则" options={RULE_OPTIONS} value={ruleId} onChange={setRuleId} />
-            <small className="bazi-helper">固定采用立春换年、十二节换月、出生地法定时间；边界归属下一时段。</small>
+            <small className="bazi-helper">
+              {RULE_OPTIONS.find((option) => option.value === ruleId)?.title}；固定采用立春换年、十二节换月，边界归属下一时段。
+            </small>
           </div>
 
           <details className="bazi-evidence">
@@ -255,6 +270,13 @@ export function BaziWorkspace() {
             {result.warnings.length ? (
               <div className="bazi-warning-list">
                 {result.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+              </div>
+            ) : null}
+            {resultExplanation ? (
+              <div className="bazi-result-guide" aria-label="候选结果说明">
+                <div><span>时间处理</span><p>{resultExplanation.timeHandling}</p></div>
+                <div><span>候选原因</span><p>{resultExplanation.candidateReason}</p></div>
+                <div><span>可信度</span><p>{resultExplanation.confidence}</p></div>
               </div>
             ) : null}
             <div className="bazi-candidate-list">

@@ -226,6 +226,36 @@
   margin: 0;
 }
 
+.bazi-result-guide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.bazi-result-guide > div {
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid color-mix(in srgb, var(--semantic-module-bazi) 12%, var(--apple-separator));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--semantic-module-bazi) 4%, var(--apple-surface));
+}
+
+.bazi-result-guide span,
+.bazi-interval-list > small {
+  color: var(--apple-text-tertiary);
+  font-size: 10px;
+  font-weight: 680;
+  letter-spacing: .03em;
+}
+
+.bazi-result-guide p {
+  margin: 5px 0 0;
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .bazi-candidate-list {
   display: grid;
   gap: 10px;
@@ -298,6 +328,10 @@
   padding: 10px 14px 12px;
   font-size: 11px;
   line-height: 1.4;
+}
+
+.bazi-interval-list > small {
+  margin-bottom: 2px;
 }
 
 .bazi-interval-list span {
@@ -390,7 +424,8 @@
   }
 
   .bazi-form-grid,
-  .bazi-trace-grid {
+  .bazi-trace-grid,
+  .bazi-result-guide {
     grid-template-columns: minmax(0, 1fr);
   }
 

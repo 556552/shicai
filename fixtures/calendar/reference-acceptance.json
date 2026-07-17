@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "calendar-reference-acceptance-v1",
+  "astronomy": {
+    "provider": "Astronomy Engine",
+    "version": "2.1.19",
+    "source": "https://github.com/cosinekitty/astronomy",
+    "toleranceSeconds": 90,
+    "sampleYears": [1900, 1912, 1950, 1970, 1984, 2000, 2024, 2026, 2050, 2099, 2100],
+    "jieLongitudes": {
+      "小寒": 285,
+      "立春": 315,
+      "惊蛰": 345,
+      "清明": 15,
+      "立夏": 45,
+      "芒种": 75,
+      "小暑": 105,
+      "立秋": 135,
+      "白露": 165,
+      "寒露": 195,
+      "立冬": 225,
+      "大雪": 255
+    }
+  },
+  "timezone": {
+    "provider": "ECMAScript Intl.DateTimeFormat / host ICU",
+    "fixture": "timezone.json",
+    "searchWindowHours": 18,
+    "instantChecks": [
+      { "zoneId": "Asia/Shanghai", "instant": "1900-01-01T00:00:00Z" },
+      { "zoneId": "Asia/Kathmandu", "instant": "1900-01-01T00:00:00Z" },
+      { "zoneId": "Asia/Kolkata", "instant": "1900-01-01T00:00:00Z" },
+      { "zoneId": "Europe/Paris", "instant": "1900-01-01T00:00:00Z" }
+    ]
+  }
+}

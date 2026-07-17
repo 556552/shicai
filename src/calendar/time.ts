@@ -5,7 +5,7 @@ import {
   epochNanosecondsToNaiveCivil,
   formatCivil,
   naiveCivilToEpochNanoseconds,
-  validateCivilDate,
+  validateGregorianDate,
   validateCivilTime,
 } from './civil'
 import type { CalendarFactProvider, CivilDate, CivilTime, EpochNanoseconds, InstantRange } from './types'
@@ -61,7 +61,7 @@ export function civilToInstants(
   zoneId: string,
   facts: CalendarFactProvider = DEFAULT_CALENDAR_FACT_PROVIDER,
 ): EpochNanoseconds[] {
-  validateCivilDate(date)
+  validateGregorianDate(date)
   validateCivilTime(time)
   if (!facts.hasTimeZone(zoneId)) throw calendarError('UNKNOWN_TIME_ZONE', `未知时区：${zoneId}`, { zoneId })
   const naive = naiveCivilToEpochNanoseconds(date, time)

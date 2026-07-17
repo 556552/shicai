@@ -1,12 +1,20 @@
 import { pillarsKey } from './pillars'
+import { describeBaziResult } from './presentation'
 import type { CalendarEngineResult } from './types'
 
 export function formatBaziResultText(result: CalendarEngineResult) {
+  const explanation = describeBaziResult(result)
   const lines = [
     `出生日期：${String(result.input.date.year).padStart(4, '0')}-${String(result.input.date.month).padStart(2, '0')}-${String(result.input.date.day).padStart(2, '0')}`,
     `时区：${result.input.zoneId}`,
     `规则：${result.rule.label} · 立春换年 · 节气换月`,
     `候选：${result.candidates.length} 组`,
+    '',
+    '计算说明：',
+    `- ${explanation.timeHandling}`,
+    `- ${explanation.candidateReason}`,
+    `- ${explanation.ruleHandling}`,
+    `- ${explanation.confidence}`,
     '',
   ]
   result.candidates.forEach((candidate, index) => {

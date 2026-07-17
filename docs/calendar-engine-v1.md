@@ -113,6 +113,8 @@ interface CalendarFactProvider {
 
 未来的 JPL 或新版 tzdb 必须通过新 Provider 接入，并产生新的数据版本。
 
+验收层独立于运行时 Provider：使用 `astronomy-engine@2.1.19` 交叉检查十二节太阳黄经，使用宿主 `Intl.DateTimeFormat` / ICU 交叉检查冻结时区向量。参考实现和阈值只作为发布门禁，不得被运行时代码调用。
+
 ## 7. Trace
 
 `CalculationTrace` 必须保留：
@@ -163,6 +165,8 @@ calendar-fingerprint-v1
 - 两个冻结规则集。
 
 生成脚本只用于人工升级数据包。任何重新生成都必须经过差异审查，不能作为测试步骤运行。
+
+`npm run check:calendar-release` 是 V1 专项发布门禁，必须同时通过黄金数据完整性、独立事实参考和历法专项测试。项目级 `check:release` 必须包含该门禁。
 
 ## 10. 兼容策略
 

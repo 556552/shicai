@@ -32,6 +32,7 @@ assert.match(tauriConfig, /"externalBin"/)
 assert.match(tauriConfig, /node-runtime/)
 assert.match(packageSource, /"check:version"/)
 assert.match(packageSource, /"check:desktop"/)
+assert.match(packageSource, /"check:calendar-release"/)
 
 const workflowDirectory = new URL('../.github/workflows/', import.meta.url)
 for (const file of await readdir(workflowDirectory)) {
