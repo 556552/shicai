@@ -87,6 +87,7 @@ export function MobileTabBar<T extends string>({
         <button
           aria-current={activeValue === item.value ? 'page' : undefined}
           className={activeValue === item.value ? 'mobile-nav-item active' : 'mobile-nav-item'}
+          data-mobile-tab-value={item.value}
           key={item.value}
           onClick={
             () => onChange(item.value)}

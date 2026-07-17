@@ -111,7 +111,8 @@ export function createBackgroundRenderProfile(
     lumaMid,
     chroma,
     dynamicStrength: safeEnvironment.reducedMotion ? 0 : clamp(baseDynamicStrength * lowPowerScale * (solidMaterial ? 0.68 : 1), 0.42, 1.08),
-    scrimOpacity: clamp((brightBackground ? 0.2 : 0.28) + chroma * 0.04 + (solidMaterial ? 0.18 : 0), 0.16, 0.58),
+    // Bright artwork needs a stronger reading veil; high-contrast mode must never rely on glass alone.
+    scrimOpacity: clamp((brightBackground ? 0.38 : 0.22) + chroma * 0.04 + (solidMaterial ? 0.18 : 0) + (highContrast ? 0.12 : 0), 0.2, 0.68),
     materialOpacity: solidMaterial ? clamp(baseMaterialOpacity + 0.18, 0.78, 0.92) : baseMaterialOpacity,
     surfaceTintOpacity: solidMaterial ? 0.08 : clamp(0.18 + chroma * 0.08 + (wideGamut ? 0.03 : 0), 0.16, 0.32),
     materialOutlineOpacity: clamp((solidMaterial ? 0.22 : 0.14) + (highContrast ? 0.12 : 0) + chroma * 0.04, 0.12, 0.38),

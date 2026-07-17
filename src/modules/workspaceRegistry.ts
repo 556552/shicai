@@ -17,6 +17,7 @@ export type WorkspaceModuleRegistration = {
   label: string
   load: () => Promise<unknown>
   mobile: boolean
+  mobilePlacement: 'primary' | 'more' | null
   permission: WorkspacePermission
   primary: boolean
   section: string
@@ -36,6 +37,7 @@ const registrations = [
     permission: 'workspace.generator.view',
     primary: true,
     mobile: true,
+    mobilePlacement: 'primary',
     icon: Shuffle,
     describe: (metrics) => metricDescription(metrics.random, '', '准备生成'),
     load: () => import('./generatorInspector'),
@@ -49,6 +51,7 @@ const registrations = [
     permission: 'workspace.materials.view',
     primary: true,
     mobile: true,
+    mobilePlacement: 'primary',
     icon: Layers,
     describe: (metrics) => metricDescription(metrics.materials, ' 条素材'),
     load: () => import('./materialLibraryWorkspace'),
@@ -62,6 +65,7 @@ const registrations = [
     permission: 'workspace.bazi.view',
     primary: true,
     mobile: true,
+    mobilePlacement: 'more',
     icon: CalendarRange,
     describe: () => '未知时辰候选排盘',
     load: () => import('./baziWorkspace'),
@@ -75,6 +79,7 @@ const registrations = [
     permission: 'workspace.history.view',
     primary: true,
     mobile: true,
+    mobilePlacement: 'primary',
     icon: History,
     describe: (metrics) => metricDescription(metrics.history, ' 条历史'),
     load: () => import('./historyPanel'),
@@ -88,6 +93,7 @@ const registrations = [
     permission: 'workspace.memory.view',
     primary: true,
     mobile: true,
+    mobilePlacement: 'primary',
     icon: Brain,
     describe: (metrics) => metricDescription(metrics.memory, ' 待复习'),
     load: () => import('./memoryWorkspace'),
@@ -101,6 +107,7 @@ const registrations = [
     permission: 'workspace.imports.view',
     primary: true,
     mobile: true,
+    mobilePlacement: 'more',
     icon: Upload,
     describe: (metrics) => typeof metrics.imports === 'string' ? metrics.imports : `活动 ${metrics.imports ?? 0}`,
     load: () => import('./importsWorkspacePage'),
@@ -113,7 +120,8 @@ const registrations = [
     keywords: ['background', 'image', '背景'],
     permission: 'workspace.backgrounds.view',
     primary: false,
-    mobile: false,
+    mobile: true,
+    mobilePlacement: 'more',
     icon: ImagePlus,
     describe: (metrics) => metricDescription(metrics.backgrounds, ' 张背景'),
     load: () => import('./backgroundsWorkspacePage'),
@@ -138,6 +146,13 @@ export function registeredWorkspaceModules(options: { mobile?: boolean; primary?
   return WORKSPACE_MODULE_REGISTRY
     .filter((registration) => options.primary === undefined || registration.primary === options.primary)
     .filter((registration) => options.mobile === undefined || registration.mobile === options.mobile)
+    .map((registration) => registration.id)
+}
+
+/** Keeps the five-item tab bar and its overflow destinations driven by the module registry. */
+export function registeredMobileWorkspaceModules(placement: 'primary' | 'more') {
+  return WORKSPACE_MODULE_REGISTRY
+    .filter((registration) => registration.mobile && registration.mobilePlacement === placement)
     .map((registration) => registration.id)
 }
 

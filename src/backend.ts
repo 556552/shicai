@@ -7,6 +7,10 @@ import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 
 type Payload = Record<string, unknown>
 
+export type BackendRequestOptions = {
+  signal?: AbortSignal
+}
+
 type ImportResult = {
   fileName: string
   content: string
@@ -77,12 +81,18 @@ function sleep(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
-function requestTimeoutSignal(ms: number) {
+function requestTimeoutSignal(ms: number, externalSignal?: AbortSignal) {
   const controller = new AbortController()
   const timeoutId = window.setTimeout(() => controller.abort(), ms)
+  const abortFromExternal = () => controller.abort(externalSignal?.reason)
+  if (externalSignal?.aborted) abortFromExternal()
+  else externalSignal?.addEventListener('abort', abortFromExternal, { once: true })
   return {
     signal: controller.signal,
-    cleanup: () => window.clearTimeout(timeoutId),
+    cleanup: () => {
+      window.clearTimeout(timeoutId)
+      externalSignal?.removeEventListener('abort', abortFromExternal)
+    },
   }
 }
 
@@ -154,12 +164,14 @@ export function clearAccessToken() {
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
-export async function callBackend<T>(command: BackendCommandName, payload: Payload = {}) {
+export async function callBackend<T>(command: BackendCommandName, payload: Payload = {}, options: BackendRequestOptions = {}) {
   const validatedPayload = validateCommandPayload(command, payload)
+  if (options.signal?.aborted) throw new DOMException('已取消操作', 'AbortError')
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
     return invoke<T>(command, validatedPayload)
   }
   const apiBase = await resolveApiBase()
+  if (options.signal?.aborted) throw new DOMException('已取消操作', 'AbortError')
 
   const id = requestId()
   const headers = authorizedHeaders({
@@ -171,16 +183,17 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response
-    const timeout = retryable ? requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS) : null
+    const timeout = retryable ? requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS, options.signal) : null
     try {
       response = await fetch(`${apiBase}/api/${command}`, {
         method: 'POST',
         headers,
         credentials: 'include',
         body: JSON.stringify(validatedPayload),
-        signal: timeout?.signal,
+        signal: timeout?.signal ?? options.signal,
       })
     } catch (error) {
+      if (options.signal?.aborted) throw new DOMException('已取消操作', 'AbortError')
       if (attempt < maxAttempts) {
         await sleep(350 * attempt)
         continue

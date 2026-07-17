@@ -786,11 +786,29 @@ function ResultDisplayCard({
   const [actionsOpen, setActionsOpen] = useState(false)
   const hasMedia = Boolean(assetSlots.length || display.kind === 'media' || display.kind === 'mixed')
   const rawText = visibleRawText(display)
+  const normalizedTitle = normalizeDisplayFragment(display.title)
+  const visibleFields = display.fields.filter((field) => {
+    if (field.label !== '编号' && field.label !== '模块') return true
+    const value = normalizeDisplayFragment(field.value)
+    return !value || !normalizedTitle.includes(value)
+  })
+  const subtitle = display.subtitle
+    .split(' · ')
+    .filter((part) => part !== displayKindLabel(display.kind))
+    .join(' · ')
+  const listSummary = normalizeDisplayFragment(display.summary) === normalizedTitle ? display.body : display.summary
   const showRaw = mode === 'raw' || (isExpanded && Boolean(rawText))
   const showReader = mode === 'reader'
-  const showFields = mode !== 'raw' && mode !== 'reader' && display.fields.length > 0
+  const showFields = mode !== 'raw' && mode !== 'reader' && mode !== 'list' && visibleFields.length > 0
   const showFieldTable = showFields && (mode === 'table' || display.kind === 'table')
-  const bodyText = showRaw ? rawText : showReader ? display.body || display.summary || rawText : display.body
+  const bodyText = showRaw
+    ? rawText
+    : showReader
+      ? display.body || display.summary || rawText
+      : mode === 'list' || showFields
+        ? ''
+        : display.body
+  const titleRepeatedByBody = display.kind === 'code'
   const showMarkdown = !showRaw && shouldRenderMarkdownDisplay(bodyText, display.kind, markdownConfig)
   const canExpand =
     mode !== 'raw' &&
@@ -819,9 +837,9 @@ function ResultDisplayCard({
               <span className="media-result-card-meta">
                 <span>{display.index + 1}</span>
                 <span>{displayKindLabel(display.kind)}</span>
-                {display.subtitle ? <em>{display.subtitle}</em> : null}
+                {subtitle ? <em>{subtitle}</em> : null}
               </span>
-              <strong>{display.title}</strong>
+              {!titleRepeatedByBody ? <strong>{display.title}</strong> : null}
               {display.quality.score < 75 ? (
                 <small className="display-quality-note" title={display.riskFlags.join(', ')}>
                   展示评分 {display.quality.score}，建议查看原文
@@ -854,13 +872,13 @@ function ResultDisplayCard({
             ) : null}
           </div>
 
-          {mode === 'list' && !showRaw ? (
-            <p className="display-summary">{display.summary || display.title}</p>
+          {mode === 'list' && !showRaw && listSummary ? (
+            <p className="display-summary">{listSummary}</p>
           ) : null}
 
           {showFieldTable ? (
             <div className="display-field-table">
-              {display.fields.map(
+              {visibleFields.map(
                 (field, index) => (
                 <div key={`${field.label}-${index}`}>
                   <span>{field.label}</span>
@@ -870,7 +888,7 @@ function ResultDisplayCard({
             </div>
           ) : showFields ? (
             <div className="display-field-list">
-              {display.fields.map(
+              {visibleFields.map(
                 (field, index) => (
                 <span key={`${field.label}-${index}`}>
                   <em>{field.label}</em>
@@ -917,6 +935,10 @@ function ResultDisplayCard({
   )
 
   return safeRenderer ? <DisplayCardBoundary display={display}>{card}</DisplayCardBoundary> : card
+}
+
+function normalizeDisplayFragment(value: string) {
+  return value.normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
 }
 
 function displayKindLabel(kind: DisplayItem['kind']) {

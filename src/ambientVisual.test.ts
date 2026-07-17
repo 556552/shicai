@@ -5,6 +5,7 @@ import {
   backgroundRenderProfileStyle,
   createBackgroundRenderProfile,
   cssColorToRgbUnit,
+  DEFAULT_BACKGROUND_RENDER_ENVIRONMENT,
   resolveBackgroundRenderQuality,
 } from './modules/backgroundColorPipeline'
 import {
@@ -112,5 +113,20 @@ describe('ambient visual algorithms', () => {
     expect(profile.materialMode).toBe('solid')
     expect(profile.materialBlurPx).toBe(0)
     expect(profile.powerMode).toBe('constrained')
+  })
+
+  it('adds a stronger reading veil for bright and high-contrast backgrounds', () => {
+    const color = (channel: number) => ['rgb', `(${channel} ${channel} ${channel})`].join('')
+    const darkPalette = { primary: color(8), secondary: color(16), accent: color(24) }
+    const brightPalette = { primary: color(255), secondary: color(244), accent: color(238) }
+    const dark = createBackgroundRenderProfile(darkPalette)
+    const bright = createBackgroundRenderProfile(brightPalette)
+    const highContrast = createBackgroundRenderProfile(
+      brightPalette,
+      { ...DEFAULT_BACKGROUND_RENDER_ENVIRONMENT, contrastMode: 'high' },
+    )
+
+    expect(bright.scrimOpacity).toBeGreaterThan(dark.scrimOpacity)
+    expect(highContrast.scrimOpacity).toBeGreaterThan(bright.scrimOpacity)
   })
 })

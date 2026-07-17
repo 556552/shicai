@@ -116,7 +116,6 @@ import {
   ContentPane,
   DialogPortal,
   InspectorPane,
-  MobileTabBar,
   NativeButton,
   NativeEmptyState,
   NativeMenu,
@@ -171,6 +170,7 @@ import {
   MAX_COMPLEX_MATERIAL_ITEMS,
   MAX_IMAGES_PER_MATERIAL,
   MAX_GENERATION_COUNT,
+  MobileWorkspaceNavigation,
   MaterialsInspector,
   MaterialDetailDialog,
   MEDIA_RESULT_PAGE_SIZE,
@@ -187,7 +187,6 @@ import {
   WorkspacePageOverview,
   WorkspaceSystemButton,
   preloadWorkspaceModule,
-  registeredWorkspaceModules,
   workspaceRegistration,
   appendStoredDisplayFeedback,
   complexDraftBatches,
@@ -790,6 +789,7 @@ function App() {
   const inspectorTriggerRef = useRef<HTMLButtonElement | null>(null)
   const fullscreenControlsTimerRef = useRef<number | null>(null)
   const generationCancelRequestedRef = useRef(false)
+  const generationAbortControllerRef = useRef<AbortController | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
   const themeMode = normalizeThemeMode(data?.settings.theme)
@@ -4580,12 +4580,15 @@ function App() {
     filters,
     seed,
     previous,
+    signal,
   }: {
     count: number
     filters?: RandomCandidateFilters
     seed?: string
     previous: RandomPreviousState
+    signal?: AbortSignal
   }): Promise<RandomSelectionResult<MaterialItem>> {
+    if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
     const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
     const mergedFilters = mergedRandomFilters(filters)
     const previousSize = Array.from(previous.selectedItemIds ?? []).length + Array.from(previous.selectedUniqueKeys ?? []).length
@@ -4610,11 +4613,13 @@ function App() {
         rule: { ...randomRule, engine: 'server' },
         previous,
         recentHistoryLimit: recentHistoryExcludeCount > 0 ? recentHistoryExcludeCount : undefined,
-      }).catch((error) => {
+      }, { signal }).catch((error) => {
         randomError = error
         return null
       })
     }
+
+    if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
 
     if (randomResult) return randomResult
 
@@ -4633,6 +4638,7 @@ function App() {
     count: number,
     seed: string,
     previous: RandomPreviousState,
+    signal?: AbortSignal,
   ): Promise<{ selections: RandomSelection<MaterialItem>[]; meta: ResultPayloadMeta }> {
     const selections: RandomSelection<MaterialItem>[] = []
     let rollingPrevious = previous
@@ -4640,6 +4646,7 @@ function App() {
     const quotaRules = randomQuotaRules.slice(0, count)
 
     for (const rule of quotaRules) {
+      if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
       const quotaCount = Math.min(rule.count, count - selections.length)
       if (quotaCount <= 0) continue
       const batch = await drawRandomBatch({
@@ -4647,6 +4654,7 @@ function App() {
         filters: quotaFilters(rule),
         seed: seed ? `${seed}:${rule.scope}:${rule.value}` : undefined,
         previous: rollingPrevious,
+        signal,
       })
       selections.push(...batch.selections)
       rollingPrevious = appendPreviousSelections(rollingPrevious, batch.selections)
@@ -4660,6 +4668,7 @@ function App() {
         filters: randomBaseFilters,
         seed: seed || undefined,
         previous: rollingPrevious,
+        signal,
       })
       selections.push(...batch.selections)
       lastMeta = batch.meta
@@ -4737,6 +4746,8 @@ function App() {
       return
     }
     generationCancelRequestedRef.current = false
+    const generationController = new AbortController()
+    generationAbortControllerRef.current = generationController
     setGenerationProgress({
       current: 1,
       detail: `候选 ${randomPoolRisk.availableCount} 条 · 目标 ${count} 条`,
@@ -4761,7 +4772,7 @@ function App() {
           }
         : {}
       setGenerationProgress({ current: 2, detail: `目标 ${count} 条`, label: '正在执行随机规则', total: 4 })
-      const drawn = await drawRandomSelections(count, seed, previousRandomState)
+      const drawn = await drawRandomSelections(count, seed, previousRandomState, generationController.signal)
       if (generationCancelRequestedRef.current) {
         setNotice('已取消本次生成，未写入结果')
         return
@@ -4821,13 +4832,15 @@ function App() {
       }
       })
     } finally {
+      if (generationAbortControllerRef.current === generationController) generationAbortControllerRef.current = null
       setGenerationProgress(null)
     }
   }
 
   function cancelGeneration() {
     generationCancelRequestedRef.current = true
-    setGenerationProgress((current) => current ? { ...current, detail: '当前阶段结束后安全停止', label: '正在取消' } : null)
+    generationAbortControllerRef.current?.abort()
+    setGenerationProgress((current) => current ? { ...current, detail: '正在停止当前请求', label: '正在取消' } : null)
   }
 
   function updateResultRows(nextRows: ResultDraftRow[]) {
@@ -6415,14 +6428,12 @@ function App() {
         </div>
       ) : null}
 
-      <MobileTabBar<MobileView>
-        activeValue={mobileView === 'groups' || mobileView === 'backgrounds' ? 'materials' : mobileView}
-        onChange={showMobileView}
-        items={registeredWorkspaceModules({ mobile: true }).map((module) => ({
-          value: module,
-          label: workspaceRegistration(module).label.replace('库', '').replace('任务', ''),
-          icon: <WorkspaceIcon module={module} />,
-        }))}
+      <MobileWorkspaceNavigation
+        backgroundCount={backgroundAssetTotalCount}
+        mobileView={mobileView}
+        runningImportCount={runningImportSessions.length}
+        onOpenSettings={openSystemSettingsCommand}
+        onOpenWorkspace={showMobileView}
       />
 
       <Workspace className={`${inspectorVisible ? 'inspector-visible' : 'inspector-hidden'} ${inspectorUsesSheet ? 'inspector-sheet' : ''}`}>

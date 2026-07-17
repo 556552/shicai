@@ -912,7 +912,21 @@ test.describe('native visual acceptance', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openApp(page)
 
-    await expect(page.locator('.mobile-nav')).toBeVisible()
+    const mobileNav = page.locator('.mobile-nav')
+    await expect(mobileNav).toBeVisible()
+    await expect(mobileNav.getByRole('button')).toHaveCount(5)
+    await expect(mobileNav.getByRole('button', { name: '更多' })).toBeVisible()
+    expect(await mobileNav.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(1)
+
+    const moreTrigger = mobileNav.getByRole('button', { name: '更多' })
+    await moreTrigger.click()
+    const moreSheet = page.getByRole('dialog', { name: '更多工作区' })
+    await expect(moreSheet).toBeVisible()
+    await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(3)
+    await page.keyboard.press('Escape')
+    await expect(moreSheet).toBeHidden()
+    await expect(moreTrigger).toBeFocused()
+
     await page.locator('.mobile-nav').getByRole('button', { name: '历史' }).click()
     await expect(page.locator('.workspace-module-history')).toBeVisible()
 
@@ -958,5 +972,30 @@ test.describe('native visual acceptance', () => {
     })
 
     expect(materialDialogReport).toEqual([])
+  })
+
+  test('200 percent effective zoom keeps primary navigation visible and operable', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 800 })
+    await openApp(page)
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' })
+
+    const nav = page.locator('.mobile-nav')
+    await expect(nav).toBeVisible()
+    await expect(nav.getByRole('button')).toHaveCount(5)
+    const report = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll<HTMLElement>('.mobile-nav button')]
+      return {
+        horizontalOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        undersizedTargets: buttons.filter((button) => {
+          const rect = button.getBoundingClientRect()
+          return rect.width < 44 || rect.height < 44
+        }).length,
+      }
+    })
+
+    expect(report.horizontalOverflow).toBeLessThanOrEqual(1)
+    expect(report.undersizedTargets).toBe(0)
+    await nav.getByRole('button', { name: '更多' }).click()
+    await expect(page.getByRole('dialog', { name: '更多工作区' })).toBeVisible()
   })
 })
