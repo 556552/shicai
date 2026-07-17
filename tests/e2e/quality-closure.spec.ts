@@ -198,8 +198,9 @@ test('imports onboarding presents one clear primary action', async ({ page }, te
 
 test('system settings reports the active database driver truthfully', async ({ page }, testInfo) => {
   const settingsButton = testInfo.project.name === 'webkit-mobile'
-    ? page.getByRole('button', { name: '设置', exact: true })
+    ? page.locator('.topbar-more-anchor').getByRole('button', { name: '设置', exact: true })
     : page.locator('.sidebar-system-button')
+  if (testInfo.project.name === 'webkit-mobile') await page.getByRole('button', { name: '更多', exact: true }).click()
   await settingsButton.click()
   const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
   await expect(dialog).toBeVisible()

@@ -262,6 +262,7 @@ export function DocumentImportDialog({
   const pdfGalleryTarget = activePdfGalleryItem
   const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
   const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
+  const importWorkflowStage = disabled && items.length ? 3 : loading ? (fileName ? 1 : 0) : items.length ? 2 : 0
   const filteredItems = useMemo(
     () => items
       .map((item, index) => ({ item, index }))
@@ -2060,6 +2061,15 @@ export function DocumentImportDialog({
           </div>
           <NativeButton className="native-icon-action" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
         </header>
+
+        <ol className="document-import-stages" aria-label="导入进度">
+          {['上传', '解析', '识别', '保存'].map((label, index) => (
+            <li data-state={index < importWorkflowStage ? 'complete' : index === importWorkflowStage ? 'active' : 'pending'} key={label}>
+              <span>{index < importWorkflowStage ? '✓' : index + 1}</span>
+              <strong>{label}</strong>
+            </li>
+          ))}
+        </ol>
 
         <div className="document-import-toolbar">
           <div className="document-toolbar-actions">

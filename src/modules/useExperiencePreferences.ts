@@ -4,11 +4,14 @@ import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
   moveWorkspaceModuleInOrder,
   readRecentOpenEntries,
+  readStoredInspectorModes,
   readStoredWorkspaceModuleOrder,
   rememberRecentOpenEntry,
   writeRecentOpenEntries,
+  writeStoredInspectorModes,
   writeStoredWorkspaceModuleOrder,
   type RecentOpenEntry,
+  type InspectorMode,
   type UserThemeMode,
 } from './userExperience'
 import type { WorkspaceModule } from './workspaceRegistry'
@@ -40,6 +43,7 @@ export function useExperiencePreferences({
 }: UseExperiencePreferencesOptions) {
   const [workspaceModuleOrder, setWorkspaceModuleOrder] = useState<WorkspaceModule[]>(readStoredWorkspaceModuleOrder)
   const [recentOpenEntries, setRecentOpenEntries] = useState<RecentOpenEntry[]>(readRecentOpenEntries)
+  const [inspectorModes, setInspectorModes] = useState<Partial<Record<WorkspaceModule, InspectorMode>>>(readStoredInspectorModes)
   const browserAccessQrSvg = useMemo(
     () => browserMode ? mobileAccessQrSvg(browserAddress) : '',
     [browserAddress, browserMode],
@@ -83,13 +87,27 @@ export function useExperiencePreferences({
     writeStoredWorkspaceModuleOrder(DEFAULT_WORKSPACE_MODULE_ORDER)
   }
 
+  function inspectorModeFor(module: WorkspaceModule): InspectorMode {
+    return inspectorModes[module] ?? 'auto'
+  }
+
+  function updateInspectorModePreference(module: WorkspaceModule, mode: InspectorMode) {
+    setInspectorModes((current) => {
+      const next = { ...current, [module]: mode }
+      writeStoredInspectorModes(next)
+      return next
+    })
+  }
+
   return {
     browserAccessQrSvg,
+    inspectorModeFor,
     moveWorkspaceModulePreference,
     recentOpenEntries,
     rememberRecentOpen,
     resetWorkspaceModulePreference,
     toggleThemeMode,
+    updateInspectorModePreference,
     updateThemeMode: onThemeModeChange,
     workspaceModuleOrder,
   }

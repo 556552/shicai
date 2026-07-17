@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  MoreHorizontal,
   X,
 } from 'lucide-react'
 import {
@@ -57,6 +58,7 @@ import {
   DialogPortal,
   NativeButton,
   NativeEmptyState,
+  NativePopover,
   NativeSegmentedControl,
   NativeSelectField
 } from './ui/native'
@@ -781,6 +783,7 @@ function ResultDisplayCard({
   onOpenImage?: (images: PreviewImage[], index: number) => void
   measureRef?: (element: HTMLElement | null) => void
 }) {
+  const [actionsOpen, setActionsOpen] = useState(false)
   const hasMedia = Boolean(assetSlots.length || display.kind === 'media' || display.kind === 'mixed')
   const rawText = visibleRawText(display)
   const showRaw = mode === 'raw' || (isExpanded && Boolean(rawText))
@@ -810,30 +813,45 @@ function ResultDisplayCard({
 
   const card = (
     <article className={cardClass} ref={measureRef}>
-        <span className="media-result-index">{display.index + 1}</span>
         <div className="media-result-content">
           <div className="media-result-card-head">
             <div>
+              <span className="media-result-card-meta">
+                <span>{display.index + 1}</span>
+                <span>{displayKindLabel(display.kind)}</span>
+                {display.subtitle ? <em>{display.subtitle}</em> : null}
+              </span>
               <strong>{display.title}</strong>
-              <em>{display.subtitle}</em>
               {display.quality.score < 75 ? (
                 <small className="display-quality-note" title={display.riskFlags.join(', ')}>
                   展示评分 {display.quality.score}，建议查看原文
                 </small>
               ) : null}
             </div>
-            <div className="display-card-tools">
-              {onCopyDisplay ? (
-                <NativeButton type="button" onClick={onCopyDisplay}>
-                  复制
-                </NativeButton>
-              ) : null}
-              {onFeedback ? (
-                <NativeButton type="button" onClick={onFeedback}>
-                  展示不好
-                </NativeButton>
-              ) : null}
-            </div>
+            {onCopyDisplay || onFeedback ? (
+              <span
+                className="display-card-menu-anchor"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false)
+                }}
+              >
+                <NativePopover
+                  open={actionsOpen}
+                  placement="bottom-end"
+                  aria-label={`第 ${display.index + 1} 条结果操作`}
+                  anchor={(
+                    <NativeButton className="native-icon-action" type="button" aria-label={`第 ${display.index + 1} 条结果更多操作`} aria-expanded={actionsOpen} onClick={() => setActionsOpen((open) => !open)}>
+                      <MoreHorizontal size={17} />
+                    </NativeButton>
+                  )}
+                >
+                  <div className="display-card-menu">
+                    {onCopyDisplay ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onCopyDisplay() }}>复制</NativeButton> : null}
+                    {onFeedback ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onFeedback() }}>展示反馈</NativeButton> : null}
+                  </div>
+                </NativePopover>
+              </span>
+            ) : null}
           </div>
 
           {mode === 'list' && !showRaw ? (
@@ -899,6 +917,18 @@ function ResultDisplayCard({
   )
 
   return safeRenderer ? <DisplayCardBoundary display={display}>{card}</DisplayCardBoundary> : card
+}
+
+function displayKindLabel(kind: DisplayItem['kind']) {
+  return ({
+    code: '代码',
+    list: '列表',
+    markdown: '文稿',
+    media: '媒体',
+    mixed: '混合',
+    table: '表格',
+    text: '文本',
+  } as Partial<Record<DisplayItem['kind'], string>>)[kind] ?? '内容'
 }
 
 function highlightReaderText(text: string, readerConfig?: DisplayReaderConfig) {

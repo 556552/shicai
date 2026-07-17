@@ -1,5 +1,5 @@
 import { Check, ImagePlus, Layers, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { type MouseEvent, useMemo, useState } from 'react'
 import {
   categoryIdForNewGroup,
   materialGroupsForCategory,
@@ -32,7 +32,7 @@ export type MaterialLibraryWorkspaceProps = {
   onDeleteCategory: (category: MaterialCategory) => void
   onDeleteGroup: (group: MaterialGroup) => void
   onOpenBackgrounds: () => void
-  onOpenGroup: (groupId: number) => void | Promise<void>
+  onOpenGroup: (groupId: number, event?: MouseEvent<HTMLButtonElement>) => void | Promise<void>
   onRenameCategory: (categoryId: number, name: string) => Promise<boolean>
   onRenameGroup: (groupId: number, name: string) => Promise<boolean>
 }
@@ -373,7 +373,7 @@ export function MaterialLibraryWorkspace({
                       className="material-library-card-main"
                       type="button"
                       aria-current={active ? 'page' : undefined}
-                      onClick={() => void onOpenGroup(group.id)}
+                      onClick={(event) => void onOpenGroup(group.id, event)}
                       disabled={!statusOk || busy}
                     >
                       <WorkspaceIcon module="materials" size="card" />
@@ -389,7 +389,7 @@ export function MaterialLibraryWorkspace({
                         </>
                       ) : (
                         <>
-                          <NativeButton className="native-action-button" type="button" onClick={() => void onOpenGroup(group.id)} disabled={!statusOk || busy}>打开</NativeButton>
+                          <NativeButton className="native-action-button" type="button" onClick={(event) => void onOpenGroup(group.id, event)} disabled={!statusOk || busy}>打开</NativeButton>
                           <NativeButton
                             className="native-icon-action compact"
                             type="button"

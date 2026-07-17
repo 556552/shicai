@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { NativeButton } from '../ui/NativeButton'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
 
 const WORKSPACE_ICON_SIZES = {
@@ -116,8 +117,26 @@ export function WorkspaceModuleLoading({ module }: { module: WorkspaceModule }) 
       <WorkspaceIcon module={module} size="page" />
       <span>
         <strong>正在载入{workspaceRegistration(module).label}</strong>
-        <small>功能代码仅在需要时加载。</small>
+        <small>正在准备页面结构与本地状态。</small>
       </span>
+      <i aria-hidden="true"><b /><b /><b /></i>
+    </section>
+  )
+}
+
+/** Mirrors the real shell so first paint feels continuous instead of blocked by a generic overlay. */
+export function AppInitialLoading({ errorMessage, onRetry }: { errorMessage?: string; onRetry?: () => void }) {
+  return (
+    <section className="app-initial-loading" role={errorMessage ? 'alert' : 'status'} aria-live="polite" aria-label={errorMessage ? '应用载入失败' : '正在载入应用'}>
+      <aside aria-hidden="true"><i /><i /><i /><i /><i /></aside>
+      <div>
+        <header><span /><strong /></header>
+        <section><i /><i /><i /><i /></section>
+        <article><strong /><span /><span /><span /></article>
+      </div>
+      {errorMessage ? (
+        <p className="app-initial-loading-error"><strong>载入未完成</strong><span>{errorMessage}</span>{onRetry ? <NativeButton type="button" onClick={onRetry}>重试</NativeButton> : null}</p>
+      ) : <p>正在载入工作区与素材库…</p>}
     </section>
   )
 }

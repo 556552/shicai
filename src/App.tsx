@@ -1,7 +1,6 @@
 import {
   BookOpen,
   Brain,
-  CalendarDays,
   Check,
   ArrowDown,
   ArrowUp,
@@ -19,6 +18,8 @@ import {
   Lock,
   Maximize2,
   Moon,
+  MoreHorizontal,
+  PanelRight,
   Pencil,
   Pin,
   Play,
@@ -81,7 +82,6 @@ import {
   type ImportTarget,
 } from './importPreview'
 import {
-  createSeededRandom,
   formatResult,
   parseResultForFullscreen,
   type ExtendedOutputFormat,
@@ -120,6 +120,7 @@ import {
   NativeButton,
   NativeEmptyState,
   NativeMenu,
+  NativePopover,
   NativeSearchField,
   NativeSelectField,
   NativeTextArea,
@@ -260,6 +261,7 @@ import {
   readBackgroundRenderEnvironment,
   resolveBackgroundRenderQuality,
   AmbientSurface,
+  AppInitialLoading,
   moveArrayItem,
   nextMemoryNotifyDateTime,
   normalizeImportedText,
@@ -522,7 +524,6 @@ function App() {
   const [quoteTagFilter, setQuoteTagFilter] = useState('')
   const [quoteSortMode, setQuoteSortMode] = useState<QuoteSortMode>('updated_desc')
   const [currentQuoteId, setCurrentQuoteId] = useState<number | null>(null)
-  const [quoteClickEffectKey, setQuoteClickEffectKey] = useState(0)
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null)
   const [editingQuoteValue, setEditingQuoteValue] = useState('')
   const [editingQuoteWeight, setEditingQuoteWeight] = useState(1)
@@ -582,6 +583,12 @@ function App() {
   const [moveNewGroupName, setMoveNewGroupName] = useState('')
   const [lastSave, setLastSave] = useState<LastSave | null>(null)
   const [generationCount, setGenerationCount] = useState(100)
+  const [generationProgress, setGenerationProgress] = useState<{
+    current: number
+    detail: string
+    label: string
+    total: number
+  } | null>(null)
   const [allowRepeat, setAllowRepeat] = useState(true)
   const [includeIndex, setIncludeIndex] = useState(false)
   const [autoDeduplicate, setAutoDeduplicate] = useState(true)
@@ -669,6 +676,10 @@ function App() {
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [fullscreenMediaDetailsVisible, setFullscreenMediaDetailsVisible] = useState(false)
+  const [fullscreenMoreOpen, setFullscreenMoreOpen] = useState(false)
+  const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true)
+  const [topbarMoreOpen, setTopbarMoreOpen] = useState(false)
+  const [viewportWidth, setViewportWidth] = useState(() => typeof window === 'undefined' ? 1440 : window.innerWidth)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
@@ -774,16 +785,23 @@ function App() {
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
   const documentImportTriggerRef = useRef<HTMLElement | null>(null)
   const documentImportTriggerRegionRef = useRef<'inspector' | 'main' | null>(null)
+  const backgroundLibraryTriggerRef = useRef<HTMLElement | null>(null)
+  const materialLibraryTriggerRef = useRef<HTMLElement | null>(null)
+  const inspectorTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const fullscreenControlsTimerRef = useRef<number | null>(null)
+  const generationCancelRequestedRef = useRef(false)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
   const themeMode = normalizeThemeMode(data?.settings.theme)
   const {
     browserAccessQrSvg,
+    inspectorModeFor,
     moveWorkspaceModulePreference,
     recentOpenEntries,
     rememberRecentOpen,
     resetWorkspaceModulePreference,
     toggleThemeMode,
+    updateInspectorModePreference,
     updateThemeMode,
     workspaceModuleOrder,
   } = useExperiencePreferences({
@@ -792,6 +810,50 @@ function App() {
     themeMode,
     onThemeModeChange: updateThemeModeSetting,
   })
+  const inspectorMode = inspectorModeFor(activeWorkspaceModule)
+  const inspectorVisible = inspectorMode === 'open' || (inspectorMode === 'auto' && viewportWidth >= 1680)
+  const inspectorUsesSheet = inspectorVisible && viewportWidth < 1440
+
+  useEffect(() => {
+    const updateViewportWidth = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', updateViewportWidth)
+    return () => window.removeEventListener('resize', updateViewportWidth)
+  }, [])
+
+  const closeInspector = useCallback(() => {
+    updateInspectorModePreference(activeWorkspaceModule, 'closed')
+    window.requestAnimationFrame(() => inspectorTriggerRef.current?.focus())
+  }, [activeWorkspaceModule, updateInspectorModePreference])
+
+  const toggleInspector = useCallback(() => {
+    updateInspectorModePreference(activeWorkspaceModule, inspectorVisible ? 'closed' : 'open')
+  }, [activeWorkspaceModule, inspectorVisible, updateInspectorModePreference])
+
+  const revealFullscreenControls = useCallback(() => {
+    setFullscreenControlsVisible(true)
+    if (fullscreenControlsTimerRef.current !== null) window.clearTimeout(fullscreenControlsTimerRef.current)
+    fullscreenControlsTimerRef.current = window.setTimeout(() => setFullscreenControlsVisible(false), 2800)
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'i') {
+        event.preventDefault()
+        if (inspectorVisible) closeInspector()
+        else toggleInspector()
+      } else if (event.key === 'Escape' && inspectorUsesSheet) {
+        closeInspector()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [closeInspector, inspectorUsesSheet, inspectorVisible, toggleInspector])
+
+  useEffect(() => {
+    return () => {
+      if (fullscreenControlsTimerRef.current !== null) window.clearTimeout(fullscreenControlsTimerRef.current)
+    }
+  }, [])
   applyHistoryDetailRef.current = applyHistoryDetail
 
   confirmDialogKeyboardRef.current = {
@@ -823,7 +885,23 @@ function App() {
   const closeDocumentImport = useCallback(() => {
     setDocumentImportOpen(false)
   }, [])
+  const openBackgroundLibrary = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
+    backgroundLibraryTriggerRef.current = event?.currentTarget ?? (document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null)
+    setBackgroundLibraryOpen(true)
+  }, [])
   const resolveDialogRestoreFocusTarget = useCallback((root: HTMLElement) => {
+    if (root.classList.contains('background-library-backdrop')) {
+      const trigger = backgroundLibraryTriggerRef.current
+      if (trigger?.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length) return trigger
+      return document.querySelector<HTMLElement>('.background-workspace-page .native-action-button.primary:not(:disabled), [data-app-focus-root]')
+    }
+    if (root.classList.contains('material-library-dialog-overlay')) {
+      const trigger = materialLibraryTriggerRef.current
+      if (trigger?.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length) return trigger
+      return document.querySelector<HTMLElement>('.material-library-page .native-action-button:not(:disabled), [data-app-focus-root]')
+    }
     if (!root.classList.contains('document-import-overlay')) return undefined
     const trigger = documentImportTriggerRef.current
     if (trigger?.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length) return trigger
@@ -2398,6 +2476,8 @@ function App() {
   function openResultFullscreen() {
     // 每次进入全屏时优先展示图片内容，详细信息按需开启。
     setFullscreenMediaDetailsVisible(false)
+    setFullscreenMoreOpen(false)
+    revealFullscreenControls()
     setIsResultFullscreen(true)
   }
   const mergeBackgroundAsset = useCallback((asset: BackgroundAsset) => {
@@ -4656,7 +4736,15 @@ function App() {
       setNotice(randomPoolRisk.errors[0])
       return
     }
-    await runAction(async () => {
+    generationCancelRequestedRef.current = false
+    setGenerationProgress({
+      current: 1,
+      detail: `候选 ${randomPoolRisk.availableCount} 条 · 目标 ${count} 条`,
+      label: '正在检查素材池',
+      total: 4,
+    })
+    try {
+      await runAction(async () => {
       const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
       const seed = randomSeed.trim()
       if (useMixedGroups) {
@@ -4672,12 +4760,22 @@ function App() {
             selectedUniqueKeys: [...lastGeneratedUniqueKeys],
           }
         : {}
+      setGenerationProgress({ current: 2, detail: `目标 ${count} 条`, label: '正在执行随机规则', total: 4 })
       const drawn = await drawRandomSelections(count, seed, previousRandomState)
+      if (generationCancelRequestedRef.current) {
+        setNotice('已取消本次生成，未写入结果')
+        return
+      }
       const rows = resultDraftRowsFromSelections(drawn.selections)
       const sourceName = useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'
       const autoName = generatedResultName(sourceName, rows.length)
       const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
+      setGenerationProgress({ current: 3, detail: `正在排版 ${rows.length} 条结果`, label: '正在构建结果', total: 4 })
       await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate)
+      if (generationCancelRequestedRef.current) {
+        setNotice('已停止后续保存，结果保留在当前页面')
+        return
+      }
       setResultSetName(autoName)
       setResultRuleSnapshot(ruleSnapshot)
       const text = formatResult(rows.map((row) => row.value), outputFormat, includeIndex, outputTemplate)
@@ -4686,6 +4784,7 @@ function App() {
 
       if (statusOk) {
         try {
+          setGenerationProgress({ current: 4, detail: `${rows.length} 条结果`, label: '正在保存历史记录', total: 4 })
           const saved = await generationBackend.saveGenerationHistory({
             groupId: historyGroupId,
             sourceLabel: useMixedGroups ? '混合素材库' : null,
@@ -4720,7 +4819,15 @@ function App() {
           setNotice(`已生成，历史保存失败：${errorMessage(error)}`)
         }
       }
-    })
+      })
+    } finally {
+      setGenerationProgress(null)
+    }
+  }
+
+  function cancelGeneration() {
+    generationCancelRequestedRef.current = true
+    setGenerationProgress((current) => current ? { ...current, detail: '当前阶段结束后安全停止', label: '正在取消' } : null)
   }
 
   function updateResultRows(nextRows: ResultDraftRow[]) {
@@ -5648,16 +5755,6 @@ function App() {
     const pool = pinnedQuotes.length ? pinnedQuotes : enabledQuoteItems
     setCurrentQuoteId(weightedPick(pool).id)
   }
-  function refreshDailyQuote() {
-    if (!enabledQuoteItems.length) {
-      setNotice('当前语录库没有可用语录')
-      return
-    }
-    const dateKey = new Date().toISOString().slice(0, 10)
-    const random = createSeededRandom(`${selectedQuoteGroupId ?? 'default'}:${dateKey}`)
-    setCurrentQuoteId(weightedPick(enabledQuoteItems, random).id)
-    setNotice('已切换到今日语录')
-  }
   async function copyCurrentQuote() {
     if (!currentQuote?.value.trim()) return
     await copyResult(currentQuote.value)
@@ -5702,7 +5799,6 @@ function App() {
   async function recordCurrentQuoteClick() {
     if (!currentQuote?.value.trim() || !statusOk) return
     const id = currentQuote.id
-    setQuoteClickEffectKey((current) => current + 1)
     bumpQuoteClickState(id)
     try {
       const result = await quoteBackend.recordQuoteClick(id)
@@ -6013,8 +6109,11 @@ function App() {
     setMysqlSettingsOpen(true)
     setNotice(`已打开标签中心：${result.title}`)
   }
-  async function openMaterialLibrary(groupId: number) {
+  async function openMaterialLibrary(groupId: number, event?: ReactMouseEvent<HTMLElement>) {
     if (!statusOk || busy) return
+    materialLibraryTriggerRef.current = event?.currentTarget ?? (document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null)
     updateActiveWorkspaceModule('materials')
     setMobileView('materials')
     bulkInputReloadGroupRef.current = groupId
@@ -6176,8 +6275,14 @@ function App() {
       tabIndex={-1}
     >
       <AppToolbar>
-        <div>
-          <BrandTitle />
+        <div className="topbar-context">
+          <WorkspaceIcon module={activeWorkspaceModule} size="page" />
+          <span className="topbar-context-copy">
+            <small>当前工作区 · {workspaceRegistration(activeWorkspaceModule).label}</small>
+            <strong>{activeWorkspaceModule === 'generator' || activeWorkspaceModule === 'materials'
+              ? selectedGroup?.name ?? '尚未选择素材库'
+              : workspaceRegistration(activeWorkspaceModule).commandTitle}</strong>
+          </span>
           <SystemStatusNotice
             notice={notice}
             onClose={() => setNotice('')}
@@ -6185,107 +6290,79 @@ function App() {
             statusOk={statusOk}
           />
         </div>
-        <section className="quote-widget" aria-label="随机语录" tabIndex={0}>
-          <Quote size={18} />
-          <NativeButton
-            type="button"
-            className={`quote-widget-body quote-click-target${quoteClickEffectKey ? ' active' : ''}`}
-            title={currentQuote ? '记录语录点击' : '暂无可点击语录'}
-            onClick={recordCurrentQuoteClick}
-            onAnimationEnd={
-              (event) => {
-              if (event.currentTarget === event.target) setQuoteClickEffectKey(0)
-            }}
-            disabled={!currentQuote || !statusOk}
-          >
-            <span>
-              {currentQuote
-                ? `${selectedQuoteGroup?.name ?? '语录库'} · 点击 ${currentQuote.clickCount ?? 0}`
-                : selectedQuoteGroup?.name ?? '语录库'}
-            </span>
-            <strong>{currentQuote?.value ?? '暂无语录，点击管理添加'}</strong>
-            {quoteClickEffectKey ? <i className="quote-click-plus" key={quoteClickEffectKey}>+1</i> : null}
-          </NativeButton>
-          <NativeMenu
-            value={selectedQuoteGroupId ?? ''}
-            onChange={
-              (event) => {
-              setSelectedQuoteGroupId(Number(event.target.value) || null)
-              setCurrentQuoteId(null)
-            }}
-            disabled={!statusOk || busy || !data?.quoteGroups.length}
-            title="选择语录库"
-          >
-            {data?.quoteGroups.length ? (
-              data.quoteGroups.map(
-                (group) => (
-                <option value={group.id} key={group.id}>
-                  {group.name}
-                </option>
-              ))
-            ) : (
-              <option value="">暂无语录库</option>
-            )}
-          </NativeMenu>
-          <NativeButton
-            className="native-icon-action"
-            title="随机刷新语录"
-            onClick={
-              () => refreshQuote(true)}
-            disabled={!statusOk || busy || !enabledQuoteItems.length}
-          >
-            <RefreshCw size={17} />
-          </NativeButton>
-          <NativeButton
-            className="native-icon-action"
-            title="每日一句"
-            onClick={refreshDailyQuote}
-            disabled={!statusOk || busy || !enabledQuoteItems.length}
-          >
-            <CalendarDays size={17} />
-          </NativeButton>
-          <NativeButton
-            className="native-icon-action"
-            title="复制当前语录"
-            onClick={copyCurrentQuote}
-            disabled={!currentQuote}
-          >
-            <Copy size={17} />
-          </NativeButton>
-          <NativeButton
-            className="native-icon-action"
-            title="管理语录库"
-            onClick={
-              () => setQuoteManagerOpen(true)}
-            disabled={!statusOk || busy}
-          >
-            <BookOpen size={17} />
-          </NativeButton>
-        </section>
-        <div className="topbar-actions">
-          <NativeButton className="native-icon-action" title="全局搜索" onClick={() => openGlobalSearchCommand()}>
+        <div className="topbar-actions" role="toolbar" aria-label="全局操作">
+          <NativeButton className="native-icon-action" data-topbar-primary-action title="全局搜索" aria-label="全局搜索" onClick={() => openGlobalSearchCommand()}>
             <Search size={18} />
           </NativeButton>
-          <NativeButton className="native-icon-action" title="命令面板" onClick={() => setCommandPaletteOpen(true)}>
+          <NativeButton className="native-icon-action" data-topbar-primary-action title="命令面板" aria-label="命令面板" onClick={() => setCommandPaletteOpen(true)}>
             <CommandIcon size={18} />
           </NativeButton>
-          <NativeButton className="native-icon-action" title="设置" onClick={openSystemSettingsCommand} disabled={busy}>
-            <Settings size={18} />
+          <NativeButton
+            className="native-icon-action"
+            data-topbar-primary-action
+            ref={inspectorTriggerRef}
+            title="打开或关闭检查器（⌘⇧I）"
+            aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
+            aria-expanded={inspectorVisible}
+            aria-controls="workspace-inspector"
+            onClick={toggleInspector}
+          >
+            <PanelRight size={18} />
           </NativeButton>
-          <NativeButton className="native-icon-action" title="切换深色 / 浅色模式" onClick={toggleThemeMode} disabled={!statusOk || busy}>
-            {themeMode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </NativeButton>
-          {browserMode ? (
-            <NativeButton className="native-action-button" title="安装到桌面或主屏幕" onClick={installPwa}>
-              <Download size={17} />
-              <span>安装</span>
-            </NativeButton>
-          ) : null}
-          <NativeButton className="native-icon-action" title="刷新" onClick={refreshData} disabled={busy}>
-            <RefreshCw size={18} />
-          </NativeButton>
+          <span
+            className="topbar-more-anchor"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setTopbarMoreOpen(false)
+            }}
+          >
+            <NativePopover
+              open={topbarMoreOpen}
+              placement="bottom-end"
+              aria-label="更多应用操作"
+              anchor={(
+                <NativeButton
+                  className="native-icon-action"
+                  data-topbar-primary-action
+                  title="更多"
+                  aria-label="更多"
+                  aria-expanded={topbarMoreOpen}
+                  onClick={() => setTopbarMoreOpen((open) => !open)}
+                >
+                  <MoreHorizontal size={19} />
+                </NativeButton>
+              )}
+            >
+              {currentQuote ? (
+                <NativeButton className="topbar-quote-preview" type="button" onClick={() => void recordCurrentQuoteClick()}>
+                  <Quote size={16} />
+                  <span><small>{selectedQuoteGroup?.name ?? '语录'}</small>{currentQuote.value}</span>
+                </NativeButton>
+              ) : null}
+              <div className="topbar-more-menu">
+                <NativeButton onClick={() => { setTopbarMoreOpen(false); openSystemSettingsCommand() }} disabled={busy}>
+                  <Settings size={17} /><span>设置</span>
+                </NativeButton>
+                <NativeButton onClick={() => { setTopbarMoreOpen(false); toggleThemeMode() }} disabled={!statusOk || busy}>
+                  {themeMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>主题</span>
+                </NativeButton>
+                <NativeButton onClick={() => { setTopbarMoreOpen(false); setQuoteManagerOpen(true) }} disabled={!statusOk || busy}>
+                  <BookOpen size={17} /><span>语录管理</span>
+                </NativeButton>
+                {browserMode ? (
+                  <NativeButton onClick={() => { setTopbarMoreOpen(false); void installPwa() }}>
+                    <Download size={17} /><span>安装</span>
+                  </NativeButton>
+                ) : null}
+                <NativeButton onClick={() => { setTopbarMoreOpen(false); void refreshData() }} disabled={busy}>
+                  <RefreshCw size={17} /><span>刷新</span>
+                </NativeButton>
+              </div>
+            </NativePopover>
+          </span>
         </div>
       </AppToolbar>
+
+      {!data ? <AppInitialLoading errorMessage={notice || undefined} onRetry={() => void refreshData()} /> : null}
 
       {!isOnline ? (
         <div className="connection-banner offline" role="alert" aria-live="polite">
@@ -6348,7 +6425,7 @@ function App() {
         }))}
       />
 
-      <Workspace>
+      <Workspace className={`${inspectorVisible ? 'inspector-visible' : 'inspector-hidden'} ${inspectorUsesSheet ? 'inspector-sheet' : ''}`}>
         <MaterialGroupPanel
           navigation={(
             <WorkspaceNavigation
@@ -7010,7 +7087,7 @@ function App() {
                 totalCount={backgroundAssetTotalCount}
                 weightTotal={backgroundAssetWeightTotal}
                 onLoad={() => void loadBackgroundAssets()}
-                onManage={() => setBackgroundLibraryOpen(true)}
+                onManage={openBackgroundLibrary}
                 onOpenMaterials={() => openWorkspaceModule('materials')}
                 onSelectDetail={setBackgroundDetailAsset}
               />
@@ -7059,6 +7136,19 @@ function App() {
                     { label: '结果来源', value: resultSource ? '历史回放' : '当前会话' },
                   ] }}
               />
+              {generationProgress ? (
+                <section className="generation-progress" role="status" aria-live="polite">
+                  <span>
+                    <small>生成进度 · {generationProgress.current}/{generationProgress.total}</small>
+                    <strong>{generationProgress.label}</strong>
+                    <em>{generationProgress.detail}</em>
+                  </span>
+                  <progress value={generationProgress.current} max={generationProgress.total} />
+                  <NativeButton className="native-action-button" onClick={cancelGeneration} disabled={generationCancelRequestedRef.current}>
+                    <X size={15} /><span>取消</span>
+                  </NativeButton>
+                </section>
+              ) : null}
               <AmbientSurface
                 className="result-ambient-panel"
                 data-testid="generation-results"
@@ -7351,7 +7441,18 @@ function App() {
 
         </ContentPane>
 
-        <InspectorPane className={`module-inspector module-inspector-${activeWorkspaceModule}`}>
+        <InspectorPane
+          id="workspace-inspector"
+          className={`module-inspector module-inspector-${activeWorkspaceModule}`}
+          aria-hidden={!inspectorVisible}
+          inert={!inspectorVisible ? true : undefined}
+        >
+          <header className="module-inspector-shell-header">
+            <span><small>检查器</small><strong>{workspaceRegistration(activeWorkspaceModule).label}</strong></span>
+            <NativeButton className="native-icon-action" aria-label="关闭检查器" title="关闭检查器" onClick={closeInspector}>
+              <X size={17} />
+            </NativeButton>
+          </header>
           {activeWorkspaceModule === 'generator' ? (
             <Suspense fallback={<WorkspaceModuleLoading module="generator" />}>
               <GeneratorInspector
@@ -7542,8 +7643,7 @@ function App() {
               motionActive={fullscreenBackgroundMotionActive}
               motionEnabled={fullscreenBackgroundMotionEnabled}
               motionViewportFallback={fullscreenBackgroundViewportFallback}
-              onOpenLibrary={
-                () => setBackgroundLibraryOpen(true)}
+              onOpenLibrary={openBackgroundLibrary}
               onRefresh={
                 () => loadBackgroundAssets()}
               onPickRandom={
@@ -7702,11 +7802,16 @@ function App() {
       {isResultFullscreen ? (
         <DialogPortal>
         <section
-          className={fullscreenBackgroundClassName}
+          className={`${fullscreenBackgroundClassName} ${fullscreenControlsVisible || fullscreenMoreOpen ? 'controls-visible' : 'controls-hidden'}`}
           style={fullscreenBackgroundStyle}
           role="dialog"
           aria-modal="true"
           aria-label="结果预览"
+          onPointerMove={revealFullscreenControls}
+          onTouchEnd={revealFullscreenControls}
+          onKeyDownCapture={(event) => {
+            if (event.key === 'Tab') revealFullscreenControls()
+          }}
         >
           <FullscreenDynamicBackground
             asset={fullscreenBackground}
@@ -7721,103 +7826,74 @@ function App() {
                 <strong>{resultCount} 条</strong>
               </div>
               <div className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
-                <div className="result-fullscreen-control-group" role="group" aria-label="视图设置">
-                  <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
-                  <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
-                  {resultMediaAssets.length ? (
-                    <NativeButton
-                      className={fullscreenMediaDetailsVisible ? 'native-action-button active' : 'native-action-button'}
-                      type="button"
-                      title={fullscreenMediaDetailsVisible ? '隐藏图片信息' : '显示图片信息'}
-                      aria-pressed={fullscreenMediaDetailsVisible}
-                      onClick={() => setFullscreenMediaDetailsVisible((visible) => !visible)}
-                    >
-                      {fullscreenMediaDetailsVisible ? <EyeOff size={17} /> : <Eye size={17} />}
-                      <span>图片信息</span>
-                    </NativeButton>
-                  ) : null}
-                </div>
-                <div className="result-fullscreen-control-group" role="group" aria-label="效果设置">
-                  <NativeButton
-                    className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
-                    type="button"
-                    onClick={
-                      () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+                <NativeButton className="native-action-button" type="button" title="复制结果" onClick={() => copyResult()} disabled={!resultText}>
+                  <Copy size={17} /><span>复制</span>
+                </NativeButton>
+                <span
+                  className="result-fullscreen-more-anchor"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) setFullscreenMoreOpen(false)
+                  }}
+                >
+                  <NativePopover
+                    open={fullscreenMoreOpen}
+                    placement="bottom-end"
+                    aria-label="更多结果操作"
+                    anchor={(
+                      <NativeButton className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={fullscreenMoreOpen} onClick={() => setFullscreenMoreOpen((open) => !open)}>
+                        <MoreHorizontal size={19} />
+                      </NativeButton>
+                    )}
                   >
-                    <Settings size={17} />
-                    <span>诊断</span>
-                  </NativeButton>
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    title="随机切换背景"
-                    onClick={
-                      () => pickFullscreenBackground(true)}
-                    disabled={!statusOk || backgroundAssetsLoading}
-                  >
-                    <RefreshCw size={17} />
-                    <span>换背景</span>
-                  </NativeButton>
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    title="打开图片背景库"
-                    onClick={
-                      () => setBackgroundLibraryOpen(true)}
-                  >
-                    <ImagePlus size={17} />
-                    <span>背景库</span>
-                  </NativeButton>
-                  <NativeButton
-                    className={fullscreenBackgroundMotionActive ? 'native-action-button active' : 'native-action-button'}
-                    type="button"
-                    title={fullscreenBackgroundViewportFallback ? '当前设备使用静态背景' : '全屏背景动态'}
-                    aria-pressed={fullscreenBackgroundMotionActive}
-                    onClick={
-                      () => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)}
-                    disabled={fullscreenBackgroundViewportFallback}
-                  >
-                    <Sparkles size={17} />
-                    <span>动态</span>
-                  </NativeButton>
-                </div>
-                <div className="result-fullscreen-control-group result-fullscreen-action-group" role="group" aria-label="结果操作">
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    title="复制结果"
-                    onClick={
-                      () => copyResult()}
-                    disabled={!resultText}
-                  >
-                    <Copy size={17} />
-                    <span>复制</span>
-                  </NativeButton>
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    title="导出结果"
-                    onClick={
-                      () => exportResult()}
-                    disabled={!resultText}
-                  >
-                    <Download size={17} />
-                    <span>导出</span>
-                  </NativeButton>
-                  <NativeButton
-                    className="native-icon-action"
-                    type="button"
-                    title="关闭全屏预览"
-                    aria-label="关闭全屏预览"
-                    onClick={
-                      () => {
-                      setBackgroundLibraryOpen(false)
-                      setIsResultFullscreen(false)
-                    }}
-                  >
-                    <X size={20} />
-                  </NativeButton>
-                </div>
+                    <div className="result-fullscreen-menu">
+                      <NativeButton onClick={() => { setFullscreenMoreOpen(false); exportResult() }} disabled={!resultText}>
+                        <Download size={17} /><span>导出</span>
+                      </NativeButton>
+                      <section>
+                        <small>展示方式</small>
+                        <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
+                        <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
+                        {resultMediaAssets.length ? (
+                          <NativeButton aria-pressed={fullscreenMediaDetailsVisible} onClick={() => setFullscreenMediaDetailsVisible((visible) => !visible)}>
+                            {fullscreenMediaDetailsVisible ? <EyeOff size={17} /> : <Eye size={17} />}<span>图片信息</span>
+                          </NativeButton>
+                        ) : null}
+                      </section>
+                      <section>
+                        <small>外观</small>
+                        <NativeButton onClick={() => pickFullscreenBackground(true)} disabled={!statusOk || backgroundAssetsLoading}>
+                          <RefreshCw size={17} /><span>换背景</span>
+                        </NativeButton>
+                        <NativeButton onClick={() => { setFullscreenMoreOpen(false); openBackgroundLibrary() }}>
+                          <ImagePlus size={17} /><span>背景库</span>
+                        </NativeButton>
+                        <NativeButton aria-pressed={fullscreenBackgroundMotionActive} onClick={() => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)} disabled={fullscreenBackgroundViewportFallback}>
+                          <Sparkles size={17} /><span>动态背景</span>
+                        </NativeButton>
+                      </section>
+                      {import.meta.env.DEV || displayDiagnosticsVisible ? (
+                        <section>
+                          <small>高级</small>
+                          <NativeButton aria-pressed={displayDiagnosticsVisible} onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}>
+                            <Settings size={17} /><span>展示诊断</span>
+                          </NativeButton>
+                        </section>
+                      ) : null}
+                    </div>
+                  </NativePopover>
+                </span>
+                <NativeButton
+                  className="native-icon-action"
+                  type="button"
+                  title="关闭全屏预览"
+                  aria-label="关闭全屏预览"
+                  onClick={() => {
+                    setBackgroundLibraryOpen(false)
+                    setIsResultFullscreen(false)
+                  }}
+                >
+                  <X size={20} />
+                </NativeButton>
               </div>
             </header>
 

@@ -2037,6 +2037,155 @@
     linear-gradient(124deg, color-mix(in srgb, var(--apple-ambient-average) 18%, #050506), color-mix(in srgb, var(--apple-ambient-shadow) 12%, #030304));
 }
 
+/* Fullscreen controls stay discoverable while giving the result stage visual priority. */
+.result-fullscreen .result-fullscreen-header {
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  transition: opacity var(--apple-motion-fast) ease;
+}
+
+.result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.result-fullscreen .result-fullscreen-toolbar {
+  justify-self: end;
+  padding: 4px;
+  border: 1px solid var(--fullscreen-stage-border);
+  border-radius: var(--apple-radius-panel);
+  background: rgba(18, 18, 20, 0.82);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  backdrop-filter: blur(22px) saturate(1.1);
+}
+
+.result-fullscreen .result-fullscreen-more-anchor {
+  display: inline-flex;
+}
+
+.result-fullscreen .result-fullscreen-more-anchor .native-popover {
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(640px, calc(100dvh - 96px));
+  overflow: auto;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(28, 28, 30, 0.98);
+}
+
+.result-fullscreen-menu,
+.result-fullscreen-menu > section {
+  display: grid;
+  gap: 5px;
+}
+
+.result-fullscreen-menu > section {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.result-fullscreen-menu small {
+  color: rgba(245, 245, 247, 0.58);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.result-fullscreen-menu > button,
+.result-fullscreen-menu > section > button {
+  width: 100%;
+  justify-content: flex-start;
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.result-fullscreen-menu .result-display-mode,
+.result-fullscreen-menu .result-display-mode label,
+.result-fullscreen-menu .result-density-toggle {
+  width: 100%;
+  min-width: 0;
+}
+
+.result-fullscreen-menu .result-display-mode label {
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.result-fullscreen-menu .result-density-toggle {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.result-fullscreen-menu .result-density-toggle button {
+  min-width: 0;
+  color: rgba(245, 245, 247, 0.7);
+}
+
+.result-fullscreen-menu .result-density-toggle button.active {
+  color: #ffffff;
+  background: var(--apple-accent);
+}
+
+.result-fullscreen .media-result-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.result-fullscreen .media-result-grid.fullscreen.comfortable .media-result-card,
+.result-fullscreen .media-result-grid.fullscreen.standard .media-result-card,
+.result-fullscreen .media-result-grid.fullscreen.compact .media-result-card,
+.result-fullscreen .media-result-grid.fullscreen.presentation .media-result-card,
+.result-fullscreen .text-result-preview.fullscreen.comfortable .text-result-card,
+.result-fullscreen .text-result-preview.fullscreen.standard .text-result-card,
+.result-fullscreen .text-result-preview.fullscreen.compact .text-result-card,
+.result-fullscreen .text-result-preview.fullscreen.presentation .text-result-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.result-fullscreen .media-result-card-meta {
+  color: rgba(245, 245, 247, 0.46);
+}
+
+.result-fullscreen .display-card-menu-anchor .native-popover {
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(28, 28, 30, 0.98);
+}
+
+.result-fullscreen .display-card-menu > button {
+  color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 1180px) {
+  .result-fullscreen .result-fullscreen-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .result-fullscreen .result-fullscreen-header > div:first-child {
+    display: grid;
+  }
+}
+
+@media (max-width: 520px) {
+  .result-fullscreen .result-fullscreen-header {
+    align-items: center;
+  }
+
+  .result-fullscreen .result-fullscreen-header > div:first-child {
+    min-width: 0;
+    padding: 6px 9px;
+  }
+
+  .result-fullscreen .result-fullscreen-toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .result-fullscreen .media-result-grid.fullscreen .media-result-card,
+  .result-fullscreen .text-result-preview.fullscreen .text-result-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .fullscreen-background.render-style-appleAmbient canvas {
   filter:
     saturate(calc(var(--fullscreen-vibrancy, 1.35) * 0.48))

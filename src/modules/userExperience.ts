@@ -8,6 +8,7 @@ import {
 } from './workspaceRegistry'
 
 export type UserThemeMode = 'system' | 'light' | 'dark'
+export type InspectorMode = 'auto' | 'open' | 'closed'
 
 export type RecentOpenEntry = {
   id: string
@@ -23,6 +24,7 @@ export type RecentOpenEntry = {
 const RECENT_OPEN_LIMIT = 10
 const RECENT_OPEN_ENTRIES_KEY = 'random-token-studio:recent-open:v1'
 const WORKSPACE_MODULE_ORDER_KEY = 'random-token-studio:workspace-module-order:v1'
+const INSPECTOR_MODES_KEY = 'random-token-studio:inspector-modes:v1'
 
 export { DEFAULT_WORKSPACE_MODULE_ORDER, normalizeWorkspaceModuleOrder, workspaceModuleLabel }
 
@@ -105,6 +107,19 @@ export function readStoredWorkspaceModuleOrder(): WorkspaceModule[] {
 
 export function writeStoredWorkspaceModuleOrder(order: WorkspaceModule[]) {
   writeLocalStorageJson(WORKSPACE_MODULE_ORDER_KEY, normalizeWorkspaceModuleOrder(order))
+}
+
+export function readStoredInspectorModes(): Partial<Record<WorkspaceModule, InspectorMode>> {
+  const value = readLocalStorageJson(INSPECTOR_MODES_KEY)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value).filter(([module, mode]) =>
+      isWorkspaceModule(module as WorkspaceModule) && (mode === 'auto' || mode === 'open' || mode === 'closed')),
+  )
+}
+
+export function writeStoredInspectorModes(modes: Partial<Record<WorkspaceModule, InspectorMode>>) {
+  writeLocalStorageJson(INSPECTOR_MODES_KEY, modes)
 }
 
 export function moveWorkspaceModuleInOrder(

@@ -209,6 +209,8 @@ async function openGenerator(page: Page) {
   } else {
     await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
   }
+  const inspector = page.locator('.module-inspector-generator')
+  if (!(await inspector.isVisible())) await page.getByRole('button', { name: '打开检查器', exact: true }).click()
   await expect(page.locator('.module-inspector-generator')).toBeVisible()
 }
 
@@ -217,6 +219,8 @@ async function configureDeterministicGeneration(page: Page) {
   await generatorInspector.getByTestId('generation-count').fill('1000')
   await generatorInspector.getByTestId('generation-advanced-toggle').click()
   await generatorInspector.getByTestId('generation-fixed-seed').fill('visual-regression')
+  await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
+  await expect(generatorInspector).toBeHidden()
 }
 
 async function submitGeneration(page: Page) {
@@ -283,10 +287,12 @@ test.describe('display visual quality gate', () => {
           if (rect.right > rootRect.right + 2) issues.push(`card ${index} overflows horizontally`)
           if (rect.height > 900) issues.push(`card ${index} height too large: ${Math.round(rect.height)}`)
           if (card.scrollWidth > card.clientWidth + 2) issues.push(`card ${index} has horizontal scroll overflow`)
+          const contentRect = card.querySelector<HTMLElement>('.media-result-content')?.getBoundingClientRect()
+          if (contentRect && contentRect.width < rect.width * 0.65) issues.push(`card ${index} content width collapsed: ${Math.round(contentRect.width)}/${Math.round(rect.width)}`)
           const hasVisibleContent = Boolean(card.querySelector('strong, pre, .display-summary, .display-field-table, .display-field-list'))
           if (!hasVisibleContent) issues.push(`card ${index} has no visible content`)
         })
-        const hiddenImportantButtons = [...root.querySelectorAll<HTMLElement>('.result-expand-button, .display-card-tools button')]
+        const hiddenImportantButtons = [...root.querySelectorAll<HTMLElement>('.result-expand-button, .display-card-menu-anchor > .native-popover-anchor > button')]
           .filter((button) => {
             const rect = button.getBoundingClientRect()
             return rect.width < 4 || rect.height < 4 || rect.right < rootRect.left || rect.left > rootRect.right
@@ -307,11 +313,15 @@ test.describe('display visual quality gate', () => {
           const panelRect = panel?.getBoundingClientRect()
           if (!panelRect) return ['fullscreen panel missing']
           if (toolbar.scrollWidth > toolbar.clientWidth + 1) issues.push('fullscreen toolbar requires horizontal scrolling')
+          if (toolbar.querySelectorAll(':scope > button, :scope > .result-fullscreen-more-anchor').length > 3) issues.push('fullscreen exposes more than three default controls')
           for (const [index, control] of [...toolbar.querySelectorAll<HTMLElement>('button, select')].entries()) {
             const rect = control.getBoundingClientRect()
             if (rect.left < panelRect.left - 1 || rect.right > panelRect.right + 1) issues.push(`toolbar control ${index} is clipped`)
             if (rect.top < toolbarRect.top - 1 || rect.bottom > toolbarRect.bottom + 1) issues.push(`toolbar control ${index} escapes toolbar bounds`)
           }
+          const card = panel?.querySelector<HTMLElement>('.media-result-card')
+          const content = card?.querySelector<HTMLElement>('.media-result-content')
+          if (card && content && content.getBoundingClientRect().width < card.getBoundingClientRect().width * 0.65) issues.push('fullscreen result content width collapsed')
           return issues
         })
         expect(toolbarIssues).toEqual([])

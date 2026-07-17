@@ -8,6 +8,12 @@ function workspaceModuleButton(page: Page, module: WorkspaceModuleId) {
   return page.locator(`[data-workspace-module="${module}"]`)
 }
 
+async function openInspector(page: Page) {
+  const inspector = page.locator('#workspace-inspector')
+  if (!(await inspector.isVisible())) await page.getByRole('button', { name: '打开检查器', exact: true }).click()
+  await expect(inspector).toBeVisible()
+}
+
 function appData() {
   const items = Array.from({ length: 18 }, (_, index) => ({
     id: index + 1,
@@ -285,7 +291,7 @@ test.describe('native visual acceptance', () => {
     await expect(workspaceModuleButton(page, 'materials')).toHaveCount(1)
   })
 
-  test('desktop shell uses the native three-pane system without legacy sidebar lists', async ({ page }) => {
+  test('desktop shell prioritizes a two-pane task layout with an on-demand inspector', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
 
@@ -299,8 +305,8 @@ test.describe('native visual acceptance', () => {
       const topbar = style('.topbar')
       const button = style('.native-button')
       const body = getComputedStyle(document.body)
-      const panes = ['.group-panel', '.material-panel', '.side-panel']
-      const flatSurfaces = ['.topbar', '.quote-widget', ...panes, '.result-ambient-panel', '.media-result-box']
+      const panes = ['.group-panel', '.material-panel']
+      const flatSurfaces = ['.topbar', ...panes, '.result-ambient-panel', '.media-result-box']
 
       if (!workspace || workspace.display !== 'grid') issues.push('workspace is not grid')
       if (!topbar || topbar.display !== 'flex') issues.push('topbar is not flex')
@@ -312,6 +318,11 @@ test.describe('native visual acceptance', () => {
         const element = document.querySelector<HTMLElement>(selector)
         if (!element || element.getBoundingClientRect().width < 80) issues.push(`${selector} is not visible`)
       }
+      const inspector = document.querySelector<HTMLElement>('.side-panel')
+      if (inspector && getComputedStyle(inspector).display !== 'none') issues.push('inspector is visible before user request')
+      const topbarActions = document.querySelectorAll('[data-topbar-primary-action]')
+      if (topbarActions.length > 4) issues.push(`too many default topbar actions: ${topbarActions.length}`)
+      if (document.querySelector('.quote-widget')) issues.push('quote widget still occupies the topbar')
       for (const selector of flatSurfaces) {
         const surface = style(selector)
         if (surface && surface.backgroundImage !== 'none') issues.push(`${selector} has a decorative gradient`)
@@ -329,8 +340,64 @@ test.describe('native visual acceptance', () => {
 
     for (const module of ['generator', 'materials', 'history', 'memory', 'imports'] as const) {
       await workspaceModuleButton(page, module).click()
+      await openInspector(page)
       await expect(page.locator('.module-inspector-page')).toBeVisible()
     }
+  })
+
+  test('inspector opens on demand, remembers intent and restores keyboard focus', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+
+    const inspector = page.locator('#workspace-inspector')
+    const trigger = page.getByRole('button', { name: '打开检查器', exact: true })
+    const contentWidthBefore = await page.locator('.content-pane').evaluate((element) => element.getBoundingClientRect().width)
+    await trigger.click()
+    await expect(inspector).toBeVisible()
+    const contentWidthOpen = await page.locator('.content-pane').evaluate((element) => element.getBoundingClientRect().width)
+    expect(contentWidthBefore).toBeGreaterThan(contentWidthOpen)
+
+    await inspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
+    await expect(inspector).toBeHidden()
+    await expect(page.getByRole('button', { name: '打开检查器', exact: true })).toBeFocused()
+
+    await page.keyboard.press('Control+Shift+I')
+    await expect(inspector).toBeVisible()
+    await page.keyboard.press('Control+Shift+I')
+    await expect(inspector).toBeHidden()
+    await expect(page.getByRole('button', { name: '打开检查器', exact: true })).toBeFocused()
+
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await page.getByRole('button', { name: '打开检查器', exact: true }).click()
+    await expect(page.locator('.workspace')).toHaveClass(/inspector-sheet/)
+    await expect(inspector).toHaveCSS('position', 'fixed')
+  })
+
+  test('brand, action, selection and destructive colors keep separate semantics', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await openApp(page)
+
+    const report = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement)
+      const value = (name: string) => style.getPropertyValue(name).trim().toLowerCase()
+      const brand = value('--semantic-brand')
+      const action = value('--semantic-action-primary')
+      const selected = value('--semantic-selected')
+      const destructive = value('--semantic-destructive')
+      return {
+        brand,
+        action,
+        selected,
+        destructive,
+        distinct: new Set([brand, action, selected, destructive]).size === 4,
+        focus: value('--semantic-focus-ring'),
+      }
+    })
+
+    expect(report.distinct).toBe(true)
+    expect(report.action).toContain('#006dcc')
+    expect(report.destructive).toContain('#c7001a')
+    expect(report.focus).toContain('0, 122, 255')
   })
 
   test('workspace modules meet page-level native visual budgets', async ({ page }) => {
@@ -353,6 +420,7 @@ test.describe('native visual acceptance', () => {
       } else {
         await workspaceModuleButton(page, module.id).click()
       }
+      await openInspector(page)
       await expect(page.locator(module.page)).toBeVisible()
       await expect(page.locator(module.inspector)).toBeVisible()
 
@@ -555,7 +623,8 @@ test.describe('native visual acceptance', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
 
-    await page.getByTitle('管理语录库').click()
+    await page.getByRole('button', { name: '更多', exact: true }).click()
+    await page.locator('.topbar-more-anchor').getByRole('button', { name: '语录管理', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '随机语录管理' })
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
@@ -677,11 +746,14 @@ test.describe('native visual acceptance', () => {
     await expect(importDialog).toBeHidden()
     await expect(importTrigger).toBeFocused()
 
+    await openInspector(page)
     const inspectorImportTrigger = page.locator('.module-inspector-imports').getByRole('button', { name: '导入文档', exact: true })
     await inspectorImportTrigger.click()
     await importDialog.getByRole('button', { name: '取消', exact: true }).click()
     await expect(importDialog).toBeHidden()
     await expect(inspectorImportTrigger).toBeFocused()
+    await page.locator('#workspace-inspector').getByRole('button', { name: '关闭检查器', exact: true }).click()
+    await expect(page.locator('#workspace-inspector')).toBeHidden()
 
     for (let iteration = 0; iteration < 10; iteration += 1) {
       await importTrigger.click()

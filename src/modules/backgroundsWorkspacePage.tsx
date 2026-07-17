@@ -1,4 +1,5 @@
 import { ImagePlus, Layers, RefreshCw } from 'lucide-react'
+import type { MouseEvent } from 'react'
 import { NativeButton } from '../ui/native'
 import { backgroundAssetImageSrc, type BackgroundAsset, type BackgroundAssetSummary } from './backgrounds'
 import { WorkspacePageOverview } from './workspaceIdentity'
@@ -10,7 +11,7 @@ export type BackgroundsWorkspacePageProps = {
   enabledCount: number
   loading: boolean
   onLoad: () => void
-  onManage: () => void
+  onManage: (event: MouseEvent<HTMLButtonElement>) => void
   onOpenMaterials: () => void
   onSelectDetail: (asset: BackgroundAsset) => void
   statusOk: boolean
