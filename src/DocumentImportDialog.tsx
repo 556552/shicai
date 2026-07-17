@@ -30,6 +30,7 @@ import {
   useState,
 } from 'react'
 import { pickBinaryFilesFromBrowser, type BrowserFileReadOptions } from './backend'
+import './styles/apple-document-import.css'
 import {
   DEFAULT_DOCUMENT_SPLIT_OPTIONS,
   DEFAULT_SMART_SEPARATOR_OPTIONS,

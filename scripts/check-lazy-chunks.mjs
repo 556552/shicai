@@ -15,13 +15,20 @@ const memoryChunk = assetNames.find((name) => /^memoryWorkspace-[\w-]+\.js$/.tes
 const backgroundsChunk = assetNames.find((name) => /^backgroundsWorkspacePage-[\w-]+\.js$/.test(name))
 const settingsChunk = assetNames.find((name) => /^systemSettingsDialog-[\w-]+\.js$/.test(name))
 const baziChunk = assetNames.find((name) => /^baziWorkspace-[\w-]+\.js$/.test(name))
+const documentImportCss = assetNames.find((name) => /^DocumentImportDialog-[\w-]+\.css$/.test(name))
 const entryScript = assetNames.find((name) => /^index-[\w-]+\.js$/.test(name))
 
 if (!memoryChunk) throw new Error('记忆工作区必须生成独立按需分包。')
 if (!backgroundsChunk) throw new Error('背景工作区必须生成独立按需分包。')
 if (!settingsChunk) throw new Error('系统设置必须生成独立按需分包。')
 if (!baziChunk) throw new Error('生辰排盘工作区必须生成独立按需分包。')
+if (!documentImportCss) throw new Error('文档导入样式必须生成独立按需分包。')
 if (!entryScript) throw new Error('无法定位首屏 JavaScript 产物。')
+
+if (indexHtml.includes(documentImportCss)) throw new Error('首屏不应预加载文档导入样式。')
+if (readFileSync(join(assetDirectory, documentImportCss)).byteLength > 40_000) {
+  throw new Error('文档导入样式分包超过 40KB。')
+}
 
 const baziSource = readFileSync(join(assetDirectory, baziChunk), 'utf8')
 if (Buffer.byteLength(baziSource) > 100_000) {

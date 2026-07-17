@@ -35,6 +35,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/App.tsx', new Set(["./styles/apple-system.css"])],
   // Registered lazy workspaces may load only their matching design-system stylesheet.
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
+  ['src/DocumentImportDialog.tsx', new Set(["./styles/apple-document-import.css"])],
 ])
 const VISUAL_ALGORITHM_FILES = new Set([
   'src/modules/visualIdentity.ts',
