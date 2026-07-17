@@ -14,12 +14,22 @@ const assetNames = readdirSync(assetDirectory)
 const memoryChunk = assetNames.find((name) => /^memoryWorkspace-[\w-]+\.js$/.test(name))
 const backgroundsChunk = assetNames.find((name) => /^backgroundsWorkspacePage-[\w-]+\.js$/.test(name))
 const settingsChunk = assetNames.find((name) => /^systemSettingsDialog-[\w-]+\.js$/.test(name))
+const baziChunk = assetNames.find((name) => /^baziWorkspace-[\w-]+\.js$/.test(name))
 const entryScript = assetNames.find((name) => /^index-[\w-]+\.js$/.test(name))
 
 if (!memoryChunk) throw new Error('记忆工作区必须生成独立按需分包。')
 if (!backgroundsChunk) throw new Error('背景工作区必须生成独立按需分包。')
 if (!settingsChunk) throw new Error('系统设置必须生成独立按需分包。')
+if (!baziChunk) throw new Error('生辰排盘工作区必须生成独立按需分包。')
 if (!entryScript) throw new Error('无法定位首屏 JavaScript 产物。')
+
+const baziSource = readFileSync(join(assetDirectory, baziChunk), 'utf8')
+if (Buffer.byteLength(baziSource) > 100_000) {
+  throw new Error('生辰排盘首屏分包超过 100KB；历法事实数据应在用户开始计算后再加载。')
+}
+if (baziSource.includes('moment-timezone') || baziSource.includes('lunar-javascript')) {
+  throw new Error('生辰排盘首屏不应同步包含完整时区或天文历法数据。')
+}
 
 const entrySource = readFileSync(join(assetDirectory, entryScript), 'utf8')
 if (entrySource.includes('自适应记忆曲线') || entrySource.includes('暂时没有难记项')) {

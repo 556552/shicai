@@ -10,6 +10,7 @@ export type BackgroundRenderMaterialMode = 'glass' | 'solid'
 export type BackgroundRenderContrastMode = 'standard' | 'high'
 export type BackgroundRenderQuality = 'auto' | 'balanced' | 'high' | 'static'
 export type BackgroundRenderStyle = 'image' | 'appleAmbient'
+type BackgroundRenderPalette = Pick<AmbientPalette, 'primary' | 'secondary' | 'accent'>
 
 export type BackgroundRenderEnvironment = {
   colorSpace: BackgroundRenderColorSpace
@@ -72,7 +73,7 @@ export const DEFAULT_BACKGROUND_RENDER_ENVIRONMENT: BackgroundRenderEnvironment 
 }
 
 export function createBackgroundRenderProfile(
-  palette: AmbientPalette | null | undefined,
+  palette: BackgroundRenderPalette | null | undefined,
   environment: BackgroundRenderEnvironment = DEFAULT_BACKGROUND_RENDER_ENVIRONMENT,
   renderStyle: BackgroundRenderStyle = 'appleAmbient',
 ): BackgroundRenderProfile {

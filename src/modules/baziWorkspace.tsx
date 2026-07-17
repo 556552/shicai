@@ -2,22 +2,15 @@ import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Copy, Download, Play, ShieldCheck } from 'lucide-react'
 import { downloadTextFileFromBrowser } from '../backend'
 import '../styles/apple-bazi.css'
+import { parseCivilDate, parseCivilTime } from '../calendar/civil'
+import { describeBaziResult } from '../calendar/presentation'
 import {
   CALENDAR_SUPPORTED_RANGE,
   MIDNIGHT_BAZI_RULE,
   STANDARD_BAZI_RULE,
-  availableTimeZones,
-  calculateBazi,
-  describeBaziResult,
-  formatBaziResultText,
-  parseCivilDate,
-  parseCivilTime,
-  pillarsKey,
-  serializeBaziResult,
-  timezoneDataVersion,
   type CalendarEngineResult,
   type CalendarInput,
-} from '../calendar'
+} from '../calendar/types'
 import { writeCodeBlockClipboardText } from '../codeBlockUtils'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeSegmentedControl } from '../ui/NativeSegmentedControl'
@@ -46,6 +39,35 @@ const RESOLUTION_OPTIONS = [
   { value: 'second', label: '精确到秒' },
 ] satisfies Array<{ value: Resolution; label: string }>
 
+const FALLBACK_TIME_ZONES = [
+  'Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Taipei', 'Asia/Tokyo',
+  'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Los_Angeles', 'UTC',
+]
+
+let calendarEnginePromise: Promise<typeof import('../calendar/solver')> | null = null
+
+/** Keeps the form lightweight; the versioned astronomy and timezone data load only when calculation is requested. */
+function loadCalendarEngine() {
+  calendarEnginePromise ??= import('../calendar/solver').catch((error: unknown) => {
+    calendarEnginePromise = null
+    throw new Error('历法引擎加载失败，请检查网络后重试。', { cause: error })
+  })
+  return calendarEnginePromise
+}
+
+function browserTimeZones() {
+  try {
+    const names = Intl.supportedValuesOf('timeZone')
+    return names.includes('Asia/Shanghai') ? names : ['Asia/Shanghai', ...names]
+  } catch {
+    return FALLBACK_TIME_ZONES
+  }
+}
+
+function pillarsText(pillars: CalendarEngineResult['candidates'][number]['pillars']) {
+  return [pillars.year.text, pillars.month.text, pillars.day.text, pillars.hour.text].join(' ')
+}
+
 function compactLocalTime(value: string) {
   return value.replace(/:00(?=[+-])/, '').replace(/\[([^\]]+)]$/, ' · $1')
 }
@@ -57,7 +79,7 @@ function CandidateCard({ candidate, index }: { candidate: CalendarEngineResult['
     <article className="bazi-candidate-card">
       <header>
         <span>候选 {String(index + 1).padStart(2, '0')}</span>
-        <strong>{pillarsKey(candidate.pillars)}</strong>
+        <strong>{pillarsText(candidate.pillars)}</strong>
       </header>
       <div className="bazi-pillars" aria-label={`候选 ${index + 1} 四柱`}>
         {pillars.map(([key, value]) => (
@@ -95,8 +117,7 @@ export function BaziWorkspace() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [calculating, setCalculating] = useState(false)
-  const zoneNames = useMemo(() => availableTimeZones(), [])
-  const timezoneVersion = useMemo(() => timezoneDataVersion().split('/').at(-1) ?? 'unknown', [])
+  const zoneNames = useMemo(() => browserTimeZones(), [])
   const resultExplanation = useMemo(() => result ? describeBaziResult(result) : null, [result])
 
   function buildInput(): CalendarInput {
@@ -119,6 +140,7 @@ export function BaziWorkspace() {
     setError('')
     setNotice('')
     try {
+      const { calculateBazi } = await loadCalendarEngine()
       const nextResult = await calculateBazi(
         buildInput(),
         ruleId === 'standard' ? STANDARD_BAZI_RULE : MIDNIGHT_BAZI_RULE,
@@ -135,6 +157,7 @@ export function BaziWorkspace() {
   async function copyResult() {
     if (!result) return
     try {
+      const { formatBaziResultText } = await import('../calendar/result')
       await writeCodeBlockClipboardText(formatBaziResultText(result))
       setNotice('结果已复制。')
     } catch {
@@ -145,7 +168,7 @@ export function BaziWorkspace() {
   function exportResult() {
     if (!result) return
     const birthDate = `${result.input.date.year}-${String(result.input.date.month).padStart(2, '0')}-${String(result.input.date.day).padStart(2, '0')}`
-    downloadTextFileFromBrowser(`bazi-${birthDate}-${result.fingerprint.slice(0, 8)}.json`, serializeBaziResult(result))
+    downloadTextFileFromBrowser(`bazi-${birthDate}-${result.fingerprint.slice(0, 8)}.json`, JSON.stringify(result, null, 2))
     setNotice('已导出可复核的 JSON 文件。')
   }
 
@@ -156,7 +179,7 @@ export function BaziWorkspace() {
     { label: '计算指纹', value: result.fingerprint.slice(0, 10) },
   ] : [
     { label: '历法范围', value: `${CALENDAR_SUPPORTED_RANGE.minYear}—${CALENDAR_SUPPORTED_RANGE.maxYear}` },
-    { label: '时区', value: `IANA ${timezoneVersion}` },
+    { label: '时区', value: 'IANA 数据库' },
     { label: '区间规则', value: '[开始, 结束)' },
     { label: '计算方式', value: '本地完成' },
   ]

@@ -237,4 +237,12 @@ test('performance metrics stay privacy-safe and module CSS loads on demand', asy
   await page.locator('[data-workspace-module="bazi"]').click()
   await expect(page.locator('.bazi-page')).toBeVisible()
   await expect.poll(hasBaziStyles).toBe(true)
+
+  const calendarEngineRequests = () => page.evaluate(() => performance.getEntriesByType('resource')
+    .filter((entry) => /\/(?:calendar\/solver|assets\/(?:solver|pillars)-)/.test(entry.name)).length)
+  expect(await calendarEngineRequests()).toBe(0)
+  await page.locator('.bazi-page input[type="date"]').fill('1990-01-01')
+  await page.getByRole('button', { name: '生成全部候选' }).click()
+  await expect(page.locator('.bazi-results')).toBeVisible()
+  await expect.poll(calendarEngineRequests).toBeGreaterThan(0)
 })
