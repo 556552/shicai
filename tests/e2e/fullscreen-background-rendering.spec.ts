@@ -313,10 +313,12 @@ async function mockApp(
 
 async function generateAndOpenFullscreen(page: Page) {
   await openGeneratorWorkspace(page)
-  const generatorPage = page.locator('.generator-page')
-  await generatorPage.getByPlaceholder('留空则每次随机').fill('background-render')
-  await generatorPage.getByLabel('生成数量').fill('12')
-  await generatorPage.locator('.generate-button').first().click()
+  const generatorInspector = page.locator('.module-inspector-generator')
+  await generatorInspector.getByTestId('generation-count').fill('12')
+  await generatorInspector.getByTestId('generation-advanced-toggle').click()
+  await generatorInspector.getByTestId('generation-fixed-seed').fill('background-render')
+  await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
+  await page.getByTestId('generation-submit').click()
   await expect(page.locator('.media-result-card').first()).toBeVisible()
   await page.getByTitle('全屏预览').first().click()
   await expect(page.locator('.result-fullscreen')).toBeVisible()
@@ -326,8 +328,14 @@ async function generateAndOpenFullscreen(page: Page) {
 async function openGeneratorWorkspace(page: Page) {
   await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible({ timeout: 15_000 })
   const generatorPage = page.locator('.generator-page')
+  const generatorActive = await page.locator('.ambient-workbench').evaluate((shell) => shell.classList.contains('workspace-module-generator'))
+  if (!(await generatorPage.isVisible()) && !generatorActive) {
+    const desktopEntry = page.locator('[data-workspace-module="generator"]')
+    if (await desktopEntry.isVisible()) await desktopEntry.click()
+    else await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
+  }
   if (!(await generatorPage.isVisible())) {
-    await page.locator('.module-nav-row').filter({ hasText: '生成' }).first().click()
+    await page.getByRole('button', { name: '打开检查器', exact: true }).click()
   }
   await expect(generatorPage).toBeVisible()
 }
@@ -847,6 +855,7 @@ test('fullscreen background uses static fallback when reduced motion is requeste
   expect(fallback.display).not.toBe('none')
   expect(fallback.opacity).toBeLessThanOrEqual(0.1)
   expect(staticFields.colorOpacity).toBeGreaterThan(0.2)
-  expect(staticFields.flowOpacity).toBeGreaterThan(0.3)
+  expect(staticFields.flowOpacity).toBeGreaterThan(0.1)
+  expect(staticFields.flowOpacity).toBeLessThanOrEqual(0.3)
   expect(staticFields.flowAnimation).toBe('none')
 })

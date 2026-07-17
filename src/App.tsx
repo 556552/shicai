@@ -256,8 +256,6 @@ import {
   backgroundRenderProfileStyle,
   backgroundPaletteStyle,
   createBackgroundRenderProfile,
-  listenBackgroundRenderEnvironmentChange,
-  readBackgroundRenderEnvironment,
   resolveBackgroundRenderQuality,
   AmbientSurface,
   AppInitialLoading,
@@ -308,6 +306,14 @@ import {
   useQuoteBackend,
   useRandomSelectionBackend,
   useTagBackend,
+  useButtonTitleAriaLabels,
+  useDelayedRefreshKey,
+  useDialogAutofocus,
+  useFullscreenBackgroundRuntime,
+  useInspectorKeyboardControls,
+  useLatestValueRef,
+  useCloseWhenInactive,
+  useViewportWidth,
   validateDisplayConfigDraft,
   validateMaterialImages,
   writeSmartSeparatorSettings,
@@ -319,12 +325,10 @@ import { liveRegionRole } from './modules/a11yStatus'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import { HISTORY_VIRTUAL_ROW_HEIGHT, HISTORY_VIRTUAL_THRESHOLD, IMPORT_REPORT_OVERSCAN, IMPORT_REPORT_ROW_HEIGHT, IMPORT_REPORT_VIRTUAL_THRESHOLD, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
 import {
-  listenToFullscreenBackgroundFallbackChange,
   mobileViewForWorkspace,
   readFullscreenBackgroundMotionPreference,
   readLocalStorageItem,
   readStoredWorkspaceModule,
-  shouldUseFullscreenBackgroundFallback,
   useFocusAfterStateUpdate,
   useVirtualFixedWindow,
   writeFullscreenBackgroundMotionPreference,
@@ -624,7 +628,7 @@ function App() {
   const [randomStatsLoading, setRandomStatsLoading] = useState(false)
   const [randomSimulationRows, setRandomSimulationRows] = useState<RandomSimulationRow[]>([])
   const [randomSimulationRunning, setRandomSimulationRunning] = useState(false)
-  const [dialogA11yRefreshKey, setDialogA11yRefreshKey] = useState(0)
+  const dialogA11yRefreshKey = useDelayedRefreshKey(documentImportOpen)
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
   const {
@@ -670,15 +674,14 @@ function App() {
   const [backgroundDetailAsset, setBackgroundDetailAsset] = useState<BackgroundAsset | null>(null)
   const [fullscreenBackground, setFullscreenBackground] = useState<BackgroundAsset | null>(null)
   const [fullscreenBackgroundMotionEnabled, setFullscreenBackgroundMotionEnabled] = useState(readFullscreenBackgroundMotionPreference)
-  const [fullscreenBackgroundViewportFallback, setFullscreenBackgroundViewportFallback] = useState(shouldUseFullscreenBackgroundFallback)
-  const [fullscreenBackgroundRenderEnvironment, setFullscreenBackgroundRenderEnvironment] = useState(readBackgroundRenderEnvironment)
+  const [fullscreenBackgroundRenderEnvironment, fullscreenBackgroundViewportFallback] = useFullscreenBackgroundRuntime()
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [fullscreenMediaDetailsVisible, setFullscreenMediaDetailsVisible] = useState(false)
   const [fullscreenMoreOpen, setFullscreenMoreOpen] = useState(false)
   const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true)
   const [topbarMoreOpen, setTopbarMoreOpen] = useState(false)
-  const [viewportWidth, setViewportWidth] = useState(() => typeof window === 'undefined' ? 1440 : window.innerWidth)
+  const viewportWidth = useViewportWidth()
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
@@ -777,7 +780,7 @@ function App() {
   const syncedCompletedImportRef = useRef<Set<string>>(new Set())
   const importSessionFailureRef = useRef({ count: 0, lastAt: 0 })
   const pickedBackgroundSeedRef = useRef('')
-  const backgroundAssetsLengthRef = useRef(backgroundAssets.length)
+  const backgroundAssetsLengthRef = useLatestValueRef(backgroundAssets.length)
   const backgroundUploadInFlightRef = useRef(false)
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
@@ -814,12 +817,6 @@ function App() {
   const inspectorVisible = inspectorMode === 'open' || (inspectorMode === 'auto' && viewportWidth >= 1680)
   const inspectorUsesSheet = inspectorVisible && viewportWidth < 1440
 
-  useEffect(() => {
-    const updateViewportWidth = () => setViewportWidth(window.innerWidth)
-    window.addEventListener('resize', updateViewportWidth)
-    return () => window.removeEventListener('resize', updateViewportWidth)
-  }, [])
-
   const closeInspector = useCallback(() => {
     updateInspectorModePreference(activeWorkspaceModule, 'closed')
     window.requestAnimationFrame(() => inspectorTriggerRef.current?.focus())
@@ -835,25 +832,13 @@ function App() {
     fullscreenControlsTimerRef.current = window.setTimeout(() => setFullscreenControlsVisible(false), 2800)
   }, [])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'i') {
-        event.preventDefault()
-        if (inspectorVisible) closeInspector()
-        else toggleInspector()
-      } else if (event.key === 'Escape' && inspectorUsesSheet) {
-        closeInspector()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [closeInspector, inspectorUsesSheet, inspectorVisible, toggleInspector])
-
-  useEffect(() => {
-    return () => {
-      if (fullscreenControlsTimerRef.current !== null) window.clearTimeout(fullscreenControlsTimerRef.current)
-    }
-  }, [])
+  useInspectorKeyboardControls({
+    closeInspector,
+    fullscreenControlsTimerRef,
+    inspectorUsesSheet,
+    inspectorVisible,
+    toggleInspector,
+  })
   applyHistoryDetailRef.current = applyHistoryDetail
 
   confirmDialogKeyboardRef.current = {
@@ -1040,10 +1025,6 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [accessState, loadDataForGroup])
   useEffect(() => {
-    activeWorkspaceModuleRef.current = activeWorkspaceModule
-    writeStoredWorkspaceModule(activeWorkspaceModule)
-  }, [activeWorkspaceModule])
-  useEffect(() => {
     const timer = window.setTimeout(() => setMaterialSearchQuery(searchTerm), 250)
     return () => window.clearTimeout(timer)
   }, [searchTerm])
@@ -1051,39 +1032,7 @@ function App() {
     const timer = window.setTimeout(() => setHistorySearchQuery(historySearchTerm), 250)
     return () => window.clearTimeout(timer)
   }, [historySearchTerm])
-  useEffect(() => {
-    const syncButtonLabels = (root: ParentNode = document) => {
-      root.querySelectorAll<HTMLButtonElement>('button[title]:not([aria-label])').forEach((button) => {
-        const title = button.getAttribute('title')?.trim()
-        if (title) button.setAttribute('aria-label', title)
-      })
-    }
-
-    syncButtonLabels()
-    const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.type === 'attributes') {
-          const target = mutation.target
-          if (target instanceof HTMLButtonElement) {
-            const title = target.getAttribute('title')?.trim()
-            if (title && !target.getAttribute('aria-label')) target.setAttribute('aria-label', title)
-          }
-          return
-        }
-        mutation.addedNodes.forEach((node) => {
-          if (node instanceof HTMLElement) syncButtonLabels(node)
-        })
-      })
-    })
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['title'],
-    })
-    return () => observer.disconnect()
-  }, [])
+  useButtonTitleAriaLabels()
   useEffect(() => {
     if (complexDraftGroupRef.current === selectedGroupId) return
     complexDraftGroupRef.current = selectedGroupId
@@ -1279,11 +1228,6 @@ function App() {
     onEscape: closeTopDialog,
     resolveRestoreFocusTarget: resolveDialogRestoreFocusTarget,
   })
-  useEffect(() => {
-    if (!documentImportOpen) return
-    const timer = window.setTimeout(() => setDialogA11yRefreshKey((value) => value + 1), 80)
-    return () => window.clearTimeout(timer)
-  }, [documentImportOpen])
   useEffect(() => {
     if (!data?.status.ok || selectedGroupId === null || data.activeGroupId !== selectedGroupId) return
     if (autoLoadedHistoryGroupRef.current === selectedGroupId) return
@@ -1502,16 +1446,7 @@ function App() {
     () => materialDetailViewer ? materialPayloadFromItem(materialDetailViewer.item, materialDetailViewer.assets) : null,
     [materialDetailViewer],
   )
-  useEffect(() => {
-    if (!materialDetailViewer) return
-    const frame = window.requestAnimationFrame(() => {
-      const dialog = materialDetailDialogRef.current
-      const firstFocusable = dialog ? focusableElements(dialog)[0] : null
-      const focusTarget = firstFocusable ?? dialog
-      focusTarget?.focus()
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [materialDetailViewer])
+  useDialogAutofocus(Boolean(materialDetailViewer), materialDetailDialogRef)
   const materialQueryPayload = useMemo<MaterialQueryPayload>(() => ({
     groupId: selectedGroupId,
     searchTerm: materialSearchQuery,
@@ -2429,18 +2364,6 @@ function App() {
     () => resolveBackgroundRenderQuality(fullscreenBackgroundRenderEnvironment, fullscreenBackgroundMotionActive),
     [fullscreenBackgroundMotionActive, fullscreenBackgroundRenderEnvironment],
   )
-  useEffect(() => {
-    const update = () => setFullscreenBackgroundRenderEnvironment(readBackgroundRenderEnvironment())
-    update()
-    return listenBackgroundRenderEnvironmentChange(update)
-  }, [])
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia === 'undefined') return
-    const update = () => setFullscreenBackgroundViewportFallback(shouldUseFullscreenBackgroundFallback())
-    update()
-    return listenToFullscreenBackgroundFallbackChange(update)
-  }, [])
-
   const fullscreenBackgroundSeed = useMemo(
     () => [
       'fullscreen-background',
@@ -2461,13 +2384,7 @@ function App() {
     }, 0)
     return () => window.clearTimeout(timer)
   }, [statusOk])
-  useEffect(() => {
-    if (!isResultFullscreen && activeWorkspaceModule !== 'backgrounds' && backgroundLibraryOpen) {
-      const timer = window.setTimeout(() => setBackgroundLibraryOpen(false), 0)
-      return () => window.clearTimeout(timer)
-    }
-    return undefined
-  }, [activeWorkspaceModule, backgroundLibraryOpen, isResultFullscreen])
+  useCloseWhenInactive(isResultFullscreen || activeWorkspaceModule === 'backgrounds', backgroundLibraryOpen, setBackgroundLibraryOpen)
   function loadMoreResults() {
     setResultMediaVisibleLimit((current) =>
       Math.min(resultDisplayTotal, current + resultPageSize),
@@ -2528,7 +2445,7 @@ function App() {
     } finally {
       setBackgroundAssetsLoading(false)
     }
-  }, [backgroundBackend, backgroundQuery, statusOk])
+  }, [backgroundAssetsLengthRef, backgroundBackend, backgroundQuery, statusOk])
   function updateBackgroundQuery(patch: Partial<BackgroundQueryPayload>) {
     setBackgroundQuery((current) => ({
       ...current,
@@ -2555,9 +2472,6 @@ function App() {
       setFullscreenBackground(null)
     }
   }, [backgroundBackend, fullscreenBackground?.id, fullscreenBackgroundSeed, mergeBackgroundAsset, statusOk])
-  useEffect(() => {
-    backgroundAssetsLengthRef.current = backgroundAssets.length
-  }, [backgroundAssets.length])
   useEffect(() => {
     if (!statusOk) return
     if (activeWorkspaceModule !== 'backgrounds' && !backgroundLibraryOpen) return

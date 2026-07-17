@@ -62,7 +62,7 @@ import {
 } from './ui/native'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
-import { MAX_IMAGES_PER_MATERIAL } from './modules/appSupport'
+import { formatFileSize, MAX_IMAGES_PER_MATERIAL } from './modules/appSupport'
 import { batchAnalyzeImageRectsWithWorker, batchSliceImageWithWorker } from './modules/importImageWorkerClient'
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
@@ -3551,12 +3551,6 @@ function smartSplitSignature(text: string, options: DocumentSplitOptions) {
     options.smartMode ?? '',
     options.sourceType ?? '',
   ])
-}
-
-function formatFileSize(size: number) {
-  if (size < 1024) return `${size} B`
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
-  return `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
 function optionalFileSizeLimit(value: unknown) {

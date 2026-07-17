@@ -11,6 +11,10 @@ export type BackendRequestOptions = {
   signal?: AbortSignal
 }
 
+export function assertBackendRequestActive(signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException('已取消操作', 'AbortError')
+}
+
 type ImportResult = {
   fileName: string
   content: string
@@ -166,12 +170,12 @@ export function clearAccessToken() {
 
 export async function callBackend<T>(command: BackendCommandName, payload: Payload = {}, options: BackendRequestOptions = {}) {
   const validatedPayload = validateCommandPayload(command, payload)
-  if (options.signal?.aborted) throw new DOMException('已取消操作', 'AbortError')
+  assertBackendRequestActive(options.signal)
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
     return invoke<T>(command, validatedPayload)
   }
   const apiBase = await resolveApiBase()
-  if (options.signal?.aborted) throw new DOMException('已取消操作', 'AbortError')
+  assertBackendRequestActive(options.signal)
 
   const id = requestId()
   const headers = authorizedHeaders({
@@ -193,7 +197,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         signal: timeout?.signal ?? options.signal,
       })
     } catch (error) {
-      if (options.signal?.aborted) throw new DOMException('已取消操作', 'AbortError')
+      assertBackendRequestActive(options.signal)
       if (attempt < maxAttempts) {
         await sleep(350 * attempt)
         continue
