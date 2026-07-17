@@ -85,6 +85,9 @@ export function WorkspaceNavigation({
   const normalizedModuleOrder = normalizeWorkspaceModuleOrder(moduleOrder)
     .filter((module) => workspaceModuleAllowed(module, permissions))
   const effectiveActiveModule = activeModule === 'backgrounds' ? 'materials' : activeModule
+  const visibleRecentOpenEntries = recentOpenEntries.filter(
+    (entry) => entry.kind !== 'module' || entry.module !== effectiveActiveModule,
+  )
   const moduleMetrics = {
     backgrounds: backgroundTotalCount,
     history: historyTotal,
@@ -162,10 +165,10 @@ export function WorkspaceNavigation({
             ) : null}
           </div>
         ) : null}
-        {!globalSearchQuery.trim() && recentOpenEntries.length ? (
+        {!globalSearchQuery.trim() && visibleRecentOpenEntries.length ? (
           <section className="recent-open-group" aria-label="最近打开">
             <span>最近打开</span>
-            {recentOpenEntries.slice(0, 5).map((entry) => (
+            {visibleRecentOpenEntries.slice(0, 5).map((entry) => (
               <NativeButton
                 className="recent-open-row"
                 type="button"

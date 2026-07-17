@@ -309,7 +309,7 @@ export function MediaResultGrid({
   ] = useVirtualResultWindow(
     entryModels.length,
     virtualRowHeight(resolvedMode, density),
-    !fullscreen && entryModels.length > VIRTUAL_RESULT_THRESHOLD,
+    entryModels.length > VIRTUAL_RESULT_THRESHOLD,
     `${displayInputKey}:${resolvedMode}:${density}`,
   )
   const visibleModels = entryModels.slice(virtualStart, virtualEnd)
@@ -410,7 +410,7 @@ export function TextResultPreview({
   ] = useVirtualResultWindow(
     displayItems.length,
     virtualRowHeight(resolvedMode, density),
-    !fullscreen && displayItems.length > VIRTUAL_RESULT_THRESHOLD,
+    displayItems.length > VIRTUAL_RESULT_THRESHOLD,
     `${displayInputKey}:${resolvedMode}:${density}`,
   )
   const visibleDisplayItems = displayItems.slice(virtualStart, virtualEnd)

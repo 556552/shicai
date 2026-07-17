@@ -168,6 +168,18 @@ for (const pageCase of pages) {
     if (pageCase.id === 'materials') {
       await expect(page.getByRole('button', { name: '核心素材 1' })).toBeVisible()
       await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '打开', exact: true })).toHaveCount(0)
+      await expect(page.locator('.material-library-create')).toHaveCount(0)
+      await expect(page.locator('.material-category-create')).toHaveCount(0)
+      await page.getByRole('button', { name: '新建素材库', exact: true }).click()
+      const newLibraryName = page.getByRole('textbox', { name: '新素材库名称' })
+      await expect(newLibraryName).toBeFocused()
+      await newLibraryName.press('Escape')
+      await expect(page.locator('.material-library-create')).toHaveCount(0)
+      await page.getByRole('button', { name: '新建大类', exact: true }).click()
+      const newCategoryName = page.getByRole('textbox', { name: '新素材库大类名称' })
+      await expect(newCategoryName).toBeFocused()
+      await newCategoryName.press('Escape')
+      await expect(page.locator('.material-category-create')).toHaveCount(0)
       if (testInfo.project.name === 'webkit-mobile') {
         const categorySidebarHeight = await page.locator('.material-category-sidebar').evaluate((element) => element.getBoundingClientRect().height)
         expect(categorySidebarHeight).toBeLessThan(240)
@@ -177,6 +189,8 @@ for (const pageCase of pages) {
       const groupCard = page.getByRole('button', { name: /质量基线素材库/ })
       await groupCard.click()
       await expect(groupCard).toHaveAttribute('aria-pressed', 'true')
+      await page.getByRole('button', { name: '退出整理' }).click()
+      await expect(page.getByRole('group', { name: '批量整理素材库' })).toBeHidden()
     }
 
     const results = await new AxeBuilder({ page })

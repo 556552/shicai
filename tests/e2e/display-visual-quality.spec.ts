@@ -266,9 +266,42 @@ test('secondary result actions stay quiet but remain keyboard reachable', async 
   await generateLargeResult(page)
   const firstCard = page.locator('.media-result-card').first()
   const actions = firstCard.locator('.display-card-menu-anchor')
-  await expect(actions).toHaveCSS('opacity', '0')
+  const quietAtRest = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
+  await expect(actions).toHaveCSS('opacity', quietAtRest ? '0' : '1')
   await actions.getByRole('button', { name: '第 1 条结果更多操作' }).focus()
   await expect(actions).toHaveCSS('opacity', '1')
+})
+
+test('plain text results use reading typography without nested control surfaces', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await generateLargeResult(page)
+
+  const readingText = page.locator('.media-result-card:not(.kind-code) .display-summary').first()
+  await expect(readingText).toBeVisible()
+  await expect(readingText).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(readingText).toHaveCSS('padding-left', '0px')
+  await expect(page.locator('.result-source')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
+
+test('fullscreen keeps large result streams virtualized', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await generateLargeResult(page)
+  await openFullscreenResults(page)
+
+  const grid = page.locator('.result-fullscreen .media-result-grid')
+  await expect(grid).toHaveClass(/virtualized/)
+  const renderedCards = grid.locator('.media-result-card')
+  await expect(renderedCards.first()).toBeVisible()
+  expect(await renderedCards.count()).toBeLessThan(60)
+  expect(await grid.locator('.result-virtual-spacer').count()).toBeGreaterThan(0)
+  await expect(grid.locator('.media-result-card-meta > span').first()).toHaveText('1')
+  const readingText = grid.locator('.media-result-card:not(.kind-code) .display-summary').first()
+  await expect(readingText).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await page.locator('.result-fullscreen-stream').evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+  await expect.poll(async () => Number(await grid.locator('.media-result-card-meta > span').first().textContent())).toBeGreaterThan(10)
+  expect(await renderedCards.count()).toBeLessThan(60)
 })
 
 test('cancelling during history save keeps results and stops downstream requests', async ({ page }) => {
@@ -341,9 +374,10 @@ test.describe('display visual quality gate', () => {
       await generateLargeResult(page)
 
       const resultBox = page.locator('.media-result-box')
+      const quietAtRest = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
       await expect(page.locator('.media-result-card .display-card-menu-anchor').first()).toHaveCSS(
         'opacity',
-        viewport.name === 'mobile' ? '1' : '0',
+        viewport.name === 'mobile' || !quietAtRest ? '1' : '0',
       )
       await testInfo.attach(`display-${viewport.name}.png`, {
         body: await resultBox.screenshot({ animations: 'disabled' }),
@@ -421,6 +455,7 @@ test.describe('display screenshot regression', () => {
           *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
           .media-result-box { scrollbar-width: none; }
           .media-result-box::-webkit-scrollbar { display: none; }
+          .result-fullscreen.controls-hidden .result-fullscreen-header { opacity: 1 !important; pointer-events: auto !important; }
         `,
       })
       const engineSuffix = browserName === 'webkit' ? '-webkit' : ''
@@ -430,9 +465,13 @@ test.describe('display screenshot regression', () => {
       })
 
       await openFullscreenResults(page)
+      await expect(page.locator('.result-fullscreen .media-result-card-meta > span').first()).toHaveText('1')
+      // Headless Chromium needs one compositor frame window after the large virtual list mounts.
+      await page.waitForTimeout(900)
       await expect(page.locator('.result-fullscreen-panel')).toHaveScreenshot(`display-fullscreen-${viewport.name}${engineSuffix}.png`, {
         animations: 'disabled',
         maxDiffPixelRatio: 0.02,
+        timeout: 15_000,
       })
     })
   }

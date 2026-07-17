@@ -6207,10 +6207,12 @@ function App() {
         <div className="topbar-context">
           <WorkspaceIcon module={activeWorkspaceModule} size="page" />
           <span className="topbar-context-copy">
-            <small>{workspaceRegistration(activeWorkspaceModule).label}</small>
+            <small>{activeWorkspaceModule === 'generator' || activeWorkspaceModule === 'materials'
+              ? workspaceRegistration(activeWorkspaceModule).label
+              : workspaceRegistration(activeWorkspaceModule).section}</small>
             <strong>{activeWorkspaceModule === 'generator' || activeWorkspaceModule === 'materials'
               ? selectedGroup?.name ?? '尚未选择素材库'
-              : workspaceRegistration(activeWorkspaceModule).commandTitle}</strong>
+              : workspaceRegistration(activeWorkspaceModule).label}</strong>
           </span>
           <SystemStatusNotice
             notice={notice}

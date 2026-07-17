@@ -61,6 +61,8 @@ export function MaterialLibraryWorkspace({
 }: MaterialLibraryWorkspaceProps) {
   const [newGroupName, setNewGroupName] = useState('')
   const [newCategoryName, setNewCategoryName] = useState('')
+  const [creatingGroup, setCreatingGroup] = useState(false)
+  const [creatingCategory, setCreatingCategory] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState<MaterialCategoryFilter>('all')
   const [organizing, setOrganizing] = useState(false)
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(() => new Set())
@@ -116,7 +118,10 @@ export function MaterialLibraryWorkspace({
   async function createGroup() {
     const name = newGroupName.trim()
     if (!name) return
-    if (await onCreateGroup(name, categoryIdForNewGroup(effectiveCategoryFilter))) setNewGroupName('')
+    if (await onCreateGroup(name, categoryIdForNewGroup(effectiveCategoryFilter))) {
+      setNewGroupName('')
+      setCreatingGroup(false)
+    }
   }
 
   async function createCategory() {
@@ -125,6 +130,7 @@ export function MaterialLibraryWorkspace({
     const categoryId = await onCreateCategory(name)
     if (categoryId === null) return
     setNewCategoryName('')
+    setCreatingCategory(false)
     showCategory(categoryId)
   }
 
@@ -177,27 +183,58 @@ export function MaterialLibraryWorkspace({
               <Layers size={16} />
               <span>{organizing ? '退出整理' : '整理素材库'}</span>
             </NativeButton>
-            <div className="material-library-create">
-              <NativeTextField
-                value={newGroupName}
-                onChange={(event) => setNewGroupName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void createGroup()
-                }}
-                aria-label="新素材库名称"
-                placeholder="新素材库"
-                disabled={!statusOk || busy}
-              />
+            {creatingGroup ? (
+              <div className="material-library-create">
+                <NativeTextField
+                  value={newGroupName}
+                  onChange={(event) => setNewGroupName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') void createGroup()
+                    if (event.key === 'Escape') {
+                      setCreatingGroup(false)
+                      setNewGroupName('')
+                    }
+                  }}
+                  aria-label="新素材库名称"
+                  placeholder="新素材库"
+                  disabled={!statusOk || busy}
+                  autoFocus
+                />
+                <NativeButton
+                  className="native-icon-action primary"
+                  type="button"
+                  title="创建素材库"
+                  onClick={createGroup}
+                  disabled={!newGroupName.trim() || !statusOk || busy}
+                >
+                  <Check size={18} />
+                </NativeButton>
+                <NativeButton
+                  className="native-icon-action"
+                  type="button"
+                  title="取消新建素材库"
+                  onClick={() => {
+                    setCreatingGroup(false)
+                    setNewGroupName('')
+                  }}
+                  disabled={busy}
+                >
+                  <X size={18} />
+                </NativeButton>
+              </div>
+            ) : (
               <NativeButton
-                className="native-icon-action primary"
+                className="native-action-button material-library-create-toggle"
                 type="button"
-                title="新增素材库"
-                onClick={createGroup}
-                disabled={!newGroupName.trim() || !statusOk || busy}
+                title="新建素材库"
+                aria-expanded={false}
+                onClick={() => setCreatingGroup(true)}
+                disabled={!statusOk || busy}
               >
-                <Plus size={18} />
+                <Plus size={16} />
+                <span>新建素材库</span>
               </NativeButton>
-            </div>
+            )}
           </div>
         )}
         summary={{ ariaLabel: '素材库摘要', items: [
@@ -212,29 +249,51 @@ export function MaterialLibraryWorkspace({
         <aside className="material-category-sidebar" aria-label="素材库大类">
           <div className="material-category-heading">
             <strong>大类</strong>
-            <small>{categories.length}</small>
+            <span>
+              <small>{categories.length}</small>
+              <NativeButton
+                className="native-icon-action compact"
+                type="button"
+                title="新建大类"
+                aria-expanded={creatingCategory}
+                onClick={() => {
+                  setCreatingCategory((current) => !current)
+                  if (creatingCategory) setNewCategoryName('')
+                }}
+                disabled={!statusOk || busy}
+              >
+                {creatingCategory ? <X size={15} /> : <Plus size={15} />}
+              </NativeButton>
+            </span>
           </div>
-          <div className="material-category-create">
-            <NativeTextField
-              value={newCategoryName}
-              onChange={(event) => setNewCategoryName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') void createCategory()
-              }}
-              aria-label="新素材库大类名称"
-              placeholder="新建大类"
-              disabled={!statusOk || busy}
-            />
-            <NativeButton
-              className="native-icon-action primary compact"
-              type="button"
-              title="新建大类"
-              onClick={createCategory}
-              disabled={!newCategoryName.trim() || !statusOk || busy}
-            >
-              <Plus size={16} />
-            </NativeButton>
-          </div>
+          {creatingCategory ? (
+            <div className="material-category-create">
+              <NativeTextField
+                value={newCategoryName}
+                onChange={(event) => setNewCategoryName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') void createCategory()
+                  if (event.key === 'Escape') {
+                    setCreatingCategory(false)
+                    setNewCategoryName('')
+                  }
+                }}
+                aria-label="新素材库大类名称"
+                placeholder="大类名称"
+                disabled={!statusOk || busy}
+                autoFocus
+              />
+              <NativeButton
+                className="native-icon-action primary compact"
+                type="button"
+                title="创建大类"
+                onClick={createCategory}
+                disabled={!newCategoryName.trim() || !statusOk || busy}
+              >
+                <Check size={16} />
+              </NativeButton>
+            </div>
+          ) : null}
           <div className="material-category-list">
             <CategoryButton
               active={effectiveCategoryFilter === 'all'}
@@ -270,7 +329,7 @@ export function MaterialLibraryWorkspace({
                     onClick={() => showCategory(category.id)}
                   />
                 )}
-                <div className="material-category-actions">
+                {organizing ? <div className="material-category-actions">
                   {renamingCategoryId === category.id ? (
                     <>
                       <NativeButton className="native-icon-action compact" type="button" title="保存大类名称" onClick={saveCategoryName} disabled={busy}>
@@ -299,7 +358,7 @@ export function MaterialLibraryWorkspace({
                       </NativeButton>
                     </>
                   )}
-                </div>
+                </div> : null}
               </div>
             ))}
           </div>

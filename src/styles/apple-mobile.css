@@ -1134,11 +1134,16 @@
     width: 100%;
     display: grid !important;
     grid-auto-flow: row;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   }
 
   .material-library-header-actions .material-library-create {
     width: 100%;
+    grid-column: 1 / -1;
+  }
+
+  .material-library-header-actions > .native-action-button {
+    min-width: 0;
   }
 
   .material-library-browser {

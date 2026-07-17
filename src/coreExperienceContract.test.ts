@@ -38,7 +38,7 @@ describe('core experience contract', () => {
     expect(workspaceShellSource).toContain('className="global-search-panel"')
     expect(workspaceShellSource).toContain('globalSearchSaved.slice(0, 4)')
     expect(workspaceShellSource).toContain('globalSearchRecent.slice(0, 4)')
-    expect(workspaceShellSource).toContain('recentOpenEntries.slice(0, 5)')
+    expect(workspaceShellSource).toContain('visibleRecentOpenEntries.slice(0, 5)')
     expect(workspaceShellSource).toContain('onOpenGlobalSearchResult(item)')
   })
 

@@ -215,6 +215,13 @@
   font-family: var(--apple-font);
 }
 
+.media-result-card.text-only:not(.kind-code) .media-result-content > pre:not(.display-raw-text),
+.text-result-card pre {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .media-result-card.kind-code .media-result-content > pre,
 .display-markdown pre,
 .display-markdown code {

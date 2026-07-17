@@ -498,11 +498,15 @@
 .document-import-estimate span,
 .document-import-estimate b,
 .complex-draft-images span,
-.result-source,
 .media-result-index,
 .display-quality-note {
   color: var(--apple-text-secondary);
   background: var(--apple-control);
+}
+
+.result-source {
+  color: var(--apple-text-secondary);
+  background: transparent;
 }
 
 .option-grid,

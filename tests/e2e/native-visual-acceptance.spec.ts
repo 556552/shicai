@@ -287,8 +287,12 @@ test.describe('native visual acceptance', () => {
     await expect(page.locator('[data-recent-open-type]')).toHaveCount(0)
     await expect(workspaceModuleButton(page, 'materials')).toHaveCount(1)
     await workspaceModuleButton(page, 'materials').click()
-    await expect(page.locator('[data-recent-open-type="module"]').first()).toBeVisible()
+    await expect(page.locator('[data-recent-open-type="module"]')).toHaveCount(0)
     await expect(workspaceModuleButton(page, 'materials')).toHaveCount(1)
+    await workspaceModuleButton(page, 'history').click()
+    await expect(page.locator('[data-recent-open-type="module"]').getByText('素材库', { exact: true })).toBeVisible()
+    await expect(page.locator('.topbar-context-copy small')).toHaveText('工作区')
+    await expect(page.locator('.topbar-context-copy strong')).toHaveText('历史')
   })
 
   test('desktop shell prioritizes a two-pane task layout with an on-demand inspector', async ({ page }) => {

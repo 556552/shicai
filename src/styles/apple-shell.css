@@ -1880,7 +1880,7 @@ body,
 .material-library-create {
   flex: 0 1 360px;
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) 40px;
+  grid-template-columns: minmax(160px, 1fr) 40px 40px;
   align-items: center;
   gap: 8px;
 }
@@ -1934,6 +1934,12 @@ body,
 .material-category-heading {
   justify-content: space-between;
   min-height: 28px;
+}
+
+.material-category-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .material-category-heading small,
