@@ -86,7 +86,7 @@ npm run check:structure
 - `DB_POOL_CONNECTION_LIMIT`：浏览器服务的 MySQL 连接池上限，默认 10。
 - `MUTATION_REQUEST_TTL_DAYS`：离线写入幂等请求记录保留天数，默认 30 天。
 - `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 20000；超大语录库可按部署容量调整。
-- `VITE_DOCUMENT_IMPORT_MAX_ITEMS` / `VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES` / `VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES`：文档预览块数、单文件和单批文件容量，默认 5000、100MB 和 300MB；这些值在构建前端镜像时生效。
+- `VITE_DOCUMENT_IMPORT_MAX_ITEMS` / `VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES` / `VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES`：文档预览块数、单文件和单批文件容量；预览块默认 5000，容量默认 `0`（不限制），这些值在构建前端镜像时生效。
 - `MAX_ZIP_RESTORE_ENTRIES` / `MAX_ZIP_ENTRY_BYTES` / `MAX_ZIP_MANIFEST_BYTES`：ZIP 恢复的文件数量、单文件和 manifest 大小限制。
 - `OPEN_WEBHOOK_TIMEOUT_MS` / `OPEN_WEBHOOK_ALLOWED_HOSTS`：开放能力 webhook 的发送超时和可选主机允许列表。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。

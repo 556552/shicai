@@ -193,8 +193,8 @@ build_local_image() {
 
   LOCAL_DOCKER_BUILD_ARGS=(--platform "${LOCAL_IMAGE_PLATFORM}")
   add_build_arg VITE_DOCUMENT_IMPORT_MAX_ITEMS "5000"
-  add_build_arg VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES "104857600"
-  add_build_arg VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES "314572800"
+  add_build_arg VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES "0"
+  add_build_arg VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES "0"
   add_build_arg VITE_OFFLINE_EDIT_QUEUE_LIMIT "200"
 
   while IFS=$'\t' read -r key encoded; do

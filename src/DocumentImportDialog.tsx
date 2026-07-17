@@ -166,10 +166,10 @@ const SMART_SLICE_PADDING = 18
 const PDF_RENDER_BACKGROUND = 'white'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
-const DOCUMENT_IMPORT_MAX_FILE_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES) ?? 100 * 1024 * 1024
-const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES) ?? 300 * 1024 * 1024
+const DOCUMENT_IMPORT_MAX_FILE_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES)
+const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES)
 const MAX_DOCUMENT_IMPORT_ITEMS = Math.min(100000, Math.max(100, Math.floor(Number(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_ITEMS) || 5000)))
-// 中文注释：默认容量兼顾大型文档和浏览器稳定性，特殊部署可通过 VITE_DOCUMENT_IMPORT_MAX_* 调整。
+// 文档容量默认不限制；受控部署仍可通过 VITE_DOCUMENT_IMPORT_MAX_* 按需设置上限。
 const DOCUMENT_IMPORT_FILE_READ_LIMITS = {
   maxBytes: DOCUMENT_IMPORT_MAX_FILE_BYTES,
   maxTotalBytes: DOCUMENT_IMPORT_MAX_TOTAL_BYTES,
