@@ -317,6 +317,7 @@ export function OpsGovernancePanel({
   const remoteBackupStatus = opsStatus?.remoteBackup
   const versionStatus = opsStatus?.version
   const migrationStatus = opsStatus?.migration
+  const importQueue = opsStatus?.importQueue
   const displayObservations = opsStatus?.displayObservations
   const performance = opsStatus?.performance
   const displayRiskFlags = displayObservations?.topRiskFlags ?? []
@@ -615,6 +616,11 @@ export function OpsGovernancePanel({
                 <span>数据库迁移</span>
                 <strong>{migrationStatus?.ok ? `v${migrationStatus.currentVersion}` : '待处理'}</strong>
                 <em>{migrationStatus ? `已应用 ${migrationStatus.appliedCount} · 待处理 ${migrationStatus.pendingCount}` : '未读取迁移状态'}</em>
+              </div>
+              <div>
+                <span>导入队列</span>
+                <strong>{importQueue?.ok ? '正常' : importQueue ? '待处理' : '未读取'}</strong>
+                <em>排队 {importQueue?.queued ?? 0} · 运行 {importQueue?.running ?? 0} · 失败 {importQueue?.failed ?? 0} · 超时 {importQueue?.stale ?? 0}</em>
               </div>
               <div>
                 <span>图片存储</span>

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { mergeStoredPassword, writeDbConfig } from '../db/config.mjs'
 import { testMysqlConnection } from '../db/connection.mjs'
@@ -98,6 +98,7 @@ import {
   repairMissingImportMaterialAssetsOnce,
   resolveImportStagingPath,
   stagedAssetToMaterialImage,
+  writeImportStagingFile,
   writeImportAudit,
 } from './import-staging.mjs'
 import { runImportQueueOnce } from './import-queue.mjs'
@@ -126,6 +127,7 @@ import {
 } from './app-data.mjs'
 import {
   groupExists,
+  insertMaterialAssetsFromImageIterable,
   insertMaterialAssetsFromImages,
   itemGroupId,
   loadItems,
@@ -1761,6 +1763,7 @@ export function createServerCommandContext() {
   importTextPreview,
   incrementMemoryCounter,
   insertMaterialAssetsFromImages,
+  insertMaterialAssetsFromImageIterable,
   issueAccessToken,
   itemGroupId,
   jsonText,
@@ -1847,7 +1850,9 @@ export function createServerCommandContext() {
   saveSettingsToDb,
   sha256,
   softDeleteRows,
+  stat,
   stagedAssetToMaterialImage,
+  writeImportStagingFile,
   syncItemTags,
   syncMaterialGroupTags,
   syncQuoteGroupTags,

@@ -4,6 +4,9 @@ import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
 // @ts-expect-error Server domain modules do not expose TypeScript declarations.
 import { createImportsRepository } from '../server/domain/imports.repository.mjs'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
+import materialHelpersSource from '../server/runtime/material-helpers.mjs?raw'
+// @ts-expect-error Server runtime modules do not expose TypeScript declarations.
+import { strictDependencyContext } from '../server/runtime/dependency-context.mjs'
 
 function materialRetryPayload(preview: ImportPreviewState) {
   return preview.rows
@@ -51,6 +54,18 @@ describe('failed import recovery regression', () => {
   it('uses the shared idempotency helper directly for commit request ids', () => {
     expect(browserImportsRepository).toContain("import { normalizeClientRequestId } from '../runtime/idempotency.mjs'")
     expect(browserImportsRepository).not.toContain('    normalizeClientRequestId,')
+  })
+
+  it('fails during command registration when a repository dependency is missing', () => {
+    const context = strictDependencyContext({ withConfiguredConn: () => undefined }, '测试仓库')
+    expect(() => context.normalizeClientRequestId).toThrow('测试仓库依赖未注册：normalizeClientRequestId')
+  })
+
+  it('streams imported material images instead of retaining every image buffer', () => {
+    expect(browserImportsRepository).not.toContain('images.push(await stagedAssetToMaterialImage(asset))')
+    expect(browserImportsRepository).toContain('insertMaterialAssetsFromImageIterable')
+    expect(materialHelpersSource).toContain('for await (const image of images)')
+    expect(materialHelpersSource).toContain('assets.slice(start, start + 100)')
   })
 
   it('commits an empty import session without requiring a context request id normalizer', async () => {
@@ -112,5 +127,48 @@ describe('failed import recovery regression', () => {
     expect(previewQuery.sql).not.toMatch(/\bLIMIT\s+\?/)
     expect(previewQuery.sql).toMatch(/\bLIMIT\s+\d+\s*$/)
     expect(previewQuery.params).toEqual([7])
+  })
+
+  it('refuses to enqueue image imports whose staging file disappeared', async () => {
+    const connection = {
+      async execute(sql: string) {
+        if (sql.includes('SELECT ii.*')) {
+          return [[{ client_item_id: 'image-1', item_type: 'image', asset_count: 1 }]]
+        }
+        if (sql.includes('FROM import_item_assets')) {
+          return [[{
+            client_item_id: 'image-1',
+            file_name: 'page-1.webp',
+            file_size: 1024,
+            staging_file_path: 'uploads/import-staging/session/image-1.webp',
+            thumbnail_size: 0,
+            thumbnail_staging_file_path: null,
+          }]]
+        }
+        return [{ affectedRows: 1 }]
+      },
+    }
+    const repository = createImportsRepository({
+      importItemFromRow: (row: { client_item_id: string; item_type: string }) => ({
+        clientItemId: row.client_item_id,
+        itemType: row.item_type,
+        sourceMeta: { imageCount: 1 },
+      }),
+      loadImportSession: async () => ({ id: 19, status: 'preparing', totalCount: 1 }),
+      numberOrZero: (value: unknown) => Number(value) || 0,
+      resolveImportStagingPath: (value: string) => value,
+      stat: async () => {
+        throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+      },
+      withConfiguredConn: async (handler: (conn: typeof connection) => Promise<unknown>) => handler(connection),
+    })
+
+    await expect(repository.enqueue_import_session({ sessionId: 19 })).rejects.toThrow('导入暂存文件缺失：page-1.webp')
+  })
+
+  it('stages browser assets atomically and only cleans files created by the failed retry', () => {
+    expect(browserImportsRepository).toContain('writeImportStagingFile(absolutePath, image.buffer)')
+    expect(browserImportsRepository).toContain('!oldPaths.has(filePath)')
+    expect(browserImportsRepository).not.toContain('const writtenPaths = [relativePath, thumbnailRelativePath].filter(Boolean)')
   })
 })

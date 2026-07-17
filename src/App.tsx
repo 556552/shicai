@@ -156,6 +156,7 @@ import {
   ConfirmDialog,
   CommandPalette,
   DEFAULT_DB_CONFIG,
+  DEFAULT_DOCUMENT_IMPORT_POLICY,
   DEFAULT_TEMPLATE,
   DISPLAY_DIAGNOSTICS_KEY,
   type AutomationTaskConfig,
@@ -3912,78 +3913,90 @@ function App() {
         setNotice(failedMessage)
         return
       }
-      let batchStartIndex = 0
-      for (const [batchIndex, batch] of batches.entries()) {
-        if (saveCancelRequestedRef.current) {
-          cancelled = true
-          break
-        }
-        const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + batch.length) ?? []
-        for (const [draftIndex, draft] of batch.entries()) {
+      try {
+        let batchStartIndex = 0
+        for (const [batchIndex, batch] of batches.entries()) {
           if (saveCancelRequestedRef.current) {
             cancelled = true
             break
           }
-          if (importTask) {
-            uploadedImages = await stageImportDraftAssets(
-              importTask.session,
-              draft,
-              batchClientIds[draftIndex],
-              {
-                batchIndex,
-                batchTotal: batches.length,
-                processedItems,
-                uploadedImages,
-                totalSteps,
-              },
-            )
+          const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + batch.length) ?? []
+          for (const [draftIndex, draft] of batch.entries()) {
+            if (saveCancelRequestedRef.current) {
+              cancelled = true
+              break
+            }
+            if (importTask) {
+              uploadedImages = await stageImportDraftAssets(
+                importTask.session,
+                draft,
+                batchClientIds[draftIndex],
+                {
+                  batchIndex,
+                  batchTotal: batches.length,
+                  processedItems,
+                  uploadedImages,
+                  totalSteps,
+                },
+              )
+            }
+            if (saveCancelRequestedRef.current) {
+              cancelled = true
+              break
+            }
+            processedItems += 1
+            setUploadProgress({
+              done: Math.min(totalSteps, processedItems + uploadedImages),
+              total: totalSteps,
+              label: draft.title || draft.text.split(/\r\n|\r|\n/)[0] || '未命名素材',
+              phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`,
+              cancelable: true,
+            })
           }
-          if (saveCancelRequestedRef.current) {
-            cancelled = true
-            break
-          }
-          processedItems += 1
+          if (cancelled || !batchClientIds.length || !importTask) break
           setUploadProgress({
             done: Math.min(totalSteps, processedItems + uploadedImages),
             total: totalSteps,
-            label: draft.title || draft.text.split(/\r\n|\r|\n/)[0] || '未命名素材',
-            phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`,
+            label: `第 ${batchIndex + 1}/${batches.length} 批，${batch.length} 条`,
+            phase: '正在写入后台队列',
             cancelable: true,
           })
+          await safeUpdateImportSession(importTask.session, {
+            status: 'preparing',
+            uploadedCount: processedItems,
+            checkpoint: { batchIndex: batchIndex + 1, stagedCount: processedItems },
+          })
+          batchStartIndex += batch.length
         }
-        if (cancelled || !batchClientIds.length || !importTask) break
-        setUploadProgress({
-          done: Math.min(totalSteps, processedItems + uploadedImages),
-          total: totalSteps,
-          label: `第 ${batchIndex + 1}/${batches.length} 批，${batch.length} 条`,
-          phase: '正在写入后台队列',
-          cancelable: true,
-        })
-        await safeUpdateImportSession(importTask.session, {
-          status: 'preparing',
-          uploadedCount: processedItems,
-          checkpoint: { batchIndex: batchIndex + 1, stagedCount: processedItems },
-        })
-        batchStartIndex += batch.length
-      }
-      if (cancelled) {
+        if (cancelled) {
+          await safeUpdateImportSession(importTask?.session ?? null, {
+            status: 'cancelled',
+            savedCount,
+            skippedCount,
+            checkpoint: { savedCount, skippedCount },
+          })
+          setNotice(`已取消暂存，已处理 ${processedItems} 条，剩余 ${drafts.length - processedItems} 条保留在当前列表`)
+          return
+        }
+        if (!importTask) return
+        const queuedSession = await importBackend.enqueueImportSession(importTask.session.id)
+        currentImportSessionRef.current = queuedSession
+        setImportSessions((current) => upsertImportSession(current, queuedSession))
+        queued = true
+        queuedCount = drafts.length
+        setNotice(successMessage ?? `已暂存 ${drafts.length} 条素材并提交后台导入队列`)
+        setUploadProgress(null)
+      } catch (error) {
+        failedMessage = `导入暂存失败：${errorMessage(error)}`
         await safeUpdateImportSession(importTask?.session ?? null, {
-          status: 'cancelled',
-          savedCount,
-          skippedCount,
-          checkpoint: { savedCount, skippedCount },
+          status: 'failed',
+          uploadedCount: processedItems,
+          checkpoint: { stagedCount: processedItems, uploadedImages },
+          errorMessage: failedMessage,
         })
-        setNotice(`已取消暂存，已处理 ${processedItems} 条，剩余 ${drafts.length - processedItems} 条保留在当前列表`)
-        return
+        setUploadProgress(null)
+        setNotice(`${failedMessage}，未保存项仍保留在当前列表`)
       }
-      if (!importTask) return
-      const queuedSession = await importBackend.enqueueImportSession(importTask.session.id)
-      currentImportSessionRef.current = queuedSession
-      setImportSessions((current) => upsertImportSession(current, queuedSession))
-      queued = true
-      queuedCount = drafts.length
-      setNotice(successMessage ?? `已暂存 ${drafts.length} 条素材并提交后台导入队列`)
-      setUploadProgress(null)
     })
     void refreshImportSessions()
     if (failedMessage) return { ok: false, savedCount, failedMessage }
@@ -8711,13 +8724,13 @@ function App() {
         </section>
         </DialogPortal>
       ) : null}
-
       {documentImportOpen ? (
         <Suspense fallback={null}>
           <DocumentImportDialog
             disabled={!statusOk || busy}
             groups={data?.groups ?? []}
             groupName={selectedGroup?.name ?? null}
+            importPolicy={data?.importPolicy ?? DEFAULT_DOCUMENT_IMPORT_POLICY}
             selectedGroupId={selectedGroupId}
             onAddDrafts={addDocumentDrafts}
             onClose={closeDocumentImport}

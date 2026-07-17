@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { createFrontendBuildIdentity } from './server/runtime/build-identity.mjs'
 
 const PDFJS_ASSET_DIRS = ['cmaps', 'iccs', 'standard_fonts', 'wasm']
 
@@ -28,8 +29,28 @@ function copyPdfJsAssets(): Plugin {
   }
 }
 
+const projectRoot = fileURLToPath(new URL('.', import.meta.url))
+const buildIdentity = await createFrontendBuildIdentity(projectRoot)
+
+function emitBuildIdentity(): Plugin {
+  return {
+    name: 'emit-build-identity',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'build-info.json',
+        source: `${JSON.stringify(buildIdentity)}\n`,
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
-  plugins: [react(), copyPdfJsAssets()],
+  define: {
+    'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildIdentity.buildId),
+  },
+  plugins: [react(), copyPdfJsAssets(), emitBuildIdentity()],
 })

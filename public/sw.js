@@ -1,4 +1,5 @@
-const CACHE_NAME = 'random-token-studio-v7'
+const BUILD_ID = new URL(self.location.href).searchParams.get('build') || 'runtime'
+const CACHE_NAME = `random-token-studio-${BUILD_ID}`
 const SCOPE_URL = new URL(self.registration.scope)
 const scopePath = (path) => new URL(path, SCOPE_URL).pathname
 const CORE_ASSETS = [

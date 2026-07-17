@@ -1,11 +1,11 @@
-import { mkdir, readFile, readdir, rm, stat, statfs, unlink } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { errorMessage } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { formatBytes } from '../utils/numbers.mjs'
 import { isPathInside, safePathSegment } from '../utils/paths.mjs'
 import { MAX_IMAGE_BYTES, imageExtension, materialUploadDir, sha256 } from '../media/assets.mjs'
-import { insertMaterialAssetsFromImages } from './material-helpers.mjs'
+import { insertMaterialAssetsFromImageIterable } from './material-helpers.mjs'
 import { syncItemTags } from './tags.mjs'
 import { withConfiguredConn } from './schema.mjs'
 import {
@@ -301,15 +301,14 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
       })
     }
     if (!stagedAssets.length) continue
-    const images = []
-    for (const asset of stagedAssets) {
-      images.push(await stagedAssetToMaterialImage(asset))
+    async function* stagedImages() {
+      for (const asset of stagedAssets) yield stagedAssetToMaterialImage(asset)
     }
     const sourceMeta =
       parseJsonObject(row.material_source_meta_json) ??
       parseJsonObject(row.import_source_meta_json) ??
       {}
-    const { assets } = await insertMaterialAssetsFromImages(conn, materialItemId, images, sourceMeta)
+    const { assets } = await insertMaterialAssetsFromImageIterable(conn, materialItemId, stagedImages(), sourceMeta)
     const tags = parseJsonStringArray(row.material_tags_json).length
       ? parseJsonStringArray(row.material_tags_json)
       : parseJsonStringArray(row.import_tags_json)
@@ -423,11 +422,20 @@ async function removeImportSessionStaging(conn, sessionId) {
 async function cleanupExpiredImportStaging() {
   try {
     await mkdir(importStagingDir, { recursive: true })
+    const protectedSessionDirs = await withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query(
+        `SELECT session_key
+         FROM import_sessions
+         WHERE deleted_at IS NULL
+           AND status NOT IN ('completed', 'rolled_back')`,
+      )
+      return new Set(rows.map((row) => safePathSegment(row.session_key, 'session', 80)))
+    })
     const entries = await readdir(importStagingDir, { withFileTypes: true })
     const deadline = Date.now() - IMPORT_STAGING_TTL_MS
     await Promise.allSettled(
       entries
-        .filter((entry) => entry.isDirectory())
+        .filter((entry) => entry.isDirectory() && !protectedSessionDirs.has(entry.name))
         .map(async (entry) => {
           const fullPath = path.join(importStagingDir, entry.name)
           const newestMtimeMs = await newestPathMtimeMs(fullPath)
@@ -494,6 +502,25 @@ async function importStorageStatus(requiredBytes = 0) {
   }
 }
 
+async function writeImportStagingFile(targetPath, content) {
+  await mkdir(path.dirname(targetPath), { recursive: true })
+  try {
+    const existing = await readFile(targetPath)
+    if (existing.equals(content)) return
+    throw new Error('导入暂存文件内容冲突，请清理该任务后重试')
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
+  const temporaryPath = `${targetPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  try {
+    await writeFile(temporaryPath, content)
+    await rename(temporaryPath, targetPath)
+  } catch (error) {
+    await rm(temporaryPath, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
 export {
   cleanupExpiredImportStaging,
   importItemFromRow,
@@ -515,5 +542,6 @@ export {
   resolveImportStagingPath,
   restoreMissingImportMaterialAssets,
   stagedAssetToMaterialImage,
+  writeImportStagingFile,
   writeImportAudit,
 }

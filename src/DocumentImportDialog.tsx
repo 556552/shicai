@@ -29,7 +29,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { pickBinaryFilesFromBrowser, type BrowserFileReadOptions } from './backend'
+import { pickBrowserFiles } from './backend'
 import './styles/apple-document-import.css'
 import {
   DEFAULT_DOCUMENT_SPLIT_OPTIONS,
@@ -63,7 +63,7 @@ import {
 } from './ui/native'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
-import { formatFileSize, MAX_IMAGES_PER_MATERIAL } from './modules/appSupport'
+import { formatFileSize, MAX_IMAGES_PER_MATERIAL, type DocumentImportPolicy } from './modules/appSupport'
 import { batchAnalyzeImageRectsWithWorker, batchSliceImageWithWorker } from './modules/importImageWorkerClient'
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
@@ -72,6 +72,7 @@ type DocumentImportDialogProps = {
   disabled: boolean
   groups: DocumentTargetGroup[]
   groupName: string | null
+  importPolicy: DocumentImportPolicy
   selectedGroupId: number | null
   onAddDrafts: (drafts: DocumentImportDraft[]) => boolean
   onClose: () => void
@@ -167,18 +168,8 @@ const SMART_SLICE_PADDING = 18
 const PDF_RENDER_BACKGROUND = 'white'
 const MIN_CROP_SIZE = 24
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
-const DOCUMENT_IMPORT_MAX_FILE_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES)
-const DOCUMENT_IMPORT_MAX_TOTAL_BYTES = optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES)
-const MAX_DOCUMENT_IMPORT_ITEMS = Math.min(100000, Math.max(100, Math.floor(Number(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_ITEMS) || 5000)))
-// 文档容量默认不限制；受控部署仍可通过 VITE_DOCUMENT_IMPORT_MAX_* 按需设置上限。
-const DOCUMENT_IMPORT_FILE_READ_LIMITS = {
-  maxBytes: DOCUMENT_IMPORT_MAX_FILE_BYTES,
-  maxTotalBytes: DOCUMENT_IMPORT_MAX_TOTAL_BYTES,
-} satisfies Pick<BrowserFileReadOptions, 'maxBytes' | 'maxTotalBytes'>
 const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
-const MAX_PREVIEW_IMAGE_BYTES = 520 * 1024 * 1024
-const MAX_DIRECT_SAVE_IMAGE_BYTES = 380 * 1024 * 1024
 const PDF_VIEW_SCALE_PRESETS = [0.01, 0.05, 0.1, 0.14, 0.2, 0.3, 0.4, 0.5]
 const DEFAULT_PDF_VIEW_SCALE = 0.2
 const PDF_MIN_VIEW_SCALE = PDF_VIEW_SCALE_PRESETS[0]
@@ -192,6 +183,7 @@ export function DocumentImportDialog({
   disabled,
   groups,
   groupName,
+  importPolicy,
   selectedGroupId,
   onAddDrafts,
   onClose,
@@ -475,8 +467,9 @@ export function DocumentImportDialog({
     setLoading(true)
     let jobId = 0
     try {
-      const importedFiles = await pickBinaryFilesFromBrowser(DOCUMENT_IMPORT_ACCEPT, {
-        ...DOCUMENT_IMPORT_FILE_READ_LIMITS,
+      const importedFiles = await pickBrowserFiles(DOCUMENT_IMPORT_ACCEPT, {
+        maxBytes: importPolicy.maxFileBytes,
+        maxTotalBytes: importPolicy.maxTotalBytes,
         label: '导入文档',
       })
       if (!importedFiles.length) return
@@ -492,28 +485,28 @@ export function DocumentImportDialog({
       }
       const imported = importedFiles[0]
       if (!imported) return
-      setFileName(imported.fileName)
-      setFileSize(imported.content.byteLength)
+      setFileName(imported.name)
+      setFileSize(imported.size)
       if (isPdfImportFile(imported)) {
-        await loadPdfFile(imported.fileName, imported.content, jobId)
+        await loadPdfFile(imported, jobId)
         return
       }
-      if (isSupportedImageImport(imported.fileName, imported.type)) {
-        await loadImageFile(imported.fileName, imported.content, imported.type, jobId)
+      if (isSupportedImageImport(imported.name, imported.type)) {
+        await loadImageFile(imported, jobId)
         return
       }
 
-      const content = new TextDecoder('utf-8').decode(imported.content)
+      const content = await imported.text()
       if (!isCurrentDocumentJob(jobId)) return
-      const sourceType = documentSourceType(imported.fileName)
+      const sourceType = documentSourceType(imported.name)
       const nextOptions = { ...splitOptions, sourceType }
       setSplitOptions(nextOptions)
       setTextContent(content)
-      const preview = previewTextSplit(content, imported.fileName, nextOptions)
+      const preview = previewTextSplit(content, imported.name, nextOptions)
       if (!replaceItems(textBlocksToItems(preview.blocks))) return
       setStatusText(preview.smartResult
         ? smartImportStatus(preview.blocks.length, preview.smartResult)
-        : `已读取 ${imported.fileName}，可继续调整拆分规则`)
+        : `已读取 ${imported.name}，可继续调整拆分规则`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -522,22 +515,22 @@ export function DocumentImportDialog({
     }
   }
 
-  async function loadImageFile(name: string, content: ArrayBuffer, mimeType: string, documentJobId: number) {
-    const file = new File([content], name, {
-      type: normalizedImageMimeType(name, mimeType),
-    })
-    const item = imageFileToPreviewItem(file, name)
+  async function loadImageFile(source: File, documentJobId: number) {
+    const mimeType = normalizedImageMimeType(source.name, source.type)
+    const file = source.type === mimeType ? source : new File([source], source.name, { type: mimeType })
+    const item = imageFileToPreviewItem(file, source.name)
     if (!isCurrentDocumentJob(documentJobId)) return
     if (!replaceItems([item])) return
-    setStatusText(`已读取图片 ${name}，可直接保存或继续调整分发规则`)
+    setStatusText(`已读取图片 ${source.name}，可直接保存或继续调整分发规则`)
   }
 
   async function appendPdfSourceFile() {
     setLoading(true)
     const jobId = startDocumentJob()
     try {
-      const importedFiles = await pickBinaryFilesFromBrowser('.pdf,application/pdf', {
-        ...DOCUMENT_IMPORT_FILE_READ_LIMITS,
+      const importedFiles = await pickBrowserFiles('.pdf,application/pdf', {
+        maxBytes: importPolicy.maxFileBytes,
+        maxTotalBytes: importPolicy.maxTotalBytes,
         label: 'PDF 文件',
       })
       if (!importedFiles.length) return
@@ -554,10 +547,10 @@ export function DocumentImportDialog({
     }
   }
 
-  async function loadPdfFiles(files: Array<{ fileName: string; content: ArrayBuffer; type: string }>, jobId: number, append: boolean) {
+  async function loadPdfFiles(files: File[], jobId: number, append: boolean) {
     let loaded = 0
     for (const [index, file] of files.entries()) {
-      await loadPdfFile(file.fileName, file.content, jobId, !append && index === 0)
+      await loadPdfFile(file, jobId, !append && index === 0)
       if (!isCurrentDocumentJob(jobId)) return
       loaded += 1
       await yieldToBrowser()
@@ -565,9 +558,10 @@ export function DocumentImportDialog({
     if (loaded > 1) setStatusText(`已导入 ${loaded} 个 PDF 来源，可双栏对照裁剪并合成为同一条多图素材`)
   }
 
-  async function loadPdfFile(name: string, content: ArrayBuffer, jobId: number, replaceExisting = true) {
-    const pdfFileSize = content.byteLength
-    const pdf = await loadPdfDocument(content)
+  async function loadPdfFile(file: File, jobId: number, replaceExisting = true) {
+    const name = file.name
+    const pdfFileSize = file.size
+    const pdf = await loadPdfDocument(file, importPolicy.rangeChunkBytes)
     if (!isCurrentDocumentJob(jobId)) {
       await pdf.destroy?.()
       return
@@ -793,9 +787,9 @@ export function DocumentImportDialog({
       const nextItems: DocumentPreviewItem[] = []
       for (const page of pages) {
         incomingBytes += page.file.size
-        if (currentBytes + incomingBytes > MAX_PREVIEW_IMAGE_BYTES) {
+        if (importPolicy.maxPreviewImageBytes && currentBytes + incomingBytes > importPolicy.maxPreviewImageBytes) {
           revokePreviewItems(nextItems)
-          setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续加入`)
+          setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续加入`)
           return
         }
         nextItems.push(pageToPreviewItem(page))
@@ -1050,9 +1044,9 @@ export function DocumentImportDialog({
       return false
     }
     const incomingBytes = incomingImages.reduce((sum, file) => sum + file.size, 0)
-    if (estimateImportItems(items).imageBytes + incomingBytes > MAX_PREVIEW_IMAGE_BYTES) {
+    if (importPolicy.maxPreviewImageBytes && estimateImportItems(items).imageBytes + incomingBytes > importPolicy.maxPreviewImageBytes) {
       revokePreviewItems(sourceItems)
-      setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
+      setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续切片`)
       return false
     }
 
@@ -1483,8 +1477,8 @@ export function DocumentImportDialog({
       setStatusText('请先选择要保存的块')
       return
     }
-    if (importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES) {
-      setStatusText(`直接保存图片超过 ${formatFileSize(MAX_DIRECT_SAVE_IMAGE_BYTES)}，请分批保存`)
+    if (importPolicy.maxDirectSaveImageBytes && importEstimate.imageBytes > importPolicy.maxDirectSaveImageBytes) {
+      setStatusText(`直接保存图片超过 ${formatFileSize(importPolicy.maxDirectSaveImageBytes)}，请分批保存`)
       return
     }
     const result = await onSaveDrafts(drafts)
@@ -1632,9 +1626,9 @@ export function DocumentImportDialog({
   }
 
   function replaceItems(nextItems: DocumentPreviewItem[]) {
-    if (nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS) {
+    if (importPolicy.maxPreviewItems && nextItems.length > importPolicy.maxPreviewItems) {
       revokePreviewItems(nextItems)
-      setStatusText(`预览最多保留 ${MAX_DOCUMENT_IMPORT_ITEMS} 块，可通过 VITE_DOCUMENT_IMPORT_MAX_ITEMS 调整`)
+      setStatusText(`预览最多保留 ${importPolicy.maxPreviewItems} 块，可通过运行时导入策略调整`)
       return false
     }
     retainPreviewItemUrls(nextItems)
@@ -1649,16 +1643,16 @@ export function DocumentImportDialog({
       setStatusText('没有可加入的切片')
       return false
     }
-    if (items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS) {
+    if (importPolicy.maxPreviewItems && items.length + nextItems.length > importPolicy.maxPreviewItems) {
       revokePreviewItems(nextItems)
-      setStatusText(`预览最多保留 ${MAX_DOCUMENT_IMPORT_ITEMS} 块，请先保存或调整 VITE_DOCUMENT_IMPORT_MAX_ITEMS`)
+      setStatusText(`预览最多保留 ${importPolicy.maxPreviewItems} 块，请先保存或调整运行时导入策略`)
       return false
     }
     const nextBytes = nextItems.reduce((sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0), 0)
     const currentBytes = estimateImportItems(items).imageBytes
-    if (currentBytes + nextBytes > MAX_PREVIEW_IMAGE_BYTES) {
+    if (importPolicy.maxPreviewImageBytes && currentBytes + nextBytes > importPolicy.maxPreviewImageBytes) {
       revokePreviewItems(nextItems)
-      setStatusText(`预览图片预计超过 ${formatFileSize(MAX_PREVIEW_IMAGE_BYTES)}，请先分批保存后继续切片`)
+      setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续切片`)
       return false
     }
     setItems((current) => [...current, ...nextItems])
@@ -2165,7 +2159,9 @@ export function DocumentImportDialog({
                 <span>文本 {importEstimate.textCount} 条</span>
                 <span>图片 {importEstimate.imageCount} 张 / {formatFileSize(importEstimate.imageBytes)}</span>
                 <span>预计请求 {formatFileSize(importEstimate.estimatedRequestBytes)} / {importEstimate.estimatedBatches} 批</span>
-                {importEstimate.imageBytes > MAX_DIRECT_SAVE_IMAGE_BYTES ? <b>建议分批直接保存</b> : null}
+                {importPolicy.maxDirectSaveImageBytes && importEstimate.imageBytes > importPolicy.maxDirectSaveImageBytes
+                  ? <b>建议分批直接保存</b>
+                  : null}
               </div>
 
               {activeSmartSplitPreview ? (
@@ -3554,11 +3550,6 @@ function smartSplitSignature(text: string, options: DocumentSplitOptions) {
   ])
 }
 
-function optionalFileSizeLimit(value: unknown) {
-  const size = Number(value)
-  return Number.isFinite(size) && size > 0 ? Math.floor(size) : null
-}
-
 function estimateImportItems(items: DocumentPreviewItem[]) {
   const imageBytes = items.reduce(
     (sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0),
@@ -3672,8 +3663,8 @@ function isSupportedImageImport(fileName: string, mimeType: string) {
   return isImageMimeType(mimeType) || /\.(?:png|jpe?g|webp)$/i.test(fileName)
 }
 
-function isPdfImportFile(file: { fileName: string; type: string }) {
-  return /\.pdf$/i.test(file.fileName) || file.type === 'application/pdf'
+function isPdfImportFile(file: Pick<File, 'name' | 'type'>) {
+  return /\.pdf$/i.test(file.name) || file.type === 'application/pdf'
 }
 
 function normalizedImageMimeType(fileName: string, mimeType: string) {

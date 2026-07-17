@@ -18,6 +18,8 @@ import {
   MAX_ZIP_RESTORE_BYTES,
   PORT,
   SECURITY_HEADERS,
+  distDir,
+  projectRoot,
 } from './runtime/config.mjs'
 import {
   PUBLIC_COMMANDS,
@@ -54,6 +56,8 @@ import {
   writeBackupStatus,
   writeRestoreOperationJournal,
 } from './runtime/core.mjs'
+import { strictDependencyContext } from './runtime/dependency-context.mjs'
+import { assertCurrentFrontendBuild } from './runtime/build-identity.mjs'
 import { lanUrls, readJsonBody, readRawBody, sendBinary, sendJson, serveStatic } from './runtime/http.mjs'
 import { notifyOpenWebhook } from './runtime/open-capabilities.mjs'
 import { recordPerformancePayload } from './runtime/performance.mjs'
@@ -81,7 +85,7 @@ function requireScopedAccess(req, res, command) {
   return false
 }
 
-const commandContext = createServerCommandContext()
+const commandContext = strictDependencyContext(createServerCommandContext())
 
 // Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
 const commands = mergeCommandDomains({
@@ -274,6 +278,9 @@ server.on('error', (error) => {
 })
 
 const resetGeneratedAccess = process.argv.includes('--reset-access')
+if (!/^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')) {
+  await assertCurrentFrontendBuild({ projectRoot, distDir })
+}
 await initializeAccessConfig({
   // 非交互环境必须显式配置密码，避免生成一个无人能看到的凭据。
   allowGeneratedPassword: Boolean(process.stdout.isTTY) || resetGeneratedAccess,

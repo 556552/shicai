@@ -23,16 +23,25 @@ export type PdfDocumentLike = {
   destroy?: () => Promise<void>
 }
 
-export async function loadPdfDocument(content: ArrayBuffer) {
+export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkBytes = 16 * 1024 * 1024) {
   ensurePdfRuntimeCompatibility()
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const workerUrl = new URL('pdfjs-dist/legacy/build/pdf.worker.mjs', import.meta.url)
   workerUrl.searchParams.set('v', PDF_WORKER_CACHE_VERSION)
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl.toString()
+  const normalizedRangeChunkBytes = normalizeRangeChunkBytes(rangeChunkBytes)
+  const documentSource = source instanceof File
+    ? {
+        range: await createFileRangeTransport(pdfjs.PDFDataRangeTransport, source, normalizedRangeChunkBytes),
+        rangeChunkSize: normalizedRangeChunkBytes,
+        disableAutoFetch: true,
+        disableStream: true,
+      }
+    : { data: new Uint8Array(source) }
   const loadingTask = pdfjs.getDocument({
     cMapUrl: pdfJsAssetUrl('cmaps/'),
     iccUrl: pdfJsAssetUrl('iccs/'),
-    data: new Uint8Array(content),
+    ...documentSource,
     isImageDecoderSupported: false,
     isOffscreenCanvasSupported: false,
     standardFontDataUrl: pdfJsAssetUrl('standard_fonts/'),
@@ -40,6 +49,38 @@ export async function loadPdfDocument(content: ArrayBuffer) {
     wasmUrl: pdfJsAssetUrl('wasm/'),
   })
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
+}
+
+type PdfRangeTransportConstructor = typeof import('pdfjs-dist/legacy/build/pdf.mjs').PDFDataRangeTransport
+
+async function createFileRangeTransport(Transport: PdfRangeTransportConstructor, file: File, rangeChunkBytes: number) {
+  const initialData = new Uint8Array(await file.slice(0, Math.min(file.size, rangeChunkBytes)).arrayBuffer())
+  return new class extends Transport {
+    private aborted = false
+
+    constructor() {
+      // PDF.js 需要首段数据才能开始后续 range 请求，否则会一直等待全量流。
+      // 本传输不推送 progressiveRead，余下内容全部由 requestDataRange 按需读取。
+      super(file.size, initialData, true, file.name)
+    }
+
+    requestDataRange(begin: number, end: number) {
+      void file.slice(begin, end).arrayBuffer().then((content) => {
+        if (!this.aborted) this.onDataRange(begin, new Uint8Array(content))
+      }).catch(() => {
+        if (!this.aborted) this.onDataRange(begin, new Uint8Array())
+      })
+    }
+
+    abort() {
+      this.aborted = true
+    }
+  }()
+}
+
+function normalizeRangeChunkBytes(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return 16 * 1024 * 1024
+  return Math.min(16 * 1024 * 1024, Math.max(64 * 1024, Math.floor(value)))
 }
 
 function pdfJsAssetUrl(path: string) {

@@ -179,7 +179,7 @@ async function serveStatic(req, res) {
     }
 
     const cacheControl =
-      usedHashedAssetFallback || normalized === 'index.html' || normalized === 'sw.js'
+      usedHashedAssetFallback || normalized === 'index.html' || normalized === 'sw.js' || normalized === 'build-info.json'
         ? 'no-store'
         : normalized.startsWith('assets/')
           ? 'public, max-age=31536000, immutable'

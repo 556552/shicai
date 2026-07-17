@@ -4,6 +4,8 @@ const serverSource = await readFile(new URL('../server/lan-server.mjs', import.m
 const mediaAssetsSource = await readFile(new URL('../server/media/assets.mjs', import.meta.url), 'utf8')
 const serverRuntimeFiles = [
   'server/runtime/core.mjs',
+  'server/runtime/dependency-context.mjs',
+  'server/runtime/build-identity.mjs',
   'server/runtime/config.mjs',
   'server/runtime/access.mjs',
   'server/runtime/schema.mjs',
@@ -14,6 +16,7 @@ const serverRuntimeFiles = [
   'server/runtime/memory-helpers.mjs',
   'server/runtime/import-staging.mjs',
   'server/runtime/import-queue.mjs',
+  'server/runtime/import-policy.mjs',
   'server/runtime/ops.mjs',
   'server/runtime/backup-zip.mjs',
   'server/runtime/backup-data-helpers.mjs',
@@ -55,6 +58,8 @@ const serverDomainLayerSources = await Promise.all(serverDomainLayerFiles.map(as
   file,
   source: await readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
 })))
+const { createServerCommandContext } = await import('../server/runtime/core.mjs')
+const serverCommandContext = createServerCommandContext()
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
 const tauriBootstrapSource = await readFile(new URL('../src-tauri/src/bootstrap.rs', import.meta.url), 'utf8')
 const tauriCommandModuleSources = await Promise.all([
@@ -179,6 +184,8 @@ for (const path of [
   'server/lan-server.mjs',
   'server/db/**',
   'server/runtime/core.mjs',
+  'server/runtime/dependency-context.mjs',
+  'server/runtime/build-identity.mjs',
   'server/runtime/config.mjs',
   'server/runtime/access.mjs',
   'server/runtime/schema.mjs',
@@ -189,6 +196,7 @@ for (const path of [
   'server/runtime/memory-helpers.mjs',
   'server/runtime/import-staging.mjs',
   'server/runtime/import-queue.mjs',
+  'server/runtime/import-policy.mjs',
   'server/runtime/ops.mjs',
   'server/runtime/backup-zip.mjs',
   'server/runtime/http.mjs',
@@ -283,6 +291,20 @@ for (const { file, source } of serverDomainSources) {
   const repositorySource = serverDomainLayerSourceByFile.get(repositoryFile)
   if (!serviceSource) throw new Error(`缺少浏览器服务 domain service：${serviceFile}`)
   if (!repositorySource) throw new Error(`缺少浏览器服务 domain repository：${repositoryFile}`)
+  const repositoryContextMatch = repositorySource.match(/const\s*\{([\s\S]*?)\}\s*=\s*ctx/)
+  if (repositoryContextMatch) {
+    const dependencies = repositoryContextMatch[1]
+      .split(',')
+      .map((entry) => entry.replace(/\/\/.*$/g, '').trim())
+      .filter(Boolean)
+      .map((entry) => entry.split(':')[0].trim())
+      .filter((name) => /^[A-Za-z_$][\w$]*$/.test(name))
+    const missingDependencies = dependencies.filter((name) => !(name in serverCommandContext))
+    if (missingDependencies.length) {
+      console.error(`${repositoryFile} 依赖未在 createServerCommandContext 注册：${missingDependencies.join(', ')}`)
+      process.exit(1)
+    }
+  }
   serverCommandDomainNames.push(factoryName)
   assertIncludes(source, `export function ${factoryName}(ctx)`, `${file} command factory`)
   assertIncludes(serverSource, `import { ${factoryName} } from './domain/${file.slice('server/domain/'.length)}'`, 'server/lan-server.mjs command factory import')
