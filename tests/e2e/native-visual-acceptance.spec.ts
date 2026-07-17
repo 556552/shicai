@@ -140,8 +140,7 @@ function paged<T>(items: T[]) {
   return { items, total: items.length, limit: 60, offset: 0, hasMore: false }
 }
 
-async function mockApp(page: Page) {
-  const data = appData()
+async function mockApp(page: Page, data = appData()) {
   const importSessions = [{
     id: 1,
     sessionKey: 'native-import',
@@ -268,8 +267,8 @@ async function mockApp(page: Page) {
   })
 }
 
-async function openApp(page: Page) {
-  await mockApp(page)
+async function openApp(page: Page, data = appData()) {
+  await mockApp(page, data)
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
   })
@@ -280,6 +279,79 @@ async function openApp(page: Page) {
 }
 
 test.describe('native visual acceptance', () => {
+  test('ultranarrow access and workspace surfaces remain reachable without control overlap', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.route('**/api/*', (route) => {
+      const command = new URL(route.request().url()).pathname.split('/').pop()
+      const body = command === 'access_status'
+        ? { required: true, authenticated: false }
+        : { ok: true, message: 'fixture' }
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
+    })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+    const accessShell = page.locator('.access-shell')
+    const accessHelp = page.locator('.access-pairing-help')
+    await expect(accessShell).toBeVisible({ timeout: 15_000 })
+    await accessShell.evaluate((shell) => shell.scrollTo({ top: 0 }))
+    const accessIssues = await accessShell.evaluate((shell) => {
+      const poem = shell.querySelector<HTMLElement>('.access-poem-stage')
+      const card = shell.querySelector<HTMLElement>('.access-card')
+      const issues: string[] = []
+      if (!poem || !card) return ['access regions missing']
+      if (poem.getBoundingClientRect().top < -1) issues.push('access poem starts outside the viewport')
+      if (card.scrollHeight > card.clientHeight + 1) issues.push('access card content is clipped internally')
+      if (!['auto', 'scroll'].includes(getComputedStyle(shell).overflowY)) issues.push('access shell is not vertically scrollable')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('access shell creates horizontal overflow')
+      return issues
+    })
+    expect(accessIssues).toEqual([])
+    await accessHelp.scrollIntoViewIfNeeded()
+    await expect(accessHelp).toBeInViewport()
+    await expect(page.getByRole('button', { name: '进入', exact: true })).toBeInViewport()
+
+    await page.unroute('**/api/*')
+    const data = appData()
+    data.groups[0].name = '这是一个用于验证超长名称不会挤压导航和操作按钮的公共产品素材库名称'
+    await openApp(page, data)
+    await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
+
+    const workspaceIssues = await page.evaluate(() => {
+      const icon = document.querySelector<HTMLElement>('.topbar-context .workspace-identity-icon')
+      const copy = document.querySelector<HTMLElement>('.topbar-context-copy')
+      const actions = document.querySelector<HTMLElement>('.topbar-actions')
+      const issues: string[] = []
+      if (!icon || !copy || !actions) return ['mobile topbar regions missing']
+      const iconRect = icon.getBoundingClientRect()
+      const copyRect = copy.getBoundingClientRect()
+      const actionRect = actions.getBoundingClientRect()
+      if (copyRect.left < iconRect.right - 1) issues.push('workspace title overlaps its identity icon')
+      if (copyRect.right > actionRect.left + 1) issues.push('workspace title overlaps global actions')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('long workspace title creates horizontal overflow')
+      return issues
+    })
+    expect(workspaceIssues).toEqual([])
+
+    await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+    const libraryDialog = page.getByRole('dialog', { name: '素材库内容' })
+    await expect(libraryDialog).toBeVisible()
+    const dialogIssues = await libraryDialog.evaluate((root) => {
+      const header = root.querySelector<HTMLElement>('.material-library-dialog-header')
+      const copy = header?.firstElementChild as HTMLElement | null
+      const close = root.querySelector<HTMLElement>('[aria-label="关闭素材库内容"]')
+      const issues: string[] = []
+      if (!header || !copy || !close) return ['mobile library header regions missing']
+      const headerRect = header.getBoundingClientRect()
+      const copyRect = copy.getBoundingClientRect()
+      const closeRect = close.getBoundingClientRect()
+      if (copyRect.right > closeRect.left + 1) issues.push('library title overlaps its close button')
+      if (closeRect.top > headerRect.top + 18) issues.push('library close button wrapped below the title')
+      if (root.scrollWidth > root.clientWidth + 1) issues.push('mobile library dialog overflows horizontally')
+      return issues
+    })
+    expect(dialogIssues).toEqual([])
+  })
+
   test('workspace navigation stays unique with and without recent entries', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
