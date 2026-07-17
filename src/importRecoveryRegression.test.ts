@@ -48,6 +48,41 @@ describe('failed import recovery regression', () => {
     expect(seenAddIndex).toBeGreaterThan(savedUpdateIndex)
   })
 
+  it('uses the shared idempotency helper directly for commit request ids', () => {
+    expect(browserImportsRepository).toContain("import { normalizeClientRequestId } from '../runtime/idempotency.mjs'")
+    expect(browserImportsRepository).not.toContain('    normalizeClientRequestId,')
+  })
+
+  it('commits an empty import session without requiring a context request id normalizer', async () => {
+    const connection = {
+      async query(sql: string) {
+        if (sql.includes('FROM import_items')) return [[]]
+        return [[]]
+      },
+    }
+    const repository = createImportsRepository({
+      actorLabel: () => 'test',
+      appData: async () => ({ ok: true }),
+      loadImportSession: async () => ({
+        id: 12,
+        sessionKey: 'import-session-12',
+        status: 'queued',
+        targetGroupId: 7,
+        savedCount: 0,
+        skippedCount: 0,
+        failedCount: 0,
+      }),
+      withConfiguredConn: async (handler: (conn: typeof connection) => Promise<unknown>) => handler(connection),
+    })
+
+    await expect(repository.commit_import_session({ sessionId: 12 })).resolves.toMatchObject({
+      message: '没有需要继续保存的导入项',
+      savedCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+    })
+  })
+
   it('keeps the import item preview limit literal for MySQL prepared statements', async () => {
     const captured: Array<{ sql: string; params: unknown[] }> = []
     const connection = {

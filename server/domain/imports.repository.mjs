@@ -1,3 +1,5 @@
+import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
+
 export function createImportsRepository(ctx) {
   const {
     actorLabel,
@@ -24,7 +26,6 @@ export function createImportsRepository(ctx) {
     materialTitle,
     materialValue,
     mkdir,
-    normalizeClientRequestId,
     normalizeImportCleanupStatuses,
     normalizeImportItemStatus,
     normalizeImportItemType,
