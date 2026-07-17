@@ -2304,6 +2304,29 @@ fn remove_import_staging_files(app: &AppHandle, file_paths: &[String]) {
     }
 }
 
+fn write_import_staging_file(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    if let Ok(existing) = fs::read(path) {
+        if existing == bytes {
+            return Ok(());
+        }
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("无法创建导入暂存目录：{err}"))?;
+    }
+    let file_name = path.file_name().and_then(|value| value.to_str()).unwrap_or("asset");
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temporary_path = path.with_file_name(format!(".{file_name}.tmp-{}-{nonce}", std::process::id()));
+    fs::write(&temporary_path, bytes).map_err(|err| format!("无法写入导入临时文件：{err}"))?;
+    if let Err(err) = fs::rename(&temporary_path, path) {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!("无法提交导入暂存文件：{err}"));
+    }
+    Ok(())
+}
+
 fn remove_import_session_staging(
     conn: &mut PooledConn,
     app: &AppHandle,
@@ -2332,6 +2355,18 @@ fn remove_import_session_staging(
 }
 
 fn cleanup_expired_import_staging(app: &AppHandle) {
+    let config = read_db_config(app);
+    let Ok(mut conn) = mysql_conn(&config) else {
+        return;
+    };
+    let Ok(protected_session_dirs) = conn.exec_map(
+        "SELECT session_key FROM import_sessions WHERE deleted_at IS NULL AND status NOT IN ('completed', 'rolled_back')",
+        (),
+        |session_key: String| safe_staging_name(&session_key, "session", 80),
+    ) else {
+        return;
+    };
+    let protected_session_dirs = protected_session_dirs.into_iter().collect::<HashSet<_>>();
     let Ok(dir) = import_staging_dir(app) else {
         return;
     };
@@ -2343,6 +2378,13 @@ fn cleanup_expired_import_staging(app: &AppHandle) {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| protected_session_dirs.contains(name))
+        {
+            continue;
+        }
         let Ok(metadata) = entry.metadata() else {
             continue;
         };

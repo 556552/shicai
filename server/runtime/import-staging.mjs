@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rm, stat, statfs, unlink } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { errorMessage } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
@@ -422,11 +422,20 @@ async function removeImportSessionStaging(conn, sessionId) {
 async function cleanupExpiredImportStaging() {
   try {
     await mkdir(importStagingDir, { recursive: true })
+    const protectedSessionDirs = await withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query(
+        `SELECT session_key
+         FROM import_sessions
+         WHERE deleted_at IS NULL
+           AND status NOT IN ('completed', 'rolled_back')`,
+      )
+      return new Set(rows.map((row) => safePathSegment(row.session_key, 'session', 80)))
+    })
     const entries = await readdir(importStagingDir, { withFileTypes: true })
     const deadline = Date.now() - IMPORT_STAGING_TTL_MS
     await Promise.allSettled(
       entries
-        .filter((entry) => entry.isDirectory())
+        .filter((entry) => entry.isDirectory() && !protectedSessionDirs.has(entry.name))
         .map(async (entry) => {
           const fullPath = path.join(importStagingDir, entry.name)
           const newestMtimeMs = await newestPathMtimeMs(fullPath)
@@ -493,6 +502,18 @@ async function importStorageStatus(requiredBytes = 0) {
   }
 }
 
+async function writeImportStagingFile(targetPath, content) {
+  await mkdir(path.dirname(targetPath), { recursive: true })
+  const temporaryPath = `${targetPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  try {
+    await writeFile(temporaryPath, content)
+    await rename(temporaryPath, targetPath)
+  } catch (error) {
+    await rm(temporaryPath, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
 export {
   cleanupExpiredImportStaging,
   importItemFromRow,
@@ -514,5 +535,6 @@ export {
   resolveImportStagingPath,
   restoreMissingImportMaterialAssets,
   stagedAssetToMaterialImage,
+  writeImportStagingFile,
   writeImportAudit,
 }

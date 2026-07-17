@@ -151,7 +151,7 @@ function appData() {
   }
 }
 
-async function mockApp(page: Page) {
+async function mockApp(page: Page, commandLog?: string[]) {
   const data = appData()
   const paged = { items: data.items, total: 0, limit: 60, offset: 0, hasMore: false }
   const backgroundPage = {
@@ -162,15 +162,65 @@ async function mockApp(page: Page) {
     hasMore: false,
     summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
   }
+  let importSession = {
+    id: 1,
+    sessionKey: 'e2e-large-pdf-import',
+    targetGroupId: 1,
+    targetGroupName: '默认素材库',
+    status: 'preparing',
+    sourceType: 'document-media',
+    sourceFileName: '',
+    sourceFileSize: 0,
+    sourceFileHash: '',
+    config: {},
+    targetPolicy: {},
+    priority: 0,
+    lockedBy: null,
+    lockedAt: null,
+    heartbeatAt: null,
+    nextRetryAt: null,
+    retryCount: 0,
+    totalCount: 1,
+    preparedCount: 0,
+    uploadedCount: 0,
+    savedCount: 0,
+    skippedCount: 0,
+    failedCount: 0,
+    estimatedBytes: 0,
+    checkpoint: {},
+    errorMessage: '',
+    startedAt: null,
+    completedAt: null,
+    deletedAt: null,
+    createdAt,
+    updatedAt: createdAt,
+    items: [],
+  }
 
   await page.route('**/api/*', (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
     const respond = (body: unknown) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
+    if (command) commandLog?.push(command)
 
     if (command === 'access_status') return respond({ required: false, authenticated: true })
     if (command === 'load_app_data' || command === 'save_app_settings') return respond(data)
     if (command === 'load_material_page') return respond(paged)
     if (command === 'list_import_sessions') return respond([])
+    if (command === 'check_import_capacity') return respond({ ok: true, freeBytes: 10 ** 12, totalBytes: 10 ** 12, stagingBytes: 0, requiredBytes: 0, watermarkBytes: 0, warning: '' })
+    if (command === 'create_import_session') {
+      const payload = route.request().postDataJSON()
+      importSession = { ...importSession, ...payload, id: 1, items: [] }
+      return respond(importSession)
+    }
+    if (command === 'update_import_session') {
+      importSession = { ...importSession, ...route.request().postDataJSON(), id: 1, items: [] }
+      return respond(importSession)
+    }
+    if (command === 'upsert_import_items' || command === 'stage_import_item_asset') return respond({ ok: true })
+    if (command === 'enqueue_import_session') {
+      importSession = { ...importSession, status: 'queued' }
+      return respond(importSession)
+    }
     if (command === 'list_background_assets') return respond(backgroundPage)
     if (command === 'load_recycle_bin' || command === 'load_operation_journal') return respond([])
     if (command === 'ops_status') return respond({ ok: true, service: 'fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1, database: { ok: true }, disk: { ok: true }, backup: null })
@@ -203,12 +253,13 @@ async function expectImageHasVisibleInk(imageLocator: Locator) {
   expect(inkRatio).toBeGreaterThan(0.0005)
 }
 
-test('loads a PDF larger than the historical 100 MB limit through range reads', async ({ page, browserName }) => {
+test('imports and queues a 391 MB PDF through range reads', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', '大文件回归在 Chromium 单次验证，避免重复传输大型 fixture')
   test.setTimeout(60_000)
-  const fixture = await largeSparsePdfFile(101 * 1024 * 1024)
+  const fixture = await largeSparsePdfFile(391 * 1024 * 1024)
+  const commandLog: string[] = []
   try {
-    await mockApp(page)
+    await mockApp(page, commandLog)
     await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'imports'))
     await page.goto('/')
     await page.locator('.import-workspace-page').getByRole('button', { name: /导入文档/ }).first().click()
@@ -216,10 +267,22 @@ test('loads a PDF larger than the historical 100 MB limit through range reads', 
     const chooser = page.waitForEvent('filechooser')
     await dialog.getByRole('button', { name: /选择文档/ }).first().click()
     await (await chooser).setFiles(fixture.filePath)
+    await expect(dialog.locator('.document-import-header')).toContainText('391.0 MB')
     await expect(dialog.locator('.pdf-source-tab')).toContainText('over-historic-limit.pdf', { timeout: 30_000 })
     const renderedPage = dialog.locator('.pdf-source-pane.active .pdf-crop-frame img').first()
     await expect(renderedPage).toBeVisible({ timeout: 30_000 })
     await expectImageHasVisibleInk(renderedPage)
+    await dialog.getByRole('button', { name: '整页加入', exact: true }).click()
+    await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
+    await dialog.getByRole('button', { name: '直接保存', exact: true }).click()
+    await expect(page.getByText('已从文档直接保存 1 条素材')).toBeVisible()
+    expect(commandLog).toEqual(expect.arrayContaining([
+      'check_import_capacity',
+      'create_import_session',
+      'upsert_import_items',
+      'stage_import_item_asset',
+      'enqueue_import_session',
+    ]))
   } finally {
     await rm(fixture.directory, { force: true, recursive: true })
   }

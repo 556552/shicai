@@ -309,7 +309,10 @@ async function nextQueuedImportBatch(sessionId, workerId, limit = 80) {
       )
       return null
     }
-    await conn.execute('UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = ?', [sessionId])
+    await conn.execute(
+      "UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running' AND locked_by = ?",
+      [sessionId, workerId],
+    )
     const [rows] = await conn.execute(
       `SELECT ii.client_item_id,
               ii.compressed_size,

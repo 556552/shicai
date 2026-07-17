@@ -25,7 +25,6 @@ export function createImportsRepository(ctx) {
     materialItemType,
     materialTitle,
     materialValue,
-    mkdir,
     normalizeImportCleanupStatuses,
     normalizeImportItemStatus,
     normalizeImportItemType,
@@ -35,7 +34,6 @@ export function createImportsRepository(ctx) {
     normalizeTags,
     numberOrZero,
     optionalTitle,
-    path,
     readFile,
     removeImportSessionStaging,
     removeImportStagingFiles,
@@ -43,15 +41,47 @@ export function createImportsRepository(ctx) {
     resolveImportStagingPath,
     sha256,
     softDeleteRows,
+    stat,
     stagedAssetToMaterialImage,
+    writeImportStagingFile,
     syncItemTags,
     syncMaterialGroupTags,
     withConfiguredConn,
-    writeFile,
     writeImportAudit,
     writeOperationJournal,
   } = ctx
   const IMPORT_SESSION_LIST_ITEM_LIMIT = 24
+
+  async function assertImportStagingFiles(assetRows) {
+    const files = assetRows.flatMap((row) => [
+      {
+        path: row.staging_file_path,
+        expectedSize: numberOrZero(row.file_size),
+        label: row.file_name || row.client_item_id,
+      },
+      row.thumbnail_staging_file_path
+        ? {
+            path: row.thumbnail_staging_file_path,
+            expectedSize: numberOrZero(row.thumbnail_size),
+            label: `${row.file_name || row.client_item_id} 缩略图`,
+          }
+        : null,
+    ].filter(Boolean))
+    for (let start = 0; start < files.length; start += 32) {
+      await Promise.all(files.slice(start, start + 32).map(async (file) => {
+        let info
+        try {
+          info = await stat(resolveImportStagingPath(file.path))
+        } catch {
+          throw new Error(`导入暂存文件缺失：${file.label}`)
+        }
+        if (!info.isFile() || info.size <= 0) throw new Error(`导入暂存文件无效：${file.label}`)
+        if (file.expectedSize && info.size !== file.expectedSize) {
+          throw new Error(`导入暂存文件大小不一致：${file.label}`)
+        }
+      }))
+    }
+  }
 
   const importCommands = {
     async check_import_capacity(payload) {
@@ -267,19 +297,19 @@ export function createImportsRepository(ctx) {
             }, 'thumb')
           : null
         const absolutePath = resolveImportStagingPath(relativePath)
-        const writtenPaths = [relativePath, thumbnailRelativePath].filter(Boolean)
+        const [oldRows] = await conn.execute(
+          'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ? AND client_item_id = ? AND asset_index = ?',
+          [sessionId, clientItemId, assetIndex],
+        )
+        const oldPaths = new Set(oldRows.flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path]).filter(Boolean))
+        const writtenPaths = [relativePath, thumbnailRelativePath].filter((filePath) => filePath && !oldPaths.has(filePath))
         let committed = false
         try {
-          await mkdir(path.dirname(absolutePath), { recursive: true })
-          await writeFile(absolutePath, image.buffer)
+          await writeImportStagingFile(absolutePath, image.buffer)
           if (image.thumbnail && thumbnailRelativePath) {
-            await writeFile(resolveImportStagingPath(thumbnailRelativePath), image.thumbnail.buffer)
+            await writeImportStagingFile(resolveImportStagingPath(thumbnailRelativePath), image.thumbnail.buffer)
           }
           await conn.beginTransaction()
-          const [oldRows] = await conn.execute(
-            'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ? AND client_item_id = ? AND asset_index = ?',
-            [sessionId, clientItemId, assetIndex],
-          )
           await conn.execute(
             `INSERT INTO import_item_assets
               (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
@@ -458,6 +488,14 @@ export function createImportsRepository(ctx) {
             throw new Error(`导入图片暂存不完整：${item.clientItemId} 应有 ${expectedImageCount} 张，当前 ${actualImageCount} 张`)
           }
         }
+        const [assetRows] = await conn.execute(
+          `SELECT client_item_id, file_name, file_size, staging_file_path,
+                  thumbnail_size, thumbnail_staging_file_path
+           FROM import_item_assets
+           WHERE session_id = ?`,
+          [sessionId],
+        )
+        await assertImportStagingFiles(assetRows)
         const [result] = await conn.execute(
           `UPDATE import_sessions
            SET status = 'queued',
@@ -669,12 +707,28 @@ export function createImportsRepository(ctx) {
         const touchedGroups = new Set()
         const writtenPaths = []
         let committed = false
-        await conn.beginTransaction()
         try {
-          await conn.execute(
-            "UPDATE import_sessions SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = ?",
-            [sessionId],
-          )
+          if (queueWorkerId) {
+            const [leaseResult] = await conn.execute(
+              `UPDATE import_sessions
+               SET heartbeat_at = CURRENT_TIMESTAMP,
+                   started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
+               WHERE id = ? AND status = 'running' AND locked_by = ?`,
+              [sessionId, queueWorkerId],
+            )
+            if (!Number(leaseResult.affectedRows ?? 0)) {
+              const error = new Error('导入任务执行权已变化，当前批次未执行')
+              error.code = 'IMPORT_QUEUE_LEASE_LOST'
+              throw error
+            }
+          } else {
+            await conn.execute(
+              "UPDATE import_sessions SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = ?",
+              [sessionId],
+            )
+          }
+          // 会话行不能在整批图片落盘期间保持锁定，否则独立心跳会被长事务阻塞。
+          await conn.beginTransaction()
           for (const item of items) {
             const targetGroupId = item.targetGroupId || defaultGroupId
             const itemWrittenPaths = []
@@ -825,7 +879,8 @@ export function createImportsRepository(ctx) {
           const failedCount = Number(countRows[0]?.failed_count ?? 0)
           const remainingCount = Number(countRows[0]?.remaining_count ?? 0)
           const nextStatus = remainingCount === 0 && failedCount === 0 ? 'completed' : failedItems.length ? 'failed' : 'running'
-          await conn.execute(
+          const leaseFilter = queueWorkerId ? " AND status = 'running' AND locked_by = ?" : ''
+          const [sessionUpdateResult] = await conn.execute(
             `UPDATE import_sessions
              SET status = ?,
                  uploaded_count = GREATEST(uploaded_count, ?),
@@ -838,7 +893,7 @@ export function createImportsRepository(ctx) {
                  locked_at = CASE WHEN ? = 'running' THEN locked_at ELSE NULL END,
                  heartbeat_at = CASE WHEN ? = 'running' THEN heartbeat_at ELSE NULL END,
                  completed_at = CASE WHEN ? IN ('completed', 'failed') THEN CURRENT_TIMESTAMP ELSE completed_at END
-             WHERE id = ?`,
+             WHERE id = ?${leaseFilter}`,
             [
               nextStatus,
               savedCount + skippedCount + failedCount,
@@ -852,8 +907,14 @@ export function createImportsRepository(ctx) {
               nextStatus,
               nextStatus,
               sessionId,
+              ...(queueWorkerId ? [queueWorkerId] : []),
             ],
           )
+          if (queueWorkerId && !Number(sessionUpdateResult.affectedRows ?? 0)) {
+            const error = new Error('导入任务执行权已变化，当前批次已回滚')
+            error.code = 'IMPORT_QUEUE_LEASE_LOST'
+            throw error
+          }
           await writeImportAudit(conn, sessionId, 'commit', session.status, nextStatus, {
             requestedCount: items.length,
             savedCount: savedItems.length,

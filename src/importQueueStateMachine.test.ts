@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { completeImportSessionIfIdle, failRunningImportSession, importBatchClientIds, importQueueFailurePolicy, recoverKnownImportFailures } from '../server/runtime/import-queue.mjs'
 import appSource from './App.tsx?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
+import importStagingSource from '../server/runtime/import-staging.mjs?raw'
 import tauriImportCommands from '../src-tauri/src/import_commands.rs?raw'
 import commandMetadata from '../shared/commandMetadata.mjs?raw'
 
@@ -98,6 +99,15 @@ describe('import queue state machine', () => {
     expect(commandMetadata).toContain("'stage_import_item_asset'")
     expect(commandMetadata).toContain("'enqueue_import_session'")
     expect(browserImportsRepository).toContain("['queued', 'running', 'completed'].includes(current.status)")
+  })
+
+  it('validates staged files before queueing and never expires active task assets', () => {
+    expect(browserImportsRepository).toContain('assertImportStagingFiles(assetRows)')
+    expect(browserImportsRepository).toContain("status = 'running' AND locked_by = ?")
+    expect(importStagingSource).toContain("status NOT IN ('completed', 'rolled_back')")
+    expect(importStagingSource).toContain('!protectedSessionDirs.has(entry.name)')
+    expect(tauriImportCommands).toContain('cleanup_new_paths')
+    expect(tauriImportCommands).toContain('不能继续追加图片')
   })
 
   it('marks completed imports as synchronized only after a successful refresh', () => {
