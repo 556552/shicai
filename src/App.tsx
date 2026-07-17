@@ -769,6 +769,7 @@ function App() {
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
   const documentImportTriggerRef = useRef<HTMLElement | null>(null)
+  const documentImportTriggerRegionRef = useRef<'inspector' | 'main' | null>(null)
   const browserMode = isBrowserRuntime()
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
   const themeMode = normalizeThemeMode(data?.settings.theme)
@@ -810,12 +811,27 @@ function App() {
   }, [focusAfterStateUpdate])
   const openDocumentImport = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
     documentImportTriggerRef.current = event?.currentTarget ?? (document.activeElement as HTMLElement | null)
+    documentImportTriggerRegionRef.current = documentImportTriggerRef.current?.closest('.module-inspector')
+      ? 'inspector'
+      : documentImportTriggerRef.current?.closest('.workspace-module-page') ? 'main' : null
     setDocumentImportOpen(true)
   }, [])
   const closeDocumentImport = useCallback(() => {
     setDocumentImportOpen(false)
-    focusAfterStateUpdate(documentImportTriggerRef.current)
-  }, [focusAfterStateUpdate])
+  }, [])
+  const resolveDialogRestoreFocusTarget = useCallback((root: HTMLElement) => {
+    if (!root.classList.contains('document-import-overlay')) return undefined
+    const trigger = documentImportTriggerRef.current
+    if (trigger?.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length) return trigger
+    const triggerRegion = documentImportTriggerRegionRef.current === 'inspector'
+      ? '.module-inspector [data-document-import-trigger]'
+      : '.workspace-module-page [data-document-import-trigger]'
+    const replacementTrigger = document.querySelector<HTMLElement>(`${triggerRegion}:not(:disabled)`)
+    if (replacementTrigger?.getClientRects().length) return replacementTrigger
+    return document.querySelector<HTMLElement>(
+      '.workspace-module-page .native-action-button.primary:not(:disabled), .workspace-module-page .generate-button:not(:disabled), [data-workspace-page-title], [data-workspace-module], [data-app-focus-root]',
+    )
+  }, [])
   const applyData = useCallback((next: AppData) => {
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
     const pagedMaterials = Boolean(next.materialPage)
@@ -1179,6 +1195,7 @@ function App() {
       smartSeparatorPreview?.result.blockCount ?? '',
     ].join('|'),
     onEscape: closeTopDialog,
+    resolveRestoreFocusTarget: resolveDialogRestoreFocusTarget,
   })
   useEffect(() => {
     if (!documentImportOpen) return
@@ -6151,6 +6168,8 @@ function App() {
     <AppShell
       className={`ambient-workbench workspace-module-${activeWorkspaceModule} mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`}
       aria-busy={!data || busy}
+      data-app-focus-root
+      tabIndex={-1}
     >
       <AppToolbar>
         <div>
@@ -7015,6 +7034,7 @@ function App() {
                 actions={(
                   <NativeButton
                     className="generate-button"
+                    data-testid="generation-submit"
                     onClick={generate}
                     disabled={
 	                      !statusOk ||
@@ -7035,6 +7055,7 @@ function App() {
               />
               <AmbientSurface
                 className="result-ambient-panel"
+                data-testid="generation-results"
                 visual={activeAmbientVisual}
                 intensity={resultText ? 'focus' : 'quiet'}
               >
@@ -7047,6 +7068,7 @@ function App() {
                   <div className="button-row result-actions">
                     <NativeButton
                       className="native-icon-action"
+                      data-testid="generation-fullscreen"
                       title="全屏预览"
                       onClick={
                         openResultFullscreen}

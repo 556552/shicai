@@ -25,7 +25,7 @@ export function ImportsWorkspacePage({
         title="导入任务"
         description={`活动 ${tasks.runningCount} · 最近 ${tasks.recentCount}`}
         actions={firstRun ? null : (
-          <NativeButton className="native-action-button primary" type="button" onClick={onOpenDocumentImport} disabled={!statusOk || tasks.busy}>
+          <NativeButton className="native-action-button primary" data-document-import-trigger type="button" onClick={onOpenDocumentImport} disabled={!statusOk || tasks.busy}>
             <FileText size={16} />
             <span>导入文档</span>
           </NativeButton>
@@ -46,7 +46,7 @@ export function ImportsWorkspacePage({
           title="暂无导入任务"
           description="导入 Markdown / PDF 或图片后，任务进度、报告和回滚入口会显示在这里。"
           action={(
-            <NativeButton className="native-action-button primary" type="button" onClick={onOpenDocumentImport} disabled={!statusOk || tasks.busy}>
+            <NativeButton className="native-action-button primary" data-document-import-trigger type="button" onClick={onOpenDocumentImport} disabled={!statusOk || tasks.busy}>
               <FileText size={16} />
               <span>导入文档</span>
             </NativeButton>

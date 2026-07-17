@@ -1517,6 +1517,7 @@ export function DocumentImportDialog({
       setStatusText(result.queuedCount
         ? `已暂存 ${result.queuedCount} 条并提交后台导入队列，最终结果可在导入报告查看`
         : `已保存 ${result.savedCount} 条，并记录导入报告`)
+      closeDialog()
       return
     }
     setStatusText(result.cancelled
@@ -2043,6 +2044,9 @@ export function DocumentImportDialog({
         aria-label="文档导入拆分"
         aria-busy={loading}
         data-dialog-busy={loading ? 'true' : undefined}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) closeDialog()
+        }}
       >
       <div className={pdfFullscreen ? 'document-import-dialog pdf-fullscreen-dialog' : 'document-import-dialog'}>
         <header className="document-import-header">
@@ -3020,6 +3024,9 @@ export function DocumentImportDialog({
             {lastReport ? ` · 最近${lastReport.queuedCount ? '提交' : '保存'} ${(lastReport.queuedCount ?? lastReport.savedCount)}/${lastReport.totalCount}` : ''}
           </span>
           <div className="button-row">
+	            <NativeButton className="native-action-button" disabled={loading} onClick={closeDialog}>
+	              取消
+	            </NativeButton>
 	            <NativeButton className="native-action-button danger-text" disabled={loading || !selectedItems.length} leadingIcon={<Trash2 size={17} />} onClick={removeSelectedItems} variant="danger">
 	              删除选中
 	            </NativeButton>

@@ -170,6 +170,8 @@ export function WorkspaceNavigation({
                 className="recent-open-row"
                 type="button"
                 key={entry.id}
+                aria-label={`最近打开：${entry.title}`}
+                data-recent-open-type={entry.kind}
                 title={entry.subtitle ? `${entry.title} · ${entry.subtitle}` : entry.title}
                 onClick={() => onOpenRecentEntry(entry)}
               >
@@ -224,7 +226,9 @@ export function WorkspaceNavigation({
           <NativeButton
             className={`${moduleRowClass(effectiveActiveModule, module)} module-nav-${module}`}
             type="button"
+            aria-label={`打开工作区：${workspaceModuleLabel(module)}`}
             aria-current={effectiveActiveModule === module ? 'page' : undefined}
+            data-workspace-module={module}
             key={module}
             onFocus={() => void preloadWorkspaceModule(module)}
             onMouseEnter={() => void preloadWorkspaceModule(module)}

@@ -2,6 +2,12 @@ import { expect, test, type Page } from '@playwright/test'
 
 const createdAt = '2026-06-27 09:00:00'
 
+type WorkspaceModuleId = 'generator' | 'history' | 'imports' | 'materials' | 'memory'
+
+function workspaceModuleButton(page: Page, module: WorkspaceModuleId) {
+  return page.locator(`[data-workspace-module="${module}"]`)
+}
+
 function appData() {
   const items = Array.from({ length: 18 }, (_, index) => ({
     id: index + 1,
@@ -295,8 +301,8 @@ test.describe('native visual acceptance', () => {
 
     expect(report).toEqual([])
 
-    for (const name of ['生成', '素材库', '历史', '记忆', '导入任务']) {
-      await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(name) }).click()
+    for (const module of ['generator', 'materials', 'history', 'memory', 'imports'] as const) {
+      await workspaceModuleButton(page, module).click()
       await expect(page.locator('.module-inspector-page')).toBeVisible()
     }
   })
@@ -305,21 +311,21 @@ test.describe('native visual acceptance', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
 
-    const modules = [
-      { label: '生成', page: '.generator-workspace-page', inspector: '.module-inspector-generator' },
-      { label: '素材库', page: '.material-library-page', inspector: '.module-inspector-materials' },
-      { label: '背景库', page: '.background-workspace-page', inspector: '.module-inspector-backgrounds' },
-      { label: '导入任务', page: '.import-workspace-page', inspector: '.module-inspector-imports' },
-      { label: '历史', page: '.history-page', inspector: '.module-inspector-history' },
-      { label: '记忆', page: '.memory-page', inspector: '.module-inspector-memory' },
+    const modules: Array<{ id: WorkspaceModuleId; label: string; page: string; inspector: string }> = [
+      { id: 'generator', label: '生成', page: '.generator-workspace-page', inspector: '.module-inspector-generator' },
+      { id: 'materials', label: '素材库', page: '.material-library-page', inspector: '.module-inspector-materials' },
+      { id: 'materials', label: '背景库', page: '.background-workspace-page', inspector: '.module-inspector-backgrounds' },
+      { id: 'imports', label: '导入任务', page: '.import-workspace-page', inspector: '.module-inspector-imports' },
+      { id: 'history', label: '历史', page: '.history-page', inspector: '.module-inspector-history' },
+      { id: 'memory', label: '记忆', page: '.memory-page', inspector: '.module-inspector-memory' },
     ]
 
     for (const module of modules) {
       if (module.label === '背景库') {
-        await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+        await workspaceModuleButton(page, 'materials').click()
         await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
       } else {
-        await page.locator('.workspace-module-nav').getByRole('button', { name: new RegExp(module.label) }).click()
+        await workspaceModuleButton(page, module.id).click()
       }
       await expect(page.locator(module.page)).toBeVisible()
       await expect(page.locator(module.inspector)).toBeVisible()
@@ -369,7 +375,7 @@ test.describe('native visual acceptance', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
 
-    await page.locator('.workspace-module-nav').getByRole('button', { name: /历史/ }).click()
+    await workspaceModuleButton(page, 'history').click()
     await expect(page.locator('.history-row').first()).toBeVisible()
     const historyIssues = await page.evaluate(() => {
       const issues: string[] = []
@@ -395,7 +401,7 @@ test.describe('native visual acceptance', () => {
     })
     expect(historyIssues).toEqual([])
 
-    await page.locator('.workspace-module-nav').getByRole('button', { name: /记忆/ }).click()
+    await workspaceModuleButton(page, 'memory').click()
     await expect(page.locator('.memory-review-row').first()).toBeVisible()
     const memoryIssues = await page.evaluate(() => {
       const issues: string[] = []
@@ -601,7 +607,7 @@ test.describe('native visual acceptance', () => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
 
-    await page.locator('.workspace-module-nav').getByRole('button', { name: /导入任务/ }).click()
+    await workspaceModuleButton(page, 'imports').click()
     const importTrigger = page.locator('.import-workspace-page').getByRole('button', { name: /导入文档/ }).first()
     await importTrigger.click()
     const importDialog = page.locator('.document-import-overlay')
@@ -645,7 +651,21 @@ test.describe('native visual acceptance', () => {
     await expect(importDialog).toBeHidden()
     await expect(importTrigger).toBeFocused()
 
-    await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+    const inspectorImportTrigger = page.locator('.module-inspector-imports').getByRole('button', { name: '导入文档', exact: true })
+    await inspectorImportTrigger.click()
+    await importDialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(importDialog).toBeHidden()
+    await expect(inspectorImportTrigger).toBeFocused()
+
+    for (let iteration = 0; iteration < 10; iteration += 1) {
+      await importTrigger.click()
+      await expect(importDialog).toBeVisible()
+      await importDialog.getByTitle('关闭').click()
+      await expect(importDialog).toBeHidden()
+      await expect(importTrigger).toBeFocused()
+    }
+
+    await workspaceModuleButton(page, 'materials').click()
     await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
     const backgroundTrigger = page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first()
     await backgroundTrigger.click()
@@ -673,7 +693,7 @@ test.describe('native visual acceptance', () => {
     await expect(backgroundDialog).toBeHidden()
     await expect(backgroundTrigger).toBeFocused()
 
-    await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+    await workspaceModuleButton(page, 'materials').click()
     const materialTrigger = page.locator('.material-library-card').first().getByRole('button', { name: /^打开$/ })
     await materialTrigger.click()
     const materialDialog = page.locator('.material-library-dialog-overlay')

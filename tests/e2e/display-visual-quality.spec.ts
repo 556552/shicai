@@ -113,6 +113,20 @@ async function mockApp(page: Page) {
   await page.route('**/api/load_app_data', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
+  await page.route('**/api/load_material_page', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: data.items, total: data.items.length, limit: data.items.length, offset: 0, hasMore: false }) }),
+  )
+  await page.route('**/api/load_config_templates', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route('**/api/load_open_capabilities', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ settings: { webhook: { enabled: false, url: '', secret: '', events: [] } } }) }),
+  )
+  for (const command of ['list_import_sessions', 'load_recycle_bin', 'load_operation_journal']) {
+    await page.route(`**/api/${command}`, (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
+    )
+  }
   await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
@@ -180,30 +194,56 @@ async function mockApp(page: Page) {
   await page.route('**/api/record_display_observation', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
   )
+  await page.route('**/api/pick_background_asset', (route) =>
+    route.fulfill({ contentType: 'application/json', body: 'null' }),
+  )
 }
 
-async function generateLargeResult(page: Page) {
+async function openGenerator(page: Page) {
   await mockApp(page)
   await page.goto('/')
   await expect(page.locator('.app-shell.app-ready')).toBeVisible()
-  const generatorNavButton = page.locator('.workspace-module-nav').getByRole('button', { name: /生成/ }).first()
+  const generatorNavButton = page.locator('[data-workspace-module="generator"]')
   if (await generatorNavButton.isVisible({ timeout: 5000 }).catch(() => false)) {
     await generatorNavButton.click()
   } else {
     await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
   }
+  await expect(page.locator('.module-inspector-generator')).toBeVisible()
+}
+
+async function configureDeterministicGeneration(page: Page) {
   const generatorInspector = page.locator('.module-inspector-generator')
-  await expect(generatorInspector).toBeVisible()
-  await generatorInspector.getByPlaceholder('留空则每次随机').fill('visual-regression')
-  await generatorInspector.getByLabel('生成数量').fill('1000')
-  await generatorInspector.locator('.generate-button').click()
-  await expect(page.locator('.media-result-box')).toBeVisible()
+  await generatorInspector.getByTestId('generation-count').fill('1000')
+  await generatorInspector.getByTestId('generation-advanced-toggle').click()
+  await generatorInspector.getByTestId('generation-fixed-seed').fill('visual-regression')
+}
+
+async function submitGeneration(page: Page) {
+  await page.getByTestId('generation-submit').click()
+}
+
+async function waitForGeneratedResults(page: Page) {
+  const results = page.getByTestId('generation-results')
+  await expect(results.locator('.media-result-box')).toBeVisible()
   await expect(page.locator('.result-row-editor')).toHaveCount(0)
   for (let index = 0; index < 6; index += 1) {
     const loadMore = page.getByRole('button', { name: /继续加载/ })
     if (!(await loadMore.isVisible())) break
     await loadMore.click()
   }
+}
+
+async function openFullscreenResults(page: Page) {
+  await page.getByTestId('generation-fullscreen').click()
+  await expect(page.locator('.result-fullscreen-panel')).toBeVisible()
+}
+
+async function generateLargeResult(page: Page) {
+  await openGenerator(page)
+  await configureDeterministicGeneration(page)
+  await submitGeneration(page)
+  await waitForGeneratedResults(page)
 }
 
 test('result row editor opens only on demand', async ({ page }) => {
@@ -260,7 +300,7 @@ test.describe('display visual quality gate', () => {
 })
 
 test.describe('display screenshot regression', () => {
-  test.skip(process.env.DISPLAY_SCREENSHOT !== '1' || test.info().project.name !== 'chromium', 'set DISPLAY_SCREENSHOT=1 and use Chromium to run snapshot regression')
+  test.skip(({ browserName }) => process.env.DISPLAY_SCREENSHOT !== '1' || browserName !== 'chromium', 'set DISPLAY_SCREENSHOT=1 and use Chromium to run snapshot regression')
 
   for (const viewport of [
     { name: 'desktop-wide', width: 1440, height: 900 },
@@ -282,9 +322,7 @@ test.describe('display screenshot regression', () => {
         maxDiffPixelRatio: 0.02,
       })
 
-      await page.locator('.result-actions').getByTitle('全屏预览').evaluate((button) => {
-        (button as HTMLButtonElement).click()
-      })
+      await openFullscreenResults(page)
       await expect(page.locator('.result-fullscreen-panel')).toHaveScreenshot(`display-fullscreen-${viewport.name}.png`, {
         animations: 'disabled',
         maxDiffPixelRatio: 0.02,

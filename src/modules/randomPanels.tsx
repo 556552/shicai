@@ -41,7 +41,7 @@ export function GenerationSettingsLayers({ basic, advanced }: GenerationSettings
           onChange={setLevel}
           options={[
             { value: 'basic', label: '基础' },
-            { value: 'advanced', label: '高级' },
+            { value: 'advanced', label: '高级', testId: 'generation-advanced-toggle' },
           ]}
         />
       </div>
@@ -293,6 +293,7 @@ export function GenerationBasicsPanel({
         <label>
           <span>生成数量</span>
           <NativeTextField
+            data-testid="generation-count"
             type="number"
             min={1}
             max={MAX_GENERATION_COUNT}
@@ -409,6 +410,7 @@ export function RandomRulePanel({
       <label>
         <span>固定随机种子</span>
         <NativeTextField
+          data-testid="generation-fixed-seed"
           value={randomSeed}
           onChange={
             (event) => onRandomSeedChange(event.target.value)}

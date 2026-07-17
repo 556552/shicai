@@ -833,7 +833,7 @@ export function MaterialsInspector({
 
       <NativeInspectorSection eyebrow="导入" title="素材入口">
         <div className="module-inspector-action-list">
-          <NativeButton className="native-action-button" type="button" onClick={onOpenDocumentImport} disabled={!statusOk || busy}>
+          <NativeButton className="native-action-button" data-document-import-trigger type="button" onClick={onOpenDocumentImport} disabled={!statusOk || busy}>
             <FileText size={16} />
             <span>导入 Markdown / PDF</span>
           </NativeButton>
@@ -1002,7 +1002,7 @@ export function ImportsInspector({
           <strong>{cleanupScope}</strong>
         </div>
         <div className="button-row stretch">
-          <NativeButton className="native-action-button primary" type="button" onClick={onOpenDocumentImport} disabled={!statusOk || busy}>
+          <NativeButton className="native-action-button primary" data-document-import-trigger type="button" onClick={onOpenDocumentImport} disabled={!statusOk || busy}>
             <FileText size={16} />
             <span>导入文档</span>
           </NativeButton>

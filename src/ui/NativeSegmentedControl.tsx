@@ -4,6 +4,7 @@ import { nativeClassNames } from './nativeClassNames'
 export type NativeSegmentedOption<T extends string> = {
   disabled?: boolean
   label: ReactNode
+  testId?: string
   title?: string
   value: T
 }
@@ -30,6 +31,7 @@ export function NativeSegmentedControl<T extends string>({
         <button
           aria-pressed={option.value === value}
           className={nativeClassNames('native-segmented-option', option.value === value && 'active')}
+          data-testid={option.testId}
           disabled={option.disabled}
           key={option.value}
           onClick={

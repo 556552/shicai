@@ -22,6 +22,7 @@ export type DialogA11yOptions = {
   active: boolean
   activeKey: string
   onEscape?: (root: HTMLElement) => void
+  resolveRestoreFocusTarget?: (root: HTMLElement, previousActive: HTMLElement | null) => HTMLElement | null | undefined
   rootSelectors?: string[]
 }
 
@@ -29,6 +30,7 @@ export function useDialogA11y({
   active,
   activeKey,
   onEscape,
+  resolveRestoreFocusTarget,
   rootSelectors = DEFAULT_DIALOG_ROOT_SELECTORS,
 }: DialogA11yOptions) {
   const selectorsKey = rootSelectors.join(',')
@@ -97,11 +99,28 @@ export function useDialogA11y({
       if (hadTabIndex) root.setAttribute('tabindex', previousTabIndex ?? '')
       else root.removeAttribute('tabindex')
       restoreSiblings()
-      if (previousActive && document.contains(previousActive) && !previousActive.closest('[inert]')) {
-        previousActive.focus({ preventScroll: true })
+      const customRestoreFocusTarget = resolveRestoreFocusTarget?.(root, previousActive)
+      if (customRestoreFocusTarget === undefined) {
+        if (canRestoreFocus(previousActive)) previousActive.focus({ preventScroll: true })
+        return
       }
+      window.requestAnimationFrame(() => {
+        const restoreFocusTarget = resolveRestoreFocusTarget?.(root, previousActive) ?? customRestoreFocusTarget
+        if (findTopDialogRoot(rootSelectors) || !canRestoreFocus(restoreFocusTarget)) return
+        restoreFocusTarget.focus({ preventScroll: true })
+      })
     }
-  }, [active, activeKey, onEscape, rootSelectors, selectorsKey])
+  }, [active, activeKey, onEscape, resolveRestoreFocusTarget, rootSelectors, selectorsKey])
+}
+
+function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
+  return Boolean(
+    element?.isConnected &&
+    !element.closest('[inert]') &&
+    !element.matches(':disabled') &&
+    element.getAttribute('aria-hidden') !== 'true' &&
+    element.getClientRects().length,
+  )
 }
 
 function findTopDialogRoot(rootSelectors: string[]) {

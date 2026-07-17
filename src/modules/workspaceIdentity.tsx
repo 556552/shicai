@@ -53,7 +53,7 @@ export function WorkspacePageHeader({
     .join(' ')
 
   return (
-    <header className={classNames}>
+    <header className={classNames} data-workspace-page-title tabIndex={-1}>
       <div className="workspace-page-identity">
         <WorkspaceIcon module={module} size="page" />
         <div className="workspace-page-header-copy">
