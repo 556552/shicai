@@ -11,6 +11,9 @@ COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
 CLEANUP_DOCKER_IMAGES="${CLEANUP_DOCKER_IMAGES:-1}"
 ROLLBACK_IMAGE_KEEP="${ROLLBACK_IMAGE_KEEP:-2}"
+DEPLOY_BUILD_MODE="${DEPLOY_BUILD_MODE:-local}"
+LOCAL_IMAGE_PLATFORM="${LOCAL_IMAGE_PLATFORM:-linux/amd64}"
+REMOTE_DOCKER_BUILD="${REMOTE_DOCKER_BUILD:-0}"
 DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-0}"
 NPM_REGISTRY="${NPM_REGISTRY:-}"
 BUILD_MEMORY="${BUILD_MEMORY:-}"
@@ -26,11 +29,48 @@ APP_REPOSITORY="${COMPOSE_PROJECT}_app"
 # 同一提交只对应同一个只读镜像标签，时间戳仅用于部署记录和回滚目录。
 APP_IMAGE="${APP_REPOSITORY}:sha-${GIT_SHA}"
 SWITCHED=0
+LOCAL_CONTEXT_DIR=""
 REMOTE_COMPOSE='compose() { if docker compose version >/dev/null 2>&1; then docker compose "$@"; elif command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"; else echo "缺少 Docker Compose" >&2; return 1; fi; };'
+
+LOCAL_OVERRIDE_BUILD_ARG_KEYS=(
+  NODE_IMAGE
+  NPM_REGISTRY
+  NODE_BUILD_MAX_OLD_SPACE_SIZE
+  VITE_DOCUMENT_IMPORT_MAX_ITEMS
+  VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES
+  VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES
+  VITE_OFFLINE_EDIT_QUEUE_LIMIT
+  VITE_ICP_RECORD_NUMBER
+  VITE_ICP_RECORD_URL
+  VITE_POLICE_RECORD_NUMBER
+  VITE_POLICE_RECORD_CODE
+  VITE_POLICE_RECORD_URL
+  VITE_POLICE_RECORD_ICON_URL
+)
 
 if [[ "${CLEANUP_DOCKER_IMAGES}" == "1" && ! "${ROLLBACK_IMAGE_KEEP}" =~ ^[0-9]+$ ]]; then
   echo "ROLLBACK_IMAGE_KEEP 必须是非负整数" >&2
   exit 1
+fi
+
+if [[ "${DEPLOY_BUILD_MODE}" != "local" && "${DEPLOY_BUILD_MODE}" != "remote" ]]; then
+  echo "DEPLOY_BUILD_MODE 只能是 local 或 remote；默认 local 会在本机构建镜像后上传" >&2
+  exit 1
+fi
+
+if [[ "${DEPLOY_BUILD_MODE}" == "remote" && "${REMOTE_DOCKER_BUILD}" != "1" ]]; then
+  echo "远端 Docker 构建默认禁用；如确需让服务器构建，必须同时设置 DEPLOY_BUILD_MODE=remote REMOTE_DOCKER_BUILD=1" >&2
+  exit 1
+fi
+
+if [[ "${DEPLOY_BUILD_MODE}" == "local" ]]; then
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "本地部署模式需要本机可用的 Docker；请先启动 Docker Desktop" >&2
+    exit 1
+  fi
+  if [[ -n "${BUILD_MEMORY}" ]]; then
+    echo "提示：BUILD_MEMORY 只作用于显式远端构建；当前本机构建模式会忽略该变量"
+  fi
 fi
 
 if [[ -n "${BUILD_MEMORY}" && ! "${BUILD_MEMORY}" =~ ^[1-9][0-9]*([kKmMgG][bB]?)?$ ]]; then
@@ -59,13 +99,19 @@ remote() {
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "$@"
 }
 
+cleanup_local() {
+  if [[ -n "${LOCAL_CONTEXT_DIR}" && -d "${LOCAL_CONTEXT_DIR}" && "${KEEP_LOCAL_BUILD_CONTEXT:-0}" != "1" ]]; then
+    rm -rf "${LOCAL_CONTEXT_DIR}"
+  fi
+}
+
 cleanup_remote_images() {
   if [[ "${CLEANUP_DOCKER_IMAGES}" != "1" ]]; then
     echo "跳过 Docker 镜像清理"
     return
   fi
 
-  echo "清理 Docker 构建残留"
+  echo "清理 Docker 镜像残留"
   if ! remote "set -e; docker image prune -f; docker images '${APP_REPOSITORY}' --format '{{.Repository}}:{{.Tag}}' | grep '^${APP_REPOSITORY}:rollback-' | sort -r | tail -n +$((ROLLBACK_IMAGE_KEEP + 1)) | xargs -r docker rmi"; then
     echo "Docker 镜像清理失败，已跳过" >&2
   fi
@@ -73,6 +119,7 @@ cleanup_remote_images() {
 
 rollback() {
   status=$?
+  cleanup_local
   if [[ "${SWITCHED}" == "1" ]]; then
     echo "部署失败，开始回滚：${ROLLBACK_DIR}" >&2
     set +e
@@ -83,6 +130,108 @@ rollback() {
 
 trap rollback ERR
 
+decode_base64_value() {
+  local encoded="$1"
+  if printf '%s' "${encoded}" | base64 -d >/tmp/cloud-deploy-base64.$$ 2>/dev/null; then
+    cat /tmp/cloud-deploy-base64.$$
+    rm -f /tmp/cloud-deploy-base64.$$
+    return
+  fi
+  rm -f /tmp/cloud-deploy-base64.$$
+  printf '%s' "${encoded}" | base64 -D
+}
+
+remote_build_args() {
+  "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "STAGING_DIR='${STAGING_DIR}' bash -s" <<'REMOTE'
+set -euo pipefail
+set -a
+. "${STAGING_DIR}/.env"
+set +a
+keys=(
+  NODE_IMAGE
+  NPM_REGISTRY
+  VITE_DOCUMENT_IMPORT_MAX_ITEMS
+  VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES
+  VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES
+  VITE_OFFLINE_EDIT_QUEUE_LIMIT
+  VITE_ICP_RECORD_NUMBER
+  VITE_ICP_RECORD_URL
+  VITE_POLICE_RECORD_NUMBER
+  VITE_POLICE_RECORD_CODE
+  VITE_POLICE_RECORD_URL
+  VITE_POLICE_RECORD_ICON_URL
+)
+for key in "${keys[@]}"; do
+  value="${!key-}"
+  if [ -n "${value}" ]; then
+    printf '%s\t' "${key}"
+    printf '%s' "${value}" | base64 | tr -d '\n'
+    printf '\n'
+  fi
+done
+REMOTE
+}
+
+add_build_arg() {
+  local key="$1"
+  local value="$2"
+  LOCAL_DOCKER_BUILD_ARGS+=(--build-arg "${key}=${value}")
+}
+
+add_local_override_arg() {
+  local key="$1"
+  local value="${!key-}"
+  if [[ -n "${value}" ]]; then
+    add_build_arg "${key}" "${value}"
+  fi
+}
+
+build_local_image() {
+  echo "本机构建发布镜像：${APP_IMAGE}（${LOCAL_IMAGE_PLATFORM}）"
+  LOCAL_CONTEXT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/random-token-studio-build.XXXXXX")"
+  git -C "${PROJECT_DIR}" archive --format=tar "${GIT_SHA}" | tar -xf - -C "${LOCAL_CONTEXT_DIR}"
+
+  LOCAL_DOCKER_BUILD_ARGS=(--platform "${LOCAL_IMAGE_PLATFORM}")
+  add_build_arg VITE_DOCUMENT_IMPORT_MAX_ITEMS "5000"
+  add_build_arg VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES "104857600"
+  add_build_arg VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES "314572800"
+  add_build_arg VITE_OFFLINE_EDIT_QUEUE_LIMIT "200"
+
+  while IFS=$'\t' read -r key encoded; do
+    if [[ -n "${key}" && -n "${encoded}" ]]; then
+      add_build_arg "${key}" "$(decode_base64_value "${encoded}")"
+    fi
+  done < <(remote_build_args)
+
+  for key in "${LOCAL_OVERRIDE_BUILD_ARG_KEYS[@]}"; do
+    add_local_override_arg "${key}"
+  done
+  add_build_arg APP_RELEASE_SHA "${GIT_SHA}"
+
+  docker build "${LOCAL_DOCKER_BUILD_ARGS[@]}" -t "${APP_IMAGE}" "${LOCAL_CONTEXT_DIR}"
+  local revision
+  revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "${APP_IMAGE}")"
+  if [[ "${revision}" != "${GIT_SHA}" ]]; then
+    echo "本地镜像 release SHA 不匹配：${revision}" >&2
+    exit 1
+  fi
+  docker image inspect "${APP_IMAGE}" --format '本地镜像：{{.Id}} {{.Os}}/{{.Architecture}}'
+
+  echo "上传本机构建镜像到服务器"
+  docker save "${APP_IMAGE}" \
+    | gzip -c \
+    | remote "set -e; gzip -dc | docker load >/tmp/random-token-studio-load-${SHORT_SHA}.log; cat /tmp/random-token-studio-load-${SHORT_SHA}.log; revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}'"
+}
+
+build_remote_image() {
+  echo "显式远端构建发布镜像：${APP_IMAGE}"
+  local build_memory_flag=""
+  if [[ -n "${BUILD_MEMORY}" ]]; then
+    build_memory_flag="--memory '${BUILD_MEMORY}'"
+  fi
+  remote "set -e; ${REMOTE_COMPOSE} cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; export NPM_REGISTRY='${NPM_REGISTRY}'; export NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}'; export DOCKER_BUILDKIT='${DOCKER_BUILDKIT}'; if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}' || { echo '同名 SHA 镜像身份不一致，拒绝覆盖' >&2; exit 1; }; echo '复用不可变 SHA 镜像：${APP_IMAGE}'; else compose -p '${COMPOSE_PROJECT}' build ${build_memory_flag} app; fi"
+}
+
 echo "创建 staging：${STAGING_DIR}"
 remote "set -e; rm -rf '${STAGING_DIR}'; mkdir -p '${STAGING_DIR}'"
 
@@ -92,13 +241,15 @@ COPYFILE_DISABLE=1 git -C "${PROJECT_DIR}" archive --format=tar "${GIT_SHA}" \
   | remote "tar -xzf - -C '${STAGING_DIR}'"
 remote "set -e; printf '%s\n' 'APP_IMAGE=${APP_IMAGE}' 'APP_RELEASE_SHA=${GIT_SHA}' 'APP_RELEASE_ID=${RELEASE_ID}' > '${STAGING_DIR}/.release.env'"
 
-echo "staging 构建验证"
-BUILD_MEMORY_FLAG=""
-if [[ -n "${BUILD_MEMORY}" ]]; then
-  BUILD_MEMORY_FLAG="--memory '${BUILD_MEMORY}'"
+echo "准备 staging 配置"
+remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在服务器 ${APP_DIR}/.env 放置生产配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
+
+if [[ "${DEPLOY_BUILD_MODE}" == "local" ]]; then
+  build_local_image
+else
+  build_remote_image
 fi
-# compose 是 shell 函数，显式导出变量才能让 Compose 将构建参数传给 Docker。
-remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在本地创建 .env 或在服务器 ${APP_DIR}/.env 放置配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; export NPM_REGISTRY='${NPM_REGISTRY}'; export NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}'; export DOCKER_BUILDKIT='${DOCKER_BUILDKIT}'; compose -p '${COMPOSE_PROJECT}' config >/dev/null; if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}' || { echo '同名 SHA 镜像身份不一致，拒绝覆盖' >&2; exit 1; }; echo '复用不可变 SHA 镜像：${APP_IMAGE}'; else compose -p '${COMPOSE_PROJECT}' build ${BUILD_MEMORY_FLAG} app; fi"
+
 APP_EXISTS="$(remote "if [ -d '${APP_DIR}' ]; then echo 1; else echo 0; fi")"
 
 if [[ "${SKIP_BACKUP:-0}" != "1" && "${APP_EXISTS}" == "1" ]]; then
@@ -128,4 +279,5 @@ remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; set
 echo "最终状态"
 remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; set +a; compose -p '${COMPOSE_PROJECT}' ps; printf '%s\t%s\t%s\t%s\n' '${RELEASE_ID}' '${GIT_SHA}' '${APP_IMAGE}' '${ROLLBACK_DIR}' >> '${REMOTE_ROOT}/release-history.log'"
 cleanup_remote_images
+cleanup_local
 echo "部署完成：${RELEASE_ID}"

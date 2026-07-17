@@ -303,18 +303,23 @@ npm run deploy:cloud
 | SKIP_BACKUP | 0 | 仅在明确审批后才设为 1 |
 | CLEANUP_DOCKER_IMAGES | 1 | 共享 Docker 主机上不希望清理 dangling 镜像时设为 0 |
 | ROLLBACK_IMAGE_KEEP | 2 | 保留 rollback 镜像数，必须为非负整数 |
-| DOCKER_BUILDKIT | 0 | 已验证服务器 buildx 能力后再调整 |
-| NPM_REGISTRY | 空 | 服务器不能直连默认 npm registry 时设置为已验证源 |
-| BUILD_MEMORY | 空 | legacy builder 的 Docker 构建内存上限，例如 `1g`；设置时必须保持 `DOCKER_BUILDKIT=0` |
+| DEPLOY_BUILD_MODE | local | 默认本机构建镜像并上传；只有兜底排障才设为 `remote` |
+| LOCAL_IMAGE_PLATFORM | linux/amd64 | 本机构建的目标平台，必须匹配服务器架构 |
+| REMOTE_DOCKER_BUILD | 0 | 远端构建保护开关；必须和 `DEPLOY_BUILD_MODE=remote` 同时设置为 `1` 才允许服务器构建 |
+| DOCKER_BUILDKIT | 0 | 远端兜底构建时才需要调整 |
+| NPM_REGISTRY | 空 | Docker 构建不能直连默认 npm registry 时设置为已验证源 |
+| BUILD_MEMORY | 空 | 远端兜底 legacy builder 的 Docker 构建内存上限，例如 `1g`；设置时必须保持 `DOCKER_BUILDKIT=0` |
 | NODE_BUILD_MAX_OLD_SPACE_SIZE | 空 | Node 构建堆上限，单位 MiB，例如 `768`；只影响镜像构建阶段 |
 
-脚本顺序为：上传干净源码到 staging、沿用服务器 .env（首次才使用本地 .env）、构建 app、完整备份、保存代码快照、切换代码、重启 app 并最多检查约 60 秒、校验并重启 Caddy、输出状态和清理镜像。
+脚本顺序为：上传干净源码到 staging、沿用服务器 .env、在本机按 `linux/amd64` 构建带 release SHA 和生产 `VITE_*` 的 app 镜像、上传到服务器 `docker load`、完整备份、保存代码快照、切换代码、重启 app 并最多检查约 60 秒、校验并重启 Caddy、输出状态和清理镜像。
 
 后续发布时，脚本会优先保留服务器已有 .env，因此本地 .env 的修改不会自动覆盖生产机密。生产配置变更要先在服务器上受控编辑 .env、验证 Compose 配置，再重启受影响服务。
 
-在资源较小的实例上，先结合 `free -h`、`docker stats --no-stream` 确认余量，再按实际容量显式设置这两个发布参数；限制过低会让构建失败，但不会把限制写死到所有部署环境：
+只有标准本机构建无法使用、必须临时让服务器兜底构建时，才先结合 `free -h`、`docker stats --no-stream` 确认余量，再按实际容量显式设置这些发布参数；限制过低会让构建失败，但不会把限制写死到所有部署环境：
 
 ~~~bash
+DEPLOY_BUILD_MODE=remote \
+REMOTE_DOCKER_BUILD=1 \
 BUILD_MEMORY=<Docker内存上限> \
 NODE_BUILD_MAX_OLD_SPACE_SIZE=<Node堆上限MiB> \
 npm run deploy:cloud
