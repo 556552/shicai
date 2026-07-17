@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Copy, Download, Play, ShieldCheck } from 'lucide-react'
 import { downloadTextFileFromBrowser } from '../backend'
+import '../styles/apple-bazi.css'
 import {
   CALENDAR_SUPPORTED_RANGE,
   MIDNIGHT_BAZI_RULE,

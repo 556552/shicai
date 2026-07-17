@@ -65,6 +65,19 @@ if (!rootElement) throw new Error('应用根节点不存在')
 
 clearLegacyRuntimeCaches()
 
+const performanceReportUrl = import.meta.env.VITE_PERFORMANCE_REPORT_URL?.trim()
+if (import.meta.env.DEV || performanceReportUrl) {
+  void import('./performanceMonitoring').then(({ startPerformanceMonitoring }) => {
+    startPerformanceMonitoring({
+      endpoint: performanceReportUrl,
+      release: import.meta.env.VITE_APP_RELEASE?.trim(),
+      sampleRate: import.meta.env.DEV
+        ? 1
+        : import.meta.env.VITE_PERFORMANCE_SAMPLE_RATE,
+    })
+  }).catch(() => undefined)
+}
+
 createRoot(rootElement).render(
   <StrictMode>
     <AppErrorBoundary>

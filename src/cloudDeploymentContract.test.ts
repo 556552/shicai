@@ -43,4 +43,10 @@ describe('cloud deployment contract', () => {
     expect(composeFile).toContain('VITE_OFFLINE_EDIT_QUEUE_LIMIT: ${VITE_OFFLINE_EDIT_QUEUE_LIMIT:-200}')
     expect(dockerfile).toContain('ARG VITE_OFFLINE_EDIT_QUEUE_LIMIT=')
   })
+
+  it('keeps privacy-safe performance reporting opt-in and release-aware', () => {
+    expect(composeFile).toContain('VITE_PERFORMANCE_REPORT_URL: ${VITE_PERFORMANCE_REPORT_URL:-}')
+    expect(composeFile).toContain('VITE_PERFORMANCE_SAMPLE_RATE: ${VITE_PERFORMANCE_SAMPLE_RATE:-0.1}')
+    expect(dockerfile).toContain('ENV VITE_APP_RELEASE=${APP_RELEASE_SHA}')
+  })
 })

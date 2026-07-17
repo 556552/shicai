@@ -33,6 +33,8 @@ const ALLOWED_NON_APPLE_CSS = new Set([
 const ALLOWED_CSS_IMPORTS = new Map([
   ['src/main.tsx', new Set(["./index.css"])],
   ['src/App.tsx', new Set(["./styles/apple-system.css"])],
+  // Registered lazy workspaces may load only their matching design-system stylesheet.
+  ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
 ])
 const VISUAL_ALGORITHM_FILES = new Set([
   'src/modules/visualIdentity.ts',

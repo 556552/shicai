@@ -118,6 +118,11 @@ const pages = [
 
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name !== 'webkit-mobile') await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.addInitScript(() => {
+    const metrics: unknown[] = []
+    Object.defineProperty(window, '__qualityPerformanceMetrics', { value: metrics })
+    window.addEventListener('shicai:performance', (event) => metrics.push((event as CustomEvent).detail))
+  })
   await mockApp(page)
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.workspace')).toBeVisible({ timeout: 15_000 })
@@ -206,4 +211,30 @@ test('system settings reports the active database driver truthfully', async ({ p
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('SQLite 已连接', { exact: true })).toBeVisible()
   await expect(dialog.getByText('MySQL 已连接', { exact: true })).toHaveCount(0)
+})
+
+test('performance metrics stay privacy-safe and module CSS loads on demand', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'one browser is enough for the native observer and CSS loading contract')
+
+  await expect.poll(() => page.evaluate(() => (
+    window as Window & { __qualityPerformanceMetrics?: unknown[] }
+  ).__qualityPerformanceMetrics?.length ?? 0)).toBeGreaterThan(0)
+  const metrics = await page.evaluate(() => (
+    window as Window & { __qualityPerformanceMetrics?: Array<Record<string, unknown>> }
+  ).__qualityPerformanceMetrics ?? [])
+  expect(metrics.every((metric) => (
+    Object.keys(metric).sort().join(',') === 'name,rating,unit,value' && typeof metric.value === 'number'
+  ))).toBe(true)
+
+  const hasBaziStyles = () => page.evaluate(() => [...document.styleSheets].some((sheet) => {
+    try {
+      return [...sheet.cssRules].some((rule) => rule.cssText.includes('.bazi-workbench'))
+    } catch {
+      return false
+    }
+  }))
+  expect(await hasBaziStyles()).toBe(false)
+  await page.locator('[data-workspace-module="bazi"]').click()
+  await expect(page.locator('.bazi-page')).toBeVisible()
+  await expect.poll(hasBaziStyles).toBe(true)
 })

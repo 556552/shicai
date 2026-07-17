@@ -1,0 +1,188 @@
+export type PerformanceMetricName = 'CLS' | 'FCP' | 'INP' | 'LCP' | 'LONG_TASK' | 'TTFB'
+export type PerformanceMetricRating = 'good' | 'needs-improvement' | 'poor'
+
+export type PerformanceMetric = {
+  name: PerformanceMetricName
+  rating: PerformanceMetricRating
+  unit: 'millisecond' | 'score'
+  value: number
+}
+
+export type PerformanceMonitoringOptions = {
+  endpoint?: string
+  random?: () => number
+  release?: string
+  sampleRate?: unknown
+}
+
+type LayoutShiftEntry = PerformanceEntry & {
+  hadRecentInput?: boolean
+  value?: number
+}
+
+type InteractionEntry = PerformanceEntry & {
+  duration: number
+  interactionId?: number
+}
+
+const THRESHOLDS: Record<PerformanceMetricName, readonly [number, number]> = {
+  CLS: [0.1, 0.25],
+  FCP: [1800, 3000],
+  INP: [200, 500],
+  LCP: [2500, 4000],
+  LONG_TASK: [200, 600],
+  TTFB: [800, 1800],
+}
+
+let monitoringStarted = false
+
+export function normalizePerformanceSampleRate(value: unknown, fallback = 0.1) {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return fallback
+  return Math.min(1, Math.max(0, parsed))
+}
+
+export function ratePerformanceMetric(name: PerformanceMetricName, value: number): PerformanceMetricRating {
+  const [good, poor] = THRESHOLDS[name]
+  if (value <= good) return 'good'
+  if (value <= poor) return 'needs-improvement'
+  return 'poor'
+}
+
+export function shouldSamplePerformance(sampleRate: number, random = Math.random) {
+  return sampleRate > 0 && (sampleRate >= 1 || random() < sampleRate)
+}
+
+export function startPerformanceMonitoring(options: PerformanceMonitoringOptions = {}) {
+  if (monitoringStarted) return () => undefined
+  const sampleRate = normalizePerformanceSampleRate(options.sampleRate)
+  if (!shouldSamplePerformance(sampleRate, options.random)) return () => undefined
+  monitoringStarted = true
+
+  const latest = new Map<PerformanceMetricName, PerformanceMetric>()
+  const observers: PerformanceObserver[] = []
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  const sessionId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random()}`
+
+  const report = (name: PerformanceMetricName, value: number) => {
+    const rounded = name === 'CLS' ? Math.round(value * 1000) / 1000 : Math.round(value)
+    const metric: PerformanceMetric = {
+      name,
+      rating: ratePerformanceMetric(name, rounded),
+      unit: name === 'CLS' ? 'score' : 'millisecond',
+      value: rounded,
+    }
+    latest.set(name, metric)
+    window.dispatchEvent(new CustomEvent<PerformanceMetric>('shicai:performance', { detail: metric }))
+  }
+
+  const observe = (type: string, onEntries: (entries: PerformanceEntry[]) => void) => {
+    if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes.includes(type)) return
+    try {
+      const observer = new PerformanceObserver((list) => onEntries(list.getEntries()))
+      observer.observe(type === 'event'
+        ? { buffered: true, durationThreshold: 40, type } as PerformanceObserverInit
+        : { buffered: true, type })
+      observers.push(observer)
+    } catch {
+      // Unsupported metric observers must not affect application startup.
+    }
+  }
+
+  if (navigation) report('TTFB', Math.max(0, navigation.responseStart))
+  observe('paint', (entries) => {
+    const entry = entries.find((item) => item.name === 'first-contentful-paint')
+    if (entry) report('FCP', entry.startTime)
+  })
+  observe('largest-contentful-paint', (entries) => {
+    const entry = entries.at(-1)
+    if (entry) report('LCP', entry.startTime)
+  })
+
+  let clsValue = 0
+  let clsSessionValue = 0
+  let clsSessionStart = 0
+  let clsLastEntry = 0
+  observe('layout-shift', (entries) => {
+    for (const entry of entries as LayoutShiftEntry[]) {
+      if (entry.hadRecentInput || !entry.value) continue
+      const continuesSession = entry.startTime - clsLastEntry < 1000 && entry.startTime - clsSessionStart < 5000
+      if (continuesSession) clsSessionValue += entry.value
+      else {
+        clsSessionValue = entry.value
+        clsSessionStart = entry.startTime
+      }
+      clsLastEntry = entry.startTime
+      clsValue = Math.max(clsValue, clsSessionValue)
+    }
+    report('CLS', clsValue)
+  })
+
+  const interactionDurations = new Map<number, number>()
+  observe('event', (entries) => {
+    for (const entry of entries as InteractionEntry[]) {
+      if (!entry.interactionId) continue
+      interactionDurations.set(entry.interactionId, Math.max(entry.duration, interactionDurations.get(entry.interactionId) ?? 0))
+    }
+    const values = [...interactionDurations.values()].sort((left, right) => right - left)
+    if (values.length) report('INP', values[Math.min(values.length - 1, Math.floor(values.length / 50))] ?? 0)
+  })
+
+  let longTaskDuration = 0
+  observe('longtask', (entries) => {
+    longTaskDuration += entries.reduce((total, entry) => total + entry.duration, 0)
+    report('LONG_TASK', longTaskDuration)
+  })
+
+  const flush = (reason: 'hidden' | 'pagehide' | 'settled') => {
+    const metrics = [...latest.values()]
+    if (!options.endpoint || !metrics.length) return
+    latest.clear()
+    const connection = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection
+    const body = JSON.stringify({
+      context: {
+        devicePixelRatio: window.devicePixelRatio,
+        effectiveConnectionType: connection?.effectiveType ?? null,
+        height: window.innerHeight,
+        navigationType: navigation?.type ?? 'navigate',
+        release: options.release?.trim() || null,
+        width: window.innerWidth,
+      },
+      capturedAt: new Date().toISOString(),
+      metrics,
+      reason,
+      sessionId,
+      version: 1,
+    })
+    let sent: boolean
+    try {
+      sent = navigator.sendBeacon?.(options.endpoint, new Blob([body], { type: 'application/json' })) ?? false
+    } catch {
+      sent = false
+    }
+    if (!sent) void fetch(options.endpoint, {
+      body,
+      headers: { 'content-type': 'application/json' },
+      keepalive: true,
+      method: 'POST',
+    }).catch(() => undefined)
+  }
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') flush('hidden')
+  }
+  const handlePageHide = () => flush('pagehide')
+  const settledTimer = window.setTimeout(() => flush('settled'), 10_000)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pagehide', handlePageHide)
+
+  return () => {
+    observers.forEach((observer) => observer.disconnect())
+    window.clearTimeout(settledTimer)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    window.removeEventListener('pagehide', handlePageHide)
+    monitoringStarted = false
+  }
+}
