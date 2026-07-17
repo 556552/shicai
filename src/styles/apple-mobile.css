@@ -227,6 +227,16 @@
     width: auto;
   }
 
+  .system-status-notice.notice {
+    top: auto;
+    right: calc(10px + env(safe-area-inset-right));
+    bottom: calc(var(--mobile-nav-height) + 10px + env(safe-area-inset-bottom));
+    left: calc(10px + env(safe-area-inset-left));
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
   .quote-widget-body {
     width: auto;
     min-width: min(112px, 40vw);

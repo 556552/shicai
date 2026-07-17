@@ -62,7 +62,7 @@
   justify-content: space-between;
 }
 
-/* MySQL 状态仅提供锚点；消息挂到 body，避免被全屏弹层拦截操作。 */
+/* 连接状态留在壳层；消息挂到 body，避免被弹窗裁切或遮挡。 */
 .system-status-slot {
   width: fit-content;
 }
@@ -70,6 +70,8 @@
 .system-status-notice.notice {
   position: fixed;
   z-index: 2000;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
   width: max-content;
   max-width: min(560px, calc(100vw - 36px));
   align-items: flex-start;
@@ -77,7 +79,8 @@
   border: 1px solid;
   background: var(--apple-surface-solid);
   box-shadow: var(--apple-shadow-strong);
-  transform-origin: left center;
+  transform: translateX(-50%);
+  transform-origin: center top;
 }
 
 .system-status-notice.notice span {
@@ -129,7 +132,6 @@
 @keyframes system-status-notice-enter {
   from {
     opacity: 0;
-    transform: translateY(2px) scale(0.96);
   }
 }
 

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeDocumentImportPreset, readDocumentImportPresets, writeDocumentImportPresets } from './documentImportPresets'
 import { normalizeAutomationState, normalizeAutomationTask } from './modules/automationTypes'
-import { normalizeThemeMode, rememberRecentOpenEntry, writeRecentOpenEntries } from './modules/userExperience'
+import {
+  normalizeThemeMode,
+  quickToggleThemeMode,
+  rememberRecentOpenEntry,
+  resolveThemeMode,
+  writeRecentOpenEntries,
+} from './modules/userExperience'
 
 describe('runtime normalization guards', () => {
   it('keeps automation task settings stable with unsafe runtime values', () => {
@@ -79,6 +85,10 @@ describe('runtime normalization guards', () => {
     }
 
     expect(normalizeThemeMode(unsafeValue)).toBe('system')
+    expect(resolveThemeMode('system', true)).toBe('dark')
+    expect(resolveThemeMode('system', false)).toBe('light')
+    expect(quickToggleThemeMode('system', true)).toBe('light')
+    expect(quickToggleThemeMode('system', false)).toBe('dark')
     expect(rememberRecentOpenEntry(null as never, { id: '1', title: '素材库', kind: 'module' } as never)).toHaveLength(1)
     expect(rememberRecentOpenEntry(null as never, unsafeValue as never)).toEqual([])
     expect(() => writeRecentOpenEntries(null as never)).not.toThrow()

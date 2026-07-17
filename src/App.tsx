@@ -2,6 +2,7 @@ import {
   BookOpen,
   Brain,
   Check,
+  ArrowRight,
   ArrowDown,
   ArrowUp,
   ChevronDown,
@@ -16,7 +17,6 @@ import {
   Layers,
   ListPlus,
   Lock,
-  Monitor,
   Moon,
   MoreHorizontal,
   PanelRight,
@@ -807,6 +807,7 @@ function App() {
     recentOpenEntries,
     rememberRecentOpen,
     resetWorkspaceModulePreference,
+    resolvedThemeMode,
     toggleThemeMode,
     updateInspectorModePreference,
     updateThemeMode,
@@ -5914,7 +5915,7 @@ function App() {
       id: `module:${module}`,
       kind: 'module',
       title: workspaceModuleLabel(module),
-      subtitle: '工作区模块',
+      subtitle: workspaceRegistration(module).section,
       module,
     })
   }
@@ -6179,11 +6180,13 @@ function App() {
                   (event) => {
                   if (event.key === 'Enter') verifyAccess()
                 }}
+                aria-label="配对码或访问密码"
+                autoComplete="current-password"
                 placeholder="配对码或访问密码"
                 autoFocus
               />
               <NativeButton className="generate-button" onClick={verifyAccess} disabled={busy}>
-                <Play size={18} fill="currentColor" />
+                <ArrowRight size={18} />
                 <span>进入</span>
               </NativeButton>
               <small className="access-pairing-help">配对码仅显示一次；忘记时可在电脑运行 npm run mobile:reset-access 后重启服务。</small>
@@ -6273,8 +6276,8 @@ function App() {
                 <NativeButton onClick={() => { setTopbarMoreOpen(false); openSystemSettingsCommand() }} disabled={busy}>
                   <Settings size={17} /><span>设置</span>
                 </NativeButton>
-                <NativeButton aria-label={themeMode === 'dark' ? '切换到浅色模式' : themeMode === 'light' ? '跟随系统外观' : '切换到深色模式'} onClick={() => { setTopbarMoreOpen(false); toggleThemeMode() }} disabled={!statusOk || busy}>
-                  {themeMode === 'dark' ? <Sun size={17} /> : themeMode === 'light' ? <Monitor size={17} /> : <Moon size={17} />}<span>{themeMode === 'dark' ? '浅色模式' : themeMode === 'light' ? '跟随系统' : '深色模式'}</span>
+                <NativeButton aria-label={resolvedThemeMode === 'dark' ? '切换到浅色模式' : '切换到深色模式'} onClick={() => { setTopbarMoreOpen(false); toggleThemeMode() }} disabled={!statusOk || busy}>
+                  {resolvedThemeMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>{resolvedThemeMode === 'dark' ? '浅色模式' : '深色模式'}</span>
                 </NativeButton>
                 <NativeButton onClick={() => { setTopbarMoreOpen(false); setQuoteManagerOpen(true) }} disabled={!statusOk || busy}>
                   <BookOpen size={17} /><span>语录管理</span>

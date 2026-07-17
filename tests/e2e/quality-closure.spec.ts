@@ -134,6 +134,28 @@ test('empty material library keeps first-use controls focused', async ({ page })
   await expect(dialog.getByRole('button', { name: '保存素材', exact: true })).toBeEnabled()
 })
 
+test('a completely empty library offers a working creation path', async ({ page }, testInfo) => {
+  const data = appData()
+  data.groups = []
+  data.categories = []
+  data.items = []
+  data.activeGroupId = null as never
+  data.materialPage.total = 0
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+
+  const navigation = testInfo.project.name === 'webkit-mobile'
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /素材/ }).click()
+  const firstLibraryAction = page.locator('.material-library-grid').getByRole('button', { name: '创建第一个素材库' })
+  await expect(firstLibraryAction).toBeEnabled()
+  await firstLibraryAction.click()
+  await expect(page.getByRole('textbox', { name: '新素材库名称' })).toBeFocused()
+})
+
 const pages = [
   { id: 'generator', nav: /生成/, selector: '.generator-workspace-page' },
   { id: 'materials', nav: /素材库/, selector: '.material-library-page' },
@@ -175,22 +197,28 @@ for (const pageCase of pages) {
       await expect(newLibraryName).toBeFocused()
       await newLibraryName.press('Escape')
       await expect(page.locator('.material-library-create')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '新建素材库', exact: true })).toBeFocused()
       await page.getByRole('button', { name: '新建大类', exact: true }).click()
       const newCategoryName = page.getByRole('textbox', { name: '新素材库大类名称' })
       await expect(newCategoryName).toBeFocused()
       await newCategoryName.press('Escape')
       await expect(page.locator('.material-category-create')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '新建大类', exact: true })).toBeFocused()
+      await expect(page.locator('.material-library-card-actions')).toHaveCount(0)
       if (testInfo.project.name === 'webkit-mobile') {
         const categorySidebarHeight = await page.locator('.material-category-sidebar').evaluate((element) => element.getBoundingClientRect().height)
         expect(categorySidebarHeight).toBeLessThan(240)
       }
       await page.getByRole('button', { name: '整理素材库' }).click()
       await expect(page.getByRole('group', { name: '批量整理素材库' })).toBeVisible()
+      await expect(page.locator('.material-library-card-actions')).toHaveCount(1)
+      await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '删除', exact: true })).toBeVisible()
       const groupCard = page.getByRole('button', { name: /质量基线素材库/ })
       await groupCard.click()
       await expect(groupCard).toHaveAttribute('aria-pressed', 'true')
       await page.getByRole('button', { name: '退出整理' }).click()
       await expect(page.getByRole('group', { name: '批量整理素材库' })).toBeHidden()
+      await expect(page.locator('.material-library-card-actions')).toHaveCount(0)
     }
 
     const results = await new AxeBuilder({ page })
@@ -207,6 +235,25 @@ for (const pageCase of pages) {
     }
   })
 }
+
+test('quick theme action always changes the resolved system appearance', async ({ page }) => {
+  const data = appData()
+  data.settings.theme = 'system'
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
+
+  await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
+  const themeAction = page.getByRole('button', { name: '切换到浅色模式', exact: true })
+  await expect(themeAction).toBeVisible()
+  await themeAction.click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+})
 
 test('memory onboarding creates a clear path into generation', async ({ page }, testInfo) => {
   const navigation = testInfo.project.name === 'webkit-mobile'

@@ -8,6 +8,7 @@ import {
 } from './workspaceRegistry'
 
 export type UserThemeMode = 'system' | 'light' | 'dark'
+export type ResolvedThemeMode = Exclude<UserThemeMode, 'system'>
 export type InspectorMode = 'auto' | 'open' | 'closed'
 
 export type RecentOpenEntry = {
@@ -99,6 +100,15 @@ function writeLocalStorageJson(key: string, value: unknown) {
 export function normalizeThemeMode(value: unknown): UserThemeMode {
   const mode = safeText(value).trim() as UserThemeMode
   return THEME_MODE_SET.has(mode) ? mode : 'system'
+}
+
+export function resolveThemeMode(mode: UserThemeMode, systemPrefersDark: boolean): ResolvedThemeMode {
+  return mode === 'system' ? (systemPrefersDark ? 'dark' : 'light') : mode
+}
+
+/** 顶栏快捷操作必须每次都产生可见的外观变化，跟随系统仍保留在完整设置中。 */
+export function quickToggleThemeMode(mode: UserThemeMode, systemPrefersDark: boolean): ResolvedThemeMode {
+  return resolveThemeMode(mode, systemPrefersDark) === 'dark' ? 'light' : 'dark'
 }
 
 export function readStoredWorkspaceModuleOrder(): WorkspaceModule[] {

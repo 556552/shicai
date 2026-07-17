@@ -1,5 +1,5 @@
 import { Check, ImagePlus, Layers, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
-import { type MouseEvent, useMemo, useState } from 'react'
+import { type MouseEvent, useMemo, useRef, useState } from 'react'
 import {
   categoryIdForNewGroup,
   materialGroupsForCategory,
@@ -71,6 +71,8 @@ export function MaterialLibraryWorkspace({
   const [renameCategoryValue, setRenameCategoryValue] = useState('')
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
   const [renameGroupValue, setRenameGroupValue] = useState('')
+  const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [pagination, setPagination] = useState({ key: `all:${pageSize}`, count: pageSize })
   const effectiveCategoryFilter = typeof categoryFilter === 'number' && !categories.some((category) => category.id === categoryFilter)
     ? 'all'
@@ -97,6 +99,19 @@ export function MaterialLibraryWorkspace({
   const visibleGroups = filteredGroups.slice(0, visibleGroupCount)
   const hasMoreGroups = visibleGroupCount < filteredGroups.length
   const onboardingGroup = selectedGroup ?? groups[0] ?? null
+  const showOnboarding = !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
+
+  function closeGroupCreation() {
+    setCreatingGroup(false)
+    setNewGroupName('')
+    window.requestAnimationFrame(() => createGroupTriggerRef.current?.focus())
+  }
+
+  function closeCategoryCreation() {
+    setCreatingCategory(false)
+    setNewCategoryName('')
+    window.requestAnimationFrame(() => createCategoryTriggerRef.current?.focus())
+  }
 
   function showCategory(filter: MaterialCategoryFilter) {
     setCategoryFilter(filter)
@@ -119,8 +134,7 @@ export function MaterialLibraryWorkspace({
     const name = newGroupName.trim()
     if (!name) return
     if (await onCreateGroup(name, categoryIdForNewGroup(effectiveCategoryFilter))) {
-      setNewGroupName('')
-      setCreatingGroup(false)
+      closeGroupCreation()
     }
   }
 
@@ -129,8 +143,7 @@ export function MaterialLibraryWorkspace({
     if (!name) return
     const categoryId = await onCreateCategory(name)
     if (categoryId === null) return
-    setNewCategoryName('')
-    setCreatingCategory(false)
+    closeCategoryCreation()
     showCategory(categoryId)
   }
 
@@ -190,10 +203,7 @@ export function MaterialLibraryWorkspace({
                   onChange={(event) => setNewGroupName(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') void createGroup()
-                    if (event.key === 'Escape') {
-                      setCreatingGroup(false)
-                      setNewGroupName('')
-                    }
+                    if (event.key === 'Escape') closeGroupCreation()
                   }}
                   aria-label="新素材库名称"
                   placeholder="新素材库"
@@ -213,10 +223,7 @@ export function MaterialLibraryWorkspace({
                   className="native-icon-action"
                   type="button"
                   title="取消新建素材库"
-                  onClick={() => {
-                    setCreatingGroup(false)
-                    setNewGroupName('')
-                  }}
+                  onClick={closeGroupCreation}
                   disabled={busy}
                 >
                   <X size={18} />
@@ -225,6 +232,7 @@ export function MaterialLibraryWorkspace({
             ) : (
               <NativeButton
                 className="native-action-button material-library-create-toggle"
+                ref={createGroupTriggerRef}
                 type="button"
                 title="新建素材库"
                 aria-expanded={false}
@@ -253,12 +261,13 @@ export function MaterialLibraryWorkspace({
               <small>{categories.length}</small>
               <NativeButton
                 className="native-icon-action compact"
+                ref={createCategoryTriggerRef}
                 type="button"
-                title="新建大类"
+                title={creatingCategory ? '取消新建大类' : '新建大类'}
                 aria-expanded={creatingCategory}
                 onClick={() => {
-                  setCreatingCategory((current) => !current)
-                  if (creatingCategory) setNewCategoryName('')
+                  if (creatingCategory) closeCategoryCreation()
+                  else setCreatingCategory(true)
                 }}
                 disabled={!statusOk || busy}
               >
@@ -273,10 +282,7 @@ export function MaterialLibraryWorkspace({
                 onChange={(event) => setNewCategoryName(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') void createCategory()
-                  if (event.key === 'Escape') {
-                    setCreatingCategory(false)
-                    setNewCategoryName('')
-                  }
+                  if (event.key === 'Escape') closeCategoryCreation()
                 }}
                 aria-label="新素材库大类名称"
                 placeholder="大类名称"
@@ -364,7 +370,7 @@ export function MaterialLibraryWorkspace({
           </div>
         </aside>
 
-        <div className="material-library-catalog">
+        <div className={showOnboarding ? 'material-library-catalog onboarding-visible' : 'material-library-catalog'}>
           {organizing ? (
             <div className="material-library-batch-bar" role="group" aria-label="批量整理素材库">
               <strong>已选 {validSelectedGroupIds.size} 个</strong>
@@ -440,7 +446,7 @@ export function MaterialLibraryWorkspace({
                       <MaterialCardCopy active={active} categoryName={categoryName} group={group} />
                     </NativeButton>
                   )}
-                  {!organizing ? (
+                  {organizing ? (
                     <div className="material-library-card-actions">
                       {renamingGroupId === group.id ? (
                         <>
@@ -476,9 +482,9 @@ export function MaterialLibraryWorkspace({
                 description={groups.length ? '可以进入整理模式，把已有素材库归入这个大类。' : '先创建一个素材库，再导入文本、图片或文档素材。'}
                 action={groups.length ? null : (
                   <div className="empty-guide-actions">
-                    <NativeButton className="native-action-button primary" type="button" onClick={createGroup} disabled={!newGroupName.trim() || !statusOk || busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => setCreatingGroup(true)} disabled={!statusOk || busy}>
                       <Plus size={16} />
-                      <span>创建素材库</span>
+                      <span>创建第一个素材库</span>
                     </NativeButton>
                     <NativeButton className="native-action-button" type="button" onClick={onCreateStarterData} disabled={!statusOk || busy}>
                       <Sparkles size={16} />
@@ -489,7 +495,7 @@ export function MaterialLibraryWorkspace({
               />
             )}
           </div>
-          {!organizing && onboardingGroup && libraryMaterialTotalCount === 0 ? (
+          {showOnboarding && onboardingGroup ? (
             <section className="material-library-onboarding" aria-labelledby="material-library-onboarding-title">
               <span>
                 <small>开始使用</small>

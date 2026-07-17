@@ -7,6 +7,8 @@ import {
   readStoredInspectorModes,
   readStoredWorkspaceModuleOrder,
   rememberRecentOpenEntry,
+  quickToggleThemeMode,
+  resolveThemeMode,
   writeRecentOpenEntries,
   writeStoredInspectorModes,
   writeStoredWorkspaceModuleOrder,
@@ -44,6 +46,10 @@ export function useExperiencePreferences({
   const [workspaceModuleOrder, setWorkspaceModuleOrder] = useState<WorkspaceModule[]>(readStoredWorkspaceModuleOrder)
   const [recentOpenEntries, setRecentOpenEntries] = useState<RecentOpenEntry[]>(readRecentOpenEntries)
   const [inspectorModes, setInspectorModes] = useState<Partial<Record<WorkspaceModule, InspectorMode>>>(readStoredInspectorModes)
+  const [systemPrefersDark, setSystemPrefersDark] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches === true,
+  )
+  const resolvedThemeMode = resolveThemeMode(themeMode, systemPrefersDark)
   const browserAccessQrSvg = useMemo(
     () => browserMode ? mobileAccessQrSvg(browserAddress) : '',
     [browserAddress, browserMode],
@@ -58,6 +64,15 @@ export function useExperiencePreferences({
     root.setAttribute('data-theme', themeMode)
   }, [themeMode])
 
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!query) return
+    const syncSystemTheme = () => setSystemPrefersDark(query.matches)
+    syncSystemTheme()
+    query.addEventListener('change', syncSystemTheme)
+    return () => query.removeEventListener('change', syncSystemTheme)
+  }, [])
+
   function rememberRecentOpen(entry: Omit<RecentOpenEntry, 'openedAt'>) {
     setRecentOpenEntries((current) => {
       const next = rememberRecentOpenEntry(current, {
@@ -70,8 +85,7 @@ export function useExperiencePreferences({
   }
 
   function toggleThemeMode() {
-    const nextMode: UserThemeMode = themeMode === 'dark' ? 'light' : themeMode === 'light' ? 'system' : 'dark'
-    onThemeModeChange(nextMode)
+    onThemeModeChange(quickToggleThemeMode(themeMode, systemPrefersDark))
   }
 
   function moveWorkspaceModulePreference(module: WorkspaceModule, direction: -1 | 1) {
@@ -105,6 +119,7 @@ export function useExperiencePreferences({
     moveWorkspaceModulePreference,
     recentOpenEntries,
     rememberRecentOpen,
+    resolvedThemeMode,
     resetWorkspaceModulePreference,
     toggleThemeMode,
     updateInspectorModePreference,

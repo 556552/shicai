@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { writeCodeBlockClipboardText } from '../codeBlockUtils'
 import { liveRegionRole, shouldAutoDismissNotice } from './a11yStatus'
 import { requestDiagnostic } from './requestDiagnostics'
-import { useAnchoredOverlay } from './useAnchoredOverlay'
 import { DialogPortal, NativeButton } from '../ui/native'
 
 type SystemStatusNoticeProps = {
@@ -54,7 +53,6 @@ export function SystemStatusNotice({
   statusMessage,
   statusOk,
 }: SystemStatusNoticeProps) {
-  const { anchorRef, overlayStyle } = useAnchoredOverlay()
   const onCloseRef = useRef(onClose)
   const noticeRole = liveRegionRole(notice)
 
@@ -69,7 +67,7 @@ export function SystemStatusNotice({
   }, [autoDismissMs, notice])
 
   return (
-    <div className="system-status-slot" ref={anchorRef}>
+    <div className="system-status-slot">
       {statusOk ? (
         <span className="visually-hidden" role="status" aria-live="polite">{statusMessage}</span>
       ) : (
@@ -83,13 +81,12 @@ export function SystemStatusNotice({
           <span>{statusMessage}</span>
         </div>
       )}
-      {notice && overlayStyle ? (
+      {notice ? (
         <DialogPortal>
           <div
             className="notice system-status-notice"
             role={noticeRole}
             aria-live="polite"
-            style={overlayStyle}
           >
             <TechnicalNoticeContent key={notice} message={notice} />
             <NativeButton className="native-icon-action quiet" title="关闭" onClick={onClose}>

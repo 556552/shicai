@@ -335,7 +335,18 @@ test('cancelling during history save keeps results and stops downstream requests
 
   await expect(page.locator('.generation-progress')).toHaveCount(0)
   await expect(page.getByTestId('generation-results').locator('.media-result-box')).toBeVisible()
-  await expect(page.locator('.system-status-notice')).toContainText('已停止后续请求')
+  const notice = page.locator('.system-status-notice')
+  await expect(notice).toContainText('已停止后续请求')
+  const [noticeBox, contextBox] = await Promise.all([
+    notice.boundingBox(),
+    page.locator('.topbar-context').boundingBox(),
+  ])
+  expect(noticeBox && contextBox && (
+    noticeBox.x + noticeBox.width <= contextBox.x
+    || contextBox.x + contextBox.width <= noticeBox.x
+    || noticeBox.y + noticeBox.height <= contextBox.y
+    || contextBox.y + contextBox.height <= noticeBox.y
+  )).toBe(true)
   expect(historyDetailRequests).toBe(0)
 })
 
