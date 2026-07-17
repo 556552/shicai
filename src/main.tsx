@@ -5,6 +5,8 @@ import './index.css'
 import App from './App.tsx'
 import { NativeButton } from './ui/native'
 
+const CURRENT_RUNTIME_CACHE = `random-token-studio-${import.meta.env.VITE_APP_BUILD_ID}`
+
 function reportRuntimeError(label: string, error: unknown) {
   console.error(`[runtime] ${label}`, error)
 }
@@ -13,7 +15,8 @@ function clearLegacyRuntimeCaches() {
   if (!('caches' in window)) return
   caches.keys()
     .then((keys) => Promise.all(keys
-      .filter((key) => key.startsWith('random-token-studio-') && key !== 'random-token-studio-v7')
+      .filter((key) => key.startsWith('random-token-studio-'))
+      .filter((key) => key !== CURRENT_RUNTIME_CACHE)
       .map((key) => caches.delete(key))))
     .catch((error) => reportRuntimeError('cache-cleanup', error))
 }
@@ -99,8 +102,10 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   } else {
     window.addEventListener('load', () => {
       const baseUrl = new URL(import.meta.env.BASE_URL, window.location.href)
+      const workerUrl = new URL('sw.js', baseUrl)
+      workerUrl.searchParams.set('build', import.meta.env.VITE_APP_BUILD_ID)
       navigator.serviceWorker
-        .register(new URL('sw.js', baseUrl).toString(), {
+        .register(workerUrl.toString(), {
           scope: baseUrl.pathname,
           updateViaCache: 'none',
         })

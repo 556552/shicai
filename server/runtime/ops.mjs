@@ -231,6 +231,56 @@ async function migrationReport() {
   }
 }
 
+async function importQueueReport() {
+  try {
+    return await withConfiguredConn(async (conn) => {
+      const [rows] = await conn.query(
+        `SELECT status, COUNT(*) AS count, MIN(updated_at) AS oldest_at
+         FROM import_sessions
+         WHERE deleted_at IS NULL
+           AND status IN ('queued', 'running', 'failed')
+         GROUP BY status`,
+      )
+      const counts = new Map(rows.map((row) => [row.status, Number(row.count ?? 0)]))
+      const [staleRows] = await conn.execute(
+        `SELECT COUNT(*) AS count
+         FROM import_sessions
+         WHERE deleted_at IS NULL
+           AND status = 'running'
+           AND COALESCE(heartbeat_at, locked_at, updated_at) < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND)`,
+        [30 * 60],
+      )
+      const [failedRows] = await conn.query(
+        `SELECT id, source_file_name, error_message, updated_at
+         FROM import_sessions
+         WHERE deleted_at IS NULL AND status = 'failed'
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 5`,
+      )
+      const queued = counts.get('queued') ?? 0
+      const running = counts.get('running') ?? 0
+      const failed = counts.get('failed') ?? 0
+      const stale = Number(staleRows[0]?.count ?? 0)
+      return {
+        ok: failed === 0 && stale === 0,
+        queued,
+        running,
+        failed,
+        stale,
+        oldestQueuedAt: rows.find((row) => row.status === 'queued')?.oldest_at ?? null,
+        recentFailures: failedRows.map((row) => ({
+          id: Number(row.id),
+          sourceFileName: row.source_file_name ?? '',
+          errorMessage: `${row.error_message ?? ''}`.slice(0, 500),
+          updatedAt: row.updated_at ?? null,
+        })),
+      }
+    })
+  } catch (error) {
+    return { ok: false, queued: 0, running: 0, failed: 0, stale: 0, oldestQueuedAt: null, recentFailures: [], message: errorMessage(error) }
+  }
+}
+
 async function readRecentLogLines(filePath, limit = 80) {
   try {
     const content = await readFile(filePath, 'utf8')
@@ -843,6 +893,15 @@ function buildOpsAlerts(status) {
   if (status.migration && !status.migration.ok) {
     alerts.push({ code: 'migration_pending', level: 'warning', message: `数据库迁移待处理：${status.migration.pendingCount ?? 0} 项` })
   }
+  if (status.importQueue?.stale) {
+    alerts.push({ code: 'import_queue_stale', level: 'critical', message: `导入队列有 ${status.importQueue.stale} 个心跳超时任务` })
+  }
+  if (status.importQueue?.failed) {
+    alerts.push({ code: 'import_queue_failed', level: 'warning', message: `导入队列有 ${status.importQueue.failed} 个失败任务` })
+  }
+  if ((status.importQueue?.queued ?? 0) > 100) {
+    alerts.push({ code: 'import_queue_backlog', level: 'warning', message: `导入队列积压 ${status.importQueue.queued} 个任务` })
+  }
   for (const alert of status.performance?.alerts ?? []) alerts.push(alert)
   return alerts
 }
@@ -942,7 +1001,7 @@ async function publicHealthStatusSource() {
 }
 
 async function opsStatus() {
-  const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, performance, version, migration] = await Promise.all([
+  const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, performance, version, migration, importQueue] = await Promise.all([
     databaseHealth(),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
@@ -956,15 +1015,17 @@ async function opsStatus() {
     performanceStatus(),
     versionReport(),
     migrationReport(),
+    importQueueReport(),
   ])
   const status = {
-    ok: Boolean(database.ok && disk.ok && (!remoteBackup.enabled || remoteBackup.ok) && migration.ok),
+    ok: Boolean(database.ok && disk.ok && (!remoteBackup.enabled || remoteBackup.ok) && migration.ok && importQueue.ok),
     service: 'random-token-studio',
     startedAt,
     time: new Date().toISOString(),
     uptimeSeconds: Math.round(process.uptime()),
     version,
     migration,
+    importQueue,
     database,
     disk,
     backup,

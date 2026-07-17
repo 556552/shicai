@@ -1,5 +1,7 @@
 export const RETRYABLE_COMMAND_NAMES = [
   'access_status',
+  'create_import_session',
+  'enqueue_import_session',
   'load_analytics_report',
   'load_open_capabilities',
   'load_access_audit',
@@ -18,6 +20,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'list_background_assets',
   'load_import_session_detail',
   'pick_background_asset',
+  'stage_import_item_asset',
   'load_operation_journal',
   'load_recycle_bin',
   'load_tag_center',
@@ -28,4 +31,5 @@ export const RETRYABLE_COMMAND_NAMES = [
   'load_memory_timeline',
   'export_memory_reviews',
   'test_connection',
+  'upsert_import_items',
 ]

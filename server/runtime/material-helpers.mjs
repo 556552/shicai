@@ -578,27 +578,35 @@ function materialAssetInsertValues(asset) {
 }
 
 async function insertMaterialAssetsFromImages(conn, itemId, images, sourceMeta) {
+  return insertMaterialAssetsFromImageIterable(conn, itemId, images, sourceMeta)
+}
+
+async function insertMaterialAssetsFromImageIterable(conn, itemId, images, sourceMeta) {
   const assets = []
   const writtenPaths = []
-  for (const [index, image] of images.entries()) {
-    const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), sourceMeta, index)
-    writtenPaths.push(...assetStoredPaths(asset))
-    assets.push(asset)
-  }
-  if (!assets.length) return { assets, writtenPaths }
+  let index = 0
   try {
-    await conn.query(
-      `INSERT INTO material_assets
-        (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-         source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-       VALUES ?`,
-      [assets.map(materialAssetInsertValues)],
-    )
+    for await (const image of images) {
+      const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), sourceMeta, index)
+      writtenPaths.push(...assetStoredPaths(asset))
+      assets.push(asset)
+      index += 1
+    }
+    if (!assets.length) return { assets, writtenPaths }
+    for (let start = 0; start < assets.length; start += 100) {
+      await conn.query(
+        `INSERT INTO material_assets
+          (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+           source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+         VALUES ?`,
+        [assets.slice(start, start + 100).map(materialAssetInsertValues)],
+      )
+    }
+    return { assets, writtenPaths }
   } catch (error) {
     await removeMaterialFiles(writtenPaths)
     throw error
   }
-  return { assets, writtenPaths }
 }
 function materialTitleFromNames(title, text, imageNames) {
   const explicitTitle = optionalTitle(title)
@@ -617,6 +625,7 @@ export {
   DEFAULT_MATERIAL_PAGE_SIZE,
   deletedAtSelect,
   groupExists,
+  insertMaterialAssetsFromImageIterable,
   insertMaterialAssetsFromImages,
   itemGroupId,
   loadItems,

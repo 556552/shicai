@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import dialogSource from './DocumentImportDialog.tsx?raw'
 import appSource from './App.tsx?raw'
+import pdfLoaderSource from './pdfDocumentLoader.ts?raw'
+import importPolicySource from '../server/runtime/import-policy.mjs?raw'
 
 describe('document import dialog contract', () => {
   it('renders all current PDF gallery thumbnails with per-image removal', () => {
@@ -12,25 +14,29 @@ describe('document import dialog contract', () => {
   })
 
   it('keeps multi-PDF import append semantics independent from stale rendered state', () => {
-    expect(dialogSource).toContain('loadPdfFile(file.fileName, file.content, jobId, !append && index === 0)')
+    expect(dialogSource).toContain('loadPdfFile(file, jobId, !append && index === 0)')
+    expect(dialogSource).toContain('loadPdfDocument(file, importPolicy.rangeChunkBytes)')
     expect(dialogSource).toContain('replaceExisting = true')
     expect(dialogSource).toContain('replaceExisting ? [source] : [...current, source]')
     expect(dialogSource).not.toContain('!pdfSources.length')
   })
 
-  it('keeps smart PDF slicing batched with a configurable preview capacity', () => {
+  it('keeps smart PDF slicing batched with an optional runtime preview capacity', () => {
     expect(dialogSource).toContain('batchAnalyzeImageRectsWithWorker(page.file, bandRects, false)')
     expect(dialogSource).toContain('batchSliceImageWithWorker(page.file, rects')
     expect(dialogSource).not.toMatch(/bandRects\.slice\(|rects\.slice\(/)
-    expect(dialogSource).toContain('import.meta.env.VITE_DOCUMENT_IMPORT_MAX_ITEMS')
-    expect(dialogSource).toContain('items.length + nextItems.length > MAX_DOCUMENT_IMPORT_ITEMS')
+    expect(dialogSource).toContain('importPolicy.maxPreviewItems && items.length + nextItems.length > importPolicy.maxPreviewItems')
+    expect(dialogSource).not.toContain('VITE_DOCUMENT_IMPORT_MAX_ITEMS')
     expect(appSource).toContain('saveDocumentDraftBatches(drafts, MAX_COMPLEX_MATERIAL_ITEMS')
   })
 
   it('keeps document file size unlimited by default while preserving optional deployment limits', () => {
-    expect(dialogSource).toContain('optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_FILE_BYTES)')
-    expect(dialogSource).toContain('optionalFileSizeLimit(import.meta.env.VITE_DOCUMENT_IMPORT_MAX_TOTAL_BYTES)')
-    expect(dialogSource).not.toContain('?? 100 * 1024 * 1024')
-    expect(dialogSource).not.toContain('?? 300 * 1024 * 1024')
+    expect(importPolicySource).toContain("optionalPositiveLimit(env, 'DOCUMENT_IMPORT_MAX_FILE_BYTES')")
+    expect(importPolicySource).toContain("optionalPositiveLimit(env, 'DOCUMENT_IMPORT_MAX_TOTAL_BYTES')")
+    expect(importPolicySource).not.toContain('VITE_DOCUMENT_IMPORT')
+    expect(dialogSource).toContain('pickBrowserFiles(DOCUMENT_IMPORT_ACCEPT')
+    expect(dialogSource).not.toMatch(/100\s*\*\s*1024\s*\*\s*1024|300\s*\*\s*1024\s*\*\s*1024/)
+    expect(pdfLoaderSource).toContain('createFileRangeTransport')
+    expect(pdfLoaderSource).toContain('disableAutoFetch: true')
   })
 })

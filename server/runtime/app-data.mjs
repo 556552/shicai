@@ -9,6 +9,7 @@ import { DEFAULT_MATERIAL_PAGE_SIZE, loadMaterialPage, resolveActiveGroupId } fr
 import { DEFAULT_HISTORY_PAGE_SIZE, loadHistoryPage } from './history-helpers.mjs'
 import { loadTagStats } from './tags.mjs'
 import { EMPTY_MEMORY_DATA, loadMemoryData } from './memory-helpers.mjs'
+import { publicDocumentImportPolicy } from './import-policy.mjs'
 
 const DISPLAY_CONFIG_VERSION = 4
 const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
@@ -534,6 +535,7 @@ async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) 
 
   return {
     dbConfig,
+    importPolicy: publicDocumentImportPolicy(),
     status: { ok: true, message: dbConfig.driver === 'sqlite' ? 'SQLite 已连接' : 'MySQL 已连接' },
     settings,
     categories,
@@ -570,6 +572,7 @@ async function appData(requestedGroupId, options = {}) {
   } catch (error) {
     return {
       dbConfig,
+      importPolicy: publicDocumentImportPolicy(),
       status: { ok: false, message: errorMessage(error) },
       settings: DEFAULT_SETTINGS,
       categories: [],

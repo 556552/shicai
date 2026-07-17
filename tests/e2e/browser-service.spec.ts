@@ -51,6 +51,12 @@ test('browser service protects ops status with access token', async ({ request }
   expect(Array.isArray(body.restoreDrills)).toBe(true)
   expect(Array.isArray(body.alertHistory)).toBe(true)
   expect(body.imageStorage).toMatchObject({ ok: expect.any(Boolean) })
+  expect(body.importQueue).toMatchObject({
+    queued: expect.any(Number),
+    running: expect.any(Number),
+    failed: expect.any(Number),
+    stale: expect.any(Number),
+  })
 })
 
 test('browser service loads the complete application contract from local SQLite', async ({ request }) => {
@@ -101,6 +107,128 @@ test('local SQLite supports the core create, write and generate flow', async ({ 
   })
   expect(generated.ok()).toBe(true)
   await expect(generated.json()).resolves.toMatchObject({ values: ['SQLite 本地素材'] })
+})
+
+test('document import queue persists text and ordered multi-image material end to end', async ({ request }) => {
+  const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
+  const { token } = await verified.json()
+  const headers = { 'x-access-token': token }
+  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const call = async (command: string, data: Record<string, unknown>) => {
+    const response = await request.post(`/api/${command}`, { headers, data })
+    expect(response.ok(), `${command}: ${await response.text()}`).toBe(true)
+    return response.json()
+  }
+
+  const created = await call('create_group', { name: `导入闭环 ${unique}` })
+  const groupId = Number(created.data.activeGroupId)
+  const sessionKey = `e2e-import-${unique}`
+  const session = await call('create_import_session', {
+    sessionKey,
+    targetGroupId: groupId,
+    status: 'preparing',
+    sourceType: 'document-media',
+    sourceFileName: 'import-e2e.pdf',
+    sourceFileSize: 136,
+    totalCount: 2,
+    estimatedBytes: 256,
+    config: { source: 'browser-service-e2e' },
+    targetPolicy: { mode: 'single', fallbackGroupId: groupId },
+    checkpoint: {},
+  })
+  const repeatedSession = await call('create_import_session', {
+    sessionKey,
+    targetGroupId: groupId,
+    status: 'preparing',
+    sourceType: 'document-media',
+    sourceFileName: 'import-e2e.pdf',
+    sourceFileSize: 136,
+    totalCount: 2,
+    estimatedBytes: 256,
+    config: { source: 'browser-service-e2e' },
+    targetPolicy: { mode: 'single', fallbackGroupId: groupId },
+    checkpoint: {},
+  })
+  expect(repeatedSession.id).toBe(session.id)
+
+  await call('upsert_import_items', {
+    sessionId: session.id,
+    items: [
+      {
+        clientItemId: 'text-1',
+        targetGroupId: groupId,
+        status: 'draft',
+        itemType: 'text',
+        title: '导入文本闭环',
+        text: `导入文本 ${unique}`,
+        textPreview: `导入文本 ${unique}`,
+        tags: ['e2e'],
+        sourceMeta: { fileName: 'import-e2e.pdf', imageCount: 0 },
+        originalSize: 20,
+        compressedSize: 20,
+        sortOrder: 0,
+      },
+      {
+        clientItemId: 'gallery-1',
+        targetGroupId: groupId,
+        status: 'compressed',
+        itemType: 'image',
+        title: '导入多图闭环',
+        text: '',
+        textPreview: '',
+        tags: ['e2e', '多图素材'],
+        sourceMeta: {
+          fileName: 'import-e2e.pdf',
+          imageCount: 2,
+          sources: [{ pageNumber: 1, imageIndex: 0 }, { pageNumber: 2, imageIndex: 1 }],
+        },
+        originalSize: 136,
+        compressedSize: 136,
+        sortOrder: 1,
+      },
+    ],
+  })
+  const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlJ7ZkAAAAASUVORK5CYII='
+  for (const assetIndex of [0, 1]) {
+    await call('stage_import_item_asset', {
+      sessionId: session.id,
+      clientItemId: 'gallery-1',
+      assetIndex,
+      fileName: `page-${assetIndex + 1}.png`,
+      mimeType: 'image/png',
+      dataBase64: pngBase64,
+    })
+  }
+  await call('enqueue_import_session', { sessionId: session.id, priority: 10 })
+
+  let detail: {
+    status: string
+    savedCount: number
+    failedCount: number
+    errorMessage: string
+    items: Array<{ status: string }>
+  } | null = null
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    detail = await call('load_import_session_detail', { sessionId: session.id })
+    if (detail.status === 'completed') break
+    if (detail.status === 'failed') throw new Error(`导入任务失败：${detail.errorMessage}`)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  expect(detail).toMatchObject({ status: 'completed', savedCount: 2, failedCount: 0 })
+  expect(detail?.items.map((item: { status: string }) => item.status)).toEqual(['saved', 'saved'])
+
+  const appData = await call('load_app_data', { groupId })
+  expect(appData.items.some((item: { value: string }) => item.value === `导入文本 ${unique}`)).toBe(true)
+  const gallery = appData.items.find((item: { title: string }) => item.title === '导入多图闭环')
+  expect(gallery?.assetCount).toBe(2)
+  const galleryDetail = await call('get_material_detail', { id: gallery.id })
+  expect(galleryDetail.assets).toHaveLength(2)
+  expect(galleryDetail.assets.map((asset: { sortOrder: number }) => asset.sortOrder)).toEqual([0, 1])
+
+  await call('rollback_import_session', { sessionId: session.id })
+  const rolledBack = await call('load_app_data', { groupId })
+  expect(rolledBack.items.some((item: { value: string }) => item.value === `导入文本 ${unique}`)).toBe(false)
+  expect(rolledBack.items.some((item: { title: string }) => item.title === '导入多图闭环')).toBe(false)
 })
 
 test('browser service returns stable errors for malformed json', async ({ request }) => {

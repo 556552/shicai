@@ -7,8 +7,24 @@ import { loadImportSession } from './import-staging.mjs'
 let importQueueRunning = false
 const IMPORT_QUEUE_STALE_SECONDS = 30 * 60
 const IMPORT_QUEUE_BATCH_LIMIT = readNumberEnv('RTS_IMPORT_QUEUE_BATCH_LIMIT', 80, { integer: true, min: 1, max: 1000 })
+const IMPORT_QUEUE_BATCH_MAX_BYTES = readNumberEnv('RTS_IMPORT_QUEUE_BATCH_MAX_BYTES', 48 * 1024 * 1024, { integer: true, min: 1024 * 1024, max: 1024 * 1024 * 1024 })
+const IMPORT_QUEUE_HEARTBEAT_MS = readNumberEnv('RTS_IMPORT_QUEUE_HEARTBEAT_MS', 10_000, { integer: true, min: 1000, max: 60_000 })
+const IMPORT_QUEUE_MAX_RETRIES = readNumberEnv('RTS_IMPORT_QUEUE_MAX_RETRIES', 5, { integer: true, min: 0, max: 20 })
+const IMPORT_QUEUE_RETRY_BASE_MS = readNumberEnv('RTS_IMPORT_QUEUE_RETRY_BASE_MS', 5000, { integer: true, min: 1000, max: 10 * 60_000 })
+const IMPORT_QUEUE_RETRY_MAX_MS = readNumberEnv('RTS_IMPORT_QUEUE_RETRY_MAX_MS', 10 * 60_000, { integer: true, min: 1000, max: 60 * 60_000 })
 const importQueueWorkerHost = os.hostname().replace(/[^A-Za-z0-9_.-]/g, '_')
 const importQueueWorkerId = `lan-${importQueueWorkerHost}-${process.pid}`.slice(0, 80)
+const transientImportErrorCodes = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EPIPE',
+  'ETIMEDOUT',
+  'PROTOCOL_CONNECTION_LOST',
+  'ER_LOCK_DEADLOCK',
+  'ER_LOCK_WAIT_TIMEOUT',
+  'SQLITE_BUSY',
+  'SQLITE_LOCKED',
+])
 
 function importWorkerLockPid(lockLabel) {
   const label = `${lockLabel ?? ''}`.trim()
@@ -33,7 +49,9 @@ function isDeadLocalImportWorker(lockLabel) {
   return Boolean(pid && pid !== process.pid && !processIsRunning(pid))
 }
 
-async function completeImportSessionIfIdle(conn, sessionId) {
+async function completeImportSessionIfIdle(conn, sessionId, workerId = '') {
+  const lockFilter = workerId ? ' AND s.locked_by = ?' : ''
+  const params = workerId ? [sessionId, workerId, sessionId] : [sessionId, sessionId]
   const [result] = await conn.execute(
     `UPDATE import_sessions s
      SET status = 'completed',
@@ -43,36 +61,96 @@ async function completeImportSessionIfIdle(conn, sessionId) {
          completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
      WHERE s.id = ?
        AND s.status = 'running'
+       ${lockFilter}
        AND NOT EXISTS (
          SELECT 1
          FROM import_items ii
          WHERE ii.session_id = ?
            AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
        )`,
-    [sessionId, sessionId],
+    params,
   )
   return Number(result.affectedRows ?? 0) > 0
 }
 
-async function failRunningImportSession(conn, sessionId, error) {
+function importQueueFailurePolicy(error, retryCount = 0) {
+  const code = `${error?.code ?? error?.cause?.code ?? ''}`.trim().toUpperCase()
+  const message = errorMessage(error)
+  const transient = transientImportErrorCodes.has(code) || /(?:连接中断|连接超时|数据库暂时不可用|deadlock|lock wait timeout|database is locked|socket hang up)/i.test(message)
+  const nextRetryCount = Math.max(0, Number(retryCount) || 0) + 1
+  const retryable = transient && nextRetryCount <= IMPORT_QUEUE_MAX_RETRIES
+  const delayMs = retryable
+    ? Math.min(IMPORT_QUEUE_RETRY_MAX_MS, IMPORT_QUEUE_RETRY_BASE_MS * (2 ** Math.max(0, nextRetryCount - 1)))
+    : 0
+  return { retryable, nextRetryCount, delayMs, code, message }
+}
+
+async function failRunningImportSession(conn, sessionId, error, workerId = '') {
   const message = errorMessage(error).slice(0, 2000) || '后台导入队列执行失败'
+  const lockFilter = workerId ? ' AND locked_by = ?' : ''
+  const lockParams = workerId ? [workerId] : []
+  const [rows] = await conn.execute(
+    `SELECT retry_count FROM import_sessions WHERE id = ? AND status = 'running'${lockFilter} LIMIT 1`,
+    [sessionId, ...lockParams],
+  )
+  if (!rows.length) return { retryable: false, ignored: true }
+  const policy = importQueueFailurePolicy(error, rows[0]?.retry_count)
+  const nextRetryAt = policy.retryable
+    ? new Date(Date.now() + policy.delayMs).toISOString().slice(0, 19).replace('T', ' ')
+    : null
   await conn.execute(
     `UPDATE import_sessions
-     SET status = 'failed',
+     SET status = ?,
          error_message = ?,
          locked_by = NULL,
          locked_at = NULL,
          heartbeat_at = NULL,
-         completed_at = CURRENT_TIMESTAMP,
-         retry_count = retry_count + 1
-     WHERE id = ? AND status = 'running'`,
-    [message, sessionId],
+         next_retry_at = ?,
+         completed_at = CASE WHEN ? = 'failed' THEN CURRENT_TIMESTAMP ELSE NULL END,
+         retry_count = ?
+     WHERE id = ? AND status = 'running'${lockFilter}`,
+    [policy.retryable ? 'queued' : 'failed', message, nextRetryAt, policy.retryable ? 'queued' : 'failed', policy.nextRetryCount, sessionId, ...lockParams],
   )
+  return { ...policy, nextRetryAt }
+}
+
+async function heartbeatImportSession(sessionId, workerId) {
+  return withConfiguredConn(async (conn) => {
+    const [result] = await conn.execute(
+      "UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'running' AND locked_by = ?",
+      [sessionId, workerId],
+    )
+    return Number(result.affectedRows ?? 0) > 0
+  })
+}
+
+async function withImportHeartbeat(session, task) {
+  let heartbeatRunning = false
+  const beat = async () => {
+    if (heartbeatRunning) return
+    heartbeatRunning = true
+    try {
+      await heartbeatImportSession(session.id, session.workerId)
+    } catch (error) {
+      console.warn(`[import-queue] 心跳更新失败：${errorMessage(error)}`)
+    } finally {
+      heartbeatRunning = false
+    }
+  }
+  await beat()
+  const timer = setInterval(() => void beat(), IMPORT_QUEUE_HEARTBEAT_MS)
+  timer.unref?.()
+  try {
+    return await task()
+  } finally {
+    clearInterval(timer)
+  }
 }
 
 async function claimQueuedImportSession() {
   return withConfiguredConn(async (conn) => {
     const workerId = importQueueWorkerId
+    await recoverKnownImportFailures(conn)
     await recoverStaleImportSessions(conn)
     const [rows] = await conn.execute(
       `SELECT id, session_key, target_group_id
@@ -101,8 +179,66 @@ async function claimQueuedImportSession() {
       id: Number(row.id),
       sessionKey: row.session_key,
       targetGroupId: row.target_group_id ? Number(row.target_group_id) : null,
+      workerId,
     }
   })
+}
+
+async function recoverKnownImportFailures(conn) {
+  const [rows] = await conn.execute(
+    `SELECT s.id
+     FROM import_sessions s
+     WHERE s.status = 'failed'
+       AND s.deleted_at IS NULL
+       AND s.error_message LIKE ?
+       AND EXISTS (
+         SELECT 1 FROM import_items ii
+         WHERE ii.session_id = s.id
+           AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM import_audit_logs al
+         WHERE al.session_id = s.id
+           AND al.action = 'auto_recover_known_failure'
+       )`,
+    ['%normalizeClientRequestId is not a function%'],
+  )
+  let recoveredCount = 0
+  for (const row of rows) {
+    const sessionId = Number(row.id)
+    if (!sessionId) continue
+    await conn.beginTransaction()
+    try {
+      const [result] = await conn.execute(
+        `UPDATE import_sessions
+         SET status = 'queued',
+             error_message = '检测到旧版本导入错误，升级后已自动恢复排队',
+             locked_by = NULL,
+             locked_at = NULL,
+             heartbeat_at = NULL,
+             next_retry_at = NULL,
+             completed_at = NULL,
+             pause_requested = 0,
+             cancel_requested = 0
+         WHERE id = ? AND status = 'failed'`,
+        [sessionId],
+      )
+      if (Number(result.affectedRows ?? 0)) {
+        await conn.execute(
+          `INSERT INTO import_audit_logs
+            (session_id, actor_label, action, from_status, to_status, payload_json)
+           VALUES (?, 'import-queue', 'auto_recover_known_failure', 'failed', 'queued', ?)`,
+          [sessionId, JSON.stringify({ reason: 'normalizeClientRequestId dependency missing' })],
+        )
+        recoveredCount += 1
+      }
+      await conn.commit()
+    } catch (error) {
+      await conn.rollback().catch(() => undefined)
+      throw error
+    }
+  }
+  return recoveredCount
 }
 
 async function recoverStaleImportSessions(conn) {
@@ -149,10 +285,11 @@ async function recoverStaleImportSessions(conn) {
   )
 }
 
-async function nextQueuedImportBatch(sessionId, limit = 80) {
+async function nextQueuedImportBatch(sessionId, workerId, limit = 80) {
   return withConfiguredConn(async (conn) => {
-    const batchLimit = boundedPositiveInteger(limit, IMPORT_QUEUE_BATCH_LIMIT, 200)
+    const batchLimit = boundedPositiveInteger(limit, IMPORT_QUEUE_BATCH_LIMIT, 1000)
     const session = await loadImportSession(conn, sessionId)
+    if (session.status !== 'running' || session.lockedBy !== workerId) return null
     const [controlRows] = await conn.execute(
       'SELECT pause_requested, cancel_requested FROM import_sessions WHERE id = ? LIMIT 1',
       [sessionId],
@@ -174,35 +311,55 @@ async function nextQueuedImportBatch(sessionId, limit = 80) {
     }
     await conn.execute('UPDATE import_sessions SET heartbeat_at = CURRENT_TIMESTAMP WHERE id = ?', [sessionId])
     const [rows] = await conn.execute(
-      `SELECT client_item_id
-       FROM import_items
-       WHERE session_id = ?
-         AND status NOT IN ('saved', 'skipped', 'rolled_back')
-       ORDER BY sort_order ASC, id ASC
+      `SELECT ii.client_item_id,
+              ii.compressed_size,
+              (SELECT COALESCE(SUM(ia.file_size), 0)
+               FROM import_item_assets ia
+               WHERE ia.session_id = ii.session_id
+                 AND ia.client_item_id = ii.client_item_id) AS asset_bytes
+       FROM import_items ii
+       WHERE ii.session_id = ?
+         AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
+       ORDER BY ii.sort_order ASC, ii.id ASC
        LIMIT ${batchLimit}`,
       [sessionId],
     )
-    if (!rows.length) await completeImportSessionIfIdle(conn, sessionId)
+    if (!rows.length) await completeImportSessionIfIdle(conn, sessionId, workerId)
     return {
       session,
-      clientItemIds: rows.map((row) => row.client_item_id),
+      clientItemIds: importBatchClientIds(rows),
     }
   })
 }
 
-async function commitQueuedImportSession(session, commands) {
-  while (true) {
-    const batch = await nextQueuedImportBatch(session.id, IMPORT_QUEUE_BATCH_LIMIT)
-    if (!batch?.clientItemIds.length) return
-    const result = await commands.commit_import_session({
-      sessionId: session.id,
-      clientItemIds: batch.clientItemIds,
-      defaultGroupId: batch.session.targetGroupId,
-      requestId: `${batch.session.sessionKey}-commit`,
-      autoDeduplicate: true,
-    })
-    if (result.failedItems?.length) return
+function importBatchClientIds(rows, maxBytes = IMPORT_QUEUE_BATCH_MAX_BYTES) {
+  const clientItemIds = []
+  let batchBytes = 0
+  for (const row of rows) {
+    const itemBytes = Math.max(0, Number(row.compressed_size ?? 0), Number(row.asset_bytes ?? 0))
+    if (clientItemIds.length && batchBytes + itemBytes > maxBytes) break
+    clientItemIds.push(row.client_item_id)
+    batchBytes += itemBytes
   }
+  return clientItemIds
+}
+
+async function commitQueuedImportSession(session, commands) {
+  return withImportHeartbeat(session, async () => {
+    while (true) {
+      const batch = await nextQueuedImportBatch(session.id, session.workerId, IMPORT_QUEUE_BATCH_LIMIT)
+      if (!batch?.clientItemIds.length) return
+      const result = await commands.commit_import_session({
+        sessionId: session.id,
+        clientItemIds: batch.clientItemIds,
+        defaultGroupId: batch.session.targetGroupId,
+        requestId: `${batch.session.sessionKey}-commit`,
+        autoDeduplicate: true,
+        _queueWorkerId: session.workerId,
+      })
+      if (result.failedItems?.length) return
+    }
+  })
 }
 
 async function runImportQueueOnce(commands) {
@@ -215,7 +372,7 @@ async function runImportQueueOnce(commands) {
     await commitQueuedImportSession(session, commands)
   } catch (error) {
     if (session?.id) {
-      await withConfiguredConn((conn) => failRunningImportSession(conn, session.id, error)).catch((statusError) => {
+      await withConfiguredConn((conn) => failRunningImportSession(conn, session.id, error, session.workerId)).catch((statusError) => {
         console.error(`[import-queue] 无法记录失败状态：${errorMessage(statusError)}`)
       })
     }
@@ -229,6 +386,10 @@ export {
   claimQueuedImportSession,
   completeImportSessionIfIdle,
   failRunningImportSession,
+  heartbeatImportSession,
+  importBatchClientIds,
+  importQueueFailurePolicy,
+  recoverKnownImportFailures,
   recoverStaleImportSessions,
   runImportQueueOnce,
 }

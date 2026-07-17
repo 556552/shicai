@@ -361,6 +361,21 @@ export type ServerOpsStatus = {
       appliedAt: string | null
     }>
   }
+  importQueue?: {
+    ok: boolean
+    queued: number
+    running: number
+    failed: number
+    stale: number
+    oldestQueuedAt: string | null
+    message?: string
+    recentFailures: Array<{
+      id: number
+      sourceFileName: string
+      errorMessage: string
+      updatedAt: string | null
+    }>
+  }
   database: {
     ok: boolean
     latencyMs?: number
@@ -629,6 +644,7 @@ export type GenerationPreset = {
 
 export type AppData = {
   dbConfig: DbConfig
+  importPolicy?: DocumentImportPolicy
   status: ConnectionStatus
   settings: AppSettings
   categories?: MaterialCategory[]
@@ -646,6 +662,24 @@ export type AppData = {
   tagStats?: TagStat[]
   memory: MemoryData
 }
+
+export type DocumentImportPolicy = {
+  maxFileBytes: number | null
+  maxTotalBytes: number | null
+  maxPreviewItems: number | null
+  maxPreviewImageBytes: number | null
+  maxDirectSaveImageBytes: number | null
+  rangeChunkBytes: number
+}
+
+export const DEFAULT_DOCUMENT_IMPORT_POLICY: DocumentImportPolicy = Object.freeze({
+  maxFileBytes: null,
+  maxTotalBytes: null,
+  maxPreviewItems: null,
+  maxPreviewImageBytes: null,
+  maxDirectSaveImageBytes: null,
+  rangeChunkBytes: 16 * 1024 * 1024,
+})
 
 export type MutationResult = {
   message: string

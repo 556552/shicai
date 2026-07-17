@@ -5,7 +5,7 @@ import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.m
 import { formatBytes } from '../utils/numbers.mjs'
 import { isPathInside, safePathSegment } from '../utils/paths.mjs'
 import { MAX_IMAGE_BYTES, imageExtension, materialUploadDir, sha256 } from '../media/assets.mjs'
-import { insertMaterialAssetsFromImages } from './material-helpers.mjs'
+import { insertMaterialAssetsFromImageIterable } from './material-helpers.mjs'
 import { syncItemTags } from './tags.mjs'
 import { withConfiguredConn } from './schema.mjs'
 import {
@@ -301,15 +301,14 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
       })
     }
     if (!stagedAssets.length) continue
-    const images = []
-    for (const asset of stagedAssets) {
-      images.push(await stagedAssetToMaterialImage(asset))
+    async function* stagedImages() {
+      for (const asset of stagedAssets) yield stagedAssetToMaterialImage(asset)
     }
     const sourceMeta =
       parseJsonObject(row.material_source_meta_json) ??
       parseJsonObject(row.import_source_meta_json) ??
       {}
-    const { assets } = await insertMaterialAssetsFromImages(conn, materialItemId, images, sourceMeta)
+    const { assets } = await insertMaterialAssetsFromImageIterable(conn, materialItemId, stagedImages(), sourceMeta)
     const tags = parseJsonStringArray(row.material_tags_json).length
       ? parseJsonStringArray(row.material_tags_json)
       : parseJsonStringArray(row.import_tags_json)

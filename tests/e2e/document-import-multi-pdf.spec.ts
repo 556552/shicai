@@ -1,4 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { mkdtemp, open, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 
 const createdAt = '2026-06-27 09:00:00'
 
@@ -41,6 +44,54 @@ function tinyPdfBuffer(label: string, pageCount = 1, pageHeight = 240) {
     '%%EOF',
   ].join('\n')
   return Buffer.from(`${content}${xref}\n`, 'latin1')
+}
+
+async function largeSparsePdfFile(fillerBytes: number) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-large-pdf-'))
+  const filePath = path.join(directory, 'over-historic-limit.pdf')
+  const stream = 'BT /F1 18 Tf 48 150 Td (Large PDF range read) Tj ET'
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [4 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    '4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 240] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+    `5 0 obj\n<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream\nendobj\n`,
+  ]
+  let prefix = '%PDF-1.4\n'
+  const offsets = objects.map((object) => {
+    const offset = Buffer.byteLength(prefix, 'latin1')
+    prefix += object
+    return offset
+  })
+  // 将稀疏区域放进合法但未被页面引用的流对象，避免 PDF.js 因文件空洞触发损坏文件恢复扫描。
+  offsets.push(Buffer.byteLength(prefix, 'latin1'))
+  prefix += `6 0 obj\n<< /Length ${fillerBytes} >>\nstream\n`
+  const streamEnd = '\nendstream\nendobj\n'
+  const xrefOffset = Buffer.byteLength(prefix, 'latin1') + fillerBytes + Buffer.byteLength(streamEnd, 'latin1')
+  const suffix = [
+    'xref',
+    `0 ${offsets.length + 1}`,
+    '0000000000 65535 f ',
+    ...offsets.map((offset) => `${offset.toString().padStart(10, '0')} 00000 n `),
+    'trailer',
+    `<< /Size ${offsets.length + 1} /Root 1 0 R >>`,
+    'startxref',
+    `${xrefOffset}`,
+    '%%EOF',
+    '',
+  ].join('\n')
+  const prefixBytes = Buffer.from(prefix, 'latin1')
+  const streamEndBytes = Buffer.from(streamEnd, 'latin1')
+  const suffixBytes = Buffer.from(suffix, 'latin1')
+  const file = await open(filePath, 'w')
+  try {
+    await file.write(prefixBytes, 0, prefixBytes.length, 0)
+    await file.write(streamEndBytes, 0, streamEndBytes.length, prefixBytes.length + fillerBytes)
+    await file.write(suffixBytes, 0, suffixBytes.length, xrefOffset)
+  } finally {
+    await file.close()
+  }
+  return { directory, filePath }
 }
 
 function appData() {
@@ -152,6 +203,28 @@ async function expectImageHasVisibleInk(imageLocator: Locator) {
   expect(inkRatio).toBeGreaterThan(0.0005)
 }
 
+test('loads a PDF larger than the historical 100 MB limit through range reads', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', '大文件回归在 Chromium 单次验证，避免重复传输大型 fixture')
+  test.setTimeout(60_000)
+  const fixture = await largeSparsePdfFile(101 * 1024 * 1024)
+  try {
+    await mockApp(page)
+    await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'imports'))
+    await page.goto('/')
+    await page.locator('.import-workspace-page').getByRole('button', { name: /导入文档/ }).first().click()
+    const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
+    const chooser = page.waitForEvent('filechooser')
+    await dialog.getByRole('button', { name: /选择文档/ }).first().click()
+    await (await chooser).setFiles(fixture.filePath)
+    await expect(dialog.locator('.pdf-source-tab')).toContainText('over-historic-limit.pdf', { timeout: 30_000 })
+    const renderedPage = dialog.locator('.pdf-source-pane.active .pdf-crop-frame img').first()
+    await expect(renderedPage).toBeVisible({ timeout: 30_000 })
+    await expectImageHasVisibleInk(renderedPage)
+  } finally {
+    await rm(fixture.directory, { force: true, recursive: true })
+  }
+})
+
 test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }) => {
   await mockApp(page)
   await page.addInitScript(() => {
@@ -242,12 +315,12 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
   await expect(dialog.locator('.document-gallery-editor-item')).toHaveCount(2)
   await expect(dialog.locator('.document-gallery-editor-item').first()).toHaveAttribute('draggable', 'true')
-  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('2/1000 张')
+  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('2/2000 张')
   await expect(dialog.locator('.pdf-gallery-session-thumb-wrap')).toHaveCount(2)
   await dialog.getByRole('button', { name: '删除第 1 张图' }).click()
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
   await expect(dialog.locator('.pdf-gallery-session-thumb-wrap')).toHaveCount(1)
-  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('1/1000 张')
+  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('1/2000 张')
   await dialog.getByRole('button', { name: /预览当前素材/ }).click()
   const imageViewer = page.getByRole('dialog', { name: /图片预览/ })
   await expect(imageViewer).toBeVisible()
@@ -301,10 +374,10 @@ test('can add each PDF source current full page into the active multi-image mate
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
   await expect(dialog.locator('.document-preview-item')).toContainText('slice-a')
   await expect(dialog.locator('.document-preview-item')).not.toContainText('slice-b')
-  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('1/1000 张')
+  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('1/2000 张')
 
   await secondSourceSlice.click()
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
   await expect(dialog.locator('.document-gallery-editor-item')).toHaveCount(2)
-  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('2/1000 张')
+  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('2/2000 张')
 })

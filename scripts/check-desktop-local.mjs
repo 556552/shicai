@@ -94,31 +94,78 @@ try {
     status: 'pending',
     sourceType: 'document',
     sourceFileName: 'desktop.md',
-    sourceFileSize: 32,
-    totalCount: 1,
-    estimatedBytes: 32,
+    sourceFileSize: 168,
+    totalCount: 2,
+    estimatedBytes: 256,
     config: {},
     targetPolicy: {},
     checkpoint: {},
   })
   const importResult = await post('upsert_import_items', {
     sessionId: importSession.id,
-    items: [{
-      clientItemId: 'desktop-import-item-1',
-      targetGroupId: groupId,
-      status: 'draft',
-      itemType: 'text',
-      title: '导入闭环',
-      text: '导入队列 SQLite 素材',
-      textPreview: '导入队列 SQLite 素材',
-      tags: ['sidecar'],
-      sourceMeta: {},
-      originalSize: 24,
-      compressedSize: 24,
-      sortOrder: 0,
-    }],
+    items: [
+      {
+        clientItemId: 'desktop-import-item-1',
+        targetGroupId: groupId,
+        status: 'draft',
+        itemType: 'text',
+        title: '导入闭环',
+        text: '导入队列 SQLite 素材',
+        textPreview: '导入队列 SQLite 素材',
+        tags: ['sidecar'],
+        sourceMeta: { imageCount: 0 },
+        originalSize: 24,
+        compressedSize: 24,
+        sortOrder: 0,
+      },
+      {
+        clientItemId: 'desktop-import-gallery-1',
+        targetGroupId: groupId,
+        status: 'compressed',
+        itemType: 'image',
+        title: '桌面导入多图闭环',
+        text: '',
+        textPreview: '',
+        tags: ['sidecar', '多图素材'],
+        sourceMeta: { imageCount: 2, sources: [{ pageNumber: 1 }, { pageNumber: 2 }] },
+        originalSize: 144,
+        compressedSize: 144,
+        sortOrder: 1,
+      },
+    ],
   })
-  assert.equal(importResult.savedCount, 1)
+  assert.equal(importResult.savedCount, 2)
+  const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlJ7ZkAAAAASUVORK5CYII='
+  for (const assetIndex of [0, 1]) {
+    await post('stage_import_item_asset', {
+      sessionId: importSession.id,
+      clientItemId: 'desktop-import-gallery-1',
+      assetIndex,
+      fileName: `desktop-page-${assetIndex + 1}.png`,
+      mimeType: 'image/png',
+      dataBase64: pngBase64,
+    })
+  }
+  await post('enqueue_import_session', { sessionId: importSession.id, priority: 1 })
+  const completedImport = await waitForImportCompletion(importSession.id)
+  assert.equal(completedImport.status, 'completed')
+  assert.equal(completedImport.savedCount, 2)
+  assert.equal(completedImport.failedCount, 0)
+  const importedData = await post('load_app_data', { groupId })
+  assert.ok(
+    importedData.items.some((item) => item.value === '导入队列 SQLite 素材'),
+    `桌面导入队列未写入素材：${JSON.stringify(completedImport)}`,
+  )
+  const importedGallery = importedData.items.find((item) => item.title === '桌面导入多图闭环')
+  assert.equal(importedGallery?.assetCount, 2)
+  const importedGalleryDetail = await post('get_material_detail', { id: importedGallery.id })
+  assert.equal(importedGalleryDetail.assets.length, 2)
+  assert.deepEqual(importedGalleryDetail.assets.map((asset) => asset.sortOrder), [0, 1])
+  const rolledBackImport = await post('rollback_import_session', { sessionId: importSession.id })
+  assert.match(rolledBackImport.message, /撤回/)
+  const rolledBackData = await post('load_app_data', { groupId })
+  assert.equal(rolledBackData.items.some((item) => item.value === '导入队列 SQLite 素材'), false)
+  assert.equal(rolledBackData.items.some((item) => item.title === '桌面导入多图闭环'), false)
 
   const quoted = await post('add_quotes', {
     groupId: initial.quoteGroups[0].id,
@@ -178,6 +225,16 @@ async function waitForHealth() {
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
   throw new Error(`桌面 sidecar 启动超时：\n${output}`)
+}
+
+async function waitForImportCompletion(sessionId) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const session = await post('load_import_session_detail', { sessionId })
+    if (session.status === 'completed') return session
+    if (session.status === 'failed') throw new Error(`桌面导入任务失败：${session.errorMessage}`)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error('桌面导入任务等待超时')
 }
 
 async function expectUnauthorized(command) {

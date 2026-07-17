@@ -376,7 +376,7 @@ export async function pickBinaryFilesFromBrowser(
   accept = '.zip,application/zip,application/x-zip-compressed',
   options: BrowserFileReadOptions = {},
 ): Promise<BinaryImportResult[]> {
-  return pickFilesFromBrowser(
+  return openFilesFromBrowser(
     accept,
     async (file) => ({
       fileName: file.name,
@@ -388,15 +388,22 @@ export async function pickBinaryFilesFromBrowser(
   )
 }
 
+export async function pickBrowserFiles(
+  accept = '',
+  options: BrowserFileReadOptions = {},
+): Promise<File[]> {
+  return openFilesFromBrowser(accept, async (file) => file, true, options)
+}
+
 function pickFileFromBrowser<T>(
   accept: string,
   readFile: (file: File) => Promise<T>,
   options: BrowserFileReadOptions = {},
 ): Promise<T | null> {
-  return pickFilesFromBrowser(accept, readFile, false, options).then((files) => files[0] ?? null)
+  return openFilesFromBrowser(accept, readFile, false, options).then((files) => files[0] ?? null)
 }
 
-function pickFilesFromBrowser<T>(
+function openFilesFromBrowser<T>(
   accept: string,
   readFile: (file: File) => Promise<T>,
   multiple = true,

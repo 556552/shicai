@@ -4,6 +4,9 @@ import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
 // @ts-expect-error Server domain modules do not expose TypeScript declarations.
 import { createImportsRepository } from '../server/domain/imports.repository.mjs'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
+import materialHelpersSource from '../server/runtime/material-helpers.mjs?raw'
+// @ts-expect-error Server runtime modules do not expose TypeScript declarations.
+import { strictDependencyContext } from '../server/runtime/dependency-context.mjs'
 
 function materialRetryPayload(preview: ImportPreviewState) {
   return preview.rows
@@ -51,6 +54,18 @@ describe('failed import recovery regression', () => {
   it('uses the shared idempotency helper directly for commit request ids', () => {
     expect(browserImportsRepository).toContain("import { normalizeClientRequestId } from '../runtime/idempotency.mjs'")
     expect(browserImportsRepository).not.toContain('    normalizeClientRequestId,')
+  })
+
+  it('fails during command registration when a repository dependency is missing', () => {
+    const context = strictDependencyContext({ withConfiguredConn: () => undefined }, '测试仓库')
+    expect(() => context.normalizeClientRequestId).toThrow('测试仓库依赖未注册：normalizeClientRequestId')
+  })
+
+  it('streams imported material images instead of retaining every image buffer', () => {
+    expect(browserImportsRepository).not.toContain('images.push(await stagedAssetToMaterialImage(asset))')
+    expect(browserImportsRepository).toContain('insertMaterialAssetsFromImageIterable')
+    expect(materialHelpersSource).toContain('for await (const image of images)')
+    expect(materialHelpersSource).toContain('assets.slice(start, start + 100)')
   })
 
   it('commits an empty import session without requiring a context request id normalizer', async () => {

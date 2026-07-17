@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error Server runtime modules do not expose TypeScript declarations.
-import { completeImportSessionIfIdle, failRunningImportSession } from '../server/runtime/import-queue.mjs'
+import { completeImportSessionIfIdle, failRunningImportSession, importBatchClientIds, importQueueFailurePolicy, recoverKnownImportFailures } from '../server/runtime/import-queue.mjs'
 import appSource from './App.tsx?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import tauriImportCommands from '../src-tauri/src/import_commands.rs?raw'
+import commandMetadata from '../shared/commandMetadata.mjs?raw'
 
 describe('import queue state machine', () => {
   it('completes a claimed session only when no unfinished item remains', async () => {
@@ -22,19 +23,60 @@ describe('import queue state machine', () => {
     expect(calls[0]?.params).toEqual([12, 12])
   })
 
-  it('records queue-level failures without overwriting terminal sessions', async () => {
+  it('requeues transient queue failures with bounded backoff', async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = []
     const conn = {
       async execute(sql: string, params: unknown[]) {
         calls.push({ sql, params })
+        if (sql.includes('SELECT retry_count')) return [[{ retry_count: 0 }]]
         return [{ affectedRows: 1 }]
       },
     }
 
-    await failRunningImportSession(conn, 15, new Error('数据库连接中断'))
-    expect(calls[0]?.sql).toContain("status = 'failed'")
-    expect(calls[0]?.sql).toContain("status = 'running'")
-    expect(calls[0]?.params).toEqual(['数据库连接中断', 15])
+    const result = await failRunningImportSession(conn, 15, Object.assign(new Error('数据库连接中断'), { code: 'ECONNRESET' }))
+    expect(result).toMatchObject({ retryable: true, nextRetryCount: 1 })
+    expect(calls[1]?.sql).toContain('SET status = ?')
+    expect(calls[1]?.sql).toContain("status = 'running'")
+    expect(calls[1]?.params[0]).toBe('queued')
+    expect(calls[1]?.params[1]).toBe('数据库连接中断')
+    expect(calls[1]?.params[2]).toEqual(expect.any(String))
+  })
+
+  it('stops retrying deterministic code failures', () => {
+    expect(importQueueFailurePolicy(new TypeError('normalizeClientRequestId is not a function'), 0)).toMatchObject({
+      retryable: false,
+      nextRetryCount: 1,
+      delayMs: 0,
+    })
+  })
+
+  it('limits a commit batch by staged bytes and always admits one oversized item', () => {
+    const rows = [
+      { client_item_id: 'first', compressed_size: 20, asset_bytes: 10 },
+      { client_item_id: 'second', compressed_size: 30, asset_bytes: 90 },
+      { client_item_id: 'third', compressed_size: 10, asset_bytes: 10 },
+    ]
+    expect(importBatchClientIds(rows, 100)).toEqual(['first'])
+    expect(importBatchClientIds([rows[1]], 50)).toEqual(['second'])
+  })
+
+  it('automatically requeues the known old dependency failure only through an audited repair', async () => {
+    const calls: Array<{ sql: string; params: unknown[] }> = []
+    const conn = {
+      async beginTransaction() {},
+      async commit() {},
+      async rollback() {},
+      async execute(sql: string, params: unknown[]) {
+        calls.push({ sql, params })
+        if (sql.includes('FROM import_sessions s')) return [[{ id: 42 }]]
+        return [{ affectedRows: 1 }]
+      },
+    }
+
+    await expect(recoverKnownImportFailures(conn)).resolves.toBe(1)
+    expect(calls[0]?.sql).toContain("al.action = 'auto_recover_known_failure'")
+    expect(calls[1]?.sql).toContain("status = 'queued'")
+    expect(calls[2]?.sql).toContain("'auto_recover_known_failure'")
   })
 
   it('keeps queued counts separate and guards both backend implementations', () => {
@@ -43,10 +85,19 @@ describe('import queue state machine', () => {
     expect(appSource).not.toContain('safeUpdateImportSession(activeImportSession')
     expect(appSource).not.toContain("safeUpdateImportSession(importTask.session, {\n          status: 'running'")
     expect(browserImportsRepository).toContain("status IN ('pending', 'preparing', 'paused', 'failed', 'cancelled')")
+    expect(browserImportsRepository).toContain('导入图片暂存不完整')
     expect(browserImportsRepository).toContain("status NOT IN ('completed', 'failed', 'cancelled', 'rolled_back')")
     expect(tauriImportCommands).toContain("status = 'failed'")
     expect(tauriImportCommands).toContain('无法完成空导入任务')
     expect(tauriImportCommands).toContain("status NOT IN ('completed', 'failed', 'cancelled', 'rolled_back')")
+  })
+
+  it('retries only idempotent import preparation commands after network failures', () => {
+    expect(commandMetadata).toContain("'create_import_session'")
+    expect(commandMetadata).toContain("'upsert_import_items'")
+    expect(commandMetadata).toContain("'stage_import_item_asset'")
+    expect(commandMetadata).toContain("'enqueue_import_session'")
+    expect(browserImportsRepository).toContain("['queued', 'running', 'completed'].includes(current.status)")
   })
 
   it('marks completed imports as synchronized only after a successful refresh', () => {

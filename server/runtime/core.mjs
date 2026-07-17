@@ -126,6 +126,7 @@ import {
 } from './app-data.mjs'
 import {
   groupExists,
+  insertMaterialAssetsFromImageIterable,
   insertMaterialAssetsFromImages,
   itemGroupId,
   loadItems,
@@ -1761,6 +1762,7 @@ export function createServerCommandContext() {
   importTextPreview,
   incrementMemoryCounter,
   insertMaterialAssetsFromImages,
+  insertMaterialAssetsFromImageIterable,
   issueAccessToken,
   itemGroupId,
   jsonText,

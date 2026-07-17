@@ -11,6 +11,7 @@
 .document-import-dialog {
   width: min(1680px, calc(100vw - 16px));
   height: min(960px, calc(100dvh - 16px));
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   overflow: hidden;
   border-radius: var(--apple-radius-panel);
 }
@@ -27,6 +28,7 @@
 }
 
 .pdf-fullscreen-dialog > .document-import-header,
+.pdf-fullscreen-dialog > .document-import-stages,
 .pdf-fullscreen-dialog > .document-import-toolbar,
 .pdf-fullscreen-dialog > .document-import-footer,
 .pdf-fullscreen-dialog .document-import-preview,
@@ -43,6 +45,7 @@
 .pdf-fullscreen-dialog .document-pdf-workbench {
   position: relative;
   grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  overflow: hidden;
   border-right: 0;
 }
 
@@ -160,7 +163,10 @@
   min-height: 0;
   display: grid;
   grid-template-rows: auto auto auto auto minmax(300px, 1fr) auto auto;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   border-right: 1px solid var(--apple-separator);
 }
 
@@ -640,7 +646,10 @@
 .pdf-gallery-session {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(0, 1.1fr) auto;
+  grid-template-areas:
+    "copy actions"
+    "thumbs thumbs";
+  grid-template-columns: minmax(180px, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 7px 12px;
@@ -654,6 +663,7 @@
 }
 
 .pdf-gallery-session-copy {
+  grid-area: copy;
   min-width: 0;
   display: grid;
   gap: 3px;
@@ -678,12 +688,20 @@
 }
 
 .pdf-gallery-session-thumbs {
+  grid-area: thumbs;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
   scrollbar-gutter: stable;
+}
+
+.pdf-gallery-session > .button-row {
+  grid-area: actions;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .pdf-gallery-session-thumb-wrap {
@@ -841,6 +859,12 @@
   gap: 6px;
   overflow-x: auto;
   padding: 3px 8px;
+}
+
+.pdf-fullscreen-dialog .pdf-gallery-session-copy,
+.pdf-fullscreen-dialog .pdf-gallery-session-thumbs,
+.pdf-fullscreen-dialog .pdf-gallery-session > .button-row {
+  grid-area: auto;
 }
 
 .pdf-fullscreen-dialog .pdf-gallery-session-copy {
@@ -1300,7 +1324,7 @@
 .pdf-range-row {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(96px, 1fr) minmax(96px, 1fr) auto auto;
+  grid-template-columns: minmax(96px, 1fr) minmax(96px, 1fr) auto;
   align-items: end;
   gap: 10px;
   padding: 10px 12px;
@@ -1330,7 +1354,17 @@
 }
 
 .pdf-range-row .pdf-zoom-controls {
+  grid-column: 1 / -1;
+  width: 100%;
   justify-self: start;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+}
+
+.pdf-range-row .pdf-zoom-presets {
+  flex-wrap: nowrap;
 }
 
 .document-pdf-workbench > .pdf-slice-actions {
