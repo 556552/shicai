@@ -523,12 +523,13 @@ function requestId(req) {
   return id && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : randomBytes(8).toString('hex')
 }
 
-async function appendJsonLog(filePath, entry) {
+async function appendJsonLog(filePath, entry, { required = false } = {}) {
   try {
     await mkdir(logsDir, { recursive: true })
     await rotateLogIfNeeded(filePath)
     await appendFile(filePath, `${JSON.stringify(entry)}\n`)
-  } catch {
+  } catch (error) {
+    if (required) throw error
     // 日志失败不能影响主流程。
   }
 }

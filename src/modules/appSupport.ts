@@ -443,6 +443,34 @@ export type ServerOpsStatus = {
       createdAt: string
     }>
   }
+  performance?: {
+    enabled: boolean
+    ok: boolean
+    sampleCount: number
+    sessionCount: number
+    latestAt: string | null
+    retentionDays: number
+    message?: string
+    metrics: Record<string, PerformanceMetricSummary>
+    releases: Array<{
+      release: string
+      latestAt: string | null
+      sampleCount: number
+      sessionCount: number
+      metrics: Record<string, PerformanceMetricSummary>
+    }>
+    days: Array<{
+      day: string
+      sampleCount: number
+      metrics: Record<string, PerformanceMetricSummary>
+    }>
+    alerts: Array<{
+      code: string
+      level: string
+      message: string
+      metric: string
+    }>
+  }
   accessFailures?: AccessFailureRecord[]
   alerts?: Array<{
     code: string
@@ -453,7 +481,17 @@ export type ServerOpsStatus = {
     accessLogPath: string
     errorLogPath: string
     auditLogPath?: string
+    performanceMetricsLogPath?: string
   }
+}
+
+type PerformanceMetricSummary = {
+  count: number
+  p75: number | null
+  poorCount: number
+  poorRate: number
+  rating: 'good' | 'needs-improvement' | 'poor'
+  unit: 'millisecond' | 'score'
 }
 
 export type AccessFailureRecord = {

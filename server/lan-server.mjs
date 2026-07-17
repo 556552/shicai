@@ -14,6 +14,7 @@ import { createBackupCommands } from './domain/backup.mjs'
 import { createAnalyticsCommands } from './domain/analytics.mjs'
 import {
   HOST,
+  MAX_PERFORMANCE_METRICS_BODY_BYTES,
   MAX_ZIP_RESTORE_BYTES,
   PORT,
   SECURITY_HEADERS,
@@ -55,6 +56,7 @@ import {
 } from './runtime/core.mjs'
 import { lanUrls, readJsonBody, readRawBody, sendBinary, sendJson, serveStatic } from './runtime/http.mjs'
 import { notifyOpenWebhook } from './runtime/open-capabilities.mjs'
+import { recordPerformancePayload } from './runtime/performance.mjs'
 
 function mergeCommandDomains(domains) {
   const merged = {}
@@ -145,6 +147,13 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
       sendJson(res, 200, await publicHealthStatus())
+      return
+    }
+
+    if (url.pathname === '/api/performance_metrics' && req.method === 'POST') {
+      if (!requireScopedAccess(req, res, 'performance_metrics')) return
+      const result = await recordPerformancePayload(await readJsonBody(req, MAX_PERFORMANCE_METRICS_BODY_BYTES))
+      sendJson(res, 202, result)
       return
     }
 

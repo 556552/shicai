@@ -96,6 +96,12 @@ function canUndoOperation(entry: OperationJournalEntry) {
   return entry.reversible && entry.status === 'active'
 }
 
+function performanceMetricLabel(name: string, metric?: NonNullable<ServerOpsStatus['performance']>['metrics'][string]) {
+  if (!metric || metric.p75 === null) return `${name} —`
+  const value = metric.unit === 'score' ? metric.p75.toFixed(3) : `${Math.round(metric.p75)} ms`
+  return `${name} ${value}`
+}
+
 function recycleKey(entry: RecycleEntry) {
   return `${entry.targetType}:${entry.targetId}`
 }
@@ -312,6 +318,7 @@ export function OpsGovernancePanel({
   const versionStatus = opsStatus?.version
   const migrationStatus = opsStatus?.migration
   const displayObservations = opsStatus?.displayObservations
+  const performance = opsStatus?.performance
   const displayRiskFlags = displayObservations?.topRiskFlags ?? []
   const recentDisplayObservations = displayObservations?.recent ?? []
   const normalizedQuery = query.trim().toLowerCase()
@@ -623,6 +630,11 @@ export function OpsGovernancePanel({
                 <span>展示质量</span>
                 <strong>{displayObservations?.averageScore ?? 0} 分</strong>
                 <em>{displayObservations?.ok ? `7 天 ${displayObservations.totalCount} 次 · 反馈 ${displayObservations.feedbackCount} 次` : displayObservations?.message ?? '暂无数据'}</em>
+              </div>
+              <div>
+                <span>真实性能</span>
+                <strong>{performance?.sampleCount ? `${performance.sampleCount} 次采样` : performance?.enabled ? '等待数据' : '未启用'}</strong>
+                <em>{performance?.sampleCount ? ['LCP', 'INP', 'CLS'].map((name) => performanceMetricLabel(name, performance.metrics[name])).join(' · ') : performance?.message ?? '未读取'}</em>
               </div>
             </div>
 
@@ -1038,6 +1050,23 @@ export function OpsGovernancePanel({
                 {recentDisplayObservations.slice(0, 3).map((entry) => (
                   <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
                     {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} · {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {performance?.sampleCount ? (
+              <div className="ops-list">
+                <strong>真实用户性能趋势</strong>
+                <span>最近 {performance.retentionDays} 天 · {performance.sessionCount} 个匿名会话 · 最新 {performance.latestAt?.slice(0, 16) ?? '未知'}</span>
+                {performance.releases.slice(0, 3).map((release) => (
+                  <span key={release.release}>
+                    {release.release} · {release.sampleCount} 次 · {['LCP', 'INP', 'CLS'].map((name) => performanceMetricLabel(name, release.metrics[name])).join(' · ')}
+                  </span>
+                ))}
+                {performance.days.slice(-5).map((day) => (
+                  <span key={day.day}>
+                    {day.day} · {day.sampleCount} 次 · {['LCP', 'INP', 'CLS'].map((name) => performanceMetricLabel(name, day.metrics[name])).join(' · ')}
                   </span>
                 ))}
               </div>

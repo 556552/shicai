@@ -105,8 +105,8 @@ async function readLimitedBody(req, limitBytes) {
   return Buffer.concat(chunks)
 }
 
-async function readJsonBody(req) {
-  const body = await readLimitedBody(req, MAX_JSON_BODY_BYTES)
+async function readJsonBody(req, limitBytes = MAX_JSON_BODY_BYTES) {
+  const body = await readLimitedBody(req, limitBytes)
   if (!body.length) return {}
   try {
     return JSON.parse(body.toString('utf8'))

@@ -26,9 +26,11 @@ import {
   dataDir,
   errorLogPath,
   logsDir,
+  performanceMetricsLogPath,
   projectRoot,
   remoteBackupStatePath,
 } from './config.mjs'
+import { performanceStatus } from './performance.mjs'
 
 const startedAt = new Date().toISOString()
 const IMAGE_STORAGE_STATUS_TTL_MS = 30_000
@@ -841,6 +843,7 @@ function buildOpsAlerts(status) {
   if (status.migration && !status.migration.ok) {
     alerts.push({ code: 'migration_pending', level: 'warning', message: `数据库迁移待处理：${status.migration.pendingCount ?? 0} 项` })
   }
+  for (const alert of status.performance?.alerts ?? []) alerts.push(alert)
   return alerts
 }
 
@@ -939,7 +942,7 @@ async function publicHealthStatusSource() {
 }
 
 async function opsStatus() {
-  const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, version, migration] = await Promise.all([
+  const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, performance, version, migration] = await Promise.all([
     databaseHealth(),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
@@ -950,6 +953,7 @@ async function opsStatus() {
     imageStorageStatus(),
     latestMediaConsistencyReport(),
     displayObservationStatus(),
+    performanceStatus(),
     versionReport(),
     migrationReport(),
   ])
@@ -971,11 +975,13 @@ async function opsStatus() {
     imageStorage,
     mediaConsistency,
     displayObservations,
+    performance,
     accessFailures: summarizeAccessFailures(),
     logs: {
       accessLogPath,
       errorLogPath,
       auditLogPath,
+      performanceMetricsLogPath,
     },
   }
   return {
