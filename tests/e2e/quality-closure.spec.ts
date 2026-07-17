@@ -302,18 +302,25 @@ test('system settings reports the active database driver truthfully', async ({ p
   await expect(dialog.getByText('MySQL 已连接', { exact: true })).toHaveCount(0)
 })
 
-test('performance metrics stay privacy-safe and module CSS loads on demand', async ({ page }, testInfo) => {
+test('performance telemetry stays opt-in and module CSS loads on demand', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'one browser is enough for the native observer and CSS loading contract')
 
-  await expect.poll(() => page.evaluate(() => (
+  const performanceMetricCount = () => page.evaluate(() => (
     window as Window & { __qualityPerformanceMetrics?: unknown[] }
-  ).__qualityPerformanceMetrics?.length ?? 0)).toBeGreaterThan(0)
-  const metrics = await page.evaluate(() => (
-    window as Window & { __qualityPerformanceMetrics?: Array<Record<string, unknown>> }
-  ).__qualityPerformanceMetrics ?? [])
-  expect(metrics.every((metric) => (
-    Object.keys(metric).sort().join(',') === 'name,rating,unit,value' && typeof metric.value === 'number'
-  ))).toBe(true)
+  ).__qualityPerformanceMetrics?.length ?? 0)
+  const performanceEnabled = process.env.E2E_DEV_SERVER === '1'
+    || Boolean(process.env.VITE_PERFORMANCE_REPORT_URL?.trim())
+  if (performanceEnabled) {
+    await expect.poll(performanceMetricCount).toBeGreaterThan(0)
+    const metrics = await page.evaluate(() => (
+      window as Window & { __qualityPerformanceMetrics?: Array<Record<string, unknown>> }
+    ).__qualityPerformanceMetrics ?? [])
+    expect(metrics.every((metric) => (
+      Object.keys(metric).sort().join(',') === 'name,rating,unit,value' && typeof metric.value === 'number'
+    ))).toBe(true)
+  } else {
+    expect(await performanceMetricCount()).toBe(0)
+  }
 
   const hasBaziStyles = () => page.evaluate(() => [...document.styleSheets].some((sheet) => {
     try {
