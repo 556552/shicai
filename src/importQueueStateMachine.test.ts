@@ -19,10 +19,12 @@ describe('import queue state machine', () => {
     }
 
     await expect(completeImportSessionIfIdle(conn, 12)).resolves.toBe(true)
-    expect(calls[0]?.sql).toContain("status = 'completed'")
+    expect(calls[0]?.sql).toContain("THEN 'failed'")
+    expect(calls[0]?.sql).toContain("ELSE 'completed'")
     expect(calls[0]?.sql).toContain("status = 'running'")
     expect(calls[0]?.sql).toContain('NOT EXISTS')
-    expect(calls[0]?.params).toEqual([12, 12])
+    expect(calls[0]?.sql).toContain("status IN ('draft', 'rendered', 'compressed', 'uploaded')")
+    expect(calls[0]?.params).toEqual([12])
   })
 
   it('requeues transient queue failures with bounded backoff', async () => {
@@ -86,12 +88,13 @@ describe('import queue state machine', () => {
     expect(appSource).not.toContain('savedCount = drafts.length')
     expect(appSource).not.toContain('safeUpdateImportSession(activeImportSession')
     expect(appSource).not.toContain("safeUpdateImportSession(importTask.session, {\n          status: 'running'")
-    expect(browserImportsRepository).toContain("status IN ('pending', 'preparing', 'paused', 'failed', 'cancelled')")
+    expect(browserImportsRepository).toContain("['pending', 'preparing', 'paused', 'failed', 'cancelled'].includes(current.status)")
     expect(browserImportsRepository).toContain('导入图片暂存不完整')
-    expect(browserImportsRepository).toContain("status NOT IN ('completed', 'failed', 'cancelled', 'rolled_back')")
+    expect(browserImportsRepository).toContain("WHERE id = ? AND status = ?")
+    expect(browserImportsRepository).toContain('GREATEST(uploaded_count, ?)')
     expect(tauriImportCommands).toContain("status = 'failed'")
     expect(tauriImportCommands).toContain('无法完成空导入任务')
-    expect(tauriImportCommands).toContain("status NOT IN ('completed', 'failed', 'cancelled', 'rolled_back')")
+    expect(tauriImportCommands).toContain('GREATEST(uploaded_count, :uploaded_count)')
   })
 
   it('retries only idempotent import preparation commands after network failures', () => {
@@ -107,6 +110,7 @@ describe('import queue state machine', () => {
     expect(browserImportsRepository).toContain("status = 'running' AND locked_by = ?")
     expect(importStagingSource).toContain("status NOT IN ('completed', 'rolled_back')")
     expect(importStagingSource).toContain('!protectedSessionDirs.has(entry.name)')
+    expect(importStagingSource).toContain("const status = processableCount > 0 ? 'queued'")
     expect(tauriImportCommands).toContain('cleanup_new_paths')
     expect(tauriImportCommands).toContain('不能继续追加图片')
   })
@@ -135,8 +139,10 @@ describe('import queue state machine', () => {
       tauriImportCommands.indexOf('fn recover_stale_import_sessions'),
     )
     expect(nativeCommitSection).toContain('heartbeat_import_lease')
-    expect(nativeCommitSection).toContain(':lease_owner IS NULL')
-    expect(tauriImportCommands).toContain("status = 'running' AND locked_by = 'tauri'")
+    expect(nativeCommitSection).toContain('locked_by = :lease_guard')
+    expect(nativeCommitSection).toContain('导入保存只能由后台队列执行')
+    expect(tauriImportCommands).toContain("status = 'running' AND locked_by = :worker_id")
+    expect(tauriImportCommands).toContain('IMPORT_QUEUE_WORKER_ID')
     expect(tauriImportCommands).toContain('无法校验导入队列执行权')
   })
 
@@ -155,8 +161,10 @@ describe('import queue state machine', () => {
     expect(createSection).not.toContain('DELETE FROM import_items')
     expect(createSection).toContain('导入任务编号已被不同内容使用')
     expect(enqueueSection).toContain('"queued" | "running" | "completed"')
-    expect(enqueueSection).toContain('fs::metadata')
-    expect(enqueueSection).toContain('导入图片暂存不完整')
+    expect(enqueueSection.match(/"queued" \| "running" \| "completed"/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(enqueueSection).toContain('assert_import_session_ready')
+    expect(tauriImportCommands).toContain('fs::metadata')
+    expect(tauriImportCommands).toContain('导入图片暂存不完整')
   })
 
   it('wraps native asset staging in a transaction and preserves retry-safe files', () => {
@@ -175,8 +183,33 @@ describe('import queue state machine', () => {
       nativeUpsertStart,
       tauriImportCommands.indexOf('pub(crate) fn update_import_session', nativeUpsertStart),
     )
-    expect(browserImportsRepository.match(/SELECT status FROM import_sessions WHERE id = \? FOR UPDATE/g)).toHaveLength(2)
+    expect(browserImportsRepository.match(/SELECT status FROM import_sessions WHERE id = \? FOR UPDATE/g)?.length).toBeGreaterThanOrEqual(5)
     expect(nativeUpsertSection).toContain('SELECT status FROM import_sessions WHERE id = :id FOR UPDATE')
     expect(nativeUpsertSection).toContain('导入任务已经进入队列')
+  })
+
+  it('keeps failed items out of automatic batches until the user explicitly retries them', () => {
+    expect(importQueueSource).toContain("ii.status IN ('draft', 'rendered', 'compressed', 'uploaded')")
+    expect(browserImportsRepository).toContain("AND status IN ('draft', 'rendered', 'compressed', 'uploaded')")
+    expect(tauriImportCommands).toContain("AND status IN ('draft', 'rendered', 'compressed', 'uploaded')")
+    expect(browserImportsRepository).toContain("['failed', 'paused', 'cancelled'].includes(current.status)")
+    expect(tauriImportCommands).toContain('"failed" | "paused" | "cancelled"')
+  })
+
+  it('gives each native process a unique lease and retries only transient executor failures', () => {
+    expect(tauriImportCommands).toContain('format!("tauri-{}-{nonce:x}", std::process::id())')
+    expect(tauriImportCommands).toContain('transient_import_queue_error(error)')
+    expect(tauriImportCommands).toContain('next_retry_at = CASE')
+    expect(tauriImportCommands).toContain('IMPORT_QUEUE_MAX_RETRIES')
+    expect(tauriImportCommands).toContain('locked_by = :worker_id')
+  })
+
+  it('claims terminal cleanup before deleting retryable staging files', () => {
+    expect(browserImportsRepository).toContain('AND deleted_at IS NULL')
+    expect(browserImportsRepository).toContain("AND status IN (${statuses.map(() => '?').join(',')})")
+    expect(tauriImportCommands).toContain('AND deleted_at IS NULL AND status IN ({status_placeholders})')
+    expect(browserImportsRepository.indexOf('if (includeStaging) await removeImportSessionStaging')).toBeGreaterThan(
+      browserImportsRepository.indexOf('deletedSessionIds = []'),
+    )
   })
 })

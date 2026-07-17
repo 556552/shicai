@@ -149,7 +149,7 @@ export function ImportTaskPanel({
                     <span>取消</span>
                   </NativeButton>
                 ) : null}
-                {session.failedCount ? (
+                {session.failedCount && ['failed', 'paused', 'cancelled'].includes(session.status) ? (
                   <NativeButton className="native-action-button" onClick={
                     () => onRetryFailed(session)} disabled={busy}>
                     <RefreshCw size={15} />

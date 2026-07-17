@@ -51,10 +51,27 @@ function isDeadLocalImportWorker(lockLabel) {
 
 async function completeImportSessionIfIdle(conn, sessionId, workerId = '') {
   const lockFilter = workerId ? ' AND s.locked_by = ?' : ''
-  const params = workerId ? [sessionId, workerId, sessionId] : [sessionId, sessionId]
+  const params = workerId ? [sessionId, workerId] : [sessionId]
   const [result] = await conn.execute(
     `UPDATE import_sessions s
-     SET status = 'completed',
+     SET status = CASE
+           WHEN EXISTS (
+             SELECT 1 FROM import_items failed
+             WHERE failed.session_id = s.id AND failed.status = 'failed'
+           ) THEN 'failed'
+           ELSE 'completed'
+         END,
+         failed_count = (
+           SELECT COUNT(*) FROM import_items failed
+           WHERE failed.session_id = s.id AND failed.status = 'failed'
+         ),
+         error_message = CASE
+           WHEN EXISTS (
+             SELECT 1 FROM import_items failed
+             WHERE failed.session_id = s.id AND failed.status = 'failed'
+           ) THEN COALESCE(error_message, '部分导入项失败，可在任务报告中单独重试')
+           ELSE NULL
+         END,
          locked_by = NULL,
          locked_at = NULL,
          heartbeat_at = NULL,
@@ -65,8 +82,8 @@ async function completeImportSessionIfIdle(conn, sessionId, workerId = '') {
        AND NOT EXISTS (
          SELECT 1
          FROM import_items ii
-         WHERE ii.session_id = ?
-           AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
+         WHERE ii.session_id = s.id
+           AND ii.status IN ('draft', 'rendered', 'compressed', 'uploaded')
        )`,
     params,
   )
@@ -194,7 +211,7 @@ async function recoverKnownImportFailures(conn) {
        AND EXISTS (
          SELECT 1 FROM import_items ii
          WHERE ii.session_id = s.id
-           AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
+           AND ii.status IN ('draft', 'rendered', 'compressed', 'uploaded')
        )
        AND NOT EXISTS (
          SELECT 1 FROM import_audit_logs al
@@ -329,7 +346,7 @@ async function nextQueuedImportBatch(sessionId, workerId, limit = 80) {
                  AND ia.client_item_id = ii.client_item_id) AS asset_bytes
        FROM import_items ii
        WHERE ii.session_id = ?
-         AND ii.status NOT IN ('saved', 'skipped', 'rolled_back')
+         AND ii.status IN ('draft', 'rendered', 'compressed', 'uploaded')
        ORDER BY ii.sort_order ASC, ii.id ASC
        LIMIT ${batchLimit}`,
       [sessionId],

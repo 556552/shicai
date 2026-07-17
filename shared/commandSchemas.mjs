@@ -147,12 +147,17 @@ function validateCreateImportSession(payload) {
 
 function validateUpdateImportSession(payload) {
   const source = plainObject(payload)
+  const preparationStatuses = new Set(['pending', 'preparing', 'failed', 'cancelled'])
+  const status = source.status === undefined
+    ? undefined
+    : allowedValue(source.status, IMPORT_SESSION_STATUSES, '导入状态', 'pending')
+  if (status !== undefined && !preparationStatuses.has(status)) {
+    throw new Error('导入准备接口只能更新准备中、失败或取消状态')
+  }
   return {
     ...source,
     sessionId: positiveInteger(source.sessionId, '导入会话 ID'),
-    status: source.status === undefined
-      ? undefined
-      : allowedValue(source.status, IMPORT_SESSION_STATUSES, '导入状态', 'pending'),
+    status,
     preparedCount: source.preparedCount === undefined ? undefined : boundedInteger(source.preparedCount, '准备数量', 0, MAX_ARRAY_LENGTH, 0),
     uploadedCount: source.uploadedCount === undefined ? undefined : boundedInteger(source.uploadedCount, '上传数量', 0, MAX_ARRAY_LENGTH, 0),
     savedCount: source.savedCount === undefined ? undefined : boundedInteger(source.savedCount, '保存数量', 0, MAX_ARRAY_LENGTH, 0),
@@ -845,7 +850,7 @@ function validateImportItemAsset(payload) {
 function validateCommitImportSession(payload) {
   const source = validateImportSessionId(payload)
   return {
-    ...source,
+    sessionId: source.sessionId,
     clientItemIds: stringArray(source.clientItemIds, '导入条目客户端 ID', MAX_ARRAY_LENGTH)
       .map((id) => requiredString(id, '导入条目客户端 ID', 120)),
     autoDeduplicate: optionalBoolean(source.autoDeduplicate, '自动去重'),

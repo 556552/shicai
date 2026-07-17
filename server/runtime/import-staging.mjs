@@ -331,6 +331,7 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
          SUM(status = 'saved') AS saved_count,
          SUM(status = 'skipped') AS skipped_count,
          SUM(status = 'failed') AS failed_count,
+         SUM(status IN ('draft', 'rendered', 'compressed', 'uploaded')) AS processable_count,
          SUM(status NOT IN ('saved', 'skipped', 'rolled_back')) AS remaining_count
        FROM import_items
        WHERE session_id = ?`,
@@ -339,8 +340,9 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
     const savedCount = Number(countRows[0]?.saved_count ?? 0)
     const skippedCount = Number(countRows[0]?.skipped_count ?? 0)
     const failedCount = Number(countRows[0]?.failed_count ?? 0)
+    const processableCount = Number(countRows[0]?.processable_count ?? 0)
     const remainingCount = Number(countRows[0]?.remaining_count ?? 0)
-    const status = remainingCount === 0 && failedCount === 0 ? 'completed' : failedCount ? 'failed' : 'running'
+    const status = processableCount > 0 ? 'queued' : failedCount ? 'failed' : 'completed'
     await conn.execute(
       `UPDATE import_sessions
        SET status = ?,
@@ -349,7 +351,10 @@ async function restoreMissingImportMaterialAssets(conn, limit = 50) {
            failed_count = ?,
            checkpoint_json = ?,
            error_message = CASE WHEN ? = 0 THEN NULL ELSE error_message END,
-           completed_at = CASE WHEN ? IN ('completed', 'failed') THEN COALESCE(completed_at, CURRENT_TIMESTAMP) ELSE completed_at END
+           locked_by = NULL,
+           locked_at = NULL,
+           heartbeat_at = NULL,
+           completed_at = CASE WHEN ? IN ('completed', 'failed') THEN COALESCE(completed_at, CURRENT_TIMESTAMP) ELSE NULL END
        WHERE id = ?`,
       [
         status,
