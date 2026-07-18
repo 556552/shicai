@@ -36,11 +36,16 @@ import type {
   OperationJournalEntry,
   PagedResult,
   QuoteClickResult,
+  QuoteGroupExport,
+  QuoteItem,
+  QuotePage,
+  QuotePageQuery,
   RandomStatsMutationResult,
   RandomStatsRow,
   RecycleEntry,
   SaveGenerationHistoryResult,
 } from './appSupport'
+import type { QuoteSpotlightMode, QuoteSpotlightPreference } from './quoteSpotlightPreferences'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { GlobalSearchResponse } from './globalSearchTypes'
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
@@ -480,10 +485,23 @@ export function useQuoteBackend() {
       callBackend<MutationResult>('delete_quote', { id, materialGroupId }),
     deleteQuoteGroup: (id: number, materialGroupId: number | null) =>
       callBackend<MutationResult>('delete_quote_group', { id, materialGroupId }),
+    exportQuoteGroup: (groupId: number) =>
+      callBackend<QuoteGroupExport>('export_quote_group', { groupId }),
+    loadQuotePage: (query: QuotePageQuery) =>
+      callBackend<QuotePage>('load_quote_page', query),
+    pickSpotlightQuote: (payload: {
+      groupId: number
+      mode: QuoteSpotlightMode
+      dayKey: string
+      recentIds: number[]
+      fixedQuoteId: number | null
+    }) => callBackend<QuoteItem | null>('pick_quote_spotlight', payload),
     recordQuoteClick: (id: number) =>
       callBackend<QuoteClickResult>('record_quote_click', { id }),
     renameQuoteGroup: (id: number, name: string, materialGroupId: number | null) =>
       callBackend<MutationResult>('rename_quote_group', { id, name, materialGroupId }),
+    saveSpotlightPreference: (preference: QuoteSpotlightPreference) =>
+      callBackend<QuoteSpotlightPreference>('save_quote_spotlight_preference', { preference }),
     updateQuote: (
       id: number,
       value: string,

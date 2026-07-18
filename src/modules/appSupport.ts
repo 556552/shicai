@@ -111,6 +111,11 @@ export type AppSettings = {
   memoryPlanTags: string[]
   memoryPausedStates: MemoryPauseState[]
   memoryPausedGroupIds: number[]
+  quoteSpotlightMode?: 'daily' | 'random' | 'fixed'
+  quoteSpotlightVisibility?: 'auto' | 'compact' | 'hidden'
+  quoteSpotlightGroupId?: number | null
+  quoteSpotlightFixedQuoteId?: number | null
+  quoteSpotlightUpdatedAt?: string | null
 }
 
 export type SmartSeparatorSettings = {
@@ -243,6 +248,15 @@ export type QuoteItem = {
 }
 
 export type QuoteClickResult = Pick<QuoteItem, 'id' | 'clickCount' | 'lastClickedAt'>
+export type QuoteGroupExport = { content: string; total: number }
+
+export type QuotePage = PagedResult<QuoteItem> & {
+  groupTotal: number
+  enabledCount: number
+  totalWeight: number
+  pinnedCount: number
+  tags: string[]
+}
 
 export type TagStat = {
   id?: number
@@ -767,6 +781,15 @@ export type HistoryQueryPayload = {
 }
 export type QuoteStatusFilter = 'all' | 'enabled' | 'disabled' | 'pinned'
 export type QuoteSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'pinned_first'
+export type QuotePageQuery = {
+  groupId: number
+  searchTerm: string
+  statusFilter: QuoteStatusFilter
+  tagFilter: string
+  sortMode: QuoteSortMode
+  limit?: number
+  offset?: number
+}
 export type PwaInstallPromptEvent = Event & {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>

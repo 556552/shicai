@@ -5,6 +5,7 @@ import {
   readQuoteSpotlightPreference,
   writeQuoteSpotlightPreference,
 } from './quoteSpotlightPreferences'
+import { newerQuoteSpotlightPreference } from './quoteSpotlightSync'
 import { dailyWeightedQuote, localQuoteDayKey, nextWeightedQuote } from './quoteSpotlightSelection'
 import type { QuoteItem } from './appSupport'
 
@@ -33,9 +34,22 @@ describe('quote spotlight preferences', () => {
         setItem: (key: string, value: string) => values.set(key, value),
       },
     })
-    const preference = { fixedQuoteId: 2, mode: 'fixed' as const, selectedGroupId: 2, visibility: 'compact' as const }
+    const preference = {
+      fixedQuoteId: 2,
+      mode: 'fixed' as const,
+      selectedGroupId: 2,
+      updatedAt: '2026-07-18T08:00:00.000Z',
+      visibility: 'compact' as const,
+    }
     writeQuoteSpotlightPreference(preference)
     expect(readQuoteSpotlightPreference()).toEqual(preference)
+  })
+
+  it('resolves device conflicts with the most recently changed preference', () => {
+    const local = { ...DEFAULT_QUOTE_SPOTLIGHT_PREFERENCE, updatedAt: '2026-07-18T08:00:00.000Z' }
+    const remote = { ...local, mode: 'random' as const, updatedAt: '2026-07-18T09:00:00.000Z' }
+    expect(newerQuoteSpotlightPreference(local, remote)).toBe(remote)
+    expect(newerQuoteSpotlightPreference(remote, local)).toBe(remote)
   })
 
   it('keeps the daily quote stable and respects enabled weights', () => {

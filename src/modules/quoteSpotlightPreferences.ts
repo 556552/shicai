@@ -5,6 +5,7 @@ export type QuoteSpotlightPreference = {
   fixedQuoteId: number | null
   mode: QuoteSpotlightMode
   selectedGroupId: number | null
+  updatedAt: string | null
   visibility: QuoteSpotlightVisibility
 }
 
@@ -14,6 +15,7 @@ export const DEFAULT_QUOTE_SPOTLIGHT_PREFERENCE: QuoteSpotlightPreference = Obje
   fixedQuoteId: null,
   mode: 'daily',
   selectedGroupId: null,
+  updatedAt: null,
   visibility: 'auto',
 })
 
@@ -37,6 +39,10 @@ function positiveId(value: unknown) {
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
+function isoDate(value: unknown) {
+  return typeof value === 'string' && value.length <= 40 ? value : null
+}
+
 export function normalizeQuoteSpotlightPreference(value: unknown): QuoteSpotlightPreference {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_QUOTE_SPOTLIGHT_PREFERENCE }
   const source = value as Partial<QuoteSpotlightPreference>
@@ -46,6 +52,7 @@ export function normalizeQuoteSpotlightPreference(value: unknown): QuoteSpotligh
       ? source.mode as QuoteSpotlightMode
       : DEFAULT_QUOTE_SPOTLIGHT_PREFERENCE.mode,
     selectedGroupId: positiveId(source.selectedGroupId),
+    updatedAt: isoDate(source.updatedAt),
     visibility: QUOTE_SPOTLIGHT_VISIBILITIES.has(source.visibility as QuoteSpotlightVisibility)
       ? source.visibility as QuoteSpotlightVisibility
       : DEFAULT_QUOTE_SPOTLIGHT_PREFERENCE.visibility,

@@ -1,4 +1,5 @@
-import type { QuoteItem } from './appSupport'
+import type { AppData, QuoteItem } from './appSupport'
+import type { QuoteSpotlightMode } from './quoteSpotlightPreferences'
 
 export function localQuoteDayKey(date = new Date()) {
   const year = date.getFullYear()
@@ -53,4 +54,53 @@ export function nextWeightedQuote(
     if (threshold < 0) return item
   }
   return candidates[candidates.length - 1]
+}
+
+type SpotlightPicker = (payload: {
+  groupId: number
+  mode: QuoteSpotlightMode
+  dayKey: string
+  recentIds: number[]
+  fixedQuoteId: number | null
+}) => Promise<QuoteItem | null>
+
+function usableQuote(value: QuoteItem | null) {
+  return Boolean(value && Number.isSafeInteger(value.id) && value.id > 0 && value.value?.trim())
+}
+
+/** 后端覆盖超大库；离线或旧服务端自动回退到已载入候选。 */
+export async function resolve(options: {
+  enabledItems: QuoteItem[]
+  fixedQuoteId: number | null
+  groupId: number
+  mode: QuoteSpotlightMode
+  pickQuote: SpotlightPicker
+  recentIds: number[]
+}) {
+  const dayKey = localQuoteDayKey()
+  try {
+    const quote = await options.pickQuote({
+      groupId: options.groupId,
+      mode: options.mode,
+      dayKey,
+      recentIds: options.recentIds,
+      fixedQuoteId: options.fixedQuoteId,
+    })
+    if (quote && !usableQuote(quote)) throw new Error('语录响应无效')
+    return { fixedMissing: !quote && options.mode === 'fixed', quote }
+  } catch {
+    const quote = options.mode === 'random'
+      ? nextWeightedQuote(options.enabledItems, new Set(options.recentIds))
+      : dailyWeightedQuote(options.enabledItems, dayKey, options.groupId)
+    return { fixedMissing: false, quote }
+  }
+}
+
+export function cache(data: AppData | null, quote: QuoteItem) {
+  if (!data) return data
+  const index = data.quoteItems.findIndex((item) => item.id === quote.id)
+  if (index < 0) return { ...data, quoteItems: [...data.quoteItems, quote] }
+  const quoteItems = data.quoteItems.slice()
+  quoteItems[index] = quote
+  return { ...data, quoteItems }
 }

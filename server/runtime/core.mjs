@@ -7,6 +7,7 @@ import {
   loadSettings,
   normalizeDesiredRetention,
   normalizeMemoryAlgorithmMode,
+  saveQuoteSpotlightPreference,
   saveSettingsToDb,
 } from '../db/settings.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
@@ -1847,6 +1848,7 @@ export function createServerCommandContext() {
   runMediaConsistencyCheck,
   saveBackgroundAsset,
   saveMaterialAsset,
+  saveQuoteSpotlightPreference,
   saveSettingsToDb,
   sha256,
   softDeleteRows,

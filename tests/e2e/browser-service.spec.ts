@@ -109,6 +109,64 @@ test('local SQLite supports the core create, write and generate flow', async ({ 
   await expect(generated.json()).resolves.toMatchObject({ values: ['SQLite 本地素材'] })
 })
 
+test('quote spotlight supports paged libraries, stable picks and synced preferences', async ({ request }) => {
+  const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
+  const { token } = await verified.json()
+  const headers = { 'x-access-token': token }
+  const call = async (command: string, data: Record<string, unknown>) => {
+    const response = await request.post(`/api/${command}`, { headers, data })
+    expect(response.ok(), `${command}: ${await response.text()}`).toBe(true)
+    return response.json()
+  }
+
+  const created = await call('create_quote_group', { name: `分页语录 ${Date.now()}` })
+  const groupId = Number(created.data.quoteGroups.at(-1)?.id)
+  expect(groupId).toBeGreaterThan(0)
+  await call('add_quotes', {
+    groupId,
+    rawText: '第一条 #分页\n第二条 #分页\n第三条 #其他',
+    autoDeduplicate: true,
+    requestId: `quote-e2e-${groupId}`,
+  })
+
+  const page = await call('load_quote_page', {
+    groupId,
+    searchTerm: '第二条',
+    statusFilter: 'all',
+    tagFilter: '',
+    sortMode: 'updated_desc',
+    limit: 1,
+    offset: 0,
+  })
+  expect(page).toMatchObject({ total: 1, groupTotal: 3, enabledCount: 3, hasMore: false })
+  expect(page.items[0].value).toContain('第二条')
+  expect(page.tags).toEqual(expect.arrayContaining(['分页', '其他']))
+  const exported = await call('export_quote_group', { groupId })
+  expect(exported).toMatchObject({ total: 3 })
+  expect(exported.content.split('\n')).toHaveLength(3)
+
+  const pickPayload = { groupId, mode: 'daily', dayKey: '2026-07-18', recentIds: [], fixedQuoteId: null }
+  const firstPick = await call('pick_quote_spotlight', pickPayload)
+  const secondPick = await call('pick_quote_spotlight', pickPayload)
+  expect(secondPick.id).toBe(firstPick.id)
+  const click = await call('record_quote_click', { id: firstPick.id })
+  expect(click).toMatchObject({ id: firstPick.id, clickCount: 1 })
+
+  const updatedAt = '2026-07-18T09:30:00.000Z'
+  await call('save_quote_spotlight_preference', {
+    preference: { mode: 'fixed', visibility: 'compact', selectedGroupId: groupId, fixedQuoteId: firstPick.id, updatedAt },
+  })
+  const appDataResponse = await request.post('/api/load_app_data', { headers, data: {} })
+  const appData = await appDataResponse.json()
+  expect(appData.settings).toMatchObject({
+    quoteSpotlightMode: 'fixed',
+    quoteSpotlightVisibility: 'compact',
+    quoteSpotlightGroupId: groupId,
+    quoteSpotlightFixedQuoteId: firstPick.id,
+    quoteSpotlightUpdatedAt: updatedAt,
+  })
+})
+
 test('document import queue persists text and ordered multi-image material end to end', async ({ request }) => {
   const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
   const { token } = await verified.json()

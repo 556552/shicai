@@ -104,7 +104,7 @@ function QuoteDetailContent({
             </NativeButton>
             <NativeButton
               className={currentIsFixed ? 'native-action-button primary' : 'native-action-button'}
-              title={currentIsFixed ? '取消当前设备的固定展示' : '固定在当前设备的顶栏'}
+              title={currentIsFixed ? '取消所有设备的固定展示' : '固定到所有设备的顶栏'}
               onClick={() => onFixedQuoteChange(currentIsFixed ? null : currentQuote.id)}
             >
               <Pin size={17} fill={currentIsFixed ? 'currentColor' : 'none'} /><span>{currentIsFixed ? '取消固定' : '固定'}</span>

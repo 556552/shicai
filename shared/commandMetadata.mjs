@@ -13,6 +13,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'load_history_result',
   'global_search',
   'load_material_page',
+  'load_quote_page',
   'load_material_versions',
   'load_items_for_groups',
   'load_data_diagnostics',

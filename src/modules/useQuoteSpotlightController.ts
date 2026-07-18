@@ -1,22 +1,32 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
-import type { QuoteItem } from './appSupport'
+import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import type { AppData, AppSettings, QuoteItem } from './appSupport'
 import {
   writeQuoteSpotlightPreference,
   type QuoteSpotlightMode,
   type QuoteSpotlightPreference,
-  type QuoteSpotlightVisibility,
 } from './quoteSpotlightPreferences'
 
 const loadQuoteSpotlightSelection = () => import('./quoteSpotlightSelection')
+const loadQuoteSpotlightSync = () => import('./quoteSpotlightSync')
 const QUOTE_RECENT_LIMIT = 20
 
 type QuoteSpotlightControllerOptions = {
   currentQuote: QuoteItem | null
   currentQuoteId: number | null
+  appSettings: AppSettings | null
   enabledQuoteItems: QuoteItem[]
   onNotice: (message: string) => void
+  pickQuote: (payload: {
+    groupId: number
+    mode: QuoteSpotlightMode
+    dayKey: string
+    recentIds: number[]
+    fixedQuoteId: number | null
+  }) => Promise<QuoteItem | null>
   preference: QuoteSpotlightPreference
+  savePreference: (preference: QuoteSpotlightPreference) => Promise<QuoteSpotlightPreference>
   selectedGroupId: number | null
+  setAppData: Dispatch<SetStateAction<AppData | null>>
   setCurrentQuoteId: Dispatch<SetStateAction<number | null>>
   setPreference: Dispatch<SetStateAction<QuoteSpotlightPreference>>
   setSelectedGroupId: Dispatch<SetStateAction<number | null>>
@@ -26,54 +36,84 @@ type QuoteSpotlightControllerOptions = {
 export function useQuoteSpotlightController({
   currentQuote,
   currentQuoteId,
+  appSettings,
   enabledQuoteItems,
   onNotice,
+  pickQuote,
   preference,
+  savePreference,
   selectedGroupId,
+  setAppData,
   setCurrentQuoteId,
   setPreference,
   setSelectedGroupId,
 }: QuoteSpotlightControllerOptions) {
   const recentQuoteIdsRef = useRef<number[]>([])
 
+  const cacheQuote = useCallback((quote: QuoteItem) => {
+    void loadQuoteSpotlightSelection().then(({ cache }) => {
+      setAppData((current) => cache(current, quote))
+    })
+  }, [setAppData])
+
+  const updatePreference = useCallback((
+    partial: Partial<Pick<QuoteSpotlightPreference, 'fixedQuoteId' | 'mode' | 'visibility'>>,
+  ) => {
+    setPreference((current) => {
+      return { ...current, ...partial, updatedAt: new Date().toISOString() }
+    })
+  }, [setPreference])
+
   useEffect(() => {
     const fixedQuote = enabledQuoteItems.find((item) => item.id === preference.fixedQuoteId)
     if (preference.mode === 'fixed' && fixedQuote) {
       if (fixedQuote.id === currentQuoteId) return
-      const timer = window.setTimeout(() => setCurrentQuoteId(fixedQuote.id), 0)
-      return () => window.clearTimeout(timer)
+      queueMicrotask(() => setCurrentQuoteId(fixedQuote.id))
+      return
     }
     if (preference.mode === 'random' && enabledQuoteItems.some((item) => item.id === currentQuoteId)) return
+    if (preference.mode === 'daily' && enabledQuoteItems.some((item) => item.id === currentQuoteId)) return
+    if (!selectedGroupId) {
+      queueMicrotask(() => setCurrentQuoteId(null))
+      return
+    }
 
     let cancelled = false
-    void loadQuoteSpotlightSelection().then(({ dailyWeightedQuote, localQuoteDayKey, nextWeightedQuote }) => {
-      const nextQuote = preference.mode === 'random'
-        ? nextWeightedQuote(enabledQuoteItems, new Set(recentQuoteIdsRef.current))
-        : dailyWeightedQuote(enabledQuoteItems, localQuoteDayKey(), selectedGroupId)
-      if (!cancelled) setCurrentQuoteId(nextQuote?.id ?? null)
+    void loadQuoteSpotlightSelection().then(({ resolve }) => resolve({
+      enabledItems: enabledQuoteItems,
+      fixedQuoteId: preference.fixedQuoteId,
+      groupId: selectedGroupId,
+      mode: preference.mode,
+      pickQuote,
+      recentIds: recentQuoteIdsRef.current,
+    })).then(({ fixedMissing, quote }) => {
+      if (quote) cacheQuote(quote)
+      if (fixedMissing) updatePreference({ fixedQuoteId: null, mode: 'daily' })
+      if (!cancelled) setCurrentQuoteId(quote?.id ?? null)
     }).catch(() => {
       if (!cancelled) setCurrentQuoteId(enabledQuoteItems[0]?.id ?? null)
     })
     return () => { cancelled = true }
-  }, [currentQuoteId, enabledQuoteItems, preference.fixedQuoteId, preference.mode, selectedGroupId, setCurrentQuoteId])
+  }, [cacheQuote, currentQuoteId, enabledQuoteItems, pickQuote, preference.fixedQuoteId, preference.mode, selectedGroupId, setCurrentQuoteId, updatePreference])
 
   useEffect(() => {
     writeQuoteSpotlightPreference({ ...preference, selectedGroupId })
   }, [preference, selectedGroupId])
 
   useEffect(() => {
-    if (preference.mode !== 'fixed') return
-    if (enabledQuoteItems.some((item) => item.id === preference.fixedQuoteId)) return
-    const timer = window.setTimeout(() => {
-      setPreference((current) => {
-        if (current.mode !== 'fixed') return current
-        const next = { ...current, fixedQuoteId: null, mode: 'daily' as const }
-        writeQuoteSpotlightPreference(next)
-        return next
-      })
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [enabledQuoteItems, preference.fixedQuoteId, preference.mode, setPreference])
+    const cancelled = { current: false }
+    void loadQuoteSpotlightSync().then(({ schedule }) => schedule({
+      cancelled,
+      currentQuotePreference: preference,
+      selectedGroupId,
+      settings: appSettings,
+      savePreference,
+      setPreference,
+      setSelectedGroupId,
+      setCurrentQuoteId,
+    }))
+    return () => { cancelled.current = true }
+  }, [appSettings, preference, savePreference, selectedGroupId, setCurrentQuoteId, setPreference, setSelectedGroupId])
 
   useEffect(() => {
     if (preference.mode !== 'daily') return
@@ -83,39 +123,36 @@ export function useQuoteSpotlightController({
     return () => window.clearTimeout(timer)
   }, [preference.mode, selectedGroupId, setCurrentQuoteId])
 
-  function updatePreference(
-    partial: Partial<Pick<QuoteSpotlightPreference, 'fixedQuoteId' | 'mode' | 'visibility'>>,
-  ) {
-    setPreference((current) => {
-      const next = { ...current, ...partial }
-      writeQuoteSpotlightPreference(next)
-      return next
-    })
-  }
-
   function selectGroup(groupId: number | null) {
     recentQuoteIdsRef.current = []
     setPreference((current) => {
-      const next = { ...current, selectedGroupId: groupId }
-      writeQuoteSpotlightPreference(next)
-      return next
+      return { ...current, selectedGroupId: groupId, updatedAt: new Date().toISOString() }
     })
     setSelectedGroupId(groupId)
     setCurrentQuoteId(null)
   }
 
   async function refresh() {
-    if (!enabledQuoteItems.length) {
-      onNotice('当前语录库没有可用语录')
+    if (!selectedGroupId) {
+      onNotice('请先选择语录库')
       return
     }
     if (currentQuoteId) {
       recentQuoteIdsRef.current = [...recentQuoteIdsRef.current, currentQuoteId].slice(-QUOTE_RECENT_LIMIT)
     }
-    const nextQuote = await loadQuoteSpotlightSelection()
-      .then(({ nextWeightedQuote }) => nextWeightedQuote(enabledQuoteItems, new Set(recentQuoteIdsRef.current)))
-      .catch(() => enabledQuoteItems.find((item) => item.id !== currentQuoteId) ?? enabledQuoteItems[0])
-    if (!nextQuote) return
+    const { quote: nextQuote } = await loadQuoteSpotlightSelection().then(({ resolve }) => resolve({
+      enabledItems: enabledQuoteItems,
+      fixedQuoteId: null,
+      groupId: selectedGroupId,
+      mode: 'random',
+      pickQuote,
+      recentIds: recentQuoteIdsRef.current,
+    }))
+    if (nextQuote) cacheQuote(nextQuote)
+    if (!nextQuote) {
+      onNotice('当前语录库没有可用语录')
+      return
+    }
     updatePreference({ mode: 'random' })
     setCurrentQuoteId(nextQuote.id)
   }
@@ -140,9 +177,5 @@ export function useQuoteSpotlightController({
     setCurrentQuoteId(null)
   }
 
-  function changeVisibility(visibility: QuoteSpotlightVisibility) {
-    updatePreference({ visibility })
-  }
-
-  return { changeFixedQuote, changeMode, changeVisibility, refresh, selectGroup, updatePreference }
+  return { changeFixedQuote, changeMode, refresh, selectGroup, updatePreference }
 }
