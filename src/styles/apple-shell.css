@@ -128,19 +128,19 @@ body,
 
 .quote-widget {
   flex: 1 1 auto;
-  min-width: 280px;
-  max-width: 760px;
+  min-width: 260px;
+  max-width: 720px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  min-height: 42px;
-  border-color: var(--apple-separator);
+  gap: 4px;
+  padding: 4px 5px 4px 10px;
+  min-height: 48px;
+  border: 1px solid var(--apple-functional-glass-border);
   border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-secondary);
-  contain: layout paint;
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  backdrop-filter: blur(20px) saturate(1.6);
+  background: var(--apple-functional-glass);
+  box-shadow: var(--apple-functional-glass-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  backdrop-filter: blur(22px) saturate(1.45);
 }
 
 .quote-widget > svg,
@@ -149,14 +149,32 @@ body,
 }
 
 .quote-widget-body {
+  width: 100%;
   min-width: 0;
   flex: 1 1 auto;
 }
 
+.quote-widget-detail-anchor,
+.quote-widget-popover-anchor {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.quote-widget-popover-anchor {
+  width: 100%;
+}
+
+.quote-widget-popover-anchor .native-popover {
+  width: min(430px, calc(100vw - 32px));
+  max-width: min(430px, calc(100vw - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+
 .quote-click-target {
   position: relative;
-  min-height: 28px;
-  padding: 3px 6px;
+  min-height: 40px;
+  padding: 3px 7px;
   border: 0;
   border-radius: var(--apple-radius-control);
   appearance: none;
@@ -176,22 +194,6 @@ body,
   box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
-.quote-click-target.active {
-  animation: quote-click-pulse 240ms var(--apple-ease);
-}
-
-.quote-click-plus {
-  position: absolute;
-  top: 3px;
-  right: 6px;
-  color: var(--apple-accent);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 700;
-  pointer-events: none;
-  animation: quote-click-plus 520ms var(--apple-ease) forwards;
-}
-
 .quote-widget-body span,
 .quote-widget-body strong {
   display: block;
@@ -201,9 +203,52 @@ body,
   white-space: nowrap;
 }
 
-.quote-widget-group {
-  width: 132px;
-  flex: 0 0 132px;
+.quote-widget-body strong {
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.35;
+}
+
+.quote-widget-body .quote-widget-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 1px;
+  color: var(--apple-text-secondary);
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.quote-widget-meta small,
+.quote-widget-meta em {
+  min-width: 0;
+  overflow: hidden;
+  font-size: inherit;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quote-widget-meta em::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--apple-text-tertiary);
+}
+
+.quote-widget-compact .quote-widget-meta,
+.quote-widget-compact > svg,
+.quote-widget-compact .quote-widget-copy {
+  display: none;
+}
+
+.quote-widget-compact {
+  min-height: 42px;
+}
+
+.quote-detail-loading {
+  padding: 18px;
+  color: var(--apple-text-secondary);
+  text-align: center;
 }
 
 .topbar-actions,
@@ -254,27 +299,6 @@ body,
 .quote-editor-head strong,
 .memory-section-head strong {
   color: var(--apple-text);
-}
-
-@keyframes quote-click-pulse {
-  50% {
-    background: var(--semantic-action-soft);
-    transform: scale(0.985);
-  }
-}
-
-@keyframes quote-click-plus {
-  0% {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
 }
 
 .workspace {

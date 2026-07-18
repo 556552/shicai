@@ -1,6 +1,7 @@
 import { Check, Download, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
-import type { RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField, NativeTextArea, NativeTextField } from '../ui/native'
+import '../styles/apple-quote-manager-enhancements.css'
 import { quoteTags, type QuoteGroup, type QuoteItem, type QuoteSortMode, type QuoteStatusFilter } from './appSupport'
 
 export type QuoteManagerDialogProps = {
@@ -10,6 +11,7 @@ export type QuoteManagerDialogProps = {
   editingQuoteWeight: number
   enabledQuoteCount: number
   filteredQuoteItems: QuoteItem[]
+  filteredQuoteTotal: number
   groups: QuoteGroup[]
   newGroupName: string
   quoteInput: string
@@ -34,6 +36,7 @@ export type QuoteManagerDialogProps = {
   onEditingQuoteWeightChange: (value: number) => void
   onExportGroup: () => void | Promise<void>
   onImportQuotes: () => void | Promise<void>
+  onLoadMore: () => void
   onNewGroupNameChange: (value: string) => void
   onQuoteInputChange: (value: string) => void
   onRefreshQuote: () => void
@@ -61,6 +64,7 @@ export function QuoteManagerDialog({
   editingQuoteWeight,
   enabledQuoteCount,
   filteredQuoteItems,
+  filteredQuoteTotal,
   groups,
   newGroupName,
   quoteInput,
@@ -85,6 +89,7 @@ export function QuoteManagerDialog({
   onEditingQuoteWeightChange,
   onExportGroup,
   onImportQuotes,
+  onLoadMore,
   onNewGroupNameChange,
   onQuoteInputChange,
   onRefreshQuote,
@@ -103,6 +108,8 @@ export function QuoteManagerDialog({
   onTagFilterChange,
   onUpdateQuote,
 }: QuoteManagerDialogProps) {
+  const [addOpen, setAddOpen] = useState(() => !quoteItemsForGroup.length)
+
   return (
     <DialogPortal>
       <section
@@ -204,33 +211,38 @@ export function QuoteManagerDialog({
                   <span>{quoteItemsForGroup.length}{selectedGroup && quoteItemsForGroup.length < selectedGroup.itemCount ? `/${selectedGroup.itemCount}` : ''} 条</span>
                   <span>{enabledQuoteCount} 可用</span>
                   <span>权重 {quoteWeightSummary.totalWeight.toFixed(1)}</span>
-                  <span>{quoteWeightSummary.pinnedCount} 固定</span>
+                  <span>{quoteWeightSummary.pinnedCount} 置顶</span>
                 </div>
               </div>
 
-              <NativeTextArea
-                ref={quoteInputRef}
-                className="quote-input"
-                value={quoteInput}
-                onChange={(event) => onQuoteInputChange(event.target.value)}
-                placeholder="批量输入语录，一行一句"
-                spellCheck={false}
-              />
+              <details className="quote-add-disclosure" open={addOpen} onToggle={(event) => setAddOpen(event.currentTarget.open)}>
+                <summary><Plus size={17} /><span>添加或导入语录</span><small>支持一行一句的批量输入</small></summary>
+                <div className="quote-add-content">
+                  <NativeTextArea
+                    ref={quoteInputRef}
+                    className="quote-input"
+                    value={quoteInput}
+                    onChange={(event) => onQuoteInputChange(event.target.value)}
+                    placeholder="批量输入语录，一行一句"
+                    spellCheck={false}
+                  />
 
-              <div className="toolbar split">
-                <span className="helper-text">保存时自动跳过当前语录库内重复内容</span>
-                <div className="button-row">
-                  <NativeButton className="native-action-button" onClick={() => void onImportQuotes()} disabled={busy || !selectedGroup}>
-                    <Upload size={17} /><span>导入</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" onClick={() => void onExportGroup()} disabled={busy || !quoteItemsForGroup.length}>
-                    <Download size={17} /><span>导出</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button primary" onClick={() => void onAddQuotes()} disabled={busy || !selectedGroup || !quoteInput.trim()}>
-                    <Save size={17} /><span>保存语录</span>
-                  </NativeButton>
+                  <div className="toolbar split">
+                    <span className="helper-text">保存时自动跳过当前语录库内重复内容</span>
+                    <div className="button-row">
+                      <NativeButton className="native-action-button" onClick={() => void onImportQuotes()} disabled={busy || !selectedGroup}>
+                        <Upload size={17} /><span>导入</span>
+                      </NativeButton>
+                      <NativeButton className="native-action-button" onClick={() => void onExportGroup()} disabled={busy || !quoteItemsForGroup.length}>
+                        <Download size={17} /><span>导出</span>
+                      </NativeButton>
+                      <NativeButton className="native-action-button primary" onClick={() => void onAddQuotes()} disabled={busy || !selectedGroup || !quoteInput.trim()}>
+                        <Save size={17} /><span>保存语录</span>
+                      </NativeButton>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </details>
 
               <div className="list-tools quote-list-tools">
                 <NativeSearchField
@@ -245,7 +257,7 @@ export function QuoteManagerDialog({
                   onChange={(event) => onStatusFilterChange(event.target.value as QuoteStatusFilter)}
                   title="语录状态"
                 >
-                  <option value="all">全部状态</option><option value="enabled">仅启用</option><option value="disabled">仅停用</option><option value="pinned">仅固定</option>
+                  <option value="all">全部状态</option><option value="enabled">仅启用</option><option value="disabled">仅停用</option><option value="pinned">仅置顶</option>
                 </NativeMenu>
                 <NativeMenu
                   className="filter-select"
@@ -314,7 +326,7 @@ export function QuoteManagerDialog({
                       ) : (
                         <>
                           <strong>{quote.value}</strong>
-                          <span>权重 {quote.weight}{' · '}点击 {quote.clickCount ?? 0}{quote.pinned ? ' · 已固定' : ''}{quoteTags(quote).length ? ` · ${quoteTags(quote).map((tag) => `#${tag}`).join(' ')}` : ''}</span>
+                          <span>权重 {quote.weight}{' · '}点击 {quote.clickCount ?? 0}{quote.pinned ? ' · 已置顶' : ''}{quoteTags(quote).length ? ` · ${quoteTags(quote).map((tag) => `#${tag}`).join(' ')}` : ''}</span>
                         </>
                       )}
                     </div>
@@ -327,7 +339,7 @@ export function QuoteManagerDialog({
                         </>
                       ) : (
                         <>
-                          <NativeButton className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'} title={quote.pinned ? '取消固定' : '固定显示'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><Pin size={15} /></NativeButton>
+                          <NativeButton className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'} title={quote.pinned ? '取消置顶' : '置顶标记'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><Pin size={15} /></NativeButton>
                           <NativeButton className="native-icon-action compact" title="编辑" onClick={() => onStartEditingQuote(quote)} disabled={busy}><Pencil size={15} /></NativeButton>
                           <NativeButton className="native-icon-action compact danger" title="删除" onClick={() => onRequestDeleteQuote(quote)} disabled={busy}><Trash2 size={15} /></NativeButton>
                         </>
@@ -343,10 +355,25 @@ export function QuoteManagerDialog({
                     action={quoteItemsForGroup.length ? (
                       <NativeButton className="native-action-button" type="button" onClick={onResetFilters}><RefreshCw size={16} /><span>重置筛选</span></NativeButton>
                     ) : (
-                      <NativeButton className="native-action-button primary" type="button" onClick={() => quoteInputRef.current?.focus()}><Plus size={16} /><span>添加语录</span></NativeButton>
+                      <NativeButton
+                        className="native-action-button primary"
+                        type="button"
+                        onClick={() => {
+                          setAddOpen(true)
+                          window.setTimeout(() => quoteInputRef.current?.focus(), 0)
+                        }}
+                      ><Plus size={16} /><span>添加语录</span></NativeButton>
                     )}
                   />
                 )}
+                {filteredQuoteItems.length < filteredQuoteTotal ? (
+                  <div className="quote-list-more">
+                    <NativeButton className="native-action-button" type="button" onClick={onLoadMore}>
+                      <Plus size={16} /><span>继续显示更多</span>
+                    </NativeButton>
+                    <small>已显示 {filteredQuoteItems.length} / {filteredQuoteTotal}</small>
+                  </div>
+                ) : null}
               </div>
             </section>
           </div>

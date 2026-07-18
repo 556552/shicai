@@ -1,0 +1,53 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  DEFAULT_QUOTE_SPOTLIGHT_PREFERENCE,
+  normalizeQuoteSpotlightPreference,
+  readQuoteSpotlightPreference,
+  writeQuoteSpotlightPreference,
+} from './quoteSpotlightPreferences'
+import { dailyWeightedQuote, localQuoteDayKey, nextWeightedQuote } from './quoteSpotlightSelection'
+import type { QuoteItem } from './appSupport'
+
+const quotes: QuoteItem[] = [
+  { id: 1, groupId: 2, value: '第一条', tags: [], enabled: true, weight: 1, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
+  { id: 2, groupId: 2, value: '第二条', tags: [], enabled: true, weight: 3, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
+  { id: 3, groupId: 2, value: '已停用', tags: [], enabled: false, weight: 100, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
+]
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('quote spotlight preferences', () => {
+  it('normalizes unsafe stored values to public defaults', () => {
+    expect(normalizeQuoteSpotlightPreference({ mode: 'unknown', visibility: 'wide', selectedGroupId: -2 })).toEqual(
+      DEFAULT_QUOTE_SPOTLIGHT_PREFERENCE,
+    )
+  })
+
+  it('persists a valid preference without making storage mandatory', () => {
+    const values = new Map<string, string>()
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      },
+    })
+    const preference = { fixedQuoteId: 2, mode: 'fixed' as const, selectedGroupId: 2, visibility: 'compact' as const }
+    writeQuoteSpotlightPreference(preference)
+    expect(readQuoteSpotlightPreference()).toEqual(preference)
+  })
+
+  it('keeps the daily quote stable and respects enabled weights', () => {
+    const first = dailyWeightedQuote(quotes, '2026-07-18', 2)
+    const second = dailyWeightedQuote([...quotes].reverse(), '2026-07-18', 2)
+    expect(first?.id).toBe(second?.id)
+    expect(first?.enabled).toBe(true)
+    expect(localQuoteDayKey(new Date(2026, 6, 8))).toBe('2026-07-08')
+  })
+
+  it('avoids recent quotes until the candidate pool is exhausted', () => {
+    expect(nextWeightedQuote(quotes, new Set([1]), () => 0)?.id).toBe(2)
+    expect(nextWeightedQuote(quotes, new Set([1, 2]), () => 0)?.id).toBe(1)
+  })
+})

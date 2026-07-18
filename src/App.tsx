@@ -20,6 +20,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Quote,
   RefreshCw,
   Save,
   Search,
@@ -79,7 +80,6 @@ import {
   formatResult,
   parseResultForFullscreen,
   type ExtendedOutputFormat,
-  weightedPick,
 } from './random'
 import {
   generateRandomSelection,
@@ -120,6 +120,7 @@ import { useDialogA11y } from './modules/dialogA11y'
 import { DeferredDialogLoading } from './modules/deferredDialogLoading'
 import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
+import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
 import { SystemStatusNotice, TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { ResultActions } from './modules/resultActions'
 import {
@@ -167,6 +168,7 @@ import {
   MEMORY_NOTICE_KEY,
   MEMORY_REVIEW_PAGE_SIZE,
   MemoryInspector,
+  readQuoteSpotlightPreference,
   SAMPLE_TEXT,
   QuoteSpotlight,
   WorkspaceNavigation,
@@ -440,6 +442,7 @@ const QuoteManagerDialog = lazy(async () => ({ default: (await import('./modules
 const loadMemoryDialogs = () => import('./modules/memoryDialogs')
 const MemoryStudyDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryStudyDialog }))
 const MemoryTimelineDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryTimelineDialog }))
+const QUOTE_MANAGER_PAGE_SIZE = 120
 
 const loadFullscreenPresentation = () => import('./modules/resultFullscreenDialog')
 const ResultFullscreenDialog = lazy(async () => ({ default: (await loadFullscreenPresentation()).ResultFullscreenDialog }))
@@ -519,7 +522,11 @@ function App() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const [quoteManagerOpen, setQuoteManagerOpen] = useState(false)
-  const [selectedQuoteGroupId, setSelectedQuoteGroupId] = useState<number | null>(null)
+  const [quoteSpotlightPreference, setQuoteSpotlightPreference] = useState(() => readQuoteSpotlightPreference())
+  const [selectedQuoteGroupId, setSelectedQuoteGroupId] = useState<number | null>(
+    () => quoteSpotlightPreference.selectedGroupId,
+  )
+  const [quoteManagerVisibleLimit, setQuoteManagerVisibleLimit] = useState(QUOTE_MANAGER_PAGE_SIZE)
   const [newQuoteGroupName, setNewQuoteGroupName] = useState('')
   const [renamingQuoteGroupId, setRenamingQuoteGroupId] = useState<number | null>(null)
   const [renameQuoteGroupValue, setRenameQuoteGroupValue] = useState('')
@@ -1786,6 +1793,7 @@ function App() {
     currentQuote,
     enabledQuoteItems,
     filteredQuoteItems,
+    filteredQuoteTotal,
     quoteItemsForGroup,
     quoteTagOptions,
     quoteWeightSummary,
@@ -1793,12 +1801,36 @@ function App() {
   } = useQuoteWorkspaceData({
     data,
     currentQuoteId,
+    managerActive: quoteManagerOpen,
+    visibleLimit: quoteManagerVisibleLimit,
     selectedQuoteGroupId,
     quoteSearchTerm,
     quoteSortMode,
     quoteStatusFilter,
     quoteTagFilter,
   })
+  const {
+    changeFixedQuote,
+    changeMode: changeQuoteSpotlightMode,
+    refresh: refreshQuote,
+    selectGroup: selectQuoteGroup,
+    updatePreference: updateQuoteSpotlightPreference,
+  } = useQuoteSpotlightController({
+    currentQuote,
+    currentQuoteId,
+    enabledQuoteItems,
+    onNotice: setNotice,
+    preference: quoteSpotlightPreference,
+    selectedGroupId: selectedQuoteGroupId,
+    setCurrentQuoteId,
+    setPreference: setQuoteSpotlightPreference,
+    setSelectedGroupId: setSelectedQuoteGroupId,
+  })
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuoteManagerVisibleLimit(QUOTE_MANAGER_PAGE_SIZE), 0)
+    return () => window.clearTimeout(timer)
+  }, [quoteManagerOpen, quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter, selectedQuoteGroupId])
 
   const fallbackResultItems = useMemo(
     () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
@@ -1833,20 +1865,6 @@ function App() {
       (left, right) => right.lapseCount - left.lapseCount || timeValue(left.effectiveDueAt) - timeValue(right.effectiveDueAt),
     )
   }, [data?.memory.dueReviews, data?.memory.upcomingReviews])
-  useEffect(() => {
-    if (!enabledQuoteItems.length) {
-      const timer = window.setTimeout(() => setCurrentQuoteId(null), 0)
-      return () => window.clearTimeout(timer)
-    }
-    if (currentQuoteId && enabledQuoteItems.some((item) => item.id === currentQuoteId)) {
-      return
-    }
-    const pinnedQuote = enabledQuoteItems.find((item) => item.pinned)
-    const nextQuoteId = (pinnedQuote ?? weightedPick(enabledQuoteItems)).id
-    const timer = window.setTimeout(() => setCurrentQuoteId(nextQuoteId), 0)
-    return () => window.clearTimeout(timer)
-  }, [currentQuoteId, enabledQuoteItems])
-
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
   useEffect(() => {
@@ -5655,15 +5673,6 @@ function App() {
       setNotice(result.message)
     })
   }
-  function refreshQuote(forceRandom = true) {
-    if (!enabledQuoteItems.length) {
-      setNotice('当前语录库没有可用语录')
-      return
-    }
-    const pinnedQuotes = forceRandom ? [] : enabledQuoteItems.filter((item) => item.pinned)
-    const pool = pinnedQuotes.length ? pinnedQuotes : enabledQuoteItems
-    setCurrentQuoteId(weightedPick(pool).id)
-  }
   async function copyCurrentQuote() {
     if (!currentQuote?.value.trim()) return
     await copyResult(currentQuote.value)
@@ -5725,7 +5734,7 @@ function App() {
       setNewQuoteGroupName('')
       applyData(result.data)
       const nextGroup = result.data.quoteGroups.find((group) => group.name === name)
-      setSelectedQuoteGroupId(nextGroup?.id ?? result.data.quoteGroups[0]?.id ?? null)
+      selectQuoteGroup(nextGroup?.id ?? result.data.quoteGroups[0]?.id ?? null)
       setNotice(result.message)
     })
   }
@@ -5744,7 +5753,7 @@ function App() {
       const result = await quoteBackend.deleteQuoteGroup(group.id, selectedGroupId)
       if (selectedQuoteGroupId === group.id) {
         const fallback = result.data.quoteGroups.find((item) => item.id !== group.id)
-        setSelectedQuoteGroupId(fallback?.id ?? result.data.quoteGroups[0]?.id ?? null)
+        selectQuoteGroup(fallback?.id ?? result.data.quoteGroups[0]?.id ?? null)
       }
       applyData(result.data)
       setNotice(result.message)
@@ -5984,7 +5993,8 @@ function App() {
     }
 
     if (result.kind === 'quote') {
-      if (result.groupId) setSelectedQuoteGroupId(result.groupId)
+      if (result.groupId) selectQuoteGroup(result.groupId)
+      updateQuoteSpotlightPreference({ mode: 'random' })
       setCurrentQuoteId(result.targetId)
       setQuoteSearchTerm(query)
       setQuoteStatusFilter('all')
@@ -6204,23 +6214,28 @@ function App() {
             statusOk={statusOk}
           />
         </div>
-        <QuoteSpotlight
-          busy={busy}
-          currentQuote={currentQuote}
-          enabledQuoteCount={enabledQuoteItems.length}
-          groups={data?.quoteGroups ?? []}
-          selectedGroupId={selectedQuoteGroupId}
-          selectedGroupName={selectedQuoteGroup?.name ?? ''}
-          statusOk={statusOk}
-          onCopy={copyCurrentQuote}
-          onManage={() => setQuoteManagerOpen(true)}
-          onRecordClick={recordCurrentQuoteClick}
-          onRefresh={() => refreshQuote(true)}
-          onSelectGroup={(groupId) => {
-            setSelectedQuoteGroupId(groupId)
-            setCurrentQuoteId(null)
-          }}
-        />
+        {quoteSpotlightPreference.visibility !== 'hidden' ? (
+          <QuoteSpotlight
+            busy={busy}
+            currentQuote={currentQuote}
+            enabledQuoteCount={enabledQuoteItems.length}
+            fixedQuoteId={quoteSpotlightPreference.fixedQuoteId}
+            groups={data?.quoteGroups ?? []}
+            mode={quoteSpotlightPreference.mode}
+            selectedGroupId={selectedQuoteGroupId}
+            selectedGroupName={selectedQuoteGroup?.name ?? ''}
+            statusOk={statusOk}
+            visibility={quoteSpotlightPreference.visibility}
+            onCopy={copyCurrentQuote}
+            onFixedQuoteChange={changeFixedQuote}
+            onManage={() => setQuoteManagerOpen(true)}
+            onModeChange={changeQuoteSpotlightMode}
+            onNext={refreshQuote}
+            onOpenCurrentQuote={recordCurrentQuoteClick}
+            onSelectGroup={selectQuoteGroup}
+            onVisibilityChange={(visibility) => updateQuoteSpotlightPreference({ visibility })}
+          />
+        ) : null}
         <div className="topbar-actions" role="toolbar" aria-label="全局操作">
           <NativeButton className="native-icon-action" data-topbar-primary-action title="全局搜索" aria-label="全局搜索" onClick={() => openGlobalSearchCommand()}>
             <Search size={18} />
@@ -6273,6 +6288,11 @@ function App() {
                 <NativeButton onClick={() => { setTopbarMoreOpen(false); setQuoteManagerOpen(true) }} disabled={!statusOk || busy}>
                   <BookOpen size={17} /><span>语录管理</span>
                 </NativeButton>
+                {quoteSpotlightPreference.visibility === 'hidden' ? (
+                  <NativeButton onClick={() => { setTopbarMoreOpen(false); updateQuoteSpotlightPreference({ visibility: 'auto' }) }}>
+                    <Quote size={17} /><span>显示顶栏语录</span>
+                  </NativeButton>
+                ) : null}
                 {browserMode ? (
                   <NativeButton onClick={() => { setTopbarMoreOpen(false); void installPwa() }}>
                     <Download size={17} /><span>安装</span>
@@ -8191,6 +8211,7 @@ function App() {
           editingQuoteWeight={editingQuoteWeight}
           enabledQuoteCount={enabledQuoteItems.length}
           filteredQuoteItems={filteredQuoteItems}
+          filteredQuoteTotal={filteredQuoteTotal}
           groups={data?.quoteGroups ?? []}
           newGroupName={newQuoteGroupName}
           quoteInput={quoteInput}
@@ -8215,9 +8236,10 @@ function App() {
           onEditingQuoteWeightChange={setEditingQuoteWeight}
           onExportGroup={exportQuoteGroup}
           onImportQuotes={importQuotes}
+          onLoadMore={() => setQuoteManagerVisibleLimit((current) => Math.min(current + QUOTE_MANAGER_PAGE_SIZE, filteredQuoteTotal))}
           onNewGroupNameChange={setNewQuoteGroupName}
           onQuoteInputChange={setQuoteInput}
-          onRefreshQuote={() => refreshQuote(true)}
+          onRefreshQuote={refreshQuote}
           onRenameGroup={renameQuoteGroup}
           onRenameGroupValueChange={setRenameQuoteGroupValue}
           onRequestDeleteGroup={requestDeleteQuoteGroup}
@@ -8229,10 +8251,7 @@ function App() {
           }}
           onSaveEditingQuote={saveEditingQuote}
           onSearchTermChange={setQuoteSearchTerm}
-          onSelectGroup={(groupId) => {
-            setSelectedQuoteGroupId(groupId)
-            setCurrentQuoteId(null)
-          }}
+          onSelectGroup={selectQuoteGroup}
           onSortModeChange={setQuoteSortMode}
           onStartEditingQuote={startEditQuote}
           onStartRenameGroup={(group) => {

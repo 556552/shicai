@@ -37,6 +37,8 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
   ['src/modules/backgroundsWorkspacePage.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/FullscreenDynamicBackground.tsx', new Set(["../styles/apple-effects.css"])],
+  ['src/modules/QuoteSpotlightDetail.tsx', new Set(["../styles/apple-quote-spotlight-detail.css"])],
+  ['src/modules/quoteManagerDialog.tsx', new Set(["../styles/apple-quote-manager-enhancements.css"])],
   ['src/DocumentImportDialog.tsx', new Set(["./styles/apple-document-import.css"])],
 ])
 const VISUAL_ALGORITHM_FILES = new Set([

@@ -12,6 +12,8 @@ import {
 type QuoteWorkspaceOptions = {
   data: AppData | null
   currentQuoteId: number | null
+  managerActive: boolean
+  visibleLimit: number
   selectedQuoteGroupId: number | null
   quoteSearchTerm: string
   quoteSortMode: QuoteSortMode
@@ -32,15 +34,20 @@ export function useQuoteWorkspaceData(options: QuoteWorkspaceOptions) {
     () => quoteItemsForGroup.filter((item) => item.enabled && item.value.trim()),
     [quoteItemsForGroup],
   )
-  const quoteTagOptions = useMemo(() => uniqueTags(quoteItemsForGroup.flatMap(quoteTags)), [quoteItemsForGroup])
+  const quoteTagOptions = useMemo(
+    () => options.managerActive ? uniqueTags(quoteItemsForGroup.flatMap(quoteTags)) : [],
+    [options.managerActive, quoteItemsForGroup],
+  )
   const quoteWeightSummary = useMemo(() => {
+    if (!options.managerActive) return { totalWeight: 0, pinnedCount: 0 }
     const enabled = quoteItemsForGroup.filter((item) => item.enabled)
     return {
       totalWeight: enabled.reduce((sum, item) => sum + normalizedWeight(item.weight), 0),
       pinnedCount: quoteItemsForGroup.filter((item) => item.pinned).length,
     }
-  }, [quoteItemsForGroup])
-  const filteredQuoteItems = useMemo(() => {
+  }, [options.managerActive, quoteItemsForGroup])
+  const allFilteredQuoteItems = useMemo(() => {
+    if (!options.managerActive) return []
     const keyword = options.quoteSearchTerm.trim().toLowerCase()
     return quoteItemsForGroup
       .filter((item) => {
@@ -58,11 +65,24 @@ export function useQuoteWorkspaceData(options: QuoteWorkspaceOptions) {
         if (options.quoteSortMode === 'pinned_first') return Number(right.pinned) - Number(left.pinned)
         return timeValue(right.updatedAt) - timeValue(left.updatedAt)
       })
-  }, [options.quoteSearchTerm, options.quoteSortMode, options.quoteStatusFilter, options.quoteTagFilter, quoteItemsForGroup])
+  }, [options.managerActive, options.quoteSearchTerm, options.quoteSortMode, options.quoteStatusFilter, options.quoteTagFilter, quoteItemsForGroup])
+  const filteredQuoteItems = useMemo(
+    () => allFilteredQuoteItems.slice(0, Math.max(1, options.visibleLimit)),
+    [allFilteredQuoteItems, options.visibleLimit],
+  )
   const currentQuote = useMemo(
     () => options.data?.quoteItems.find((item) => item.id === options.currentQuoteId) ?? null,
     [options.currentQuoteId, options.data?.quoteItems],
   )
 
-  return { currentQuote, enabledQuoteItems, filteredQuoteItems, quoteItemsForGroup, quoteTagOptions, quoteWeightSummary, selectedQuoteGroup }
+  return {
+    currentQuote,
+    enabledQuoteItems,
+    filteredQuoteItems,
+    filteredQuoteTotal: allFilteredQuoteItems.length,
+    quoteItemsForGroup,
+    quoteTagOptions,
+    quoteWeightSummary,
+    selectedQuoteGroup,
+  }
 }

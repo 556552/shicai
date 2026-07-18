@@ -8,6 +8,7 @@ export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   footer?: ReactNode
   label: string
   onClose?: () => void
+  overlayClassName?: string
   title?: ReactNode
 }
 
@@ -18,11 +19,12 @@ export function NativeSheet({
   footer,
   label,
   onClose,
+  overlayClassName,
   title,
   ...props
 }: NativeSheetProps) {
   return (
-    <section className="native-sheet-overlay" role="dialog" aria-modal="true" aria-label={label}>
+    <section className={nativeClassNames('native-sheet-overlay', overlayClassName)} role="dialog" aria-modal="true" aria-label={label}>
       <div className={nativeClassNames('native-sheet', className)} {...props}>
         {title || description || onClose ? (
           <header className="native-sheet-header">

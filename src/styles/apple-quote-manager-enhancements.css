@@ -1,0 +1,77 @@
+.quote-add-disclosure {
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.quote-add-disclosure > summary {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--apple-text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.quote-add-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.quote-add-disclosure > summary > svg {
+  color: var(--apple-accent);
+}
+
+.quote-add-disclosure > summary small {
+  justify-self: end;
+  color: var(--apple-text-secondary);
+}
+
+.quote-add-disclosure[open] > summary {
+  border-bottom: 1px solid var(--apple-separator);
+}
+
+.quote-add-content {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+}
+
+.quote-item-list {
+  flex: 1 1 auto;
+}
+
+.quote-list-more {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 10px;
+  color: var(--apple-text-secondary);
+}
+
+@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+  .quote-add-disclosure > summary {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .quote-add-disclosure > summary small {
+    display: none;
+  }
+
+  .quote-add-content .toolbar.split {
+    align-items: stretch;
+  }
+
+  .quote-add-content .toolbar.split > .helper-text {
+    text-align: left;
+  }
+
+  .quote-add-content .button-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

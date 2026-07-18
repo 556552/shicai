@@ -23,6 +23,7 @@ export type {
 export * from './memory'
 export * from './quotes'
 export * from './QuoteSpotlight'
+export * from './quoteSpotlightPreferences'
 export * from './ops'
 export * from './globalSearchTypes'
 export * from './automationTypes'

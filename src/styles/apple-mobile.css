@@ -163,10 +163,10 @@
     max-width: none;
     min-height: var(--apple-touch-height);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(94px, 124px) repeat(3, var(--apple-touch-height));
+    grid-template-columns: minmax(0, 1fr) repeat(3, var(--apple-touch-height));
     gap: 4px;
     padding: 4px;
-    overflow: hidden;
+    overflow: visible;
   }
 
   .topbar .quote-widget > svg {
@@ -260,10 +260,21 @@
     padding-inline: 8px;
   }
 
-  .quote-widget-group {
-    width: 100%;
+  .quote-widget-detail-anchor,
+  .quote-widget-popover-anchor {
     min-width: 0;
-    padding: 0 8px;
+    width: 100%;
+  }
+
+  .quote-widget-popover-anchor .native-popover {
+    display: none;
+  }
+
+  .quote-widget-body strong {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .result-source {
@@ -1733,11 +1744,11 @@
 
 @media (max-width: 480px) {
   .topbar .quote-widget {
-    grid-template-columns: minmax(0, 1fr) repeat(2, var(--apple-touch-height));
+    grid-template-columns: minmax(0, 1fr) var(--apple-touch-height);
   }
 
-  .quote-widget-group,
-  .quote-widget-manage {
+  .quote-widget-copy,
+  .quote-widget-more {
     display: none;
   }
 }
