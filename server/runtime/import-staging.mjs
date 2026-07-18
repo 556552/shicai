@@ -478,13 +478,15 @@ async function directorySize(dir) {
   return total
 }
 
-async function importStorageStatus(requiredBytes = 0) {
+async function importStorageStatus(requiredBytes = 0, options = {}) {
   await mkdir(dataDir, { recursive: true })
   const stats = await statfs(dataDir)
   const freeBytes = Number(stats.bavail) * Number(stats.bsize)
   const totalBytes = Number(stats.blocks) * Number(stats.bsize)
-  const materialBytes = await directorySize(materialUploadDir)
-  const stagingBytes = await directorySize(importStagingDir)
+  // Per-image staging only needs the expensive recursive scan when a library quota is active.
+  const scanUsage = !options.skipUsageScan || Boolean(IMPORT_LIBRARY_QUOTA_BYTES)
+  const materialBytes = scanUsage ? await directorySize(materialUploadDir) : 0
+  const stagingBytes = scanUsage ? await directorySize(importStagingDir) : 0
   const required = Math.ceil(Number(requiredBytes) || 0)
   const diskOk = freeBytes - required > IMPORT_DISK_WATERMARK_BYTES
   const quotaOk = !IMPORT_LIBRARY_QUOTA_BYTES || materialBytes + stagingBytes + required <= IMPORT_LIBRARY_QUOTA_BYTES

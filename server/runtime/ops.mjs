@@ -18,6 +18,8 @@ import {
   OPS_BACKUP_MAX_AGE_HOURS,
   OPS_DISK_MAX_USED_PERCENT,
   OPS_DISK_MIN_FREE_BYTES,
+  OPS_IMPORT_RETRY_ALERT_THRESHOLD,
+  OPS_IMPORT_STAGING_MAX_BYTES,
   accessLogPath,
   alertStatePath,
   auditLogPath,
@@ -31,6 +33,7 @@ import {
   remoteBackupStatePath,
 } from './config.mjs'
 import { performanceStatus } from './performance.mjs'
+import { importStorageStatus } from './import-staging.mjs'
 
 const startedAt = new Date().toISOString()
 const IMAGE_STORAGE_STATUS_TTL_MS = 30_000
@@ -257,16 +260,27 @@ async function importQueueReport() {
          ORDER BY updated_at DESC, id DESC
          LIMIT 5`,
       )
+      const [retryRows] = await conn.execute(
+        `SELECT COUNT(*) AS count, COALESCE(MAX(retry_count), 0) AS max_retry_count
+         FROM import_sessions
+         WHERE deleted_at IS NULL
+           AND status IN ('queued', 'running')
+           AND retry_count >= ?`,
+        [OPS_IMPORT_RETRY_ALERT_THRESHOLD],
+      )
       const queued = counts.get('queued') ?? 0
       const running = counts.get('running') ?? 0
       const failed = counts.get('failed') ?? 0
       const stale = Number(staleRows[0]?.count ?? 0)
+      const retrying = Number(retryRows[0]?.count ?? 0)
       return {
         ok: failed === 0 && stale === 0,
         queued,
         running,
         failed,
         stale,
+        retrying,
+        maxRetryCount: Number(retryRows[0]?.max_retry_count ?? 0),
         oldestQueuedAt: rows.find((row) => row.status === 'queued')?.oldest_at ?? null,
         recentFailures: failedRows.map((row) => ({
           id: Number(row.id),
@@ -277,7 +291,7 @@ async function importQueueReport() {
       }
     })
   } catch (error) {
-    return { ok: false, queued: 0, running: 0, failed: 0, stale: 0, oldestQueuedAt: null, recentFailures: [], message: errorMessage(error) }
+    return { ok: false, queued: 0, running: 0, failed: 0, stale: 0, retrying: 0, maxRetryCount: 0, oldestQueuedAt: null, recentFailures: [], message: errorMessage(error) }
   }
 }
 
@@ -902,6 +916,12 @@ function buildOpsAlerts(status) {
   if ((status.importQueue?.queued ?? 0) > 100) {
     alerts.push({ code: 'import_queue_backlog', level: 'warning', message: `导入队列积压 ${status.importQueue.queued} 个任务` })
   }
+  if (status.importQueue?.retrying) {
+    alerts.push({ code: 'import_queue_retrying', level: 'warning', message: `导入队列有 ${status.importQueue.retrying} 个任务连续重试，最高 ${status.importQueue.maxRetryCount ?? 0} 次` })
+  }
+  if (OPS_IMPORT_STAGING_MAX_BYTES && (status.importStorage?.stagingBytes ?? 0) >= OPS_IMPORT_STAGING_MAX_BYTES) {
+    alerts.push({ code: 'import_staging_backlog', level: 'warning', message: `导入暂存文件已占用 ${status.importStorage.stagingBytes} 字节` })
+  }
   for (const alert of status.performance?.alerts ?? []) alerts.push(alert)
   return alerts
 }
@@ -1001,7 +1021,7 @@ async function publicHealthStatusSource() {
 }
 
 async function opsStatus() {
-  const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, performance, version, migration, importQueue] = await Promise.all([
+  const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, performance, version, migration, importQueue, importStorage] = await Promise.all([
     databaseHealth(),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
@@ -1016,6 +1036,7 @@ async function opsStatus() {
     versionReport(),
     migrationReport(),
     importQueueReport(),
+    importStorageStatus(),
   ])
   const status = {
     ok: Boolean(database.ok && disk.ok && (!remoteBackup.enabled || remoteBackup.ok) && migration.ok && importQueue.ok),
@@ -1026,6 +1047,7 @@ async function opsStatus() {
     version,
     migration,
     importQueue,
+    importStorage,
     database,
     disk,
     backup,
@@ -1052,6 +1074,7 @@ async function opsStatus() {
 }
 
 export {
+  buildOpsAlerts,
   createDiagnosticBundle,
   loadDataDiagnostics,
   notifyOpsAlerts,

@@ -2470,15 +2470,29 @@ fn backup_asset_limit_bytes() -> u64 {
     read_u64_env(BACKUP_ASSET_LIMIT_ENV, DEFAULT_BACKUP_ASSET_BYTES, 1024 * 1024)
 }
 
-fn import_storage_status(app: &AppHandle, required_bytes: u64) -> AppResult<serde_json::Value> {
+fn import_storage_status(
+    app: &AppHandle,
+    required_bytes: u64,
+    skip_usage_scan: bool,
+) -> AppResult<serde_json::Value> {
     let data_dir = app_config_dir(app)?;
     fs::create_dir_all(&data_dir).map_err(|err| format!("无法创建数据目录：{err}"))?;
-    let material_bytes = directory_size(&material_upload_dir(app)?);
-    let staging_bytes = directory_size(&import_staging_dir(app)?);
+    let quota_bytes = import_library_quota_bytes();
+    // Per-image staging avoids a quadratic directory walk when no quota is configured.
+    let scan_usage = !skip_usage_scan || quota_bytes > 0;
+    let material_bytes = if scan_usage {
+        directory_size(&material_upload_dir(app)?)
+    } else {
+        0
+    };
+    let staging_bytes = if scan_usage {
+        directory_size(&import_staging_dir(app)?)
+    } else {
+        0
+    };
     let free_bytes = disk_available_bytes(&data_dir).unwrap_or(0);
     let disk_ok = free_bytes == 0
         || free_bytes.saturating_sub(required_bytes) > IMPORT_DISK_WATERMARK_BYTES;
-    let quota_bytes = import_library_quota_bytes();
     let quota_ok = quota_bytes == 0
         || material_bytes
             .saturating_add(staging_bytes)

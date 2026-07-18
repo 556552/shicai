@@ -11,6 +11,7 @@ COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
 CLEANUP_DOCKER_IMAGES="${CLEANUP_DOCKER_IMAGES:-1}"
 ROLLBACK_IMAGE_KEEP="${ROLLBACK_IMAGE_KEEP:-2}"
+BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-0}"
 DEPLOY_BUILD_MODE="${DEPLOY_BUILD_MODE:-local}"
 LOCAL_IMAGE_PLATFORM="${LOCAL_IMAGE_PLATFORM:-linux/amd64}"
 REMOTE_DOCKER_BUILD="${REMOTE_DOCKER_BUILD:-0}"
@@ -47,6 +48,11 @@ LOCAL_OVERRIDE_BUILD_ARG_KEYS=(
 
 if [[ "${CLEANUP_DOCKER_IMAGES}" == "1" && ! "${ROLLBACK_IMAGE_KEEP}" =~ ^[0-9]+$ ]]; then
   echo "ROLLBACK_IMAGE_KEEP 必须是非负整数" >&2
+  exit 1
+fi
+
+if [[ "${BACKUP_BEFORE_DEPLOY}" != "0" && "${BACKUP_BEFORE_DEPLOY}" != "1" ]]; then
+  echo "BACKUP_BEFORE_DEPLOY 只能是 0 或 1" >&2
   exit 1
 fi
 
@@ -109,7 +115,7 @@ cleanup_remote_images() {
   fi
 
   echo "清理 Docker 镜像残留"
-  if ! remote "set -e; docker image prune -f; docker images '${APP_REPOSITORY}' --format '{{.Repository}}:{{.Tag}}' | grep '^${APP_REPOSITORY}:rollback-' | sort -r | tail -n +$((ROLLBACK_IMAGE_KEEP + 1)) | xargs -r docker rmi"; then
+  if ! remote "set -e; docker ps -aq --filter status=exited --filter label=org.opencontainers.image.source=random-token-studio | xargs -r docker rm; docker image prune -f; docker builder prune -f; docker images '${APP_REPOSITORY}' --format '{{.Repository}}:{{.Tag}}' | grep '^${APP_REPOSITORY}:rollback-' | sort -r | tail -n +$((ROLLBACK_IMAGE_KEEP + 1)) | xargs -r docker rmi"; then
     echo "Docker 镜像清理失败，已跳过" >&2
   fi
 }
@@ -243,11 +249,11 @@ fi
 
 APP_EXISTS="$(remote "if [ -d '${APP_DIR}' ]; then echo 1; else echo 0; fi")"
 
-if [[ "${SKIP_BACKUP:-0}" != "1" && "${APP_EXISTS}" == "1" ]]; then
+if [[ "${BACKUP_BEFORE_DEPLOY}" == "1" && "${APP_EXISTS}" == "1" ]]; then
   echo "生成发布前完整备份"
   remote "set -a; if [ -f '${APP_DIR}/.env' ]; then . '${APP_DIR}/.env'; fi; set +a; cd '${APP_DIR}' && APP_DIR='${APP_DIR}' DB_NAME=\"\${DB_NAME:-random_token_studio}\" bash scripts/cloud-full-backup.sh"
 else
-  echo "跳过发布前完整备份"
+  echo "部署不生成完整备份；由定时备份任务负责"
 fi
 
 echo "保存代码回滚点：${ROLLBACK_DIR}"

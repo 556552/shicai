@@ -9,6 +9,7 @@ on:
       - 'src-tauri/**'
       - 'tests/e2e/**'
       - 'scripts/check-performance-budget.mjs'
+      - 'scripts/test-import-*.mjs'
       - 'performance-budget.json'
       - 'playwright.config.ts'
       - 'package*.json'
@@ -28,6 +29,7 @@ on:
       - 'src-tauri/**'
       - 'tests/e2e/**'
       - 'scripts/check-performance-budget.mjs'
+      - 'scripts/test-import-*.mjs'
       - 'performance-budget.json'
       - 'playwright.config.ts'
       - 'package*.json'
@@ -43,6 +45,18 @@ on:
 jobs:
   contracts-and-performance:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -55,6 +69,24 @@ jobs:
       - run: npm run check:desktop
       - run: npm run check:release
       - run: npx tsc -b --noEmit --pretty false
+      - run: npm run build
+      - run: npm run test:import:resilience
+      - run: npm run test:import:mysql-resilience
+      - run: npm run test:import:soak
+
+  windows-desktop-import:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+      - run: npm ci
+      - run: npm run check:desktop
+      - run: cargo check --locked
+        working-directory: src-tauri
       - run: npm run build
 
   webkit-axe-and-page-baselines:

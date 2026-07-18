@@ -51,6 +51,7 @@ export function createImportsRepository(ctx) {
     writeOperationJournal,
   } = ctx
   const IMPORT_SESSION_LIST_ITEM_LIMIT = 24
+  const IMPORT_ITEM_UPSERT_BATCH_SIZE = 40
 
   async function assertImportStagingFiles(assetRows) {
     const files = assetRows.flatMap((row) => [
@@ -307,7 +308,7 @@ export function createImportsRepository(ctx) {
         thumbnailMimeType: payload.thumbnailMimeType,
         thumbnailDataBase64: payload.thumbnailDataBase64,
       })
-      const capacity = await importStorageStatus(image.buffer.length + (image.thumbnail?.buffer.length ?? 0))
+      const capacity = await importStorageStatus(image.buffer.length + (image.thumbnail?.buffer.length ?? 0), { skipUsageScan: true })
       if (!capacity.ok) throw new Error(capacity.warning)
       return withConfiguredConn(async (conn) => {
         const session = await loadImportSession(conn, sessionId)
@@ -1086,34 +1087,36 @@ export function createImportsRepository(ctx) {
               Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : index,
             ]
           })
-          await conn.query(
-            `INSERT INTO import_items
-              (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content, tags_json,
-               source_meta_json, content_hash, perceptual_hash, image_width, image_height, original_size,
-               compressed_size, staging_file_path, material_item_id, error_message, retry_count, sort_order)
-             VALUES ?
-             ON DUPLICATE KEY UPDATE
-               target_group_id = VALUES(target_group_id),
-               status = VALUES(status),
-               item_type = VALUES(item_type),
-               title = VALUES(title),
-               text_preview = VALUES(text_preview),
-               text_content = VALUES(text_content),
-               tags_json = VALUES(tags_json),
-               source_meta_json = VALUES(source_meta_json),
-               content_hash = VALUES(content_hash),
-               perceptual_hash = VALUES(perceptual_hash),
-               image_width = VALUES(image_width),
-               image_height = VALUES(image_height),
-               original_size = VALUES(original_size),
-               compressed_size = VALUES(compressed_size),
-               staging_file_path = VALUES(staging_file_path),
-               material_item_id = VALUES(material_item_id),
-               error_message = VALUES(error_message),
-               retry_count = VALUES(retry_count),
-               sort_order = VALUES(sort_order)`,
-            [values],
-          )
+          for (let start = 0; start < values.length; start += IMPORT_ITEM_UPSERT_BATCH_SIZE) {
+            await conn.query(
+              `INSERT INTO import_items
+                (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content, tags_json,
+                 source_meta_json, content_hash, perceptual_hash, image_width, image_height, original_size,
+                 compressed_size, staging_file_path, material_item_id, error_message, retry_count, sort_order)
+               VALUES ?
+               ON DUPLICATE KEY UPDATE
+                 target_group_id = VALUES(target_group_id),
+                 status = VALUES(status),
+                 item_type = VALUES(item_type),
+                 title = VALUES(title),
+                 text_preview = VALUES(text_preview),
+                 text_content = VALUES(text_content),
+                 tags_json = VALUES(tags_json),
+                 source_meta_json = VALUES(source_meta_json),
+                 content_hash = VALUES(content_hash),
+                 perceptual_hash = VALUES(perceptual_hash),
+                 image_width = VALUES(image_width),
+                 image_height = VALUES(image_height),
+                 original_size = VALUES(original_size),
+                 compressed_size = VALUES(compressed_size),
+                 staging_file_path = VALUES(staging_file_path),
+                 material_item_id = VALUES(material_item_id),
+                 error_message = VALUES(error_message),
+                 retry_count = VALUES(retry_count),
+                 sort_order = VALUES(sort_order)`,
+              [values.slice(start, start + IMPORT_ITEM_UPSERT_BATCH_SIZE)],
+            )
+          }
           await writeImportAudit(conn, sessionId, 'upsert_items', null, null, { count: items.length })
           await conn.commit()
           return { savedCount: values.length }

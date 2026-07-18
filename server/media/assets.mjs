@@ -18,8 +18,8 @@ import {
 
 const mediaDir = path.dirname(fileURLToPath(import.meta.url))
 
-export const MEDIA_PROJECT_ROOT = path.resolve(mediaDir, '..', '..')
-export const MEDIA_DATA_DIR = path.join(MEDIA_PROJECT_ROOT, 'server-data')
+export const MEDIA_PROJECT_ROOT = path.resolve(process.env.APP_RESOURCE_ROOT || path.resolve(mediaDir, '..', '..'))
+export const MEDIA_DATA_DIR = path.resolve(process.env.APP_DATA_DIR || path.join(MEDIA_PROJECT_ROOT, 'server-data'))
 export const materialUploadDir = path.join(MEDIA_DATA_DIR, 'uploads', 'materials')
 export const backgroundUploadDir = path.join(MEDIA_DATA_DIR, 'uploads', 'backgrounds')
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024

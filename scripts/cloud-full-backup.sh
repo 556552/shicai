@@ -4,6 +4,7 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/random-token-studio/app}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/random-token-studio/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
+BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-14}"
 RECYCLE_BIN_RETENTION_DAYS="${RECYCLE_BIN_RETENTION_DAYS:-${RETENTION_DAYS}}"
 DB_NAME="${DB_NAME:-random_token_studio}"
 BACKUP_REMOTE_DEST="${BACKUP_REMOTE_DEST:-}"
@@ -77,6 +78,31 @@ cleanup() {
 }
 
 trap cleanup EXIT
+
+cleanup_old_backups() {
+  local archive
+  local index
+  local -a archives
+  while IFS= read -r archive; do
+    rm -f -- "${archive}" "${archive}.sha256"
+  done < <(find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'random_token_studio_full-*.tar.gz' -mtime "+${RETENTION_DAYS}" -print)
+
+  mapfile -t archives < <(find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'random_token_studio_full-*.tar.gz' -print | sort -r)
+  for ((index = BACKUP_KEEP_COUNT; index < ${#archives[@]}; index++)); do
+    rm -f -- "${archives[index]}" "${archives[index]}.sha256"
+  done
+  echo "旧备份已清理：保留 ${RETENTION_DAYS} 天内最近 ${BACKUP_KEEP_COUNT} 份"
+}
+
+if [[ ! "${RETENTION_DAYS}" =~ ^[0-9]+$ ]]; then
+  echo "RETENTION_DAYS 必须是非负整数"
+  exit 1
+fi
+
+if [[ ! "${BACKUP_KEEP_COUNT}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "BACKUP_KEEP_COUNT 必须是正整数"
+  exit 1
+fi
 
 purge_recycle_bin() {
   if [[ "${RECYCLE_BIN_RETENTION_DAYS}" == "disabled" ]]; then
@@ -220,9 +246,7 @@ if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
 fi
 
 purge_recycle_bin
-
-find "${BACKUP_DIR}" -name 'random_token_studio_full-*.tar.gz' -mtime "+${RETENTION_DAYS}" -delete
-find "${BACKUP_DIR}" -name 'random_token_studio_full-*.tar.gz.sha256' -mtime "+${RETENTION_DAYS}" -delete
+cleanup_old_backups
 
 mkdir -p server-data
 cat > server-data/backup-status.json <<EOF

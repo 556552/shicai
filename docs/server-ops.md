@@ -100,11 +100,11 @@ bash scripts/cloud-restore-drill.sh /opt/random-token-studio/backups/random_toke
 安装定时备份：
 
 ```bash
-BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
+BACKUP_CRON_SCHEDULE="30 3 * * *" BACKUP_INTERVAL_DAYS=14 bash scripts/cloud-install-backup-cron.sh
 ```
 
-安装定时备份时会默认加一条每周恢复演练任务；用 `RESTORE_DRILL_CRON_SCHEDULE=disabled` 可关闭。
-完整备份成功后会按 `RECYCLE_BIN_RETENTION_DAYS` 清理回收站，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭。
+安装定时备份时会默认加一条每周恢复演练任务；用 `RESTORE_DRILL_CRON_SCHEDULE=disabled` 可关闭。完整备份默认每隔 14 天在 `03:30` 生成，日常检查未到周期时会立即退出。
+完整备份成功后会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再按 `RECYCLE_BIN_RETENTION_DAYS` 清理回收站。默认保留 14 天内最近 14 份完整备份；回收站清理设置为 `disabled` 可关闭。
 
 如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本。脚本会写入 `server-data/remote-backup-status.json`，应用内运维面板会读取异地备份状态、`BACKUP_DIR` 下最近 20 个完整备份包和 `restore-drills.log` 最近记录。
 
