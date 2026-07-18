@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error Server runtime modules do not expose TypeScript declarations.
-import { completeImportSessionIfIdle, failRunningImportSession, importBatchClientIds, importQueueFailurePolicy, recoverKnownImportFailures } from '../server/runtime/import-queue.mjs'
+import { completeImportSessionIfIdle, failRunningImportSession, importBatchClientIds, importQueueFailurePolicy, recoverKnownImportFailures, shouldRecoverImportWorker } from '../server/runtime/import-queue.mjs'
 import appSource from './App.tsx?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import importQueueSource from '../server/runtime/import-queue.mjs?raw'
@@ -188,6 +188,12 @@ describe('import queue state machine', () => {
     expect(nativeUpsertSection).toContain('导入任务已经进入队列')
   })
 
+  it('batches browser item upserts below the SQLite variable limit', () => {
+    expect(browserImportsRepository).toContain('const IMPORT_ITEM_UPSERT_BATCH_SIZE = 40')
+    expect(browserImportsRepository).toContain('start += IMPORT_ITEM_UPSERT_BATCH_SIZE')
+    expect(browserImportsRepository).toContain('values.slice(start, start + IMPORT_ITEM_UPSERT_BATCH_SIZE)')
+  })
+
   it('keeps failed items out of automatic batches until the user explicitly retries them', () => {
     expect(importQueueSource).toContain("ii.status IN ('draft', 'rendered', 'compressed', 'uploaded')")
     expect(browserImportsRepository).toContain("AND status IN ('draft', 'rendered', 'compressed', 'uploaded')")
@@ -202,6 +208,13 @@ describe('import queue state machine', () => {
     expect(tauriImportCommands).toContain('next_retry_at = CASE')
     expect(tauriImportCommands).toContain('IMPORT_QUEUE_MAX_RETRIES')
     expect(tauriImportCommands).toContain('locked_by = :worker_id')
+  })
+
+  it('recovers a lease abandoned by the current queue cycle without waiting for the stale timeout', () => {
+    expect(shouldRecoverImportWorker('worker-current', 'worker-current')).toBe(true)
+    expect(shouldRecoverImportWorker('worker-other', 'worker-current')).toBe(false)
+    expect(importQueueSource).toContain('shouldRecoverImportWorker(row.locked_by)')
+    expect(tauriImportCommands).toContain('OR locked_by = :worker_id')
   })
 
   it('claims terminal cleanup before deleting retryable staging files', () => {

@@ -14,6 +14,7 @@ import { createBackupCommands } from './domain/backup.mjs'
 import { createAnalyticsCommands } from './domain/analytics.mjs'
 import {
   HOST,
+  IMPORT_QUEUE_POLL_MS,
   MAX_PERFORMANCE_METRICS_BODY_BYTES,
   MAX_ZIP_RESTORE_BYTES,
   PORT,
@@ -295,7 +296,7 @@ if (resetGeneratedAccess) {
 runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
 runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
 runBackgroundTask('import-queue', () => runImportQueueOnce(commands))
-setInterval(() => runBackgroundTask('import-queue', () => runImportQueueOnce(commands)), 3000)
+setInterval(() => runBackgroundTask('import-queue', () => runImportQueueOnce(commands)), IMPORT_QUEUE_POLL_MS)
 setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 
 server.listen(PORT, HOST, () => {

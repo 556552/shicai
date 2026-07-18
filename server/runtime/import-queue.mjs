@@ -49,6 +49,10 @@ function isDeadLocalImportWorker(lockLabel) {
   return Boolean(pid && pid !== process.pid && !processIsRunning(pid))
 }
 
+function shouldRecoverImportWorker(lockLabel, currentWorkerId = importQueueWorkerId) {
+  return lockLabel === currentWorkerId || isDeadLocalImportWorker(lockLabel)
+}
+
 async function completeImportSessionIfIdle(conn, sessionId, workerId = '') {
   const lockFilter = workerId ? ' AND s.locked_by = ?' : ''
   const params = workerId ? [sessionId, workerId] : [sessionId]
@@ -283,7 +287,7 @@ async function recoverStaleImportSessions(conn) {
        AND cancel_requested = 0`,
   )
   const staleLocalIds = rows
-    .filter((row) => isDeadLocalImportWorker(row.locked_by))
+    .filter((row) => shouldRecoverImportWorker(row.locked_by))
     .map((row) => Number(row.id))
     .filter(Boolean)
   if (!staleLocalIds.length) return
@@ -293,7 +297,7 @@ async function recoverStaleImportSessions(conn) {
          locked_by = NULL,
          locked_at = NULL,
          heartbeat_at = NULL,
-         error_message = '导入队列进程已重启，已自动恢复排队',
+         error_message = '导入队列执行中断，已自动恢复排队',
          retry_count = retry_count + 1
      WHERE id IN (${staleLocalIds.map(
        () => '?').join(',')})
@@ -418,5 +422,6 @@ export {
   importQueueFailurePolicy,
   recoverKnownImportFailures,
   recoverStaleImportSessions,
+  shouldRecoverImportWorker,
   runImportQueueOnce,
 }

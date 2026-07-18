@@ -49,7 +49,7 @@ pub(crate) fn stage_import_item_asset(
             .as_ref()
             .map(|thumbnail| thumbnail.bytes.len() as u64)
             .unwrap_or_default();
-    let status = import_storage_status(&app, required_bytes)?;
+    let status = import_storage_status(&app, required_bytes, true)?;
     if !status
         .get("ok")
         .and_then(serde_json::Value::as_bool)
@@ -258,7 +258,11 @@ pub(crate) fn check_import_capacity(
     estimated_bytes: Option<u64>,
     required_bytes: Option<u64>,
 ) -> AppResult<serde_json::Value> {
-    import_storage_status(&app, estimated_bytes.or(required_bytes).unwrap_or_default())
+    import_storage_status(
+        &app,
+        estimated_bytes.or(required_bytes).unwrap_or_default(),
+        false,
+    )
 }
 
 #[tauri::command]
@@ -1719,6 +1723,7 @@ fn commit_import_session_with_lease(
 }
 
 fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
+    let worker_id = import_queue_worker_id();
     conn.exec_drop(
         r#"
         UPDATE import_sessions
@@ -1732,11 +1737,13 @@ fn recover_stale_import_sessions(conn: &mut PooledConn) -> AppResult<()> {
             AND (
                 (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds SECOND))
                 OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :stale_seconds_fallback SECOND))
+                OR locked_by = :worker_id
             )
         "#,
         params! {
             "stale_seconds" => IMPORT_QUEUE_STALE_SECS,
             "stale_seconds_fallback" => IMPORT_QUEUE_STALE_SECS,
+            "worker_id" => worker_id,
         },
     )
     .map_err(|err| format!("无法恢复超时导入任务：{err}"))
@@ -2042,11 +2049,12 @@ fn run_import_queue_once(app: AppHandle) -> AppResult<()> {
 }
 
 pub(crate) fn start_import_queue(app: AppHandle) {
+    let poll_ms = read_u64_env("RTS_IMPORT_QUEUE_POLL_MS", 3000, 50);
     std::thread::spawn(move || loop {
         if let Err(err) = run_import_queue_once(app.clone()) {
             eprintln!("[import-queue] {err}");
         }
-        std::thread::sleep(Duration::from_secs(3));
+        std::thread::sleep(Duration::from_millis(poll_ms));
     });
 }
 
