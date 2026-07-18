@@ -112,7 +112,7 @@ Caddyfile 必须受版本控制。不要在服务器上留下仅本机存在的�
 bash scripts/cloud-full-backup.sh
 ```
 
-默认备份目录是 `/opt/random-token-studio/backups`，默认保留 14 天内最近 14 份。脚本会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。新备份完成校验和可选异地上传后，脚本才会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再清理超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站数据和不再被引用的素材媒体文件；该值默认跟随 `RETENTION_DAYS`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
+默认备份目录是 `/opt/random-token-studio/backups`。定时任务每天 `03:30` 只检查一次周期，距离最近成功备份满 `BACKUP_INTERVAL_DAYS`（默认 14 天）时才生成完整备份；跨月也保持准确的 14 天间隔。脚本默认保留 14 天内最近 14 份，会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。新备份完成校验和可选异地上传后，脚本才会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再清理超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站数据和不再被引用的素材媒体文件；该值默认跟随 `RETENTION_DAYS`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
 
 - `random_token_studio.sql.gz`
 - `server-data.tgz`
@@ -138,7 +138,7 @@ bash scripts/cloud-restore-drill.sh /opt/random-token-studio/backups/random_toke
 安装服务器定时备份：
 
 ```bash
-BACKUP_CRON_SCHEDULE="17 3 * * *" bash scripts/cloud-install-backup-cron.sh
+BACKUP_CRON_SCHEDULE="30 3 * * *" BACKUP_INTERVAL_DAYS=14 bash scripts/cloud-install-backup-cron.sh
 ```
 
 安装脚本会同时安装每周恢复演练，默认 `RESTORE_DRILL_CRON_SCHEDULE="47 4 * * 0"`；如需关闭可设置 `RESTORE_DRILL_CRON_SCHEDULE=disabled`。

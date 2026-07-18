@@ -5,10 +5,11 @@ APP_DIR="${APP_DIR:-/opt/random-token-studio/app}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/random-token-studio/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-14}"
+BACKUP_INTERVAL_DAYS="${BACKUP_INTERVAL_DAYS:-14}"
 RECYCLE_BIN_RETENTION_DAYS="${RECYCLE_BIN_RETENTION_DAYS:-${RETENTION_DAYS}}"
 DB_NAME="${DB_NAME:-random_token_studio}"
 BACKUP_REMOTE_DEST="${BACKUP_REMOTE_DEST:-}"
-BACKUP_CRON_SCHEDULE="${BACKUP_CRON_SCHEDULE:-17 3 * * *}"
+BACKUP_CRON_SCHEDULE="${BACKUP_CRON_SCHEDULE:-30 3 * * *}"
 RESTORE_DRILL_CRON_SCHEDULE="${RESTORE_DRILL_CRON_SCHEDULE:-47 4 * * 0}"
 BACKUP_CRON_LOG="${BACKUP_CRON_LOG:-/opt/random-token-studio/backups/backup-cron.log}"
 RESTORE_DRILL_CRON_LOG="${RESTORE_DRILL_CRON_LOG:-/opt/random-token-studio/backups/restore-drill-cron.log}"
@@ -18,13 +19,13 @@ quote() {
   printf '%q' "$1"
 }
 
-backup_job="${BACKUP_CRON_SCHEDULE} cd $(quote "${APP_DIR}") && APP_DIR=$(quote "${APP_DIR}") BACKUP_DIR=$(quote "${BACKUP_DIR}") RETENTION_DAYS=$(quote "${RETENTION_DAYS}") BACKUP_KEEP_COUNT=$(quote "${BACKUP_KEEP_COUNT}") RECYCLE_BIN_RETENTION_DAYS=$(quote "${RECYCLE_BIN_RETENTION_DAYS}") DB_NAME=$(quote "${DB_NAME}") BACKUP_REMOTE_DEST=$(quote "${BACKUP_REMOTE_DEST}") bash scripts/cloud-full-backup.sh >> $(quote "${BACKUP_CRON_LOG}") 2>&1 ${MARKER}"
+backup_job="${BACKUP_CRON_SCHEDULE} cd $(quote "${APP_DIR}") && APP_DIR=$(quote "${APP_DIR}") BACKUP_DIR=$(quote "${BACKUP_DIR}") RETENTION_DAYS=$(quote "${RETENTION_DAYS}") BACKUP_KEEP_COUNT=$(quote "${BACKUP_KEEP_COUNT}") BACKUP_INTERVAL_DAYS=$(quote "${BACKUP_INTERVAL_DAYS}") RECYCLE_BIN_RETENTION_DAYS=$(quote "${RECYCLE_BIN_RETENTION_DAYS}") DB_NAME=$(quote "${DB_NAME}") BACKUP_REMOTE_DEST=$(quote "${BACKUP_REMOTE_DEST}") bash scripts/cloud-scheduled-backup.sh >> $(quote "${BACKUP_CRON_LOG}") 2>&1 ${MARKER}"
 restore_drill_job="${RESTORE_DRILL_CRON_SCHEDULE} cd $(quote "${APP_DIR}") && APP_DIR=$(quote "${APP_DIR}") BACKUP_DIR=$(quote "${BACKUP_DIR}") bash scripts/cloud-restore-drill.sh >> $(quote "${RESTORE_DRILL_CRON_LOG}") 2>&1 ${MARKER}"
 tmp_file="$(mktemp)"
 trap 'rm -f "${tmp_file}"' EXIT
 
 # 同一主机只保留安装器管理的一条完整备份任务，并兼容清理旧版无 marker 的任务。
-crontab -l 2>/dev/null | grep -vF "${MARKER}" | grep -vF 'scripts/cloud-full-backup.sh' > "${tmp_file}" || true
+crontab -l 2>/dev/null | grep -vF "${MARKER}" | grep -vF 'scripts/cloud-full-backup.sh' | grep -vF 'scripts/cloud-scheduled-backup.sh' > "${tmp_file}" || true
 echo "${backup_job}" >> "${tmp_file}"
 if [[ -n "${RESTORE_DRILL_CRON_SCHEDULE}" && "${RESTORE_DRILL_CRON_SCHEDULE}" != "disabled" ]]; then
   echo "${restore_drill_job}" >> "${tmp_file}"

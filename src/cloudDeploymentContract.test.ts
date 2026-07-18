@@ -4,6 +4,7 @@ import composeFile from '../docker-compose.yml?raw'
 import deployScript from '../scripts/cloud-deploy.sh?raw'
 import backupScript from '../scripts/cloud-full-backup.sh?raw'
 import backupCronScript from '../scripts/cloud-install-backup-cron.sh?raw'
+import scheduledBackupScript from '../scripts/cloud-scheduled-backup.sh?raw'
 import rollbackScript from '../scripts/cloud-rollback.sh?raw'
 import dockerfile from '../Dockerfile?raw'
 
@@ -28,7 +29,11 @@ describe('cloud deployment contract', () => {
     expect(deployScript).toContain('if [[ "${BACKUP_BEFORE_DEPLOY}" == "1"')
     expect(backupScript).toContain('BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-14}"')
     expect(backupScript).toContain('cleanup_old_backups')
+    expect(scheduledBackupScript).toContain('BACKUP_INTERVAL_DAYS="${BACKUP_INTERVAL_DAYS:-14}"')
+    expect(scheduledBackupScript).toContain('elapsed_days < BACKUP_INTERVAL_DAYS')
     expect(backupCronScript).toContain('BACKUP_KEEP_COUNT=$(quote "${BACKUP_KEEP_COUNT}")')
+    expect(backupCronScript).toContain('BACKUP_INTERVAL_DAYS=$(quote "${BACKUP_INTERVAL_DAYS}")')
+    expect(backupCronScript).toContain('bash scripts/cloud-scheduled-backup.sh')
     expect(backupCronScript).toContain("grep -vF 'scripts/cloud-full-backup.sh'")
   })
 
